@@ -33,11 +33,21 @@
   };
   global.alert = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
   global.noticeDialog = function(msg){ return showDialog(msg, [{ label: '了解', value: true, className: 'ok'}]); };
+  // 同一文面の確認が保留中の二重クリックは、2件目をキューせず同じ結果を返す
+  // （実行後に同じ確認がもう一度出て二重実行になるのを防ぐ。2026-12-24判断事項）。
+  // 文面が違う確認は従来どおり dialogChain で直列に表示する。
+  const pendingConfirms = new Map();
   global.confirmDialog = function(msg){
-    return showDialog(msg, [
+    const key = String(msg);
+    if (pendingConfirms.has(key)) return pendingConfirms.get(key);
+    const result = showDialog(msg, [
       { label: '実行する', value: true, className: 'ok' },
       { label: 'キャンセル', value: false }
     ]);
+    pendingConfirms.set(key, result);
+    const clear = () => { if (pendingConfirms.get(key) === result) pendingConfirms.delete(key); };
+    result.then(clear, clear);
+    return result;
   };
   // 旧コードが誤って同期confirmを使っても、破壊的操作を自動承認しない。
   global.confirm = function(){ return false; };
@@ -557,8 +567,113 @@
     return false;
   }
 
+  // 遅延読込（2026-12-24スリム化）: 図鑑・wiki束と艦影・識別図譜束は
+  // 起動時JSから外し、初回オープン時に読み込む。入口は全てここを通すこと
+  // （直接 SolomonWiki 等を呼ぶと未読込のまま無言で何も起きない）。
+  // 束内の順序が意味を持つ: episodes→encyclopedia（collectEntriesの
+  // キャッシュがエピソード無しで固まらないため）、
+  // ship-parametric-art→tactical-modals（assessShipDamageの捕捉のため）。
+  const LAZY_BUNDLES = {
+    wiki: [['ui/wiki.js', 'SolomonWiki']],
+    encyclopedia: [
+      ['ui/weapon-episodes.js', 'SolomonWeaponEpisodes'],
+      ['ui/weapon-encyclopedia.js', 'SolomonWeaponEncyclopedia'],
+      // 図鑑詳細は艦影（buildShipArt）を使うため艦影束も揃えてから開く
+      ['ui/ship-parametric-art.js', 'SolomonShipParametricArt'],
+      ['ui/tactical-modals.js', 'SolomonTacticalUI']
+    ],
+    catalog: [
+      ['ui/ship-parametric-art.js', 'SolomonShipParametricArt'],
+      ['ui/tactical-modals.js', 'SolomonTacticalUI']
+    ]
+  };
+  const lazyEscapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const lazyScriptPromises = new Map(); // src -> Promise（失敗時は捨てて再試行可能に）
+  const lazyVersionQuery = () => {
+    // ?v= は既存scriptタグから引き継ぐ（bump-versionのキャッシュ破棄に追随）
+    for (const el of Array.from(document.querySelectorAll('script[src]') || [])) {
+      const m = String(el.getAttribute?.('src') || el.src || '').match(/\?v=([A-Za-z0-9-]+)/);
+      if (m) return `?v=${m[1]}`;
+    }
+    return '';
+  };
+  function loadLazyScript(src, globalName) {
+    if (global[globalName]) return Promise.resolve();
+    if (lazyScriptPromises.has(src)) return lazyScriptPromises.get(src);
+    const promise = new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      const timer = setTimeout(() => {
+        el.remove();
+        reject(new Error(`${src} の読み込みが時間切れになりました`));
+      }, 30000);
+      el.onload = () => {
+        clearTimeout(timer);
+        if (global[globalName]) resolve();
+        else reject(new Error(`${src} を読み込みましたが ${globalName} が定義されませんでした`));
+      };
+      el.onerror = () => {
+        clearTimeout(timer);
+        el.remove();
+        reject(new Error(`${src} を読み込めませんでした`));
+      };
+      el.src = `./${src}${lazyVersionQuery()}`;
+      (document.head || document.body).appendChild(el);
+    });
+    lazyScriptPromises.set(src, promise);
+    promise.catch(() => { if (lazyScriptPromises.get(src) === promise) lazyScriptPromises.delete(src); });
+    return promise;
+  }
+  // 束を順序どおり逐次読み込む（並行にすると順序依存が壊れる）
+  async function loadLazyBundle(name) {
+    for (const [src, globalName] of LAZY_BUNDLES[name] || []) {
+      await loadLazyScript(src, globalName);
+    }
+  }
+  const lazyOpenSeq = new Map(); // modalId -> 最新のオープン要求番号
+  function openLazyModal(bundleName, modalId, bodyId, label, open) {
+    const seq = (lazyOpenSeq.get(modalId) || 0) + 1;
+    lazyOpenSeq.set(modalId, seq);
+    const bundle = LAZY_BUNDLES[bundleName] || [];
+    if (bundle.every(([, globalName]) => global[globalName])) { open(); return; }
+    const modal = $(modalId), body = $(bodyId);
+    if (modal) modal.classList.add('open');
+    if (body) {
+      body.innerHTML = `<div style="padding:18px 10px;text-align:center;color:#b7d2eb;font-size:12px;">`
+        + `${label}を読み込んでいます…（初回のみ）</div>`;
+    }
+    loadLazyBundle(bundleName).then(() => {
+      if (lazyOpenSeq.get(modalId) !== seq) return; // 新しい要求に追い越された
+      if (modal && !modal.classList.contains('open')) return; // 読込中に閉じられたら開き直さない
+      open();
+    }).catch((err) => {
+      if (lazyOpenSeq.get(modalId) !== seq) return;
+      if (modal && !modal.classList.contains('open')) return;
+      if (body) {
+        body.innerHTML = `<div style="padding:18px 10px;text-align:center;color:#fecaca;font-size:12px;line-height:1.7;">`
+          + `${label}の読み込みに失敗しました。通信環境を確認して、もう一度お試しください。<br>`
+          + `<span style="color:#94a3b8;font-size:10.5px;">${lazyEscapeHtml(err?.message || err)}</span><br>`
+          + `<button type="button" class="chip" data-lazy-retry="1" style="margin-top:8px;">再試行する</button></div>`;
+        const retry = body.querySelector('[data-lazy-retry]');
+        if (retry) retry.onclick = () => openLazyModal(bundleName, modalId, bodyId, label, open);
+      }
+    });
+  }
+  const openWikiLazy = (cat) => openLazyModal('wiki', 'wiki-modal', 'wiki-modal-body', 'wiki',
+    () => global.SolomonWiki?.openWiki(cat));
+  const openEncyclopediaLazy = (kind) => openLazyModal('encyclopedia', 'encyclopedia-modal',
+    'encyclopedia-modal-body', '兵器図鑑', () => global.SolomonWeaponEncyclopedia?.openEncyclopedia(kind));
+  // 識別図譜は状態が読込中に変わり得るため、開く時点で最新の状態を取る
+  const openCatalogLazy = (getState) => openLazyModal('catalog', 'catalog-modal', 'catalog-body', '識別図譜',
+    () => global.SolomonTacticalUI?.renderCatalogModal(typeof getState === 'function' ? getState() : getState));
+
   global.SolomonCommonUI = {
     maybeShowFailureToast,
+    LAZY_BUNDLES,
+    loadLazyBundle,
+    openWikiLazy,
+    openEncyclopediaLazy,
+    openCatalogLazy,
     $,
     bindAll,
     openModal,

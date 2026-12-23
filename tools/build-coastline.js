@@ -11,6 +11,9 @@
 // （経度40〜272°・緯度−64〜76°、戦術マップのパン到達範囲を含む）で0.01°、
 // その外（極端パンでのみ見える遠方）は0.04°として容量・判定負荷を抑える。
 // 座標丸め小数2桁（退化する細長い小島のみ小数4桁で保持）、小島リングは全保持。
+// 出力符号化（2026-12-24スリム化）: 先頭点は絶対値×10,000、以降はデルタ×10,000の
+// 整数列とし、生成ファイル側で [lat,lon,...] 平坦配列へ復号する。座標は小数4桁まで
+// しか無いため整数化は正確で、復号値は従来表記とビット単位で一致する。
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -189,21 +192,44 @@ function build(geojson) {
 }
 
 function toJs(rings, holes) {
-  const fmt = (v) => String(Number(v.toFixed(4)));
+  // ×10,000整数化＋デルタ符号化: 先頭点だけ絶対値、以降は前点との差分。
+  // 小数4桁を超える座標が来たら黙って丸めず生成を止める（精度不変の担保）。
+  const encodeRing = (ring) => {
+    const out = [];
+    let prevLat = 0;
+    let prevLon = 0;
+    for (const [lat, lon] of ring) {
+      const latInt = Math.round(lat * 10000);
+      const lonInt = Math.round(lon * 10000);
+      if (Math.abs(lat * 10000 - latInt) > 1e-6 || Math.abs(lon * 10000 - lonInt) > 1e-6) {
+        throw new Error(`座標が小数4桁を超えています: [${lat}, ${lon}]（整数化で精度が落ちるため生成を中止）`);
+      }
+      out.push(latInt - prevLat, lonInt - prevLon);
+      prevLat = latInt;
+      prevLon = lonInt;
+    }
+    return `[${out.join(',')}],`;
+  };
   const lines = [
     '// Natural Earth 50m land（パブリックドメイン）を全球で切り出し・簡略化した海岸線データ',
-    '// 経度は [-30,330) 表現（継ぎ目は大西洋）。各リングは [lat,lon,lat,lon,...] の平坦配列',
+    '// 経度は [-30,330) 表現（継ぎ目は大西洋）。各リングは先頭点の絶対値×10,000と',
+    '// 以降のデルタ×10,000の整数列で、下の復号で [lat,lon,lat,lon,...] 平坦配列へ戻す',
     '// （tools/build-coastline.js で再生成。手で編集しない）',
-    '(function(global){ global.SolomonCoastline = ['
+    '(function(global){',
+    '  const dec = (rows) => rows.map((r) => {',
+    '    const out = new Array(r.length);',
+    '    let la = 0, lo = 0;',
+    '    for (let i = 0; i < r.length; i += 2) { la += r[i]; lo += r[i + 1]; out[i] = la / 10000; out[i + 1] = lo / 10000; }',
+    '    return out;',
+    '  });',
+    '  global.SolomonCoastline = dec(['
   ];
-  for (const r of rings) {
-    lines.push(`[${r.map((p) => p.map(fmt).join(',')).join(',')}],`);
-  }
-  lines.push(']; global.SolomonCoastlineHoles = [');
-  for (const r of holes) {
-    lines.push(`[${r.map((p) => p.map(fmt).join(',')).join(',')}],`);
-  }
-  lines.push("]; })(typeof window!=='undefined'?window:globalThis);");
+  for (const r of rings) lines.push(encodeRing(r));
+  lines.push('  ]);');
+  lines.push('  global.SolomonCoastlineHoles = dec([');
+  for (const r of holes) lines.push(encodeRing(r));
+  lines.push('  ]);');
+  lines.push("})(typeof window!=='undefined'?window:globalThis);");
   return lines.join('\n') + '\n';
 }
 

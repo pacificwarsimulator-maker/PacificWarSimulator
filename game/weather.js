@@ -135,7 +135,17 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  const ordinalOf = (year, month, day) => Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+  // 日付→通日（1970-01-01=0）。Date.UTC と同値の算術換算で、頻繁な
+  // getWeatherAt 呼び出しで Date を割り当てない（1899〜2101年で照合済み）。
+  const ordinalOf = (year, month, day) => {
+    const y = month <= 2 ? year - 1 : year;
+    const era = Math.floor(y / 400);
+    const yoe = y - era * 400;
+    const mp = (month + 9) % 12;
+    const doy = Math.floor((153 * mp + 2) / 5) + day - 1;
+    const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  };
   const dateOfOrdinal = (ord) => {
     const d = new Date(ord * 86400000);
     return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
@@ -339,14 +349,62 @@
     };
   }
 
+  const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   function resolveDate(year, month, day) {
     const y = typeof year === 'number' && Number.isFinite(year) ? Math.floor(year) : currentYear;
     const m = typeof month === 'number' && Number.isFinite(month) ? Math.floor(month) : currentMonth;
     const d = typeof day === 'number' && Number.isFinite(day) ? Math.floor(day) : currentDay;
     const clampedYear = clamp(y, 1900, 2100);
     const clampedMonth = clamp(m, 1, 12);
-    const daysInMonth = new Date(Date.UTC(clampedYear, clampedMonth, 0)).getUTCDate();
-    return { year: clampedYear, month: clampedMonth, day: clamp(d, 1, daysInMonth) };
+    const leap = clampedMonth === 2
+      && (clampedYear % 4 === 0 && (clampedYear % 100 !== 0 || clampedYear % 400 === 0)) ? 1 : 0;
+    return { year: clampedYear, month: clampedMonth, day: clamp(d, 1, DAYS_IN_MONTH[clampedMonth - 1] + leap) };
+  }
+
+  // 日付単位キャッシュ（2026-12-24軽量化）: 同じ評価日で地点だけが違う
+  // 呼び出し（補給辺の標本・全艦隊・全拠点）が大半のため、日付だけで決まる
+  // 気候係数・ゾーン中心と、seed＋日付で決まる活動中ストーム一覧を保持する。
+  // 値は従来計算と同一で、キャッシュは結果を変えない。
+  const climateDayCache = new Map(); // month*32+day -> [{zone, sf, lat, lon}]（sf>0.01のみ、ゾーン順）
+  function climateZonesAt(month, day) {
+    const key = month * 32 + day;
+    let entries = climateDayCache.get(key);
+    if (!entries) {
+      entries = [];
+      for (const z of WEATHER_ZONES) {
+        const sf = seasonalFactor(z, month, day);
+        if (sf <= 0.01) continue;
+        const c = zoneCenterAt(z, month, day);
+        entries.push({ zone: z, sf, lat: c.lat, lon: c.lon });
+      }
+      if (climateDayCache.size > 400) climateDayCache.clear();
+      climateDayCache.set(key, entries);
+    }
+    return entries;
+  }
+  const isLandReady = () => typeof global.SolomonSeaRoute?.isLand === 'function' && Array.isArray(global.SolomonCoastline);
+  const activeStormCache = new Map(); // seed|ord -> [{storm, state, nLon}]（勢力0.12以上）
+  function activeStormsAt(year, ord, seed) {
+    // 陸地判定の読み込み前に生成した個体は正本として保持しない
+    // （stormsOfYear の方針と同じ。読み込み後は同じ個体へ収束させる）。
+    const cacheable = isLandReady();
+    const key = seed + '|' + ord;
+    if (cacheable) {
+      const hit = activeStormCache.get(key);
+      if (hit) return hit;
+    }
+    const out = [];
+    for (const y of [year - 1, year]) {
+      for (const storm of stormsOfYear(y, seed)) {
+        const state = stormStateAt(storm, ord);
+        if (state && state.intensity >= 0.12) out.push({ storm, state, nLon: normalizeLon(state.lon) });
+      }
+    }
+    if (cacheable) {
+      if (activeStormCache.size > 64) activeStormCache.clear();
+      activeStormCache.set(key, out);
+    }
+    return out;
   }
 
   // その日に活動中の個別ストーム。opts: {seed, observerPoints}
@@ -356,13 +414,8 @@
     const d = resolveDate(year, month, day);
     const seed = opts.seed == null ? currentSeed : normalizeSeed(opts.seed);
     const ord = ordinalOf(d.year, d.month, d.day);
-    const out = [];
-    [d.year - 1, d.year].forEach((y) => {
-      stormsOfYear(y, seed).forEach((storm) => {
-        const state = stormStateAt(storm, ord);
-        if (state && state.intensity >= 0.12) out.push(discloseStorm(storm, state, ord, opts.observerPoints));
-      });
-    });
+    const out = activeStormsAt(d.year, ord, seed)
+      .map(({ storm, state }) => discloseStorm(storm, state, ord, opts.observerPoints));
     return out.sort((a, b) => b.intensity - a.intensity);
   }
 
@@ -407,37 +460,49 @@
     return best;
   }
 
-  function climateAt(lat, lon, month, day) {
-    const nLon = normalizeLon(Number(lon) || 0), la = Number(lat) || 0;
+  function climateAt(la, nLon, month, day) {
     let best = null;
-    WEATHER_ZONES.forEach((z) => {
-      const sf = seasonalFactor(z, month, day);
-      if (sf <= 0.01) return;
-      const c = zoneCenterAt(z, month, day);
-      const dLon = Math.abs(((nLon - c.lon + 540) % 360) - 180);
-      const q = Math.hypot((la - c.lat) / z.rLat, dLon / z.rLon);
-      if (q >= 1) return;
-      const raw = z.maxIntensity * sf * (1 - q * q);
+    for (const e of climateZonesAt(month, day)) {
+      const z = e.zone;
+      const dLon = Math.abs(((nLon - e.lon + 540) % 360) - 180);
+      const q = Math.hypot((la - e.lat) / z.rLat, dLon / z.rLon);
+      if (q >= 1) continue;
+      const raw = z.maxIntensity * e.sf * (1 - q * q);
       const effect = z.kind === 'typhoon' ? raw * TYPHOON_CLIMATE_EFFECT : raw;
       if (!best || effect > best.effect) best = { zone: z, raw, effect };
-    });
+    }
     return best;
   }
+
+  // 種別ごとの低下係数（効果量0.08〜1を0〜1へ写して掛ける）。
+  // 第2段階: 航行・燃料・出撃・補給。避ける・待つ判断が生まれる程度に
+  // し、中心付近の追加分と合わせても下限で止める（過度な罰にしない）。
+  // 第3段階: 港湾・飛行場・移送。荷役と給油ホースは波浪に弱く、
+  // 飛行場は滑走路冠水・横風で受入が細る（出撃機数はsortieMul側）。
+  const DROP_BY_KIND = {
+    typhoon: { recon: 0.22, landing: 0.25, nav: 0.35, fuel: 0.45, sortie: 0.45, supply: 0.30, port: 0.55, airfield: 0.50, transfer: 0.65 },
+    monsoon: { recon: 0.12, landing: 0.15, nav: 0.12, fuel: 0.15, sortie: 0.18, supply: 0.10, port: 0.20, airfield: 0.18, transfer: 0.28 },
+    storm: { recon: 0.15, landing: 0.16, nav: 0.18, fuel: 0.22, sortie: 0.22, supply: 0.14, port: 0.25, airfield: 0.22, transfer: 0.35 },
+    rain: { recon: 0.10, landing: 0.08, nav: 0.04, fuel: 0.05, sortie: 0.12, supply: 0.04, port: 0.08, airfield: 0.12, transfer: 0.08 }
+  };
+  const ZERO_DROP = { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0, port: 0, airfield: 0, transfer: 0 };
 
   function getWeatherAt(lat, lon, month, day, year, opts = {}) {
     if (!opts || typeof opts !== 'object') opts = {};
     const d = resolveDate(year, month, day);
-    const climate = climateAt(lat, lon, d.month, d.day);
+    const la = Number(lat) || 0, nLon = normalizeLon(Number(lon) || 0);
+    const climate = climateAt(la, nLon, d.month, d.day);
     // 個別ストームの局地効果（正確値で評価する。表示のぼかしは別経路）
     let stormHit = null, centerFactor = 1, hazardBest = 0, hazardStorm = null;
     const seed = opts.seed == null ? currentSeed : normalizeSeed(opts.seed);
     const ord = ordinalOf(d.year, d.month, d.day);
-    [d.year - 1, d.year].forEach((y) => stormsOfYear(y, seed).forEach((storm) => {
-      const state = stormStateAt(storm, ord);
-      if (!state || state.intensity < 0.12) return;
-      const dist = distNm(Number(lat) || 0, Number(lon) || 0, state.lat, state.lon);
+    for (const { storm, state, nLon: stormNLon } of activeStormsAt(d.year, ord, seed)) {
+      // distNm と同式（経度正規化は地点・個体とも事前に済ませる）
+      const dLonDeg = ((stormNLon - nLon + 540) % 360) - 180;
+      const dist = Math.hypot((state.lat - la) * 60,
+        dLonDeg * 60 * Math.cos((la + state.lat) / 2 * Math.PI / 180));
       const q = dist / Math.max(1, storm.radiusNm * 1.8);
-      if (q >= 1) return;
+      if (q >= 1) continue;
       const local = state.intensity * (1 - q * q);
       if (!stormHit || local > stormHit.local) {
         stormHit = {
@@ -453,7 +518,7 @@
       // 危険度は個体ごとに計算する（別個体の中心近さ×別個体の勢力を混ぜない）
       const hz = ratioK * intensityK * clamp((state.intensity - 0.45) / 0.35, 0, 1);
       if (hz > hazardBest) { hazardBest = hz; hazardStorm = storm; }
-    }));
+    }
     const climateEffect = climate && climate.raw >= 0.08 ? climate.effect : 0;
     const stormEffect = stormHit && stormHit.local >= 0.08 ? stormHit.local : 0;
     if (climateEffect <= 0 && stormEffect <= 0) {
@@ -461,43 +526,27 @@
         navMul: 1, fuelMul: 1, sortieMul: 1, supplyMul: 1,
         hazard: 0, portMul: 1, airfieldMul: 1, transferMul: 1, zoneId: null, stormId: null, hazardStormId: null, hazardStormLabel: null };
     }
-    const dropOf = (kind, effect) => {
-      const i = clamp((effect - 0.08) / 0.92, 0, 1);
-      const reconDrop = kind === 'typhoon' ? 0.22 : kind === 'monsoon' ? 0.12 : kind === 'storm' ? 0.15 : 0.10;
-      const landingDrop = kind === 'typhoon' ? 0.25 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.16 : 0.08;
-      // 第2段階: 航行・燃料・出撃・補給。避ける・待つ判断が生まれる程度に
-      // し、中心付近の追加分と合わせても下限で止める（過度な罰にしない）。
-      const navDrop = kind === 'typhoon' ? 0.35 : kind === 'monsoon' ? 0.12 : kind === 'storm' ? 0.18 : 0.04;
-      const fuelAdd = kind === 'typhoon' ? 0.45 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.22 : 0.05;
-      const sortieDrop = kind === 'typhoon' ? 0.45 : kind === 'monsoon' ? 0.18 : kind === 'storm' ? 0.22 : 0.12;
-      const supplyDrop = kind === 'typhoon' ? 0.30 : kind === 'monsoon' ? 0.10 : kind === 'storm' ? 0.14 : 0.04;
-      // 第3段階: 港湾・飛行場・移送。荷役と給油ホースは波浪に弱く、
-      // 飛行場は滑走路冠水・横風で受入が細る（出撃機数はsortieMul側）。
-      const portDrop = kind === 'typhoon' ? 0.55 : kind === 'monsoon' ? 0.20 : kind === 'storm' ? 0.25 : 0.08;
-      const airfieldDrop = kind === 'typhoon' ? 0.50 : kind === 'monsoon' ? 0.18 : kind === 'storm' ? 0.22 : 0.12;
-      const transferDrop = kind === 'typhoon' ? 0.65 : kind === 'monsoon' ? 0.28 : kind === 'storm' ? 0.35 : 0.08;
-      return { recon: reconDrop * i, landing: landingDrop * i,
-        nav: navDrop * i, fuel: fuelAdd * i, sortie: sortieDrop * i, supply: supplyDrop * i,
-        port: portDrop * i, airfield: airfieldDrop * i, transfer: transferDrop * i };
-    };
-    const cDrop = climateEffect > 0 ? dropOf(climate.zone.kind, climateEffect)
-      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0, port: 0, airfield: 0, transfer: 0 };
-    const sDrop = stormEffect > 0 ? dropOf('typhoon', stormEffect)
-      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0, port: 0, airfield: 0, transfer: 0 };
-    let landingMul = 1 - Math.max(cDrop.landing, sDrop.landing);
+    // 気候と個別ストームの低下は大きい方だけを効かせる（二重計上回避）。
+    // オブジェクトを作らず係数表×効果量のスカラーで最大値を取る。
+    const cI = climateEffect > 0 ? clamp((climateEffect - 0.08) / 0.92, 0, 1) : 0;
+    const sI = stormEffect > 0 ? clamp((stormEffect - 0.08) / 0.92, 0, 1) : 0;
+    const cDrop = climateEffect > 0 ? (DROP_BY_KIND[climate.zone.kind] || DROP_BY_KIND.rain) : ZERO_DROP;
+    const sDrop = stormEffect > 0 ? DROP_BY_KIND.typhoon : ZERO_DROP;
+    const reconDrop = Math.max(cDrop.recon * cI, sDrop.recon * sI);
+    let landingMul = 1 - Math.max(cDrop.landing * cI, sDrop.landing * sI);
     // 中心付近（暴風域内）の上陸は追加で強く抑える
     const centerLanding = centerFactor < 0.8;
     landingMul *= centerFactor;
     // 中心付近の追加分は上陸より緩やかに効かせる（centerFactor 0.55〜1）
-    const navMul = clamp((1 - Math.max(cDrop.nav, sDrop.nav)) * (0.75 + 0.25 * centerFactor), 0.55, 1);
+    const navMul = clamp((1 - Math.max(cDrop.nav * cI, sDrop.nav * sI)) * (0.75 + 0.25 * centerFactor), 0.55, 1);
     // fuelMulは時間当たり消費。航程当たり（fuelMul/navMul）が最大約1.6倍に
     // 収まるよう、減速分を差し引く（荒天で減速すれば時間当たり消費は増えない）。
-    const fuelMul = clamp(navMul * (1 + Math.max(cDrop.fuel, sDrop.fuel)) * (1.15 - 0.15 * centerFactor), 0.5, 1.6);
-    const sortieMul = clamp((1 - Math.max(cDrop.sortie, sDrop.sortie)) * (0.6 + 0.4 * centerFactor), 0.45, 1);
-    const supplyMul = clamp((1 - Math.max(cDrop.supply, sDrop.supply)) * (0.85 + 0.15 * centerFactor), 0.65, 1);
-    const portMul = clamp((1 - Math.max(cDrop.port, sDrop.port)) * (0.7 + 0.3 * centerFactor), 0.35, 1);
-    const airfieldMul = clamp((1 - Math.max(cDrop.airfield, sDrop.airfield)) * (0.72 + 0.28 * centerFactor), 0.4, 1);
-    const transferMul = clamp((1 - Math.max(cDrop.transfer, sDrop.transfer)) * (0.55 + 0.45 * centerFactor), 0.25, 1);
+    const fuelMul = clamp(navMul * (1 + Math.max(cDrop.fuel * cI, sDrop.fuel * sI)) * (1.15 - 0.15 * centerFactor), 0.5, 1.6);
+    const sortieMul = clamp((1 - Math.max(cDrop.sortie * cI, sDrop.sortie * sI)) * (0.6 + 0.4 * centerFactor), 0.45, 1);
+    const supplyMul = clamp((1 - Math.max(cDrop.supply * cI, sDrop.supply * sI)) * (0.85 + 0.15 * centerFactor), 0.65, 1);
+    const portMul = clamp((1 - Math.max(cDrop.port * cI, sDrop.port * sI)) * (0.7 + 0.3 * centerFactor), 0.35, 1);
+    const airfieldMul = clamp((1 - Math.max(cDrop.airfield * cI, sDrop.airfield * sI)) * (0.72 + 0.28 * centerFactor), 0.4, 1);
+    const transferMul = clamp((1 - Math.max(cDrop.transfer * cI, sDrop.transfer * sI)) * (0.55 + 0.45 * centerFactor), 0.25, 1);
     // 危険度は個別ストーム中心付近だけが主。気候（モンスーン・冬季荒天）は
     // 季節平均の荒れとして小さく上限を置き、損傷判定の閾値には届かせない。
     const hazard = clamp(Math.max(
@@ -522,8 +571,8 @@
       stormDistanceNm: stormHit && stormEffect > 0 ? Math.round(stormHit.distNm) : null,
       inStormRadius: Boolean(stormHit && stormEffect > 0 && stormHit.radiusRatio <= 1),
       centerLandingPenalty: centerLanding,
-      reconMul: Number((1 - Math.max(cDrop.recon, sDrop.recon)).toFixed(3)),
-      airMul: Number((1 - Math.max(cDrop.recon, sDrop.recon)).toFixed(3)),
+      reconMul: Number((1 - reconDrop).toFixed(3)),
+      airMul: Number((1 - reconDrop).toFixed(3)),
       landingMul: Number(landingMul.toFixed(3)),
       navMul: Number(navMul.toFixed(3)),
       fuelMul: Number(fuelMul.toFixed(3)),
@@ -565,15 +614,11 @@
     if (seed != null) setSeed(seed);
     return { year: currentYear, month: currentMonth, day: currentDay, seed: currentSeed };
   }
-  function setMonth(month, day, year, seed) { return setDate(month, day, year, seed).month; }
-  function setContext(ctx = {}) {
-    return setDate(ctx.month, ctx.day, ctx.year, ctx.seed ?? ctx.weatherSeed);
-  }
 
   global.SolomonWeather = {
     getWeatherAt, getSeasonalZones, getStormsAt, getApproachingStorm,
-    setMonth, setDate, setDatePlusDays, setContext, setSeed, normalizeSeed,
-    getSeed: () => currentSeed, getCurrentDate: () => ({ year: currentYear, month: currentMonth, day: currentDay, seed: currentSeed }), DEFAULT_SEED, MAX_ACTIVE_STORMS,
+    setDate, setDatePlusDays, setSeed, normalizeSeed,
+    getCurrentDate: () => ({ year: currentYear, month: currentMonth, day: currentDay, seed: currentSeed }), DEFAULT_SEED, MAX_ACTIVE_STORMS,
     zoneCenterAt, seasonalFactor
   };
 })(window);

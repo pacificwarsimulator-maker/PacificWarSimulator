@@ -1,5 +1,5 @@
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   // 被弾内訳の厳密記録: 艦ごとの累積台帳 damageLedger[category]={hits,dmg}。
   // 作戦報告は戦闘前スナップショットとの差分で内訳を出す（ログ推定は使わない）。
   // カテゴリ: gun砲撃 torp魚雷 bomb爆弾 strafe機銃掃射 depth爆雷 mine機雷
@@ -189,6 +189,17 @@
     // 変換元は球磨型汎用艦級で艦名では縛らず、生涯上限2隻（cappedTarget）。
     // deltaは対空9→20・対潜6→14・砲撃23→18・搭載1→0。
     tama_aa_refit: { label: '防空・対潜改装（高角砲・機銃・爆雷増備）', kind: 'refit', minYear: 1943, days: 90, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 11, deltaAsw: 8, deltaCargo: 0, deltaAirCap: -1, deltaGunPower: -5, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 140, cement: 90, ammo: 120, skilled: 550 }, cappedTarget: true, convertMap: { kuma_cl: 'tama_aa_cl' } },
+    // 改装形態の到達経路是正（2026-12-24全体チェック）: 千歳型軽空母・
+    // 最上型航空巡・摩耶型防空重巡・五十鈴型防空軽巡は変換プリセットが
+    // 無く、千歳型は上限合算で到達不能、他3型は元艦と重複して新造できた。
+    // 史実改装として変換型プリセットを追加し、変換先は改装専用にする
+    // （REFIT_ONLY_SHIPS）。工期は史実の骨格（千歳1943〜44年約1年、
+    // 最上1942〜43年約7か月、摩耶1943〜44年約5か月、五十鈴1944年約4か月）
+    // の抽象化。deltaは変換前後の差分表示で、到達値は変換先諸元が正本。
+    chitose_carrier_refit: { label: '軽空母化大改装（飛行甲板・格納庫新設）', kind: 'refit', minYear: 1943, days: 330, deltaCruiseKt: 1, deltaMaxKt: 2, deltaAa: 6, deltaAsw: 0, deltaCargo: -6, deltaAirCap: 10, deltaGunPower: -4, secGunLabel: '12.7cm連装高角砲・25mm機銃群', cost: { iron: 420, cement: 260, ammo: 160, skilled: 1400 }, cappedTarget: true, convertMap: { chitose_cs: 'chitose_cvl' } },
+    mogami_aviation_refit: { label: '航空巡洋艦改装（後部砲塔撤去・水上機甲板化）', kind: 'refit', minYear: 1943, days: 210, deltaCruiseKt: 0, deltaMaxKt: -4, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 8, deltaGunPower: -14, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 260, cement: 160, ammo: 110, skilled: 800 }, cappedTarget: true, convertMap: { mogami_ca: 'mogami_aviation_ca' } },
+    maya_aa_refit: { label: '防空巡洋艦改装（3番砲塔撤去・高角砲／機銃増備）', kind: 'refit', minYear: 1944, days: 150, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: -3, deltaAa: 16, deltaAsw: 0, deltaCargo: 0, deltaAirCap: -2, deltaGunPower: -2, secGunLabel: '12.7cm連装高角砲・25mm機銃群', cost: { iron: 220, cement: 140, ammo: 140, skilled: 700 }, cappedTarget: true, convertMap: { takao_ca: 'maya_aa_ca' } },
+    isuzu_aa_refit: { label: '防空・対潜改装（高角砲換装・機銃／爆雷増備）', kind: 'refit', minYear: 1944, days: 120, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: -5, deltaAa: 18, deltaAsw: 12, deltaCargo: 0, deltaAirCap: -1, deltaGunPower: -5, secGunLabel: '12.7cm連装高角砲・25mm機銃群', cost: { iron: 180, cement: 110, ammo: 130, skilled: 600 }, cappedTarget: true, convertMap: { nagara_cl: 'isuzu_aa_cl' } },
     ryujo_reinforce: { label: '船体補強改装（友鶴・第四艦隊事件の教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
   };
 
@@ -453,8 +464,7 @@
     SU: { classKey: 'su_requisitioned_tp', name: 'ソ連徴用輸送船', speeds: [6.5, 8.5, 11.5], aa: 0, cargo: 8, landing: 1, buoyancy: 28, tonnage: 5000, days: 39, cost: { iron: 19, cement: 10, ammo: 10 }, skilled: 138, crewNeed: 130, fuelUseMul: 1.15,
       note: 'ソ連の国営商船を徴用した輸送船。海域ごとに分散した中小型・沿岸船と老朽化した中古船が多く、太平洋方面の船腹は特に薄い。' }
   };
-  const requisitionedTransportDef = (owner) => REQUISITIONED_TRANSPORT_DEFS[owner] || null;
-  // 追加の徴用艦級（2026-12-20 英国輸送船）: 国別平均像とは別枠の
+    // 追加の徴用艦級（2026-12-20 英国輸送船）: 国別平均像とは別枠の
   // 特殊な徴用船。英国の大型客船は1939年の開戦後に徴用されたため
   // 解禁年を持ち、隻数も史実艦名プールの6隻で生涯上限を切る。
   // エンプレス・オブ・アジア等カナディアン・パシフィックの客船は
@@ -2177,7 +2187,7 @@
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
-    mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS, requisitionedTransportDef,
+    mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
     getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets

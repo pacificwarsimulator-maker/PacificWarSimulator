@@ -1,0 +1,633 @@
+'use strict';
+// スモークテスト分割: catalog: 戦略マップ描画（tools/smoke/catalog.js から切り出し、
+// 集約ファイルが従来の順序どおり逐次実行する。単体セクションではない）
+module.exports = async function run(ctx) {
+  const { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites, EXPECTED_BASE_COUNT } = ctx;
+// 戦略マップ・ブラッシュアップ回帰: ズーム情報密度/地形質感/ラベル拡充/艦隊描き分け/季節天候
+try {
+  const smap = globalThis.SolomonStrategicMap, wx = globalThis.SolomonWeather;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const texts = [];
+  const mockCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
+    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {}, fill() {},
+    clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+    arc() {}, ellipse() {}, rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
+    fillText: (t) => texts.push(String(t)) };
+  const drawAt = (scale, month, lat, lon) => {
+    texts.length = 0;
+    smap.focusGeo(lat, lon, scale, 900, 400);
+    smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: month, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: {}, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+    return [...texts];
+  };
+  check('マップ: 広域ズームで拠点クラスタ表示になる', drawAt(1.6, 1, 30, 135).some((t) => /他\d+拠点$/.test(t)));
+  const homeTexts = drawAt(9, 1, 35.5, 138);
+  check('マップ: 京浜・横須賀のラベルが両方出る', homeTexts.some((t) => t.includes('京浜')) && homeTexts.some((t) => t.includes('横須賀')));
+  const espiritu = st.bases.find((b) => b.id === 'espiritu_santo');
+  check('マップ: エスピリトゥサントが広域クラスタ・詳細ズームでフル表示される（サントのみにしない）',
+    [3, 11, 20].every((scale) => {
+      const t = drawAt(scale, 1, espiritu.lat, espiritu.lon);
+      return t.some((x) => x.startsWith('エスピリトゥサント')) && !t.includes('サント');
+    }));
+  for (const [id, full, truncated] of [['prachuap', 'プラチュアップキーリーカン', 'プラチュアップ'], ['finschhafen', 'フィンシュハーフェン', 'フィンシュ']]) {
+    const b = st.bases.find((x) => x.id === id);
+    check(`マップ: ${full}が詳細ズームでフル表示される（${truncated}のみにしない）`,
+      [11, 20, 27].every((scale) => {
+        const t = drawAt(scale, 1, b.lat, b.lon);
+        return t.some((x) => x.startsWith(full)) && !t.includes(truncated);
+      }));
+  }
+  smap.focusGeo(35.5, 138, 9, 900, 400);
+  const nodes = smap.computeBaseScreenNodes(st.bases.filter((b) => (b.tier || 2) <= 1), 900, 400, { playerSide: 'JP' });
+  const tk = nodes.find((n) => n.base.id === 'tokyo'), yk = nodes.find((n) => n.base.id === 'yokosuka');
+  check('マップ: 京浜・横須賀マーカーが分離し当たり判定も一致する',
+    tk && yk && Math.hypot(tk.x - yk.x, tk.y - yk.y) >= 18
+    && smap.findHitUnit(yk.x, yk.y, 900, 400, st.bases, st.fleets, 'JP', 1935, 1)?.item?.id === 'yokosuka');
+  check('マップ: 地形質感リージョンと地理ラベルが拡充されている',
+    smap.TERRAIN_REGIONS.length >= 35 && smap.GEO_LABELS.length >= 75
+    && smap.GEO_LABELS.some((g) => g.label === 'マラッカ海峡') && smap.GEO_LABELS.some((g) => g.label === 'レイテ湾'));
+  check('マップ: 詳細ズームで施設・守備・兵科が出る',
+    (() => { const t = drawAt(20, 1, 35.62, 139.78); return t.some((x) => /港5/.test(x)) && t.some((x) => /守備/.test(x)) && t.some((x) => ['歩', '砲', '機', '工'].includes(x)); })());
+  check('天候: 8月マリアナは台風で索敵・上陸が低下し1月は好天', (() => {
+    const aug = wx.getWeatherAt(16, 144, 8, 15, 1938, { seed: 12345 });
+    return aug.kind === 'typhoon' && aug.landingMul < 1 && aug.reconMul >= 0.75
+      && wx.getWeatherAt(16, 144, 1, 15, 1938, { seed: 12345 }).intensity === 0
+      && wx.getWeatherAt(15, 89, 7, 15, 1938, { seed: 12345 }).kind === 'monsoon';
+  })());
+  check('天候: 台風シーズンがマップに表示される', drawAt(4, 8, 20, 137).includes('台風シーズン'));
+  wx.setDate(8, 15, 1938, 12345);
+  const liftAug = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
+  wx.setDate(1, 15, 1938, 12345);
+  const liftJan = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
+  check('天候: 上陸受入能力に天候低下と理由ラベルが接続されている',
+    liftAug.beachCapTotal < liftJan.beachCapTotal && Boolean(liftAug.weatherLabel) && !liftJan.weatherLabel);
+  // バグチェック回帰（2026-12-15）: 補給レイヤーTDZ・当たり判定統一・情報漏れ・天候表示
+  const drawLayers = (layers) => {
+    texts.length = 0;
+    smap.focusGeo(35.5, 138, 9, 900, 400);
+    smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: layers, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical, airFlights: [], combatMarkers: [] });
+    return [...texts];
+  };
+  check('マップ回帰: 情報レイヤー5種個別＋全ONで描画例外なし（補給TDZ）',
+    ['control', 'airRange', 'seaControl', 'recon', 'supply'].every((k) => drawLayers({ [k]: true }).length > 0)
+    && drawLayers({ control: true, airRange: true, seaControl: true, recon: true, supply: true }).length > 0);
+  // 選択中 tier超過拠点も描画位置でタップできる
+  const sapporo = st.bases.find((b) => b.id === 'sapporo');
+  smap.focusGeo(sapporo.lat, sapporo.lon, 2, 900, 400);
+  const sp = smap.geoToPixel(sapporo.lat, sapporo.lon, 900, 400);
+  check('マップ回帰: 選択中tier超過拠点が当たり判定に一致する',
+    smap.findHitUnit(sp.x, sp.y, 900, 400, st.bases, [], 'JP', 1935, 1, { selectedType: 'base', selectedId: 'sapporo' })?.item?.id === 'sapporo');
+  // 敵の停泊艦隊数がラベルに漏れない
+  const st2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const manila = st2.bases.find((b) => b.id === 'manila');
+  const usFleet = st2.fleets.find((f) => f.owner === 'US');
+  usFleet.dockedBaseId = 'manila'; usFleet.lat = manila.lat; usFleet.lon = manila.lon;
+  texts.length = 0;
+  smap.focusGeo(manila.lat, manila.lon, 9, 900, 400);
+  smap.drawStrategicMap(mockCtx, 900, 400, { bases: st2.bases, fleets: st2.fleets, factions: st2.factions,
+    autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+    selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: {}, currentTurn: 1,
+    tradeContracts: [], historical: st2.historical, airFlights: [], combatMarkers: [] });
+  check('マップ回帰: 敵拠点ラベルに停泊艦隊数が漏れない', !texts.some((x) => x.includes('[泊')));
+  check('天候回帰: 肩月の梅雨・冬季季節風も表示海域に入る',
+    wx.getSeasonalZones(5, 15).some((z) => z.id === 'mei_yu') && wx.getSeasonalZones(11, 15).some((z) => z.id === 'winter_monsoon_home'));
+  check('マップ回帰: 投影外の死にラベル（ベーリング海峡）がない',
+    !smap.GEO_LABELS.some((g) => g.label === 'ベーリング海峡') && smap.GEO_LABELS.length >= 98);
+  const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+  const transSrc = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
+  // 再監査2026-12-21: 天候は日単位で連続し、中心が季節で移動する
+  check('天候再監査: 月境界で強度が跳ばず中心が移動する', (() => {
+    const a = wx.getWeatherAt(18, 137, 6, 28, 1938, { seed: 12345 }).intensity, b = wx.getWeatherAt(18, 137, 7, 1, 1938, { seed: 12345 }).intensity;
+    const jun = wx.getSeasonalZones(6, 1).find((z) => z.id === 'typhoon_nw_pacific');
+    const sep = wx.getSeasonalZones(9, 15).find((z) => z.id === 'typhoon_nw_pacific');
+    const meiMay = wx.getSeasonalZones(5, 15).find((z) => z.id === 'mei_yu');
+    const meiJul = wx.getSeasonalZones(7, 15).find((z) => z.id === 'mei_yu');
+    return Math.abs(b - a) < 0.12 && sep.lat > jun.lat + 1 && sep.lon < jun.lon - 1
+      && meiJul.lat > meiMay.lat + 0.8
+      && wx.getWeatherAt(35.7, 139.7, 9, 15, 1938, { seed: 12345 }).intensity > 0 // 東京へ台風影響が届く
+      && wx.getSeasonalZones(11, 15).some((z) => z.id === 'cyclone_bay_bengal')
+      && wx.getSeasonalZones(1, 15).some((z) => z.id === 'monsoon_north_australia');
+  })());
+  check('天候回帰: 戦術画面・委任解決で日付・seedが同期される',
+    tacSrc.includes('syncWeatherToTurn(battleState.currentTurn') && tacSrc.includes('info.dayOffset, battleState.weatherSeed')
+    && transSrc.includes('SolomonWeather?.setDate?.(tac.eraMonth') && transSrc.includes('info.dayOffset, tac.weatherSeed'));
+  // 天候第1段階（2026-12-23）: 個別ストームの決定的生成・上限・予報・情報公開・中心上陸
+  check('天候第1段階: 同一種・同日付で個体が一致し同時活動は最大6個', (() => {
+    const a = wx.getStormsAt(1938, 8, 15, { seed: 12345 });
+    const b = wx.getStormsAt(1938, 8, 15, { seed: 12345 });
+    let maxActive = 0;
+    for (let m = 1; m <= 12; m++) for (let d = 1; d <= 28; d++) {
+      maxActive = Math.max(maxActive, wx.getStormsAt(1938, m, d, { seed: 12345 }).length);
+    }
+    return a.length >= 1 && JSON.stringify(a) === JSON.stringify(b) && maxActive <= wx.MAX_ACTIVE_STORMS
+      && a.every((x) => x.label && x.classLabel && x.radiusNm > 0);
+  })());
+  check('天候第1段階: 予報位置と円錐の不確実さが日数で広がる', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 }).find((x) => x.forecast.length === 2);
+    return Boolean(st0) && st0.forecast[0].days === 3 && st0.forecast[1].days === 6
+      && st0.forecast[1].uncertaintyNm > st0.forecast[0].uncertaintyNm;
+  })());
+  check('天候第1段階: 遠方の個体は中心がぼかされ階級が推定表示になる', (() => {
+    const exact = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const blurred = wx.getStormsAt(1938, 8, 15, { seed: 12345, observerPoints: [{ lat: -40, lon: 60 }] })
+      .find((x) => x.id === exact.id);
+    const near = wx.getStormsAt(1938, 8, 15, { seed: 12345, observerPoints: [{ lat: exact.lat, lon: exact.lon }] })
+      .find((x) => x.id === exact.id);
+    return blurred.precision < 1 && (blurred.lat !== exact.lat || blurred.lon !== exact.lon)
+      && !('trueLat' in blurred) && !('trueLon' in blurred) && !('peak' in blurred)
+      && blurred.radiusNm % 100 === 0 && [0.25, 0.45, 0.65, 0.85].includes(blurred.intensity)
+      && near.precision === 1 && near.lat === exact.lat;
+  })());
+  check('天候第1段階: 中心付近の上陸は追加で強く抑えられ索敵低下は上限内', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const center = wx.getWeatherAt(st0.lat, st0.lon, 8, 15, 1938, { seed: 12345 });
+    return center.centerLandingPenalty && center.landingMul < 0.55 && center.reconMul >= 0.75
+      && center.stormId === st0.id;
+  })());
+  check('天候第1段階: 旧セーブは既定seedで補完され保存で個体を引き直せない', (() => {
+    const legacy = JSON.parse(api.exportStrategicSaveData(st));
+    delete legacy.weatherSeed;
+    const restoredLegacy = api.importStrategicSaveData(JSON.stringify(legacy));
+    const withSeed = JSON.parse(api.exportStrategicSaveData(st));
+    const restored = api.importStrategicSaveData(JSON.stringify(withSeed));
+    return restoredLegacy.weatherSeed === wx.DEFAULT_SEED && restored.weatherSeed === st.weatherSeed;
+  })());
+  check('天候第1段階監査: 番号は海域付きで重複せず日本接近とアラビア海進路が地理に合う', (() => {
+    let dup = false, maxLat = -90, minArabianLon = 999;
+    for (let y = 1935; y <= 1949; y++) for (let m = 1; m <= 12; m++) for (let d = 1; d <= 28; d++) {
+      const ss = wx.getStormsAt(y, m, d, { seed: 20261223 });
+      if (new Set(ss.map((x) => x.label)).size !== ss.length) dup = true;
+      ss.forEach((x) => {
+        if (x.basinId === 'typhoon_nw_pacific') maxLat = Math.max(maxLat, x.lat);
+        if (x.basinId === 'cyclone_arabian') minArabianLon = Math.min(minArabianLon, x.lon);
+      });
+    }
+    return !dup && maxLat > 34 && minArabianLon > 50;
+  })());
+  check('天候第1段階監査: 異常seedと表示モードは既定へ正規化される', (() => {
+    const bad = JSON.parse(api.exportStrategicSaveData(st));
+    bad.weatherSeed = ''; bad.mapLayers = 'x';
+    const restored = api.importStrategicSaveData(JSON.stringify(bad));
+    return wx.normalizeSeed(null) === wx.DEFAULT_SEED && wx.normalizeSeed(false) === wx.DEFAULT_SEED
+      && restored.weatherSeed === wx.DEFAULT_SEED
+      && restored.mapLayers.weatherMode === 'normal' && restored.mapLayers.weatherAnim === true;
+  })());
+  check('天候第1段階監査: ぼかし時は暴風域入りを断定しない', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const blurred = wx.getStormsAt(1938, 8, 15, { seed: 12345, observerPoints: [{ lat: -40, lon: 60 }] })
+      .find((x) => x.id === st0.id);
+    const ap = wx.getApproachingStorm(blurred.lat + 6.5, blurred.lon, 1938, 8, 15,
+      { seed: 12345, observerPoints: [{ lat: -40, lon: 60 }] });
+    return ap && ap.id === st0.id && ap.possibleStormRadius && !ap.inStormRadius;
+  })());
+  check('天候第1段階: 表示3状態と予報描画・非表示が描画例外なく切り替わる', (() => {
+    const drawMode = (mode) => {
+      texts.length = 0;
+      smap.focusGeo(16, 141, 4, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1938, eraMonth: 8, eraDay: 15,
+        selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: { weatherMode: mode },
+        currentTurn: 1, tradeContracts: [], historical: st.historical, airFlights: [], combatMarkers: [],
+        weatherSeed: 12345 });
+      return [...texts];
+    };
+    const forecast = drawMode('forecast'), off = drawMode('off');
+    const uiSrcWx = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    return forecast.some((t) => t.includes('台風') && t.includes('号'))
+      && !off.some((t) => t.includes('台風シーズン'))
+      && uiSrcWx.includes("cur === 'normal' ? 'forecast' : cur === 'forecast' ? 'off' : 'normal'")
+      && uiSrcWx.includes('enemyWeatherHtml') && uiSrcWx.includes('approachingStormText');
+  })());
+  // 天候第2段階（2026-12-23）: 航行・燃料・出撃・補給・AI出発判断
+  check('天候第2段階: 中心付近の倍率が下限・上限内で好天は全て1', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const c = wx.getWeatherAt(st0.lat, st0.lon, 8, 15, 1938, { seed: 12345 });
+    const fair = wx.getWeatherAt(16, 144, 1, 15, 1938, { seed: 12345 });
+    return c.navMul >= 0.55 && c.navMul < 0.85 && c.fuelMul / c.navMul > 1.15 && c.fuelMul / c.navMul <= 1.65
+      && c.sortieMul >= 0.45 && c.sortieMul < 0.8 && c.supplyMul >= 0.65 && c.supplyMul < 0.9
+      && fair.navMul === 1 && fair.fuelMul === 1 && fair.sortieMul === 1 && fair.supplyMul === 1;
+  })());
+  check('天候第2段階: 航路見積もりは荒天で所要時間と燃料が増える', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const fleet = { ...st.fleets[0], lat: st0.lat, lon: st0.lon - 5, fuel: 99999,
+      waypoints: [[st0.lat, st0.lon + 5]] };
+    wx.setDate(8, 15, 1938, 12345);
+    const aug = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner]);
+    wx.setDate(1, 15, 1938, 12345);
+    const jan = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner]);
+    return aug.hours > jan.hours && aug.fuelCost > jan.fuelCost && aug.weatherNavMul < 1
+      && jan.weatherNavMul === 1;
+  })());
+  check('天候第2段階: 基地航空の出撃機数が荒天で細り索敵線数は減らない', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const base = { ...st.bases.find((b) => b.id === 'tokyo'), lat: st0.lat, lon: st0.lon,
+      airbaseLv: 5, airUnits: { g3m_96: 60, a2n_90: 30 } };
+    wx.setDate(8, 15, 1938, 12345);
+    const aug = globalThis.SolomonAircraft.getStrikeCapability('base', base, null, st.factions);
+    const reconAug = globalThis.SolomonAircraft.getReconCapability('base', base, 8, st.factions);
+    wx.setDate(1, 15, 1938, 12345);
+    const jan = globalThis.SolomonAircraft.getStrikeCapability('base', base, null, st.factions);
+    const reconJan = globalThis.SolomonAircraft.getReconCapability('base', base, 8, st.factions);
+    return aug.sortieMul < 1 && aug.strikeCount < jan.strikeCount && aug.strikeCount >= 1
+      && reconAug.maxLines === reconJan.maxLines;
+  })());
+  check('天候第2段階: 補給辺通過率へ荒天が掛かり下限を割らない', (() => {
+    const hist = globalThis.SolomonHistorical;
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stW);
+    stW.eraYear = 1938; stW.eraMonth = 8; stW.weatherSeed = 12345;
+    const pairs = stW.historical.diplomacyPairs;
+    for (const o of ['US', 'UK', 'AU', 'NL']) {
+      const k = ['JP', o].sort().join('-');
+      if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; }
+    }
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const byIdW = new Map(stW.bases.map((b) => [b.id, b]));
+    const augEdges = hist.seaSupplyArrival(stW, 'JP').edges;
+    const nearest = augEdges.map((e) => {
+      const a = byIdW.get(e.from), b = byIdW.get(e.to);
+      return { e, d: Math.hypot((a.lat + b.lat) / 2 - st0.lat, (a.lon + b.lon) / 2 - st0.lon) };
+    }).sort((x, y) => x.d - y.d)[0].e;
+    stW.eraMonth = 1;
+    const janEdge = hist.seaSupplyArrival(stW, 'JP').edges
+      .find((e) => e.from === nearest.from && e.to === nearest.to && e.kind === nearest.kind);
+    return augEdges.every((e) => e.pass >= 0.05 && e.pass <= 1)
+      && nearest.pass < janEdge.pass
+      && augEdges.every((e) => !/台風\d+号|サイクロン\d+号/.test(e.cause || ''));
+  })());
+  check('天候第2段階: AI侵攻・輸送の出発判断へ天候が接続されている', (() => {
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+    return aiSrc.includes('aiWeatherAt') && aiSrc.includes('wxSeverity * 260')
+      && aiSrc.includes('targetNav <= 0.70') && aiSrc.includes('wxDestFactor') && aiSrc.includes('needRaw')
+      && econSrc.includes('wx?.navMul') && econSrc.includes('wx?.fuelMul');
+  })());
+  check('天候第2段階監査: 戦略見積もり燃料は実消費基準で油槽船込み', (() => {
+    const fleet = { ...st.fleets[0], lat: 20, lon: 140, fuel: 10, waypoints: [[20, 150]] };
+    wx.setDate(1, 15, 1938, 12345);
+    const tac = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner]);
+    const strat = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner], { strategic: true });
+    return strat.fuelCost < tac.fuelCost && Math.abs(strat.fuelCost / tac.fuelCost - 0.35) < 0.05;
+  })());
+  check('天候第2段階監査: 補給主因は荒天を名指しし水運辺も返す', (() => {
+    const hist = globalThis.SolomonHistorical;
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stW);
+    stW.eraYear = 1938; stW.eraMonth = 8; stW.weatherSeed = 12345;
+    const pairs = stW.historical.diplomacyPairs;
+    for (const o of ['US', 'UK', 'AU', 'NL']) { const k = ['JP', o].sort().join('-');
+      if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; } }
+    const res = hist.seaSupplyArrival(stW, 'JP');
+    return res.edges.some((e) => e.waterRoute)
+      && res.edges.every((e) => e.pass >= 0.05 && e.pass <= 1);
+  })());
+  // 動作軽量化（2026-12-24）: 日付単位・辺共有・72時間キャッシュと読込二重生成削減。
+  // いずれも結果不変が条件で、キャッシュが古い値を返す形になっていないかを見る。
+  check('軽量化: 天候の日付単位キャッシュは日付・seedを跨いで古い値を返さない', (() => {
+    const a1 = wx.getWeatherAt(18, 137, 8, 15, 1938, { seed: 12345 });
+    const b = wx.getWeatherAt(18, 137, 1, 15, 1938, { seed: 12345 });
+    const c = wx.getWeatherAt(18, 137, 8, 15, 1938, { seed: 777 });
+    const a2 = wx.getWeatherAt(18, 137, 8, 15, 1938, { seed: 12345 });
+    return JSON.stringify(a1) === JSON.stringify(a2)
+      && a1.intensity !== b.intensity && JSON.stringify(a1) !== JSON.stringify(c);
+  })());
+  check('軽量化: 辺天候共有キャッシュでも到達率・辺通過率が変わらない', (() => {
+    const hist = globalThis.SolomonHistorical;
+    const mkWar = () => {
+      const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      hist.ensureHistoricalSystems(stW);
+      stW.eraYear = 1938; stW.eraMonth = 8; stW.weatherSeed = 12345;
+      const pairs = stW.historical.diplomacyPairs;
+      for (const o of ['US', 'UK', 'AU', 'NL']) { const k = ['JP', o].sort().join('-');
+        if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; } }
+      return stW;
+    };
+    const stA = mkWar(), stB = mkWar();
+    const jpA = hist.seaSupplyArrival(stA, 'JP');
+    hist.seaSupplyArrival(stA, 'US'); // 別陣営でも辺天候係数を共有する
+    const jpB = hist.seaSupplyArrival(stB, 'JP');
+    // 署名を変えて再計算させても、共有キャッシュ経由で同じ辺通過率になる
+    stA.bases.find((x) => x.id === 'tokyo').airbaseLv += 1;
+    const jpA2 = hist.seaSupplyArrival(stA, 'JP');
+    return JSON.stringify(jpA.edges) === JSON.stringify(jpB.edges)
+      && JSON.stringify(jpA.edges) === JSON.stringify(jpA2.edges)
+      && JSON.stringify(jpA.byBase) === JSON.stringify(jpB.byBase);
+  })());
+  check('軽量化: 索敵guardOfの72時間キャッシュは入力変化で再計算する', (() => {
+    const shared = { ensuredFleets: new WeakSet(), baseGuard: new Map() };
+    const base = { id: 'guard_b', short: '警戒', owner: 'JP', lat: 35, lon: 139,
+      airbaseLv: 3, airType: 'airfield', facilities: {} };
+    const fleet = { id: 'guard_f', short: '敵艦隊', owner: 'US', lat: 35.2, lon: 139.2,
+      type: 'surface', ships: [{ classKey: 'fubuki_dd', sunk: false }] };
+    api.evaluateReconVisibility([fleet], [base], 'day', 1, [], null, null, { sharedCache: shared });
+    const before = shared.baseGuard.get(base)?.day;
+    base.airbaseLv = 0; // 72時間内の飛行場喪失を想定
+    api.evaluateReconVisibility([fleet], [base], 'day', 2, [], null, null, { sharedCache: shared });
+    return before === api.getBaseAutoGuardRange({ ...base, airbaseLv: 3 }, 'day')
+      && shared.baseGuard.get(base)?.day === 0;
+  })());
+  check('軽量化: セーブ読込でcreateStrategicBasesは1回だけ', (() => {
+    const raw = api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP'));
+    let count = 0;
+    const orig = world.createStrategicBases;
+    world.createStrategicBases = (...args) => { count++; return orig(...args); };
+    try {
+      const restored = api.importStrategicSaveData(raw);
+      return count === 1 && restored.bases.length === EXPECTED_BASE_COUNT;
+    } finally { world.createStrategicBases = orig; }
+  })());
+  // 天候第3段階（2026-12-23）: 損傷・事故、港湾／飛行場、洋上給油・積載、AI回避
+  const findStormCenter = (pred) => {
+    for (let y = 1935; y < 1949; y++) for (let m = 1; m <= 12; m++) {
+      for (const s0 of wx.getStormsAt(y, m, 15, { seed: 12345 })) {
+        const c = wx.getWeatherAt(s0.lat, s0.lon, m, 15, y, { seed: 12345 });
+        if (pred(c)) return { s0, c, y, m };
+      }
+    }
+    return null;
+  };
+  check('天候第3段階: 危険度・港湾・飛行場・移送倍率が範囲内で好天は1、気候だけでは損傷閾値に届かない', (() => {
+    const hit = findStormCenter((c) => c.hazard >= 0.5);
+    const fair = wx.getWeatherAt(16, 144, 1, 15, 1938, { seed: 12345 });
+    const monsoon = wx.getWeatherAt(15, 89, 7, 15, 1938, { seed: 12345 });
+    return Boolean(hit) && hit.c.portMul >= 0.35 && hit.c.portMul < 0.8
+      && hit.c.airfieldMul >= 0.4 && hit.c.airfieldMul < 0.85
+      && hit.c.transferMul >= 0.25 && hit.c.transferMul < 0.7
+      && fair.hazard === 0 && fair.portMul === 1 && fair.airfieldMul === 1 && fair.transferMul === 1
+      && monsoon.hazard < 0.3 && monsoon.portMul < 1;
+  })());
+  check('天候第3段階: 暴風域中心級では洋上給油が中止され燃料を消費しない', (() => {
+    const hit = findStormCenter((c) => c.transferMul < 0.45);
+    if (!hit) return false;
+    wx.setDate(hit.m, 15, hit.y, 12345);
+    const oiler = { id: 'wx-oiler', short: '油槽船団', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 500, maxFuel: 1000, cargoLoad: { heavyOil: 800 },
+      ships: [{ name: '油槽船', classKey: 'kawasaki_tanker', sunk: false }] };
+    const target = { id: 'wx-target', short: '対象艦隊', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 100, maxFuel: 1000, cargoLoad: {},
+      ships: [{ name: '駆逐艦', classKey: 'kagero_dd', sunk: false }] };
+    const res = api.refuelFleetAtSea(oiler, target);
+    return res.ok === false && res.weatherAbort === true
+      && oiler.cargoLoad.heavyOil === 800 && target.fuel === 100;
+  })());
+  check('天候第3段階: 荒天港の積載量と飛行場の新規受入容量が細る', (() => {
+    const hit = findStormCenter((c) => c.portMul < 0.75 && c.airfieldMul < 0.8);
+    if (!hit) return false;
+    const mkBase = () => ({ ...st.bases.find((b) => b.id === 'tokyo'), lat: hit.s0.lat, lon: hit.s0.lon,
+      owner: 'JP', portLv: 5, airbaseLv: 5, airType: 'airfield', iron: 99999, airUnits: {} });
+    const srcFleet = st.fleets.find((f) => api.getFleetCargoCapacity(f).maxSupply > 200) || st.fleets[0];
+    const mkFleet = (base) => ({ ...srcFleet, id: 'wx-load', owner: 'JP',
+      lat: base.lat, lon: base.lon, dockedBaseId: base.id, cargoLoad: {}, troopLoad: [],
+      ships: (srcFleet.ships || []).map((sh) => ({ ...sh })) });
+    wx.setDate(hit.m, 15, hit.y, 12345);
+    const stormBase = mkBase();
+    const stormRes = api.loadCargoAndTroopsToFleet(mkFleet(stormBase), stormBase, { iron: 99999 }, []);
+    const stormCap = globalThis.SolomonStrategicStockpile.effectiveAirCap(stormBase);
+    wx.setDate(1, 15, 1938, 12345);
+    const fairBase = { ...mkBase(), lat: 16, lon: 144 };
+    const fairRes = api.loadCargoAndTroopsToFleet(mkFleet(fairBase), fairBase, { iron: 99999 }, []);
+    const fairCap = globalThis.SolomonStrategicStockpile.effectiveAirCap(fairBase);
+    return stormRes.ok && fairRes.ok && stormRes.curSupply < fairRes.curSupply
+      && stormCap < fairCap && fairCap === 120;
+  })());
+  check('天候第3段階: 損傷判定とAI回避が配線され沈没を入れない', (() => {
+    const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    const logiSrc = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
+    return econSrc.includes('applyStormDamage') && econSrc.includes('Math.max(45, before - Math.min(amt, dmgBudget))')
+      && econSrc.includes('weatherHash01') && aiSrc.includes('ownHazard >= 0.3')
+      && aiSrc.includes('destStormy') && logiSrc.includes('weatherAbort');
+  })());
+  check('天候第3段階監査: 積載・給油の連打で累計上限を超えない', (() => {
+    const hit = findStormCenter((c) => c.portMul < 0.8 && c.transferMul >= 0.55 && c.transferMul < 0.9);
+    if (!hit) return false;
+    wx.setDate(hit.m, 15, hit.y, 12345);
+    const base = { ...st.bases.find((b) => b.id === 'tokyo'), lat: hit.s0.lat, lon: hit.s0.lon,
+      owner: 'JP', portLv: 5, iron: 99999 };
+    const srcFleet = st.fleets.find((f) => api.getFleetCargoCapacity(f).maxSupply > 200) || st.fleets[0];
+    const fleet = { ...srcFleet, id: 'wx-repeat', owner: 'JP', lat: base.lat, lon: base.lon,
+      dockedBaseId: base.id, cargoLoad: {}, troopLoad: [],
+      ships: (srcFleet.ships || []).map((sh) => ({ ...sh })) };
+    const capMax = api.getFleetCargoCapacity(fleet).maxSupply;
+    for (let i = 0; i < 8; i++) api.loadCargoAndTroopsToFleet(fleet, base, { iron: 99999 }, []);
+    const loaded = api.getFleetUsedCargoWeight(fleet);
+    const oiler = { id: 'wx-oiler2', short: '油槽船団', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 500, maxFuel: 1000, cargoLoad: { heavyOil: 5000 },
+      ships: [{ name: '油槽船', classKey: 'kawasaki_tanker', sunk: false }] };
+    const target = { id: 'wx-target2', short: '対象艦隊', owner: 'JP', lat: hit.s0.lat, lon: hit.s0.lon,
+      dockedBaseId: null, fuel: 100, maxFuel: 1000, cargoLoad: {},
+      ships: [{ name: '駆逐艦', classKey: 'kagero_dd', sunk: false }] };
+    for (let i = 0; i < 6; i++) api.refuelFleetAtSea(oiler, target);
+    return loaded <= Math.floor(capMax * hit.c.portMul) + 1
+      && target.fuel <= 100 + Math.floor(900 * hit.c.transferMul) + 1;
+  })());
+  check('天候第3段階監査: 複数ストームで危険度が個体を混ぜない', (() => {
+    const c = wx.getWeatherAt(13.43, 141.79, 11, 5, 1935, { seed: 777 });
+    return c.hazard < 0.45 && Boolean(c.hazardStormId) === (c.hazard > 0);
+  })());
+  check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
+  // マップ改善6項目回帰（2026-12-15）: ラベル過密・鉄道主張・海域形状・地形密度・守備段階・勢力色
+  const kansai = drawAt(27, 1, 34.7, 135.5);
+  check('マップ改善: 関西圏詳細ズームで拠点名が接頭辞なしで読める',
+    ['京都', '神戸', '大阪'].every((n) => kansai.includes(n))
+    && !kansai.some((t) => /^\[(市|工|廠|河|山|林|川|島|泊)/.test(t)));
+  check('マップ改善: 兵科アイコンは選択中・交戦中のみ（関西圏で氾濫しない）',
+    kansai.filter((t) => ['歩', '砲', '輜', '機', '偵', '通', '衛', '治', '沿', '空'].includes(t)).length <= 5); // 選択中（京浜）の最大5件のみ
+  check('マップ改善: 守備表示は主要・選択・交戦のみで全拠点に出ない',
+    kansai.filter((t) => /守備/.test(t)).length <= 5); // ラベル外向き配置で主要拠点分が置けるようになった分を含む上限
+  check('マップ改善: 海域・勢力圏は海岸線クリップ、鉄道は詳細ズームで細線化',
+    (() => { const src = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+      return src.includes('clipToSea(ctx, w, h)') && src.includes('clipToLand(ctx, w, h)')
+        && src.includes('const zoomW = Math.max(0.68') && src.includes('rgba(217,164,65,0.78)'); })()); // 第3段階で太さは倍率に連続追随
+  check('マップ改善: 地形質感に平野が加わり密度が上がっている',
+    smap.TERRAIN_REGIONS.some((r) => r.kind === 'plain') && smap.TERRAIN_REGIONS.length >= 55);
+} catch (e) { check('戦略マップ・ブラッシュアップ回帰', false, e.stack); }
+
+
+
+// マップ改善監査回帰（2026-12-15）: 記録用モックでNaN・引数なしclip・情報漏れ・クラスタ警告を検出
+try {
+  const smap = globalThis.SolomonStrategicMap;
+  check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
+    smap.TERRAIN_REGIONS.length === 103 // 地形・地理データ細部2026-12-22（plateau/forest追加・中国山脈・砂漠平野是正）
+    && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest'].includes(r.kind)
+      && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 16.0 && r.lon === 98.5)
+    && !smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 15.5 && (r.lon === 102.0 || r.lon === 104.5)) // イサーン高原・チャオプラヤ平原を密林にしない（監査2026-12-21）
+    && smap.TERRAIN_REGIONS.some((r) => r.kind === 'mountain' && r.lat === 15.0 && r.lon === 107.5)); // アンナン山脈
+  check('地形細部: 海溝14件・plateau/forest・チベット置換・砂漠平野是正が揃う',
+    (() => { const gd = globalThis.SolomonGeoData; const R = smap.TERRAIN_REGIONS;
+      const count = (k) => R.filter((r) => r.kind === k).length;
+      return gd.BATHYMETRY.filter((f) => f.type === 'trench').length === 14
+        && gd.BATHYMETRY.every((f) => f.coords.length >= 4 && f.coords.flat().every(Number.isFinite))
+        && count('plateau') === 3 && count('forest') === 12 && count('mountain') === 44
+        && R.some((r) => r.kind === 'plateau' && r.lat === 33.0 && r.lon === 86.0) // チベット高原
+        && !R.some((r) => r.kind === 'mountain' && r.lat === 32.5 && r.lon === 88.0) // 旧チベット山地楕円は残らない
+        && R.some((r) => r.kind === 'mountain' && r.lat === 36.5 && r.lon === 85.0) // 崑崙
+        && R.some((r) => r.kind === 'plain' && r.lat === 30.5 && r.lon === 105.0) // 四川盆地
+        && R.some((r) => r.kind === 'desert' && r.lat === 43.5 && r.lon === 104.0) // ゴビ是正後
+        && !R.some((r) => r.kind === 'desert' && r.lat === 42.5 && r.lon === 103.0)
+        && R.some((r) => r.kind === 'forest' && r.lat === -39.5 && r.lon === 175.8); })()); // NZ北島林（陸上座標）
+  check('地形細部監査: 新海溝6件の帯が自己交差せず頂点が海面上（トンガねじれ・スンダ東縁陸上化の再発防止）',
+    (() => { const gd = globalThis.SolomonGeoData; const isLand = globalThis.SolomonSeaRoute?.isLand;
+      const norm = (lon) => (lon < -30 ? lon + 360 : lon);
+      const segX = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], t = [d[0] - c[0], d[1] - c[1]];
+        const den = r[0] * t[1] - r[1] * t[0]; if (!den) return false;
+        const u = ((c[0] - a[0]) * t[1] - (c[1] - a[1]) * t[0]) / den;
+        const v = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+        return u > 0.001 && u < 0.999 && v > 0.001 && v < 0.999; };
+      // 追加6件は BATHYMETRY 末尾側（陸棚3件の前）に連続する。件数でなく経度域で特定しないよう
+      // 海溝全体の自己交差なし＋スンダ/マニラ/トンガ帯の頂点海面上で判定する
+      const trenches = gd.BATHYMETRY.filter((f) => f.type === 'trench');
+      const selfFree = trenches.every((f) => { const pts = f.coords.map(([la, lo]) => [la, norm(lo)]);
+        for (let i = 0; i < pts.length; i++) for (let j = i + 2; j < pts.length; j++) {
+          if (i === 0 && j === pts.length - 1) continue;
+          if (segX(pts[i], pts[(i + 1) % pts.length], pts[j], pts[(j + 1) % pts.length])) return false;
+        } return true; });
+      const seaPts = typeof isLand === 'function' && trenches.slice(-6)
+        .every((f) => f.coords.every(([la, lo]) => !isLand(la, lo > 180 ? lo - 360 : lo)));
+      return selfFree && seaPts; })());
+  // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
+  const prevPath2D = globalThis.Path2D;
+  globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
+  const calls = [];
+  const recCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '',
+    save() { calls.push(['save']); }, restore() { calls.push(['restore']); },
+    beginPath() {}, closePath() {}, moveTo(x, y) { calls.push(['moveTo', x, y]); }, lineTo(x, y) { calls.push(['lineTo', x, y]); },
+    quadraticCurveTo(cx, cy, x, y) { calls.push(['quadraticCurveTo', cx, cy, x, y]); },
+    stroke() { calls.push(['stroke', this.strokeStyle]); }, fill() { calls.push(['fill', this.fillStyle]); },
+    clearRect() {}, fillRect(x, y, w2, h2) { calls.push(['fillRect', x, y, w2, h2]); }, strokeRect() {},
+    setLineDash() {}, clip(path) { calls.push(['clip', path ? 'path' : 'NOARG']); }, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+    arc(x, y, r) { calls.push(['arc', x, y, r]); }, ellipse(x, y, rx, ry) { calls.push(['ellipse', x, y, rx, ry]); },
+    rect() {}, measureText: (t) => ({ width: String(t).length * 8 }),
+    fillText(t, x, y) { calls.push(['fillText', String(t), x, y, this.fillStyle]); } };
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const drawRec = (scale, lat, lon, layers, extra = {}) => {
+    calls.length = 0;
+    smap.focusGeo(lat, lon, scale, 900, 400);
+    smap.drawStrategicMap(recCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+      selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: layers || {},
+      currentTurn: 1, tradeContracts: [], historical: st.historical, airFlights: [], combatMarkers: [], ...extra });
+    return [...calls];
+  };
+  const allOn = drawRec(9, 35.5, 138, { control: true, airRange: true, seaControl: true, recon: true, supply: true });
+  const allOff = drawRec(9, 35.5, 138, {});
+  check('マップ監査: 描画コールにNaNがなく引数なしclipもない（山脈陰影クリップ）',
+    allOn.every((c) => c.slice(1).every((v) => typeof v !== 'number' || Number.isFinite(v)))
+    && !allOn.some((c) => c[0] === 'clip' && c[1] === 'NOARG')
+    && allOn.some((c) => c[0] === 'clip' && c[1] === 'path'),
+    JSON.stringify(allOn.filter((c) => c.slice(1).some((v) => typeof v === 'number' && !Number.isFinite(v))).slice(0, 5)));
+  check('マップ監査: 情報レイヤーON/OFFで描画コール列が実際に変わる',
+    allOn.length > allOff.length + 20);
+  check('マップ監査: save/restoreが釣り合う',
+    allOn.filter((c) => c[0] === 'save').length === allOn.filter((c) => c[0] === 'restore').length);
+  // 敵tier1拠点の施設・要塞の正確値が地図に出ない（概算のみ）。陽性対照として自軍詳細は出る
+  const manila = st.bases.find((b) => b.id === 'manila');
+  manila.fortLevel = 3;
+  const enemyTexts = drawRec(20, manila.lat, manila.lon, {}).filter((c) => c[0] === 'fillText').map((c) => c[1]);
+  const homeTexts2 = drawRec(20, 35.62, 139.78, {}).filter((c) => c[0] === 'fillText').map((c) => c[1]);
+  check('マップ監査: 敵拠点の港/空/要塞の正確値が漏れず概算のみ（自軍は詳細表示）',
+    !enemyTexts.some((t) => /港\d|空\d|要塞\d/.test(t)) && enemyTexts.some((t) => /施設[大中小]規模/.test(t))
+    && homeTexts2.some((t) => /港5/.test(t)));
+  manila.fortLevel = 0;
+  // クラスタ警告バッジとクラスタラベルの当たり判定（拡大）
+  const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const tokyo = stC.bases.find((b) => b.id === 'tokyo');
+  tokyo.groundBattle = { active: true, breakthrough: 40 };
+  calls.length = 0;
+  smap.focusGeo(35.5, 138, 1.6, 900, 400);
+  smap.drawStrategicMap(recCtx, 900, 400, { bases: stC.bases, fleets: [], factions: stC.factions,
+    autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+    selectedType: 'base', selectedId: 'osaka', pendingEncounters: [], mapLayers: {},
+    currentTurn: 1, tradeContracts: [], historical: stC.historical, airFlights: [], combatMarkers: [] });
+  const clusterLabel = calls.find((c) => c[0] === 'fillText' && /他\d+拠点$/.test(c[1]));
+  const clusterHit = clusterLabel
+    ? smap.findHitUnit(clusterLabel[2] + 4, clusterLabel[3] - 4, 900, 400, stC.bases, [], 'JP', 1935, 1, { selectedType: 'base', selectedId: 'osaka' })
+    : null;
+  check('マップ監査: クラスタに交戦バッジが出てラベルタップでもクラスタ拡大判定になる',
+    calls.some((c) => c[0] === 'fillText' && c[1] === '⚔')
+    && Boolean(clusterHit?.cluster?.length > 1));
+  // 停泊バッジ数字が白地に白文字でない
+  const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const jpFleet = stD.fleets.find((f) => f.owner === 'JP');
+  const tokyoD = stD.bases.find((b) => b.id === 'tokyo');
+  jpFleet.dockedBaseId = 'tokyo'; jpFleet.lat = tokyoD.lat; jpFleet.lon = tokyoD.lon;
+  calls.length = 0;
+  smap.focusGeo(tokyoD.lat, tokyoD.lon, 20, 900, 400);
+  smap.drawStrategicMap(recCtx, 900, 400, { bases: stD.bases, fleets: stD.fleets, factions: stD.factions,
+    autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1935, eraMonth: 1,
+    selectedType: 'base', selectedId: 'osaka', pendingEncounters: [], mapLayers: {},
+    currentTurn: 1, tradeContracts: [], historical: stD.historical, airFlights: [], combatMarkers: [] });
+  check('マップ監査: 停泊バッジの数字が濃色文字で読める',
+    calls.some((c) => c[0] === 'fillText' && c[1] === '1' && c[4] === '#0b2239'));
+  if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+} catch (e) { check('マップ改善監査回帰', false, e.stack); }
+
+// 戦略マップ質感刷新B案第3段階回帰（2026-12-21）: 航路平滑化・並行線横ずれ・補給フロー・LODフェード
+try {
+  const smap = globalThis.SolomonStrategicMap;
+  // LODフェード関数: 境界ちょうど0.5、前後±15%（対数）で0→1、単調
+  check('第3段階: lodAlphaは境界で0.5・±15%で0/1・単調',
+    Math.abs(smap.lodAlpha(3.2, 3.2) - 0.5) < 1e-9
+    && smap.lodAlpha(3.2 / 1.15, 3.2) < 1e-9 && smap.lodAlpha(3.2 * 1.15, 3.2) > 1 - 1e-9
+    && [2, 2.8, 3.2, 3.6, 5].every((v, i, a) => i === 0 || smap.lodAlpha(v, 3.2) >= smap.lodAlpha(a[i - 1], 3.2)));
+  check('第3段階: LOD4段階（戦略/作戦/地域/詳細）の境界が3.2/7/16',
+    JSON.stringify(smap.LOD_BOUNDARIES) === '[3.2,7,16]'
+    && smap.lodStage(2) === 1 && smap.lodStage(3.2) === 2 && smap.lodStage(7) === 3 && smap.lodStage(16) === 4);
+  check('第3段階: tier3は戦略で全濃度・作戦/地域で消え・詳細で薄く現れる',
+    smap.tier3Alpha(2) === 1 && smap.tier3Alpha(5) === 0 && smap.tier3Alpha(10.5) > 0.2 && smap.tier3Alpha(10.5) < 0.5
+    && smap.tier3Alpha(20) > smap.tier3Alpha(10.5));
+  // 角丸め: 端点不変、丸め量は隣接区間28%・上限px以内
+  const cmds = smap.buildSmoothPathCommands([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }], 10);
+  check('第3段階: 角丸めは端点を動かさず上限10pxで二次ベジェ化する',
+    cmds[0][1] === 0 && cmds[0][2] === 0 && cmds[cmds.length - 1][1] === 100 && cmds[cmds.length - 1][2] === 100
+    && cmds.some((c) => c[0] === 'q' && c[1] === 100 && c[2] === 0)
+    && cmds.some((c) => c[0] === 'l' && c[1] === 90 && c[2] === 0));
+  const cmdsShort = smap.buildSmoothPathCommands([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 20);
+  check('第3段階: 短区間の丸め量は隣接区間の28%以内',
+    cmdsShort.some((c) => c[0] === 'l' && Math.abs(c[1] - 7.2) < 1e-9 && c[2] === 0));
+  // 横ずれ: 端点不変・中間約4px・往復（符号反転）で同じ物理位置
+  const fwd = smap.offsetPolylinePoints([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }], 4, 1);
+  const rev = smap.offsetPolylinePoints([{ x: 200, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 0 }], 4, -1);
+  check('第3段階: 補給線の横ずれは端点不変・中間4px・往復で同じ側',
+    fwd[0].x === 0 && fwd[0].y === 0 && fwd[2].x === 200 && Math.abs(fwd[1].y + 4) < 1e-9
+    && Math.abs(rev[1].y - fwd[1].y) < 1e-9);
+  const two = smap.offsetPolylinePoints([{ x: 0, y: 0 }, { x: 100, y: 0 }], 4, 1);
+  check('第3段階: 2点の補給線も端点を残して中間を横ずれさせる',
+    two.length === 4 && two[0].y === 0 && two[3].y === 0 && Math.abs(two[1].y + 4) < 1e-9);
+  // 監査2026-12-21: 短い2点線では横ずれが線長に対して過大にならない
+  const twoShort = smap.offsetPolylinePoints([{ x: 0, y: 0 }, { x: 20, y: 0 }], 4, 1);
+  check('第3段階監査: 短い2点線の横ずれは線長に応じて縮小する',
+    Math.abs(twoShort[1].y + 4 * 20 / 60) < 1e-9 && twoShort[0].y === 0 && twoShort[3].y === 0);
+  // 実描画: 補給レイヤーで二次ベジェ（平滑化）と有限座標のみが出る
+  const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const calls3 = [];
+  const rec3 = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', lineJoin: '', lineCap: '', globalAlpha: 1,
+    save() {}, restore() {}, beginPath() {}, closePath() {},
+    moveTo(x, y) { calls3.push(['moveTo', x, y]); }, lineTo(x, y) { calls3.push(['lineTo', x, y]); },
+    quadraticCurveTo(cx, cy, x, y) { calls3.push(['quadraticCurveTo', cx, cy, x, y]); },
+    stroke() {}, fill() {}, clearRect() {}, fillRect() {}, strokeRect() {}, setLineDash() {}, clip() {}, translate() {},
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+    arc(x, y, r) { calls3.push(['arc', x, y, r]); }, ellipse() {}, rect() {},
+    measureText: (t) => ({ width: String(t).length * 8 }), fillText() {} };
+  smap.focusGeo(35.5, 138, 10.5, 900, 400);
+  smap.drawStrategicMap(rec3, 900, 400, { bases: st3.bases, fleets: st3.fleets, factions: st3.factions,
+    autoConvoys: st3.autoConvoys, landConvoys: st3.landConvoys, aidRoutes: st3.aidRoutes, playerSide: 'JP',
+    eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+    mapLayers: { supply: true }, currentTurn: 1, tradeContracts: st3.tradeContracts,
+    historical: st3.historical, airFlights: [], combatMarkers: [] });
+  check('第3段階: 補給レイヤー描画で角丸め（二次ベジェ）が出て座標が有限',
+    calls3.some((c) => c[0] === 'quadraticCurveTo')
+    && calls3.every((c) => c.slice(1).every(Number.isFinite)), `calls=${calls3.length}`);
+} catch (e) { check('戦略マップ第3段階回帰', false, e.stack); }
+
+};

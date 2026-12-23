@@ -232,8 +232,8 @@
   bindAll(document, 'data-log-filter', (val) => { logFilter = val; document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b.dataset.logFilter === logFilter)); renderBattleLogs(); });
   cui.bindModal('log-modal', 'close-log-modal', 'log-expand-btn', () => { $('log-modal').classList.add('open'); renderBattleLogs(); });
   cui.bindModal('catalog-modal', 'close-catalog-modal', 'catalog-btn', () => ui.renderCatalogModal(battleState));
-    if ($('wiki-btn')) $('wiki-btn').onclick = () => window.SolomonWiki?.openWiki();
-    if ($('encyclopedia-btn')) $('encyclopedia-btn').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
+    if ($('wiki-btn')) $('wiki-btn').onclick = () => cui.openWikiLazy();
+    if ($('encyclopedia-btn')) $('encyclopedia-btn').onclick = () => cui.openEncyclopediaLazy();
   cui.bindModal('ship-modal', 'close-ship-modal');
   cui.bindModal('split-modal', 'close-split-modal');
   cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
@@ -525,7 +525,7 @@
 
     if (!isFr) {
       meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${api.getDetailLevelLabel(lv)}</span></span>` +
-        (lv >= 2 ? `<span>推定規模: <b>${disp.intel?.estimatedCount || sum?.count || '?'}隻</b>（${disp.intel?.estimatedRoles || ''}）${disp.intel?.misidentifiedNote ? ` ※${disp.intel.misidentifiedNote}` : ''}</span>` : '') +
+        (lv >= 2 ? `<span>推定規模: <b>${disp.intel?.estimatedCount || (sum?.count ? `約${Math.max(1, Math.round(sum.count / 2))}〜${sum.count * 2}` : '?')}隻</b>（${disp.intel?.estimatedRoles || ''}）${disp.intel?.misidentifiedNote ? ` ※${disp.intel.misidentifiedNote}` : ''}</span>` : '') +
         (lv >= 3 ? `<div class="ship-list-box"><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` : '');
       if (lv >= 3) renderShipChips($('fleet-ship-chips'), f, false);
       return updateUI();

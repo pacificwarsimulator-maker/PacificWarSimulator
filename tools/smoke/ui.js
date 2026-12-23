@@ -5,7 +5,7 @@
 // セーブ読込・部隊選択の実操作 → 詳細パネルの描画HTMLとボタン配線を検証する。
 'use strict';
 module.exports = async (ctx) => {
-  const { check, root, fs, path, vm, api, world, domStub, cancelAnimationFrames } = ctx;
+  const { check, root, fs, path, vm, api, world, domStub, cancelAnimationFrames, EXPECTED_BASE_COUNT } = ctx;
   const $ = (id) => document.getElementById(id);
   const tick = () => new Promise((r) => setImmediate(r));
   const renderedHtml = []; // 内部キー露出チェック用に全描画を集める
@@ -436,6 +436,36 @@ module.exports = async (ctx) => {
     collect($('wiki-modal-body').innerHTML);
     check('UIwiki: 開いて本文が描画される', $('wiki-modal-body').innerHTML.length > 500
       && $('wiki-modal').classList.contains('open'));
+    // 遅延読込ローダ実経路（2026-12-24スリム化）: 未読込→ローディング→失敗文面→再試行→開く
+    {
+      const realWiki = globalThis.SolomonWiki;
+      const findLazyScript = () => [...document.body.children]
+        .filter((el) => String(el.src || '').includes('ui/wiki.js')).pop();
+      try {
+        delete globalThis.SolomonWiki;
+        $('wiki-modal').classList.remove('open');
+        $('btn-open-wiki').click();
+        const loadingShown = $('wiki-modal').classList.contains('open')
+          && $('wiki-modal-body').innerHTML.includes('読み込んでいます');
+        const firstScript = findLazyScript();
+        if (firstScript?.onerror) firstScript.onerror();
+        await tick();
+        const failureShown = $('wiki-modal-body').innerHTML.includes('読み込みに失敗しました');
+        const retryBtn = $('wiki-modal-body').querySelector('[data-lazy-retry]');
+        if (retryBtn) retryBtn.click();
+        const secondScript = findLazyScript();
+        globalThis.SolomonWiki = realWiki;
+        if (secondScript?.onload) secondScript.onload();
+        await tick();
+        check('UI遅延読込: wiki初回はローディング→失敗文面→再試行で開く',
+          loadingShown && failureShown && Boolean(retryBtn) && secondScript !== firstScript
+          && $('wiki-modal-body').innerHTML.length > 500
+          && !$('wiki-modal-body').innerHTML.includes('読み込みに失敗しました'),
+          `loading=${loadingShown} failure=${failureShown} retry=${Boolean(retryBtn)}`);
+      } finally {
+        globalThis.SolomonWiki = realWiki;
+      }
+    }
     // 海戦判断待ち中は「3日進める」が無効化され、押しても日付が進まない（2026-12-20）
     {
       const stPend = newState();
@@ -1002,7 +1032,7 @@ module.exports = async (ctx) => {
     localStorage.clear(); sessionStorage.clear();
     const saveRes = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save',
       api.exportStrategicSaveData(st),
-      { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: 331 });
+      { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: EXPECTED_BASE_COUNT });
     runApp('ui/strategic-app.js');
     $('tab-menu-load').click();
     await tick(); await tick();
@@ -1023,7 +1053,7 @@ module.exports = async (ctx) => {
     for (let i = 0; i < 2000 && !$('strat-log').innerHTML.includes('保存しました'); i++) await new Promise((r) => setTimeout(r, 5));
     const manualHeader = cui.parseStoredHeader(cui.storageGet('pacificwar_strategic_save'));
     check('UI圧縮セーブ: 手動セーブが圧縮封筒で保存される',
-      Boolean(manualHeader) && manualHeader.compression === 'gzip' && manualHeader.meta.baseCount === 331,
+      Boolean(manualHeader) && manualHeader.compression === 'gzip' && manualHeader.meta.baseCount === EXPECTED_BASE_COUNT,
       JSON.stringify(manualHeader));
     // 圧縮ハンドオフで戦術画面が起動する
     const bs = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', currentTurn: 1, bases: api.bases });
@@ -1282,8 +1312,9 @@ module.exports = async (ctx) => {
         `before=${beforeFrame} calls=${moveCalls} offsetX=${view.offsetX}`);
     }
     const modalsSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const staffTodoSrc = fs.readFileSync(path.join(root, 'ui/strategic-staff-todo.js'), 'utf8');
     check('UI横画面監査: 外交バッジは保留中判断も数え、外交操作後はtodo・バッジを更新する',
-      modalsSrc.includes('heldDecisions') && modalsSrc.includes('decisionCount = pendingCount + heldCount')
+      staffTodoSrc.includes('heldDecisions') && staffTodoSrc.includes('decisionCount = pendingCount + heldCount')
       && (modalsSrc.match(/renderFactionModal\(ctxObj\); ctxObj\.updateAll/g) || []).length >= 5);
     check('UI横画面監査: バッジは絶対配置でボタン幅が変わらず、stickyは見出しの下に収まる',
       css.includes('.hdr-badge { position: absolute;')

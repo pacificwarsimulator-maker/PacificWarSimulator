@@ -1,5 +1,5 @@
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   // 陸軍工廠生産・備蓄在庫解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?, dev?]
   // dev = 兵器開発ノード生成仕様 [seq, 設計開始年, 開発日数, tier, col, 前提キー, 上書き{key,name,desc,exclusive}?]（data/tech-tree.js が生成）
   const mkGroundBuild = (minYear, lotSize, buildDays, cost, scrap, reqTech = null, dev = null) => ({
@@ -579,7 +579,7 @@
     if (sendAmt <= 0) return { ok: false, reason: '輸送可能な物資備蓄がありません。' };
 
     const maxStock = logistics?.getBaseMaxStock ? logistics.getBaseMaxStock(destBase) : {};
-    const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxStock, supplyKey) : 99999) - (destBase[supplyKey] || 0));
+    const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxStock, supplyKey) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (destBase[supplyKey] || 0));
     if (room <= 0) return { ok: false, reason: `${destBase.short}の保管庫が満杯です。` };
 
     const capacityLeft=global.SolomonHistorical?.railRemainingCapacity?.(battleState,route.railwayId,fromBase.owner)??99999;const actualSend = Math.min(sendAmt, Math.ceil(room / Math.max(0.2, terrain.supplyEff)),capacityLeft);if(actualSend<=0)return{ok:false,reason:'路線容量が満杯のため、今ターンは輸送できません。'};global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,actualSend,fromBase.owner);global.SolomonHistorical?.reserveRailCapacity?.(battleState,route.railwayId,actualSend,fromBase.owner,(battleState?.currentTurn||1)+1);

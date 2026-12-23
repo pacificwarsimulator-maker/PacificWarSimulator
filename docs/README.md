@@ -166,4 +166,25 @@
 - [i121-art-2026-12-24.md](i121-art-2026-12-24.md)
 - [portland-art-2026-12-24.md](portland-art-2026-12-24.md)
 
-最新の保守性点検は `maintainability-2026-12-18.md`、直近の全体監査は `overall-audit-performance-2026-12-18.md`。
+- [aa-refit-consistency-2026-12-20.md](aa-refit-consistency-2026-12-20.md)
+- [build-days-redesign-2026-12-20.md](build-days-redesign-2026-12-20.md)
+- [ci-smoke-failure-2026-12-19.md](ci-smoke-failure-2026-12-19.md)
+- [encounter-save-consistency-2026-12-20.md](encounter-save-consistency-2026-12-20.md)
+- [fuso-aa-stage-2026-12-20.md](fuso-aa-stage-2026-12-20.md)
+- [historical-audit-2026-12-20.md](historical-audit-2026-12-20.md)
+- [maintainability-2026-12-18.md](maintainability-2026-12-18.md)
+- [overall-audit-2026-12-20.md](overall-audit-2026-12-20.md)
+- [overall-slim-perf-bug-maintainability-2026-12-24.md](overall-slim-perf-bug-maintainability-2026-12-24.md)
+- [overall-proposals-slim-2026-12-24.md](overall-proposals-slim-2026-12-24.md)
+- [overall-proposals-perf-2026-12-24.md](overall-proposals-perf-2026-12-24.md)
+- [overall-proposals-maintainability-2026-12-24.md](overall-proposals-maintainability-2026-12-24.md)
+- [production-obsolescence-2026-12-21.md](production-obsolescence-2026-12-21.md)
+- [requisitioned-transport-2026-12-20.md](requisitioned-transport-2026-12-20.md)
+- [requisitioned-transport-national-2026-12-20.md](requisitioned-transport-national-2026-12-20.md)
+- [sea-blockade-supply-2026-12-22.md](sea-blockade-supply-2026-12-22.md)
+- [small-base-frontline-supply-2026-12-20.md](small-base-frontline-supply-2026-12-20.md)
+- [tier3-zero-production-2026-12-19.md](tier3-zero-production-2026-12-19.md)
+- [uk-transport-2026-12-20.md](uk-transport-2026-12-20.md)
+- [yamato-armament-stages-2026-12-20.md](yamato-armament-stages-2026-12-20.md)
+
+最新の全体チェックは `overall-slim-perf-bug-maintainability-2026-12-24.md`。記録文書本文の「未push」は当時の記録として残し、冒頭の状態行だけをpush時に更新する。

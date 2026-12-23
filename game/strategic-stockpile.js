@@ -1,5 +1,5 @@
 (function(global){
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
   const syncBaseFuelTotal = (b) => global.SolomonLogistics?.syncBaseFuelTotal?.(b);

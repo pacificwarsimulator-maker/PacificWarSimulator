@@ -1,5 +1,5 @@
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   // 軍需工場生産・備蓄在庫解体スペック定義ヘルパー: [minYear, lotSize, buildDays, [fuel, ammo, cement], [scrapFuel, scrapAmmo, scrapCement], reqTech?, dev?]
   // dev = 兵器開発ノード生成仕様 [seq, 設計開始年, 開発日数, tier, col, 前提キー, 上書き{key,name,desc,exclusive}?]（data/tech-tree.js が生成）
   const mkAirBuild = (minYear, lotSize, buildDays, cost, scrap, reqTech = null, dev = null) => ({

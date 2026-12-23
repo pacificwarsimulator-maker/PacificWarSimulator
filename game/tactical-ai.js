@@ -1,5 +1,5 @@
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
 
   const SUB_PATROL_ANCHORS = {
@@ -93,7 +93,7 @@
     const isDayOrTwilight = phase !== 'night';
     // 研究進行は戦略ターン本体のみ（航空時間刻みでの二重進行を廃止）
 
-    const allFactions = logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU'];
+    const allFactions = logi.ALL_FACTIONS || global.SolomonConstants.ALL_FACTIONS;
     const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
     const getBaseAvailAvgas = (b) => (typeof b?.avgas === 'number' ? b.avgas : (b?.fuel || 0));
 
@@ -524,7 +524,7 @@
     const rolePoints = { CV: 120, CVL: 85, CVE: 60, BB: 110, BC: 95, CA: 55, CS: 45, AV: 40, CL: 32, CLT: 36, DD: 18, DE: 12, APD: 16, TP: 24, PB: 12, SS: 22 };
     const mkStat = () => ({ sunk: [], heavyDamaged: [], withdrawn: [], active: [], lossPts: 0, basePts: 0 });
     const stats = { AXIS: mkStat(), ALLIES: mkStat() };
-    (logi.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU']).forEach((code) => { stats[code] = mkStat(); });
+    (logi.ALL_FACTIONS || global.SolomonConstants.ALL_FACTIONS).forEach((code) => { stats[code] = mkStat(); });
 
     const inspectFleetList = (list, isWithdrawn) => (list || []).forEach((f) => {
       const side = f.owner, ak = logi.getAllianceKey?.(side);

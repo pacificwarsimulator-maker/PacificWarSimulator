@@ -1,5 +1,5 @@
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
 
   function evaluateHiddenBaseDiscovery(fleets, airFlights, baseList = null, playerSide = 'JP', phase = 'day') {
@@ -222,9 +222,23 @@
       alliedByObserver.set(observer, allied);
       enemyByObserver.set(observer, enemy);
     }
-    // 基地警戒範囲は同盟拠点でだけ必要になるため、初回参照時に計算して保持する
-    const baseGuard = new Map();
-    const guardOf = (b) => { if (!baseGuard.has(b)) baseGuard.set(b, logi.getBaseAutoGuardRange(b, phase)); return baseGuard.get(b); };
+    // 基地警戒範囲は同盟拠点でだけ必要になるため、初回参照時に計算して保持する。
+    // 戦略ターンの72時間ループでは sharedCache 経由で時間帯を跨いで保持する
+    // （2026-12-24軽量化）。警戒範囲の入力（飛行場Lv・種別・電探Lv）が
+    // 変わった拠点は再計算するため、72時間内の損傷・拡張でも結果は不変。
+    const baseGuard = options?.sharedCache?.baseGuard instanceof Map
+      ? options.sharedCache.baseGuard : new Map();
+    const guardOf = (b) => {
+      const airbaseLv = b.airbaseLv || 0, airType = b.airType || null;
+      const radarLv = b.facilities?.radar?.lv || 0;
+      let entry = baseGuard.get(b);
+      if (!entry || entry.airbaseLv !== airbaseLv || entry.airType !== airType || entry.radarLv !== radarLv) {
+        entry = { airbaseLv, airType, radarLv, day: undefined, twilight: undefined, night: undefined };
+        baseGuard.set(b, entry);
+      }
+      if (entry[phase] === undefined) entry[phase] = logi.getBaseAutoGuardRange(b, phase);
+      return entry[phase];
+    };
     const flightSensor = new Map();
     for (let i = 0; i < flightList.length; i++) {
       const af = flightList[i];

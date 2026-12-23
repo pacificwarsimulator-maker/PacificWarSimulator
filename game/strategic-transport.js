@@ -1,6 +1,6 @@
 // 輸送系（援蒋ルート・鉄道網・陸路輸送・定期輸送船団）。strategic-economy.js から分離
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
   // 使用権港（進駐先）も定期輸送の宛先・積出に認める（2026-12-23判断待ち。
@@ -422,7 +422,7 @@
         // ロックは送出元基準（陸路輸送が積み出す拠点・品目を自動配分が横取りしない）
         if (!src || !dst || lockedExports.get(src.id)?.has(k)) continue;
 
-        const maxDst = (logi.capOf ? logi.capOf(maxStockOf(dst), k) : 99999);
+        const maxDst = (logi.capOf ? logi.capOf(maxStockOf(dst), k) : global.SolomonConstants.STOCK_CAP_FALLBACK);
         // 逆流・振動防止: 送出側が自らも需要拠点なら在庫差の半分まで（相手を追い越して翌ターン逆流させない）、
         // 需要のない余剰拠点からも自拠点備蓄の15%（上限300）を残す。
         const srcWant = src === a ? aWant : bWant;
@@ -609,7 +609,7 @@
         const leftover = {};
         Object.entries(cargoMap || {}).forEach(([k, amt]) => {
           if (!Number.isFinite(amt) || amt <= 0) return;
-          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0));
+          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0));
           const add = Math.min(amt, room);
           if (add > 0) {
             toBase[k] = (toBase[k] || 0) + add;
@@ -654,7 +654,7 @@
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
       const resKeys = (lc.resources || []).filter((k) => {
         const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-        const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0));
+        const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0));
         return avail >= 10 && room >= 10;
       });
 
@@ -664,7 +664,7 @@
         // 自動最適化: 容量を均等割りではなく到着先の不足量（上限までの空き）に比例配分し、満杯品目へ枠を浪費しない
         const deficits = resKeys.map((k) => Math.min(
           Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0)),
-          Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0))));
+          Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0))));
         const deficitTotal = deficits.reduce((a, v) => a + v, 0) || 1;
         const loaded = {};
         let totalLoaded = 0;
@@ -672,7 +672,7 @@
         resKeys.forEach((k, idx) => {
           if (remCap <= 0) return;
           const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0));
+          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0));
           const share = Math.max(20, Math.floor((lc.batchCapacity || 450) * deficits[idx] / deficitTotal));
           const take = Math.min(avail, room, share, remCap);
           if (take > 0) {
@@ -686,7 +686,7 @@
           resKeys.slice().sort((x, y) => deficits[resKeys.indexOf(y)] - deficits[resKeys.indexOf(x)]).forEach((k) => {
             if (remCap <= 0) return;
             const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-            const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : 99999) - (toBase[k] || 0) - (loaded[k] || 0));
+            const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0) - (loaded[k] || 0));
             const take = Math.min(avail, room, remCap);
             if (take > 0) {
               fromBase[k] = Math.max(0, (fromBase[k] || 0) - take);
@@ -698,7 +698,7 @@
         }
         syncBaseFuelTotal(fromBase);
         (pathCheck.edges||[]).forEach(e=>global.SolomonHistorical?.reserveRailCapacity?.(strategicState,e.railwayId,totalLoaded,lc.owner));
-        const desiredLoad=Math.min(desiredCap,resKeys.reduce((a,k)=>a+Math.min(Math.max(0,(fromBase[k]||0)+ (loaded[k]||0) - (lc.reserveMin||0)),Math.max(0,(maxS[k]||99999)-(toBase[k]||0))),0));lc.backlog=bottleneck<desiredCap?Math.max(0,desiredLoad-totalLoaded):0;
+        const desiredLoad=Math.min(desiredCap,resKeys.reduce((a,k)=>a+Math.min(Math.max(0,(fromBase[k]||0)+ (loaded[k]||0) - (lc.reserveMin||0)),Math.max(0,(maxS[k]||global.SolomonConstants.STOCK_CAP_FALLBACK)-(toBase[k]||0))),0));lc.backlog=bottleneck<desiredCap?Math.max(0,desiredLoad-totalLoaded):0;
         // 即時ログは出さず、隘路区間と不足量を記録して兵站隘路報告へ集約する（通知過多防止）
         lc.backlogInfo = lc.backlog > 0 && bottleneckEdge ? { railwayId: bottleneckEdge.edge.railwayId,
           routeName: bottleneckEdge.edge.name || lc.name, shortfall: lc.backlog,
@@ -889,7 +889,7 @@
       const reserve = Math.min(250, Math.round((srcMax[k] || 0) * 0.12));
       const avail = Math.max(0, (base[k] || 0) + (opts.extraStock?.[k] || 0) - reserve);
       const destRoom = destBase
-        ? Math.max(0, (logi.capOf ? logi.capOf(destMax, k) : 99999) - (destBase[k] || 0) - (cargoLoad[k] || 0))
+        ? Math.max(0, (logi.capOf ? logi.capOf(destMax, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (destBase[k] || 0) - (cargoLoad[k] || 0))
         : avail;
       return { k, avail, want: Math.min(avail, destRoom), loaded: 0 };
     }).filter((pl) => pl.want > 0);
@@ -1105,7 +1105,7 @@
           const lost = amt - arrived;
           if (lost > 0) lostList.push(`${logi.getResourceLabel?.(k) || k}${lost}`);
           fleet.cargoLoad[k] = arrived;
-          const drop = Math.min(arrived, unloadBudget, Math.max(0, (logi.capOf ? logi.capOf(maxS, k) : 99999) - (base[k] || 0)));
+          const drop = Math.min(arrived, unloadBudget, Math.max(0, (logi.capOf ? logi.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (base[k] || 0)));
           if (drop > 0) {
             unloadBudget -= drop;
             fleet.cargoLoad[k] -= drop;

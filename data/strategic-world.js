@@ -1291,7 +1291,9 @@
     'ise_hybrid_bb', 'kitakami_torpedo_cl',
     'kongo_bb', 'ise_bb', 'fuso_bb', 'myoko_ca', 'takao_ca', 'mogami_ca',
     // 第2段階（2026-12-23）: 長門型②③・金剛型③・青葉型②・古鷹型②・多摩木曾型
-    'nagato_bb', 'nagato_1944_bb', 'kongo_1944_bb', 'aoba_ca', 'furutaka_ca', 'tama_aa_cl'
+    'nagato_bb', 'nagato_1944_bb', 'kongo_1944_bb', 'aoba_ca', 'furutaka_ca', 'tama_aa_cl',
+    // 2026-12-24全体チェック: 千歳型軽空母・最上型航空巡・摩耶型防空重巡・五十鈴型防空軽巡
+    'chitose_cvl', 'mogami_aviation_ca', 'maya_aa_ca', 'isuzu_aa_cl'
   ]);
   // 開発前提の系譜が無い代表的な後継（表示と終了年の前倒しに使う）。
   const SUCCESSOR_OVERRIDES = {

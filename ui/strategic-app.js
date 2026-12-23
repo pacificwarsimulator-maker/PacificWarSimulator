@@ -2,8 +2,9 @@
 (function() {
   const api = window.SolomonLogistics, world = window.SolomonStrategicWorld, smap = window.SolomonStrategicMap;
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround, treeApi = window.SolomonTechTree;
-  const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, tacUi = window.SolomonTacticalUI, cui = window.SolomonCommonUI;
-  if (!api || !world || !smap || !stratAi || !ui || !tacUi || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers || !window.SolomonRng || !window.SolomonHistorical || !window.SolomonStrategicStockpile || !window.SolomonStrategicTrade || !window.SolomonStrategicTransport || !window.SolomonCoastline || !window.SolomonSeaRoute || !window.SolomonSeaRouteNm || !window.SolomonWiki || !window.SolomonWeather) {
+  const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
+  // wiki・図鑑・識別図譜（艦影）束は遅延読込のため必須ガードに入れない（ui/common.js のローダ経由で開く）
+  if (!api || !world || !smap || !stratAi || !ui || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers || !window.SolomonRng || !window.SolomonHistorical || !window.SolomonStrategicStockpile || !window.SolomonStrategicTrade || !window.SolomonStrategicTransport || !window.SolomonCoastline || !window.SolomonSeaRoute || !window.SolomonSeaRouteNm || !window.SolomonWeather) {
     window.__PWS_RENDER_BOOT_ERROR__?.('ゲームの読み込みに失敗しました。ページを再読み込みしてください。');
     return;
   }
@@ -322,10 +323,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     };
     $('tab-menu-scenario').onclick = () => switchMenuTab(true);
     $('tab-menu-load').onclick = () => switchMenuTab(false);
-    if ($('tab-menu-wiki')) $('tab-menu-wiki').onclick = () => window.SolomonWiki?.openWiki();
-    if ($('btn-open-wiki')) $('btn-open-wiki').onclick = () => window.SolomonWiki?.openWiki();
-    if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
-    if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => window.SolomonWeaponEncyclopedia?.openEncyclopedia();
+    if ($('tab-menu-wiki')) $('tab-menu-wiki').onclick = () => cui.openWikiLazy();
+    if ($('btn-open-wiki')) $('btn-open-wiki').onclick = () => cui.openWikiLazy();
+    if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => cui.openEncyclopediaLazy();
+    if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => cui.openEncyclopediaLazy();
 
     $('btn-start-new-game').onclick = async () => {
       if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない
@@ -1328,7 +1329,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('btn-open-dock').onclick = () => ui.renderDockModal(getUiCtx());
     $('btn-open-factory').onclick = () => ui.renderFactoryAndPoolModal(getUiCtx());
     $('btn-open-convoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
-    $('btn-open-catalog').onclick = () => tacUi.renderCatalogModal(strategicState);
+    $('btn-open-catalog').onclick = () => cui.openCatalogLazy(() => strategicState);
     $('btn-open-factions').onclick = () => ui.renderFactionModal(getUiCtx());
     $('btn-open-tactical').onclick = () => pendingPlayerEncounters().length > 0 ? ui.openEncounterModal(pendingPlayerEncounters()[0], getUiCtx()) : addStratLog('指揮方針を選ぶ海戦はありません。');
     $('btn-save-strat').onclick = async () => {

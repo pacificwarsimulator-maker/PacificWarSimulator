@@ -1,5 +1,5 @@
 (function(global) {
-  const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
+  const rngRandom = global.SolomonRng.randomOrFallback;
   const RAD = Math.PI / 180;
   function calcNauticalMiles(lat1, lon1, lat2, lon2) {
     const dLat = (lat2 - lat1) * RAD, dLon = (lon2 - lon1) * RAD;
@@ -39,7 +39,7 @@
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
   // 13陣営（ソ連SU含む）。FACTION_ALLIANCES は陣営色（技術ツリー・魚雷等）用途のみで、敵味方判定には使わない
-  const ALL_FACTIONS = ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU'];
+  const ALL_FACTIONS = global.SolomonConstants.ALL_FACTIONS; // 正本: game/constants.js
   const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
   const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
@@ -179,7 +179,7 @@
   // 備蓄上限の読み方（正本）: 明示0は0、欠落・非有限のみ無制限
   function capOf(maxStock, key) {
     const v = maxStock?.[key];
-    return Number.isFinite(v) ? Math.max(0, v) : 99999;
+    return Number.isFinite(v) ? Math.max(0, v) : global.SolomonConstants.STOCK_CAP_FALLBACK;
   }
 
   function createDefaultFacilities(b) {

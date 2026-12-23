@@ -1,0 +1,1802 @@
+'use strict';
+// スモークテスト分割: catalog: 兵器カタログ・技術ツリー・表示監査（tools/smoke/catalog.js から切り出し、
+// 集約ファイルが従来の順序どおり逐次実行する。単体セクションではない）
+module.exports = async function run(ctx) {
+  const { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites, EXPECTED_BASE_COUNT } = ctx;
+console.log('[6] 兵器カタログ・兵器開発ツリー');
+try {
+  const tree = globalThis.SolomonTechTree;
+  const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  const zeroLine = tree.WEAPON_LINEAGES.zero;
+  check('零戦系譜が九六艦戦から六二型まで揃う', zeroLine.every((k) => air[k]) && zeroLine.includes('zero_11') && zeroLine.includes('zero_52a') && zeroLine.at(-1) === 'zero_62', zeroLine.join('>'));
+  const wAir = tree.getTreeNodesByTab('JP', 'weapon_air');
+  check('兵器タブに零戦派生型と航空基礎技術が統合表示される', wAir.some((n) => n.key === 'jp_wpn_zero_52c') && wAir.some((n) => n.foundation && n.key === 'jp_air_range_agile') && !tree.TREE_TABS.some((t) => ['naval', 'army', 'air'].includes(t.key)), `weapon_air=${wAir.length} tabs=${tree.TREE_TABS.map((t) => t.key).join(',')}`);
+  check('陸海空兵器タブが日米とも存在', ['weapon_naval','weapon_army','weapon_air'].every((t) => tree.getTreeNodesByTab('JP', t).length > 5 && tree.getTreeNodesByTab('US', t).length > 5));
+  const f = { unlockedTechs: [], techProgress: { jp_wpn_zero_11: 60 } };
+  const node = wAir.find((n) => n.key === 'jp_wpn_zero_11');
+  check('設計→試作→量産の段階表示', ['設計','試作','量産準備'].includes(tree.getWeaponStage(f, node).label) && tree.getWeaponStage({ unlockedTechs: ['jp_wpn_zero_11'] }, node).label === '量産');
+  // 全タブで同一セル縦積みにより全ノードが表示対象になる（44件消失の回帰）
+  {
+    const tabs = ['weapon_naval', 'weapon_army', 'weapon_air', 'science', 'doctrine'];
+    let allDisplayed = true, detail = '';
+    for (const side of ['JP', 'US']) for (const tab of tabs) {
+      const nodes = tree.getTreeNodesByTab(side, tab);
+      const cells = {};
+      nodes.forEach((n) => { const k = `${n.tier}:${n.col}`; (cells[k] = cells[k] || []).push(n); });
+      const displayed = Object.values(cells).reduce((a, arr) => a + arr.length, 0);
+      if (displayed !== nodes.length || new Set(nodes.map((n) => n.key)).size !== nodes.length) { allDisplayed = false; detail += `${side}/${tab}:${displayed}/${nodes.length} `; }
+    }
+    const uiSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    check('全タブ表示セル数=ノード数（縦積み描画）', allDisplayed && uiSrc.includes('cellNodes') && !uiSrc.includes('nodes.find((item)'), detail);
+  }
+  // 定義→表示の全経路照合: 全タブ合計=定義総数、系譜キーは全て実在、実HTMLのノード集合一致
+  {
+    const tabs = tree.TREE_TABS.map((t) => t.key);
+    let totalsOk = true, detail = '';
+    for (const side of ['JP', 'US']) {
+      const shown = tabs.reduce((a, tab) => a + tree.getTreeNodesByTab(side, tab).length, 0);
+      const defined = (tree.TECH_TREE_DEFS[side] || []).length + (tree.DOCTRINE_TREE_DEFS[side] || []).length;
+      if (shown !== defined) { totalsOk = false; detail += `${side}:${shown}/${defined} `; }
+    }
+    check('全タブ合計ノード数=定義総数（フィルタ落ち検出）', totalsOk, detail);
+    const catalogKeys = new Set([...Object.keys(globalThis.SolomonShips.SHIP_CLASSES), ...Object.keys(air), ...Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES || {})]);
+    const orphanLineage = Object.entries(tree.WEAPON_LINEAGES).flatMap(([ln, keys]) => keys.filter((k) => !catalogKeys.has(k)).map((k) => `${ln}:${k}`));
+    check('系譜キーが全てカタログに実在', orphanLineage.length === 0, orphanLineage.join(','));
+    global.requestAnimationFrame = () => {};
+    // プロセス分離のため core 側の DOM スタブに依存せず自前で用意する
+    const fakeEl2 = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => fakeEl2(), querySelectorAll: () => [], addEventListener: () => {}, appendChild: () => {}, setAttribute: () => {}, focus: () => {} });
+    const els2 = {};
+    global.document.getElementById = (id) => (els2[id] = els2[id] || fakeEl2());
+    global.document.querySelector = () => fakeEl2();
+    global.document.querySelectorAll = () => [];
+    const fresh2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    globalThis.SolomonStrategicUI.renderTechModal({ strategicState: fresh2, addStratLog: () => {} });
+    const html = document.getElementById('tech-modal-body').innerHTML;
+    const htmlKeys = new Set([...html.matchAll(/data-node-key="([^"]+)"/g)].map((m) => m[1]));
+    const expectKeys = new Set(tree.getTreeNodesByTab('JP', 'weapon_naval').map((n) => n.key));
+    check('技術モーダル実HTMLのノード集合=定義（表示漏れ検出）',
+      htmlKeys.size === expectKeys.size && [...expectKeys].every((k) => htmlKeys.has(k)),
+      `html=${htmlKeys.size} expect=${expectKeys.size}`);
+  }
+  // 魚雷ゲートと旧セーブ是正
+  {
+    const f1935 = { unlockedTechs: [], techProgress: {}, activeResearchKeys: [], manualTorpedoKey: 'type91_mod7' };
+    tree.ensureFactionProgression(f1935, 'JP', 1935);
+    check('未開発魚雷は手動切替できず旧セーブ指定は初期型へ戻る',
+      tree.setManualTorpedoType(f1935, 'JP', 'type91_mod7').ok === false && f1935.manualTorpedoKey === 'type91_mod1' && f1935.torpedoKey === 'type91_mod1',
+      JSON.stringify(f1935));
+  }
+  // 排他分岐: 同時研究禁止・同ターン両完了禁止・到達不能前提の是正
+  {
+    const fEx = { unlockedTechs: ['jp_nav_treaty_exit'], techProgress: {}, activeResearchKeys: [] };
+    tree.ensureFactionProgression(fEx, 'JP', 1937);
+    const first = tree.toggleResearchFocus(fEx, 'JP', 'jp_yamato_design', 1937);
+    const second = tree.toggleResearchFocus(fEx, 'JP', 'jp_nav_cv_mass_plan', 1937);
+    check('排他分岐は同時研究指定できない', first.ok && !second.ok, JSON.stringify({ first, second }));
+    const stEx = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stEx.eraYear = 1937;
+    stEx.factions.JP.unlockedTechs = ['jp_nav_treaty_exit'];
+    stEx.factions.JP.activeResearchKeys = ['jp_yamato_design', 'jp_nav_cv_mass_plan'];
+    stEx.factions.JP.techProgress = { jp_yamato_design: 9999, jp_nav_cv_mass_plan: 9999 };
+    tree.advanceFactionResearchAndDoctrine(stEx, 10, false);
+    const both = stEx.factions.JP.unlockedTechs.includes('jp_yamato_design') && stEx.factions.JP.unlockedTechs.includes('jp_nav_cv_mass_plan');
+    check('排他分岐は同ターンに両完了せず凍結枠も解消', !both && stEx.factions.JP.activeResearchKeys.length === 0,
+      JSON.stringify(stEx.factions.JP.unlockedTechs));
+    const unryu = tree.TECH_TREE_DEFS.JP.find((n) => n.key === 'jp_nav_unryu_plan');
+    const civil4 = tree.TECH_TREE_DEFS.JP.find((n) => n.key === 'jp_ind_civil_4');
+    check('雲龍型・民需IVの前提が排他両側でない',
+      !(unryu.prereq.includes('jp_nav_shokaku_std') && unryu.prereq.includes('jp_nav_taiho_armored'))
+      && !(civil4.prereq.includes('jp_ind_civil_3_preserve') && civil4.prereq.includes('jp_ind_civil_3_mobilize')),
+      JSON.stringify({ unryu: unryu.prereq, civil4: civil4.prereq }));
+  }
+  // 系譜前提の要所
+  {
+    const byKey = new Map([...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => [n.key, n]));
+    const pre = (k) => byKey.get(k)?.prereq || [];
+    check('系譜前提が史実順に接続（零戦22/疾風/P-51D/F6F-5/F4U-1D/FM-2/F8F/SBD-5/B-17G/M4A3）',
+      pre('jp_wpn_zero_21').includes('jp_wpn_zero_11') && pre('jp_wpn_zero_22').includes('jp_wpn_zero_21') && !pre('jp_wpn_zero_22').includes('jp_wpn_zero_32')
+      && !pre('jp_wpn_ki84').includes('jp_wpn_ki43_2')
+      && pre('us_wpn_p51d').includes('us_wpn_p51b') && pre('us_wpn_f6f5').includes('us_wpn_f6f3') && pre('us_wpn_f4u1d').includes('us_wpn_f4u1')
+      && pre('us_wpn_fm2').includes('us_wpn_f4f4') && pre('us_wpn_f8f').includes('us_wpn_f6f5') && pre('us_wpn_sbd5').includes('us_wpn_sbd3')
+      && pre('us_wpn_b17g').includes('us_wpn_b17e') && pre('us_wpn_m4a3_76').includes('us_wpn_sherman'));
+    check('if改修キット前提に旧型ノードがある',
+      pre('jp_mod_chiha_long').includes('jp_wpn_chiha') && pre('us_mod_f4u_rocket').includes('us_wpn_f4u1d')
+      && pre('us_mod_b29_inc').includes('us_wpn_b29') && pre('us_mod_m4_jumbo').includes('us_wpn_sherman'));
+    const costSum = (x) => (x?.build?.cost || []).reduce((a, b) => a + b, 0);
+    const ground = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('改修型の生産コストが旧型以上',
+      costSum(ground.type97_longgun) >= costSum(ground.type97_chiha)
+      && costSum(air.f4u_rocket) >= costSum(air.f4u_corsair)
+      && costSum(air.b29_incendiary) >= costSum(air.b29_superfortress)
+      && costSum(ground.m4_jumbo) >= costSum(ground.m4_sherman));
+  }
+  // 現地改修: 資源消費・対象拡大・所有者・クールダウン
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_wpn_zero_52', 'jp_mod_zero_armor'];
+  st.stockpile.aircraft.zero_52 = 10;
+  const ownBase = st.bases.find((b) => b.owner === 'JP');
+  ownBase.iron = 1000; ownBase.aluminum = 1000;
+  const ironBefore = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.iron || 0), 0);
+  const aluBefore = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.aluminum || 0), 0);
+  const carrierShip = st.fleets.find((fl) => fl.owner === 'JP')?.ships?.[0];
+  if (carrierShip) carrierShip.airUnits = { zero_52: 5 };
+  const refit = tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor');
+  const ironAfter = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.iron || 0), 0);
+  const aluAfter = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.aluminum || 0), 0);
+  check('現地改修が備蓄+艦載機を変換し鉄鋼・アルミを消費',
+    refit.ok && refit.converted === 15 && st.stockpile.aircraft.zero_armor === 10 && carrierShip?.airUnits?.zero_armor === 5
+    && ironBefore - ironAfter === refit.cost.iron && aluBefore - aluAfter === refit.cost.aluminum && refit.cost.iron > 0,
+    JSON.stringify(refit));
+  check('現地改修は連打できず他陣営指定も不可',
+    tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor').ok === false && tree.applyFieldRefit(st, 'US', 'jp_mod_zero_armor').ok === false);
+  // 甲標的: 技術・距離・敵対・再搭載
+  const ships = globalThis.SolomonShips;
+  {
+    const mother = { name: '伊号母潜', classKey: 'i_boat_c_ss', sunk: false, midgetCount: 1 };
+    const fleet = { owner: 'JP', lat: 35, lon: 140, ships: [mother] };
+    const target = { name: '敵泊地', short: '敵泊地', owner: 'US', lat: 35.2, lon: 140.2, ammo: 100, fuel: 100 };
+    const noTech = ships.launchMidgetStrike(fleet, target, { factions: { JP: { unlockedTechs: [] } }, declaredWars: [{ a: 'JP', b: 'US' }] });
+    const okState = { factions: { JP: { unlockedTechs: ['jp_midget_sub'] } }, declaredWars: [{ a: 'JP', b: 'US' }] };
+    const far = ships.launchMidgetStrike(fleet, { ...target, lat: 20, lon: 120 }, okState);
+    const midget = ships.launchMidgetStrike(fleet, target, okState);
+    check('甲標的は技術・距離チェックを通った母潜単独で発進し搭載艇を消費',
+      !noTech.ok && !far.ok && midget.ok && mother.midgetCount === 0, JSON.stringify({ noTech, far, midget }));
+    const port = { short: '横須賀', owner: 'JP', portLv: 5, iron: 500, aluminum: 500, ammo: 500 };
+    const rep = ships.replenishMidgets(fleet, port, okState);
+    check('甲標的再搭載は友軍港湾で資材消費', rep.ok && mother.midgetCount > 0 && port.iron < 500, JSON.stringify(rep));
+  }
+  // 原爆封印: 研究ノードは残るが生産・配備・実戦使用・AI使用は不可
+  {
+    const airApi = globalThis.SolomonAircraft;
+    const factions = { JP: { techBonuses: { nukeUnlocked: true } }, IT: {}, US: { techBonuses: { nukeUnlocked: true } } };
+    check('原爆封印中は研究済み・保有セーブでも使用不可',
+      airApi.ATOMIC_BOMB_SEALED === true
+      && !airApi.isAtomicStrikeAvailable(factions, 'JP')
+      && !airApi.isAtomicStrikeAvailable(factions, 'US')
+      && !airApi.isStrategicBomber('pby_5') && airApi.isStrategicBomber('b29_superfortress'));
+    factions.IT.nukeUsed = true;
+    check('原爆封印中は同盟国の使用済み状態でも安全に無効', !airApi.isAtomicStrikeAvailable(factions, 'JP'));
+  }
+  // 豪州・英印・タイ監査回帰: 保留編成・プール不足・遅延同盟・使用権掃除・道路種別
+  {
+    const hist = globalThis.SolomonHistorical;
+    const mk = () => world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const unitAt = (st, id) => st.bases.flatMap((b) => (b.groundUnits || []).map((u) => ({ b, u }))).find((x) => x.u.id === id);
+    // プール不足では満額編成せず保留し、回復後に編成される
+    const stPool = mk(); hist.ensureHistoricalSystems(stPool);
+    stPool.historical.mobilization.AU.manpower = 100;
+    hist.processHistoricalSystems(stPool, { year: 1939, month: 9 }, []);
+    const deferred = !unitAt(stPool, 'au_aif_6div');
+    stPool.historical.mobilization.AU.manpower = 50000;
+    hist.processHistoricalSystems(stPool, { year: 1939, month: 10 }, []);
+    const div6 = unitAt(stPool, 'au_aif_6div');
+    check('監査: 動員プール不足時は史実師団を保留し回復後に定員どおり編成',
+      deferred && div6?.u.manpower === 7000 && div6.u.establishment === 7000
+      && (div6.u.equipment.au_25pdr || 0) > 0, JSON.stringify(div6?.u));
+    // 拠点陥落時は代替拠点へフォールバック（英印師団）
+    const stFb = mk(); hist.ensureHistoricalSystems(stFb);
+    stFb.bases.find((b) => b.id === 'kuala_lumpur').owner = 'JP';
+    hist.processHistoricalSystems(stFb, { year: 1941, month: 3 }, []);
+    check('監査: 派遣先陥落でも英印師団は代替拠点で編成される',
+      Boolean(unitAt(stFb, 'uk_indian_9div')), unitAt(stFb, 'uk_indian_9div')?.b.id);
+    // 遅延同盟でも対英宣戦が発火し、解消で使用権が掃除される
+    const stTh = mk(); hist.ensureHistoricalSystems(stTh); stTh.eraYear = 1942; stTh.eraMonth = 2;
+    hist.processHistoricalSystems(stTh, { year: 1942, month: 1 }, []);
+    hist.applyDecision(stTh, 'thai_access', true, []);
+    hist.processHistoricalSystems(stTh, { year: 1942, month: 2 }, []);
+    const declared = hist.isWarPair('TH', 'UK', stTh) && !hist.isWarPair('TH', 'US', stTh);
+    hist.processHistoricalSystems(stTh, { year: 1945, month: 8 }, []);
+    check('監査: 遅延同盟でもタイ対英宣戦が発火し解消で使用権が残らない',
+      declared && !hist.isWarPair('TH', 'UK', stTh)
+      && stTh.bases.filter((b) => b.owner === 'TH').every((b) => b.accessOwner !== 'JP'),
+      JSON.stringify({ declared }));
+    // 街道は鉄道でなく道路容量
+    const roads = world.STRATEGIC_RAILWAYS.filter((r) => ['bangkok|phnom_penh', 'phnom_penh|saigon', 'chiang_mai|lashio'].includes(r.id));
+    check('監査: カンボジア・シャン街道は道路として扱われる',
+      roads.length === 3 && roads.every((r) => r.kind === 'road' && r.capacity <= 160),
+      JSON.stringify(roads));
+    // 非許可陣営は原爆研究不可、au_b24は戦略爆撃機
+    const stAu = mk();
+    const auRes = tree.toggleResearchFocus(stAu.factions.AU, 'AU', 'us_sci_manhattan', 1945);
+    check('監査: 非許可陣営は原爆研究不可・RAAF B-24は戦略爆撃機判定',
+      auRes.ok === false && globalThis.SolomonAircraft.isStrategicBomber('au_b24'), JSON.stringify(auRes));
+  }
+  // 艦艇改装ゲート
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const ship = { name: 'テスト駆逐艦', classKey: 'fubuki_dd', sunk: false };
+    const base = { short: '横須賀', owner: 'JP', portLv: 5, iron: 1000, cement: 1000, ammo: 1000 };
+    const r1935 = econ.startShipRefit(ship, 'aa_1944', base, { eraYear: 1935, factions: { JP: { unlockedTechs: [] } }, fleets: [] });
+    check('1935年に1944年型改装は不可', !r1935.ok, JSON.stringify(r1935));
+  }
+  // 米英主力艦の後期諸元と汎用対空改装の整合（2026-12-20）
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const classes = ships.SHIP_CLASSES;
+    const aaOf = (key, mods = []) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods }).aa;
+    const bothKeys = Object.entries(classes)
+      .filter(([, c]) => (c.refitOptions || []).includes('aa_1943') && (c.refitOptions || []).includes('aa_1944'))
+      .map(([k]) => k).sort();
+    const expectedBoth = ['arkansas_bb', 'brooklyn_cl', 'colorado_bb', 'lexington_cv', 'nc_bb',
+      'nevada_bb', 'newmexico_bb', 'neworleans_ca', 'newyork_bb', 'northampton_ca', 'pensacola_ca',
+      'pennsylvania_bb', 'portland_ca', 'sangamon_cve', 'southdakota_bb', 'st_louis_cl',
+      'tennessee_bb', 'wichita_ca', 'wyoming_bb', 'yorktown_cv'].sort();
+    const deadRefs = Object.entries(classes).flatMap(([k, c]) => (c.refitOptions || [])
+      .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+        && Number.isFinite(c.build?.minYear) && c.build.minYear >= ships.REFIT_PRESETS[rk].minYear)
+      .map((rk) => `${k}:${rk}`));
+    check('対空整合: 両方累積は基礎が早期姿の大型艦20艦級だけ・死んだ改装候補と潜水艦の汎用改装なし',
+      JSON.stringify(bothKeys) === JSON.stringify(expectedBoth) && deadRefs.length === 0
+      && Object.values(classes).filter((c) => c.role === 'SS')
+        .every((c) => !(c.refitOptions || []).some((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk))),
+      JSON.stringify({ bothKeys, deadRefs }));
+    check('対空整合: アイオワ・モンタナ・ボルチモア等は後期諸元のまま二重計上なし',
+      classes.iowa_bb.aa === 42 && classes.iowa_bb.refitOptions.length === 0
+      && classes.montana_bb.aa === 44 && classes.montana_bb.refitOptions.length === 0
+      && classes.baltimore_ca.aa === 28 && classes.baltimore_ca.refitOptions.length === 0
+      && classes.independence_cvl.aa === 22 && classes.independence_cvl.refitOptions.length === 0
+      && classes.oakland_cl.aa === 32 && classes.oakland_cl.refitOptions.length === 0
+      && classes.ise_hybrid_bb.refitOptions.length === 0
+      && classes.mogami_aviation_ca.refitOptions.length === 0);
+    check('対空整合: 米英主力艦は基礎を戻して改装で後期値へ到達する',
+      aaOf('nc_bb', ['aa_1943', 'aa_1944']) === 42
+      && aaOf('southdakota_bb', ['aa_1943', 'aa_1944']) === 42
+      && aaOf('essex_cv', ['aa_1944']) === 40
+      && aaOf('lexington_cv', ['aa_1943', 'aa_1944']) === 32
+      && aaOf('pennsylvania_bb', ['aa_1943', 'aa_1944']) === 32
+      && aaOf('cleveland_cl', ['aa_1944']) === 32
+      && aaOf('atlanta_cl', ['aa_1943']) === 34
+      && aaOf('uk_king_george_v_bb', ['aa_1944']) === 36
+      && aaOf('uk_illustrious_cv', ['aa_1944']) === 34
+      && aaOf('uk_dido_cl', ['aa_1944']) === 30
+      && aaOf('uk_town_southampton_cl', ['aa_1944']) === 26);
+    check('対空整合: 小型艦・護衛空母・日本艦の累積は艦種別に逓減する',
+      aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 15
+      && aaOf('pt_boat', ['aa_1944']) === 10
+      && aaOf('lst_2', ['aa_1944']) === 12
+      && aaOf('taiyo_cve', ['aa_1944']) === 17
+      && aaOf('soryu_cv', ['aa_1944']) === 24
+      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 21
+      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 25
+      && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 21);
+    const fletcher = { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'] };
+    const fletcherStats = ships.getShipEffectiveStats(fletcher);
+    const kgvParts = ships.createShipParts('uk_king_george_v_bb', ['aa_1944']);
+    const kageroParts = ships.createShipParts('kagero_dd', ['aa_1944']);
+    check('対空整合: 区画名と兵装文面は陣営に合い、連合艦に25mm表記が残らない',
+      fletcher.parts.filter((p) => p.type === 'secGun').every((p) => p.label.includes('40mm') && !p.label.includes('25mm'))
+      && fletcherStats.armament.mg.includes('40mm・20mm機銃増設')
+      && kgvParts.filter((p) => p.type === 'secGun').every((p) => p.label.includes('ポンポン／ボフォース'))
+      && kageroParts.filter((p) => p.type === 'secGun').every((p) => p.label.includes('25mm三連装機銃群増設')),
+      JSON.stringify([fletcher.parts, fletcherStats.armament, kgvParts, kageroParts]));
+    const richBase = { id: 'test_port', short: '検証港', owner: 'JP', portLv: 5, iron: 10000, cement: 10000, ammo: 10000 };
+    const quoteState = { eraYear: 1944, fleets: [], factions: {
+      JP: { unlockedTechs: ['jp_25mm_aa_net'] }, US: { unlockedTechs: ['us_bofors_oerlikon'] } } };
+    const qNc = econ.quoteShipRefit({ name: 'ノースカロライナ', classKey: 'nc_bb', mods: ['aa_1943'] },
+      'aa_1944', richBase, quoteState, { ownerSide: 'US' });
+    const qKgv = econ.quoteShipRefit({ name: 'キング・ジョージ5世', classKey: 'uk_king_george_v_bb', mods: [] },
+      'aa_1944', richBase, quoteState, { ownerSide: 'UK' });
+    const qKagero = econ.quoteShipRefit({ name: '陽炎', classKey: 'kagero_dd', mods: [] },
+      'aa_1944', richBase, quoteState, { ownerSide: 'JP' });
+    check('対空整合: 見積もりは艦種別効果・累積・陣営に合う必須条件を表示する',
+      qNc.ok && qNc.effectText.includes('第一段階と合わせて対空+16')
+      && qKgv.ok && qKgv.requirements.some((r) => r.includes('本土での対空機銃増備'))
+      && !qKgv.requirements.some((r) => r.includes('25mm'))
+      && qKagero.ok && qKagero.effectText === '対空+6'
+      && qKagero.requirements.some((r) => r.includes('九六式25mm'))
+      && !qKagero.requirements.some((r) => r.includes('ボフォース')),
+      JSON.stringify([qNc, qKgv, qKagero]));
+    const mig = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'f', owner: 'US', ships: [
+        { name: 'アイオワ', classKey: 'iowa_bb', mods: ['aa_1944'], refits: ['aa_1944'], parts: [],
+          refitJob: { presetKey: 'aa_1944', daysLeft: 5, baseId: 'yokosuka',
+            paidCost: { iron: 100, cement: 80, ammo: 80 }, paidSkilled: 0, paidBy: 'US' } },
+        { name: 'アトランタ', classKey: 'atlanta_cl', mods: ['aa_1943', 'aa_1944'], parts: [] },
+        { name: '蒼龍', classKey: 'soryu_cv', mods: ['aa_1943', 'aa_1944'], parts: [] },
+        { name: '呂35', classKey: 'ro35_ss', mods: ['aa_1944'], parts: [] },
+        { name: '伊1', classKey: 'kaidai_ss', mods: ['asw_upgrade'], parts: [] },
+        { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'],
+          parts: [{ id: 'sec_f', type: 'secGun', label: '25mm三連装機銃群', hp: 40 },
+            { id: 'sec_a', hp: 50 }] }
+      ] }] };
+    api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+    const ms = mig.fleets[0].ships;
+    check('対空整合: 旧セーブ移行は無効改装を除去・工事返還し、区画名を直して冪等',
+      ms[0].mods.length === 0 && !ms[0].refitJob && mig.bases[0].iron === 100
+      && JSON.stringify(ms[1].mods) === JSON.stringify(['aa_1943'])
+      && JSON.stringify(ms[2].mods) === JSON.stringify(['aa_1944'])
+      && ms[3].mods.length === 0 && ms[4].mods.length === 0
+      && ms[5].parts[0].label.includes('40mm') && !ms[5].parts[0].label.includes('25mm')
+      && ms[5].parts[1].label === undefined,
+      JSON.stringify([ms.map((s) => [s.classKey, s.mods]), mig.bases[0]]));
+    // 監査回帰（2026-12-20）: 文字列mods移行・返還白名单・1943年解禁艦の二重計上・序列
+    const mig2 = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, portLv: 5 }],
+      fleets: [{ id: 'f2', owner: 'US', ships: [
+        { name: 'アイオワ文字列', classKey: 'iowa_bb', mods: 'aa_1944', parts: [] },
+        { name: 'アトランタ文字列', classKey: 'atlanta_cl', refits: 'aa_1944', parts: [] },
+        { name: '改竄工事', classKey: 'iowa_bb', mods: [], parts: [],
+          refitJob: { presetKey: 'aa_1944', daysLeft: 5, baseId: 'yokosuka',
+            paidCost: { iron: 1000000000, portLv: 99 }, paidSkilled: 1000000000, paidBy: 'US' } }
+      ] }] };
+    api.migrateRemovedShipClasses(mig2); api.migrateRemovedShipClasses(mig2);
+    const ms2 = mig2.fleets[0].ships;
+    check('対空整合監査: 文字列modsも移行で除去され、返還は白名单・上限内',
+      ships.getShipEffectiveStats(ms2[0]).aa === 42
+      && ships.getShipEffectiveStats(ms2[1]).aa === 28
+      && mig2.bases[0].iron === 10000 && mig2.bases[0].portLv === 5,
+      JSON.stringify([ms2.map((x) => [x.classKey, x.mods, x.refits]), mig2.bases[0]]));
+    check('対空整合監査: 1943年解禁艦・護衛艦・後期日本艦の序列逆転なし',
+      classes.allen_sumner_dd.aa === 20 && classes.allen_sumner_dd.refitOptions.length === 0
+      && classes.gearing_dd.aa === 21 && classes.gearing_dd.refitOptions.length === 0
+      && classes.cannon_de.role === 'DE' && classes.buckley_de.role === 'DE'
+      && aaOf('cannon_de', ['asw_upgrade']) === 15 && aaOf('edsall_de', ['asw_upgrade']) === 15
+      && aaOf('lsd_tp', []) === 12 && classes.lsd_tp.refitOptions.length === 0
+      && classes.unryu_cv.aa === 24 && classes.fuyutsuki_dd.aa === 27
+      && classes.taiho_cv.aa === 26 && classes.uk_implacable_cv.aa === 34
+      && aaOf('wichita_ca', ['aa_1943', 'aa_1944', 'asw_upgrade']) === 28
+      && aaOf('tenryu_cl', ['aa_1944', 'asw_upgrade']) === 19
+      && !ships.createShipParts('essex_cv', []).some((pt) => pt.label.includes('28mm'))
+      && classes.porter_dd.armament.mg.includes('28mm')
+      && classes.southdakota_bb.armament.mg.includes('40mm'));
+    check('対空整合監査: 第二段階先行施工時の効果文は相手段階を正しく出す',
+      ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1944']).includes('第二段階と合わせて対空+16')
+      && ships.getRefitEffectText('aa_1944', 'nc_bb', ['aa_1943']).includes('第一段階と合わせて対空+16'));
+  }
+  // 対潜改装の序列是正（2026-12-23 推し案B）: 艦種別逓減・基礎是正・
+  // 爆雷なし巡洋艦の対象外・香取型専用改装
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const classes = ships.SHIP_CLASSES;
+    const aswOf = (key, mods = []) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods }).asw;
+    const reached = Object.entries(classes).map(([k, c]) => (c.asw || 0)
+      + ((c.refitOptions || []).includes('asw_upgrade') ? ships.getRefitAswDelta('asw_upgrade', c) : 0));
+    check('対潜序列: 効果量は艦種別逓減し表示文と実効値が一致する',
+      ships.getRefitAswDelta('asw_upgrade', 'subchaser_no13') === 6
+      && ships.getRefitAswDelta('asw_upgrade', 'kagero_dd') === 6
+      && ships.getRefitAswDelta('asw_upgrade', 'kuma_cl') === 4
+      && ships.getRefitAswDelta('asw_upgrade', 'taiyo_cve') === 4
+      && ships.getRefitAswDelta('asw_upgrade', 'barnegat_avp') === 2
+      && ships.getRefitAswDelta('asw_upgrade', 'northampton_ca') === 0
+      && ships.getRefitEffectText('asw_upgrade', 'subchaser_no13') === '対潜+6・対空+1'
+      && ships.getRefitEffectText('asw_upgrade', 'kuma_cl') === '対潜+4・対空+1'
+      && aswOf('subchaser_no13', ['asw_upgrade']) === 20
+      && aswOf('aux_subchaser', ['asw_upgrade']) === 16);
+    check('対潜序列: 基礎是正6件と到達序列（最大24・第十三号型20・占守型18・フラワー級20）',
+      classes.subchaser_no13.asw === 14 && classes.otori_tb.asw === 12
+      && classes.chidori_tb.asw === 11 && classes.shimushu_de.asw === 12
+      && classes.barnegat_avp.asw === 9 && classes.au_bathurst_corvette.asw === 12
+      && classes.rin_bathurst_corvette.asw === 12
+      && Math.max(...reached) === 24 && reached.filter((v) => v >= 20).length === 9
+      && aswOf('shimushu_de', ['asw_upgrade']) === 18
+      && classes.hiburi_de.asw === 18
+      && aswOf('uk_flower_corvette', ['asw_upgrade']) === 20
+      && aswOf('barnegat_avp', ['asw_upgrade']) === 11);
+    check('対潜序列: 爆雷なし巡洋艦5件と重巡は対象外、トロンプ級は文面是正して残る',
+      ['northampton_ca', 'wichita_ca', 'brooklyn_cl', 'st_louis_cl', 'de_ruyter']
+        .every((k) => !(classes[k].refitOptions || []).includes('asw_upgrade'))
+      && Object.values(classes).filter((c) => c.role === 'CA')
+        .every((c) => !(c.refitOptions || []).includes('asw_upgrade'))
+      && (classes.tromp_class.refitOptions || []).includes('asw_upgrade')
+      && classes.tromp_class.armament.depthCharge.includes('ASDIC')
+      && classes.tromp_class.armament.depthCharge.includes('投射機×4')
+      && aswOf('tromp_class', ['asw_upgrade']) === 11);
+    const richBase = { id: 'test_port', short: '検証港', owner: 'JP', portLv: 5, iron: 10000, cement: 10000, ammo: 10000 };
+    const q1943 = econ.quoteShipRefit({ name: '鹿島', classKey: 'katori_cl', mods: [] },
+      'katori_asw_refit', richBase,
+      { eraYear: 1943, fleets: [], factions: { JP: { unlockedTechs: ['jp_nav_type3_dc'] } } },
+      { ownerSide: 'JP' });
+    const q1944 = econ.quoteShipRefit({ name: '鹿島', classKey: 'katori_cl', mods: [] },
+      'katori_asw_refit', richBase,
+      { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: ['jp_nav_type3_dc'] } } },
+      { ownerSide: 'JP' });
+    check('対潜序列: 香取型は汎用改装なし・1944年専用改装で対潜掃討艦（対潜14・対空14・魚雷なし）へ',
+      !(classes.katori_cl.refitOptions || []).includes('asw_upgrade')
+      && (classes.katori_cl.refitOptions || []).includes('katori_asw_refit')
+      && ships.REFIT_PRESETS.katori_asw_refit.minYear === 1944
+      && ships.REFIT_PRESETS.katori_asw_refit.days === 60
+      && JSON.stringify(ships.REFIT_PRESETS.katori_asw_refit.convertMap) === '{"katori_cl":"katori_asw_cl"}'
+      && classes.katori_asw_cl.asw === 14 && classes.katori_asw_cl.aa === 14
+      && classes.katori_asw_cl.torpPower === 0 && !classes.katori_asw_cl.build
+      && classes.katori_asw_cl.catalogYear === 1944
+      && classes.katori_asw_cl.armament.depthCharge.includes('爆雷約300個')
+      && !q1943.ok && q1944.ok && q1944.effectText === '対潜14・対空+4・魚雷撤去',
+      JSON.stringify([q1943, q1944]));
+    // 旧セーブ移行: 対象外艦・香取型に施工済みの汎用対潜改装は除去される
+    const mig = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'f', owner: 'JP', ships: [
+        { name: '鹿島', classKey: 'katori_cl', mods: ['asw_upgrade'], parts: [] },
+        { name: 'ノーザンプトン', classKey: 'northampton_ca', mods: ['asw_upgrade'], parts: [] },
+        { name: '陽炎', classKey: 'kagero_dd', mods: ['asw_upgrade'], parts: [] }
+      ] }] };
+    api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+    const ms = mig.fleets[0].ships;
+    check('対潜序列: 旧セーブ移行で対象外の汎用対潜改装を除去し対象艦は残して冪等',
+      ms[0].mods.length === 0 && ms[1].mods.length === 0
+      && JSON.stringify(ms[2].mods) === JSON.stringify(['asw_upgrade']),
+      JSON.stringify(ms.map((s) => [s.classKey, s.mods])));
+  }
+  // 対潜改装序列是正の監査（2026-12-23）: 魚雷撤去の実効値・艦影、
+  // 香取型の汎用対空改装競合、変換プリセット残存の移行、ウィレム級文面
+  {
+    const classes = ships.SHIP_CLASSES;
+    const torpOf = (key) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods: [] }).torpPower;
+    check('対潜監査: 魚雷威力0の艦は実効値でも魚雷を撃たない（香取型対潜掃討艦・海防艦・米巡洋艦）',
+      torpOf('katori_asw_cl') === 0 && torpOf('hiburi_de') === 0
+      && torpOf('northampton_ca') === 0 && torpOf('katori_cl') === 26
+      && Object.entries(classes).every(([k, c]) => (c.torpPower || 0) > 0 || torpOf(k) === 0));
+    const art = globalThis.SolomonShipParametricArt;
+    const katoriArt = art.deriveParams('cl', 'katori_asw_cl', classes.katori_asw_cl, null, { year: 1944 });
+    check('対潜監査: 香取型対潜掃討艦の艦影は魚雷なし・1944年から電探あり',
+      katoriArt.torp === false && katoriArt.radar === true
+      && art.deriveParams('cl', 'katori_asw_cl', classes.katori_asw_cl, null, { year: 1943 }).radar === false
+      && ships.radarFromYear('katori_asw_cl', []) === 1944);
+    check('対潜監査: 香取型は汎用対空改装を持たず変換で対空が下がらない／ウィレム級は爆雷文面あり',
+      JSON.stringify(classes.katori_cl.refitOptions) === JSON.stringify(['katori_asw_refit'])
+      && classes.willem_van_der_zaan.armament.depthCharge.includes('ASDIC')
+      && classes.willem_van_der_zaan.armament.depthCharge.includes('爆雷軌条')
+      && (classes.willem_van_der_zaan.refitOptions || []).includes('asw_upgrade'));
+    const mig2 = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'f2', owner: 'JP', ships: [
+        { name: '鹿島', classKey: 'katori_asw_cl', mods: ['katori_asw_refit', 'aa_1944', 'asw_upgrade'], parts: [],
+          refitJob: { presetKey: 'katori_asw_refit', baseId: 'kure', paidCost: { iron: 140, cement: 90, ammo: 120 }, paidSkilled: 0 } },
+        { name: '陽炎', classKey: 'kagero_dd', mods: [], parts: [],
+          refitJob: { presetKey: 'katori_asw_refit', baseId: 'kure', paidCost: { iron: 140 }, paidSkilled: 0 } }
+      ] }] };
+    api.migrateRemovedShipClasses(mig2);
+    const mig2Snap = JSON.stringify(mig2.fleets[0].ships.map((s) => [s.mods, s.refitJob]));
+    api.migrateRemovedShipClasses(mig2);
+    const ms2 = mig2.fleets[0].ships;
+    check('対潜監査: 変換プリセット残存・変換元でない工事は移行で除去／取消・返還し冪等',
+      ms2[0].mods.length === 0 && !ms2[0].refitJob && !ms2[1].refitJob
+      && mig2.bases[0].iron === 280 && mig2.bases[0].cement === 90
+      && JSON.stringify(mig2.fleets[0].ships.map((s) => [s.mods, s.refitJob])) === mig2Snap
+      && ships.getShipEffectiveStats(ms2[0]).asw === 14,
+      JSON.stringify([ms2.map((s) => [s.classKey, s.mods, s.refitJob]), mig2.bases[0]]));
+    // UI経路の実経路: 香取型は1944年に着工→完了で対潜掃討艦、汎用対潜改装も完了まで届く
+    {
+      const econ = globalThis.SolomonStrategicEconomy;
+      const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      st.eraYear = 1944;
+      st.factions.JP.unlockedTechs = [...new Set([...(st.factions.JP.unlockedTechs || []), 'jp_nav_type3_dc'])];
+      const kure = st.bases.find((b) => b.id === 'kure') || st.bases.find((b) => b.id === 'yokosuka');
+      const kShip = { name: '鹿島', classKey: 'katori_cl', sunk: false, mods: ['aa_1944', 'asw_upgrade'], airUnits: {} };
+      const dShip = { name: '陽炎', classKey: 'kagero_dd', sunk: false, mods: [], airUnits: {} };
+      st.fleets.push({ id: 'kf', name: '鹿島隊', short: '鹿島', owner: 'JP', type: 'CL',
+        dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon, ships: [kShip, dShip] });
+      const rK = econ.startShipRefit(kShip, 'katori_asw_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+      const rD = econ.startShipRefit(dShip, 'asw_upgrade', kure, st, { waiveCost: true, ownerSide: 'JP' });
+      if (kShip.refitJob) kShip.refitJob.daysLeft = 1;
+      if (dShip.refitJob) dShip.refitJob.daysLeft = 1;
+      api.processStrategicTurn(st);
+      const kStats = ships.getShipEffectiveStats(kShip);
+      check('対潜監査: 改装実経路（香取型60日→対潜掃討艦・旧汎用改装吸収、駆逐艦対潜+6完了）',
+        rK.ok && rK.days === 60 && rD.ok && kShip.classKey === 'katori_asw_cl' && !kShip.refitJob
+        && kStats.asw === 14 && kStats.aa === 14 && kStats.torpPower === 0
+        && !(kShip.mods || []).includes('aa_1944') && !(kShip.mods || []).includes('asw_upgrade')
+        && ships.getShipEffectiveStats(dShip).asw === 16,
+        JSON.stringify({ rK, rD, cls: kShip.classKey, mods: kShip.mods, kStats: [kStats.aa, kStats.asw, kStats.torpPower] }));
+    }
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const katoriEntry = enc.collectEntries().find((e) => e.key === 'katori_cl');
+    check('対潜監査: 図鑑の香取型に専用改装（1944年→対潜掃討艦）が表示される',
+      Boolean(katoriEntry) && enc.detailHtml(katoriEntry).includes('専用改装')
+      && enc.detailHtml(katoriEntry).includes('香取型対潜掃討艦'));
+  }
+  // 鳳翔1944年飛行甲板延長後（2026-12-23）: 固有艦1隻の変換型改装。
+  {
+    const classes = ships.SHIP_CLASSES;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const richBase = { id: 'kure', short: '呉', owner: 'JP', portLv: 5, isDockyard: true, iron: 10000, cement: 10000, ammo: 10000 };
+    const q1943 = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: [] },
+      'hosho_deck_extension_1944', richBase, { eraYear: 1943, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const q1944 = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: [] },
+      'hosho_deck_extension_1944', richBase, { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const art = globalThis.SolomonShipParametricArt;
+    const hoshoArt = art.deriveParams('cvl', 'hosho_1944_cv', classes.hosho_1944_cv, null, { year: 1944 });
+    check('鳳翔延長: 1944年31日改装で延長後形態（搭載21維持・対空12・砲撃0・新造不可・電探1944年）',
+      (classes.hosho_cv.refitOptions || []).includes('hosho_deck_extension_1944')
+      && ships.REFIT_PRESETS.hosho_deck_extension_1944.minYear === 1944
+      && ships.REFIT_PRESETS.hosho_deck_extension_1944.days === 31
+      && JSON.stringify(ships.REFIT_PRESETS.hosho_deck_extension_1944.convertMap) === '{"hosho_cv":"hosho_1944_cv"}'
+      && !classes.hosho_1944_cv.build && classes.hosho_1944_cv.catalogYear === 1944
+      && classes.hosho_1944_cv.airCap === 21 && classes.hosho_1944_cv.aa === 12
+      && classes.hosho_1944_cv.gunPower === 0 && classes.hosho_1944_cv.maxKt === 23
+      && classes.hosho_1944_cv.refitOptions.length === 0
+      && !q1943.ok && q1944.ok && q1944.days === 31
+      && q1944.effectText.includes('180.8m')
+      && hoshoArt.deckRatio === 1 && JSON.stringify(hoshoArt.casemates) === '[0,0]'
+      && hoshoArt.radar === true && ships.radarFromYear('hosho_1944_cv', []) === 1944
+      && Object.entries(classes).every(([k, c]) => (c.gunPower || 0) > 0
+        || ships.getShipEffectiveStats({ name: '検証艦', classKey: k, mods: [] }).gunPower === 0),
+      JSON.stringify([q1943, q1944, hoshoArt]));
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1944;
+    const kure = st.bases.find((b) => b.id === 'kure');
+    const hosho = st.fleets.flatMap((f) => f.ships || []).find((sh) => sh.classKey === 'hosho_cv');
+    const fleet = st.fleets.find((f) => (f.ships || []).includes(hosho));
+    fleet.dockedBaseId = kure.id; fleet.lat = kure.lat; fleet.lon = kure.lon;
+    hosho.mods = ['aa_1943']; hosho.refits = ['aa_1943'];
+    const roomBefore = world.limitedCapRoom(st, 'JP', 'ship', 'hosho_1944_cv');
+    const r = econ.startShipRefit(hosho, 'hosho_deck_extension_1944', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (hosho.refitJob) hosho.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    const stats = ships.getShipEffectiveStats(hosho);
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const entry = enc.collectEntries().find((e) => e.key === 'hosho_cv');
+    const entry1944 = enc.collectEntries().find((e) => e.key === 'hosho_1944_cv');
+    check('鳳翔延長: 実経路で変換し汎用対空を吸収・上限合算・図鑑専用改装表示',
+      roomBefore === 0 && r.ok && r.days === 31 && hosho.classKey === 'hosho_1944_cv'
+      && !hosho.refitJob && stats.aa === 12 && stats.gunPower === 0 && stats.airCap === 21
+      && !(hosho.mods || []).includes('aa_1943')
+      && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_cv') === 0
+      && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_1944_cv') === 0
+      && entry && enc.detailHtml(entry).includes('専用改装')
+      && enc.detailHtml(entry).includes('鳳翔型軽空母（1944年飛行甲板延長後）')
+      && entry1944 && enc.detailHtml(entry1944).includes('できません（改装でのみ到達）'),
+      JSON.stringify({ roomBefore, r, cls: hosho.classKey, mods: hosho.mods, stats: [stats.aa, stats.gunPower, stats.airCap] }));
+    const mig = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'hf', owner: 'JP', ships: [
+        { name: '鳳翔', classKey: 'hosho_1944_cv', mods: ['hosho_deck_extension_1944', 'aa_1943'], parts: [],
+          refitJob: { presetKey: 'hosho_deck_extension_1944', baseId: 'kure', paidCost: { iron: 110, cement: 70, ammo: 40 }, paidSkilled: 0 } }
+      ] }] };
+    api.migrateRemovedShipClasses(mig);
+    const migSnap = JSON.stringify(mig.fleets[0].ships.map((sh) => [sh.mods, sh.refitJob]));
+    api.migrateRemovedShipClasses(mig);
+    check('鳳翔延長: 旧セーブの変換プリセット残存・重複工事を移行で除去／取消・返還し冪等',
+      mig.fleets[0].ships[0].mods.length === 0 && !mig.fleets[0].ships[0].refitJob
+      && mig.bases[0].iron === 110 && mig.bases[0].cement === 70 && mig.bases[0].ammo === 40
+      && JSON.stringify(mig.fleets[0].ships.map((sh) => [sh.mods, sh.refitJob])) === migSnap,
+      JSON.stringify([mig.fleets[0].ships[0], mig.bases[0]]));
+    // 監査2026-12-23＋対空12決定: aa_1943施工済み（対空12）では変換後も対空12のため
+    // 見積り表示が固定の「対空+6」にならないこと。未施工は6→12で「対空+6」。図鑑では建造定義のない
+    // 変換型でも生涯上限1隻と、搭載定数0の抽象化・兵装年代が読めること。
+    const qAa = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: ['aa_1943'] },
+      'hosho_deck_extension_1944', richBase, { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    check('鳳翔延長監査: 対空改装施工済みの見積り表示と図鑑の上限・抽象化明記',
+      qAa.ok && qAa.effectText.includes('対空12') && !qAa.effectText.includes('対空+6')
+      && q1944.effectText.includes('対空+6')
+      && enc.detailHtml(entry1944).includes('生涯上限') && enc.detailHtml(entry1944).includes('1隻')
+      && enc.detailHtml(entry1944).includes('搭載定数は1942年8月以降0')
+      && classes.hosho_cv.armament.mg.includes('1936年以降13mm連装機銃×6基')
+      && classes.hosho_1944_cv.armament.aaGun.includes('1930年代半ばに撤去'),
+      JSON.stringify([qAa.effectText, classes.hosho_cv.armament, classes.hosho_1944_cv.armament]));
+    // 監査2026-12-23: 別名台帳の片側だけが残っても枠が復活しないこと、
+    // 改装候補に無い apd_transport 残存が移行で除去されること、
+    // 図鑑で砲撃力0が明示されること。
+    const ledgerOnly = { playerSide: 'JP', bases: [], fleets: [], sunkShipRecords: [],
+      limitedUnitLedger: { JP: { 'ship:hosho_cv': 1 } } };
+    const apdMig = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'hf2', owner: 'JP', ships: [
+        { name: '鳳翔', classKey: 'hosho_1944_cv', mods: ['apd_transport'], refits: ['apd_transport'], parts: [] }
+      ] }] };
+    api.migrateRemovedShipClasses(apdMig);
+    check('鳳翔延長監査: 別名台帳合算・apd残存除去・図鑑の砲撃力0明示',
+      world.limitedCapRoom(ledgerOnly, 'JP', 'ship', 'hosho_1944_cv') === 0
+      && world.limitedCapRoom(ledgerOnly, 'JP', 'ship', 'hosho_cv') === 0
+      && !(apdMig.fleets[0].ships[0].mods || []).includes('apd_transport')
+      && enc.detailHtml(entry1944).includes('砲撃力（ゲーム内）')
+      && enc.detailHtml(entry1944).includes('対空（ゲーム内）'),
+      JSON.stringify([ledgerOnly.limitedUnitLedger, apdMig.fleets[0].ships[0].mods]));
+  }
+  // 改装経路第1段階（2026-12-23）: 伊勢型航空戦艦化・北上型重雷装・
+  // 香取型3隻上限・変換先8艦級の新造停止（旧セーブ建造中は完成許可）
+  {
+    const classes = ships.SHIP_CLASSES;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const richBase = { id: 'kure', short: '呉', owner: 'JP', portLv: 5, isDockyard: true, iron: 10000, cement: 10000, ammo: 10000 };
+    const qIse42 = econ.quoteShipRefit({ name: '伊勢', classKey: 'ise_bb', mods: [] },
+      'ise_hybrid_refit', richBase, { eraYear: 1942, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const qIse43 = econ.quoteShipRefit({ name: '伊勢', classKey: 'ise_bb', mods: [] },
+      'ise_hybrid_refit', richBase, { eraYear: 1943, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const qKita40 = econ.quoteShipRefit({ name: '北上', classKey: 'kuma_cl', mods: [] },
+      'kitakami_torpedo_refit', richBase, { eraYear: 1940, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const qKita41 = econ.quoteShipRefit({ name: '北上', classKey: 'kuma_cl', mods: [] },
+      'kitakami_torpedo_refit', richBase, { eraYear: 1941, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const refitOnlyKeys = ['ise_hybrid_bb', 'kitakami_torpedo_cl', 'kongo_bb', 'ise_bb',
+      'fuso_bb', 'myoko_ca', 'takao_ca', 'mogami_ca'];
+    check('改装第1段階: 伊勢航空戦艦化1943年256日・北上重雷装1941年90日・変換先は改装専用で新造停止',
+      (classes.ise_bb.refitOptions || []).includes('ise_hybrid_refit')
+      && ships.REFIT_PRESETS.ise_hybrid_refit.minYear === 1943
+      && ships.REFIT_PRESETS.ise_hybrid_refit.days === 256
+      && JSON.stringify(ships.REFIT_PRESETS.ise_hybrid_refit.convertMap) === '{"ise_bb":"ise_hybrid_bb"}'
+      && classes.ise_hybrid_bb.airCap === 22 && classes.ise_hybrid_bb.aa === 24
+      && classes.ise_hybrid_bb.gunPower === 56 && classes.ise_hybrid_bb.refitOptions.length === 0
+      && classes.ise_hybrid_bb.note.includes('改装でのみ到達')
+      && classes.ise_hybrid_bb.note.includes('実戦投入を選べる抽象化')
+      && !qIse42.ok && qIse43.ok && qIse43.days === 256 && qIse43.occupiesShipyard
+      && qIse43.effectText.includes('搭載機22機')
+      && qIse43.requirements.some((r) => r.includes('生涯2隻まで'))
+      && (classes.kuma_cl.refitOptions || []).includes('kitakami_torpedo_refit')
+      && ships.REFIT_PRESETS.kitakami_torpedo_refit.minYear === 1941
+      && ships.REFIT_PRESETS.kitakami_torpedo_refit.days === 90
+      && JSON.stringify(ships.REFIT_PRESETS.kitakami_torpedo_refit.convertMap) === '{"kuma_cl":"kitakami_torpedo_cl"}'
+      && classes.kitakami_torpedo_cl.torpPower === 92 && classes.kitakami_torpedo_cl.aa === 12
+      && classes.kitakami_torpedo_cl.airCap === 0 && classes.kitakami_torpedo_cl.refitOptions.length === 0
+      && classes.kitakami_torpedo_cl.note.includes('改装でのみ到達')
+      && !qKita40.ok && qKita41.ok && qKita41.days === 90 && !qKita41.occupiesShipyard
+      && qKita41.requirements.some((r) => r.includes('生涯2隻まで'))
+      && refitOnlyKeys.every((k) => {
+        const w = world.getProductionWindow('ship', k, 'JP');
+        return w && w.noNewBuild === true && w.refitOnly === true;
+      })
+      && world.limitedCapOf('ship', 'ise_hybrid_bb').total === 2
+      && world.limitedCapOf('ship', 'kitakami_torpedo_cl').total === 2
+      && world.limitedCapOf('ship', 'katori_cl').total === 3
+      && world.limitedCapOf('ship', 'katori_asw_cl').total === 3,
+      JSON.stringify([qIse42.reason, qIse43, qKita40.reason, qKita41,
+        refitOnlyKeys.map((k) => world.getProductionWindow('ship', k, 'JP'))]));
+    // 実経路: 伊勢2隻を航空戦艦化（汎用対空吸収・上限到達で3隻目不可）、
+    // 球磨3隻のうち2隻を重雷装化（工事中も上限に数え3隻目不可）
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1943;
+    const kure = st.bases.find((b) => b.id === 'kure');
+    Object.assign(kure, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const mk = (name, classKey, mods = []) => ({ name, classKey, sunk: false, mods, refits: [...mods], airUnits: {} });
+    const ise1 = mk('伊勢', 'ise_bb', ['aa_1944']);
+    const ise2 = mk('日向', 'ise_bb');
+    const ise3 = mk('伊勢型3番艦', 'ise_bb');
+    const kuma1 = mk('北上', 'kuma_cl', ['aa_1944', 'asw_upgrade']);
+    const kuma2 = mk('大井', 'kuma_cl');
+    const kuma3 = mk('木曾', 'kuma_cl');
+    st.fleets.push({ id: 'refit_stage1_f', name: '改装検証隊', short: '改装検証', owner: 'JP', type: 'BB',
+      dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon,
+      ships: [ise1, ise2, ise3, kuma1, kuma2, kuma3] });
+    const rIse1 = econ.startShipRefit(ise1, 'ise_hybrid_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    const rKuma1 = econ.startShipRefit(kuma1, 'kitakami_torpedo_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    const rKuma2 = econ.startShipRefit(kuma2, 'kitakami_torpedo_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    const qKuma3 = econ.quoteShipRefit(kuma3, 'kitakami_torpedo_refit', kure, st, { ownerSide: 'JP' });
+    [ise1, kuma1, kuma2].forEach((sh) => { if (sh.refitJob) sh.refitJob.daysLeft = 1; });
+    api.processStrategicTurn(st);
+    st.eraYear = 1943; // ターン進行で暦年が戻るため検証年へ戻す
+    const rIse2 = econ.startShipRefit(ise2, 'ise_hybrid_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (ise2.refitJob) ise2.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    st.eraYear = 1943;
+    const qIse3 = econ.quoteShipRefit(ise3, 'ise_hybrid_refit', kure, st, { ownerSide: 'JP' });
+    const iseStats = ships.getShipEffectiveStats(ise1);
+    const kumaStats = ships.getShipEffectiveStats(kuma1);
+    check('改装第1段階: 実経路で変換し汎用改装吸収・生涯2隻上限（工事中含む）で3隻目不可',
+      rIse1.ok && rKuma1.ok && rKuma2.ok && !qKuma3.ok && qKuma3.reason.includes('生涯2隻まで')
+      && ise1.classKey === 'ise_hybrid_bb' && ise2.classKey === 'ise_hybrid_bb' && rIse2.ok
+      && iseStats.aa === 24 && iseStats.airCap === 22 && iseStats.gunPower === 56
+      && !(ise1.mods || []).includes('aa_1944')
+      && kuma1.classKey === 'kitakami_torpedo_cl' && kuma2.classKey === 'kitakami_torpedo_cl'
+      && kumaStats.torpPower === 92 && kumaStats.aa === 12 && kumaStats.airCap === 0
+      && !(kuma1.mods || []).includes('aa_1944') && !(kuma1.mods || []).includes('asw_upgrade')
+      && world.limitedCapRoom(st, 'JP', 'ship', 'ise_hybrid_bb') === 0
+      && world.limitedCapRoom(st, 'JP', 'ship', 'kitakami_torpedo_cl') === 0
+      && !qIse3.ok && qIse3.reason.includes('生涯2隻まで'),
+      JSON.stringify({ rIse1, rKuma1, rKuma2, qKuma3: qKuma3.reason, rIse2, qIse3: qIse3.reason,
+        cls: [ise1.classKey, ise2.classKey, kuma1.classKey, kuma2.classKey],
+        iseStats: [iseStats.aa, iseStats.airCap, iseStats.gunPower],
+        kumaStats: [kumaStats.torpPower, kumaStats.aa, kumaStats.airCap] }));
+    // 香取型: 練習2＋対潜1で合算3隻となり、どちらのキーでも枠なし
+    const stK = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stK.fleets.push({ id: 'katori_cap_f', owner: 'JP', short: '香取検証', dockedBaseId: 'kure',
+      ships: [mk('香取', 'katori_cl'), mk('鹿島', 'katori_cl'), mk('香椎', 'katori_asw_cl')] });
+    check('改装第1段階: 香取型は練習＋対潜掃討合わせて生涯3隻（相互別名合算）',
+      world.limitedCapRoom(stK, 'JP', 'ship', 'katori_cl') === 0
+      && world.limitedCapRoom(stK, 'JP', 'ship', 'katori_asw_cl') === 0
+      && world.countLimitedHoldings(stK, 'JP', 'ship', 'katori_cl') === 3,
+      JSON.stringify([world.limitedCapRoom(stK, 'JP', 'ship', 'katori_cl'),
+        world.limitedCapRoom(stK, 'JP', 'ship', 'katori_asw_cl')]));
+    // 新造停止: 建造カタログに出ず起工も改装専用理由で不可。
+    // 旧セーブ建造中ジョブ（金剛型②）は没収されず完成する。
+    const stB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stB.eraYear = 1944;
+    const kureB = stB.bases.find((b) => b.id === 'kure');
+    Object.assign(kureB, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const avail = world.getAvailableBuildCatalog(stB, 'JP').map((c) => c.classKey);
+    const rBuild = econ.startShipConstruction(stB, kureB, 'kongo_bb', '', 'JP');
+    stB.buildQueue.push({ id: 'legacy_kongo', baseId: 'kure', owner: 'JP', classKey: 'kongo_bb',
+      shipName: '旧金剛型', daysLeft: 1, totalDays: 700, paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 } });
+    api.processStrategicTurn(stB);
+    const legacyDone = stB.fleets.flatMap((f) => f.ships || [])
+      .some((sh) => sh.name === '旧金剛型' && sh.classKey === 'kongo_bb' && !sh.sunk);
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const hybridEntry = enc.collectEntries().find((e) => e.key === 'ise_hybrid_bb');
+    const kongoEntry = enc.collectEntries().find((e) => e.key === 'kongo_bb');
+    check('改装第1段階: 変換先は建造カタログ外・起工不可、旧セーブ建造中は完成、図鑑に改装専用明記',
+      refitOnlyKeys.every((k) => !avail.includes(k))
+      && !rBuild.ok && rBuild.reason.includes('改装でのみ到達')
+      && legacyDone
+      && hybridEntry && enc.detailHtml(hybridEntry).includes('改装でのみ到達')
+      && enc.detailHtml(hybridEntry).includes('生涯上限') && enc.detailHtml(hybridEntry).includes('2隻')
+      && enc.detailHtml(hybridEntry).includes('実戦投入を選べる抽象化')
+      && kongoEntry && enc.detailHtml(kongoEntry).includes('改装でのみ到達'),
+      JSON.stringify({ avail: refitOnlyKeys.filter((k) => avail.includes(k)), rBuild, legacyDone }));
+    // 監査回帰（2026-12-23）: 最上型軽巡の後継に改装専用艦級を出さない、
+    // withdrawn内の変換工事も上限に数える、図鑑掲載年と妙高型改装前兵装
+    const mogamiWin = world.getProductionWindow('ship', 'mogami_cl', 'JP');
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stW.withdrawnFleets = [{ id: 'wd_f', owner: 'JP', ships: [
+      { name: '伊勢', classKey: 'ise_bb', sunk: false, refitJob: { presetKey: 'ise_hybrid_refit', daysLeft: 10 } },
+      { name: '日向', classKey: 'ise_bb', sunk: false, refitJob: { presetKey: 'ise_hybrid_refit', daysLeft: 10 } }] }];
+    check('改装第1段階監査: 最上後継表示なし・withdrawn工事も上限・掲載年・妙高改装前兵装',
+      mogamiWin && !mogamiWin.successorKey && mogamiWin.maxYear === 1937
+      && world.limitedCapRoom(stW, 'JP', 'ship', 'ise_hybrid_bb') === 0
+      && classes.ise_bb.catalogYear === 1935 && classes.fuso_bb.catalogYear === 1936
+      && classes.myoko_ca.catalogYear === 1935 && classes.takao_ca.catalogYear === 1937
+      && classes.mogami_ca.catalogYear === 1938
+      && classes.myoko_1935_ca.armament.main.includes('20cm連装砲')
+      && classes.myoko_1935_ca.armament.torp.includes('三連装')
+      && classes.myoko_1935_ca.armament.aaGun.includes('×6門')
+      && classes.kitakami_torpedo_cl.armament.depthCharge.startsWith('なし')
+      && classes.katori_asw_cl.armament.aaGun.includes('3基(6門)'),
+      JSON.stringify({ mogamiWin, room: world.limitedCapRoom(stW, 'JP', 'ship', 'ise_hybrid_bb') }));
+    // 掲載年回帰（2026-12-24）: 改装専用・変換先艦級の図鑑掲載年は
+    // 改装解禁年以降（土台艦級の catalogYear 継承で1935年表示にしない）。
+    // 最上型航空巡洋艦・摩耶型防空重巡も同種の継承ずれだった。
+    const yearOfCls = (c) => c.catalogYear || c.build?.catalogYear || c.build?.minYear || null;
+    const convertYearBad = Object.entries(ships.REFIT_PRESETS)
+      .filter(([, p]) => p.convertMap)
+      .flatMap(([pk, p]) => Object.values(p.convertMap)
+        .filter((to) => !(yearOfCls(classes[to]) >= p.minYear))
+        .map((to) => `${pk}->${to}:${yearOfCls(classes[to])}<${p.minYear}`));
+    const hybridWin = world.getProductionWindow('ship', 'ise_hybrid_bb', 'JP');
+    check('掲載年: 伊勢型航空戦艦1943年・変換先全件が改装解禁年以降・後継表示なし',
+      classes.ise_hybrid_bb.catalogYear === 1943
+      && hybridEntry.year === 1943
+      && enc.detailHtml(hybridEntry).includes('1943年')
+      && !enc.detailHtml(hybridEntry).includes('1935年以前')
+      && classes.mogami_aviation_ca.catalogYear === 1943
+      && classes.maya_aa_ca.catalogYear === 1944
+      && convertYearBad.length === 0
+      && hybridWin && hybridWin.noNewBuild === true && hybridWin.refitOnly === true
+      && !hybridWin.successorKey,
+      JSON.stringify({ convertYearBad, hybridWin, year: hybridEntry.year }));
+  }
+  // 改装経路第2段階（2026-12-23）: 長門型3時期化・金剛型③・青葉/古鷹①新設・
+  // 多摩木曾型防空軽巡（変換先は改装専用、青葉・古鷹・多摩木曾は各2隻上限）
+  {
+    const classes = ships.SHIP_CLASSES;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const refitOnly2 = ['nagato_bb', 'nagato_1944_bb', 'kongo_1944_bb', 'aoba_ca', 'furutaka_ca', 'tama_aa_cl'];
+    const st0 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const initShips = st0.fleets.flatMap((f) => f.ships || []);
+    const aobaInit = initShips.find((sh) => sh.name === '青葉');
+    const kakoInit = initShips.find((sh) => sh.name === '加古');
+    check('改装第2段階: プリセット年代・工期・変換先と新艦級諸元、初期配備は改装前',
+      ships.REFIT_PRESETS.nagato_modernize.days === 540
+      && JSON.stringify(ships.REFIT_PRESETS.nagato_modernize.convertMap) === '{"nagato_1935_bb":"nagato_bb"}'
+      && ships.REFIT_PRESETS.nagato_aa_refit_1944.minYear === 1944 && ships.REFIT_PRESETS.nagato_aa_refit_1944.days === 60
+      && ships.REFIT_PRESETS.kongo_aa_refit_1944.minYear === 1944 && ships.REFIT_PRESETS.kongo_aa_refit_1944.days === 60
+      && ships.REFIT_PRESETS.ca_early_modernize.minYear === 1937 && ships.REFIT_PRESETS.ca_early_modernize.days === 300
+      && ships.REFIT_PRESETS.tama_aa_refit.minYear === 1943 && ships.REFIT_PRESETS.tama_aa_refit.days === 90
+      && classes.nagato_1935_bb.aa === 13 && classes.nagato_bb.aa === 18 && classes.nagato_1944_bb.aa === 28
+      && classes.kongo_1944_bb.aa === 28 && classes.kongo_1944_bb.gunPower === 68
+      && classes.aoba_early_ca.airCap === 1 && classes.aoba_early_ca.armament.main.includes('20cm連装砲')
+      && classes.furutaka_early_ca.airCap === 1 && classes.furutaka_early_ca.armament.main.includes('20cm単装砲×6基')
+      && classes.tama_aa_cl.aa === 20 && classes.tama_aa_cl.asw === 14 && classes.tama_aa_cl.airCap === 0
+      && !(classes.nagato_bb.refitOptions || []).includes('aa_1944')
+      && !(classes.kongo_bb.refitOptions || []).includes('aa_1944')
+      && !(classes.kongo_1935_bb.refitOptions || []).includes('aa_1944')
+      && aobaInit?.classKey === 'aoba_early_ca' && kakoInit?.classKey === 'furutaka_early_ca'
+      && aobaInit?.airUnits?.alf_94 === 1 && kakoInit?.airUnits?.alf_94 === 1
+      && refitOnly2.every((k) => {
+        const w = world.getProductionWindow('ship', k, 'JP');
+        return !w || (w.noNewBuild === true && w.refitOnly === true);
+      })
+      && world.limitedCapOf('ship', 'aoba_ca').total === 2
+      && world.limitedCapOf('ship', 'furutaka_ca').total === 2
+      && world.limitedCapOf('ship', 'tama_aa_cl').total === 2
+      && world.limitedCapRoom(st0, 'JP', 'ship', 'aoba_ca') === 1
+      && world.limitedCapRoom(st0, 'JP', 'ship', 'furutaka_early_ca') === 1,
+      JSON.stringify({ aoba: aobaInit?.classKey, kako: kakoInit?.classKey,
+        room: [world.limitedCapRoom(st0, 'JP', 'ship', 'aoba_ca'), world.limitedCapRoom(st0, 'JP', 'ship', 'furutaka_early_ca')] }));
+    // 実経路: 各変換と汎用改装吸収、多摩木曾は工事中含む生涯2隻で3隻目不可
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1944;
+    const kure = st.bases.find((b) => b.id === 'kure');
+    Object.assign(kure, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const mk = (name, classKey, mods = []) => ({ name, classKey, sunk: false, mods, refits: [...mods], airUnits: {} });
+    const nag1 = mk('長門型改装前', 'nagato_1935_bb');
+    const nag2 = mk('長門', 'nagato_bb', ['aa_1944']);
+    const kon1 = mk('金剛', 'kongo_bb', ['aa_1944']);
+    const aob1 = mk('衣笠', 'aoba_early_ca');
+    const fur1 = mk('古鷹', 'furutaka_early_ca');
+    const kuma1 = mk('多摩', 'kuma_cl', ['aa_1944', 'asw_upgrade']);
+    const kuma2 = mk('木曾', 'kuma_cl');
+    const kuma3 = mk('球磨型3番艦', 'kuma_cl');
+    st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_25mm_aa_net'];
+    st.fleets.push({ id: 'refit_stage2_f', name: '改装検証隊', short: '改装検証', owner: 'JP', type: 'BB',
+      dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon,
+      ships: [nag1, nag2, kon1, aob1, fur1, kuma1, kuma2, kuma3] });
+    const starts = [
+      econ.startShipRefit(nag1, 'nagato_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(nag2, 'nagato_aa_refit_1944', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(kon1, 'kongo_aa_refit_1944', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(aob1, 'ca_early_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(fur1, 'ca_early_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(kuma1, 'tama_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(kuma2, 'tama_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' })
+    ];
+    const qKuma3 = econ.quoteShipRefit(kuma3, 'tama_aa_refit', kure, st, { ownerSide: 'JP' });
+    [nag1, nag2, kon1, aob1, fur1, kuma1, kuma2].forEach((sh) => { if (sh.refitJob) sh.refitJob.daysLeft = 1; });
+    api.processStrategicTurn(st);
+    const nagStats = ships.getShipEffectiveStats(nag2);
+    const kumaStats = ships.getShipEffectiveStats(kuma1);
+    check('改装第2段階: 実経路で変換し汎用改装吸収・多摩木曾生涯2隻上限（工事中含む）',
+      starts.every((r) => r.ok) && !qKuma3.ok && qKuma3.reason.includes('生涯2隻まで')
+      && nag1.classKey === 'nagato_bb' /* aa_1944未施工のため1944年完了でも②止まり */
+      && nag2.classKey === 'nagato_1944_bb' && nagStats.aa === 28 && !(nag2.mods || []).includes('aa_1944')
+      && kon1.classKey === 'kongo_1944_bb' && !(kon1.mods || []).includes('aa_1944')
+      && aob1.classKey === 'aoba_ca' && fur1.classKey === 'furutaka_ca'
+      && kuma1.classKey === 'tama_aa_cl' && kuma2.classKey === 'tama_aa_cl'
+      && kumaStats.aa === 20 && kumaStats.asw === 14
+      && !(kuma1.mods || []).includes('aa_1944') && !(kuma1.mods || []).includes('asw_upgrade')
+      && world.limitedCapRoom(st, 'JP', 'ship', 'tama_aa_cl') === 0,
+      JSON.stringify({ starts: starts.map((r) => r.reason || r.ok), qKuma3: qKuma3.reason,
+        cls: [nag1.classKey, nag2.classKey, kon1.classKey, aob1.classKey, fur1.classKey, kuma1.classKey, kuma2.classKey] }));
+    // 旧セーブ移行: aa_1944施工済み長門・金剛は③へ、工事中は読み替え。冪等。
+    const mig = { eraYear: 1944, bases: [], fleets: [{ id: 'mig_f', owner: 'JP', ships: [
+      { name: '長門', classKey: 'nagato_bb', mods: ['aa_1944'], refits: ['aa_1944'], parts: [] },
+      { name: '金剛', classKey: 'kongo_bb', mods: [], refits: [], parts: [], refitJob: { presetKey: 'aa_1944', daysLeft: 10 } },
+      { name: '榛名', classKey: 'kongo_bb', mods: [], refits: [], parts: [] }
+    ] }] };
+    api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+    const migShips = mig.fleets[0].ships;
+    check('改装第2段階: 旧セーブの対空改装済み長門・金剛を③へ移行（冪等）',
+      migShips[0].classKey === 'nagato_1944_bb' && !(migShips[0].mods || []).includes('aa_1944')
+      && migShips[1].classKey === 'kongo_bb' && migShips[1].refitJob?.presetKey === 'kongo_aa_refit_1944'
+      && migShips[2].classKey === 'kongo_bb',
+      JSON.stringify(migShips.map((sh) => [sh.name, sh.classKey, sh.refitJob?.presetKey])));
+    // 監査2026-12-24: 史実是正（長門③副砲18門・砲撃86、金剛③高角砲6基、
+    // 青葉・古鷹①射出機装備で搭載1、多摩木曾主砲5門・53cm魚雷8門）と
+    // 識別情報1935年既知は改装前形態であること
+    const stAudit = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const usKnown = stAudit.intelCatalog?.US?.ships || {};
+    check('改装第2段階監査: 史実是正と識別情報の改装前形態',
+      classes.nagato_1944_bb.gunPower === 86
+      && classes.nagato_1944_bb.armament.aaGun.includes('14cm単装副砲×18')
+      && classes.kongo_1944_bb.armament.aaGun.includes('12.7cm連装高角砲×6基')
+      && classes.aoba_ca.catalogYear === 1940
+      && classes.tama_aa_cl.armament.main.includes('14cm単装砲×5基')
+      && classes.tama_aa_cl.armament.torp.includes('53cm連装魚雷×4基(8門)')
+      && classes.tama_aa_cl.torpPower === 52
+      && Boolean(usKnown.nagato_1935_bb) && !usKnown.nagato_bb,
+      JSON.stringify({ usKnown: Object.keys(usKnown).filter((k) => k.includes('nagato')) }));
+  }
+  // 1935年将来兵器混入なし
+  {
+    const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const stockKeys = [...Object.keys(st1935.stockpile.aircraft || {}), ...Object.keys(st1935.stockpile.weapons || {})];
+    const groundKeys = st1935.bases.flatMap((b) => (b.groundUnits || []).flatMap((u) => Object.keys(u.equipment || {})));
+    const shipAirKeys = st1935.fleets.flatMap((fl) => (fl.ships || []).flatMap((sh) => Object.keys(sh.airUnits || {})));
+    const intel = st1935.intelCatalog || {};
+    const intelAir = Object.values(intel).flatMap((c) => Object.keys(c.aircraft || {}));
+    check('1935年備蓄・部隊・艦載機・識別情報に将来兵器なし',
+      !stockKeys.includes('g2h_95') && !stockKeys.includes('daihatsu_lc') && !groundKeys.includes('daihatsu_lc')
+      && !shipAirKeys.includes('os2u_3') && !shipAirKeys.includes('zero_21')
+      && !['zero_21', 'val_11', 'kate_12', 'f4f_4', 'sbd_3', 'os2u_3', 'pby_5', 'g2h_95'].some((k) => intelAir.includes(k)),
+      JSON.stringify({ stockKeys, shipAirKeys: [...new Set(shipAirKeys)], intelAir: [...new Set(intelAir)] }));
+    check('蒼龍型は搭載60・対空14・技術ゲートあり、ベンソン級改名済み',
+      ships.SHIP_CLASSES.soryu_cv.airCap === 60 && ships.SHIP_CLASSES.soryu_cv.aa === 14
+      && Boolean(ships.SHIP_CLASSES.soryu_cv.build.reqTech) && ships.SHIP_CLASSES.benson_dd.name === 'ベンソン級駆逐艦'
+      && ships.SHIP_CLASSES.gleaves_dd.name.includes('グリーブス'));
+  }
+  // 追加兵器と歴史諸元の要所
+  {
+    const ground = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('優先度A追加兵器が生産配線付きで存在',
+      ['c47', 'l2d', 'ki56', 'p40_e', 'b24_d', 'ki51', 'ki46_2'].every((k) => air[k]?.build?.reqTech)
+      && ['type3_75at', 'type3_12cm_aa', 'm36_jackson'].every((k) => ground[k]?.build?.reqTech)
+      && ['lst_2', 'bogue_cve', 'cannon_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.reqTech));
+    check('性能逆転が是正されている',
+      air.f4u_corsair.speedKt === 238 && air.f4u_4.speedKt === 248 && air.f6f_3.speedKt === 218
+      && air.sbd_5.defense >= air.sbd_3.defense && air.sbd_5.bombPower >= air.sbd_3.bombPower
+      && ground.type97_20at.hardAttack >= 6 && ground.type97_20at.hardAttack <= 7
+      && ships.SHIP_CLASSES.zuiho_cvl.airCap === 32 && ships.SHIP_CLASSES.oyodo_cl.gunPower === 30
+      && ships.SHIP_CLASSES.sargo_ss.torpPower < ships.SHIP_CLASSES.gato_ss.torpPower
+      && air.b26_b.speedKt === 205 && air.zero_armor.defense === 19 && air.f4u_rocket.speedKt === 230);
+  }
+  // AI兵器開発進捗（1935→1948、15日刻み）
+  {
+    const stAi = world.createStrategicScenarioState('long_1935_01_01', 'CN');
+    for (let y = 1935; y <= 1948; y++) {
+      stAi.eraYear = y;
+      for (let d = 0; d < 365; d += 15) tree.advanceFactionResearchAndDoctrine(stAi, 15, true);
+    }
+    const jpW = tree.TECH_TREE_DEFS.JP.filter((n) => tree.isWeaponNode(n));
+    const usW = tree.TECH_TREE_DEFS.US.filter((n) => tree.isWeaponNode(n));
+    const jpDone = jpW.filter((n) => stAi.factions.JP.unlockedTechs.includes(n.key)).length;
+    const usDone = usW.filter((n) => stAi.factions.US.unlockedTechs.includes(n.key)).length;
+    check('AI兵器開発が1948年までに過半へ進み原爆研究へ到達しても封印で使用不可',
+      jpDone > jpW.length / 2 && usDone > usW.length / 2
+      && !stAi.factions.JP.techBonuses?.nukeUnlocked && !stAi.factions.US.techBonuses?.nukeUnlocked
+      && globalThis.SolomonAircraft.ATOMIC_BOMB_SEALED === true,
+      `JP ${jpDone}/${jpW.length} US ${usDone}/${usW.length}`);
+  }
+  const reqKeys = new Set([...Object.values(air), ...Object.values(globalThis.SolomonGround.GROUND_WEAPON_TYPES), ...Object.values(ships.SHIP_CLASSES)].map((x) => x.build?.reqTech).filter(Boolean));
+  const nodeKeys = new Set([...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => n.key));
+  const missing = [...reqKeys].filter((k) => !nodeKeys.has(k));
+  check('全兵器の reqTech に対応ノードがある（未配線なし）', missing.length === 0, missing.join(','));
+  // 兵器ノード生成（build.dev）: 生成漏れ・重複・seq重複がないこと
+  {
+    const devItems = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(globalThis.SolomonGround.GROUND_WEAPON_TYPES), ...Object.entries(air)]
+      .filter(([, x]) => x.build?.dev);
+    const seqs = devItems.map(([, x]) => x.build.dev[0]);
+    const genKeys = devItems.map(([, x]) => x.build.dev[6]?.key || x.build.reqTech);
+    const weaponNodeKeys = [...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US]
+      .filter((n) => String(n.tab).startsWith('weapon_')).map((n) => n.key);
+    check('兵器ノードはカタログ build.dev から生成され漏れ・重複がない',
+      devItems.length === weaponNodeKeys.length
+      && new Set(seqs).size === seqs.length
+      && new Set(genKeys).size === genKeys.length
+      && genKeys.every((k) => weaponNodeKeys.includes(k)),
+      `dev=${devItems.length} nodes=${weaponNodeKeys.length}`);
+  }
+  // 2026-12-16 日米兵器精査: 型式違い・役割欠落298件の回帰
+  {
+    const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
+      .filter(([, x]) => x.build?.dev?.[0] >= 146);
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が428/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+      added.length === 401
+      && Object.keys(ships.SHIP_CLASSES).length === 428
+      && Object.keys(air).length === 408
+      && Object.keys(groundAll).length === 368,
+      `added=${added.length}`);
+    // 各国共通枠トラック削除（2026-12-23）: 国別トラックと旧セーブ付け替え
+    {
+      const stT = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      stT.stockpile.weapons = { truck: 10, type94_truck: 5 };
+      stT.stockpileBySide = { SU: { aircraft: {}, weapons: { truck: 7 } }, CCP: { aircraft: {}, weapons: { truck: 3 } } };
+      stT.factoryQueue = [{ id: 'fq_truck', baseId: 'tokyo', owner: 'US', kind: 'ground', itemKey: 'truck', itemName: '軍用トラック', lotSize: 12, daysLeft: 5, totalDays: 15 }];
+      const tokyoT = stT.bases.find((b) => b.id === 'tokyo');
+      tokyoT.groundUnits = [{ id: 'u_truck', owner: 'JP', name: '旧トラック部隊', category: 'infantry', manpower: 1000, equipment: { truck: 4 } }];
+      stT.fleets = [{ id: 'f_truck', owner: 'UK', equipmentCargo: { aircraft: {}, weapons: { truck: 6 } } }];
+      stT.facilityQueue = [{ id: 'form_truck', owner: 'FR', equipment: { truck: 2 }, supportEquipment: { medical: { truck: 1 } } }];
+      globalThis.SolomonStrategicStockpile.ensureStrategicStockpile(stT);
+      globalThis.SolomonStrategicStockpile.ensureStrategicStockpile(stT); // 冪等
+      check('共通枠トラック削除: カタログから消え国別トラックが揃い旧セーブが付け替わる',
+        !groundAll.truck
+        && ['type94_truck', 'us_gmc_truck', 'uk_morris_truck', 'au_ford_truck', 'chevrolet_15t_truck', 'fr_renault_truck', 'su_zis5_truck', 'cn_import_truck', 'th_truck']
+          .every((k) => groundAll[k]?.category === 'logistics' && groundAll[k]?.towCap === 2)
+        && stT.stockpile.weapons.type94_truck === 15 && !stT.stockpile.weapons.truck
+        && stT.stockpileBySide.SU.weapons.su_zis5_truck === 7
+        && stT.stockpileBySide.CCP.weapons.horse === 3
+        && stT.factoryQueue[0].itemKey === 'us_gmc_truck'
+        && tokyoT.groundUnits[0].equipment.type94_truck === 4
+        && stT.fleets[0].equipmentCargo.weapons.uk_morris_truck === 6
+        && stT.facilityQueue[0].equipment.fr_renault_truck === 2
+        && stT.facilityQueue[0].supportEquipment.medical.fr_renault_truck === 1,
+        JSON.stringify(stT.stockpile.weapons));
+    }
+    // 長鯨統合（2026-12-19 是正B）: 迅鯨型へ統合し上限2隻、旧セーブ移行
+    {
+      const mig = api.migrateRemovedShipClasses;
+      check('長鯨統合: カタログ・上限・技術ノードから長鯨が消え迅鯨型は上限2隻',
+        !ships.SHIP_CLASSES.chogei_as && Boolean(ships.SHIP_CLASSES.jingei_as)
+        && world.limitedCapOf('ship', 'jingei_as')?.total === 2
+        && !world.limitedCapOf('ship', 'chogei_as')
+        && world.limitedCapOf('ship', 'taigei_as')?.total === 1
+        && !tree.getTreeNodesByTab('JP', 'weapon_naval').some((n) => n.key === 'jp_wpn_chogei_as')
+        && tree.getTreeNodesByTab('JP', 'weapon_naval').some((n) => n.key === 'jp_wpn_jingei_as'));
+      // 両艦保有＋台帳合算＋図譜合算＋建造キュー＋冪等性
+      const stMig = {
+        fleets: [{ id: 'f1', owner: 'JP', ships: [
+          { name: '迅鯨型潜水母艦1号', classKey: 'jingei_as' },
+          { name: '迅鯨型潜水母艦（長鯨）2号', classKey: 'chogei_as' }] },
+          { id: 'f2', owner: 'MAN', ships: [{ name: '長鯨改名艦', classKey: 'chogei_as', sunk: true }] }],
+        buildQueue: [{ classKey: 'chogei_as', shipName: '建造中長鯨' }],
+        ukOffmap: { queue: [{ classKey: 'chogei_as' }] },
+        limitedUnitLedger: { JP: { 'ship:jingei_as': 1, 'ship:chogei_as': 1 }, MAN: { 'ship:chogei_as': 1 } },
+        intelCatalog: { US: { ships: { jingei_as: { lv: 1, notes: ['a'] }, chogei_as: { lv: 3, notes: ['b'] } } } },
+        withdrawnFleets: [{ owner: 'JP', ships: [{ name: '撤退長鯨', classKey: 'chogei_as' }] }],
+        pendingReinforcements: [{ fleet: { owner: 'JP', ships: [{ name: '増援長鯨', classKey: 'chogei_as' }] } }],
+        sunkShipRecords: [{ owner: 'JP', ship: { name: '沈没長鯨', classKey: 'chogei_as' } }],
+        beforeSnapshot: { ships: {
+          'JP|迅鯨型潜水母艦（長鯨）2号|chogei_as|0': { owner: 'JP', name: '迅鯨型潜水母艦（長鯨）2号', classKey: 'chogei_as' },
+          'JP|迅鯨型潜水母艦1号|jingei_as|0': { owner: 'JP', name: '迅鯨型潜水母艦1号', classKey: 'jingei_as' } } }
+      };
+      mig(stMig); mig(stMig); // 冪等（2回通しても合算が二重にならない）
+      check('長鯨統合: 旧セーブ移行（艦艇・キュー・台帳合算・図譜合算・戦術分・冪等）',
+        stMig.fleets[0].ships.every((sh) => sh.classKey === 'jingei_as')
+        && stMig.fleets[0].ships[1].name === '迅鯨型潜水母艦（長鯨）2号'
+        && stMig.buildQueue[0].classKey === 'jingei_as'
+        && stMig.ukOffmap.queue[0].classKey === 'jingei_as'
+        && stMig.limitedUnitLedger.JP['ship:jingei_as'] === 2
+        && !('ship:chogei_as' in stMig.limitedUnitLedger.JP)
+        && stMig.limitedUnitLedger.MAN['ship:jingei_as'] === 1
+        && stMig.intelCatalog.US.ships.jingei_as.lv === 3
+        && JSON.stringify(stMig.intelCatalog.US.ships.jingei_as.notes) === '["a","b"]'
+        && !stMig.intelCatalog.US.ships.chogei_as
+        && stMig.withdrawnFleets[0].ships[0].classKey === 'jingei_as'
+        && stMig.pendingReinforcements[0].fleet.ships[0].classKey === 'jingei_as'
+        && stMig.sunkShipRecords[0].ship.classKey === 'jingei_as'
+        && Object.keys(stMig.beforeSnapshot.ships).every((k) => !k.includes('chogei_as'))
+        && Object.values(stMig.beforeSnapshot.ships).every((v) => v.classKey === 'jingei_as'));
+      // 長鯨沈没後（台帳のみ）でも枠が復活しない／台帳なし旧セーブは種付けに委ねる
+      const stSunk = { fleets: [{ owner: 'JP', ships: [{ name: '迅鯨', classKey: 'jingei_as' }] }],
+        limitedUnitLedger: { JP: { 'ship:jingei_as': 1, 'ship:chogei_as': 1 } } };
+      mig(stSunk);
+      const stNoLedger = { fleets: [{ owner: 'JP', ships: [{ name: '長鯨', classKey: 'chogei_as' }] }] };
+      mig(stNoLedger);
+      check('長鯨統合: 沈没後の枠復活なし・台帳なし旧セーブはキー未作成で種付けへ',
+        world.limitedCapRoom(stSunk, 'JP', 'ship', 'jingei_as') === 0
+        && stNoLedger.fleets[0].ships[0].classKey === 'jingei_as'
+        && !stNoLedger.limitedUnitLedger);
+      // 技術: 長鯨ノードだけ解禁の旧セーブで迅鯨ノードが付与される
+      const fTech = { unlockedTechs: ['jp_wpn_chogei_as'], techProgress: {}, activeResearchKeys: [] };
+      tree.ensureFactionProgression(fTech, 'JP', 1935);
+      check('長鯨統合: 旧セーブの技術解禁が迅鯨型へ引き継がれる',
+        fTech.unlockedTechs.includes('jp_wpn_jingei_as')
+        && !fTech.unlockedTechs.includes('jp_wpn_chogei_as'));
+      // 戦術ハンドオフ経由の移行（createBattleState）
+      const tacMig = api.createBattleState({ eraYear: 1942,
+        fleets: [{ id: 'tf1', owner: 'JP', type: 'surface', ships: [{ name: '長鯨', classKey: 'chogei_as' }] }] });
+      check('長鯨統合: 戦術ハンドオフ読込でも迅鯨型へ移行する',
+        tacMig.fleets[0].ships[0].classKey === 'jingei_as');
+      // 監査回帰: 技術の繰越判定用キー・進捗0旧キーの残滓なし
+      const fTech2 = { unlockedTechs: [], techProgress: { jp_wpn_chogei_as: 0 },
+        activeResearchKeys: ['jp_wpn_jingei_as', 'jp_wpn_chogei_as'],
+        researchPrevActiveKeys: ['jp_wpn_chogei_as', 'jp_wpn_jingei_as'] };
+      tree.ensureFactionProgression(fTech2, 'JP', 1935);
+      check('長鯨統合: 研究中・繰越判定キーも置換され重複と進捗0旧キーが残らない',
+        !('jp_wpn_chogei_as' in fTech2.techProgress)
+        && fTech2.activeResearchKeys.filter((k) => k === 'jp_wpn_jingei_as').length === 1
+        && JSON.stringify(fTech2.researchPrevActiveKeys) === '["jp_wpn_jingei_as"]');
+      // 監査回帰: 神州丸は1935年掲載（初期キュー就役と整合）
+      check('神州丸: 識別図譜掲載年1935・建造解禁1937',
+        ships.SHIP_CLASSES.lsv_shinshumaru.build.catalogYear === 1935
+        && ships.SHIP_CLASSES.lsv_shinshumaru.build.minYear === 1937);
+      // 監査回帰: 戦術結果の帰還適用入口で移行を通す（旧キー復活防止）
+      const econSrc = fs.readFileSync(path.join(root, 'game', 'strategic-economy.js'), 'utf8');
+      const transSrc = fs.readFileSync(path.join(root, 'game', 'tactical-transition.js'), 'utf8');
+      check('長鯨統合: 帰還適用・遭遇抽出の後付け容器にも移行が配線されている',
+        econSrc.includes('getLogi().migrateRemovedShipClasses?.(tacticalState)')
+        && transSrc.includes('logi.migrateRemovedShipClasses?.(tac)'));
+    }
+    // 特設砲艦・特設駆潜艇の分割（2026-12-23）: 艦級分離・諸元・建造窓・
+    // 後継・派生親・ソ連哨戒艦・旧セーブ移行の回帰
+    {
+      const gun = ships.SHIP_CLASSES.aux_gunboat, sub = ships.SHIP_CLASSES.aux_subchaser,
+        suP = ships.SHIP_CLASSES.su_patrol_ship;
+      check('特設艦艇分割: 特設砲艦は砲撃寄り・特設駆潜艇は対潜寄りで独立艦級',
+        gun.name === '特設砲艦' && sub.name === '特設駆潜艇'
+        && gun.gunPower === 6 && gun.asw === 6 && gun.maxKt === 15 && gun.buoyancy === 24
+        && sub.gunPower === 4 && sub.asw === 10 && sub.maxKt === 12 && sub.buoyancy === 10
+        && gun.armament.main.includes('12cm単装砲×1基(1門)')
+        && sub.armament.depthCharge.includes('聴音機'));
+      const winGun = world.getProductionWindow('ship', 'aux_gunboat', 'JP');
+      const winSub = world.getProductionWindow('ship', 'aux_subchaser', 'JP');
+      check('特設艦艇分割: 建造窓1937〜1945年・後継表示・技術前提なし',
+        winGun.minYear === 1937 && winGun.maxYear === 1945 && winGun.successorKey === 'kaibokan_de'
+        && winSub.minYear === 1937 && winSub.maxYear === 1945 && winSub.successorKey === 'subchaser_no13'
+        && !winGun.reqTech && !winSub.reqTech
+        && winGun.buildDays === 63 && winSub.buildDays === 45);
+      check('特設艦艇分割: 派生（第十三号型・勢多型）の費用が従来水準を保つ',
+        JSON.stringify(ships.SHIP_CLASSES.subchaser_no13.build.cost) === '[100,88,150]'
+        && JSON.stringify(ships.SHIP_CLASSES.seta_gunboat.build.cost) === '[98,84,154]'
+        && ships.SHIP_CLASSES.subchaser_no13.asw === 14
+        && ships.SHIP_CLASSES.seta_gunboat.riverine === true);
+      const initFleets35 = world.createScenarioInitialFleets('long_1935_01_01',
+        world.createStrategicBases('long_1935_01_01'));
+      check('特設艦艇分割: ソ連哨戒艦は建造不可・上限4隻・初期艦隊4隻が付け替え済み',
+        suP.owner === 'SU' && !suP.build
+        && world.limitedCapOf('ship', 'su_patrol_ship')?.total === 4
+        && !world.SHIP_BUILD_CATALOG.some((c) => c.classKey === 'su_patrol_ship')
+        && initFleets35.filter((f) => f.owner === 'SU')
+          .flatMap((f) => f.ships).filter((sh) => sh.classKey === 'su_patrol_ship').length === 4
+        && !initFleets35.flatMap((f) => f.ships).some((sh) => sh.classKey === 'aux_gunboat'));
+      const stSplit = {
+        fleets: [{ id: 'su1', owner: 'SU', ships: [{ name: 'ヴォロフスキー', classKey: 'aux_gunboat' }] },
+          { id: 'jp1', owner: 'JP', ships: [{ name: '新京丸', classKey: 'aux_gunboat' }] },
+          { id: 'man1', owner: 'MAN', ships: [{ name: '満州砲艦', classKey: 'aux_gunboat' }] }],
+        buildQueue: [{ owner: 'SU', classKey: 'aux_gunboat' }, { owner: 'JP', classKey: 'aux_gunboat' }],
+        sunkShipRecords: [{ ship: { name: 'ヴォロフスキー', classKey: 'aux_gunboat' } }], // owner欠落でも固有名でSU特定
+        limitedUnitLedger: { SU: { 'ship:aux_gunboat': 2 }, JP: { 'ship:aux_gunboat': 3 } },
+        intelCatalog: { JP: { ships: { aux_gunboat: { lv: 2, notes: ['x'] } } } },
+        beforeSnapshot: { ships: {
+          'SU|ヴォロフスキー|aux_gunboat|0': { owner: 'SU', name: 'ヴォロフスキー', classKey: 'aux_gunboat' },
+          'JP|新京丸|aux_gunboat|0': { owner: 'JP', name: '新京丸', classKey: 'aux_gunboat' } } }
+      };
+      api.migrateRemovedShipClasses(stSplit); api.migrateRemovedShipClasses(stSplit);
+      check('特設艦艇分割: 旧セーブ移行はSU所有分のみ哨戒艦へ（JP/MAN・図譜は不変・冪等）',
+        stSplit.fleets[0].ships[0].classKey === 'su_patrol_ship'
+        && stSplit.fleets[1].ships[0].classKey === 'aux_gunboat'
+        && stSplit.fleets[2].ships[0].classKey === 'aux_gunboat'
+        && stSplit.buildQueue.length === 1 && stSplit.buildQueue[0].classKey === 'aux_gunboat' // SU建造ジョブは取消（建造不可艦級へ変換しない）
+        && stSplit.sunkShipRecords[0].ship.classKey === 'su_patrol_ship'
+        && stSplit.limitedUnitLedger.SU['ship:su_patrol_ship'] === 2
+        && !('ship:aux_gunboat' in stSplit.limitedUnitLedger.SU)
+        && stSplit.limitedUnitLedger.JP['ship:aux_gunboat'] === 3
+        && stSplit.intelCatalog.JP.ships.aux_gunboat.lv === 2
+        && Object.keys(stSplit.beforeSnapshot.ships).some((k) => k.includes('su_patrol_ship'))
+        && Object.keys(stSplit.beforeSnapshot.ships).some((k) => k.includes('aux_gunboat')));
+      // 監査回帰（2026-12-23）: 派生継承漏れ（勢多型・一号型魚雷艇の対潜改装と
+      // 区画ラベル、勢多型の貫通）と特設艦艇の徴用船腹勘定
+      const seta = ships.SHIP_CLASSES.seta_gunboat, t1 = ships.SHIP_CLASSES.type1_torpedo_boat;
+      check('特設艦艇監査: 勢多型・一号型魚雷艇に対潜改装が漏れず区画ラベルも実兵装と一致',
+        !(seta.refitOptions || []).includes('asw_upgrade') && seta.gunPen === 3
+        && seta.weaponLabels.sec_m.includes('8cm単装高角砲')
+        && !(t1.refitOptions || []).includes('asw_upgrade')
+        && !Object.values(t1.weaponLabels).some((v) => v.includes('12cm'))
+        && sub.asw + 8 === 18);
+      const histA = globalThis.SolomonHistorical;
+      check('特設艦艇監査: 徴用母船トン数（砲艦3000・駆潜艇500）が船腹勘定に載る',
+        histA.requisitionedClassTonnage('aux_gunboat') === 3000
+        && histA.requisitionedClassTonnage('aux_subchaser') === 500);
+      const stV2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      histA.ensureHistoricalSystems(stV2);
+      delete stV2.historical.requisitionAccountingV2;
+      const cargoBefore = stV2.historical.shipping.JP.cargo;
+      stV2.fleets.push({ id: 'aux-audit', owner: 'JP', ships: [{ name: '監査砲艦', classKey: 'aux_gunboat' }] },
+        { id: 'aux-audit-su', owner: 'SU', ships: [{ name: '監査哨戒艦', classKey: 'aux_gunboat' }] });
+      stV2.buildQueue.push({ owner: 'JP', classKey: 'aux_subchaser' });
+      histA.ensureHistoricalSystems(stV2);
+      const cargoAfter = stV2.historical.shipping.JP.cargo;
+      histA.ensureHistoricalSystems(stV2);
+      check('特設艦艇監査: 既存艦・建造中ジョブの船腹を一回だけ差し引きSU分は引かない',
+        cargoBefore - cargoAfter === 3500
+        && stV2.historical.shipping.JP.cargo === cargoAfter
+        && stV2.fleets.find((f) => f.id === 'aux-audit').ships[0].paidShippingTonnage === 3000
+        && !stV2.fleets.find((f) => f.id === 'aux-audit-su').ships[0].paidShippingTonnage
+        && stV2.buildQueue.at(-1).paidShippingTonnage === 500,
+        `before=${cargoBefore} after=${cargoAfter} now=${stV2.historical.shipping.JP.cargo}`);
+    }
+    // 大和型3時期武装（2026-12-20 第1段階）: 艦級分割・改装経路・建造数値・
+    // 空母化工期・旧セーブ移行・図鑑年代帯の回帰
+    {
+      const econY = globalThis.SolomonStrategicEconomy;
+      const y1 = ships.SHIP_CLASSES.yamato_bb, y2 = ships.SHIP_CLASSES.yamato_1944_bb, y3 = ships.SHIP_CLASSES.yamato_1945_bb;
+      check('大和型3時期: 諸元（aa20/34/38・砲撃124/122/122・搭載機6/6/0・電探0/14-40/16-45）',
+        y1.aa === 20 && y2.aa === 34 && y3.aa === 38
+        && y1.gunPower === 124 && y2.gunPower === 122 && y3.gunPower === 122
+        && y1.airCap === 6 && y2.airCap === 6 && y3.airCap === 0
+        && y1.surfaceRadarNm === 0 && y1.airRadarNm === 0
+        && y2.surfaceRadarNm === 14 && y2.airRadarNm === 40
+        && y3.surfaceRadarNm === 16 && y3.airRadarNm === 45
+        && y1.buoyancy === 220 && y2.buoyancy === 224 && y3.buoyancy === 226
+        && [y1, y2, y3].every((y) => y.maxKt === 27 && y.gunPen === 46));
+      check('大和型3時期: 汎用aa_1944は3時期とも外れ、後期空母（信濃・大鳳・雲龍）も二重計上なし',
+        [y1, y2, y3].every((y) => !(y.refitOptions || []).includes('aa_1944'))
+        && ['shinano_cv', 'taiho_cv', 'unryu_cv'].every((k) => !(ships.SHIP_CLASSES[k].refitOptions || []).includes('aa_1944')));
+      const p44 = ships.REFIT_PRESETS.yamato_aa_refit_1944, p45 = ships.REFIT_PRESETS.yamato_final_refit_1945,
+        pCv = ships.REFIT_PRESETS.yamato_carrier_conversion;
+      check('大和型3時期: 改装プリセット（②90日・③45日・空母化900日と変換先）',
+        p44.days === 90 && p44.minYear === 1944 && p44.convertMap.yamato_bb === 'yamato_1944_bb'
+        && p45.days === 45 && p45.minYear === 1945 && p45.convertMap.yamato_1944_bb === 'yamato_1945_bb'
+        && pCv.days === 900 && pCv.requiresDockyard === true && pCv.uniqueTarget === true
+        && pCv.convertMap.yamato_bb === 'shinano_cv' && pCv.convertMap.yamato_1945_bb === 'shinano_cv'
+        && y1.refitOptions.includes('yamato_aa_refit_1944') && y2.refitOptions.includes('yamato_final_refit_1945')
+        && !y1.refitOptions.includes('yamato_final_refit_1945'));
+      check('大和型建造: 上限なし・名目430日（1937年状態の実工期1645日）・費用1600/1400/2400で超大和未満',
+        !world.limitedCapOf('ship', 'yamato_bb')
+        && y1.build.buildDays === 430 && Math.round(y1.build.buildDays * 2.6) === 1118
+        && JSON.stringify(y1.build.cost) === '[1600,1400,2400]'
+        && ships.SHIP_CLASSES.super_yamato_bb.build.buildDays > y1.build.buildDays
+        && !y2.build && !y3.build);
+      // 建造工期の序列: 大和型新造＜空母化900日＜信濃型新造＜超大和型（逆転解消）
+      {
+        const cat = (k) => world.SHIP_BUILD_CATALOG.find((c) => c.classKey === k)?.buildDays || 0;
+        check('建造工期序列: 大和型1118日＜信濃型1222日＜超大和型1352日、空母化900日は大和型新造より短い',
+          cat('yamato_bb') === 1118 && cat('shinano_cv') === 1222 && cat('super_yamato_bb') === 1352
+          && ships.REFIT_PRESETS.yamato_carrier_conversion.days === 900
+          && ships.REFIT_PRESETS.yamato_carrier_conversion.days < cat('yamato_bb')
+          && cat('yamato_bb') < cat('shinano_cv') && cat('shinano_cv') < cat('super_yamato_bb'),
+          JSON.stringify([cat('yamato_bb'), cat('shinano_cv'), cat('super_yamato_bb')]));
+        check('建造工期是正: 寧海450日・2TL75日・海防艦の簡略化順・米戦時量産艦の学習曲線',
+          cat('ninghai_cl') === 450 && cat('ao_tl2') === 75 && cat('tp_2a_standard') === 45
+          && cat('shimushu_de') > cat('etorofu_de') && cat('etorofu_de') > cat('mikura_de')
+          && cat('mikura_de') > cat('hiburi_de') && cat('hiburi_de') > cat('kaibokan_de')
+          && cat('tench_ss') < cat('balao_ss') && cat('balao_ss') < cat('gato_ss')
+          && cat('essex_cv') === 585 && cat('midway_cv') === 728 && cat('soryu_cv') === 624 && cat('hiyo_cv') === 676,
+          JSON.stringify(['ninghai_cl', 'ao_tl2', 'shimushu_de', 'kaibokan_de', 'tench_ss', 'gato_ss'].map(cat)));
+      }
+      // 改装経路の実経路: 1943年は不可、1944年90日、完了で②、1945年45日で③＋搭載機退避
+      const mkYState = (year) => {
+        const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+        st.eraYear = year;
+        st.factions.JP.unlockedTechs = [...new Set([...(st.factions.JP.unlockedTechs || []),
+          'jp_25mm_aa_net', 'jp_nav_shinano_conv'])];
+        return st;
+      };
+      const yBaseOf = (st) => st.bases.find((b) => b.id === 'yokosuka');
+      const dockYamato = (st, ship) => {
+        st.fleets.push({ id: 'yf_' + ship.name, name: ship.name + '隊', short: ship.name, owner: 'JP',
+          type: 'BB', dockedBaseId: 'yokosuka', lat: 35.28, lon: 139.67, ships: [ship] });
+      };
+      const yShip = { name: '大和', classKey: 'yamato_bb', sunk: false, airUnits: { jake_0: 4 } };
+      const st43 = mkYState(1943); dockYamato(st43, yShip);
+      const rEarly = econY.startShipRefit(yShip, 'yamato_aa_refit_1944', yBaseOf(st43), st43, { waiveCost: true });
+      const st44 = mkYState(1944); dockYamato(st44, yShip);
+      const r44 = econY.startShipRefit(yShip, 'yamato_aa_refit_1944', yBaseOf(st44), st44, { waiveCost: true });
+      if (yShip.refitJob) yShip.refitJob.daysLeft = 1;
+      api.processStrategicTurn(st44);
+      const after44 = yShip.classKey === 'yamato_1944_bb' && !yShip.refitJob
+        && ships.getShipEffectiveStats(yShip).aa === 34;
+      const st45 = mkYState(1945); dockYamato(st45, yShip);
+      const r45 = econY.startShipRefit(yShip, 'yamato_final_refit_1945', yBaseOf(st45), st45, { waiveCost: true });
+      if (yShip.refitJob) yShip.refitJob.daysLeft = 1;
+      api.processStrategicTurn(st45);
+      check('大和型3時期: 改装実経路（1943年不可→②90日→③45日・搭載機は備蓄へ退避）',
+        !rEarly.ok && r44.ok && r44.days === 90 && after44
+        && r45.ok && r45.days === 45 && yShip.classKey === 'yamato_1945_bb'
+        && Object.keys(yShip.airUnits || {}).length === 0
+        && (st45.stockpile.aircraft.jake_0 || 0) >= 4
+        && ships.getShipEffectiveStats(yShip).aa === 38,
+        JSON.stringify({ rEarly, r44, r45, cls: yShip.classKey, stock: st45.stockpile.aircraft }));
+      // 空母化: 造船工廠必須・900日・信濃型既存時は不可
+      const cvShip = { name: '武蔵', classKey: 'yamato_1944_bb', sunk: false, airUnits: { jake_0: 3 } };
+      const stCv = mkYState(1944); dockYamato(stCv, cvShip);
+      const noDock = { ...yBaseOf(stCv), isDockyard: false };
+      const rNoDock = econY.startShipRefit(cvShip, 'yamato_carrier_conversion', noDock, stCv, { waiveCost: true });
+      const rCv = econY.startShipRefit(cvShip, 'yamato_carrier_conversion', yBaseOf(stCv), stCv, { waiveCost: true });
+      const dupShip = { name: '大和', classKey: 'yamato_bb', sunk: false };
+      const stDup = mkYState(1944); dockYamato(stDup, dupShip);
+      stDup.fleets.push({ id: 'yf_shinano', name: '信濃隊', short: '信濃', owner: 'JP', type: 'CV',
+        dockedBaseId: 'yokosuka', ships: [{ name: '信濃', classKey: 'shinano_cv', sunk: false }] });
+      const rDup = econY.startShipRefit(dupShip, 'yamato_carrier_conversion', yBaseOf(stDup), stDup, { waiveCost: true });
+      if (cvShip.refitJob) cvShip.refitJob.daysLeft = 1;
+      api.processStrategicTurn(stCv);
+      check('大和型空母化: 造船工廠必須・900日・信濃型へ転換し水偵退避・二重出現不可',
+        !rNoDock.ok && rCv.ok && rCv.days === 900 && !rDup.ok
+        && cvShip.classKey === 'shinano_cv'
+        && Object.keys(cvShip.airUnits || {}).length === 0
+        && (stCv.stockpile.aircraft.jake_0 || 0) >= 3,
+        JSON.stringify({ rNoDock, rCv, rDup, cls: cvShip.classKey }));
+      // 旧セーブ移行: aa_1944施工済み・1944年以降は②へ、未施工は①のまま、冪等
+      const stMigY = { eraYear: 1944, fleets: [{ owner: 'JP', ships: [
+        { name: '大和', classKey: 'yamato_bb', mods: ['aa_1944'] },
+        { name: '武蔵', classKey: 'yamato_bb', mods: [] },
+        { name: '工事中大和型', classKey: 'yamato_bb', refitJob: { presetKey: 'aa_1944', daysLeft: 5 } }] }] };
+      api.migrateRemovedShipClasses(stMigY); api.migrateRemovedShipClasses(stMigY);
+      const stMigY43 = { eraYear: 1943, fleets: [{ owner: 'JP', ships: [
+        { name: '大和', classKey: 'yamato_bb', mods: ['aa_1944'] }] }] };
+      api.migrateRemovedShipClasses(stMigY43);
+      check('大和型3時期: 旧セーブ移行（施工済み→②・未施工→①・工事読み替え・冪等・1943年は変換なし）',
+        stMigY.fleets[0].ships[0].classKey === 'yamato_1944_bb'
+        && !stMigY.fleets[0].ships[0].mods.includes('aa_1944')
+        && stMigY.fleets[0].ships[1].classKey === 'yamato_bb'
+        && stMigY.fleets[0].ships[2].refitJob.presetKey === 'yamato_aa_refit_1944'
+        && stMigY43.fleets[0].ships[0].classKey === 'yamato_bb');
+      // 移行の堅牢化: 非配列mods・文字列eraYear・戦闘前スナップショット突き合わせ
+      const stMigSnap = { eraYear: '1944', fleets: [{ owner: 'JP', ships: [
+        { name: '大和', classKey: 'yamato_bb', mods: 'broken', refits: ['aa_1944'] },
+        { name: '武蔵', classKey: 'yamato_bb', mods: 42 }] }],
+        beforeSnapshot: { ships: {
+          'JP|大和|yamato_bb|0': { owner: 'JP', name: '大和', classKey: 'yamato_bb' },
+          'JP|武蔵|yamato_bb|0': { owner: 'JP', name: '武蔵', classKey: 'yamato_bb' } } } };
+      api.migrateRemovedShipClasses(stMigSnap); api.migrateRemovedShipClasses(stMigSnap);
+      check('大和型3時期: 移行は壊れたmods・文字列eraYearに耐えスナップショットも追随する',
+        stMigSnap.fleets[0].ships[0].classKey === 'yamato_1944_bb'
+        && stMigSnap.fleets[0].ships[1].classKey === 'yamato_bb'
+        && Boolean(stMigSnap.beforeSnapshot.ships['JP|大和|yamato_1944_bb|0'])
+        && Boolean(stMigSnap.beforeSnapshot.ships['JP|武蔵|yamato_bb|0']));
+      // 図鑑年代帯: ②は1944年帯・③は1945年帯、①は新造時として掲載
+      const encY = globalThis.SolomonWeaponEncyclopedia;
+      const yEntries = encY.collectEntries().filter((e) => e.kind === 'ship' && e.key.startsWith('yamato_'));
+      check('大和型3時期: 図鑑掲載年（①1937年解禁・②1944・③1945）とエピソード有',
+        yEntries.length === 3
+        && yEntries.find((e) => e.key === 'yamato_1944_bb').year === 1944
+        && yEntries.find((e) => e.key === 'yamato_1945_bb').year === 1945
+        && yEntries.every((e) => e.episode),
+        JSON.stringify(yEntries.map((e) => [e.key, e.year])));
+      // 扶桑型対空強化（2026-12-20）: ③追加・改装実経路・旧セーブ移行・図鑑年代帯
+      {
+        const f1 = ships.SHIP_CLASSES.fuso_1935_bb, f2 = ships.SHIP_CLASSES.fuso_bb,
+          f3 = ships.SHIP_CLASSES.fuso_1944_bb, pf = ships.REFIT_PRESETS.fuso_aa_refit_1944;
+        check('扶桑型対空強化: ③諸元（aa26・砲撃82・浮力150・搭載機2・電探12/35・建造不可）と改装連鎖',
+          f3.name === '扶桑型戦艦（対空強化）' && f3.aa === 26 && f3.gunPower === 82
+          && f3.buoyancy === 150 && f3.airCap === 2
+          && f3.surfaceRadarNm === 12 && f3.airRadarNm === 35
+          && f3.maxKt === 24 && !f3.build && f3.catalogYear === 1944
+          && JSON.stringify(f1.refitOptions) === '["fuso_aa_refit"]'
+          && JSON.stringify(f2.refitOptions) === '["aa_1943","fuso_aa_refit_1944"]'
+          && f3.refitOptions.length === 0
+          && [f1, f2, f3].every((c) => !c.refitOptions.includes('aa_1944'))
+          && pf.days === 45 && pf.minYear === 1944 && pf.reqTech === 'jp_25mm_aa_net'
+          && JSON.stringify(pf.cost) === '{"iron":120,"cement":80,"ammo":90,"skilled":450}'
+          && JSON.stringify(pf.convertMap) === '{"fuso_bb":"fuso_1944_bb"}'
+          && f3.armament.mg.includes('山城92挺級') && f3.armament.aaGun.includes('12.7cm連装高角砲'),
+          JSON.stringify([f3, pf]));
+        // 実経路: 1943年は不可、1944年45日で③へ（aa_1943は吸収され二重計上なし）
+        const fShip = { name: '扶桑', classKey: 'fuso_bb', sunk: false, mods: ['aa_1943'], airUnits: { alf_94: 2 } };
+        const stF43 = mkYState(1943); dockYamato(stF43, fShip);
+        const rFEarly = econY.startShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF43), stF43, { waiveCost: true });
+        const stF44 = mkYState(1944); dockYamato(stF44, fShip);
+        const qF = econY.quoteShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF44), stF44, { ownerSide: 'JP' });
+        const rF = econY.startShipRefit(fShip, 'fuso_aa_refit_1944', yBaseOf(stF44), stF44, { waiveCost: true });
+        if (fShip.refitJob) fShip.refitJob.daysLeft = 1;
+        api.processStrategicTurn(stF44);
+        globalThis.SolomonShips.setEraYear(1945); check('扶桑型対空強化: 改装実経路（1943年不可→1944年45日・費用個別指定・aa26・電探12/35）',
+          !rFEarly.ok && qF.ok && qF.days === 45
+          && qF.cost.iron === 120 && qF.cost.cement === 80 && qF.cost.ammo === 90 && qF.cost.skilled === 450
+          && rF.ok && fShip.classKey === 'fuso_1944_bb' && !fShip.refitJob
+          && !(fShip.mods || []).includes('aa_1943')
+          && ships.getShipEffectiveStats(fShip).aa === 26
+          && ships.getShipEffectiveStats(fShip).surfaceRadarNm === 12
+          && ships.getShipEffectiveStats(fShip).airRadarNm === 35,
+          JSON.stringify({ rFEarly, qF, rF, cls: fShip.classKey, mods: fShip.mods }));
+        // ①から③への直接変換はない
+        const fOld = { name: '山城', classKey: 'fuso_1935_bb', sunk: false, airUnits: {} };
+        const stFOld = mkYState(1944); dockYamato(stFOld, fOld);
+        check('扶桑型対空強化: ①改装前から③への直接変換は不可',
+          !econY.startShipRefit(fOld, 'fuso_aa_refit_1944', yBaseOf(stFOld), stFOld, { waiveCost: true }).ok);
+        // 旧セーブ移行: aa_1944施工済み・1944年以降は③へ、未施工は②、工事読み替え、冪等
+        const stMigF = { eraYear: 1944, fleets: [{ owner: 'JP', ships: [
+          { name: '扶桑', classKey: 'fuso_bb', mods: ['aa_1943', 'aa_1944'], refits: ['aa_1944'],
+            equipment: { surfaceRadar: 99, airRadar: 99 }, surfaceRadarNm: 99,
+            parts: [{ id: 'sec_p', type: 'secGun', label: '旧', hp: 40 }] },
+          { name: '山城', classKey: 'fuso_bb', mods: [] },
+          { name: '工事中扶桑型', classKey: 'fuso_bb', refitJob: { presetKey: 'aa_1944', daysLeft: 5 } }] }],
+          beforeSnapshot: { ships: {
+            'JP|扶桑|fuso_bb|0': { owner: 'JP', name: '扶桑', classKey: 'fuso_bb' },
+            'JP|山城|fuso_bb|0': { owner: 'JP', name: '山城', classKey: 'fuso_bb' } } } };
+        api.migrateRemovedShipClasses(stMigF); api.migrateRemovedShipClasses(stMigF);
+        const stMigF43 = { eraYear: 1943, fleets: [{ owner: 'JP', ships: [
+          { name: '扶桑', classKey: 'fuso_bb', mods: ['aa_1944'] }] }] };
+        api.migrateRemovedShipClasses(stMigF43);
+        const migF = stMigF.fleets[0].ships;
+        globalThis.SolomonShips.setEraYear(1945); check('扶桑型対空強化: 旧セーブ移行（施工済み→③・未施工→②・工事読み替え・冪等・1943年は変換なし・スナップショット追随）',
+          migF[0].classKey === 'fuso_1944_bb' && migF[0].mods.length === 0
+          && ships.getShipEffectiveStats(migF[0]).aa === 26
+          && ships.getShipEffectiveStats(migF[0]).surfaceRadarNm === 12
+          && migF[0].parts[0].label.includes('25mm機銃群')
+          && migF[1].classKey === 'fuso_bb'
+          && migF[2].refitJob.presetKey === 'fuso_aa_refit_1944'
+          && stMigF43.fleets[0].ships[0].classKey === 'fuso_bb'
+          && Boolean(stMigF.beforeSnapshot.ships['JP|扶桑|fuso_1944_bb|0'])
+          && Boolean(stMigF.beforeSnapshot.ships['JP|山城|fuso_bb|0']),
+          JSON.stringify(migF.map((s) => [s.classKey, s.mods])));
+        // 図鑑年代帯とイラスト登録（①②③とも登録済み）
+        const fEntries = encY.collectEntries().filter((e) => e.kind === 'ship' && e.key.startsWith('fuso_'));
+        const manifestF = globalThis.SolomonWeaponArtManifest;
+        check('扶桑型対空強化: 図鑑掲載年③1944・エピソード有・①②③イラスト登録済み',
+          fEntries.length === 3
+          && fEntries.find((e) => e.key === 'fuso_1944_bb').year === 1944
+          && fEntries.every((e) => e.episode)
+          && manifestF.path('ship', 'fuso_1935_bb', false) !== null
+          && manifestF.path('ship', 'fuso_bb', false) !== null
+          && manifestF.path('ship', 'fuso_bb', true) !== null
+          && manifestF.path('ship', 'fuso_1944_bb', false) !== null
+          && manifestF.path('ship', 'fuso_1944_bb', true) !== null,
+          JSON.stringify(fEntries.map((e) => [e.key, e.year])));
+        // 歴史改装判断は追加しない（本人の判断）
+        check('扶桑型対空強化: 歴史改装判断は追加されていない',
+          !Object.keys(globalThis.SolomonHistorical.DECISIONS).some((k) => k.includes('fuso_1944') || k.includes('yamashiro_1944')));
+        // 監査回帰: 1943年段階（aa_1943）・煙突1本・搭載機・後期艦級の二重計上除去・壊れたmods
+        const artF = globalThis.SolomonShipParametricArt;
+        const dF = (k) => artF.deriveParams(ships.SHIP_CLASSES[k].layout, k, ships.SHIP_CLASSES[k]);
+        const stLate = { eraYear: 1945, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+          fleets: [{ owner: 'JP', ships: [
+            { name: '摩耶', classKey: 'maya_aa_ca', mods: ['aa_1943', 'aa_1944'],
+              refitJob: { presetKey: 'aa_1944', daysLeft: 3, baseId: 'yokosuka', paidCost: { iron: 100, cement: 80, ammo: 80 }, paidSkilled: 0 } },
+            { name: '信濃', classKey: 'shinano_cv', mods: ['aa_1943', 'aa_1944'] },
+            { name: '壊れた扶桑', classKey: 'fuso_bb', mods: 'aa_1943' }] }] };
+        api.migrateRemovedShipClasses(stLate); api.migrateRemovedShipClasses(stLate);
+        const lateShips = stLate.fleets[0].ships;
+        globalThis.SolomonShips.setEraYear(1945); check('扶桑型対空強化監査: 1943年段階可・煙突1本・零式観測機・後期艦級aa除去と返還・文字列mods耐性',
+          f2.refitOptions.includes('aa_1943') && !f2.refitOptions.includes('aa_1944')
+          && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_bb', 'ise_hybrid_bb']
+            .every((k) => dF(k).funnels === 1)
+          && dF('ise_1935_bb').funnels === 2
+          && f2.name === '扶桑型戦艦（近代化改装後）' && f2.note.includes('1937〜38年')
+          && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_bb' }, 'JP').airUnits.e7k_95 === 2
+          && ['ise_bb', 'kongo_bb', 'nagato_bb'].every((k) => globalThis.SolomonAircraft.initShipAirUnits({ classKey: k }, 'JP').airUnits.e7k_95 > 0)
+          && ships.SHIP_CLASSES.ise_hybrid_bb.armament.aaGun.includes('12.7cm連装高角砲×8基')
+          && !ships.SHIP_CLASSES.ise_hybrid_bb.armament.aaGun.includes('14cm単装副砲×8')
+          && ['ise_bb', 'kongo_1935_bb', 'kongo_bb', 'nagato_bb', 'yamato_bb', 'yamato_1944_bb', 'yamato_1945_bb']
+            .every((k) => ships.SHIP_CLASSES[k].armament.aaGun.includes('12.7cm連装高角砲'))
+          && api.getFleetFuelRatio({ ships: [{ classKey: 'fuso_bb' }, { classKey: 'ise_bb' }, { classKey: 'nagato_bb' }] }).coalRatio === 0
+          && dF('fuso_1935_bb').radar === false
+          && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_1944_bb' }, 'JP').airUnits.f1m2_pete === 2
+          && lateShips[0].mods.length === 0 && !lateShips[0].refitJob
+          && stLate.bases[0].iron === 100
+          && ships.getShipEffectiveStats(lateShips[0]).aa === ships.SHIP_CLASSES.maya_aa_ca.aa
+          && lateShips[1].mods.length === 0
+          && ships.getShipAppliedMods(lateShips[2]).includes('aa_1943')
+          && ships.createShipParts('fuso_bb', 'aa_1943').length > 0,
+          JSON.stringify(lateShips.map((x) => [x.classKey, x.mods, x.refitJob])));
+        // 監査回帰: ①+aa_1944施工済みの旧セーブが①→②完了で③へ吸収される
+        const fOldAa = { name: '扶桑', classKey: 'fuso_1935_bb', sunk: false, mods: ['aa_1944'], airUnits: {} };
+        const stFOldAa = mkYState(1944); stFOldAa.currentTurn = 1100; dockYamato(stFOldAa, fOldAa);
+        const rFOldAa = econY.startShipRefit(fOldAa, 'fuso_aa_refit', yBaseOf(stFOldAa), stFOldAa, { waiveCost: true });
+        if (fOldAa.refitJob) fOldAa.refitJob.daysLeft = 1;
+        api.processStrategicTurn(stFOldAa);
+        check('扶桑型対空強化監査: ①+aa_1944旧セーブは①→②完了で③へ吸収され再購入不要',
+          rFOldAa.ok && fOldAa.classKey === 'fuso_1944_bb'
+          && !(fOldAa.mods || []).includes('aa_1944')
+          && ships.getShipEffectiveStats(fOldAa).aa === 26,
+          JSON.stringify({ cls: fOldAa.classKey, mods: fOldAa.mods }));
+      }
+      // 歴史改装判断: 大和・武蔵1944年、大和1945年
+      const histY = globalThis.SolomonHistorical;
+      const decY = histY.DECISIONS;
+      check('大和型3時期: 歴史改装判断（大和1944・武蔵1944・大和1944年11月）が定義済み',
+        decY.refit_yamato_1944?.shipName === '大和' && decY.refit_yamato_1944.year === 1944
+        && decY.refit_yamato_1944.presetKey === 'yamato_aa_refit_1944'
+        && decY.refit_musashi_1944?.shipName === '武蔵' && decY.refit_musashi_1944.year === 1944
+        && decY.refit_yamato_1945?.shipName === '大和' && decY.refit_yamato_1945.year === 1944
+        && decY.refit_yamato_1945.month === 11
+        && decY.refit_yamato_1945.fromClass === 'yamato_1944_bb');
+      // 監査修正（2026-12-20）: 欠陥1〜19の回帰
+      const richBase = (b) => { b.iron = 999999; b.cement = 999999; b.ammo = 999999; b.heavyOil = 999999; return b; };
+      const mkShipY = (name, classKey, extra = {}) => {
+        const sh = { name, classKey, sunk: false, mods: [], refits: [], fieldMods: [], airUnits: {}, ...extra };
+        ships.ensureShipState(sh); return sh;
+      };
+      // 大改装の船台占有: 空母化900日は大型船台を占有し、②90日は占有しない
+      {
+        const st = mkYState(1944);
+        st.factions.JP.unlockedTechs = [...new Set([...st.factions.JP.unlockedTechs, 'jp_yamato_design', 'jp_nav_unryu_plan'])];
+        histY.ensureHistoricalSystems(st);
+        const yoko = richBase(yBaseOf(st));
+        const conv = mkShipY('大和', 'yamato_bb'); dockYamato(st, conv);
+        const rConv = econY.startShipRefit(conv, 'yamato_carrier_conversion', yoko, st, { waiveCost: true });
+        // 大和型は1943年で建造終了のため、大型艦の例は1944年も建造可能な雲龍型を使う
+        const nb1 = econY.startShipConstruction(st, yoko, 'unryu_cv', '新造1', null);
+        const nb2 = econY.startShipConstruction(st, yoko, 'unryu_cv', '新造2', null);
+        check('船台占有: 空母化大改装中は横須賀の大型船台2枠のうち1枠を使い、3隻目の大型艦起工は不可',
+          rConv.ok && nb1.ok && !nb2.ok && /船台/.test(nb2.reason || ''),
+          JSON.stringify([rConv.ok, nb1.ok, nb2]));
+        const st2 = mkYState(1944);
+        st2.factions.JP.unlockedTechs = [...new Set([...st2.factions.JP.unlockedTechs, 'jp_yamato_design', 'jp_nav_unryu_plan'])];
+        histY.ensureHistoricalSystems(st2);
+        const yoko2 = richBase(yBaseOf(st2));
+        const aa = mkShipY('武蔵', 'yamato_bb'); dockYamato(st2, aa);
+        const rAa = econY.startShipRefit(aa, 'yamato_aa_refit_1944', yoko2, st2, { waiveCost: true });
+        const mb1 = econY.startShipConstruction(st2, yoko2, 'unryu_cv', '新造1', null);
+        const mb2 = econY.startShipConstruction(st2, yoko2, 'unryu_cv', '新造2', null);
+        check('船台占有: 大和型②90日の兵装増備は船台を占有せず、大型艦2隻を同時起工できる',
+          rAa.ok && mb1.ok && mb2.ok, JSON.stringify([rAa.ok, mb1.ok, mb2]));
+      }
+      // 1: 損傷武器区画のある旧セーブ読込で区画が1個だけにならない
+      {
+        const st = mkYState(1944);
+        const sh = mkShipY('大和', 'yamato_bb', { mods: ['aa_1944'], refits: ['aa_1944'] });
+        sh.parts.find((p) => p.id === 'sec_p').hp = 40;
+        dockYamato(st, sh);
+        const loaded = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+        const ly = loaded.fleets.find((f) => f.id === 'yf_大和').ships[0];
+        check('監査1: 損傷区画あり旧セーブ移行で区画再生成・損傷引継ぎ・②化',
+          ly.classKey === 'yamato_1944_bb' && ly.parts.length > 10
+          && ly.parts.find((p) => p.id === 'sec_p').hp === 40
+          && ly.parts.find((p) => p.id === 'sec_p').label.includes('25mm機銃群'),
+          JSON.stringify([ly.classKey, ly.parts.length]));
+      }
+      // 2: 信濃型の並行工事（同時空母化／空母化中の新造起工／完了競合／竣工競合）
+      {
+        const st = mkYState(1944); const yoko = richBase(yBaseOf(st));
+        const a = mkShipY('大和', 'yamato_bb'); const b = mkShipY('武蔵', 'yamato_bb');
+        dockYamato(st, a); dockYamato(st, b);
+        const r1 = econY.startShipRefit(a, 'yamato_carrier_conversion', yoko, st, { ownerSide: 'JP' });
+        const r2 = econY.startShipRefit(b, 'yamato_carrier_conversion', yoko, st, { ownerSide: 'JP' });
+        const rBuild = econY.startShipConstruction(st, yoko, 'shinano_cv', '', null);
+        check('監査2: 空母化並行・空母化中の信濃型新造は上限で不可（工事中も数える）',
+          r1.ok && !r2.ok && !rBuild.ok
+          && world.countLimitedHoldings(st, null, 'ship', 'shinano_cv', true) === 1
+          && world.limitedCapRoom(st, 'JP', 'ship', 'shinano_cv') === 0,
+          JSON.stringify([r1.ok, r2.reason, rBuild.reason]));
+        // 旧セーブ等で両方工事中でも完了は1隻だけ（先着優先）
+        b.refitJob = { presetKey: 'yamato_carrier_conversion', label: '空母化', kind: 'refit', daysLeft: 1, totalDays: 900, baseId: 'yokosuka' };
+        a.refitJob.daysLeft = 1;
+        api.processStrategicTurn(st);
+        check('監査2: 空母化完了競合でも信濃型は1隻だけ',
+          [a, b].filter((s) => s.classKey === 'shinano_cv').length === 1 && a.classKey === 'shinano_cv',
+          JSON.stringify([a.classKey, b.classKey]));
+        // 新造竣工競合: 信濃型既存＋信濃型建造ジョブ完了でも2隻目にならない
+        const stB = mkYState(1944); richBase(yBaseOf(stB));
+        dockYamato(stB, mkShipY('信濃', 'shinano_cv'));
+        stB.buildQueue.push({ id: 'audit_shinano', baseId: 'yokosuka', owner: 'JP', classKey: 'shinano_cv',
+          shipName: '信濃2号', daysLeft: 1, totalDays: 1, paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 } });
+        api.processStrategicTurn(stB);
+        const shinanos = stB.fleets.flatMap((f) => f.ships || []).filter((s) => s.classKey === 'shinano_cv' && !s.sunk);
+        check('監査2: 信濃型新造竣工時も上限再判定で2隻目にならない', shinanos.length === 1,
+          JSON.stringify(shinanos.map((s) => s.name)));
+      }
+      // 3: 大和型1・2番艦の命名と歴史判断の到達・誤爆防止
+      {
+        const st = mkYState(1937);
+        st.factions.JP.unlockedTechs = [...new Set([...st.factions.JP.unlockedTechs, 'jp_yamato_design'])];
+        histY.ensureHistoricalSystems(st);
+        const yoko = richBase(yBaseOf(st));
+        const b1 = econY.startShipConstruction(st, yoko, 'yamato_bb', '', null);
+        const b2 = econY.startShipConstruction(st, yoko, 'yamato_bb', '', null);
+        check('監査3: 大和型1・2番艦は大和・武蔵と命名（1937年状態の実工期1645日）',
+          b1.ok && b1.job.shipName === '大和' && b1.job.daysLeft === 1645
+          && b2.ok && b2.job.shipName === '武蔵',
+          JSON.stringify([b1.job?.shipName, b1.job?.daysLeft, b2.job?.shipName, b2.reason]));
+        // 判断対象: 日本所属・艦名・艦級の三点一致のみ
+        const stD = mkYState(1944); stD.eraMonth = 3; histY.ensureHistoricalSystems(stD);
+        const foreign = mkShipY('大和', 'yamato_bb');
+        stD.fleets.push({ id: 'yf_foreign', owner: 'US', short: 'US', dockedBaseId: 'yokosuka', ships: [foreign] });
+        const rForeign = histY.applyDecision(stD, 'refit_yamato_1944', true, []);
+        delete stD.historical.decisionsDone.refit_yamato_1944; // 対象不在skipを戻して本命を試す
+        const jpYamato = mkShipY('大和', 'yamato_bb'); dockYamato(stD, jpYamato);
+        const logsD = [];
+        const rJp = histY.applyDecision(stD, 'refit_yamato_1944', true, logsD);
+        check('監査3: 歴史改装判断は同名他国艦で誤爆せず日本艦大和に着工する',
+          !foreign.refitJob && rJp.ok && jpYamato.refitJob?.presetKey === 'yamato_aa_refit_1944',
+          JSON.stringify([rForeign, rJp, logsD]));
+      }
+      // 4・8・12: 後期空母のaa_1944除去＋工事取消返還、aa_1943吸収、電探整理
+      {
+        const mig = { eraYear: 1944, bases: [{ id: 'yokosuka', iron: 0, cement: 0, ammo: 0 }],
+          fleets: [{ id: 'f', owner: 'JP', ships: [
+            { name: '信濃', classKey: 'shinano_cv', mods: ['aa_1944'], refits: ['aa_1944'], fieldMods: ['aa_1944'], parts: [] },
+            { name: '大鳳', classKey: 'taiho_cv', mods: ['aa_1944'], parts: [],
+              refitJob: { presetKey: 'aa_1944', label: 'x', daysLeft: 5, baseId: 'yokosuka',
+                paidCost: { iron: 100, cement: 80, ammo: 80, skilled: 350 }, paidBy: 'JP' } },
+            { name: '雲龍', classKey: 'unryu_cv', mods: ['aa_1943', 'aa_1944'], parts: [] },
+            { name: '大和', classKey: 'yamato_bb', mods: ['aa_1943', 'aa_1944'], refits: ['aa_1943', 'aa_1944'],
+              equipment: { surfaceRadar: 99, airRadar: 99 }, surfaceRadarNm: 99, airRadarNm: 99,
+              parts: [{ id: 'sec_p', hp: 40, fire: 0, flood: 0, submerged: false }] }] }] };
+        api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+        const ms = mig.fleets[0].ships;
+        globalThis.SolomonShips.setEraYear(1945); check('監査4/8/12: 信濃・大鳳・雲龍のaa_1944除去と工事取消返還、大和②はaa34で電探諸元通り',
+          ms.slice(0, 3).every((s) => !s.mods.includes('aa_1944') && !(s.refits || []).includes('aa_1944'))
+          && !ms[1].refitJob && mig.bases[0].iron === 100 && mig.bases[0].cement === 80
+          && ms[3].classKey === 'yamato_1944_bb' && ms[3].mods.length === 0
+          && ships.getShipEffectiveStats(ms[3]).aa === 34
+          && ships.getShipEffectiveStats(ms[3]).surfaceRadarNm === 14
+          && ms[3].parts[0].label === undefined,
+          JSON.stringify(ms.map((s) => [s.classKey, s.mods])));
+        // 変換完了時も吸収される汎用改装と電探装備値を残さない
+        const st = mkYState(1945); richBase(yBaseOf(st));
+        const sh = mkShipY('大和', 'yamato_1944_bb', { mods: ['aa_1943', 'aa_1944'],
+          equipment: { surfaceRadar: 99, airRadar: 99 }, surfaceRadarNm: 99 });
+        dockYamato(st, sh);
+        sh.refitJob = { presetKey: 'yamato_final_refit_1945', label: '最終', kind: 'refit', daysLeft: 1, totalDays: 45, baseId: 'yokosuka' };
+        api.processStrategicTurn(st);
+        globalThis.SolomonShips.setEraYear(1945); check('監査8/12: ③変換完了でaa_1943/aa_1944と旧電探値が残らずaa38・電探16/45',
+          sh.classKey === 'yamato_1945_bb' && sh.mods.length === 0
+          && ships.getShipEffectiveStats(sh).aa === 38
+          && ships.getShipEffectiveStats(sh).surfaceRadarNm === 16
+          && ships.getShipEffectiveStats(sh).airRadarNm === 45,
+          JSON.stringify([sh.classKey, sh.mods, ships.getShipEffectiveStats(sh)]));
+      }
+      // 6: 戦術抽出スナップショットが移行後艦隊と対応（同名艦複数）
+      {
+        const st = mkYState(1944);
+        const a1 = mkShipY('大和', 'yamato_bb', { mods: ['aa_1944'], refits: ['aa_1944'] });
+        const a2 = mkShipY('大和', 'yamato_bb');
+        const us = mkShipY('アイオワ', 'iowa_bb');
+        st.fleets.push({ id: 'tfA', owner: 'JP', short: 'A', lat: 30, lon: 130, ships: [a1, a2], waypoints: [] },
+          { id: 'tfB', owner: 'US', short: 'B', lat: 30.1, lon: 130.1, ships: [us], waypoints: [] });
+        const tac = globalThis.SolomonTacticalTransition.extractEncounter(st,
+          { fleetIds: ['tfA', 'tfB'], baseIds: [], lat: 30, lon: 130 });
+        const keys = Object.keys(tac.beforeSnapshot.ships);
+        check('監査6: 戦術抽出スナップショットは移行後の艦級・同名連番で対応する',
+          keys.includes('JP|大和|yamato_1944_bb|0') && keys.includes('JP|大和|yamato_bb|0')
+          && tac.fleets.flatMap((f) => f.ships).filter((s) => s.name === '大和').length === 2,
+          JSON.stringify(keys));
+      }
+      // 7: 壊れたセーブでも移行が例外を投げない
+      {
+        let okBroken = true; let errBroken = '';
+        try {
+          api.migrateRemovedShipClasses({ eraYear: 1944, fleets: 'x', bases: [{ id: 'yokosuka' }],
+            buildQueue: {}, sunkShipRecords: [null, { classKey: 'chogei_as' }],
+            limitedCapLedger: { JP: { ship: 'x' } }, intelCatalog: 'x', beforeSnapshot: { ships: 'x' } });
+          api.migrateRemovedShipClasses({ eraYear: 1944,
+            fleets: [null, { id: 'f', owner: 'JP', ships: 'x' },
+              { id: 'g', owner: 'JP', ships: [null, { name: '大和', classKey: 'yamato_bb', mods: 'x', parts: [null, 42] }] }],
+            withdrawnFleets: [{ ships: [{ name: 'x', classKey: 'shinano_cv', mods: ['aa_1944'] }] }],
+            pendingReinforcements: 'x', bases: 'x' });
+          api.migrateRemovedShipClasses(null);
+          api.migrateRemovedShipClasses('broken');
+        } catch (e) { okBroken = false; errBroken = e.stack; }
+        check('監査7: 壊れたセーブ（非配列容器・null区画等）で移行が落ちない', okBroken, errBroken);
+      }
+      // 9・10: 見積もり（費用・実工期・条件・不可理由）と同盟国港の判定基準
+      {
+        const st = mkYState(1944); histY.ensureHistoricalSystems(st);
+        const kure = richBase(st.bases.find((b) => b.id === 'kure'));
+        const ar = mkShipY('明石', 'akashi_ar'); const sh = mkShipY('大和', 'yamato_bb');
+        st.fleets.push({ id: 'yf_ar', owner: 'JP', short: 'AR', dockedBaseId: 'kure', ships: [ar, sh] });
+        const q44 = econY.quoteShipRefit(sh, 'yamato_aa_refit_1944', kure, st, { ownerSide: 'JP' });
+        const qCv = econY.quoteShipRefit(sh, 'yamato_carrier_conversion', kure, st, { ownerSide: 'JP' });
+        check('監査9: 見積もりは工作艦短縮の実工期67日・費用・条件を返し、空母化は短縮なし900日',
+          q44.ok && q44.days === 67 && q44.assistedByRepairShip
+          && q44.cost.iron === 240 && q44.requirements.some((r) => r.includes('1944年以降'))
+          && qCv.ok && qCv.days === 900 && !qCv.assistedByRepairShip
+          && qCv.requirements.some((r) => r.includes('造船工廠必須'))
+          && qCv.requirements.some((r) => r.includes('生涯1隻')),
+          JSON.stringify([q44, qCv]));
+        const ally = richBase(st.bases.find((b) => b.owner === 'MAN' && b.isPort !== false));
+        ally.portLv = 5;
+        const sh2 = mkShipY('武蔵', 'yamato_bb');
+        st.fleets.push({ id: 'yf_ally', owner: 'JP', short: '同盟港', dockedBaseId: ally.id, ships: [sh2] });
+        const ironBefore = ally.iron; const skilledBefore = st.historical.mobilization.JP.skilled;
+        const rAlly = econY.startShipRefit(sh2, 'yamato_aa_refit_1944', ally, st, { ownerSide: 'JP' });
+        check('監査10: 同盟国港でも技術・熟練工は所属国、資材は拠点在庫で判定・消費する',
+          rAlly.ok && ironBefore - ally.iron === 240
+          && skilledBefore - st.historical.mobilization.JP.skilled === 900,
+          JSON.stringify([rAlly, ally.id]));
+      }
+      // 11: 工廠必須工事は条件を外れると停止し、回復で再開する（艦隊統合経路含む）
+      {
+        const st = mkYState(1944); const yoko = richBase(yBaseOf(st));
+        const sh = mkShipY('大和', 'yamato_bb'); dockYamato(st, sh);
+        econY.startShipRefit(sh, 'yamato_carrier_conversion', yoko, st, { ownerSide: 'JP' });
+        const small = st.bases.find((b) => b.owner === 'JP' && b.isPort !== false && !b.isDockyard && (b.portLv || 0) > 0);
+        const fleet = st.fleets.find((f) => f.id === 'yf_大和');
+        fleet.dockedBaseId = small.id; fleet.lat = small.lat; fleet.lon = small.lon;
+        const resStop = api.processStrategicTurn(st);
+        const stopped = sh.refitJob.daysLeft === 900 && sh.refitJob.pausedNoDockyard === true
+          && resStop.logs.some((l) => l.includes('造船工廠へ入港するまで進みません'));
+        fleet.dockedBaseId = 'yokosuka'; fleet.lat = yoko.lat; fleet.lon = yoko.lon;
+        const resResume = api.processStrategicTurn(st);
+        check('監査11: 空母化は工廠条件を外れると停止＋ログ、入港で再開する',
+          stopped && sh.refitJob.daysLeft === 897 && !sh.refitJob.pausedNoDockyard
+          && resResume.logs.some((l) => l.includes('工事を再開しました')),
+          JSON.stringify([stopped, sh.refitJob.daysLeft, small.id]));
+      }
+      // 13〜19: 歴史考証の文面・年代ゲート
+      {
+        const ep = globalThis.SolomonWeaponEpisodes || {};
+        const artSrc = fs.readFileSync(path.join(root, 'ui', 'ship-parametric-art.js'), 'utf8');
+        check('監査13-18: 武蔵②注記・機銃挺数と13mm・電探時期・水偵表現・射出機描画',
+          y2.note.includes('高角砲の増設が間に合わず6基12門')
+          && y2.note.includes('25mm機銃は115挺')
+          && y2.armament.mg.includes('約110挺級') && y2.armament.mg.includes('13mm連装機銃×2基')
+          && y3.armament.mg.includes('約160挺級') && y3.armament.mg.includes('13mm連装機銃×2基')
+          && y1.note.includes('武蔵は新造時に25mm機銃12基36挺')
+          && y1.note.includes('電探は後に装備された')
+          && p44.label.includes('13号電探追加')
+          && y3.note.includes('水上偵察機はほぼ降ろされていた')
+          && (ep.yamato_1944_bb || '').includes('電探も増設した')
+          && (ep.yamato_1945_bb || '').includes('1944年末から1945年初めにかけて')
+          && /yamato_1945_bb: \{[^}]*catapult: true/.test(artSrc),
+          JSON.stringify([y2.note, y3.note]));
+        check('監査17/19: 最終形判断は1944年11月提示・空母化minYear1943で技術ノードと一致',
+          decY.refit_yamato_1945.year === 1944 && decY.refit_yamato_1945.month === 11
+          && p45.minYear === 1945 && pCv.minYear === 1943);
+        // 1944年11月承認→1945年1月再提示→45日で完了し4月7日前に最終形
+        const st = mkYState(1944); st.eraMonth = 11; st.currentTurn = 1200;
+        histY.ensureHistoricalSystems(st);
+        const sh = mkShipY('大和', 'yamato_1944_bb'); dockYamato(st, sh);
+        const logsNov = [];
+        histY.applyDecision(st, 'refit_yamato_1945', true, logsNov);
+        const retryAt = st.historical.decisionRetryAfter.refit_yamato_1945;
+        st.eraYear = 1945; st.eraMonth = 1; st.currentTurn = retryAt;
+        const rJan = histY.applyDecision(st, 'refit_yamato_1945', true, []);
+        check('監査17: 最終形は1944年11月判断・1945年1月着工45日で坊ノ岬沖前に完了可能',
+          retryAt > 1200 && retryAt <= 1225 && logsNov.some((l) => l.includes('1945年1月に再提示'))
+          && rJan.ok && sh.refitJob?.daysLeft === 45,
+          JSON.stringify([retryAt, logsNov, rJan]));
+      }
+    }
+    check('豪州・英印・タイ専用兵器と初期配置の代理解消',
+      ships.SHIP_CLASSES.au_county_ca.owner === 'AU' && ships.SHIP_CLASSES.au_bathurst_corvette.owner === 'AU'
+      && ships.SHIP_CLASSES.rin_sloop.owner === 'UK' && ships.SHIP_CLASSES.th_thonburi_cds.owner === 'TH'
+      && air.au_wirraway.owner === 'AU' && air.in_hurricane.owner === 'UK' && air.th_ki43.owner === 'TH'
+      && groundAll.au_25pdr.owner === 'AU' && groundAll.in_sherman.owner === 'UK' && groundAll.th_vickers_6ton.owner === 'TH');
+    check('精査追加の代表兵器が開発ノード付きで存在',
+      ['hiyo_cv', 'shimushu_de', 'nevada_bb', 'lci_tp', 'akatsuki_dd', 'tennessee_bb', 'evarts_de'].every((k) => ships.SHIP_CLASSES[k]?.build?.dev)
+      && ['zero_52a', 'ki43_3', 'd4y_3', 'f6f_5n', 'p51_c', 'b17_f', 'j1n_gekko', 'sb2u', 'pb4y_1'].every((k) => air[k]?.build?.dev)
+      && ['type99_rifle_set', 'type94_mountain_gun', 'm1_garand_set', 'us_81_mortar', 'm4a3e8_sherman'].every((k) => groundAll[k]?.build?.dev));
+    const stAudit = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const addedKeys = new Set(added.map(([k]) => k));
+    const deployedKeys = new Set([
+      ...stAudit.fleets.flatMap((fl) => (fl.ships || []).flatMap((sh) => [sh.classKey, ...Object.keys(sh.airUnits || {})])),
+      ...stAudit.bases.flatMap((b) => [...Object.keys(b.airUnits || {}), ...(b.groundUnits || []).flatMap((u) => Object.keys(u.equipment || {}))]),
+      ...Object.keys(stAudit.stockpile?.aircraft || {}), ...Object.keys(stAudit.stockpile?.weapons || {})
+    ]);
+    const futureAddedDeployed = added.filter(([k, x]) => x.build.minYear > 1935 && deployedKeys.has(k)).map(([k]) => k);
+    check('精査追加の将来兵器が1935年初期配備・備蓄へ混入しない', futureAddedDeployed.length === 0, futureAddedDeployed.join(','));
+    const tacticalSrc = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
+    check('識別図譜は敵軍将来兵器も建造解禁年まで表示しない',
+      tacticalSrc.includes("(spec?.catalogYear || spec?.build?.catalogYear || spec?.build?.minYear || 1935) <= (gameState?.eraYear || 1935)"));
+  }
+} catch (e) { check('兵器カタログ・兵器開発ツリー', false, e.stack); }
+
+// 保守性提案3〜6 回帰: 解禁判定一本化・未接続フィールド・インライン切り出し・AI特性化
+try {
+  const tree = globalThis.SolomonTechTree;
+  // 提案3: isItemUnlocked が reqTech(AND) と unlock*(OR) の合成になっている
+  {
+    const empty = { unlockedTechs: [], unlockedDoctrines: [] };
+    const all = { unlockedTechs: [...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].map((n) => n.key),
+      unlockedDoctrines: [...tree.DOCTRINE_TREE_DEFS.JP, ...tree.DOCTRINE_TREE_DEFS.US].map((n) => n.key) };
+    check('解禁判定: 排他分岐の代替経路（翔鶴型）はどちらかで解禁',
+      tree.isItemUnlocked({ unlockedTechs: ['jp_nav_cv_mass_plan'], unlockedDoctrines: [] }, 'JP', 'ship', 'shokaku_cv', 1940)
+      && tree.isItemUnlocked({ unlockedTechs: ['jp_nav_shokaku_std'], unlockedDoctrines: [] }, 'JP', 'ship', 'shokaku_cv', 1940)
+      && !tree.isItemUnlocked(empty, 'JP', 'ship', 'shokaku_cv', 1940));
+    check('解禁判定: 蒼龍型は自ノードで解禁し条約脱退研究を前提にしない',
+      !tree.isItemUnlocked({ unlockedTechs: ['jp_nav_treaty_exit'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940)
+      && tree.isItemUnlocked({ unlockedTechs: ['jp_wpn_soryu'], unlockedDoctrines: [] }, 'JP', 'ship', 'soryu_cv', 1940));
+    check('解禁判定: 状態なしは生産カタログでは未解禁・識別図譜では reqTech を問わない',
+      !tree.isItemUnlocked(null, 'JP', 'air', 'zero_21', 1948)
+      && tree.isItemUnlocked(null, 'JP', 'air', 'zero_21', 1948, { strictReqTech: false })
+      && tree.isItemUnlocked(all, 'JP', 'air', 'zero_21', 1948));
+    check('解禁判定: 戦訓解禁（TL2型油槽船）は戦訓習得で解禁',
+      !tree.isItemUnlocked(empty, 'JP', 'ship', 'ao_tl2', 1948)
+      && tree.isItemUnlocked({ unlockedTechs: [], unlockedDoctrines: ['jp_doc_asw_convoy'] }, 'JP', 'ship', 'ao_tl2', 1948));
+  }
+  // 提案4: 未接続フィールドが残っていない
+  {
+    const catalogs = [globalThis.SolomonShips.SHIP_CLASSES, globalThis.SolomonAircraft.AIRCRAFT_TYPES, globalThis.SolomonGround.GROUND_WEAPON_TYPES];
+    const dead = ['fuelUsePerDay', 'landingBonus', 'landingCap', 'lineage', 'variantOf']
+      .filter((f) => catalogs.some((c) => Object.values(c).some((x) => x[f] !== undefined)));
+    const modernized = [...tree.TECH_TREE_DEFS.JP, ...tree.TECH_TREE_DEFS.US].some((n) => n.effect?.groundModernized);
+    check('未接続フィールド（fuelUsePerDay等・groundModernized）が削除されている', dead.length === 0 && !modernized, dead.join(','));
+  }
+  // 提案5: app本体が切り出され、HTML内インラインはブート用のみ
+  {
+    let appOk = true, appDetail = '';
+    for (const f of ['ui/strategic-app.js', 'ui/tactical-app.js']) {
+      try { new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); }
+      catch (e) { appOk = false; appDetail = `${f}: ${e.message}`; }
+    }
+    const inlineLines = ['strategic.html', 'index.html'].map((f) => {
+      const html = fs.readFileSync(path.join(root, f), 'utf8');
+      return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+        .reduce((a, m) => a + m[1].split('\n').length, 0);
+    });
+    // index.html は早期リダイレクト（2026-12-24スリム化）のインラインだけ許可し、
+    // ハンドオフ/ショート開始の両キーを判定していることを内容で固定する。
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    check('app本体が切り出され構文が正しく、HTML内インラインはブート用のみ',
+      appOk && inlineLines[0] < 60 && inlineLines[1] > 0 && inlineLines[1] < 20
+      && indexHtml.includes('pacificwar_tactical_handoff')
+      && indexHtml.includes('pacificwar_short_scenario_start')
+      && indexHtml.indexOf('pacificwar_tactical_handoff') < indexHtml.indexOf('<script src='),
+      `${appDetail} inline=${inlineLines.join('/')}`);
+    check('ESLint設定とpackage.jsonが存在する',
+      fs.existsSync(path.join(root, 'eslint.config.js')) && fs.existsSync(path.join(root, 'package.json')));
+  }
+  // 提案6: runEnemyAI 特性化（固定シードで艦隊位置・飛行隊が再現する）
+  {
+    globalThis.SolomonRng.setSeed(424242);
+    const bs = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 10, bases: api.bases });
+    const res = globalThis.SolomonTacticalAI.runEnemyAI(bs, null, null);
+    const after = bs.fleets.map((f) => [f.id, Math.round(f.lat * 1e4) / 1e4, Math.round(f.lon * 1e4) / 1e4]);
+    globalThis.SolomonRng.setSeed(424242);
+    const bs2 = api.createBattleState({ eraYear: 1942, playerSide: 'JP', currentTurn: 10, bases: api.bases });
+    globalThis.SolomonTacticalAI.runEnemyAI(bs2, null, null);
+    const after2 = bs2.fleets.map((f) => [f.id, Math.round(f.lat * 1e4) / 1e4, Math.round(f.lon * 1e4) / 1e4]);
+    check('runEnemyAI特性化: 固定シードで結果が再現し例外がない',
+      Array.isArray(res.logs) && JSON.stringify(after) === JSON.stringify(after2)
+      && after.every(([, lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon)));
+  }
+  // ESLint検出バグ回帰: 備蓄プールから陸戦兵器を配備できる（ensureGarrisonUnit配線）
+  {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const base = st.bases.find((b) => world.isHomelandBase?.(b, 'JP'));
+    st.stockpile = { aircraft: {}, weapons: { type92_hmg: 8 } };
+    const r = globalThis.SolomonStrategicStockpile?.deployFromStockpile
+      ? globalThis.SolomonStrategicStockpile.deployFromStockpile(st, base, 'weapon', 'type92_hmg', 'base', 4)
+      : null;
+    check('備蓄プール陸戦兵器配備が例外なく動く（ensureGarrisonUnit配線）', Boolean(r?.ok), r?.reason || 'no api');
+  }
+} catch (e) { check('保守性提案3〜6回帰', false, e.stack); }
+
+
+
+// 表示監査 2026-12-14 回帰: 誤解を招く旧表記・到達不能レイアウトの再発防止
+try {
+  const uiSrc = ['ui/strategic-app.js','ui/strategic-modals.js','ui/tactical-modals.js','ui/tactical-app.js','ui/air-panel.js','ui/common.js','strategic.html','index.html']
+    .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  const css = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+  check('表示: 旧表記（輸出余力/陸上火砲/浜辺処理/陣営コード併記）が残っていない',
+    !/輸出余力 <b>|陸上火砲|浜辺処理:|<b>浜辺|\[JP\] 大日本|\[US\] アメリカ/.test(uiSrc));
+  check('表示: 鉄鋼配分6項目・作戦報告の省略表示・モーダル内失敗トーストがある',
+    uiSrc.includes("鉄鋼・護衛艦") && uiSrc.includes("鉄鋼・民需")
+    && uiSrc.includes('隻は省略') && uiSrc.includes('toast-notice'));
+  check('表示: 横画面スマホ対策CSS（低高さ・safe-area・題名省略）がある',
+    css.includes('@media (max-height: 500px)') && css.includes('env(safe-area-inset-right)')
+    && css.includes('.modal-head > div:first-child'));
+  check('表示: 技術ツリー低高さでツリー領域優先（魚雷バー1行スクロール・詳細小型化・viewport最低高さ）',
+    css.includes('.hoi-extra-bar .chip-row') && css.includes('flex-wrap: nowrap')
+    && css.includes('.hoi-tree-viewport { flex: 1 1 auto; min-height: 110px;}')
+    && css.includes('.hoi-inspector { max-height: 17dvh;')
+    && uiSrc.includes('hoi-subbar hoi-extra-bar') && uiSrc.includes('hoi-subbar hoi-head-bar'));
+  const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  check('表示: 索敵設定中プレビューが戦略マップへ受け渡され即時描画される',
+    uiSrc.includes('reconPreview: getReconPreview()') && uiSrc.includes('function refreshAirPanel()')
+    && uiSrc.includes('soEditing = true') && mapSrc.includes('state?.reconPreview')
+    && mapSrc.includes('設定中 ${pv.mission'));
+} catch (e) { check('表示監査回帰', false, e.stack); }
+
+};

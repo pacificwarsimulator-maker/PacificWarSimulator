@@ -1474,7 +1474,7 @@
     const logs = [];
     if (!battleState || elapsedDays <= 0 || battleState.mode !== 'strategic') return logs;
     const eraYear = battleState.eraYear || 1942, playerSide = battleState.playerSide || 'JP';
-    const allFactions = global.SolomonLogistics?.ALL_FACTIONS || ['JP', 'US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU'];
+    const allFactions = global.SolomonLogistics?.ALL_FACTIONS || global.SolomonConstants.ALL_FACTIONS;
 
     allFactions.forEach((side) => {
       if ((isAI && side === playerSide) || (!isAI && side !== playerSide)) return;

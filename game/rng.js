@@ -20,5 +20,8 @@
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
-  global.SolomonRng = { setSeed, random, getState, setState };
+  // 各モジュールの rngRandom はこれを参照する（同一定義の再実装禁止）。
+  // rng.js は両ページとも必須読込のため Math.random フォールバックは置かない。
+  const randomOrFallback = random;
+  global.SolomonRng = { setSeed, random, randomOrFallback, getState, setState };
 })(window);

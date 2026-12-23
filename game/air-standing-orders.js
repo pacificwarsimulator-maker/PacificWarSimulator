@@ -1,7 +1,7 @@
 (function (global) {
 // 航空常設命令: 既存の手動発進エンジン（SolomonAircraft）の上に載る反復命令の層。
 // 設計: docs/air-standing-orders-design.md
-const rngRandom = () => global.SolomonRng? global.SolomonRng.random(): Math.random();
+const rngRandom = global.SolomonRng.randomOrFallback;
 const MISSIONS = {
 recon: { label: '索敵', desc: '毎朝06時に扇形索敵を自動発進'},
 fleetStrike: { label: '敵艦隊攻撃', desc: '敵艦隊発見で自動発進（待機命令）'},
