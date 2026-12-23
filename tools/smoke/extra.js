@@ -1360,6 +1360,41 @@ try {
         .includes('<img')
       && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki30'))
         .includes('<img'));
+    // 八九式艦上攻撃機登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 火災絵・潜行絵なし、九四式艦上爆撃機・九七艦攻一二型へ漏れない
+    const b2mEntry = all.find((e) => e.kind === 'air' && e.key === 'b2m_89');
+    const b2mHtml = enc.detailHtml(b2mEntry);
+    check('兵器イラスト: 八九式艦上攻撃機は図鑑で通常絵のみ・隣接機種へ漏れない',
+      all.filter((e) => e.key === 'b2m_89').length === 1
+      && enc.filterEntries({ query: '八九式艦上攻撃機' })
+        .some((e) => e.key === 'b2m_89')
+      && enc.filterEntries({ query: '八九艦攻' })
+        .some((e) => e.key === 'b2m_89')
+      && b2mHtml.includes('src="assets/weapon-art/air/b2m_89.svg?v=')
+      && !b2mHtml.includes('b2m_89_fire.svg')
+      && !b2mHtml.includes('b2m_89_submerged.svg')
+      && !b2mHtml.includes('ki3_93_light.svg')
+      && b2mHtml.includes('八九式艦上攻撃機')
+      && b2mHtml.includes('複葉三座艦攻・7.7mm機銃2挺・魚雷または800kg爆弾搭載')
+      && b2mHtml.includes('width="1280" height="720"')
+      && b2mHtml.includes('class="enc-art enc-art-air"')
+      && b2mHtml.includes('alt="八九式艦上攻撃機のイラスト"')
+      && !b2mHtml.includes('イラストは姿の一例です')
+      && b2mHtml.includes('onerror=')
+      && (b2mHtml.match(/<img/g) || []).length === 1
+      && manifest.path('air', 'b2m_89', false)
+        === `assets/weapon-art/air/b2m_89.svg?v=${manifest.air.b2m_89[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.air.b2m_89[2])
+      && manifest.path('air', 'b2m_89', true) === null
+      && manifest.path('air', 'b2m_89', 'submerged') === null
+      && JSON.stringify(manifest.size('air', 'b2m_89', false)) === '[1280,720]'
+      && manifest.air.b2m_89[2] !== manifest.air.ki3_93_light[2]
+      && manifest.path('air', 'd1a1_94', false) === null
+      && manifest.path('air', 'kate_12', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'd1a1_94'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'kate_12'))
+        .includes('<img'));
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
       airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
@@ -1369,6 +1404,15 @@ try {
       && episodes.ki3_93_light.includes('計243機')
       && !episodes.ki3_93_light.includes('1930年代半ばに配備')
       && airTypes.ki3_93_light.speedKt < airTypes.ki30.speedKt);
+    check('八九艦攻監査: 特性機銃表記・エピソード採用年と生産数を是正',
+      airTypes.b2m_89.traitLabel.includes('7.7mm機銃2挺')
+      && airTypes.b2m_89.traitLabel.includes('800kg爆弾')
+      && b2mHtml.includes('7.7mm機銃2挺')
+      && episodes.b2m_89.includes('1932年に八九式艦上攻撃機として採用')
+      && episodes.b2m_89.includes('計204機')
+      && episodes.b2m_89.includes('ブラックバーン社')
+      && airTypes.b2m_89.speedKt < airTypes.b4y_96.speedKt
+      && airTypes.b4y_96.speedKt < airTypes.kate_12.speedKt);
     check('九〇式監査: 諸元ラベル・九五式後継関係・エピソード年代を是正',
       a2nHtml.includes('速度（ゲーム内）') && a2nHtml.includes('135kt')
       && a2nHtml.includes('行動半径（ゲーム内）') && a2nHtml.includes('260nm')
@@ -1564,7 +1608,7 @@ try {
       Object.keys(manifest.ship).length === 26
       && Object.keys(manifest.shipFire).length === 24
       && Object.keys(manifest.shipSubmerged).length === 2
-      && Object.keys(manifest.air).length === 4
+      && Object.keys(manifest.air).length === 5
       && Object.keys(manifest.ground).length === 6
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
