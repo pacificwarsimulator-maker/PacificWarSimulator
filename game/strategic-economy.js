@@ -3062,10 +3062,11 @@
               // ②+aa_1944（電探なし）の残存や③の再購入にならないよう、
               // 1944年以降ならそのまま対空強化艦級へ進めて吸収する。
               let effectiveTargetKey = targetKey;
-              if (targetKey === 'fuso_bb' && (dateInfo?.year || strategicState.eraYear || 1935) >= 1944
+              const aaStageTarget = { fuso_bb: 'fuso_1944_bb', nagato_bb: 'nagato_1944_bb', kongo_bb: 'kongo_1944_bb' }[targetKey];
+              if (aaStageTarget && (dateInfo?.year || strategicState.eraYear || 1935) >= 1944
                 && shipApi.getShipAppliedMods(sh).includes('aa_1944')) {
-                effectiveTargetKey = 'fuso_1944_bb';
-                if (f.owner === playerSide) logs.push(`【対空強化】${sh.name}は対空機銃増設（第二段階）を施工済みのため、扶桑型戦艦（対空強化）として竣工しました。`);
+                effectiveTargetKey = aaStageTarget;
+                if (f.owner === playerSide) logs.push(`【対空強化】${sh.name}は対空機銃増設（第二段階）を施工済みのため、${shipApi.SHIP_CLASSES[aaStageTarget]?.name || aaStageTarget}として竣工しました。`);
               }
               // 上限台帳への加算は艦級変更前に行う（変更後だと台帳種付けが
               // 変換済みの自艦を保有として数え、加算と二重計上になって
@@ -3074,7 +3075,7 @@
               sh.classKey = effectiveTargetKey;
               // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
               // （残るとdeltaが変換先諸元へ二重計上される）
-              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb'].includes(effectiveTargetKey)
+              const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb', 'nagato_1944_bb', 'kongo_1944_bb'].includes(effectiveTargetKey)
                 ? [pk, 'aa_1943', 'aa_1944']
                 // 香取型対潜掃討艦は対潜14・対空+4を諸元へ吸収済み。旧セーブの
                 // 汎用対潜・対空改装が残ると二重計上になるため一緒に外す。
@@ -3084,7 +3085,9 @@
                 // 伊勢型航空戦艦は対空24を諸元へ吸収済み。汎用対空改装を残すと二重計上になる。
                 : effectiveTargetKey === 'ise_hybrid_bb' ? [pk, 'aa_1943', 'aa_1944']
                 // 北上型重雷装は対空12・対潜を諸元へ吸収済み。汎用改装を残すと二重計上になる。
-                : effectiveTargetKey === 'kitakami_torpedo_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
+                : effectiveTargetKey === 'kitakami_torpedo_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade']
+                // 多摩・木曾型防空軽巡は対空20・対潜14を諸元へ吸収済み。
+                : effectiveTargetKey === 'tama_aa_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });

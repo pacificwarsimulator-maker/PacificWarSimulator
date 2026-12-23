@@ -1005,6 +1005,10 @@
         // 香取型（2026-12-23 改装経路第1段階）: 香取・鹿島・香椎の3隻。
         // 練習巡洋艦と対潜掃討艦は相互別名で合算し、合わせて3隻まで。
         ['katori_cl',3],['katori_asw_cl',3],
+        // 青葉型・古鷹型・多摩木曾型（2026-12-23 改装経路第2段階）: 各2隻。
+        // 青葉・古鷹は改装前後で相互別名合算し、合わせて2隻まで。
+        ['aoba_early_ca',2],['aoba_ca',2],['furutaka_early_ca',2],['furutaka_ca',2],
+        ['tama_aa_cl',2],
         ['isuzu_aa_cl',1],['chitose_cvl',2],['oyodo_cl',1],['shimakaze_dd',1],['java_class',2],
         ['ninghai_cl',2],['ao_high_speed',8],
         // 英国輸送船（2026-12-20）: 徴用客船は史実艦名プール6隻、
@@ -1030,7 +1034,9 @@
   const LIMITED_CAP_ALIASES = { ryujo_cv: ['ryujo_1935_cv'], ryuho_cvl: ['taigei_as'],
     hosho_cv: ['hosho_1944_cv'], hosho_1944_cv: ['hosho_cv'],
     chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'],
-    katori_cl: ['katori_asw_cl'], katori_asw_cl: ['katori_cl'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦、香取型は練習/対潜掃討の同一3隻
+    katori_cl: ['katori_asw_cl'], katori_asw_cl: ['katori_cl'],
+    aoba_early_ca: ['aoba_ca'], aoba_ca: ['aoba_early_ca'],
+    furutaka_early_ca: ['furutaka_ca'], furutaka_ca: ['furutaka_early_ca'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦、香取型は練習/対潜掃討の同一3隻、青葉・古鷹は改装前後の同一2隻
   const limitedKeysOf = (kind, key) => [key, ...((kind === 'ship' && LIMITED_CAP_ALIASES[key]) || [])];
   const finiteCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
   // 保有カウント。side=null は全陣営合計（holding上限と唯一艦は陣営間移転で
@@ -1234,8 +1240,8 @@
       mutsuki_dd: 1937, fubuki_dd: 1939, hatsuharu_dd: 1939, shiratsuyu_dd: 1939,
       akatsuki_dd: 1939, asashio_dd: 1940, kagero_dd: 1942, yugumo_dd: 1945,
       kuma_cl: 1937, nagara_cl: 1937, sendai_cl: 1937, tenryu_cl: 1937,
-      aoba_ca: 1937, furutaka_ca: 1937, mogami_cl: 1937, mogami_ca: 1942,
-      takao_ca: 1942, myoko_ca: 1942, tone_ca: 1941, nagato_bb: 1937,
+      aoba_ca: 1937, furutaka_ca: 1937, aoba_early_ca: 1937, furutaka_early_ca: 1937, mogami_cl: 1937, mogami_ca: 1942,
+      takao_ca: 1942, myoko_ca: 1942, tone_ca: 1941, nagato_bb: 1937, nagato_1935_bb: 1937,
       fuso_bb: 1941, ise_bb: 1941, kongo_bb: 1941, soryu_cv: 1938,
       kaidai_ss: 1938, ro_boat_ss: 1938, l_type_ss: 1938, junseisen1_ss: 1938,
       junseisen2_ss: 1938, kaichu3_ss: 1938, i121_ss: 1938, kaidai6_ss: 1940,
@@ -1283,7 +1289,9 @@
   // 触らない）。図鑑・起工不可理由では固有艦と区別して表示する。
   const REFIT_ONLY_SHIPS = new Set([
     'ise_hybrid_bb', 'kitakami_torpedo_cl',
-    'kongo_bb', 'ise_bb', 'fuso_bb', 'myoko_ca', 'takao_ca', 'mogami_ca'
+    'kongo_bb', 'ise_bb', 'fuso_bb', 'myoko_ca', 'takao_ca', 'mogami_ca',
+    // 第2段階（2026-12-23）: 長門型②③・金剛型③・青葉型②・古鷹型②・多摩木曾型
+    'nagato_bb', 'nagato_1944_bb', 'kongo_1944_bb', 'aoba_ca', 'furutaka_ca', 'tama_aa_cl'
   ]);
   // 開発前提の系譜が無い代表的な後継（表示と終了年の前倒しに使う）。
   const SUCCESSOR_OVERRIDES = {
@@ -2039,7 +2047,7 @@
           mkShip('赤城', 'akagi_3deck_cv', { a2n_90: 18, d1a1_94: 18, b2m_89: 24 }),
           mkShip('妙高', 'myoko_1935_ca', { alf_94: 2 }), mkShip('那智', 'myoko_1935_ca', { alf_94: 2 }),
           mkShip('高雄', 'takao_early_ca', { alf_94: 2 }), mkShip('愛宕', 'takao_early_ca', { alf_94: 2 }),
-          mkShip('青葉', 'aoba_ca', { alf_94: 2 }), mkShip('加古', 'furutaka_ca', { alf_94: 2 }),
+          mkShip('青葉', 'aoba_early_ca', { alf_94: 1 }), mkShip('加古', 'furutaka_early_ca', { alf_94: 1 }) /* 1935年時点は近代化改装前だが射出機装備済みで水上機1機 */,
           mkShip('球磨', 'kuma_cl'), mkShip('長良', 'nagara_cl'), mkShip('神通', 'sendai_cl', { alf_94: 1 }),
           mkShip('初春', 'hatsuharu_dd'), mkShip('子日', 'hatsuharu_dd')
         ]),

@@ -327,7 +327,11 @@
     // 新規建造不可の固有艦（noNewBuild）は建造期間・解禁年を出さない（監査2026-12-23）。
     const noNewBuildAll = Boolean(s.build) && (e.owners || []).length > 0 && (e.owners || []).every((owner) =>
       window.SolomonStrategicWorld?.getProductionWindow?.(e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground', e.key, owner)?.noNewBuild);
-    if (!s.build) add('入手方法', '新規建造・生産はできません（既存の艦・装備、改装、イベント等でのみ登場）');
+    // 建造定義のない変換先艦級（長門③・金剛③・鳳翔延長後等）も改装専用と明記する（監査2026-12-24）
+    const refitOnlyNoBuild = e.kind === 'ship' && !s.build && Object.values(window.SolomonShips?.REFIT_PRESETS || {})
+      .some((p) => p.convertMap && Object.values(p.convertMap).includes(e.key));
+    if (!s.build && refitOnlyNoBuild) add('新規建造', 'できません（改装でのみ到達）');
+    else if (!s.build) add('入手方法', '新規建造・生産はできません（既存の艦・装備、改装、イベント等でのみ登場）');
     add(s.build && !noNewBuildAll ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(!noNewBuildAll && (s.build?.dev||s.build?.reqTech)) add('開発前提','要開発（技術・戦訓画面で開発が必要）'); // 改装専用艦級は改装に開発前提なし（2026-12-23改装第1段階）
     // 生産・建造終了年と後継（2026-12-21）。既存装備の使用・修理・改装は終了後も可能。
     {

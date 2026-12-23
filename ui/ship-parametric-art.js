@@ -170,13 +170,19 @@
     tone_ca: { len: 0.97, turrets: [4, 0], heights: [[0, 1, 0, 1], []], funnels: 2, funnelStyle: 'curved1', bridge: 'castle', catapult: true, aftDeck: true },
     aoba_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
     furutaka_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
+    // 改装前（2026-12-23改装第2段階）: 青葉は連装3基、古鷹は単装6基（射出機は装備済み）
+    aoba_early_ca: { len: 0.9, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
+    furutaka_early_ca: { len: 0.9, turrets: [3, 3], heights: [[0, 1, 0], [0, 1, 0]], barrels: 1, funnels: 2, funnelStyle: 'curved1', bridge: 'castle' },
     // 大和型3時期: ①副砲4基・機銃少なめ、②両舷副砲撤去・高角砲／機銃増備、
     // ③機銃さらに増設。水偵はほぼ降ろされていたが射出機は残っていた。
     yamato_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 4 },
     yamato_1944_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 7 },
     yamato_1945_bb: { len: 1.0, freeboard: 26, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 3, funnels: 1, funnelW: 27, bridge: 'pagoda', bridgeW: 50, bridgeH: 70, aaMounts: 8, catapult: true },
     nagato_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68 },
+    nagato_1935_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 60 },
+    nagato_1944_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68, aaMounts: 7 },
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
+    kongo_1944_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72, aaMounts: 7 },
     kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },
     fuso_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82 },
     fuso_1944_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82, aaMounts: 7 },
@@ -184,6 +190,7 @@
     ise_bb: { len: 0.945, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 76 },
     ise_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kuma_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
+    tama_aa_cl: { funnels: 3, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 1, aaMounts: 5 },
     nagara_cl: { funnels: 3, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     sendai_cl: { funnels: 4, turrets: [2, 3], heights: [[0, 1], [1, 0, 0]], barrels: 1 },
     tenryu_cl: { funnels: 3, turrets: [2, 2], barrels: 1 },
@@ -665,6 +672,8 @@
     yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945,
     // 扶桑型対空強化は1944年の姿として電探を描く（②は1943年の21号装備に合わせ年代の表で1943年から。①改装前は描かない）。
     fuso_1935_bb: null, fuso_1944_bb: 1944,
+    nagato_1935_bb: null, nagato_1944_bb: 1944, kongo_1944_bb: 1944,
+    aoba_early_ca: null, furutaka_early_ca: null, tama_aa_cl: 1943,
     // 香取型対潜掃討艦は1944年改装で22号電探を装備した姿として描く。
     katori_asw_cl: 1944,
     // 鳳翔延長後は最終時の電探1基を1944年形態として描く（型式・装備時期は抽象化）。

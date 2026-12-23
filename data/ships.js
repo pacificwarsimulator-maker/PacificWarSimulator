@@ -168,6 +168,27 @@
     // 含むため900日（約2年半）とし、費用も大改装固定費ではなく個別指定する。
     // 必須技術 jp_nav_shinano_conv は1943年ノードのため minYear も1943に揃える。
     yamato_carrier_conversion: { label: '空母化大改装（信濃型装甲空母への転換）', kind: 'refit', minYear: 1943, days: 900, reqTech: 'jp_nav_shinano_conv', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 10, deltaAsw: 3, deltaCargo: 2, deltaAirCap: 45, deltaGunPower: -106, secGunLabel: '12.7cm高角砲・25mm機銃群', cost: { iron: 720, cement: 360, ammo: 210, skilled: 2400 }, requiresDockyard: true, uniqueTarget: true, convertMap: { yamato_bb: 'shinano_cv', yamato_1944_bb: 'shinano_cv', yamato_1945_bb: 'shinano_cv' } },
+    // 長門型近代化・対空強化（2026-12-23 改装経路第2段階）: ①改装前→②近代化後
+    // （1934〜36年の機関換装・防御強化・高角砲換装。工期540日は伊勢型近代化と同格の
+    // 抽象化）、②→③1944年対空増備（25mm機銃大量増設・電探増備、
+    // 工期60日・費用個別指定）。汎用aa_1944は長門型3時期とも外し二重計上を防ぐ。
+    // deltaは変換前後の差分（①→② 対空13→18・搭載2→3、②→③ 対空18→28・砲撃86維持）。
+    nagato_modernize: { label: '近代化大改装（機関換装・防御強化・主砲仰角増大）', kind: 'refit', minYear: 1935, days: 540, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '14cm単装副砲・12.7cm高角砲・機銃', convertMap: { nagato_1935_bb: 'nagato_bb' } },
+    nagato_aa_refit_1944: { label: '対空強化改装（25mm機銃大量増設・電探増備）', kind: 'refit', minYear: 1944, days: 60, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 0, secGunLabel: '14cm単装副砲・12.7cm高角砲・25mm機銃群', cost: { iron: 120, cement: 80, ammo: 90, skilled: 450 }, convertMap: { nagato_bb: 'nagato_1944_bb' } },
+    // 金剛型③対空形態（2026-12-23 改装経路第2段階）: 1944年に金剛・榛名が
+    // 副砲の一部を撤去し25mm機銃を大量増設した姿。工期60日・費用個別指定。
+    // 汎用aa_1944は金剛型3時期とも外す。deltaは対空18→28・砲撃72→68。
+    kongo_aa_refit_1944: { label: '対空強化改装（25mm機銃大量増設・副砲一部撤去・電探増備）', kind: 'refit', minYear: 1944, days: 60, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, deltaGunPower: -4, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃群', cost: { iron: 120, cement: 80, ammo: 90, skilled: 450 }, convertMap: { kongo_bb: 'kongo_1944_bb' } },
+    // 青葉型・古鷹型近代化（2026-12-23 改装経路第2段階）: 1936〜39年に
+    // 20.3cm連装砲・四連装魚雷へ換装し射出機を換装した史実改装を一括する。
+    // 解禁1937年・工期300日（船台占有）。deltaは両型平均の差分表示で、
+    // 到達値は変換先艦級の諸元が正本。
+    ca_early_modernize: { label: '近代化改装（20.3cm連装砲・四連装魚雷・射出機換装）', kind: 'refit', minYear: 1937, days: 300, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, deltaGunPower: 4, secGunLabel: '12cm単装高角砲・25mm機銃', cost: { iron: 300, cement: 180, ammo: 120, skilled: 900 }, convertMap: { aoba_early_ca: 'aoba_ca', furutaka_early_ca: 'furutaka_ca' } },
+    // 多摩・木曾型防空軽巡改装（2026-12-23 改装経路第2段階）: 1943〜44年に
+    // 14cm砲2門を撤去し12.7cm高角砲・25mm機銃を増備し爆雷投下軌道を整備した北方護衛艦。
+    // 変換元は球磨型汎用艦級で艦名では縛らず、生涯上限2隻（cappedTarget）。
+    // deltaは対空9→20・対潜6→14・砲撃23→18・搭載1→0。
+    tama_aa_refit: { label: '防空・対潜改装（高角砲・機銃・爆雷増備）', kind: 'refit', minYear: 1943, days: 90, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 11, deltaAsw: 8, deltaCargo: 0, deltaAirCap: -1, deltaGunPower: -5, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 140, cement: 90, ammo: 120, skilled: 550 }, cappedTarget: true, convertMap: { kuma_cl: 'tama_aa_cl' } },
     ryujo_reinforce: { label: '船体補強改装（友鶴・第四艦隊事件の教訓）', kind: 'refit', minYear: 1936, days: 180, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { ryujo_1935_cv: 'ryujo_cv' } }
   };
 
@@ -512,6 +533,17 @@
         ? '飛行甲板180.8m・対空12（施工済み対空改装は吸収）・砲撃なし・搭載機21機維持'
         : '飛行甲板180.8m・対空+6・砲撃なし・搭載機21機維持';
     }
+    if (presetKey === 'nagato_aa_refit_1944' || presetKey === 'kongo_aa_refit_1944') {
+      return appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944')
+        ? '対空28（施工済み対空改装は吸収）・25mm機銃大量増設・電探増備'
+        : '対空+10（対空28）・25mm機銃大量増設・電探増備';
+    }
+    if (presetKey === 'tama_aa_refit') {
+      return appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944') || appliedMods.includes('asw_upgrade')
+        ? '対空20・対潜14（施工済み汎用改装は吸収）・搭載機なし'
+        : '対空+11（対空20）・対潜+8（対潜14）・搭載機なし';
+    }
+    if (presetKey === 'ca_early_modernize') return '20.3cm連装砲6門・四連装魚雷8門・水上機2機搭載可';
     if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
     return null;
@@ -551,15 +583,15 @@
 
   // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
   const CLASS_ARMOR_SCALE = {
-    yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, fuso_1944_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75,
+    yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, nagato_1935_bb: 1.05, nagato_1944_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, fuso_1944_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75, kongo_1944_bb: 0.8,
     akagi_cv: 1.25, akagi_3deck_cv: 1.25, kaga_cv: 1.2, kaga_3deck_cv: 1.2, shokaku_cv: 1.0, taiho_cv: 1.45, shinano_cv: 1.4,
     hosho_cv: 0.45, hosho_1944_cv: 0.45, ryujo_cv: 0.55, ryujo_1935_cv: 0.5, unryu_cv: 0.85, chitose_cs: 0.7,
-    takao_ca: 1.05, takao_early_ca: 1.05, myoko_ca: 1.0, myoko_1935_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85,
+    takao_ca: 1.05, takao_early_ca: 1.05, myoko_ca: 1.0, myoko_1935_ca: 1.0, mogami_ca: 1.0, mogami_cl: 1.0, tone_ca: 1.0, aoba_ca: 0.85, furutaka_ca: 0.85, aoba_early_ca: 0.85, furutaka_early_ca: 0.85,
     kuma_cl: 0.9, nagara_cl: 0.9, sendai_cl: 0.9, tenryu_cl: 0.8, yubari_cl: 0.75,
     lexington_cv: 1.35, yorktown_cv: 1.0, wasp_cv: 0.8, essex_cv: 1.0, midway_cv: 1.5,
     nc_bb: 1.15, iowa_bb: 1.2, neworleans_ca: 1.05, portland_ca: 1.0, pensacola_ca: 0.9, desmoines_ca: 1.1, atlanta_cl: 0.85,
     // 2026-12-16精査追加艦のうち、改装前艦・同型艦と装甲水準が明らかなもの（未登録=1.0のままにしない）
-    ise_hybrid_bb: 0.95, maya_aa_ca: 1.05, kitakami_torpedo_cl: 0.9, isuzu_aa_cl: 0.9, chitose_cvl: 0.7, hiyo_cv: 0.7,
+    ise_hybrid_bb: 0.95, maya_aa_ca: 1.05, kitakami_torpedo_cl: 0.9, isuzu_aa_cl: 0.9, tama_aa_cl: 0.9, chitose_cvl: 0.7, hiyo_cv: 0.7,
     alaska_ca: 1.1, juneau_cl: 0.85, oakland_cl: 0.85, nevada_bb: 1.05, tennessee_bb: 1.05, armored_cruiser: 0.9,
     uk_queen_elizabeth_bb: 1.15, uk_revenge_bb: 1.05, uk_renown_bc: 0.7, uk_king_george_v_bb: 1.2, uk_nelson_bb: 1.15, uk_hermes_cv: 0.6, uk_illustrious_cv: 1.3, uk_indomitable_cv: 1.25, uk_implacable_cv: 1.25, uk_colossus_cv: 0.6, uk_unicorn_cv: 0.7, uk_attacker_cve: 0.5, uk_ruler_cve: 0.5, uk_roberts_monitor: 1.0, uk_eagle_cv: 0.65, uk_amc: 0.5, uk_glen_lsi: 0.6, uk_lst2: 0.55, uk_sub_depot: 0.6, uk_dale_tanker: 0.55, uk_abdiel_ml: 0.6, o21_class: 1.0, zwaardvisch_class: 1.0, uk_county_kent_ca: 0.75, uk_county_london_ca: 0.8, uk_exeter_ca: 0.8, uk_hawkins_ca: 0.85, uk_town_southampton_cl: 0.9, uk_town_edinburgh_cl: 0.95, uk_fiji_cl: 0.9, uk_dido_cl: 0.85, uk_leander_cl: 0.85, uk_arethusa_cl: 0.8, uk_swiftsure_cl: 0.9, uk_emerald_cl: 0.8, uk_danae_cl: 0.75, uk_c_class_cl: 0.75, de_ruyter: 0.8, java_class: 0.8, tromp_class: 0.7, soerabaia: 1.0, karel_doorman_qh1: 0.6, duguay_trouin_cl: 0.7, suffren_ca: 0.85, richelieu_bb: 1.25, la_galissonniere_cl: 0.9, dixmude_cve: 0.5, arromanches_cv: 0.6, duquesne_ca: 0.65
   };
@@ -906,7 +938,7 @@
     TH: {}, CN: {}, CCP: {}, MAN: {}, DE: { capital: 1941, carrier: 1941, escortCarrier: 1941, cruiser: 1941, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 }
   };
   const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943, shokaku_cv: 1942,
-    yamato_bb: null, fuso_1935_bb: null, katori_asw_cl: 1944, hosho_1944_cv: 1944 }; // 香取型対潜掃討艦は22号電探、鳳翔延長後は最終時の電探装備（艦影側と一致）
+    yamato_bb: null, fuso_1935_bb: null, nagato_1935_bb: null, aoba_early_ca: null, furutaka_early_ca: null, katori_asw_cl: 1944, hosho_1944_cv: 1944, nagato_1944_bb: 1944, kongo_1944_bb: 1944, tama_aa_cl: 1943 }; // 香取型対潜掃討艦は22号電探、鳳翔延長後は最終時の電探装備（艦影側と一致）
   const RADAR_NEVER = new Set(['de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
     'prins_van_oranje_class', 'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
     'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',

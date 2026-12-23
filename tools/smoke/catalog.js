@@ -533,7 +533,7 @@ try {
       && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_1944_cv') === 0
       && entry && enc.detailHtml(entry).includes('専用改装')
       && enc.detailHtml(entry).includes('鳳翔型軽空母（1944年飛行甲板延長後）')
-      && entry1944 && enc.detailHtml(entry1944).includes('新規建造・生産はできません'),
+      && entry1944 && enc.detailHtml(entry1944).includes('できません（改装でのみ到達）'),
       JSON.stringify({ roomBefore, r, cls: hosho.classKey, mods: hosho.mods, stats: [stats.aa, stats.gunPower, stats.airCap] }));
     const mig = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
       fleets: [{ id: 'hf', owner: 'JP', ships: [
@@ -731,6 +731,117 @@ try {
       && classes.katori_asw_cl.armament.aaGun.includes('3基(6門)'),
       JSON.stringify({ mogamiWin, room: world.limitedCapRoom(stW, 'JP', 'ship', 'ise_hybrid_bb') }));
   }
+  // 改装経路第2段階（2026-12-23）: 長門型3時期化・金剛型③・青葉/古鷹①新設・
+  // 多摩木曾型防空軽巡（変換先は改装専用、青葉・古鷹・多摩木曾は各2隻上限）
+  {
+    const classes = ships.SHIP_CLASSES;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const refitOnly2 = ['nagato_bb', 'nagato_1944_bb', 'kongo_1944_bb', 'aoba_ca', 'furutaka_ca', 'tama_aa_cl'];
+    const st0 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const initShips = st0.fleets.flatMap((f) => f.ships || []);
+    const aobaInit = initShips.find((sh) => sh.name === '青葉');
+    const kakoInit = initShips.find((sh) => sh.name === '加古');
+    check('改装第2段階: プリセット年代・工期・変換先と新艦級諸元、初期配備は改装前',
+      ships.REFIT_PRESETS.nagato_modernize.days === 540
+      && JSON.stringify(ships.REFIT_PRESETS.nagato_modernize.convertMap) === '{"nagato_1935_bb":"nagato_bb"}'
+      && ships.REFIT_PRESETS.nagato_aa_refit_1944.minYear === 1944 && ships.REFIT_PRESETS.nagato_aa_refit_1944.days === 60
+      && ships.REFIT_PRESETS.kongo_aa_refit_1944.minYear === 1944 && ships.REFIT_PRESETS.kongo_aa_refit_1944.days === 60
+      && ships.REFIT_PRESETS.ca_early_modernize.minYear === 1937 && ships.REFIT_PRESETS.ca_early_modernize.days === 300
+      && ships.REFIT_PRESETS.tama_aa_refit.minYear === 1943 && ships.REFIT_PRESETS.tama_aa_refit.days === 90
+      && classes.nagato_1935_bb.aa === 13 && classes.nagato_bb.aa === 18 && classes.nagato_1944_bb.aa === 28
+      && classes.kongo_1944_bb.aa === 28 && classes.kongo_1944_bb.gunPower === 68
+      && classes.aoba_early_ca.airCap === 1 && classes.aoba_early_ca.armament.main.includes('20cm連装砲')
+      && classes.furutaka_early_ca.airCap === 1 && classes.furutaka_early_ca.armament.main.includes('20cm単装砲×6基')
+      && classes.tama_aa_cl.aa === 20 && classes.tama_aa_cl.asw === 14 && classes.tama_aa_cl.airCap === 0
+      && !(classes.nagato_bb.refitOptions || []).includes('aa_1944')
+      && !(classes.kongo_bb.refitOptions || []).includes('aa_1944')
+      && !(classes.kongo_1935_bb.refitOptions || []).includes('aa_1944')
+      && aobaInit?.classKey === 'aoba_early_ca' && kakoInit?.classKey === 'furutaka_early_ca'
+      && aobaInit?.airUnits?.alf_94 === 1 && kakoInit?.airUnits?.alf_94 === 1
+      && refitOnly2.every((k) => {
+        const w = world.getProductionWindow('ship', k, 'JP');
+        return !w || (w.noNewBuild === true && w.refitOnly === true);
+      })
+      && world.limitedCapOf('ship', 'aoba_ca').total === 2
+      && world.limitedCapOf('ship', 'furutaka_ca').total === 2
+      && world.limitedCapOf('ship', 'tama_aa_cl').total === 2
+      && world.limitedCapRoom(st0, 'JP', 'ship', 'aoba_ca') === 1
+      && world.limitedCapRoom(st0, 'JP', 'ship', 'furutaka_early_ca') === 1,
+      JSON.stringify({ aoba: aobaInit?.classKey, kako: kakoInit?.classKey,
+        room: [world.limitedCapRoom(st0, 'JP', 'ship', 'aoba_ca'), world.limitedCapRoom(st0, 'JP', 'ship', 'furutaka_early_ca')] }));
+    // 実経路: 各変換と汎用改装吸収、多摩木曾は工事中含む生涯2隻で3隻目不可
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1944;
+    const kure = st.bases.find((b) => b.id === 'kure');
+    Object.assign(kure, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const mk = (name, classKey, mods = []) => ({ name, classKey, sunk: false, mods, refits: [...mods], airUnits: {} });
+    const nag1 = mk('長門型改装前', 'nagato_1935_bb');
+    const nag2 = mk('長門', 'nagato_bb', ['aa_1944']);
+    const kon1 = mk('金剛', 'kongo_bb', ['aa_1944']);
+    const aob1 = mk('衣笠', 'aoba_early_ca');
+    const fur1 = mk('古鷹', 'furutaka_early_ca');
+    const kuma1 = mk('多摩', 'kuma_cl', ['aa_1944', 'asw_upgrade']);
+    const kuma2 = mk('木曾', 'kuma_cl');
+    const kuma3 = mk('球磨型3番艦', 'kuma_cl');
+    st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_25mm_aa_net'];
+    st.fleets.push({ id: 'refit_stage2_f', name: '改装検証隊', short: '改装検証', owner: 'JP', type: 'BB',
+      dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon,
+      ships: [nag1, nag2, kon1, aob1, fur1, kuma1, kuma2, kuma3] });
+    const starts = [
+      econ.startShipRefit(nag1, 'nagato_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(nag2, 'nagato_aa_refit_1944', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(kon1, 'kongo_aa_refit_1944', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(aob1, 'ca_early_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(fur1, 'ca_early_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(kuma1, 'tama_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(kuma2, 'tama_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' })
+    ];
+    const qKuma3 = econ.quoteShipRefit(kuma3, 'tama_aa_refit', kure, st, { ownerSide: 'JP' });
+    [nag1, nag2, kon1, aob1, fur1, kuma1, kuma2].forEach((sh) => { if (sh.refitJob) sh.refitJob.daysLeft = 1; });
+    api.processStrategicTurn(st);
+    const nagStats = ships.getShipEffectiveStats(nag2);
+    const kumaStats = ships.getShipEffectiveStats(kuma1);
+    check('改装第2段階: 実経路で変換し汎用改装吸収・多摩木曾生涯2隻上限（工事中含む）',
+      starts.every((r) => r.ok) && !qKuma3.ok && qKuma3.reason.includes('生涯2隻まで')
+      && nag1.classKey === 'nagato_bb' /* aa_1944未施工のため1944年完了でも②止まり */
+      && nag2.classKey === 'nagato_1944_bb' && nagStats.aa === 28 && !(nag2.mods || []).includes('aa_1944')
+      && kon1.classKey === 'kongo_1944_bb' && !(kon1.mods || []).includes('aa_1944')
+      && aob1.classKey === 'aoba_ca' && fur1.classKey === 'furutaka_ca'
+      && kuma1.classKey === 'tama_aa_cl' && kuma2.classKey === 'tama_aa_cl'
+      && kumaStats.aa === 20 && kumaStats.asw === 14
+      && !(kuma1.mods || []).includes('aa_1944') && !(kuma1.mods || []).includes('asw_upgrade')
+      && world.limitedCapRoom(st, 'JP', 'ship', 'tama_aa_cl') === 0,
+      JSON.stringify({ starts: starts.map((r) => r.reason || r.ok), qKuma3: qKuma3.reason,
+        cls: [nag1.classKey, nag2.classKey, kon1.classKey, aob1.classKey, fur1.classKey, kuma1.classKey, kuma2.classKey] }));
+    // 旧セーブ移行: aa_1944施工済み長門・金剛は③へ、工事中は読み替え。冪等。
+    const mig = { eraYear: 1944, bases: [], fleets: [{ id: 'mig_f', owner: 'JP', ships: [
+      { name: '長門', classKey: 'nagato_bb', mods: ['aa_1944'], refits: ['aa_1944'], parts: [] },
+      { name: '金剛', classKey: 'kongo_bb', mods: [], refits: [], parts: [], refitJob: { presetKey: 'aa_1944', daysLeft: 10 } },
+      { name: '榛名', classKey: 'kongo_bb', mods: [], refits: [], parts: [] }
+    ] }] };
+    api.migrateRemovedShipClasses(mig); api.migrateRemovedShipClasses(mig);
+    const migShips = mig.fleets[0].ships;
+    check('改装第2段階: 旧セーブの対空改装済み長門・金剛を③へ移行（冪等）',
+      migShips[0].classKey === 'nagato_1944_bb' && !(migShips[0].mods || []).includes('aa_1944')
+      && migShips[1].classKey === 'kongo_bb' && migShips[1].refitJob?.presetKey === 'kongo_aa_refit_1944'
+      && migShips[2].classKey === 'kongo_bb',
+      JSON.stringify(migShips.map((sh) => [sh.name, sh.classKey, sh.refitJob?.presetKey])));
+    // 監査2026-12-24: 史実是正（長門③副砲18門・砲撃86、金剛③高角砲6基、
+    // 青葉・古鷹①射出機装備で搭載1、多摩木曾主砲5門・53cm魚雷8門）と
+    // 識別情報1935年既知は改装前形態であること
+    const stAudit = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const usKnown = stAudit.intelCatalog?.US?.ships || {};
+    check('改装第2段階監査: 史実是正と識別情報の改装前形態',
+      classes.nagato_1944_bb.gunPower === 86
+      && classes.nagato_1944_bb.armament.aaGun.includes('14cm単装副砲×18')
+      && classes.kongo_1944_bb.armament.aaGun.includes('12.7cm連装高角砲×6基')
+      && classes.aoba_ca.catalogYear === 1940
+      && classes.tama_aa_cl.armament.main.includes('14cm単装砲×5基')
+      && classes.tama_aa_cl.armament.torp.includes('53cm連装魚雷×4基(8門)')
+      && classes.tama_aa_cl.torpPower === 52
+      && Boolean(usKnown.nagato_1935_bb) && !usKnown.nagato_bb,
+      JSON.stringify({ usKnown: Object.keys(usKnown).filter((k) => k.includes('nagato')) }));
+  }
   // 1935年将来兵器混入なし
   {
     const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -805,9 +916,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が422/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦追加後）',
-      added.length === 400
-      && Object.keys(ships.SHIP_CLASSES).length === 422
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が428/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+      added.length === 401
+      && Object.keys(ships.SHIP_CLASSES).length === 428
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 368,
       `added=${added.length}`);
@@ -4976,7 +5087,7 @@ try {
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
     && sumOwner('CN', (b) => b.prodPerTurn.cement) === 593 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2062
     && sumOwner('CN', (b) => b.population) === 1720 && sumOwner('JP', (b) => b.population) === 1885
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 安宅・勢多の初期配備追加分 */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
     byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
     && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 252 && !r.chokepoint)
@@ -5171,7 +5282,7 @@ try {
     && sumOwner('AU', (b) => b.prodPerTurn.food) === 2619 && sumOwner('AU', (b) => b.prodPerTurn.water) === 2340
     && sumOwner('NL', (b) => b.prodPerTurn.food) === 885 && sumOwner('NL', (b) => b.prodPerTurn.water) === 830
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 295 && sumOwner('FR', (b) => b.prodPerTurn.water) === 275
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 安宅・勢多の初期配備追加分 */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S3: 海路・陸路の分割と旧直通の廃止',
     byId.get('attu').routes.some((r) => r.to === 'kiska') && byId.get('kiska').routes.some((r) => r.to === 'adak')
     && byId.get('adak').routes.some((r) => r.to === 'dutch_harbor') && !byId.get('attu').routes.some((r) => r.to === 'dutch_harbor')
@@ -5375,7 +5486,7 @@ try {
     && dili.short === 'ディリ' && dili.name.includes('ポルトガル領ティモール')
     && !Object.values(dili.industry).some((v) => v > 0)
     && st.bases.filter((b) => b.owner === 'NEUTRAL').length === 4
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 安宅・勢多の初期配備追加分 */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('ディリ: クパン・ダーウィン・アンボンと海路接続しラベル近接は152nm級',
     ['kupang', 'darwin', 'ambon'].every((id) => dili.routes.some((r) => r.to === id)
       && byId.get(id).routes.some((r) => r.to === 'dili'))
@@ -5592,7 +5703,7 @@ try {
     && !Object.values(kolo.industry).some((v) => v > 0)
     && kolo.prodPerTurn.food === 8 && kolo.prodPerTurn.water === 8
     && kolo.prodPerTurn.cement === 0 && kolo.prodPerTurn.fuel === 0
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 安宅・勢多の初期配備追加分 */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   const dist = (a, b) => globalThis.SolomonLogistics.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
   const ng = byId.get('new_georgia'), vella = byId.get('vella_lavella');
   check('コロンバンガラ: ニュージョージア・ベララベラと海路接続し直通は分割廃止される',

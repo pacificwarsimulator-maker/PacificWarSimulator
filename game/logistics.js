@@ -360,7 +360,7 @@
 
   const PREWAR_KNOWN_SHIPS = {
     JP: ['lexington_cv', 'neworleans_ca', 'portland_ca', 'pensacola_ca', 'porter_dd', 'farragut_dd', 's_boat_ss'],
-    US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_1935_cv', 'chitose_cs', 'fuso_1935_bb', 'ise_1935_bb', 'kongo_1935_bb', 'nagato_bb', 'takao_early_ca', 'myoko_1935_ca', 'mogami_cl', 'aoba_ca', 'furutaka_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss']
+    US: ['hosho_cv', 'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_1935_cv', 'chitose_cs', 'fuso_1935_bb', 'ise_1935_bb', 'kongo_1935_bb', 'nagato_1935_bb', 'takao_early_ca', 'myoko_1935_ca', 'mogami_cl', 'aoba_early_ca', 'furutaka_early_ca', 'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl', 'fubuki_dd', 'hatsuharu_dd', 'mutsuki_dd', 'kamikaze_dd', 'tp_transport', 'kaidai_ss']
   };
   const PREWAR_KNOWN_AIR = { JP: ['hawk_2', 'p2y_1', 'f4b_4', 'sbu_1'], US: ['a2n_90', 'd1a1_94', 'b2m_89', 'h4h_91', 'alf_94'] };
 
@@ -1796,6 +1796,44 @@
     migRebuildSnapshot(st, converted, 'fuso_bb', 'fuso_1944_bb');
     return st;
   }
+  // 長門型・金剛型対空強化（2026-12-23 改装経路第2段階）の旧セーブ移行。
+  // 旧仕様で aa_1944 施工済みの②は③対空強化艦級へ変換し、工事中は
+  // 対空強化改装へ読み替える。③に残る汎用改装は外す。冪等。
+  function migrateNagatoKongoAaStage(st) {
+    if (!migObject(st)) return st;
+    const eraYear = Number(st.eraYear);
+    const canConvert = Number.isFinite(eraYear) && eraYear >= 1944;
+    const specs = [
+      { from: 'nagato_bb', to: 'nagato_1944_bb', preset: 'nagato_aa_refit_1944', label: '対空強化改装（25mm機銃大量増設・電探増備）' },
+      { from: 'kongo_bb', to: 'kongo_1944_bb', preset: 'kongo_aa_refit_1944', label: '対空強化改装（25mm機銃大量増設・副砲一部撤去・電探増備）' }
+    ];
+    specs.forEach((spec) => {
+      const converted = [];
+      migEachShip(st, (sh, owner) => {
+        const jobKey = migObject(sh.refitJob)?.presetKey;
+        if (sh.classKey === spec.to) {
+          migStripMods(sh, ['aa_1943', 'aa_1944']);
+          if (['aa_1943', 'aa_1944', spec.preset].includes(jobKey)) migCancelRefitJob(st, sh, owner);
+          return;
+        }
+        if (sh.classKey !== spec.from || !canConvert) return;
+        const mods = ['mods', 'refits', 'fieldMods'].flatMap((k) => migModArray(sh[k]));
+        if (jobKey === 'aa_1944' && !mods.includes('aa_1944')) {
+          sh.refitJob = { ...sh.refitJob, presetKey: spec.preset, label: spec.label };
+          return;
+        }
+        if (!mods.includes('aa_1944')) return;
+        sh.classKey = spec.to;
+        converted.push({ owner, name: sh.name });
+        migStripMods(sh, ['aa_1943', 'aa_1944']);
+        migClearRadarOverride(sh);
+        if (['aa_1943', 'aa_1944', spec.preset].includes(jobKey)) migCancelRefitJob(st, sh, owner);
+        migRelabelParts(sh, spec.to);
+      });
+      migRebuildSnapshot(st, converted, spec.from, spec.to);
+    });
+    return st;
+  }
   // 汎用対空・対潜改装の旧セーブ移行（2026-12-20）。
   // 現在の艦級で施工できない改装（後期諸元へ吸収済み、両方累積の対象外、
   // 潜水艦への対潜改装など）が施工済み・工事中なら除去／取消して
@@ -2077,6 +2115,7 @@
     migrateAuxGunboatSplit(st);
     migrateYamatoArmamentStages(st);
     migrateFusoAaStage(st);
+    migrateNagatoKongoAaStage(st);
     migrateLateAaMods(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
