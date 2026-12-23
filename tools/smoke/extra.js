@@ -1166,14 +1166,13 @@ try {
       && manifest.path('air', 'type91_fighter', 'submerged') === null
       && JSON.stringify(manifest.size('air', 'type91_fighter', false)) === '[1280,720]'
       && manifest.air.type91_fighter[2] !== manifest.air.a2n_90[2]
-      && manifest.path('air', 'type92_fighter', false) === null
       && manifest.path('air', 'ki10_95', false) === null);
     // 九一式監査回帰: 短縮名検索と選択描画で到達でき、URLは内容ハッシュ
     // ちょうどで終わる。隣接機種の詳細自体にも画像は出ず、航空機の
     // 読み込み失敗時は画像の枠だけを隠して本文（enc-lead）を残す。
     // 種別違い・不正variant・大文字キーでも登録絵を引けない。
     const type91Render = enc.renderHtml({ query: '九一式戦闘機', selected: 'air:type91_fighter' });
-    const type91NeighborHtml = ['type92_fighter', 'ki10_95', 'a4n_95']
+    const type91NeighborHtml = ['ki10_95', 'a4n_95']
       .map((k) => enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === k)));
     check('九一式監査: 短縮名検索・選択描画・正確なハッシュURL・隣接詳細と失敗時表示',
       enc.filterEntries({ query: '九一戦' }).some((e) => e.key === 'type91_fighter')
@@ -1199,6 +1198,57 @@ try {
       && manifest.path('air', 'type91_fighter', 'bogus') === null
       && manifest.size('air', 'type91_fighter', 'bogus') === null
       && manifest.path('air', 'TYPE91_FIGHTER', false) === null);
+    // 九二式戦闘機登録（2026-12-23）: 図鑑は通常絵のみ、火災絵・潜行絵なし、
+    // 九一式・九五式へ漏れない
+    const type92Entry = all.find((e) => e.kind === 'air' && e.key === 'type92_fighter');
+    const type92Html = enc.detailHtml(type92Entry);
+    check('兵器イラスト: 九二式戦闘機は図鑑で通常絵のみ・隣接機種へ漏れない',
+      all.filter((e) => e.key === 'type92_fighter').length === 1
+      && enc.filterEntries({ query: '九二式戦闘機' })
+        .some((e) => e.key === 'type92_fighter')
+      && enc.filterEntries({ query: '九二戦' })
+        .some((e) => e.key === 'type92_fighter')
+      && type92Html.includes('src="assets/weapon-art/air/type92_fighter.svg?v=')
+      && !type92Html.includes('type92_fighter_fire.svg')
+      && !type92Html.includes('type92_fighter_submerged.svg')
+      && !type92Html.includes('type91_fighter.svg')
+      && type92Html.includes('九二式戦闘機')
+      && type92Html.includes('高速複葉戦闘機')
+      && type92Html.includes('width="1280" height="720"')
+      && type92Html.includes('class="enc-art enc-art-air"')
+      && type92Html.includes('alt="九二式戦闘機のイラスト"')
+      && !type92Html.includes('イラストは姿の一例です')
+      && type92Html.includes('onerror=')
+      && (type92Html.match(/<img/g) || []).length === 1
+      && manifest.path('air', 'type92_fighter', false)
+        === `assets/weapon-art/air/type92_fighter.svg?v=${manifest.air.type92_fighter[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.air.type92_fighter[2])
+      && manifest.path('air', 'type92_fighter', true) === null
+      && manifest.path('air', 'type92_fighter', 'submerged') === null
+      && JSON.stringify(manifest.size('air', 'type92_fighter', false)) === '[1280,720]'
+      && manifest.air.type92_fighter[2] !== manifest.air.type91_fighter[2]
+      && manifest.path('air', 'ki10_95', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki10_95'))
+        .includes('<img'));
+    // 九二式監査回帰: 武装表記とエピソードの生産規模・年代を史実へ是正し、
+    // 速度・空戦能力の序列（九一式＜九二式＜九五式）と後継関係を固定する。
+    const type92Spec = globalThis.SolomonAircraft.AIRCRAFT_TYPES.type92_fighter;
+    check('九二式監査: 武装表記・エピソード年代・隣接機種との序列を是正',
+      type92Spec.traitLabel.includes('7.7mm機銃2挺')
+      && episodes.type92_fighter.includes('1932年に制式採用')
+      && episodes.type92_fighter.includes('計385機')
+      && !episodes.type92_fighter.includes('限られた規模')
+      && type92Html.includes('7.7mm機銃2挺')
+      && type92Html.includes('計385機')
+      && globalThis.SolomonAircraft.AIRCRAFT_TYPES.type91_fighter.speedKt < type92Spec.speedKt
+      && type92Spec.speedKt < globalThis.SolomonAircraft.AIRCRAFT_TYPES.ki10_95.speedKt
+      && globalThis.SolomonAircraft.AIRCRAFT_TYPES.type91_fighter.airCombat < type92Spec.airCombat
+      && type92Spec.airCombat < globalThis.SolomonAircraft.AIRCRAFT_TYPES.ki10_95.airCombat
+      && manifest.path('ship', 'type92_fighter', false) === null
+      && manifest.path('ground', 'type92_fighter', false) === null
+      && manifest.path('air', 'type92_fighter', 'bogus') === null
+      && manifest.size('air', 'type92_fighter', 'bogus') === null
+      && manifest.path('air', 'TYPE92_FIGHTER', false) === null);
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九〇式監査: 諸元ラベル・九五式後継関係・エピソード年代を是正',
       a2nHtml.includes('速度（ゲーム内）') && a2nHtml.includes('135kt')
@@ -1395,7 +1445,7 @@ try {
       Object.keys(manifest.ship).length === 25
       && Object.keys(manifest.shipFire).length === 23
       && Object.keys(manifest.shipSubmerged).length === 2
-      && Object.keys(manifest.air).length === 2
+      && Object.keys(manifest.air).length === 3
       && Object.keys(manifest.ground).length === 6
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
