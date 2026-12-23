@@ -1395,6 +1395,41 @@ try {
         .includes('<img')
       && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'kate_12'))
         .includes('<img'));
+    // 九一式飛行艇登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 火災絵・潜行絵なし、九七式飛行艇・二式飛行艇へ漏れない
+    const h4hEntry = all.find((e) => e.kind === 'air' && e.key === 'h4h_91');
+    const h4hHtml = enc.detailHtml(h4hEntry);
+    check('兵器イラスト: 九一式飛行艇は図鑑で通常絵のみ・隣接機種へ漏れない',
+      all.filter((e) => e.key === 'h4h_91').length === 1
+      && enc.filterEntries({ query: '九一式飛行艇' })
+        .some((e) => e.key === 'h4h_91')
+      && enc.filterEntries({ query: '九一飛行艇' })
+        .some((e) => e.key === 'h4h_91')
+      && h4hHtml.includes('src="assets/weapon-art/air/h4h_91.svg?v=')
+      && !h4hHtml.includes('h4h_91_fire.svg')
+      && !h4hHtml.includes('h4h_91_submerged.svg')
+      && !h4hHtml.includes('b2m_89.svg')
+      && h4hHtml.includes('九一式飛行艇')
+      && h4hHtml.includes('中型双発哨戒飛行艇')
+      && h4hHtml.includes('width="1280" height="720"')
+      && h4hHtml.includes('class="enc-art enc-art-air"')
+      && h4hHtml.includes('alt="九一式飛行艇のイラスト"')
+      && !h4hHtml.includes('イラストは姿の一例です')
+      && h4hHtml.includes('onerror=')
+      && (h4hHtml.match(/<img/g) || []).length === 1
+      && manifest.path('air', 'h4h_91', false)
+        === `assets/weapon-art/air/h4h_91.svg?v=${manifest.air.h4h_91[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.air.h4h_91[2])
+      && manifest.path('air', 'h4h_91', true) === null
+      && manifest.path('air', 'h4h_91', 'submerged') === null
+      && JSON.stringify(manifest.size('air', 'h4h_91', false)) === '[1280,720]'
+      && manifest.air.h4h_91[2] !== manifest.air.b2m_89[2]
+      && manifest.path('air', 'mavis_97', false) === null
+      && manifest.path('air', 'emily_2', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'mavis_97'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'emily_2'))
+        .includes('<img'));
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
       airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
@@ -1413,6 +1448,17 @@ try {
       && episodes.b2m_89.includes('ブラックバーン社')
       && airTypes.b2m_89.speedKt < airTypes.b4y_96.speedKt
       && airTypes.b4y_96.speedKt < airTypes.kate_12.speedKt);
+    check('九一飛行艇監査: 特性武装表記・エピソード運用開始年と生産数を是正',
+      airTypes.h4h_91.traitLabel.includes('7.7mm旋回機銃3挺')
+      && airTypes.h4h_91.traitLabel.includes('250kg爆弾2発')
+      && h4hHtml.includes('7.7mm旋回機銃3挺')
+      && episodes.h4h_91.includes('1933年に九一式一号飛行艇として運用が始まり')
+      && episodes.h4h_91.includes('計47機')
+      && episodes.h4h_91.includes('1937年に製造を終え')
+      && !episodes.h4h_91.includes('大型飛行艇')
+      && airTypes.h4h_91.speedKt < airTypes.mavis_97.speedKt
+      && airTypes.mavis_97.speedKt < airTypes.emily_2.speedKt
+      && airTypes.h4h_91.rangeNm < airTypes.mavis_97.rangeNm);
     check('九〇式監査: 諸元ラベル・九五式後継関係・エピソード年代を是正',
       a2nHtml.includes('速度（ゲーム内）') && a2nHtml.includes('135kt')
       && a2nHtml.includes('行動半径（ゲーム内）') && a2nHtml.includes('260nm')
@@ -1608,7 +1654,7 @@ try {
       Object.keys(manifest.ship).length === 26
       && Object.keys(manifest.shipFire).length === 24
       && Object.keys(manifest.shipSubmerged).length === 2
-      && Object.keys(manifest.air).length === 5
+      && Object.keys(manifest.air).length === 6
       && Object.keys(manifest.ground).length === 6
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
