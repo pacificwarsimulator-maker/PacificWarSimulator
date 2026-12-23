@@ -6,6 +6,7 @@
   let activeFactoryTab = 'pool', factoryBaseId = 'tokyo', poolTargetSpec = 'base', poolDonateSide = 'MAN';
   let activeAirFilter = 'all', activeGroundFilter = 'all', activeDockShipFilter = 'all', facilityBaseId = 'tokyo';
   let activeConvoyTab = 'sea';
+  const riverDeploySel = {}; // 河川艦艇の配備先選択（classKey -> baseId / 'yard'）
 
   const SEA_CONVOY_PRESETS = [
     { key: 'custom', label: '【カスタム選択】下のチェックボックスで往路・復路品目を個別指定', out: null, ret: null },
@@ -1156,14 +1157,46 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
           const reqTonnage = window.SolomonHistorical?.requisitionedClassTonnage?.(c.classKey) || 0;
           const reqTanker = window.SolomonHistorical?.requisitionedTankerTonnage?.(c.classKey) || 0;
           const reqText = reqTonnage ? `・船腹-${reqTonnage.toLocaleString()}トン（徴用）` : reqTanker ? `・タンカー船腹-${reqTanker.toLocaleString()}トン（徴用）` : '';
+          const sc = shipApi.SHIP_CLASSES[c.classKey];
+          if (sc?.riverine) {
+            // 河川艦艇は配備方式と配備先を選んでから起工する（2026-12-23）。
+            const quote = api.riverDeployQuote?.(c.classKey);
+            const cands = api.riverDeployCandidates?.(strategicState, side, c.classKey, targetBase) || [];
+            let sel = riverDeploySel[c.classKey];
+            if (quote?.requiresDeploy) {
+              if (!cands.some((x) => x.baseId === sel)) sel = cands[0]?.baseId || '';
+            } else if (sel !== 'yard' && !cands.some((x) => x.baseId === sel)) sel = 'yard';
+            riverDeploySel[c.classKey] = sel;
+            const deploy = sel && sel !== 'yard';
+            const days = effDays + (deploy ? (quote?.extraDays || 0) : 0);
+            const cost = deploy && quote
+              ? Object.fromEntries(Object.entries(rc).map(([k, v]) => [k, Math.ceil((v || 0) * quote.costMul)])) : rc;
+            const opts = [
+              ...(quote?.requiresDeploy ? [] : [`<option value="yard" ${sel === 'yard' ? 'selected' : ''}>工廠で就役（沿岸自力回航）</option>`]),
+              ...cands.map((x) => `<option value="${x.baseId}" ${sel === x.baseId ? 'selected' : ''}>${x.label}へ配備</option>`)
+            ].join('') || '<option value="">配備先なし（河川港・条約港を確保してください）</option>';
+            return `<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:2px 0;"><span style="font-size:10px;">${sc.name}（${quote?.label || '河川艦艇'}・沿岸上限${quote?.coastalMaxNm || 300}海里${deploy ? `・組立+${quote.extraDays}日・費用+${Math.round((quote.costMul - 1) * 100)}%` : ''}）</span><select data-river-deploy="${c.classKey}" aria-label="${sc.name}の配備先">${opts}</select><button type="button" class="chip" data-build-class="${c.classKey}" ${sel ? '' : 'disabled'}>起工（${days}日 / 鉄${cost.iron}・重${cost.heavyOil}・弾${cost.ammo}・セ${cost.cement}${windowText}）</button></div>`;
+          }
           return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}${reqText}${windowText}）</button>`;
-        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id && (!q.owner || q.owner === side || isFriendlyOwner(q.owner, side))).map((q) => `${q.shipName}(残${q.daysLeft}日)${['merchantCargo', 'merchantTanker'].includes(q.kind) && (q.owner || side) === side ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : q.historicalInit ? '（開戦前工事・取消不可）' : ''}`).join('・') || 'なし'}${(strategicState.buildQueue || []).some((q) => q.baseId === targetBase.id && q.owner && q.owner !== side && !isFriendlyOwner(q.owner, side)) ? '（他国建造が船台を占有中・詳細不明）' : ''}</div></div>`
+        }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id && (!q.owner || q.owner === side || isFriendlyOwner(q.owner, side))).map((q) => `${q.shipName}(残${q.daysLeft}日${q.riverDeployBaseId ? `・配備先${strategicState.bases.find((b) => b.id === q.riverDeployBaseId)?.short || q.riverDeployBaseId}` : ''}${q.waitingRiverDeploy ? '・配備待機中' : ''})${['merchantCargo', 'merchantTanker'].includes(q.kind) && (q.owner || side) === side ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : q.historicalInit ? '（開戦前工事・取消不可）' : ''}`).join('・') || 'なし'}${(strategicState.buildQueue || []).some((q) => q.baseId === targetBase.id && q.owner && q.owner !== side && !isFriendlyOwner(q.owner, side)) ? '（他国建造が船台を占有中・詳細不明）' : ''}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください）</div>';
 
     body.innerHTML = `${baseSelectHtml}${merchantHtml}${requisitionHtml}${linerHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装・修理</div>${shipsHtml}`;
     bindAll(body, 'data-dock-base', (id) => { setSelection('base', id); renderDockModal(ctxObj); });
     bindAll(body, 'data-dock-filter', (rk) => { activeDockShipFilter = rk; renderDockModal(ctxObj); });
-    bindAll(body, 'data-build-class', (ck) => { const r = api.startShipConstruction(strategicState, targetBase, ck, '', side); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
+    body.querySelectorAll('[data-river-deploy]').forEach((el) => {
+      el.onchange = (e) => { riverDeploySel[el.getAttribute('data-river-deploy')] = e.target.value; renderDockModal(ctxObj); };
+    });
+    bindAll(body, 'data-build-class', (ck) => {
+      const sel = riverDeploySel[ck];
+      const opts = sel && sel !== 'yard' ? { riverDeployBaseId: sel, riverDeployMode: 'deploy' } : {};
+      const r = api.startShipConstruction(strategicState, targetBase, ck, '', side, opts);
+      if (!r.ok) return addStratLog(`建造不可: ${r.reason}`);
+      const dest = r.job.riverDeployBaseId
+        ? strategicState.bases.find((b) => b.id === r.job.riverDeployBaseId)?.short : null;
+      addStratLog(`【新造艦起工】${targetBase.short}工廠にて「${r.job.shipName}」を起工（工期${r.job.daysLeft}日${dest ? `・完成後は${dest}へ配備` : ''}）。`, 'tech');
+      renderDockModal(ctxObj); updateAll();
+    });
     bindAll(body, 'data-build-merchant', (kind) => { const r = api.startMerchantConstruction(strategicState, targetBase, kind, side); if (!r.ok) return addStratLog(`建造不可: ${r.reason}`); addStratLog(`【商船起工】${targetBase.short}工廠にて${r.job.shipName}を起工（工期${r.job.daysLeft}日）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-requisition-transport', () => { const r = api.startRequisitionedTransport?.(strategicState, targetBase, side); if (!r?.ok) return addStratLog(`徴用不可: ${r?.reason || '不明'}`); addStratLog(`【徴用開始】${targetBase.short}で貨物船を徴用し「${r.job.shipName}」の艤装を開始（工期${r.job.daysLeft}日・貨物船腹-${r.job.paidShippingTonnage.toLocaleString()}トン）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });
     bindAll(body, 'data-requisition-liner', () => { const r = api.startRequisitionedTransport?.(strategicState, targetBase, side, 'uk_hmt_liner_tp'); if (!r?.ok) return addStratLog(`徴用不可: ${r?.reason || '不明'}`); addStratLog(`【客船徴用開始】${targetBase.short}で大型客船「${r.job.shipName}」の艤装を開始（工期${r.job.daysLeft}日・貨物船腹-${r.job.paidShippingTonnage.toLocaleString()}トン）。`, 'tech'); renderDockModal(ctxObj); updateAll(); });

@@ -358,6 +358,11 @@
       j.itemName = ukOffmapItemName(j.kind, j.classKey || j.itemKey);
       if (j.kind === 'ship' && (typeof j.shipName !== 'string' || !j.shipName.trim())) j.shipName = j.itemName;
       if (typeof j.shipName === 'string') j.shipName = j.shipName.slice(0, 40);
+      // 河川艦艇の配備先（2026-12-23）: 実在拠点のみ残す。
+      if (j.riverDeployBaseId !== undefined
+        && !(st.bases || []).some((b) => b.id === j.riverDeployBaseId)) delete j.riverDeployBaseId;
+      if (j.riverDeployMode !== undefined
+        && !['kit', 'coastal', 'rail'].includes(j.riverDeployMode)) delete j.riverDeployMode;
       if (!j.id || seenIds.has(j.id)) j.id = `ukoff_fix_${seenIds.size + 1}_${j.kind}`;
       seenIds.add(j.id);
     });
@@ -436,7 +441,7 @@
     return { cargo, factor, capacity, transitTonnage: transit.reduce((a, j) => a + (j.tonnage || 0), 0), transitCount: transit.length };
   }
   const UK_CREW_NEED = { BB: 1500, CV: 1600, CVL: 900, CVE: 700, BC: 1400, CA: 800, CL: 600, DD: 220, SS: 60, AMC: 300 };
-  function startUkOffmapJob(st, kind, entry) {
+  function startUkOffmapJob(st, kind, entry, options = {}) {
     const o = ensureUkOffmap(st);
     if (!o || !entry || !['ship', 'aircraft', 'ground'].includes(kind)) {
       return { ok: false, reason: 'この操作は現在実行できません。' };
@@ -447,7 +452,17 @@
     if (!ukOffmapJobCatalogValid({ kind, classKey: entryKey, itemKey: entryKey })) {
       return { ok: false, reason: '英国本土枠の対象兵器ではありません。' };
     }
-    if (kind === 'ship' && isUkLocalShipClass(entry.classKey)) {
+    // 河川艦艇は本土枠建造→現地組立配備（上海・香港等）も可（2026-12-23）。
+    // 配備先指定が有効な場合だけ小艦艇の本土枠除外を外す。AIは河川艦艇を
+    // 建造対象から外したままなので、これは共通ロジックとしての接続。
+    const riverQuote = kind === 'ship' ? getLogi().riverDeployQuote?.(entry.classKey) : null;
+    const riverDeployBaseId = riverQuote && options?.riverDeployBaseId
+      && getLogi().isRiverDeployCandidate?.(st, 'UK', entry.classKey, options.riverDeployBaseId)
+      ? options.riverDeployBaseId : null;
+    if (riverQuote && options?.riverDeployBaseId && !riverDeployBaseId) {
+      return { ok: false, reason: '指定した配備先は河川艦艇の配備先候補ではありません（自軍・同盟河川港／組立港／平時の条約港）。' };
+    }
+    if (kind === 'ship' && isUkLocalShipClass(entry.classKey) && !riverDeployBaseId) {
       return { ok: false, reason: '小艦艇は東洋造船所で現地建造します（本土枠の対象外）。' };
     }
     const world = getWorld();
@@ -488,7 +503,10 @@
     // 資材原資: 東洋配分原資プールから発注時に一括で引く。不足時は発注不可で、
     // 既発注ジョブは止めない（史実の配分付け替え・新規着手抑制に対応）。
     const lotSize = kind === 'ship' ? 1 : Math.max(1, Math.min(catalogEntry.lotSize || 6, limitedRoom));
-    const paidCost = ukOffmapOrderCost(kind, catalogEntry, lotSize);
+    const paidCostBase = ukOffmapOrderCost(kind, catalogEntry, lotSize);
+    const paidCost = riverDeployBaseId && riverQuote
+      ? Object.fromEntries(Object.entries(paidCostBase).map(([k, v]) => [k, Math.ceil((v || 0) * riverQuote.costMul)]))
+      : paidCostBase;
     const shortage = ukOffmapCostShortage(st, paidCost);
     if (shortage) {
       return { ok: false, reason: `英国本土の東洋配分原資（${shortage.label}）が不足しています（必要${shortage.need}・在庫${shortage.have}）。原資の補充を待つか、より安い兵器を選んでください。` };
@@ -513,7 +531,9 @@
       id: `ukoff_${seq}`, kind,
       ...(kind === 'ship' ? { classKey: entry.classKey, shipName: `${catalogEntry.defaultPrefix || itemName}${seq}号` } : { itemKey: entryKey }),
       itemName, lotSize, phase: 'building',
-      daysLeft: Math.max(10, catalogEntry.buildDays || 60), totalDays: Math.max(10, catalogEntry.buildDays || 60),
+      daysLeft: Math.max(10, catalogEntry.buildDays || 60) + (riverDeployBaseId && riverQuote ? riverQuote.extraDays : 0),
+      totalDays: Math.max(10, catalogEntry.buildDays || 60) + (riverDeployBaseId && riverQuote ? riverQuote.extraDays : 0),
+      ...(riverDeployBaseId ? { riverDeployBaseId, riverDeployMode: riverQuote.mode } : {}),
       tonnage: ukOffmapTonnage(kind, lotSize), attrition: 0, paidCost,
       orderedYear: st.eraYear || 1935, orderedMonth: st.eraMonth || 1
     };
@@ -625,7 +645,13 @@
         job.waitingShipping = true;
       }
       if (job.daysLeft <= 0) {
-        const port = ukOffmapArrivalPort(st);
+        let port = ukOffmapArrivalPort(st);
+        // 河川艦艇の現地組立配備: 指定先が無効なら最寄りの自軍・同盟
+        // 河川港／組立港へ振替え、無ければ沖合待機（消滅しない）。
+        if (job.kind === 'ship' && job.riverDeployBaseId) {
+          port = getLogi().resolveRiverDeployBase?.(st, 'UK', job.classKey,
+            job.riverDeployBaseId, port) || null;
+        }
         if (port && arriveUkOffmapJob(st, job, port, logs)) return; // 到着済みはキューから外す
         job.waitingPort = true; // 到着港を全て失えば沖合待機（消滅しない）
       }

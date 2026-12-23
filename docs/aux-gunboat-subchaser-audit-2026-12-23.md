@@ -1,7 +1,9 @@
 # 特設砲艦・特設駆潜艇分割ほか監査（2026-12-23）
 
-状態: 監査・修正完了。本人のpush依頼を受け、push手順を実行中
-（push前main先頭 `cae9a9c` を確認済み。対象10ファイル:
+状態: 監査・修正完了、push済み（コミット `959ec56`、承認カード承認済み。
+push前main先頭 `cae9a9c` を確認し、push後読み戻しで先頭 `959ec56` を確認。
+スモーク全合格・ESLintクリーンをpush直前に再実行。公開ページ応答は確認、
+新バージョン `v=20261223-mxzeb6tz` の配信とCI緑化は未確認。対象10ファイル:
 `data/ships-jp.js`、`game/historical-systems.js`、`game/logistics.js`、
 `ui/strategic-modals.js`、`ui/weapon-encyclopedia.js`、
 `tools/smoke/catalog.js`、`index.html`、`strategic.html`、本書、

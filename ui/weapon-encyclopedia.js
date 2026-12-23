@@ -257,6 +257,14 @@
       const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '0（自衛機銃なし）';
       add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', s.asw||''); add('輸送能力', s.cargo || '');
       add('上陸用舟艇搭載', s.landingCraftCap || '');
+      if (s.riverine) {
+        const deployLabels = { kit: '分解輸送・現地組立（建造時に配備先を選択）',
+          coastal: '沿岸自力回航（現地組立配備も選択可）',
+          local: '現地専用（新規建造不可・初期配備のみ）',
+          rail: '鉄道輸送・現地組立（建造時に配備先を選択）' };
+        add('河川艦艇の配備方式', deployLabels[s.riverDeploy] || '分解輸送・現地組立');
+        add('沿岸航行の上限（ゲーム内）', `海路1区間${s.coastalMaxNm || 300}海里まで（河川・渡船は別）`);
+      }
       if (s.requisition) {
         add('入手方法', '商船船腹から徴用（新造不可）');
         add('船腹から引き出す量', `${s.requisition.tonnage.toLocaleString()}トン`);

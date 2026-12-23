@@ -534,10 +534,12 @@
   // 手動入港・入港圏・初期停泊・積載・泊地補給・手動目的地経路探索が使う。
   // AI帰投・定期輸送など艦隊を特定しない港リストの接続は第2段階。
   const RIVER_CLASS_LABELS = { lower: '下流（軽巡洋艦以下）', middle: '中流（駆逐艦以下）', upper: '上流（哨戒艇・小型輸送船のみ）' };
-  // 河川艦艇（riverine）が使える海路辺の上限。沿岸寄港の連鎖
-  // （香港—広州—汕頭—厦門—福州—温州—杭州—上海）が成立する値で、
-  // 外洋横断辺の大半はこれを超える。渡船辺・河川辺は常時可。
+  // 河川艦艇（riverine）が使える海路辺の上限は艦級別 coastalMaxNm
+  // （2026-12-23 現地配備方式）。旧一律300nmは、区分未設定の旧データ・
+  // 異常値へのフォールバックとして残す。渡船辺・河川辺は常時可。
   const RIVERINE_COASTAL_MAX_NM = 300;
+  const RIVER_DEPLOY_LABELS = { kit: '分解輸送・現地組立', coastal: '沿岸自力回航',
+    local: '現地専用（新規建造不可）', rail: '鉄道輸送・現地組立' };
   const shipClassOf = (sh) => global.SolomonShips?.SHIP_CLASSES?.[sh?.classKey] || null;
   function shipCanUseRiverClass(sc, riverClass) {
     if (!sc) return false;
@@ -591,12 +593,89 @@
       : areFactionsAtWar(fleet.owner, base.owner, state?.eraYear || 1935, state?.eraMonth || 1);
     return !atWar;
   }
+
+  // === 河川艦艇の現地配備方式（2026-12-23） ===
+  // kit=分解輸送＋現地組立、coastal=沿岸自力（現地組立も選択可）、
+  // local=現地専用（建造不可）、rail=鉄道輸送。伏見型・インセクト級は
+  // 本人の指示で coastal。配備先候補は自軍・同盟河川港、河口の組立港
+  // （香港・上海・ハイフォン・広州・ラングーンが友好な場合）、平時の
+  // 条約港（上海など史実の組立地）。交戦開始で条約港候補は失効する。
+  const RIVER_ASSEMBLY_PORT_IDS = ['hong_kong', 'shanghai', 'haiphong', 'guangzhou', 'rangoon'];
+  function shipCoastalMaxNm(sc) {
+    const v = Number(sc?.coastalMaxNm);
+    return Number.isFinite(v) && v > 0 ? v : RIVERINE_COASTAL_MAX_NM;
+  }
+  function fleetCoastalMaxNm(fleet) {
+    const ships = fleetRiverineShips(fleet);
+    if (!ships.length) return null;
+    return Math.min(...ships.map((sh) => shipCoastalMaxNm(shipClassOf(sh))));
+  }
+  function riverDeployQuote(classKey) {
+    const sc = global.SolomonShips?.SHIP_CLASSES?.[classKey] || null;
+    if (!sc?.riverine) return null;
+    const mode = RIVER_DEPLOY_LABELS[sc.riverDeploy] ? sc.riverDeploy : 'kit';
+    // 組立・輸送の増分は規模（浮力）で決める。kit +20〜45日・費用+10〜20%、
+    // rail +15日・+5%。沿岸自力艦が現地組立を選んだ場合も kit 増分を使う。
+    const buoy = Math.max(0, sc.buoyancy || 0);
+    const kitDays = Math.max(20, Math.min(45, Math.round(16 + buoy * 1.4)));
+    const kitMul = Math.round((1.10 + Math.min(0.10, buoy * 0.006)) * 100) / 100;
+    return { mode, label: RIVER_DEPLOY_LABELS[mode], coastalMaxNm: shipCoastalMaxNm(sc),
+      extraDays: mode === 'rail' ? 15 : kitDays,
+      costMul: mode === 'rail' ? 1.05 : kitMul,
+      requiresDeploy: mode === 'kit' || mode === 'rail',
+      canDeploy: mode !== 'local' };
+  }
+  function riverDeployCandidates(state, owner, classKey, yardBase = null) {
+    const sc = global.SolomonShips?.SHIP_CLASSES?.[classKey];
+    if (!state || !owner || !sc?.riverine || sc.riverDeploy === 'local') return [];
+    const probe = { owner, lat: yardBase?.lat || 0, lon: yardBase?.lon || 0,
+      ships: [{ name: sc.name, classKey }] };
+    const out = [];
+    (state.bases || []).forEach((b) => {
+      if (b.isPort === false || (b.portLv || 0) < 1) return;
+      if (!canFleetDock(probe, b).ok) return;
+      const friendly = b.owner === owner || isAlliedFaction(owner, b.owner);
+      let kind = null;
+      if (friendly && (b.riverPort || RIVER_ASSEMBLY_PORT_IDS.includes(b.id))) kind = 'friendly';
+      else if (canFleetTreatyDock(state, probe, b)) kind = 'treaty';
+      if (!kind) return;
+      out.push({ base: b, baseId: b.id, kind,
+        label: kind === 'treaty' ? `${b.short}（条約港・平時のみ組立可）` : b.short,
+        nmFromYard: yardBase ? Math.round(calcNauticalMiles(yardBase.lat, yardBase.lon, b.lat, b.lon)) : null });
+    });
+    // 自軍・同盟の河川港を最優先し、次いで条約港の上海（史実の組立地）、
+    // 組立港、その他の条約港。同順位内は工廠から近い順。ソ連の鉄道輸送先が
+    // 上海にならないよう、友好河川港がある場合はそちらを先にする。
+    return out.sort((a, b) => {
+      const rank = (x) => (x.kind === 'friendly' && x.base.riverPort ? 0
+        : x.baseId === 'shanghai' ? 1 : x.kind === 'friendly' ? 2 : 3);
+      return rank(a) - rank(b) || (a.nmFromYard ?? 0) - (b.nmFromYard ?? 0)
+        || String(a.baseId).localeCompare(String(b.baseId));
+    });
+  }
+  function isRiverDeployCandidate(state, owner, classKey, baseId, yardBase = null) {
+    return riverDeployCandidates(state, owner, classKey, yardBase).some((c) => c.baseId === baseId);
+  }
+  // 完成時の配備先解決。指定先が有効ならそこ、無効なら最寄りの自軍・同盟
+  // 河川港／組立港へ振替（条約港へは振替しない）。無ければ null（工廠待機）。
+  function resolveRiverDeployBase(state, owner, classKey, preferredId = null, yardBase = null) {
+    const cands = riverDeployCandidates(state, owner, classKey, yardBase);
+    if (preferredId) {
+      const hit = cands.find((c) => c.baseId === preferredId);
+      if (hit) return hit.base;
+    }
+    const friendly = cands.filter((c) => c.kind === 'friendly');
+    if (!friendly.length) return null;
+    if (!yardBase) return friendly[0].base;
+    return friendly.slice().sort((a, b) => (a.nmFromYard ?? Infinity) - (b.nmFromYard ?? Infinity))[0].base;
+  }
   function canFleetUseRouteEdge(fleet, edge) {
     if (!edge) return false;
     if (edge.kind === 'river') return fleetRiverBlockers(fleet, edge.riverClass || 'upper').length === 0;
     if (edge.kind === 'ferry') return true;
-    // 海路辺: 河川艦艇を含む艦隊は沿岸の短距離航路のみ
-    if (fleetRiverineShips(fleet).length && (edge.nm || 0) > RIVERINE_COASTAL_MAX_NM) return false;
+    // 海路辺: 河川艦艇を含む艦隊は艦級別上限（艦隊内最小値）以下の沿岸航路のみ
+    const coastalMax = fleetCoastalMaxNm(fleet);
+    if (coastalMax !== null && (edge.nm || 0) > coastalMax) return false;
     return true;
   }
   // 手動目的地（拠点指定）の経路探索。拠点の routes グラフを遡航区分と
@@ -654,7 +733,7 @@
         if (b.isPort === false || (b.portLv || 0) <= 0) return;
         const nm = calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon);
         if (b.riverPort && nm > 45) return;
-        if (riverine.length && !b.riverPort && nm > RIVERINE_COASTAL_MAX_NM) return;
+        if (riverine.length && !b.riverPort && nm > (fleetCoastalMaxNm(fleet) ?? RIVERINE_COASTAL_MAX_NM)) return;
         startEdges.push({ to: b.id, kind: 'sea', nm: Math.round(nm), virtual: true });
       });
     }
@@ -1983,7 +2062,7 @@
     ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
-    RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, canFleetUseRouteEdge, planFleetRouteToBase,
+    RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, planFleetRouteToBase,
     TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,

@@ -1265,6 +1265,22 @@
         const reqTank = histApi?.requisitionedTankerTonnage?.(q.classKey) || 0;
         // 旧汎用徴用輸送船のジョブは6,000トン支払い済みのため、国別
         // トン数がそれより小さい陣営でも記録どおり返還できるよう上限を取る
+        // 河川艦艇の配備先（2026-12-23）: 実在拠点・河川艦艇のみ残し、
+        // 異常値は落として最寄り自動配備へフォールバックさせる。
+        if (q.riverDeployBaseId !== undefined) {
+          const sc = global.SolomonShips?.SHIP_CLASSES?.[q.classKey];
+          if (!sc?.riverine || !baseIds.has(q.riverDeployBaseId)) delete q.riverDeployBaseId;
+        }
+        if (q.riverDeployMode !== undefined
+          && !['kit', 'coastal', 'rail'].includes(q.riverDeployMode)) delete q.riverDeployMode;
+        if (q.riverDeployExtraDays !== undefined) {
+          q.riverDeployExtraDays = Math.min(60, nonNeg(q.riverDeployExtraDays));
+        }
+        if (q.riverDeployCostMul !== undefined) {
+          const v = Number(q.riverDeployCostMul);
+          q.riverDeployCostMul = Number.isFinite(v) ? Math.max(1, Math.min(1.3, v)) : 1;
+        }
+        if (q.waitingRiverDeploy !== undefined) q.waitingRiverDeploy = Boolean(q.waitingRiverDeploy);
         const reqCap = (q.kind === 'requisition' && q.legacyRequisitionPaid) ? Math.max(reqTon, 6000) : reqTon;
         if (q.paidShippingTonnage !== undefined) q.paidShippingTonnage = reqCap ? Math.min(nonNeg(q.paidShippingTonnage), reqCap) : 0;
         if (q.paidTankerTonnage !== undefined) q.paidTankerTonnage = reqTank ? Math.min(nonNeg(q.paidTankerTonnage), reqTank) : 0;
@@ -1897,7 +1913,7 @@
     return { ok: true, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
-  function startShipConstruction(strategicState, base, classKey, customName = '', actorSide = null) {
+  function startShipConstruction(strategicState, base, classKey, customName = '', actorSide = null, options = {}) {
     // 同盟国資産方針: actorSide指定時は自国工廠のみ起工可（省略時は所有国AIの自国運用）
     if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の工廠です。新造艦の起工は同盟国が担当します（自軍艦の入港・補給・修理は可能です）。` };
     const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
@@ -1927,18 +1943,39 @@
       return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は${entry.maxYear}年で建造を終了しました。${successorName ? `後継の${successorName}を建造してください。` : 'より新しい艦級を建造してください。'}` };
     }
 
-    // 河川艦艇は完成後に河川港へ回航できない工廠では起工しない（座礁防止）。
-    // 自軍・同盟河川港があれば鉄道輸送・現地組立で配備されるため起工可。
-    if (shipApi.SHIP_CLASSES[classKey]?.riverine && !base.riverPort) {
+    // 河川艦艇の現地配備方式（2026-12-23）: kit/rail は建造時に配備先を
+    // 選び（自軍・同盟河川港／組立港／平時の条約港）、組立日数・費用が
+    // 上乗せされる。coastal は工廠就役が既定で現地組立も選択可。配備先
+    // 候補が1つ以上あれば起工可（条約港含む）。local は新規建造不可。
+    const riverQuote = shipApi.SHIP_CLASSES[classKey]?.riverine
+      ? getLogi().riverDeployQuote?.(classKey) : null;
+    let riverDeployBaseId = null;
+    if (riverQuote) {
+      if (riverQuote.mode === 'local') {
+        return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は現地専用の河川艦艇のため、新規建造はできません。` };
+      }
       const logi = getLogi();
-      const probe = { lat: base.lat, lon: base.lon, owner: base.owner,
-        ships: [{ name: shipApi.SHIP_CLASSES[classKey].name, classKey }] };
-      const riverPorts = (strategicState.bases || []).filter((b) => b.riverPort && (b.portLv || 0) > 0
-        && logi.canFleetDock?.(probe, b).ok);
-      const reachable = riverPorts.some((b) => logi.planFleetRouteToBase?.(strategicState, probe, b).ok);
-      const friendly = riverPorts.some((b) => isFriendly(b.owner, base.owner));
-      if (!reachable && !friendly) {
-        return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は河川艦艇のため、${base.short}で完成しても河川港へ回航できません。河川に近い工廠で建造してください。` };
+      const candidates = logi.riverDeployCandidates?.(strategicState, base.owner, classKey, base) || [];
+      const wantDeploy = riverQuote.requiresDeploy
+        || options?.riverDeployMode === 'deploy' || Boolean(options?.riverDeployBaseId);
+      if (wantDeploy) {
+        const chosen = options?.riverDeployBaseId
+          ? candidates.find((c) => c.baseId === options.riverDeployBaseId)
+          : candidates[0];
+        if (!chosen) {
+          return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は${riverQuote.label}のため配備先が必要です。自軍・同盟の河川港か、平時の条約港（上海など）を確保してください。` };
+        }
+        riverDeployBaseId = chosen.baseId;
+      } else if (!base.riverPort) {
+        // 沿岸自力でも、河川港へ沿岸経路が無く配備先候補も無い工廠では
+        // 完成後に座礁するため起工しない。
+        const probe = { lat: base.lat, lon: base.lon, owner: base.owner,
+          ships: [{ name: shipApi.SHIP_CLASSES[classKey].name, classKey }] };
+        const reachable = (strategicState.bases || []).some((b) => b.riverPort && (b.portLv || 0) > 0
+          && logi.canFleetDock?.(probe, b).ok && logi.planFleetRouteToBase?.(strategicState, probe, b).ok);
+        if (!reachable && !candidates.length) {
+          return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は河川艦艇のため、${base.short}で完成しても河川港へ回航できません。河川に近い工廠で建造するか、配備先を確保してください。` };
+        }
       }
     }
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
@@ -1948,7 +1985,10 @@
       return { ok: false, reason: `建造上限（累計${capTotal ? `${capTotal}隻` : ''}）に達しているため起工できません。` };
     }
 
-    const rc = entry.resourceCost || { iron: entry.cost?.cement || 200, heavyOil: entry.cost?.fuel || 150, ammo: entry.cost?.ammo || 100, cement: 100 };
+    const rcBase = entry.resourceCost || { iron: entry.cost?.cement || 200, heavyOil: entry.cost?.fuel || 150, ammo: entry.cost?.ammo || 100, cement: 100 };
+    const rc = riverDeployBaseId && riverQuote
+      ? Object.fromEntries(Object.entries(rcBase).map(([k, v]) => [k, Math.ceil((v || 0) * riverQuote.costMul)]))
+      : rcBase;
     if ((base.iron || 0) < (rc.iron || 0) || (base.heavyOil || 0) < (rc.heavyOil || 0) || (base.ammo || 0) < (rc.ammo || 0) || (base.cement || 0) < (rc.cement || 0)) {
       return { ok: false, reason: `${base.short}の建造資材が不足しています（鉄鋼${rc.iron}・重油${rc.heavyOil}・弾薬${rc.ammo}・セメント${rc.cement}）。` };
     }
@@ -1987,7 +2027,8 @@
     base.machineTools = Math.max(0, (base.machineTools || 0) - paidMachineTools);
     const shipRole = global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role;
     const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
-    const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,allocKind)||1))));
+    const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,allocKind)||1))))
+      + (riverDeployBaseId && riverQuote ? riverQuote.extraDays : 0);
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     // 大和型の1・2番艦は「大和」「武蔵」と命名する（歴史改装判断が
     // 艦名で対象を探すため、自動命名のままだと判断に到達できない）。
@@ -2006,7 +2047,9 @@
       paidCost: { iron: rc.iron || 0, heavyOil: rc.heavyOil || 0, ammo: rc.ammo || 0, cement: rc.cement || 0 },
       ...(requisitionTonnage > 0 ? { paidShippingTonnage: requisitionTonnage } : {}),
       ...(requisitionTankerTonnage > 0 ? { paidTankerTonnage: requisitionTankerTonnage } : {}),
-      paidMachineTools, paidSkilled: laborCheck?.skilledNeed || 0 };
+      paidMachineTools, paidSkilled: laborCheck?.skilledNeed || 0,
+      ...(riverDeployBaseId ? { riverDeployBaseId, riverDeployMode: riverQuote.mode,
+        riverDeployExtraDays: riverQuote.extraDays, riverDeployCostMul: riverQuote.costMul } : {}) };
     strategicState.buildQueue.push(job);
     return { ok: true, job };
   }
@@ -2653,6 +2696,44 @@
         if (job.paidTankerTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidTankerTonnage, 'tanker');
         return;
       }
+      // 河川艦艇の配備先解決（2026-12-23 現地配備方式）。指定先が陥落・
+      // 交戦開始で無効なら最寄りの自軍・同盟河川港／組立港へ振替え、
+      // 無ければ工廠で待機する（座礁・消滅させない。上限台帳は待機中は
+      // まだ刻まない）。配備先の無い旧ジョブは最寄り自動配備へフォールバック。
+      let deliverBase = homeBase;
+      if (sc?.riverine) {
+        const quote = logi.riverDeployQuote?.(job.classKey);
+        const needsDeploy = Boolean(job.riverDeployBaseId || quote?.requiresDeploy);
+        if (needsDeploy) {
+          const resolved = logi.resolveRiverDeployBase?.(strategicState, job.owner,
+            job.classKey, job.riverDeployBaseId || null, homeBase);
+          const homeIsCandidate = logi.isRiverDeployCandidate?.(strategicState, job.owner,
+            job.classKey, homeBase.id, homeBase)
+            && isFriendly(homeBase.owner, job.owner);
+          if (resolved) deliverBase = resolved;
+          else if (!homeIsCandidate) {
+            const firstWait = !job.waitingRiverDeploy;
+            job.waitingRiverDeploy = true;
+            job.daysLeft = 3;
+            strategicState.buildQueue.push(job);
+            if (firstWait && job.owner === playerSide) {
+              logs.push(`【配備待機】「${job.shipName}」は配備先の河川港が確保できていないため、${homeBase.short}工廠で待機しています。自軍・同盟の河川港を確保すると配備されます。`);
+            }
+            return;
+          }
+        } else if (!homeBase.riverPort && logi.planFleetRouteToBase) {
+          // 沿岸自力の旧ジョブ: 河川港へ回航できない場合のみ最寄りへ配備。
+          const probe = { lat: homeBase.lat, lon: homeBase.lon, owner: job.owner,
+            ships: [{ name: job.shipName, classKey: job.classKey }] };
+          const reachable = (strategicState.bases || []).some((b) => b.riverPort && (b.portLv || 0) > 0
+            && logi.canFleetDock(probe, b).ok && logi.planFleetRouteToBase(strategicState, probe, b).ok);
+          if (!reachable) {
+            const resolved = logi.resolveRiverDeployBase?.(strategicState, job.owner,
+              job.classKey, null, homeBase);
+            if (resolved) deliverBase = resolved;
+          }
+        }
+      }
       // 竣工時にも上限を再判定する（異常キュー・空母化転換との競合対策。
       // 自ジョブはキューから除去済みで、工事中の変換・他キューは数えられる）
       if (world.limitedCapOf?.('ship', job.classKey)
@@ -2669,22 +2750,6 @@
         ...(job.paidTankerTonnage ? { paidTankerTonnage: job.paidTankerTonnage } : {}) });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
-      // 河川艦艇が外洋工廠で完成し、どの河川港へも沿岸経路で回航できない
-      // 場合は、鉄道輸送・現地組立扱いで最寄りの自軍・同盟河川港へ配備する
-      // （ソ連1124型の鉄道輸送、シュクヴァル級のアムール現地建造が史実）。
-      let deliverBase = homeBase;
-      if (sc?.riverine && !homeBase.riverPort && logi.planFleetRouteToBase) {
-        const probe = { lat: homeBase.lat, lon: homeBase.lon, owner: job.owner, ships: [newShip] };
-        const riverPorts = (strategicState.bases || []).filter((b) => b.riverPort && (b.portLv || 0) > 0
-          && logi.canFleetDock(probe, b).ok);
-        const reachable = riverPorts.some((b) => logi.planFleetRouteToBase(strategicState, probe, b).ok);
-        if (!reachable) {
-          const friendly = riverPorts.filter((b) => isFriendly(b.owner, job.owner))
-            .sort((a, b) => logi.calcNauticalMiles(homeBase.lat, homeBase.lon, a.lat, a.lon)
-              - logi.calcNauticalMiles(homeBase.lat, homeBase.lon, b.lat, b.lon))[0];
-          if (friendly) deliverBase = friendly;
-        }
-      }
       // 輸送船は戦闘艦隊へ自動編入せず、港で待機する単艦船団として就役する。
       // 定期輸送・都度輸送への配備は定期輸送画面から明示的に行う。
       const hostFleet = isTransportShip ? null : (strategicState.fleets || []).find((f) => f.owner === job.owner && f.dockedBaseId === deliverBase.id
@@ -2707,7 +2772,7 @@
       if (job.owner === playerSide) {
         logs.push(job.kind === 'requisition'
           ? `【徴用輸送船就役】${homeBase.short}で艤装を終えた「${job.shipName}」が輸送船として就役しました（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）。`
-          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `鉄道輸送・現地組立を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
+          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `${job.riverDeployMode === 'rail' ? '鉄道輸送・現地組立' : '分解輸送・現地組立'}を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
       }
     });
   }

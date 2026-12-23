@@ -1323,9 +1323,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             }
             const from=(f.waypoints?.length?f.waypoints[f.waypoints.length-1]:[f.lat,f.lon]);
             const riverineShips = api.fleetRiverineShips ? api.fleetRiverineShips(f) : [];
-            // 区間300nm判定だけだと300nm刻みのタップ連鎖で外洋を渡れてしまうため、
-            // 目標地点自体も港から300nm以内（沿岸・河川の範囲）に限る（2026-12-23監査）
-            const coastalMax = api.RIVERINE_COASTAL_MAX_NM || 300;
+            // 区間判定だけだと上限刻みのタップ連鎖で外洋を渡れてしまうため、
+            // 目標地点自体も港から艦級別上限（艦隊内最小値）以内に限る。
+            const coastalMax = api.fleetCoastalMaxNm?.(f) ?? api.RIVERINE_COASTAL_MAX_NM ?? 300;
             const destNearPort = (strategicState.bases || []).some((b) => (b.portLv || 0) > 0 && b.isPort !== false
               && api.calcNauticalMiles(dest[0], dest[1], b.lat, b.lon) <= coastalMax);
             if (riverineShips.length && (api.calcNauticalMiles(from[0], from[1], dest[0], dest[1]) > coastalMax || !destNearPort)) {

@@ -6389,7 +6389,7 @@ try {
   // プエルトプリンセサは計画不可、次点リンガエンへ計画経由で戻る）
   {
     const st = mkState();
-    const mixed = mkFleet('mixed', 'US', 'DD', ['panay_gunboat', 'clemson_dd'], 'saigon', st);
+    const mixed = mkFleet('mixed', 'US', 'DD', ['luzon_gunboat', 'clemson_dd'], 'saigon', st);
     st.fleets = [mixed]; st.autoConvoys = [];
     ai.runAiFleetOperations(st, 'US', { priorityZones: ['zone_central_pacific'] }, true, 1942, 1);
     const lingayen = byIdOf(st).get('lingayen');
@@ -6453,7 +6453,7 @@ try {
     st.currentTurn = 20;
     api.declareWar(st, 'JP', 'US', []);
     byIdOf(st).get('manila').owner = 'JP';
-    const mixed = mkFleet('mixed', 'US', 'DD', ['panay_gunboat', 'clemson_dd'], 'saigon', st, {
+    const mixed = mkFleet('mixed', 'US', 'DD', ['luzon_gunboat', 'clemson_dd'], 'saigon', st, {
       aiInvasionTargetId: 'manila',
       aiInvasion: { targetId: 'manila', phase: 'sail', prepTurnsLeft: 0, launchedTurn: 18, landedOnce: false },
       troopLoad: [{ id: 't1', name: 't', owner: 'US', category: 'infantry', manpower: 1000, equipment: {} }]
@@ -6506,7 +6506,7 @@ try {
     const mkTac = (id, classes) => ({ id, owner: 'US', type: 'DD', short: id, name: id,
       lat: -9.5, lon: 160.5, waypoints: [], fuel: 1000, maxFuel: 1000, ammoPct: 100, waterPct: 100,
       radioSilence: true, ships: classes.map((c, i) => ({ name: `${c}_${i}`, classKey: c })) });
-    const mixed = mkTac('mixed', ['panay_gunboat', 'clemson_dd']);
+    const mixed = mkTac('mixed', ['luzon_gunboat', 'clemson_dd']);
     const ocean = mkTac('ocean', ['clemson_dd', 'clemson_dd']);
     bs.fleets = [mixed, ocean];
     globalThis.SolomonTacticalAI.runEnemyAI(bs, null, null);
@@ -6962,13 +6962,35 @@ try {
     st.eraYear = 1936;
     const sf = byIdOf(st).get('san_francisco');
     ['iron', 'heavyOil', 'ammo', 'cement'].forEach((k) => { sf[k] = 9999; });
+    // 現地配備方式（2026-12-23）: 分解組立は配備先候補（平時の条約港
+    // 上海を含む）があれば外洋工廠でも起工でき、候補が無ければ起工不可。
     const bad = econ.startShipConstruction(st, sf, 'luzon_gunboat');
+    const stWar = mkState(); stWar.eraYear = 1936;
+    const sfWar = byIdOf(stWar).get('san_francisco');
+    ['iron', 'heavyOil', 'ammo', 'cement'].forEach((k) => { sfWar[k] = 9999; });
+    stWar.bases.forEach((b) => { if (b.riverPort) b.owner = 'JP'; });
+    byIdOf(stWar).get('hong_kong').owner = 'JP';
+    ['CN-JP', 'JP-US'].forEach((k) => {
+      if (stWar.historical.diplomacyPairs[k]) {
+        stWar.historical.diplomacyPairs[k].war = true;
+        stWar.historical.diplomacyPairs[k].alignment = 'hostile';
+      }
+    });
+    const warPair = ['CN', 'US'].sort().join('-');
+    if (stWar.historical.diplomacyPairs[warPair]) {
+      stWar.historical.diplomacyPairs[warPair].war = true;
+      stWar.historical.diplomacyPairs[warPair].alignment = 'hostile';
+    }
+    const noCand = econ.startShipConstruction(stWar, sfWar, 'luzon_gunboat');
     const vl = byIdOf(st).get('vladivostok');
     ['iron', 'heavyOil', 'ammo', 'cement'].forEach((k) => { vl[k] = 9999; });
     const good = econ.startShipConstruction(st, vl, 'bka1124_gunboat');
-    check('河川港2監査: 河川艦艇は回航不能工廠で起工できずソ連は鉄道輸送前提で起工できる',
-      bad.ok === false && /回航できません/.test(bad.reason || '') && good.ok !== false,
-      JSON.stringify({ bad: bad.reason, good }));
+    check('河川港2監査: 河川艦艇は配備先候補があれば起工でき無ければ不可、ソ連は鉄道輸送で起工できる',
+      bad.ok !== false && bad.job?.riverDeployBaseId === 'shanghai'
+      && noCand.ok === false && /配備先/.test(noCand.reason || '')
+      && good.ok !== false && good.job?.riverDeployMode === 'rail',
+      JSON.stringify({ bad: bad.reason, deploy: bad.job?.riverDeployBaseId,
+        noCand: noCand.reason, good: good.reason }));
   }
   // 封鎖: 実在しない船団の航路で護衛加算が効かず、P/Eを返さない
   {
@@ -7080,11 +7102,16 @@ try {
     setWar(st, 'JP', 'CN');
     const res = econ.processStrategicTurn(st);
     ai.runAiFleetOperations(st, 'JP', { priorityZones: [] }, true, 1937, 8);
+    // 勢多型（沿岸上限150nm）を含む混成艦隊は上海から沿岸連鎖で帰投
+    // できないため、AIは直線で進まず待機＋再試行間隔に入る（艦隊分離は
+    // 河川港第3段階）。失効・ログ・帰投判定へ戻ること自体を検証する。
     check('条約港: 平時停泊維持・交戦で失効し失効ログと帰投判定へ戻る',
       kept && jp3.dockedBaseId !== 'shanghai' && usY.dockedBaseId === 'shanghai'
       && (res.logs || []).some((l) => l.includes('条約港停泊の失効'))
-      && (jp3.dockedBaseId || (jp3.waypoints || []).length > 0),
-      JSON.stringify({ kept, dock: jp3.dockedBaseId, wp: jp3.waypoints }));
+      && (jp3.dockedBaseId || (jp3.waypoints || []).length > 0
+        || jp3.aiRiverineHomeRetryTurn !== undefined),
+      JSON.stringify({ kept, dock: jp3.dockedBaseId, wp: jp3.waypoints,
+        retry: jp3.aiRiverineHomeRetryTurn }));
   }
   // 禁止経路: 修理・積載・揚陸・定期輸送宛先
   {
@@ -7190,5 +7217,176 @@ try {
       && wikiSrc.includes('条約港停泊') && wikiSrc.includes('松花江は結氷期'));
   }
 } catch (e) { check('条約港・松花江回帰', false, e.stack); }
+
+// 河川艦艇の現地配備方式（2026-12-23）回帰:
+// 区分（kit/coastal/local/rail）・沿岸上限の艦隊内最小値・配備先候補と
+// 条約港失効・起工時の組立増分・完成時振替/工廠待機・英国本土枠接続・図鑑。
+console.log('[河川艦艇現地配備] 区分・配備先・完成時処理回帰');
+try {
+  const ships = globalThis.SolomonShips;
+  const ai = globalThis.SolomonStrategicAI;
+  const hist = globalThis.SolomonHistorical;
+  const mkState = () => { const st = world.createStrategicScenarioState('long_1935_01_01', 'JP'); hist.ensureHistoricalSystems(st); return st; };
+  const byIdOf = (st) => new Map(st.bases.map((b) => [b.id, b]));
+  const rich = (b) => { ['iron', 'heavyOil', 'ammo', 'cement'].forEach((k) => { b[k] = 99999; }); return b; };
+  const riverClasses = Object.entries(ships.SHIP_CLASSES).filter(([, sc]) => sc.riverine);
+  const byMode = (m) => riverClasses.filter(([, sc]) => sc.riverDeploy === m).map(([k]) => k).sort();
+  check('現地配備: 全21艦級に区分と沿岸上限があり伏見型・インセクト級は沿岸自力',
+    riverClasses.length === 21
+    && riverClasses.every(([, sc]) => ['kit', 'coastal', 'local', 'rail'].includes(sc.riverDeploy)
+      && sc.coastalMaxNm >= 100 && sc.coastalMaxNm <= 450)
+    && JSON.stringify(byMode('kit')) === JSON.stringify(['argus_gunboat', 'doudart_gunboat',
+      'guam_gunboat', 'luzon_gunboat', 'panay_gunboat', 'seta_gunboat', 'shkval_monitor'].sort())
+    && JSON.stringify(byMode('coastal')) === JSON.stringify(['ataka_gunboat', 'fushimi_gunboat',
+      'francis_garnier_gunboat', 'uji_gunboat', 'uk_dragonfly_gunboat', 'uk_falcon_gunboat',
+      'uk_insect_gunboat'].sort())
+    && byMode('local').length === 6 && JSON.stringify(byMode('rail')) === JSON.stringify(['bka1124_gunboat'])
+    && ships.SHIP_CLASSES.seta_gunboat.coastalMaxNm === 150
+    && ships.SHIP_CLASSES.ataka_gunboat.coastalMaxNm === 450
+    && ships.SHIP_CLASSES.uk_insect_gunboat.coastalMaxNm === 300,
+    JSON.stringify(riverClasses.map(([k, sc]) => [k, sc.riverDeploy, sc.coastalMaxNm])));
+  check('現地配備: 中国6艦級は現地専用で新規建造不可、組立増分はkit+20〜45日/+10〜20%・rail+15日/+5%',
+    byMode('local').every((k) => !ships.SHIP_CLASSES[k].build
+      && api.riverDeployQuote(k).canDeploy === false)
+    && byMode('kit').every((k) => { const q = api.riverDeployQuote(k);
+      return q.requiresDeploy && q.extraDays >= 20 && q.extraDays <= 45
+        && q.costMul >= 1.10 && q.costMul <= 1.20; })
+    && api.riverDeployQuote('bka1124_gunboat').extraDays === 15
+    && api.riverDeployQuote('bka1124_gunboat').costMul === 1.05
+    && api.riverDeployQuote('ataka_gunboat').requiresDeploy === false);
+  // 沿岸上限は艦隊内最小値。kit150nmでは香港→マニラ級ホップ不可、
+  // 安宅型450nmでは沿岸辺可。混成では小さい方に引きずられる。
+  {
+    const st = mkState();
+    const edge = (nm, kind = 'sea') => ({ to: 'x', kind, nm });
+    const fleetOf = (keys) => ({ owner: 'JP', ships: keys.map((c) => ({ name: c, classKey: c })) });
+    const hk = byIdOf(st).get('hong_kong'), manila = byIdOf(st).get('manila');
+    const setaAtHk = { ...fleetOf(['seta_gunboat']), lat: hk.lat, lon: hk.lon, dockedBaseId: 'hong_kong' };
+    check('現地配備: 沿岸上限は艦隊内最小値で辺判定し勢多型は香港→マニラ不可・安宅型は450nm辺可',
+      api.fleetCoastalMaxNm(fleetOf(['ataka_gunboat', 'seta_gunboat'])) === 150
+      && api.fleetCoastalMaxNm(fleetOf(['mutsuki_dd'])) === null
+      && !api.canFleetUseRouteEdge(fleetOf(['seta_gunboat']), edge(200))
+      && api.canFleetUseRouteEdge(fleetOf(['seta_gunboat']), edge(150))
+      && api.canFleetUseRouteEdge(fleetOf(['ataka_gunboat']), edge(450))
+      && !api.canFleetUseRouteEdge(fleetOf(['ataka_gunboat']), edge(451))
+      && api.canFleetUseRouteEdge(fleetOf(['seta_gunboat']), edge(900, 'river'))
+      && !api.planFleetRouteToBase(st, setaAtHk, manila).ok);
+  }
+  // 配備先候補: 平時は条約港上海が入り、交戦で消える。自軍河川港が優先。
+  {
+    const st = mkState();
+    const kure = byIdOf(st).get('kure');
+    const cands = api.riverDeployCandidates(st, 'JP', 'seta_gunboat', kure);
+    const pair = ['CN', 'JP'].sort().join('-');
+    st.historical.diplomacyPairs[pair].war = true;
+    st.historical.diplomacyPairs[pair].alignment = 'hostile';
+    const warCands = api.riverDeployCandidates(st, 'JP', 'seta_gunboat', kure);
+    const st2 = mkState();
+    byIdOf(st2).get('wuhan').owner = 'JP';
+    const cands2 = api.riverDeployCandidates(st2, 'JP', 'seta_gunboat', byIdOf(st2).get('kure'));
+    check('現地配備: 候補に平時の条約港上海が入り交戦で消え自軍河川港が先頭になる',
+      cands.some((c) => c.baseId === 'shanghai' && c.kind === 'treaty')
+      && !warCands.some((c) => c.kind === 'treaty')
+      && cands2[0]?.kind === 'friendly' && cands2[0]?.base.riverPort
+      && cands[0]?.kind === 'friendly' && warCands.every((c) => c.kind === 'friendly'),
+      JSON.stringify({ cands: cands.map((c) => c.baseId), war: warCands.map((c) => c.baseId),
+        first2: cands2[0]?.baseId }));
+  }
+  // 起工: kitは配備先・組立日数・費用増分がジョブに入る。沿岸自力は
+  // 工廠就役が既定で、現地組立も選べる。候補なし・localは起工不可。
+  {
+    const st = mkState(); st.eraYear = 1936;
+    const kure = rich(byIdOf(st).get('kure'));
+    const q = api.riverDeployQuote('seta_gunboat');
+    const r = api.startShipConstruction(st, kure, 'seta_gunboat', '', 'JP',
+      { riverDeployBaseId: 'shanghai', riverDeployMode: 'deploy' });
+    const baseDays = ships.SHIP_CLASSES.seta_gunboat.build.buildDays;
+    st.eraYear = 1941; // 宇治型（1940年解禁・沿岸自力）で工廠就役を確かめる
+    const rCoast = api.startShipConstruction(st, kure, 'uji_gunboat', '', 'JP');
+    const rCoastDeploy = api.startShipConstruction(st, kure, 'uji_gunboat', '', 'JP',
+      { riverDeployBaseId: 'shanghai', riverDeployMode: 'deploy' });
+    const rBad = api.startShipConstruction(st, kure, 'seta_gunboat', '', 'JP',
+      { riverDeployBaseId: 'tokyo', riverDeployMode: 'deploy' });
+    check('現地配備: kit起工で配備先・組立日数・費用増分が入り沿岸自力は工廠就役既定/現地組立選択可',
+      r.ok && r.job.riverDeployBaseId === 'shanghai' && r.job.riverDeployMode === 'kit'
+      && r.job.riverDeployExtraDays === q.extraDays && r.job.daysLeft > baseDays
+      && rCoast.ok && !rCoast.job.riverDeployBaseId
+      && rCoastDeploy.ok && rCoastDeploy.job.riverDeployBaseId === 'shanghai'
+      && rBad.ok === false,
+      JSON.stringify({ r: r.reason, days: r.job?.daysLeft, baseDays,
+        coast: rCoast.reason, bad: rBad.reason }));
+  }
+  // 完成時: 指定先が交戦で無効なら自軍河川港へ振替、無ければ工廠待機。
+  {
+    const mkJob = (st, name) => ({ id: `river_${name}`, baseId: 'kure', owner: 'JP',
+      classKey: 'seta_gunboat', shipName: name, daysLeft: 1, totalDays: 60,
+      paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 },
+      riverDeployBaseId: 'shanghai', riverDeployMode: 'kit' });
+    const st = mkState();
+    byIdOf(st).get('wuhan').owner = 'JP';
+    const pair = ['CN', 'JP'].sort().join('-');
+    st.historical.diplomacyPairs[pair].war = true;
+    st.historical.diplomacyPairs[pair].alignment = 'hostile';
+    st.buildQueue.push(mkJob(st, '振替勢多'));
+    api.processStrategicTurn(st);
+    const diverted = st.fleets.some((f) => f.dockedBaseId !== 'shanghai'
+      && byIdOf(st).get(f.dockedBaseId)?.riverPort
+      && (f.ships || []).some((sh) => sh.name === '振替勢多' && !sh.sunk));
+    const stWait = mkState();
+    // 同盟（満州国）の河川港も使えない状態にして工廠待機を確かめる
+    stWait.bases.forEach((b) => { if (b.riverPort) b.owner = 'CN'; });
+    stWait.historical.diplomacyPairs[pair].war = true;
+    stWait.historical.diplomacyPairs[pair].alignment = 'hostile';
+    stWait.buildQueue.push(mkJob(stWait, '待機勢多'));
+    api.processStrategicTurn(stWait);
+    const waiting = stWait.buildQueue.find((j) => j.shipName === '待機勢多');
+    const stranded = stWait.fleets.some((f) => (f.ships || []).some((sh) => sh.name === '待機勢多'));
+    check('現地配備: 完成時に指定先無効なら自軍河川港へ振替、無ければ工廠待機で座礁しない',
+      diverted && waiting && waiting.waitingRiverDeploy === true && !stranded,
+      JSON.stringify({ diverted, waiting: waiting && waiting.daysLeft, stranded }));
+  }
+  // 旧ジョブ（配備先なし）は最寄り自動配備へフォールバックする。
+  {
+    const st = mkState();
+    byIdOf(st).get('wuhan').owner = 'JP';
+    st.buildQueue.push({ id: 'river_legacy', baseId: 'kure', owner: 'JP',
+      classKey: 'seta_gunboat', shipName: '旧勢多', daysLeft: 1, totalDays: 60,
+      paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 } });
+    api.processStrategicTurn(st);
+    check('現地配備: 配備先の無い旧ジョブは最寄りの自軍・同盟河川港へ自動配備される',
+      st.fleets.some((f) => byIdOf(st).get(f.dockedBaseId)?.riverPort
+        && (f.ships || []).some((sh) => sh.name === '旧勢多' && !sh.sunk)));
+  }
+  // 英国本土枠: 配備先指定が有効な場合だけ河川艦艇を発注でき、
+  // 到着時に配備先へ就役する。指定なしは従来どおり現地建造扱い。
+  {
+    const st = mkState();
+    const entry = { classKey: 'uk_insect_gunboat' };
+    const noDest = ai.startUkOffmapJob(st, 'ship', entry);
+    const withDest = ai.startUkOffmapJob(st, 'ship', entry, { riverDeployBaseId: 'hong_kong' });
+    if (withDest.ok) {
+      withDest.job.phase = 'transit'; withDest.job.daysLeft = 1;
+      ai.processUkOffmap(st, [], 3);
+    }
+    check('現地配備: 英国本土枠は配備先指定時のみ河川艦艇を発注でき香港へ就役する',
+      noDest.ok === false && withDest.ok
+      && withDest.job.riverDeployBaseId === 'hong_kong'
+      && st.fleets.some((f) => f.owner === 'UK' && f.dockedBaseId === 'hong_kong'
+        && (f.ships || []).some((sh) => sh.classKey === 'uk_insect_gunboat' && !sh.sunk)),
+      JSON.stringify({ noDest: noDest.reason, withDest: withDest.reason }));
+  }
+  // 図鑑表示と建造UIの配備先選択、AIが河川艦艇を建造しないこと。
+  {
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const seta = enc.collectEntries().find((e) => e.key === 'seta_gunboat');
+    const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    check('現地配備: 図鑑に配備方式・沿岸上限が出て建造UIに配備先選択がありAIは河川艦艇を建造しない',
+      enc.detailHtml(seta).includes('分解輸送・現地組立')
+      && enc.detailHtml(seta).includes('150海里')
+      && modalSrc.includes('data-river-deploy') && modalSrc.includes('riverDeployCandidates')
+      && /riverine/.test(aiSrc) && aiSrc.includes('!shipApi.SHIP_CLASSES[c.classKey]?.riverine'));
+  }
+} catch (e) { check('河川艦艇現地配備回帰', false, e.stack); }
 
 };

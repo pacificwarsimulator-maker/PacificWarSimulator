@@ -121,5 +121,6 @@
 - [aux-gunboat-single-gun-2026-12-23.md](aux-gunboat-single-gun-2026-12-23.md)
 - [aux-subchaser-art-2026-12-23.md](aux-subchaser-art-2026-12-23.md)
 - [aux-gunboat-subchaser-audit-2026-12-23.md](aux-gunboat-subchaser-audit-2026-12-23.md)
+- [riverine-deployment-2026-12-23.md](riverine-deployment-2026-12-23.md)
 
 最新の保守性点検は `maintainability-2026-12-18.md`、直近の全体監査は `overall-audit-performance-2026-12-18.md`。
