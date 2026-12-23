@@ -882,7 +882,8 @@ try {
       && !iseHybridCatalog.includes('<img') && iseHybridCatalog.includes('<svg'));
 
     // 特設砲艦登録（2026-12-23）: 図鑑は通常絵のみ、艦艇詳細は
-    // 火災あり・大破で火災絵、特設駆潜艇・勢多型へ漏れない
+    // 火災あり・大破で火災絵、勢多型へ漏れない
+    // （特設駆潜艇は同日別途登録済みで、砲艦絵は混ざらない）
     const auxGunboatEntry = all.find((e) => e.kind === 'ship' && e.key === 'aux_gunboat');
     const auxGunboatHtml = enc.detailHtml(auxGunboatEntry);
     const auxSubchaserHtml = enc.detailHtml(
@@ -897,7 +898,7 @@ try {
     const auxBurning = ryujoUi.buildShipDetailArt(auxLayout, mkAuxGunboat(100, 1), '特設砲艦');
     const auxHeavy = ryujoUi.buildShipDetailArt(auxLayout, mkAuxGunboat(40), '特設砲艦');
     const auxCatalog = ryujoUi.buildShipCatalogArt(auxLayout, 'aux_gunboat', '特設砲艦');
-    check('兵器イラスト: 特設砲艦は図鑑で通常絵のみ・特設駆潜艇へ漏れない',
+    check('兵器イラスト: 特設砲艦は図鑑で通常絵のみ・勢多型へ漏れない',
       all.filter((e) => e.key === 'aux_gunboat').length === 1
       && enc.filterEntries({ query: '特設砲艦' })
         .some((e) => e.key === 'aux_gunboat')
@@ -910,13 +911,12 @@ try {
       && auxGunboatHtml.includes('onerror=')
       && auxGunboatHtml.includes('enc-art-fallback')
       && (auxGunboatHtml.match(/<img/g) || []).length === 1
-      && !auxSubchaserHtml.includes('<img')
+      && !auxSubchaserHtml.includes('aux_gunboat')
       && !setaHtml.includes('<img')
       && manifest.path('ship', 'aux_gunboat', false)
         === `assets/weapon-art/ship/aux_gunboat.svg?v=${manifest.ship.aux_gunboat[2]}`
       && manifest.path('ship', 'aux_gunboat', true)
         === `assets/weapon-art/ship/aux_gunboat_fire.svg?v=${manifest.shipFire.aux_gunboat[2]}`
-      && manifest.path('ship', 'aux_subchaser', false) === null
       && manifest.path('ship', 'seta_gunboat', false) === null
       && JSON.stringify(manifest.size('ship', 'aux_gunboat', false)) === '[1280,480]'
       && JSON.stringify(manifest.size('ship', 'aux_gunboat', true)) === '[1280,480]'
@@ -930,6 +930,52 @@ try {
       && auxBurning.includes("this.src='assets/weapon-art/ship/aux_gunboat.svg?v=")
       && auxBurning.includes('ship-detail-art-fallback')
       && !auxCatalog.includes('<img') && auxCatalog.includes('<svg'));
+
+    // 特設駆潜艇登録（2026-12-23）: 図鑑は通常絵のみ、艦艇詳細は
+    // 火災あり・大破で火災絵、第十三号型・特設砲艦へ漏れない
+    const auxSubEntry = all.find((e) => e.kind === 'ship' && e.key === 'aux_subchaser');
+    const no13Html = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'subchaser_no13'));
+    const mkAuxSub = (hp, fire = 0) => ({ classKey: 'aux_subchaser',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const auxSubLayout = auxSubEntry.spec.layout || 'aux';
+    const auxSubCalm = ryujoUi.buildShipDetailArt(auxSubLayout, mkAuxSub(100), '特設駆潜艇');
+    const auxSubHit = ryujoUi.buildShipDetailArt(auxSubLayout, mkAuxSub(85), '特設駆潜艇');
+    const auxSubBurning = ryujoUi.buildShipDetailArt(auxSubLayout, mkAuxSub(100, 1), '特設駆潜艇');
+    const auxSubHeavy = ryujoUi.buildShipDetailArt(auxSubLayout, mkAuxSub(40), '特設駆潜艇');
+    const auxSubCatalog = ryujoUi.buildShipCatalogArt(auxSubLayout, 'aux_subchaser', '特設駆潜艇');
+    check('兵器イラスト: 特設駆潜艇は図鑑で通常絵のみ・第十三号型へ漏れない',
+      all.filter((e) => e.key === 'aux_subchaser').length === 1
+      && enc.filterEntries({ query: '特設駆潜艇' })
+        .some((e) => e.key === 'aux_subchaser')
+      && auxSubchaserHtml.includes('src="assets/weapon-art/ship/aux_subchaser.svg?v=')
+      && !auxSubchaserHtml.includes('aux_subchaser_fire.svg')
+      && auxSubchaserHtml.includes('特設駆潜艇')
+      && auxSubchaserHtml.includes('8cm単装砲×1基(1門)')
+      && auxSubchaserHtml.includes('width="1280" height="480"')
+      && auxSubchaserHtml.includes('alt="特設駆潜艇のイラスト"')
+      && auxSubchaserHtml.includes('onerror=')
+      && auxSubchaserHtml.includes('enc-art-fallback')
+      && (auxSubchaserHtml.match(/<img/g) || []).length === 1
+      && !no13Html.includes('<img')
+      && manifest.path('ship', 'aux_subchaser', false)
+        === `assets/weapon-art/ship/aux_subchaser.svg?v=${manifest.ship.aux_subchaser[2]}`
+      && manifest.path('ship', 'aux_subchaser', true)
+        === `assets/weapon-art/ship/aux_subchaser_fire.svg?v=${manifest.shipFire.aux_subchaser[2]}`
+      && manifest.path('ship', 'subchaser_no13', false) === null
+      && JSON.stringify(manifest.size('ship', 'aux_subchaser', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'aux_subchaser', true)) === '[1280,480]'
+      && manifest.ship.aux_subchaser[2] !== manifest.shipFire.aux_subchaser[2]
+      && manifest.ship.aux_subchaser[2] !== manifest.ship.aux_gunboat[2]
+      && auxSubCalm.includes('src="assets/weapon-art/ship/aux_subchaser.svg?v=')
+      && auxSubHit.includes('src="assets/weapon-art/ship/aux_subchaser.svg?v=')
+      && auxSubBurning.includes('src="assets/weapon-art/ship/aux_subchaser_fire.svg?v=')
+      && auxSubHeavy.includes('src="assets/weapon-art/ship/aux_subchaser_fire.svg?v=')
+      && auxSubBurning.includes('alt="特設駆潜艇のイラスト（火災・大破）"')
+      && auxSubBurning.includes('dataset.artFallback')
+      && auxSubBurning.includes("this.src='assets/weapon-art/ship/aux_subchaser.svg?v=")
+      && auxSubBurning.includes('ship-detail-art-fallback')
+      && !auxSubCatalog.includes('<img') && auxSubCatalog.includes('<svg'));
 
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
@@ -1219,8 +1265,8 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 22
-      && Object.keys(manifest.shipFire).length === 21
+      Object.keys(manifest.ship).length === 23
+      && Object.keys(manifest.shipFire).length === 22
       && Object.keys(manifest.shipSubmerged).length === 1
       && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 6
