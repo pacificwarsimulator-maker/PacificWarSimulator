@@ -133,7 +133,7 @@
     // 工期60日・費用は個別指定。delta は変換前後の差分（対潜0→14・対空+4）。
     katori_asw_refit: { label: '対潜掃討艦改装（爆雷約300個・魚雷撤去）', kind: 'refit', minYear: 1944, days: 60, reqTech: 'jp_nav_type3_dc', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 14, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 140, cement: 90, ammo: 120, skilled: 550 }, convertMap: { katori_cl: 'katori_asw_cl' } },
     myoko_2nd_refit: { label: '第一次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
-    takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
+    takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
     // 3時期とも refitOptions から外し、変換後も+10が残る二重計上を防ぐ。
     // 変換型プリセットの delta は表示・推定には使われず、完了時に mods へ

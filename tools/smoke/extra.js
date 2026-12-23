@@ -1040,6 +1040,70 @@ try {
       && kaidai6BurningSub.includes('data-fire="1"')
       && !kaidai6Catalog.includes('<img') && kaidai6Catalog.includes('<svg'));
 
+    // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
+    const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
+    const takaoEarlyHtml = enc.detailHtml(takaoEarlyEntry);
+    const takaoModernHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'takao_ca'));
+    const mkTakaoEarly = (hp, fire = 0) => ({ classKey: 'takao_early_ca',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const takaoEarlyLayout = takaoEarlyEntry.spec.layout || 'ca';
+    const takaoEarlyCalm = ryujoUi.buildShipDetailArt(
+      takaoEarlyLayout, mkTakaoEarly(100), '高雄型重巡（改装前）');
+    const takaoEarlyHit = ryujoUi.buildShipDetailArt(
+      takaoEarlyLayout, mkTakaoEarly(85), '高雄型重巡（改装前）');
+    const takaoEarlyBurning = ryujoUi.buildShipDetailArt(
+      takaoEarlyLayout, mkTakaoEarly(100, 1), '高雄型重巡（改装前）');
+    const takaoEarlyHeavy = ryujoUi.buildShipDetailArt(
+      takaoEarlyLayout, mkTakaoEarly(40), '高雄型重巡（改装前）');
+    const takaoEarlyCatalog = ryujoUi.buildShipCatalogArt(
+      takaoEarlyLayout, 'takao_early_ca', '高雄型重巡（改装前）');
+    check('兵器イラスト: 高雄型重巡（改装前）は図鑑で通常絵のみ・改装後へ漏れない',
+      all.filter((e) => e.key === 'takao_early_ca').length === 1
+      && enc.filterEntries({ query: '高雄型重巡（改装前）' })
+        .some((e) => e.key === 'takao_early_ca')
+      && takaoEarlyHtml.includes('src="assets/weapon-art/ship/takao_early_ca.svg?v=')
+      && !takaoEarlyHtml.includes('takao_early_ca_fire.svg')
+      && takaoEarlyHtml.includes('高雄型重巡（改装前）')
+      && takaoEarlyHtml.includes('20.3cm連装砲×5基(10門)')
+      && takaoEarlyHtml.includes('12cm単装高角砲×4基(4門)')
+      && takaoEarlyHtml.includes('61cm連装魚雷×4基(8門)')
+      && takaoEarlyHtml.includes('毘式40mm単装機関砲×2基')
+      && !takaoEarlyHtml.includes('25mm連装機銃×4基(8挺)')
+      && globalThis.SolomonShips.SHIP_CLASSES.takao_early_ca.weaponLabels.sec_p
+        === '12cm単装高角砲・13mm機銃'
+      && globalThis.SolomonShips.REFIT_PRESETS.takao_modernize.deltaAa
+        === globalThis.SolomonShips.SHIP_CLASSES.takao_ca.aa
+          - globalThis.SolomonShips.SHIP_CLASSES.takao_early_ca.aa
+      && globalThis.SolomonShips.SHIP_CLASSES.myoko_1935_ca.armament.mg
+        .startsWith('13mm機銃')
+      && globalThis.SolomonShips.SHIP_CLASSES.myoko_1935_ca.weaponLabels.mg1
+        === '1・2番20cm連装砲'
+      && takaoEarlyHtml.includes('width="1280" height="480"')
+      && takaoEarlyHtml.includes('alt="高雄型重巡（改装前）のイラスト"')
+      && takaoEarlyHtml.includes('onerror=')
+      && takaoEarlyHtml.includes('enc-art-fallback')
+      && (takaoEarlyHtml.match(/<img/g) || []).length === 1
+      && !takaoModernHtml.includes('<img')
+      && manifest.path('ship', 'takao_early_ca', false)
+        === `assets/weapon-art/ship/takao_early_ca.svg?v=${manifest.ship.takao_early_ca[2]}`
+      && manifest.path('ship', 'takao_early_ca', true)
+        === `assets/weapon-art/ship/takao_early_ca_fire.svg?v=${manifest.shipFire.takao_early_ca[2]}`
+      && manifest.path('ship', 'takao_ca', false) === null
+      && JSON.stringify(manifest.size('ship', 'takao_early_ca', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'takao_early_ca', true)) === '[1280,480]'
+      && manifest.ship.takao_early_ca[2] !== manifest.shipFire.takao_early_ca[2]
+      && takaoEarlyCalm.includes('src="assets/weapon-art/ship/takao_early_ca.svg?v=')
+      && takaoEarlyHit.includes('src="assets/weapon-art/ship/takao_early_ca.svg?v=')
+      && takaoEarlyBurning.includes('src="assets/weapon-art/ship/takao_early_ca_fire.svg?v=')
+      && takaoEarlyHeavy.includes('src="assets/weapon-art/ship/takao_early_ca_fire.svg?v=')
+      && takaoEarlyBurning.includes('alt="高雄型重巡（改装前）のイラスト（火災・大破）"')
+      && takaoEarlyBurning.includes('dataset.artFallback')
+      && takaoEarlyBurning.includes("this.src='assets/weapon-art/ship/takao_early_ca.svg?v=")
+      && takaoEarlyBurning.includes('ship-detail-art-fallback')
+      && !takaoEarlyCatalog.includes('<img') && takaoEarlyCatalog.includes('<svg'));
+
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -1328,8 +1392,8 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 24
-      && Object.keys(manifest.shipFire).length === 22
+      Object.keys(manifest.ship).length === 25
+      && Object.keys(manifest.shipFire).length === 23
       && Object.keys(manifest.shipSubmerged).length === 2
       && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 6
