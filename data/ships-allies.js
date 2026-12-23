@@ -122,6 +122,10 @@
     for (const [k, v] of Object.entries(rest)) {
       if (v === null) delete out[k]; else out[k] = v;
     }
+    // 土台艦級の掲載年を継承すると改装型が1935年配備開始に見える
+    // （伊勢型航空戦艦 2026-12-24指摘）。明示上書きが無く解禁年より
+    // 前の掲載年は落とし、図鑑・識別図譜では解禁年を使う。
+    if (rest.catalogYear == null && out.catalogYear && out.catalogYear < buildSpec.minYear) delete out.catalogYear;
     const bb = base.build || {};
     out.build = mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
       (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,

@@ -730,6 +730,27 @@ try {
       && classes.kitakami_torpedo_cl.armament.depthCharge.startsWith('なし')
       && classes.katori_asw_cl.armament.aaGun.includes('3基(6門)'),
       JSON.stringify({ mogamiWin, room: world.limitedCapRoom(stW, 'JP', 'ship', 'ise_hybrid_bb') }));
+    // 掲載年回帰（2026-12-24）: 改装専用・変換先艦級の図鑑掲載年は
+    // 改装解禁年以降（土台艦級の catalogYear 継承で1935年表示にしない）。
+    // 最上型航空巡洋艦・摩耶型防空重巡も同種の継承ずれだった。
+    const yearOfCls = (c) => c.catalogYear || c.build?.catalogYear || c.build?.minYear || null;
+    const convertYearBad = Object.entries(ships.REFIT_PRESETS)
+      .filter(([, p]) => p.convertMap)
+      .flatMap(([pk, p]) => Object.values(p.convertMap)
+        .filter((to) => !(yearOfCls(classes[to]) >= p.minYear))
+        .map((to) => `${pk}->${to}:${yearOfCls(classes[to])}<${p.minYear}`));
+    const hybridWin = world.getProductionWindow('ship', 'ise_hybrid_bb', 'JP');
+    check('掲載年: 伊勢型航空戦艦1943年・変換先全件が改装解禁年以降・後継表示なし',
+      classes.ise_hybrid_bb.catalogYear === 1943
+      && hybridEntry.year === 1943
+      && enc.detailHtml(hybridEntry).includes('1943年')
+      && !enc.detailHtml(hybridEntry).includes('1935年以前')
+      && classes.mogami_aviation_ca.catalogYear === 1943
+      && classes.maya_aa_ca.catalogYear === 1944
+      && convertYearBad.length === 0
+      && hybridWin && hybridWin.noNewBuild === true && hybridWin.refitOnly === true
+      && !hybridWin.successorKey,
+      JSON.stringify({ convertYearBad, hybridWin, year: hybridEntry.year }));
   }
   // 改装経路第2段階（2026-12-23）: 長門型3時期化・金剛型③・青葉/古鷹①新設・
   // 多摩木曾型防空軽巡（変換先は改装専用、青葉・古鷹・多摩木曾は各2隻上限）
