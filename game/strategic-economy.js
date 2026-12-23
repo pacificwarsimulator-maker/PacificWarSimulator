@@ -1826,8 +1826,9 @@
     else if (occupiesShipyard) requirements.push('港湾Lv4以上の造船工廠必須（大改装のため船台を占有します）');
     else requirements.push(`港湾Lv${isFieldMod ? 2 : 4}以上${isFieldMod ? 'の前線泊地' : 'の軍港・工廠（または工作艦の随伴停泊）'}`);
     const targetKey = preset.convertMap?.[ship.classKey] || null;
-    if (preset.uniqueTarget && targetKey) {
-      requirements.push(`${shipApi.SHIP_CLASSES[targetKey]?.name || targetKey}は生涯1隻まで`);
+    if ((preset.uniqueTarget || preset.cappedTarget) && targetKey) {
+      const capTotal = global.SolomonStrategicWorld?.limitedCapOf?.('ship', targetKey)?.total || 1;
+      requirements.push(`${shipApi.SHIP_CLASSES[targetKey]?.name || targetKey}は生涯${capTotal}隻まで`);
     }
     const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
       ownerSide, assistedByRepairShip, requirements, effectText, targetKey, occupiesShipyard };
@@ -1875,13 +1876,15 @@
         return fail(`${base.short}の${['BB', 'CV'].includes(sc.role) ? '大型' : '中小型'}船台（最大${slots}隻同時）が満杯です。新造艦・商船建造や他の大改装が終わるまで着工できません。`, quote);
       }
     }
-    // 変換先が唯一艦（信濃型）の場合、新造・改装の二重出現を防ぐ。
-    // 工事中の変換・建造キューも上限カウントに含まれる。
-    if (preset.uniqueTarget && targetKey && strategicState) {
+    // 変換先に生涯上限（信濃型1隻・伊勢型航空戦艦／北上型重雷装2隻等）が
+    // ある場合、新造・改装の二重出現を防ぐ。工事中の変換・建造キューも
+    // 上限カウントに含まれる（countLimitedHoldings が cappedTarget も数える）。
+    if ((preset.uniqueTarget || preset.cappedTarget) && targetKey && strategicState) {
       const room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, ownerSide, 'ship', targetKey);
       if (room != null && room < 1) {
         const targetName = shipApi.SHIP_CLASSES[targetKey]?.name || targetKey;
-        return fail(`${targetName}はすでに存在（または建造・転換工事中）のため、この転換は実施できません。`, quote);
+        const capTotal = global.SolomonStrategicWorld?.limitedCapOf?.('ship', targetKey)?.total || 1;
+        return fail(`${targetName}は生涯${capTotal}隻までのため、この改装は実施できません（既存艦・建造中・改装工事中を含みます）。`, quote);
       }
     }
     const reqPortLv = isFieldMod ? 2 : 4;
@@ -1980,13 +1983,16 @@
     if (base.owner === 'UK' && !(global.SolomonStrategicAI?.isUkLocalShipClass?.(classKey))) {
       return { ok: false, reason: `${base.short}では哨戒艦・護衛艦・現地輸送艦など小艦艇のみ建造できます。Empire型標準貨物船・LCI（L）を含む主力艦等は英国本土枠で建造・供与され、船腹を使って東洋へ回航されます。` };
     }
-    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
-      return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };
-    }
     // 建造終了年・新規建造不可（2026-12-21）: 旧式艦と既存の固有艦・戦域到着艦を
     // 後年・再び起工できないようにする。建造中ジョブと既存艦の修理・改装は影響なし。
+    // 改装専用艦級（2026-12-23 改装経路第1段階）は年代・技術より先に理由を示す。
     if (entry.noNewBuild) {
-      return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は既存の固有艦のため、新規建造はできません。` };
+      return { ok: false, reason: entry.refitOnly
+        ? `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は改装でのみ到達する艦級のため、新規建造はできません。改装前の艦級を建造・改装してください。`
+        : `${shipApi.SHIP_CLASSES[classKey]?.name || classKey}は既存の固有艦のため、新規建造はできません。` };
+    }
+    if (eraYear < entry.minYear || (world.isCatalogEntryUnlocked && !world.isCatalogEntryUnlocked(entry, strategicState.factions, eraYear, base.owner))) {
+      return { ok: false, reason: '年代または対応する技術・戦訓ツリーの設計研究が未完了のため起工できません。' };
     }
     if (Number.isFinite(entry.maxYear) && eraYear > entry.maxYear) {
       const successorName = entry.successorKey ? shipApi.SHIP_CLASSES[entry.successorKey]?.name : null;
@@ -2941,7 +2947,17 @@
         && world.limitedCapRoom(strategicState, job.owner, 'ship', job.classKey) <= 0) {
         if (job.paidShippingTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidShippingTonnage);
         if (job.paidTankerTonnage) global.SolomonHistorical?.refundShippingTonnage?.(strategicState, job.owner, job.paidTankerTonnage, 'tanker');
-        if (job.owner === playerSide) logs.push(`【建造取消】「${job.shipName}」は少数配備・唯一艦の総数上限に達しているため就役できませんでした。`);
+        // 上限競合で負けた旧建造ジョブも手動取消と同じ逓減返還を受ける
+        // （支払い済み資材・熟練工が無返還で消えないように。2026-12-23監査）
+        const capRates = cancelRefundRates(job);
+        if (homeBase && isFriendly(homeBase.owner, job.owner)) {
+          refundPaidCost(homeBase, job.paidCost, capRates.resRate);
+          const mtBack = Math.floor((job.paidMachineTools || 0) * capRates.resRate);
+          if (mtBack > 0) addToBaseMax(homeBase, 'machineTools', mtBack);
+        }
+        const skilledBack = Math.floor((job.paidSkilled || 0) * capRates.laborRate);
+        if (skilledBack > 0) global.SolomonHistorical?.refundManpower?.(strategicState, job.owner, { skilled: skilledBack });
+        if (job.owner === playerSide) logs.push(`【建造取消】「${job.shipName}」は少数配備・唯一艦の総数上限に達しているため就役できませんでした。支払い済み資材・熟練工は逓減返還されました。`);
         return;
       }
       world.commitLimitedCap?.(strategicState, job.owner, 'ship', job.classKey, 1);
@@ -2995,13 +3011,18 @@
           // 造船工廠に停泊している間だけ進行する。艦隊統合・分離や拠点喪失・
           // 港湾Lv低下で条件を外れたら停止し、条件回復で再開する。
           const refitPreset = sh.refitJob? shipApi.REFIT_PRESETS?.[sh.refitJob.presetKey]: null;
+          // 船台占有の大改装（変換型・工期180日以上）は着工条件と同じく
+          // 港湾Lv4以上の造船工廠停泊中のみ進行する（艦隊統合・拠点喪失で
+          // 条件を外れたら停止。2026-12-23改装第1段階監査）
+          const refitNeedsDockyard = Boolean(refitPreset?.requiresDockyard
+              || (refitPreset?.convertMap && (refitPreset.days || 180) >= 180));
           const refitCanProgress = Boolean(sh.refitJob && inRepairPort
-              && (!refitPreset?.requiresDockyard || inDockyard));
+              && (!refitNeedsDockyard || inDockyard));
           if (sh.refitJob &&!refitCanProgress) {
             if (!sh.refitJob.pausedNoDockyard) {
               sh.refitJob.pausedNoDockyard = true;
               if (f.owner === playerSide) {
-                logs.push(refitPreset?.requiresDockyard
+                logs.push(refitNeedsDockyard
                     ? `【改装停止】${sh.name}の「${sh.refitJob.label}」は、港湾Lv4以上の造船工廠へ入港するまで進みません（残${sh.refitJob.daysLeft}日）。`
                     : `【改装停止】${sh.name}の「${sh.refitJob.label}」は友好港へ入港するまで進みません（残${sh.refitJob.daysLeft}日）。`);
               }
@@ -3013,24 +3034,25 @@
           if (refitCanProgress && (sh.refitJob.daysLeft = Math.max(0, sh.refitJob.daysLeft - days)) === 0) {
             const { presetKey: pk, label: lbl, kind} = sh.refitJob, preset = shipApi.REFIT_PRESETS?.[pk];
             const targetKey = preset?.convertMap?.[sh.classKey] || null;
-            // 唯一艦への変換は完了時にも上限を再判定する（自工事を外して数える。
-            // 並行工事・新造との競合で2隻目になる場合は転換せず工事を終える。
+            // 生涯上限のある変換先は完了時にも上限を再判定する（自工事を外して数える。
+            // 並行工事・新造との競合で上限超過になる場合は転換せず工事を終える。
             // 同じターンに完了する他の変換工事は先着を優先するため差し引く）
             sh.refitJob = null;
-            if (targetKey && preset.uniqueTarget) {
+            if (targetKey && (preset.uniqueTarget || preset.cappedTarget)) {
               let room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, f.owner, 'ship', targetKey)?? 1;
               if (room <= 0) {
                 (strategicState.fleets || []).forEach((of) => (of.ships || []).forEach((osh) => {
                       if (osh === sh || osh.sunk ||!osh.refitJob) return;
                       const op = shipApi.REFIT_PRESETS?.[osh.refitJob.presetKey];
-                      if (op?.uniqueTarget && op.convertMap?.[osh.classKey] === targetKey
+                      if ((op?.uniqueTarget || op?.cappedTarget) && op.convertMap?.[osh.classKey] === targetKey
                           && (osh.refitJob.daysLeft || 0) <= days) room += 1;
                     }));
               }
               if (room <= 0) {
                 if (f.owner === playerSide) {
                   const targetName = shipApi.SHIP_CLASSES[targetKey]?.name || targetKey;
-                  logs.push(`【転換中止】${sh.name}の「${lbl}」は、${targetName}がすでに存在（または建造・転換工事中）のため転換できませんでした。艦級は改装前のままです。`);
+                  const capTotal = global.SolomonStrategicWorld?.limitedCapOf?.('ship', targetKey)?.total || 1;
+                  logs.push(`【転換中止】${sh.name}の「${lbl}」は、${targetName}が生涯${capTotal}隻までのため転換できませんでした。艦級は改装前のままです。`);
                 }
                 return;
               }
@@ -3045,8 +3067,11 @@
                 effectiveTargetKey = 'fuso_1944_bb';
                 if (f.owner === playerSide) logs.push(`【対空強化】${sh.name}は対空機銃増設（第二段階）を施工済みのため、扶桑型戦艦（対空強化）として竣工しました。`);
               }
+              // 上限台帳への加算は艦級変更前に行う（変更後だと台帳種付けが
+              // 変換済みの自艦を保有として数え、加算と二重計上になって
+              // 生涯2隻の2隻目が完了できなくなる。2026-12-23改装第1段階）
+              if (preset.uniqueTarget || preset.cappedTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', effectiveTargetKey, 1);
               sh.classKey = effectiveTargetKey;
-              if (preset.uniqueTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', sh.classKey, 1);
               // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
               // （残るとdeltaが変換先諸元へ二重計上される）
               const absorbed = ['yamato_1944_bb', 'yamato_1945_bb', 'shinano_cv', 'fuso_1944_bb'].includes(effectiveTargetKey)
@@ -3055,7 +3080,11 @@
                 // 汎用対潜・対空改装が残ると二重計上になるため一緒に外す。
                 : effectiveTargetKey === 'katori_asw_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade']
                 // 鳳翔延長後は25mm機銃群を諸元へ吸収済み。汎用対空改装を残すと二重計上になる。
-                : effectiveTargetKey === 'hosho_1944_cv' ? [pk, 'aa_1943', 'aa_1944'] : [pk];
+                : effectiveTargetKey === 'hosho_1944_cv' ? [pk, 'aa_1943', 'aa_1944']
+                // 伊勢型航空戦艦は対空24を諸元へ吸収済み。汎用対空改装を残すと二重計上になる。
+                : effectiveTargetKey === 'ise_hybrid_bb' ? [pk, 'aa_1943', 'aa_1944']
+                // 北上型重雷装は対空12・対潜を諸元へ吸収済み。汎用改装を残すと二重計上になる。
+                : effectiveTargetKey === 'kitakami_torpedo_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });

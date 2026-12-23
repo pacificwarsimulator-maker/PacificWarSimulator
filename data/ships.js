@@ -138,7 +138,22 @@
     // 撤去済みの14cm砲・8cm高角砲と25mm機銃群への換装を変換先諸元へ吸収する。
     // deltaは変換前後の差分（対空6→12・砲撃8→0）。工期31日・費用は個別指定。
     hosho_deck_extension_1944: { label: '飛行甲板延長改装（180.8m・昇降機／着艦装置更新）', kind: 'refit', minYear: 1944, days: 31, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 0, deltaGunPower: -8, secGunLabel: '25mm機銃群', cost: { iron: 110, cement: 70, ammo: 40, skilled: 420 }, convertMap: { hosho_cv: 'hosho_1944_cv' } },
-    myoko_2nd_refit: { label: '第一次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
+    // 伊勢型航空戦艦化（2026-12-23 改装経路第1段階）: 伊勢は1942年12月23日〜
+    // 1943年9月5日（256日）、日向は1943年5月2日〜11月30日（212日）に
+    // 5・6番砲塔を撤去し後部飛行甲板・射出機2基を増設した。
+    // 工期256日は伊勢の実工期で、180日以上のため船台を占有する。
+    // 解禁1943年は年単位の抽象化（1942年解禁だとミッドウェー前着手になる）。
+    // 搭載22機は瑞雲・彗星の計画値で、史実では実戦搭載がなかったため
+    // 実戦投入できる抽象化として図鑑に明記する。生涯上限2隻（cappedTarget）。
+    // deltaは変換前後の差分（対空15→24・搭載2→22・砲撃84→56）。
+    ise_hybrid_refit: { label: '航空戦艦化大改装（後部砲塔撤去・飛行甲板／射出機増設）', kind: 'refit', minYear: 1943, days: 256, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 9, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 20, deltaGunPower: -28, secGunLabel: '12.7cm連装高角砲・25mm機銃', cost: { iron: 480, cement: 280, ammo: 200, skilled: 1600 }, cappedTarget: true, convertMap: { ise_bb: 'ise_hybrid_bb' } },
+    // 北上型重雷装改装（2026-12-23 改装経路第1段階）: 北上・大井は1941年に
+    // 61cm四連装魚雷10基40門の重雷装艦へ改装された（実工期は北上約125日・
+    // 大井約76日。工期90日はその中間の抽象化）。変換元は球磨型汎用艦級で、
+    // 艦名では縛らず生涯上限2隻（cappedTarget）で史実隻数を守る。
+    // deltaは変換前後の差分（対空9→12・魚雷52→92・砲撃23→14・搭載1→0）。
+    kitakami_torpedo_refit: { label: '重雷装巡洋艦改装（61cm四連装魚雷10基40門）', kind: 'refit', minYear: 1941, days: 90, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 3, deltaAsw: 0, deltaCargo: 0, deltaAirCap: -1, deltaGunPower: -9, secGunLabel: '25mm連装機銃', cost: { iron: 160, cement: 90, ammo: 140, skilled: 600 }, cappedTarget: true, convertMap: { kuma_cl: 'kitakami_torpedo_cl' } },
+    myoko_2nd_refit: { label: '第一次・第二次改装一括（20.3cm砲・四連装魚雷16門）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
     // 3時期とも refitOptions から外し、変換後も+10が残る二重計上を防ぐ。
@@ -338,7 +353,7 @@
     // 速力を設計速力へ戻す（docs/ship-historical-audit.md の是正値と整合）。
     takao_ca: { maxKt: 34 }, takao_early_ca: { maxKt: 34 },
     myoko_ca: { maxKt: 34 }, myoko_1935_ca: { maxKt: 34,
-      armament: { main: '20cm連装砲×5基(10門)', torp: '61cm連装魚雷×4基(8門)' } },
+      armament: { main: '20cm連装砲×5基(10門)', torp: '61cm三連装魚雷×4基(12門)' } },
     mogami_cl: { maxKt: 35 }, mogami_ca: { maxKt: 35 }, tone_ca: { maxKt: 35 },
     kuma_cl: { maxKt: 36 }, nagara_cl: { maxKt: 36 }, sendai_cl: { maxKt: 35 },
     kagero_dd: { maxKt: 35 }, yugumo_dd: { maxKt: 35 },
@@ -479,6 +494,17 @@
     }
     if (presetKey === 'asw_upgrade') return `対潜+${getRefitAswDelta(presetKey, shipClass)}・対空+${delta}`;
     if (presetKey === 'katori_asw_refit') return '対潜14・対空+4・魚雷撤去';
+    if (presetKey === 'ise_hybrid_refit') {
+      // 汎用対空改装施工済み（対空25）では変換先諸元24へ吸収され対空は下がる。
+      return appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944')
+        ? '主砲8門・搭載機22機・対空24（施工済み対空改装は吸収）'
+        : '主砲8門・搭載機22機・対空+9';
+    }
+    if (presetKey === 'kitakami_torpedo_refit') {
+      return appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944') || appliedMods.includes('asw_upgrade')
+        ? '61cm魚雷40門・対空12（施工済み汎用改装は吸収）・搭載機なし・最高速力31kt'
+        : '61cm魚雷40門・対空+3・搭載機なし・最高速力31kt';
+    }
     if (presetKey === 'hosho_deck_extension_1944') {
       // 汎用対空改装施工済み（対空12）では変換先諸元12へ吸収され対空は変わらない。
       // 固定の「対空+6」表示は実結果と食い違うため施工状態で出し分ける（監査2026-12-23、対空12決定）。

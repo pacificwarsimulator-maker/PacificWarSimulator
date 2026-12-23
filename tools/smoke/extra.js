@@ -856,7 +856,7 @@ try {
       && iseHybridHtml.includes('伊勢型航空戦艦（改装型）')
       && iseHybridHtml.includes('36cm連装砲×4基(8門)')
       && iseHybridHtml.includes('12.7cm連装高角砲×8基(16門)（14cm副砲は全廃）')
-      && iseHybridHtml.includes('25mm三連装・連装機銃多数')
+      && iseHybridHtml.includes('25mm三連装機銃×19基(57挺)（改装完了時）')
       && iseHybridHtml.includes('width="1280" height="480"')
       && iseHybridHtml.includes('alt="伊勢型航空戦艦（改装型）のイラスト"')
       && iseHybridHtml.includes('onerror=')

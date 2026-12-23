@@ -1002,6 +1002,9 @@
       ...[['chitose_cs',2],['zuiho_cvl',2],['hiyo_cv',2],['av_kamikawa',4],['jingei_as',2],
         // 全体歴史考証（2026-12-20）: 改装形態の新造は史実隻数を天井にする
         ['ise_hybrid_bb',2],['mogami_aviation_ca',1],['maya_aa_ca',1],['kitakami_torpedo_cl',2],
+        // 香取型（2026-12-23 改装経路第1段階）: 香取・鹿島・香椎の3隻。
+        // 練習巡洋艦と対潜掃討艦は相互別名で合算し、合わせて3隻まで。
+        ['katori_cl',3],['katori_asw_cl',3],
         ['isuzu_aa_cl',1],['chitose_cvl',2],['oyodo_cl',1],['shimakaze_dd',1],['java_class',2],
         ['ninghai_cl',2],['ao_high_speed',8],
         // 英国輸送船（2026-12-20）: 徴用客船は史実艦名プール6隻、
@@ -1026,7 +1029,8 @@
   // 別名で数えないと新造＋改装で同一艦が2隻並立する。
   const LIMITED_CAP_ALIASES = { ryujo_cv: ['ryujo_1935_cv'], ryuho_cvl: ['taigei_as'],
     hosho_cv: ['hosho_1944_cv'], hosho_1944_cv: ['hosho_cv'],
-    chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦
+    chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'],
+    katori_cl: ['katori_asw_cl'], katori_asw_cl: ['katori_cl'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦、香取型は練習/対潜掃討の同一3隻
   const limitedKeysOf = (kind, key) => [key, ...((kind === 'ship' && LIMITED_CAP_ALIASES[key]) || [])];
   const finiteCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
   // 保有カウント。side=null は全陣営合計（holding上限と唯一艦は陣営間移転で
@@ -1077,12 +1081,14 @@
     // 台帳種付け（includeQueues=false）では数えない（完了時commitと二重になる）。
     if (kind === 'ship') {
       const presets = global.SolomonShips?.REFIT_PRESETS || {};
-      (st.fleets || []).forEach((f) => {
+      // 保有カウントと同じ艦隊集合で数える（withdrawn/増援待ち内の工事も上限に含める）
+      [...(st.fleets || []), ...(st.withdrawnFleets || []),
+        ...(st.pendingReinforcements || []).map((r) => r?.fleet).filter(Boolean)].forEach((f) => {
         if (!mine(f.owner)) return;
         (f.ships || []).forEach((sh) => {
           if (!sh || sh.sunk || !sh.refitJob) return;
           const preset = presets[sh.refitJob.presetKey];
-          const to = preset?.uniqueTarget ? preset.convertMap?.[sh.classKey] : null;
+          const to = (preset?.uniqueTarget || preset?.cappedTarget) ? preset.convertMap?.[sh.classKey] : null;
           if (to && keys.includes(to)) n += 1;
         });
       });
@@ -1271,6 +1277,14 @@
     'hosho_cv', 'yubari_cl', 'uk_hermes_cv', 'langley_cvl', 'soerabaia',
     'pelikaan', 'francis_garnier_gunboat', 'au_albatross_av'
   ]);
+  // 改装でのみ到達する変換先艦級（2026-12-23 改装経路第1段階）。
+  // 新造は改装前の姿からとし、変換先の新規起工は止める。旧セーブで
+  // 建造中のジョブは完成まで許可する（起工判定だけを止め、竣工処理は
+  // 触らない）。図鑑・起工不可理由では固有艦と区別して表示する。
+  const REFIT_ONLY_SHIPS = new Set([
+    'ise_hybrid_bb', 'kitakami_torpedo_cl',
+    'kongo_bb', 'ise_bb', 'fuso_bb', 'myoko_ca', 'takao_ca', 'mogami_ca'
+  ]);
   // 開発前提の系譜が無い代表的な後継（表示と終了年の前倒しに使う）。
   const SUCCESSOR_OVERRIDES = {
     aircraft: {
@@ -1289,7 +1303,9 @@
       minekaze_dd: 'fubuki_dd', wakatake_dd: 'fubuki_dd', momi_dd: 'fubuki_dd',
       kamikaze_dd: 'fubuki_dd', mutsuki_dd: 'fubuki_dd', fubuki_dd: 'asashio_dd',
       hatsuharu_dd: 'kagero_dd', shiratsuyu_dd: 'kagero_dd', akatsuki_dd: 'kagero_dd',
-      asashio_dd: 'kagero_dd', kagero_dd: 'yugumo_dd', mogami_cl: 'mogami_ca',
+      asashio_dd: 'kagero_dd', kagero_dd: 'yugumo_dd',
+      // 最上型軽巡の重巡化は改装であって後継建造ではないため後継にしない
+      // （建造終了1937年は終了年上書きで維持。2026-12-23監査）。
       // 開発系譜だと改装型（伊勢型航空戦艦）が後継に拾われてしまうため明示する。
       kongo_bb: 'yamato_bb'
     }
@@ -1346,6 +1362,11 @@
       if (Number.isFinite(procurementUntil)) maxYear = Math.min(maxYear, procurementUntil);
       if (kind === 'ship' && NO_NEW_BUILD_SHIPS.has(key)) {
         entry.noNewBuild = true;
+        maxYear = entry.minYear - 1;
+      }
+      if (kind === 'ship' && REFIT_ONLY_SHIPS.has(key)) {
+        entry.noNewBuild = true;
+        entry.refitOnly = true;
         maxYear = entry.minYear - 1;
       }
       entry.maxYear = Math.max(entry.minYear - (entry.noNewBuild ? 1 : 0), maxYear);

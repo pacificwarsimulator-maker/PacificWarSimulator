@@ -1093,7 +1093,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
      if (!targetBase) { body.innerHTML = '<div class="box">港湾Lv2以上の自軍・同盟軍泊地（または工作艦随伴泊地・自軍艦在泊港）がありません。</div>'; return openModal('dock-modal');}
 
     const arInfo = api.getDockedRepairShipBonus ? api.getDockedRepairShipBonus(strategicState, targetBase) : { hasRepairShip: false, shipNames: [] };
-    const arBannerHtml = arInfo.hasRepairShip ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 兵装改装（空母化など造船工廠必須の大改装を除く）および損傷修理・工期短縮支援が利用可能です。造船工廠必須の大改装は工作艦では代替できず、工期短縮も受けません。</div>` : '';
+    const arBannerHtml = arInfo.hasRepairShip ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(13,148,136,0.28);border:1px solid #2dd4bf;font-size:10px;color:#99f6e4;"><b>[工作艦支援稼働中]（${arInfo.shipNames.join('・')}）:</b> 兵装改装および損傷修理・工期短縮支援が利用可能です。空母化など造船工廠必須の大改装は工作艦では代替できず工期短縮も受けません。船台占有の大改装（伊勢型航空戦艦化など）は工期短縮を受けますが、着工・進行には港湾Lv4以上の造船工廠が必要です。</div>` : '';
 
     const baseSelectHtml = `<div class="box"><b>作業拠点切替:</b><div class="chip-row">${dockBases.map((b) => {
       const bAr = api.getDockedRepairShipBonus?.(strategicState, b)?.hasRepairShip;

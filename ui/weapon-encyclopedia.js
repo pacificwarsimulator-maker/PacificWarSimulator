@@ -328,7 +328,7 @@
     const noNewBuildAll = Boolean(s.build) && (e.owners || []).length > 0 && (e.owners || []).every((owner) =>
       window.SolomonStrategicWorld?.getProductionWindow?.(e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground', e.key, owner)?.noNewBuild);
     if (!s.build) add('入手方法', '新規建造・生産はできません（既存の艦・装備、改装、イベント等でのみ登場）');
-    add(s.build && !noNewBuildAll ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
+    add(s.build && !noNewBuildAll ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(!noNewBuildAll && (s.build?.dev||s.build?.reqTech)) add('開発前提','要開発（技術・戦訓画面で開発が必要）'); // 改装専用艦級は改装に開発前提なし（2026-12-23改装第1段階）
     // 生産・建造終了年と後継（2026-12-21）。既存装備の使用・修理・改装は終了後も可能。
     {
       const kindKey = e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground';
@@ -351,13 +351,16 @@
       const distinct = [...new Map(entries.map((x) => [
         `${x.entry.minYear}-${x.entry.maxYear}-${x.entry.successorKey || ''}-${x.entry.noNewBuild ? 1 : 0}`, x])).values()];
       if (entries.length && entries.every((x) => x.entry.noNewBuild)) {
-        add('新規建造', 'できません（既存の固有艦・戦域到着艦）');
+        // 改装専用艦級（2026-12-23 改装経路第1段階）は固有艦と区別する
+        add('新規建造', entries.every((x) => x.entry.refitOnly)
+          ? 'できません（改装でのみ到達）'
+          : 'できません（既存の固有艦・戦域到着艦）');
       } else if (distinct.length === 1 && Number.isFinite(distinct[0].entry.maxYear)) {
         add(e.kind === 'ship' ? '建造可能年（ゲーム内）' : '生産可能年（ゲーム内）', windowLabel(distinct[0].entry));
       } else if (distinct.length > 1) {
         add(e.kind === 'ship' ? '建造可能年（ゲーム内）' : '生産可能年（ゲーム内）',
           entries.filter((x) => Number.isFinite(x.entry.maxYear))
-            .map((x) => `${x.owner ? `${ownerLabel(x.owner)}：` : ''}${x.entry.noNewBuild ? '新規建造不可' : windowLabel(x.entry)}`).join('／'));
+            .map((x) => `${x.owner ? `${ownerLabel(x.owner)}：` : ''}${x.entry.refitOnly ? '改装でのみ到達' : x.entry.noNewBuild ? '新規建造不可' : windowLabel(x.entry)}`).join('／'));
       }
     }
     if (s.build?.buildDays && !noNewBuildAll) {

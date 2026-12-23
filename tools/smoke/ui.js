@@ -567,7 +567,7 @@ module.exports = async (ctx) => {
     const dockHtml = collect($('dock-modal-body').innerHTML);
     const refitSeg = (rk) => dockHtml.split('data-refit-ship=').find((seg) => seg.includes(rk)) || '';
     check('監査9 UI: 工作艦バナーが空母化を代替不可と明記し、改装ボタンに実工期・費用・必須条件が出る',
-      dockHtml.includes('空母化など造船工廠必須の大改装を除く')
+      dockHtml.includes('空母化など造船工廠必須の大改装は工作艦では代替できず')
       && !dockHtml.includes('造船工廠と同等の兵装改装')
       && refitSeg('yamato_aa_refit_1944').includes('実工期67日')
       && refitSeg('yamato_aa_refit_1944').includes('工作艦支援')

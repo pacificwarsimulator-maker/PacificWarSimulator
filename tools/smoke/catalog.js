@@ -580,6 +580,157 @@ try {
       && enc.detailHtml(entry1944).includes('対空（ゲーム内）'),
       JSON.stringify([ledgerOnly.limitedUnitLedger, apdMig.fleets[0].ships[0].mods]));
   }
+  // 改装経路第1段階（2026-12-23）: 伊勢型航空戦艦化・北上型重雷装・
+  // 香取型3隻上限・変換先8艦級の新造停止（旧セーブ建造中は完成許可）
+  {
+    const classes = ships.SHIP_CLASSES;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const richBase = { id: 'kure', short: '呉', owner: 'JP', portLv: 5, isDockyard: true, iron: 10000, cement: 10000, ammo: 10000 };
+    const qIse42 = econ.quoteShipRefit({ name: '伊勢', classKey: 'ise_bb', mods: [] },
+      'ise_hybrid_refit', richBase, { eraYear: 1942, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const qIse43 = econ.quoteShipRefit({ name: '伊勢', classKey: 'ise_bb', mods: [] },
+      'ise_hybrid_refit', richBase, { eraYear: 1943, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const qKita40 = econ.quoteShipRefit({ name: '北上', classKey: 'kuma_cl', mods: [] },
+      'kitakami_torpedo_refit', richBase, { eraYear: 1940, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const qKita41 = econ.quoteShipRefit({ name: '北上', classKey: 'kuma_cl', mods: [] },
+      'kitakami_torpedo_refit', richBase, { eraYear: 1941, fleets: [], factions: { JP: { unlockedTechs: [] } } },
+      { ownerSide: 'JP' });
+    const refitOnlyKeys = ['ise_hybrid_bb', 'kitakami_torpedo_cl', 'kongo_bb', 'ise_bb',
+      'fuso_bb', 'myoko_ca', 'takao_ca', 'mogami_ca'];
+    check('改装第1段階: 伊勢航空戦艦化1943年256日・北上重雷装1941年90日・変換先は改装専用で新造停止',
+      (classes.ise_bb.refitOptions || []).includes('ise_hybrid_refit')
+      && ships.REFIT_PRESETS.ise_hybrid_refit.minYear === 1943
+      && ships.REFIT_PRESETS.ise_hybrid_refit.days === 256
+      && JSON.stringify(ships.REFIT_PRESETS.ise_hybrid_refit.convertMap) === '{"ise_bb":"ise_hybrid_bb"}'
+      && classes.ise_hybrid_bb.airCap === 22 && classes.ise_hybrid_bb.aa === 24
+      && classes.ise_hybrid_bb.gunPower === 56 && classes.ise_hybrid_bb.refitOptions.length === 0
+      && classes.ise_hybrid_bb.note.includes('改装でのみ到達')
+      && classes.ise_hybrid_bb.note.includes('実戦投入を選べる抽象化')
+      && !qIse42.ok && qIse43.ok && qIse43.days === 256 && qIse43.occupiesShipyard
+      && qIse43.effectText.includes('搭載機22機')
+      && qIse43.requirements.some((r) => r.includes('生涯2隻まで'))
+      && (classes.kuma_cl.refitOptions || []).includes('kitakami_torpedo_refit')
+      && ships.REFIT_PRESETS.kitakami_torpedo_refit.minYear === 1941
+      && ships.REFIT_PRESETS.kitakami_torpedo_refit.days === 90
+      && JSON.stringify(ships.REFIT_PRESETS.kitakami_torpedo_refit.convertMap) === '{"kuma_cl":"kitakami_torpedo_cl"}'
+      && classes.kitakami_torpedo_cl.torpPower === 92 && classes.kitakami_torpedo_cl.aa === 12
+      && classes.kitakami_torpedo_cl.airCap === 0 && classes.kitakami_torpedo_cl.refitOptions.length === 0
+      && classes.kitakami_torpedo_cl.note.includes('改装でのみ到達')
+      && !qKita40.ok && qKita41.ok && qKita41.days === 90 && !qKita41.occupiesShipyard
+      && qKita41.requirements.some((r) => r.includes('生涯2隻まで'))
+      && refitOnlyKeys.every((k) => {
+        const w = world.getProductionWindow('ship', k, 'JP');
+        return w && w.noNewBuild === true && w.refitOnly === true;
+      })
+      && world.limitedCapOf('ship', 'ise_hybrid_bb').total === 2
+      && world.limitedCapOf('ship', 'kitakami_torpedo_cl').total === 2
+      && world.limitedCapOf('ship', 'katori_cl').total === 3
+      && world.limitedCapOf('ship', 'katori_asw_cl').total === 3,
+      JSON.stringify([qIse42.reason, qIse43, qKita40.reason, qKita41,
+        refitOnlyKeys.map((k) => world.getProductionWindow('ship', k, 'JP'))]));
+    // 実経路: 伊勢2隻を航空戦艦化（汎用対空吸収・上限到達で3隻目不可）、
+    // 球磨3隻のうち2隻を重雷装化（工事中も上限に数え3隻目不可）
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1943;
+    const kure = st.bases.find((b) => b.id === 'kure');
+    Object.assign(kure, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const mk = (name, classKey, mods = []) => ({ name, classKey, sunk: false, mods, refits: [...mods], airUnits: {} });
+    const ise1 = mk('伊勢', 'ise_bb', ['aa_1944']);
+    const ise2 = mk('日向', 'ise_bb');
+    const ise3 = mk('伊勢型3番艦', 'ise_bb');
+    const kuma1 = mk('北上', 'kuma_cl', ['aa_1944', 'asw_upgrade']);
+    const kuma2 = mk('大井', 'kuma_cl');
+    const kuma3 = mk('木曾', 'kuma_cl');
+    st.fleets.push({ id: 'refit_stage1_f', name: '改装検証隊', short: '改装検証', owner: 'JP', type: 'BB',
+      dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon,
+      ships: [ise1, ise2, ise3, kuma1, kuma2, kuma3] });
+    const rIse1 = econ.startShipRefit(ise1, 'ise_hybrid_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    const rKuma1 = econ.startShipRefit(kuma1, 'kitakami_torpedo_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    const rKuma2 = econ.startShipRefit(kuma2, 'kitakami_torpedo_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    const qKuma3 = econ.quoteShipRefit(kuma3, 'kitakami_torpedo_refit', kure, st, { ownerSide: 'JP' });
+    [ise1, kuma1, kuma2].forEach((sh) => { if (sh.refitJob) sh.refitJob.daysLeft = 1; });
+    api.processStrategicTurn(st);
+    st.eraYear = 1943; // ターン進行で暦年が戻るため検証年へ戻す
+    const rIse2 = econ.startShipRefit(ise2, 'ise_hybrid_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (ise2.refitJob) ise2.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    st.eraYear = 1943;
+    const qIse3 = econ.quoteShipRefit(ise3, 'ise_hybrid_refit', kure, st, { ownerSide: 'JP' });
+    const iseStats = ships.getShipEffectiveStats(ise1);
+    const kumaStats = ships.getShipEffectiveStats(kuma1);
+    check('改装第1段階: 実経路で変換し汎用改装吸収・生涯2隻上限（工事中含む）で3隻目不可',
+      rIse1.ok && rKuma1.ok && rKuma2.ok && !qKuma3.ok && qKuma3.reason.includes('生涯2隻まで')
+      && ise1.classKey === 'ise_hybrid_bb' && ise2.classKey === 'ise_hybrid_bb' && rIse2.ok
+      && iseStats.aa === 24 && iseStats.airCap === 22 && iseStats.gunPower === 56
+      && !(ise1.mods || []).includes('aa_1944')
+      && kuma1.classKey === 'kitakami_torpedo_cl' && kuma2.classKey === 'kitakami_torpedo_cl'
+      && kumaStats.torpPower === 92 && kumaStats.aa === 12 && kumaStats.airCap === 0
+      && !(kuma1.mods || []).includes('aa_1944') && !(kuma1.mods || []).includes('asw_upgrade')
+      && world.limitedCapRoom(st, 'JP', 'ship', 'ise_hybrid_bb') === 0
+      && world.limitedCapRoom(st, 'JP', 'ship', 'kitakami_torpedo_cl') === 0
+      && !qIse3.ok && qIse3.reason.includes('生涯2隻まで'),
+      JSON.stringify({ rIse1, rKuma1, rKuma2, qKuma3: qKuma3.reason, rIse2, qIse3: qIse3.reason,
+        cls: [ise1.classKey, ise2.classKey, kuma1.classKey, kuma2.classKey],
+        iseStats: [iseStats.aa, iseStats.airCap, iseStats.gunPower],
+        kumaStats: [kumaStats.torpPower, kumaStats.aa, kumaStats.airCap] }));
+    // 香取型: 練習2＋対潜1で合算3隻となり、どちらのキーでも枠なし
+    const stK = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stK.fleets.push({ id: 'katori_cap_f', owner: 'JP', short: '香取検証', dockedBaseId: 'kure',
+      ships: [mk('香取', 'katori_cl'), mk('鹿島', 'katori_cl'), mk('香椎', 'katori_asw_cl')] });
+    check('改装第1段階: 香取型は練習＋対潜掃討合わせて生涯3隻（相互別名合算）',
+      world.limitedCapRoom(stK, 'JP', 'ship', 'katori_cl') === 0
+      && world.limitedCapRoom(stK, 'JP', 'ship', 'katori_asw_cl') === 0
+      && world.countLimitedHoldings(stK, 'JP', 'ship', 'katori_cl') === 3,
+      JSON.stringify([world.limitedCapRoom(stK, 'JP', 'ship', 'katori_cl'),
+        world.limitedCapRoom(stK, 'JP', 'ship', 'katori_asw_cl')]));
+    // 新造停止: 建造カタログに出ず起工も改装専用理由で不可。
+    // 旧セーブ建造中ジョブ（金剛型②）は没収されず完成する。
+    const stB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stB.eraYear = 1944;
+    const kureB = stB.bases.find((b) => b.id === 'kure');
+    Object.assign(kureB, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const avail = world.getAvailableBuildCatalog(stB, 'JP').map((c) => c.classKey);
+    const rBuild = econ.startShipConstruction(stB, kureB, 'kongo_bb', '', 'JP');
+    stB.buildQueue.push({ id: 'legacy_kongo', baseId: 'kure', owner: 'JP', classKey: 'kongo_bb',
+      shipName: '旧金剛型', daysLeft: 1, totalDays: 700, paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 } });
+    api.processStrategicTurn(stB);
+    const legacyDone = stB.fleets.flatMap((f) => f.ships || [])
+      .some((sh) => sh.name === '旧金剛型' && sh.classKey === 'kongo_bb' && !sh.sunk);
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const hybridEntry = enc.collectEntries().find((e) => e.key === 'ise_hybrid_bb');
+    const kongoEntry = enc.collectEntries().find((e) => e.key === 'kongo_bb');
+    check('改装第1段階: 変換先は建造カタログ外・起工不可、旧セーブ建造中は完成、図鑑に改装専用明記',
+      refitOnlyKeys.every((k) => !avail.includes(k))
+      && !rBuild.ok && rBuild.reason.includes('改装でのみ到達')
+      && legacyDone
+      && hybridEntry && enc.detailHtml(hybridEntry).includes('改装でのみ到達')
+      && enc.detailHtml(hybridEntry).includes('生涯上限') && enc.detailHtml(hybridEntry).includes('2隻')
+      && enc.detailHtml(hybridEntry).includes('実戦投入を選べる抽象化')
+      && kongoEntry && enc.detailHtml(kongoEntry).includes('改装でのみ到達'),
+      JSON.stringify({ avail: refitOnlyKeys.filter((k) => avail.includes(k)), rBuild, legacyDone }));
+    // 監査回帰（2026-12-23）: 最上型軽巡の後継に改装専用艦級を出さない、
+    // withdrawn内の変換工事も上限に数える、図鑑掲載年と妙高型改装前兵装
+    const mogamiWin = world.getProductionWindow('ship', 'mogami_cl', 'JP');
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stW.withdrawnFleets = [{ id: 'wd_f', owner: 'JP', ships: [
+      { name: '伊勢', classKey: 'ise_bb', sunk: false, refitJob: { presetKey: 'ise_hybrid_refit', daysLeft: 10 } },
+      { name: '日向', classKey: 'ise_bb', sunk: false, refitJob: { presetKey: 'ise_hybrid_refit', daysLeft: 10 } }] }];
+    check('改装第1段階監査: 最上後継表示なし・withdrawn工事も上限・掲載年・妙高改装前兵装',
+      mogamiWin && !mogamiWin.successorKey && mogamiWin.maxYear === 1937
+      && world.limitedCapRoom(stW, 'JP', 'ship', 'ise_hybrid_bb') === 0
+      && classes.ise_bb.catalogYear === 1935 && classes.fuso_bb.catalogYear === 1936
+      && classes.myoko_ca.catalogYear === 1935 && classes.takao_ca.catalogYear === 1937
+      && classes.mogami_ca.catalogYear === 1938
+      && classes.myoko_1935_ca.armament.main.includes('20cm連装砲')
+      && classes.myoko_1935_ca.armament.torp.includes('三連装')
+      && classes.myoko_1935_ca.armament.aaGun.includes('×6門')
+      && classes.kitakami_torpedo_cl.armament.depthCharge.startsWith('なし')
+      && classes.katori_asw_cl.armament.aaGun.includes('3基(6門)'),
+      JSON.stringify({ mogamiWin, room: world.limitedCapRoom(stW, 'JP', 'ship', 'ise_hybrid_bb') }));
+  }
   // 1935年将来兵器混入なし
   {
     const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
