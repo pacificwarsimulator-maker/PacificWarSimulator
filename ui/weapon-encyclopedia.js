@@ -259,10 +259,10 @@
       add('上陸用舟艇搭載', s.landingCraftCap || '');
       if (s.riverine) {
         const deployLabels = { kit: '分解輸送・現地組立（建造時に配備先を選択）',
-          coastal: '沿岸自力回航（現地組立配備も選択可）',
-          local: '現地専用（新規建造不可・初期配備のみ）',
-          rail: '鉄道輸送・現地組立（建造時に配備先を選択）' };
-        add('河川艦艇の配備方式', deployLabels[s.riverDeploy] || '分解輸送・現地組立');
+          coastal: '沿岸自力回航（回航配備も選択可）',
+          local: '初期配備専用（新規建造不可）',
+          rail: '鉄道輸送（建造時に配備先を選択）' };
+        add('河川艦艇の配備方式', s.deployLabel ? `${s.deployLabel}（建造時に配備先を選択）` : (deployLabels[s.riverDeploy] || '分解輸送・現地組立'));
         add('沿岸航行の上限（ゲーム内）', `海路1区間${s.coastalMaxNm || 300}海里まで（河川・渡船は別）`);
       }
       if (s.requisition) {

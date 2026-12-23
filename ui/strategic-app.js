@@ -1325,10 +1325,11 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             const riverineShips = api.fleetRiverineShips ? api.fleetRiverineShips(f) : [];
             // 区間判定だけだと上限刻みのタップ連鎖で外洋を渡れてしまうため、
             // 目標地点自体も港から艦級別上限（艦隊内最小値）以内に限る。
-            const coastalMax = api.fleetCoastalMaxNm?.(f) ?? api.RIVERINE_COASTAL_MAX_NM ?? 300;
-            const destNearPort = (strategicState.bases || []).some((b) => (b.portLv || 0) > 0 && b.isPort !== false
-              && api.calcNauticalMiles(dest[0], dest[1], b.lat, b.lon) <= coastalMax);
-            if (riverineShips.length && (api.calcNauticalMiles(from[0], from[1], dest[0], dest[1]) > coastalMax || !destNearPort)) {
+            const tapCheck = api.riverineSeaTapCheck
+              ? api.riverineSeaTapCheck(strategicState, f, dest)
+              : { ok: true, coastalMax: api.RIVERINE_COASTAL_MAX_NM ?? 300 };
+            const coastalMax = tapCheck.coastalMax ?? 300;
+            if (riverineShips.length && !tapCheck.ok) {
               addStratLog(`${f.short}: ${riverineShips.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができません。沿岸の短い区間（目標は港から${coastalMax}nm以内）か拠点指定で航路を設定してください。`, 'combat'); return;
             }
             if (f.dockedBaseId) setFleetDockState(f, null); // 検証を通ってから出港状態へ落とす

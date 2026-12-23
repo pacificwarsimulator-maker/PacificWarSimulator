@@ -7236,9 +7236,10 @@ try {
     && riverClasses.every(([, sc]) => ['kit', 'coastal', 'local', 'rail'].includes(sc.riverDeploy)
       && sc.coastalMaxNm >= 100 && sc.coastalMaxNm <= 450)
     && JSON.stringify(byMode('kit')) === JSON.stringify(['argus_gunboat', 'doudart_gunboat',
-      'guam_gunboat', 'luzon_gunboat', 'panay_gunboat', 'seta_gunboat', 'shkval_monitor'].sort())
+      'guam_gunboat', 'luzon_gunboat', 'panay_gunboat', 'seta_gunboat', 'shkval_monitor',
+      'uk_falcon_gunboat'].sort())
     && JSON.stringify(byMode('coastal')) === JSON.stringify(['ataka_gunboat', 'fushimi_gunboat',
-      'francis_garnier_gunboat', 'uji_gunboat', 'uk_dragonfly_gunboat', 'uk_falcon_gunboat',
+      'francis_garnier_gunboat', 'uji_gunboat', 'uk_dragonfly_gunboat',
       'uk_insect_gunboat'].sort())
     && byMode('local').length === 6 && JSON.stringify(byMode('rail')) === JSON.stringify(['bka1124_gunboat'])
     && ships.SHIP_CLASSES.seta_gunboat.coastalMaxNm === 150
@@ -7284,11 +7285,12 @@ try {
     const st2 = mkState();
     byIdOf(st2).get('wuhan').owner = 'JP';
     const cands2 = api.riverDeployCandidates(st2, 'JP', 'seta_gunboat', byIdOf(st2).get('kure'));
-    check('現地配備: 候補に平時の条約港上海が入り交戦で消え自軍河川港が先頭になる',
+    check('現地配備: 候補に平時の条約港上海が入り交戦で消え既定は工廠に近い上海になる',
       cands.some((c) => c.baseId === 'shanghai' && c.kind === 'treaty')
       && !warCands.some((c) => c.kind === 'treaty')
-      && cands2[0]?.kind === 'friendly' && cands2[0]?.base.riverPort
-      && cands[0]?.kind === 'friendly' && warCands.every((c) => c.kind === 'friendly'),
+      && cands2.some((c) => c.baseId === 'wuhan' && c.kind === 'friendly')
+      && cands[0]?.baseId === 'shanghai' && warCands.every((c) => c.kind === 'friendly')
+      && !cands.some((c) => ['chongqing', 'tianjin', 'nanjing'].includes(c.baseId)),
       JSON.stringify({ cands: cands.map((c) => c.baseId), war: warCands.map((c) => c.baseId),
         first2: cands2[0]?.baseId }));
   }
@@ -7386,6 +7388,73 @@ try {
       && enc.detailHtml(seta).includes('150海里')
       && modalSrc.includes('data-river-deploy') && modalSrc.includes('riverDeployCandidates')
       && /riverine/.test(aiSrc) && aiSrc.includes('!shipApi.SHIP_CLASSES[c.classKey]?.riverine'));
+  }
+
+  // 監査2026-12-23回帰: 無料現地配備・海図タップ連鎖・方式別候補・
+  // 地上戦闘中候補・沿岸自力の工廠復帰・英国本土枠正規化。
+  {
+    const st = mkState(); st.eraYear = 1936;
+    const bombay = rich(byIdOf(st).get('bombay'));
+    const yardTry = api.startShipConstruction(st, bombay, 'uk_insect_gunboat', '', 'UK');
+    const deployTry = api.startShipConstruction(st, bombay, 'uk_insect_gunboat', '', 'UK',
+      { riverDeployBaseId: 'rangoon', riverDeployMode: 'deploy' });
+    const railCands = api.riverDeployCandidates(st, 'SU', 'bka1124_gunboat', byIdOf(st).get('vladivostok'));
+    const battleSt = mkState();
+    const wuhan = byIdOf(battleSt).get('wuhan');
+    wuhan.owner = 'JP'; wuhan.groundBattle = { active: true };
+    const battleCands = api.riverDeployCandidates(battleSt, 'JP', 'seta_gunboat', byIdOf(battleSt).get('kure'));
+    check('現地配備監査: 回航不可工廠の工廠就役は不可で配備先選択必須、rail候補は友好河川港のみ、戦闘中拠点は候補外',
+      yardTry.ok === false && deployTry.ok && deployTry.job.riverDeployChoice === 'deploy'
+      && railCands.length > 0 && railCands.every((c) => c.kind === 'friendly' && c.base.riverPort)
+      && !railCands.some((c) => ['shanghai', 'chongqing'].includes(c.baseId))
+      && !battleCands.some((c) => c.baseId === 'wuhan'),
+      JSON.stringify({ yard: yardTry.reason, deploy: deployTry.reason,
+        rail: railCands.map((c) => c.baseId) }));
+  }
+  {
+    const st = mkState();
+    const shanghai = byIdOf(st).get('shanghai');
+    const fleet = { owner: 'JP', lat: shanghai.lat, lon: shanghai.lon, dockedBaseId: 'shanghai',
+      waypoints: [], ships: [{ name: '勢多', classKey: 'seta_gunboat' }] };
+    const mid1 = [shanghai.lat + 1.2, shanghai.lon + 1.8];
+    const mid2 = [shanghai.lat + 2.4, shanghai.lon + 3.6];
+    const tap1 = api.riverineSeaTapCheck(st, fleet, mid1);
+    fleet.waypoints = [mid1]; fleet.dockedBaseId = null;
+    const tap2 = api.riverineSeaTapCheck(st, fleet, mid2);
+    check('現地配備監査: 海図タップ連鎖は寄港圏からの累積で上限を超えると不可',
+      tap1.ok && !tap2.ok && tap2.cumulative > 150,
+      JSON.stringify({ tap1, tap2 }));
+  }
+  {
+    const st = mkState();
+    const pair = ['CN', 'JP'].sort().join('-');
+    st.historical.diplomacyPairs[pair].war = true;
+    st.historical.diplomacyPairs[pair].alignment = 'hostile';
+    st.bases.forEach((b) => { if ((b.riverPort || ['hong_kong', 'haiphong', 'rangoon'].includes(b.id)) && b.owner !== 'CN') b.owner = 'CN'; });
+    st.buildQueue.push({ id: 'river_coastal_fallback', baseId: 'kure', owner: 'JP',
+      classKey: 'uji_gunboat', shipName: '復帰安宅', daysLeft: 1, totalDays: 90,
+      paidCost: { iron: 0, cement: 0, ammo: 0, heavyOil: 0 },
+      riverDeployBaseId: 'shanghai', riverDeployMode: 'coastal', riverDeployChoice: 'deploy' });
+    api.processStrategicTurn(st);
+    check('現地配備監査: 沿岸自力艦は配備先失効時に工廠就役へ戻り待機しない',
+      st.fleets.some((f) => (f.ships || []).some((sh) => sh.name === '復帰安宅' && !sh.sunk))
+      && !st.buildQueue.some((j) => j.shipName === '復帰安宅'));
+  }
+  {
+    const st = mkState();
+    st.ukOffmap = { queue: [
+      { id: 'uk_bad1', kind: 'ship', classKey: 'kent_ca', phase: 'transit', daysLeft: 1,
+        totalDays: 10, lotSize: 1, riverDeployBaseId: 'hong_kong', riverDeployMode: 'coastal' },
+      { id: 'uk_bad2', kind: 'ship', classKey: 'uk_insect_gunboat', phase: 'transit', daysLeft: 1,
+        totalDays: 10, lotSize: 1, riverDeployBaseId: 'no_such_base', riverDeployMode: 'kit' },
+    ] };
+    ai.processUkOffmap(st, [], 3);
+    const q = st.ukOffmap.queue;
+    check('現地配備監査: 英国本土枠は非河川艦の配備先を落とし消えた配備先は振替・待機へ回す',
+      !q.some((j) => j.id === 'uk_bad1' && j.riverDeployBaseId)
+      && (st.fleets.some((f) => (f.ships || []).some((sh) => sh.classKey === 'uk_insect_gunboat' && !sh.sunk))
+        || q.some((j) => j.id === 'uk_bad2' && j.waitingPort)),
+      JSON.stringify(q.map((j) => [j.id, j.riverDeployBaseId, j.riverDeployMissing, j.waitingPort])));
   }
 } catch (e) { check('河川艦艇現地配備回帰', false, e.stack); }
 

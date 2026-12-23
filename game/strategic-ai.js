@@ -358,11 +358,27 @@
       j.itemName = ukOffmapItemName(j.kind, j.classKey || j.itemKey);
       if (j.kind === 'ship' && (typeof j.shipName !== 'string' || !j.shipName.trim())) j.shipName = j.itemName;
       if (typeof j.shipName === 'string') j.shipName = j.shipName.slice(0, 40);
-      // 河川艦艇の配備先（2026-12-23）: 実在拠点のみ残す。
-      if (j.riverDeployBaseId !== undefined
-        && !(st.bases || []).some((b) => b.id === j.riverDeployBaseId)) delete j.riverDeployBaseId;
-      if (j.riverDeployMode !== undefined
-        && !['kit', 'coastal', 'rail'].includes(j.riverDeployMode)) delete j.riverDeployMode;
+      // 河川艦艇の配備先（2026-12-23監査）: 河川艦艇以外では落とす
+      // （残すと到着解決が常にnullで永久待機になる）。配備先拠点が
+      // 消えた河川艦艇ジョブは missing 印を付け、通常到着港へ黙って
+      // 着かず振替・待機へ回す。方式は艦級区分と一致させる。
+      {
+        const sc = global.SolomonShips?.SHIP_CLASSES?.[j.classKey];
+        if (j.kind !== 'ship' || !sc?.riverine || sc.riverDeploy === 'local') {
+          delete j.riverDeployBaseId; delete j.riverDeployMode; delete j.riverDeployMissing;
+        } else {
+          if (j.riverDeployBaseId !== undefined
+            && !(st.bases || []).some((b) => b.id === j.riverDeployBaseId)) {
+            delete j.riverDeployBaseId;
+            j.riverDeployMissing = true;
+          }
+          if (j.riverDeployMode !== undefined) j.riverDeployMode = sc.riverDeploy || 'kit';
+          if (j.riverDeployMissing !== undefined) {
+            j.riverDeployMissing = j.riverDeployMissing === true || j.riverDeployMissing === 'true';
+            if (!j.riverDeployMissing) delete j.riverDeployMissing;
+          }
+        }
+      }
       if (!j.id || seenIds.has(j.id)) j.id = `ukoff_fix_${seenIds.size + 1}_${j.kind}`;
       seenIds.add(j.id);
     });
@@ -391,7 +407,9 @@
           o.queue.push({ id: `ukoff_legacy_${++o.seq}`, kind: 'ship', classKey: q.classKey,
             itemName: ukOffmapItemName('ship', q.classKey), shipName: q.shipName, lotSize: 1, phase: 'building',
             daysLeft: Math.max(0, q.daysLeft || 0), totalDays: Math.max(1, q.totalDays || q.daysLeft || 1),
-            tonnage: UK_OFFMAP.tonnage.ship, attrition: 0, legacy: true });
+            tonnage: UK_OFFMAP.tonnage.ship, attrition: 0, legacy: true,
+            ...(q.riverDeployBaseId ? { riverDeployBaseId: q.riverDeployBaseId,
+              riverDeployMode: q.riverDeployMode } : {}) });
           q._ukOffmapMigrated = true;
         });
       if (Array.isArray(st.buildQueue)) st.buildQueue = st.buildQueue.filter((q) => !q._ukOffmapMigrated);
@@ -648,9 +666,9 @@
         let port = ukOffmapArrivalPort(st);
         // 河川艦艇の現地組立配備: 指定先が無効なら最寄りの自軍・同盟
         // 河川港／組立港へ振替え、無ければ沖合待機（消滅しない）。
-        if (job.kind === 'ship' && job.riverDeployBaseId) {
+        if (job.kind === 'ship' && (job.riverDeployBaseId || job.riverDeployMissing)) {
           port = getLogi().resolveRiverDeployBase?.(st, 'UK', job.classKey,
-            job.riverDeployBaseId, port) || null;
+            job.riverDeployBaseId || null, port) || null;
         }
         if (port && arriveUkOffmapJob(st, job, port, logs)) return; // 到着済みはキューから外す
         job.waitingPort = true; // 到着港を全て失えば沖合待機（消滅しない）

@@ -1267,12 +1267,25 @@
         // トン数がそれより小さい陣営でも記録どおり返還できるよう上限を取る
         // 河川艦艇の配備先（2026-12-23）: 実在拠点・河川艦艇のみ残し、
         // 異常値は落として最寄り自動配備へフォールバックさせる。
-        if (q.riverDeployBaseId !== undefined) {
+        {
           const sc = global.SolomonShips?.SHIP_CLASSES?.[q.classKey];
-          if (!sc?.riverine || !baseIds.has(q.riverDeployBaseId)) delete q.riverDeployBaseId;
+          if (!sc?.riverine || sc.riverDeploy === 'local') {
+            delete q.riverDeployBaseId; delete q.riverDeployMode;
+            delete q.riverDeployExtraDays; delete q.riverDeployCostMul;
+            delete q.riverDeployChoice; delete q.waitingRiverDeploy;
+          } else {
+            if (q.riverDeployBaseId !== undefined && !baseIds.has(q.riverDeployBaseId)) {
+              delete q.riverDeployBaseId;
+            }
+            // 方式は艦級の区分と一致させる（改竄・旧セーブの不一致を残さない）
+            if (q.riverDeployMode !== undefined) q.riverDeployMode = sc.riverDeploy || 'kit';
+            if (q.riverDeployChoice !== undefined
+              && !['yard', 'deploy'].includes(q.riverDeployChoice)) delete q.riverDeployChoice;
+            if (q.waitingRiverDeploy !== undefined) {
+              q.waitingRiverDeploy = q.waitingRiverDeploy === true || q.waitingRiverDeploy === 'true';
+            }
+          }
         }
-        if (q.riverDeployMode !== undefined
-          && !['kit', 'coastal', 'rail'].includes(q.riverDeployMode)) delete q.riverDeployMode;
         if (q.riverDeployExtraDays !== undefined) {
           q.riverDeployExtraDays = Math.min(60, nonNeg(q.riverDeployExtraDays));
         }
@@ -1280,7 +1293,6 @@
           const v = Number(q.riverDeployCostMul);
           q.riverDeployCostMul = Number.isFinite(v) ? Math.max(1, Math.min(1.3, v)) : 1;
         }
-        if (q.waitingRiverDeploy !== undefined) q.waitingRiverDeploy = Boolean(q.waitingRiverDeploy);
         const reqCap = (q.kind === 'requisition' && q.legacyRequisitionPaid) ? Math.max(reqTon, 6000) : reqTon;
         if (q.paidShippingTonnage !== undefined) q.paidShippingTonnage = reqCap ? Math.min(nonNeg(q.paidShippingTonnage), reqCap) : 0;
         if (q.paidTankerTonnage !== undefined) q.paidTankerTonnage = reqTank ? Math.min(nonNeg(q.paidTankerTonnage), reqTank) : 0;
@@ -1950,6 +1962,7 @@
     const riverQuote = shipApi.SHIP_CLASSES[classKey]?.riverine
       ? getLogi().riverDeployQuote?.(classKey) : null;
     let riverDeployBaseId = null;
+    let riverDeployChoice = null;
     if (riverQuote) {
       if (riverQuote.mode === 'local') {
         return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は現地専用の河川艦艇のため、新規建造はできません。` };
@@ -1965,7 +1978,9 @@
         if (!chosen) {
           return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は${riverQuote.label}のため配備先が必要です。自軍・同盟の河川港か、平時の条約港（上海など）を確保してください。` };
         }
-        riverDeployBaseId = chosen.baseId;
+        // 配備先＝工廠そのものなら組立・回航は不要で増分を掛けない
+        if (chosen.baseId !== base.id) riverDeployBaseId = chosen.baseId;
+        riverDeployChoice = riverDeployBaseId ? 'deploy' : 'yard';
       } else if (!base.riverPort) {
         // 沿岸自力でも、河川港へ沿岸経路が無く配備先候補も無い工廠では
         // 完成後に座礁するため起工しない。
@@ -1973,9 +1988,16 @@
           ships: [{ name: shipApi.SHIP_CLASSES[classKey].name, classKey }] };
         const reachable = (strategicState.bases || []).some((b) => b.riverPort && (b.portLv || 0) > 0
           && logi.canFleetDock?.(probe, b).ok && logi.planFleetRouteToBase?.(strategicState, probe, b).ok);
-        if (!reachable && !candidates.length) {
-          return { ok: false, reason: `${shipApi.SHIP_CLASSES[classKey].name}は河川艦艇のため、${base.short}で完成しても河川港へ回航できません。河川に近い工廠で建造するか、配備先を確保してください。` };
+        if (!reachable) {
+          // 工廠就役を選んでも完成時に無料で現地配備されないよう、
+          // 回航できない工廠では配備先選択（増分あり）を必須にする。
+          return { ok: false, reason: candidates.length
+            ? `${shipApi.SHIP_CLASSES[classKey].name}は河川艦艇のため、${base.short}から河川港へ自力回航できません。配備先を選んで現地配備してください（組立・回航の日数と費用が上乗せされます）。`
+            : `${shipApi.SHIP_CLASSES[classKey].name}は河川艦艇のため、${base.short}で完成しても河川港へ回航できません。河川に近い工廠で建造するか、配備先を確保してください。` };
         }
+        riverDeployChoice = 'yard';
+      } else {
+        riverDeployChoice = 'yard';
       }
     }
     if (!Array.isArray(strategicState.buildQueue)) strategicState.buildQueue = [];
@@ -2048,6 +2070,7 @@
       ...(requisitionTonnage > 0 ? { paidShippingTonnage: requisitionTonnage } : {}),
       ...(requisitionTankerTonnage > 0 ? { paidTankerTonnage: requisitionTankerTonnage } : {}),
       paidMachineTools, paidSkilled: laborCheck?.skilledNeed || 0,
+      ...(riverQuote ? { riverDeployChoice } : {}),
       ...(riverDeployBaseId ? { riverDeployBaseId, riverDeployMode: riverQuote.mode,
         riverDeployExtraDays: riverQuote.extraDays, riverDeployCostMul: riverQuote.costMul } : {}) };
     strategicState.buildQueue.push(job);
@@ -2703,7 +2726,8 @@
       let deliverBase = homeBase;
       if (sc?.riverine) {
         const quote = logi.riverDeployQuote?.(job.classKey);
-        const needsDeploy = Boolean(job.riverDeployBaseId || quote?.requiresDeploy);
+        const needsDeploy = job.riverDeployChoice !== 'yard'
+          && Boolean(job.riverDeployBaseId || quote?.requiresDeploy);
         if (needsDeploy) {
           const resolved = logi.resolveRiverDeployBase?.(strategicState, job.owner,
             job.classKey, job.riverDeployBaseId || null, homeBase);
@@ -2711,7 +2735,11 @@
             job.classKey, homeBase.id, homeBase)
             && isFriendly(homeBase.owner, job.owner);
           if (resolved) deliverBase = resolved;
-          else if (!homeIsCandidate) {
+          else if (quote?.mode === 'coastal') {
+            // 沿岸自力艦は配備先が使えなくても工廠就役へ戻す（待機させない。
+            // 支払い済みの配備増分は返還しない）。
+            deliverBase = homeBase;
+          } else if (!homeIsCandidate) {
             const firstWait = !job.waitingRiverDeploy;
             job.waitingRiverDeploy = true;
             job.daysLeft = 3;
@@ -2721,8 +2749,9 @@
             }
             return;
           }
-        } else if (!homeBase.riverPort && logi.planFleetRouteToBase) {
-          // 沿岸自力の旧ジョブ: 河川港へ回航できない場合のみ最寄りへ配備。
+        } else if (job.riverDeployChoice !== 'yard' && !homeBase.riverPort && logi.planFleetRouteToBase) {
+          // 沿岸自力の旧ジョブ（選択記録なし）: 河川港へ回航できない場合のみ
+          // 最寄りへ配備。新規の工廠就役選択は工廠就役に固定する。
           const probe = { lat: homeBase.lat, lon: homeBase.lon, owner: job.owner,
             ships: [{ name: job.shipName, classKey: job.classKey }] };
           const reachable = (strategicState.bases || []).some((b) => b.riverPort && (b.portLv || 0) > 0
