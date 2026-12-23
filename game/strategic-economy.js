@@ -257,6 +257,29 @@
         if (!Array.isArray(b.groundUnits)) b.groundUnits = [];
         b.groundUnits = b.groundUnits.filter((u) => u && typeof u === 'object');
         if (!b.airUnits || typeof b.airUnits !== 'object' || Array.isArray(b.airUnits)) b.airUnits = {};
+        // 受入量記録の正規化（2026-12-23判断待ち）: 異常セーブの負数・
+        // 非有限・未来ターン・上限超過で揚陸が永久に止まる／無制限に
+        // なるのを防ぐ。使用量は港Lv受入量（物資枠は×0.3+60）で頭打ちし、
+        // 記録ターンが未来・不正なら記録自体を消す。戦術ウィンドウ
+        // （landingThroughputWindowEndTurn）は戦略セーブでは残さない。
+        {
+          const curTurn = Math.max(1, Math.floor(Number(st.currentTurn)) || 1);
+          const usedTurn = Number(b.landingThroughputUsedTurn);
+          if (!Number.isFinite(usedTurn) || usedTurn < 1 || usedTurn > curTurn) {
+            delete b.landingThroughputUsedTurn;
+            delete b.landingThroughputUsedMen;
+            delete b.landingThroughputUsedSupply;
+          } else {
+            b.landingThroughputUsedTurn = Math.floor(usedTurn);
+            const capMen = b.riverPort ? Math.max(0, Math.floor(b.portLv || 0)) * 150
+              : Math.max(120, Math.round((650 + (b.portLv || 0) * 260) * 2.2));
+            b.landingThroughputUsedMen = Math.min(capMen,
+              Math.max(0, Math.floor(Number(b.landingThroughputUsedMen)) || 0));
+            b.landingThroughputUsedSupply = Math.min(Math.round(capMen * 0.30) + 60,
+              Math.max(0, Math.floor(Number(b.landingThroughputUsedSupply)) || 0));
+          }
+          delete b.landingThroughputWindowEndTurn;
+        }
       }
       // 工業・在庫の厳密クランプは再同期（集約側からの移転）後に行う。ここでは型と極端値だけ抑える
       ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
@@ -1284,6 +1307,11 @@
             if (q.waitingRiverDeploy !== undefined) {
               q.waitingRiverDeploy = q.waitingRiverDeploy === true || q.waitingRiverDeploy === 'true';
             }
+            if (q.riverDeployWaitTurns !== undefined) {
+              const w = Number(q.riverDeployWaitTurns);
+              q.riverDeployWaitTurns = Number.isFinite(w)
+                ? Math.min(40, Math.max(0, Math.floor(w))) : 0;
+            }
           }
         }
         if (q.riverDeployExtraDays !== undefined) {
@@ -1796,7 +1824,9 @@
     const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
       ownerSide, assistedByRepairShip, requirements, effectText, targetKey, occupiesShipyard };
     // 条約港停泊では修理・改装は認めない（停泊と最低限の補給のみ。2026-12-23）
-    if (getLogi().isTreatyPortBase?.(base) && ownerSide !== base.owner && !isFriendly(base.owner, ownerSide)) {
+    // 使用権港（進駐先）では修理・改装も認める（条約港の最低限扱いとは
+    // 別。2026-12-23判断待ちで統一範囲を記録）
+    if (getLogi().isTreatyPortBase?.(base) && ownerSide !== base.owner && base.accessOwner !== ownerSide && !isFriendly(base.owner, ownerSide)) {
       return fail(`${base.short}は条約港のため、停泊と最低限の補給だけが認められています。改装は自軍・同盟国の港へ入港して行ってください。`, quote);
     }
     if (ship.sunk) return fail('撃沈された艦艇は改装できません。', quote);
@@ -1894,7 +1924,7 @@
     if (ship.sunk) return { ok: false, reason: '撃沈艦は修理できません。' };
     // 条約港停泊では修理は認めない（停泊と最低限の補給のみ。2026-12-23）
     const repairOwnerSide = shipOwnerSide(ship, base, strategicState);
-    if (getLogi().isTreatyPortBase?.(base) && repairOwnerSide !== base.owner && !isFriendly(base.owner, repairOwnerSide)) {
+    if (getLogi().isTreatyPortBase?.(base) && repairOwnerSide !== base.owner && base.accessOwner !== repairOwnerSide && !isFriendly(base.owner, repairOwnerSide)) {
       return { ok: false, reason: `${base.short}は条約港のため、停泊と最低限の補給だけが認められています。修理は自軍・同盟国の港へ入港して行ってください。` };
     }
     if (ship.repairJob || ship.refitJob) return { ok: false, reason: 'すでに入渠・工事中です。' };
@@ -2740,14 +2770,28 @@
             // 支払い済みの配備増分は返還しない）。
             deliverBase = homeBase;
           } else if (!homeIsCandidate) {
-            const firstWait = !job.waitingRiverDeploy;
-            job.waitingRiverDeploy = true;
-            job.daysLeft = 3;
-            strategicState.buildQueue.push(job);
-            if (firstWait && job.owner === playerSide) {
-              logs.push(`【配備待機】「${job.shipName}」は配備先の河川港が確保できていないため、${homeBase.short}工廠で待機しています。自軍・同盟の河川港を確保すると配備されます。`);
+            // 配備予約が解けない場合の救済（2026-12-23判断待ち）:
+            // 待機が長期化したら工廠で就役させ、船台とジョブを永久に
+            // 占有させない。就役後は停泊したまま配備先確保を待てる。
+            job.riverDeployWaitTurns = (Number.isFinite(job.riverDeployWaitTurns)
+              ? job.riverDeployWaitTurns : 0) + 1;
+            if (job.riverDeployWaitTurns >= 40) {
+              delete job.waitingRiverDeploy;
+              delete job.riverDeployWaitTurns;
+              deliverBase = homeBase;
+              if (job.owner === playerSide) {
+                logs.push(`【配備救済】「${job.shipName}」は配備先の河川港を長期間確保できなかったため、${homeBase.short}工廠で就役しました。河川港を確保したら回航・配備してください。`);
+              }
+            } else {
+              const firstWait = !job.waitingRiverDeploy;
+              job.waitingRiverDeploy = true;
+              job.daysLeft = 3;
+              strategicState.buildQueue.push(job);
+              if (firstWait && job.owner === playerSide) {
+                logs.push(`【配備待機】「${job.shipName}」は配備先の河川港が確保できていないため、${homeBase.short}工廠で待機しています。自軍・同盟の河川港を確保すると配備されます（長期待機の場合は工廠で就役します）。`);
+              }
+              return;
             }
-            return;
           }
         } else if (job.riverDeployChoice !== 'yard' && !homeBase.riverPort && logi.planFleetRouteToBase) {
           // 沿岸自力の旧ジョブ（選択記録なし）: 河川港へ回航できない場合のみ
@@ -2939,7 +2983,8 @@
 
       if (f.dockedBaseId) {
         const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId
-          && (isFriendly(b.owner, f.owner) || logi.canFleetTreatyDock?.(strategicState, f, b)));
+          && (isFriendly(b.owner, f.owner) || b.accessOwner === f.owner
+            || logi.canFleetTreatyDock?.(strategicState, f, b)));
         // 河川港停泊も遡航区分内で入港可なら維持し自動補給する（2026-12-23監査:
         // 一律除外だと南京・サイゴン・ハバロフスク停泊が毎ターン解除されていた）。
         // 条約港停泊（平時・河川艦艇含有）も維持し最低限だけ補給する。

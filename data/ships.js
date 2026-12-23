@@ -736,6 +736,23 @@
       newFleet.batteryPct = sourceFleet.batteryPct ?? 100;
       newFleet.batteryMax = sourceFleet.batteryMax || 100;
     }
+    // 索敵推定の写し（2026-12-23判断待ち）: 分離前の推定隻数を隻数比で
+    // 按分して両艦隊へ写す（本隊に全量が残る／分派が無記録になる
+    // どちらも推定の水増し・消失になるため）。役割・誤認は再索敵で更新。
+    if (sourceFleet.intel) {
+      newFleet.intel = JSON.parse(JSON.stringify(sourceFleet.intel));
+      newFleet.knownBy = { ...(sourceFleet.knownBy || {}) };
+      const scaleIntel = (fl, share) => Object.values(fl.intel || {}).forEach((intel) => {
+        if (!intel || typeof intel !== 'object') return;
+        if (Number.isFinite(intel.estimatedCount) && intel.estimatedCount > 0) {
+          intel.estimatedCount = Math.max(1, Math.round(intel.estimatedCount * share));
+        }
+        intel.estimatedRoles = '';
+        intel.misidentifiedNote = '';
+      });
+      scaleIntel(newFleet, ratio);
+      scaleIntel(sourceFleet, 1 - ratio);
+    }
     global.SolomonLogistics?.ensureFleetIntel?.(newFleet);
     if (Array.isArray(battleState?.fleets)) battleState.fleets.push(newFleet);
 

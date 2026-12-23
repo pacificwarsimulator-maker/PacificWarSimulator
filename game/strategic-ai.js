@@ -1333,7 +1333,9 @@
       const roleOrder = [...new Set([...transportRoles, ...priority, ...Object.keys(roleTargets)])]
         .sort((a, b) => {
           const deficit = (r) => (roleTargets[r] ?? 2) - (roleCounts[r] || 0)
-            + (r === 'PB' && riverineCountNow < riverineTarget ? 6 : 0)
+            // 河川艦艇は全てPB役割。需要がある間は輸送不足（+10）に次ぐ
+            // 優先度でPB枠を確保する（役割優先度。2026-12-23判断待ち）
+            + (r === 'PB' && riverineCountNow < riverineTarget ? 12 : 0)
             + (transportRoles.includes(r) && transportCountNow < desiredTransportShips ? 10 : 0)
             + Math.max(0, 6 - priority.indexOf(r)) * 0.1;
           return deficit(b) - deficit(a);
@@ -2208,6 +2210,21 @@
           }
         }
       }
+      // 索敵推定の写し（2026-12-23判断待ち）: 混成艦隊の推定隻数を
+      // 両艦隊へそのまま写すと合計が水増しされるため、隻数比で按分
+      // する（推定役割・誤認メモは分離で無効化し再索敵で更新させる）。
+      const scaleIntel = (fl, share) => {
+        Object.values(fl.intel || {}).forEach((intel) => {
+          if (!intel || typeof intel !== 'object') return;
+          if (Number.isFinite(intel.estimatedCount) && intel.estimatedCount > 0) {
+            intel.estimatedCount = Math.max(1, Math.round(intel.estimatedCount * share));
+          }
+          intel.estimatedRoles = '';
+          intel.misidentifiedNote = '';
+        });
+      };
+      scaleIntel(riverFleet, ratio);
+      scaleIntel(fleet, 1 - ratio);
       logi.ensureFleetIntel?.(riverFleet);
       strategicState.fleets.push(riverFleet);
       split.push({ fleet, riverineFleet: riverFleet });
@@ -2331,7 +2348,7 @@
           const dockBase = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId);
           if (dockBase && (dockBase.owner === side || logi.isAlliedFaction?.(dockBase.owner, side))
             && ((f.troopLoad || []).length || Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0))) {
-            logi.unloadFleetCargoToBase?.(f, dockBase, strategicState.currentTurn || 1);
+            logi.unloadFleetCargoToBase?.(f, dockBase, strategicState.currentTurn || 1, strategicState);
           }
         }
         return;
@@ -2696,7 +2713,11 @@
         return { f, home, transportShips: lift0.transportShips, escort: lift0.escortGunPower };
       })
       .filter(Boolean)
-      .sort((a, b) => (b.transportShips - a.transportShips) || (b.escort - a.escort));
+      // 河川艦艇含有艦隊は河川目標しか狙えないため先に評価する
+      // （輸送船の多い海洋艦隊が先に海上侵攻を決めると、同時1作戦の
+      // 枠で河川揚陸機会が埋もれる。2026-12-23判断待ち）
+      .sort((a, b) => (Number(fleetHasRiverineShips(b.f)) - Number(fleetHasRiverineShips(a.f)))
+        || (b.transportShips - a.transportShips) || (b.escort - a.escort));
 
     const riverPlanCache = new Map();
     for (const { f: fleet, home } of candidates) {
@@ -2748,6 +2769,14 @@
           // 守備規模に応じた準備砲撃計画（航空支援があれば1回分を代替）
           let prepTurns = (defMen >= 700 || coastal >= 45) ? 2 : (defMen >= 350 || coastal >= 25) ? 1 : 0;
           if (airSupport >= 12 || carrierSupport) prepTurns = Math.max(0, prepTurns - 1);
+          // 初波見積もりの準備砲撃前提を実効可能分に限る（2026-12-23
+          // 判断待ち）: 実行側は弾薬30%以上で1回約24%消費し、砲撃力の
+          // 無い艦隊は準備砲撃できない。できない準備を前提に揚陸量を
+          // 見積もると第一波が過大評価になる。
+          const fleetGunPower = (fleet.ships || []).filter((sh) => !sh.sunk)
+            .reduce((s2, sh) => s2 + (shipApi.SHIP_CLASSES?.[sh.classKey]?.gunPower || 0), 0);
+          if (fleetGunPower <= 0) prepTurns = 0;
+          while (prepTurns > 0 && (fleet.ammoPct ?? 100) - (prepTurns - 1) * 24 < 30) prepTurns -= 1;
           const lift = shipApi.computeLandingLift(fleet, b, strategicState.factions, turn,
             [{ manpower: maxEmbark, equipment: embarkEq }], prepTurns * 2);
           const fortified = coastal >= 70 || (b.facilities?.bunker?.lv || 0) >= 2 || defMen >= 3500;
@@ -3325,7 +3354,16 @@
         // 価値: 敵側拠点の侵攻目標value＋定期輸送需要＋水運容量枠。
         // 防御的封鎖では守る自軍河川港の価値・需要も数える。
         const enemyValues = enemyEnds.map(baseValue).sort((x, y) => y - x);
-        const enemyNeed = Math.max(...enemyEnds.map((b) => aiFrontPortNeed(strategicState, b)));
+        // 敵需要は在庫・守備・航空機の正確値から読まず、港・飛行場・
+        // 工業規模から推定帯（0/300/600/900）で見る（情報公開を厳しく
+        // する。2026-12-23判断待ち）。自軍側の需要は正確値のまま。
+        const enemyNeedEst = (b) => {
+          const scale = (b.portLv || 0) * 90 + (b.airbaseLv || 0) * 60
+            + Object.values(b.industry || {}).reduce((s2, v) => s2 + (v || 0), 0) * 40
+            + (b.groundBattle?.active ? 300 : 0);
+          return scale >= 750 ? 900 : scale >= 450 ? 600 : scale >= 200 ? 300 : 0;
+        };
+        const enemyNeed = Math.max(...enemyEnds.map(enemyNeedEst));
         let score = (enemyValues[0] + (enemyValues[1] || 0) * 0.4) * 18
           + Math.min(90, enemyNeed / 18)
           + Math.min(60, edge.waterCapacity / 8)
@@ -3340,12 +3378,15 @@
           if (isWar(ac.owner)) score += 35;
           else if (isFriendlyOwner(ac.owner)) score -= 45;
         });
-        // 危険: 守備・沿岸防御・敵航空（到達率の正確値は読まない）
-        const defMen = Math.max(...enemyEnds.map((b) => defenderMenOf(b, side, strategicState)));
-        const coastal = Math.max(...enemyEnds.map((b) => logi.summarizeBaseDefense?.(
-          b, strategicState.factions?.[b.owner])?.coastalDefense || 0));
-        const enemyAir = Math.max(...enemyEnds.map((b) => airSupportNear(strategicState, b.owner,
-          { lat: edge.mid[0], lon: edge.mid[1] })));
+        // 危険: 守備・沿岸防御・敵航空も推定帯で見る（守備500名刻み・
+        // 沿岸防御25刻み・航空12機刻みで切り上げ。到達率の正確値は
+        // 読まない。2026-12-23判断待ち）
+        const bandUp = (v, step) => Math.ceil(Math.max(0, v || 0) / step) * step;
+        const defMen = bandUp(Math.max(...enemyEnds.map((b) => defenderMenOf(b, side, strategicState))), 500);
+        const coastal = bandUp(Math.max(...enemyEnds.map((b) => logi.summarizeBaseDefense?.(
+          b, strategicState.factions?.[b.owner])?.coastalDefense || 0)), 25);
+        const enemyAir = bandUp(Math.max(...enemyEnds.map((b) => airSupportNear(strategicState, b.owner,
+          { lat: edge.mid[0], lon: edge.mid[1] }))), 12);
         // 沿岸防御は数百〜千級の尺度のため上限付きで効かせる
         const danger = Math.min(70, defMen / 180) + Math.min(80, coastal * 0.12) + Math.min(60, enemyAir * 0.9);
         const gunPower = aliveOf(fleet).reduce((s, sh) => s

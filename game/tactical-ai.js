@@ -455,7 +455,7 @@
             }
           } else if ((hasTroops || hasSupply) && friendlyBeachhead) {
             if (logi.calcNauticalMiles(f.lat, f.lon, friendlyBeachhead.lat, friendlyBeachhead.lon) <= 14) {
-              if (logi.unloadFleetCargoToBase?.(f, friendlyBeachhead, turn)?.ok && (friendlyBeachhead.owner === playerSide || logi.isAlliedFaction?.(friendlyBeachhead.owner, playerSide))) {
+              if (logi.unloadFleetCargoToBase?.(f, friendlyBeachhead, turn, battleState)?.ok && (friendlyBeachhead.owner === playerSide || logi.isAlliedFaction?.(friendlyBeachhead.owner, playerSide))) {
                 logs.push(`・${f.short}が${friendlyBeachhead.short}へ増援物資を揚陸。`);
               }
               f.waypoints = []; f.collisionIsland = null;

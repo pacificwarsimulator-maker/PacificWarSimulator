@@ -2271,6 +2271,32 @@ const queue=Array.isArray(state.facilityQueue)?state.facilityQueue:[];
 const constructionBases=new Set(queue
 .filter(q=>q&&(q.kind==='baseExpansion'||q.kind==='facility')&&(!q.owner||q.owner===side)).map(q=>q.baseId));
 const seenBaseIds=new Set();
+// 前線補給と定期輸送の二重取り防止の厳密化（2026-12-23判断待ち）:
+// ターン処理は前線補給（processShipping）が定期輸送の到着より先に
+// 走るため、同じ不足を両方が埋めると目標在庫を超えて二重に届く。
+// 今ターン到着する物理輸送（定期船団の到着圏内積載・陸路輸送の
+// 到着予定貨物）の弾薬・糧食を不足分から差し引く。河川港受入上限
+// ×0.6は桟橋処理の上限として残すが、二重防止はこの差し引きが担う。
+const inboundByBase=new Map();
+const addInbound=(baseId,cargo)=>{
+if(!baseId||!cargo)return;
+const cur=inboundByBase.get(baseId)||{ammo:0,food:0};
+['ammo','food'].forEach(k=>{const v=Number(cargo[k]);if(Number.isFinite(v)&&v>0)cur[k]+=v;});
+inboundByBase.set(baseId,cur);};
+const logiApi=global.SolomonLogistics;
+(Array.isArray(state.autoConvoys)?state.autoConvoys:[]).forEach(ac=>{
+if(!ac||(!ac.active&&!ac.suspended))return;
+const fleet=(state.fleets||[]).find(f=>f.id===ac.fleetId);
+if(!fleet||fleet.owner!==side)return;
+const targetId=ac.phase==='return'?ac.fromBaseId:ac.toBaseId;
+const target=(state.bases||[]).find(b=>b.id===targetId);
+if(!target)return;
+// 到着判定は定期輸送側と同じ28nm圏（出港直後の積載中は数えない）
+const dist=logiApi?.calcNauticalMiles?logiApi.calcNauticalMiles(fleet.lat,fleet.lon,target.lat,target.lon):Infinity;
+if(dist<=28&&(ac.departedTurn??-1)<(state.currentTurn||1))addInbound(targetId,fleet.cargoLoad);});
+(Array.isArray(state.landConvoys)?state.landConvoys:[]).forEach(lc=>{
+if(!lc||lc.owner!==side||!lc.inTransitCargo)return;
+if((lc.etaTurns||0)<=1)addInbound(lc.toBaseId,lc.inTransitCargo);});
 // 河川港も配分先に含める（2026-12-23 河川港第3段階3cで点検）。
 // 旧実装は !b.riverPort で一律除外していたが、補給到達率（seaSupplyArrival）
 // は河川辺・結氷期・河川封鎖まで含めて計算しており、封鎖ログも河川区間を
@@ -2303,8 +2329,9 @@ const maxAmmo=capOf('ammo'),maxFood=capOf('food');
 const stockOf=(key)=>{const v=Number(b[key]);return Number.isFinite(v)?Math.max(0,v):0;};
 const targetAmmo=Math.round(Math.min(maxAmmo,Math.max(bal.ammoTargetFloor,demandMen*bal.ammoPerMan+aircraft*bal.ammoPerAircraft,maxAmmo*bal.ammoTargetCapRatio)*(battle?bal.battleAmmoMul:1)));
 const targetFood=Math.round(Math.min(maxFood,Math.max(bal.foodTargetFloor,demandMen*bal.foodPerMan,maxFood*bal.foodTargetCapRatio)*(battle?bal.battleFoodMul:1)));
-const deficitAmmo=Math.max(0,targetAmmo-stockOf('ammo'));
-const deficitFood=Math.max(0,targetFood-stockOf('food'));
+const inbound=inboundByBase.get(b.id)||{ammo:0,food:0};
+const deficitAmmo=Math.max(0,targetAmmo-stockOf('ammo')-inbound.ammo);
+const deficitFood=Math.max(0,targetFood-stockOf('food')-inbound.food);
 if(deficitAmmo<=0&&deficitFood<=0)return null;
 const throughput=Math.round((bal.throughputBase+bal.throughputPerPortLv*portLv)*(b.riverPort?0.6:1));
 const weight=(deficitAmmo+deficitFood)*(battle?bal.battleWeightMul:1);

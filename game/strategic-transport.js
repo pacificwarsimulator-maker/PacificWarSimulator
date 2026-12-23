@@ -3,6 +3,10 @@
   const rngRandom = () => global.SolomonRng ? global.SolomonRng.random() : Math.random();
   const getLogi = () => global.SolomonLogistics || {};
   const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
+  // 使用権港（進駐先）も定期輸送の宛先・積出に認める（2026-12-23判断待ち。
+  // 条約港停泊は宛先に使えないまま分ける）
+  const isFriendlyBase = (base, side) => Boolean(base)
+    && (isFriendly(base.owner, side) || base.accessOwner === side);
   const syncBaseFuelTotal = (base) => global.SolomonLogistics?.syncBaseFuelTotal?.(base);
   const addToBaseMax = (base, key, amount) => global.SolomonStrategicEconomy?.addToBaseMax(base, key, amount);
 
@@ -788,7 +792,7 @@
         if (!next || (next.portLv || 0) <= 0) return;
         if (!riverLeg && edge.kind === 'river') return; // 海洋便の減衰辺列に河川辺を混ぜない
         // 河川便の中継拠点は友好必須（敵・中立の河川港を素通りしない）
-        if (riverLeg && edge.to !== toBase.id && !isFriendly(next.owner, fleet.owner)) return;
+        if (riverLeg && edge.to !== toBase.id && !isFriendlyBase(next, fleet.owner)) return;
         if (logi.canFleetUseRouteEdge && !logi.canFleetUseRouteEdge(fleet, edge)) return;
         const nm = edge.nm || Math.round(logi.calcNauticalMiles(curBase.lat, curBase.lon, next.lat, next.lon));
         const nd = best + nm;
@@ -921,7 +925,7 @@
       const fromBase = (strategicState.bases || []).find((b) => b.id === ac.fromBaseId);
       const toBase = (strategicState.bases || []).find((b) => b.id === ac.toBaseId);
       if (!fleet || !fromBase || !toBase) return;
-      if (!isFriendly(fromBase.owner, fleet.owner) || !isFriendly(toBase.owner, fleet.owner)) return;
+      if (!isFriendlyBase(fromBase, fleet.owner) || !isFriendlyBase(toBase, fleet.owner)) return;
       const targetBase = ac.phase === 'return' ? fromBase : toBase;
       const originBase = ac.phase === 'return' ? toBase : fromBase;
       const distToTarget = logi.calcNauticalMiles(fleet.lat, fleet.lon, targetBase.lat, targetBase.lon);
@@ -971,8 +975,8 @@
     if (fromBase.isPort === false || (fromBase.portLv || 0) <= 0 || toBase.isPort === false || (toBase.portLv || 0) <= 0) {
       return { ok: false, reason: '自動輸送の両端には港湾施設（港Lv1以上）を持つ拠点を指定してください。' };
     }
-    if (!isFriendly(fromBase.owner, playerSide) || !isFriendly(toBase.owner, playerSide)) {
-      return { ok: false, reason: '自軍・同盟軍の港湾拠点のみ指定できます。' };
+    if (!isFriendlyBase(fromBase, playerSide) || !isFriendlyBase(toBase, playerSide)) {
+      return { ok: false, reason: '自軍・同盟軍・使用権のある港湾拠点のみ指定できます。' };
     }
     // 河川港宛先は遡航区分内（canFleetDock）で経路が引ける船団のみ
     const leg = planConvoyLeg(strategicState, fleet, fromBase, toBase);
@@ -1043,7 +1047,7 @@
       // 河川港端点は遡航区分と経路の再検証（下の planConvoyLeg）で判定する。
       if (fromBase.isPort === false || toBase.isPort === false || (fromBase.portLv || 0) <= 0 || (toBase.portLv || 0) <= 0) { ac.suspended = true; return; }
 
-      if (!isFriendly(fromBase.owner, fleet.owner) || !isFriendly(toBase.owner, fleet.owner)) {
+      if (!isFriendlyBase(fromBase, fleet.owner) || !isFriendlyBase(toBase, fleet.owner)) {
         // 寄港地占領では航路を消さず一時停止し、奪還後に再開する（貨物は艦隊に保持）。
         // 味方港に停泊中なら合流・解除予約だけは処理する。
         if (!ac.suspended && fleet.owner === playerSide) logs.push(`【自動航路停止】${ac.name}の寄港地が敵手に落ちたため一時停止しました（奪還後に再開します）。`);

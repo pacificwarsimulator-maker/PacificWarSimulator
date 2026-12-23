@@ -447,6 +447,15 @@
     const nearPort = isOwn ? api.findNearbyFriendlyBase(f, 15, battleState.bases) : null, nearEnemyB = isOwn && !isSub ? api.findNearbyEnemyBase?.(f, 15, battleState.bases, ps) : null;
     const nearLandB = isOwn && !isSub ? api.findNearbyLandingTarget?.(f, 15, battleState.bases, ps) : null, inWz = isOwn && !f.withdrawDest ? api.findWithdrawalZoneForFleet?.(f, battleState.withdrawalZones) : null;
     const mergeCands = isOwn && !f.withdrawDest && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, battleState.fleets, 15) : [];
+    // 混成合流の警告（戦略画面と揃える。2026-12-23判断待ち）: 河川艦艇と
+    // 海洋艦が混成になると沿岸上限が艦隊全体に効くことを合流前に示す
+    const mixedMergeCoastalMax = (other) => {
+      const ships = [...(f.ships || []).filter((sh) => !sh.sunk),
+        ...(other.ships || []).filter((sh) => !sh.sunk)];
+      const riverine = ships.filter((sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
+      if (!riverine.length || riverine.length === ships.length) return null;
+      return Math.min(...riverine.map((sh) => shipApi.SHIP_CLASSES[sh.classKey].coastalMaxNm ?? 300));
+    };
 
     const hasCargo = f.cargoLoad ? api.SUPPLY_TYPES.some((t) => (f.cargoLoad[t.key] || 0) > 0) : false;
     const hasTroops = Array.isArray(f.troopLoad) && f.troopLoad.some((u) => (u.manpower || 0) > 0);
@@ -455,7 +464,7 @@
     const hasBeachhead = Boolean(landingB && (landingB.groundUnits || []).some((u) => isFriendlyOwner(u.owner, ps) && !u.marching && (u.manpower || 0) > 0));
     const canLanding = Boolean(landingB && (hasTroops || (hasBeachhead && hasCargo)));
     // 条件未達の敵河川港が近い場合は不可理由を表示する（戦略画面と揃える）
-    const blockedRiverB = isOwn && !isSub && hasTroops && !landingB?.riverPort
+    const blockedRiverB = isOwn && !isSub && (hasTroops || hasCargo) && !landingB?.riverPort
       ? (battleState.bases || [])
         .filter((b) => b.riverPort && b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner)
           && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 15
@@ -467,8 +476,8 @@
     meta.innerHTML = `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span><span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
       (inWz ? `<div class="ship-list-box" style="border-color:#ffd166;"><div class="route-chip-list"><button type="button" class="route-chip withdraw-op" id="btn-manual-withdraw">戦域離脱（${inWz.zone.short}）</button></div></div>` : '') +
       (nearPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply">${nearPort.base.short}で泊地補給</button>${hasAnyLoad ? `<button type="button" class="route-chip port-op" id="btn-unload-cargo">${nearPort.base.short}へ揚陸</button>` : ''}</div>` : '') +
-      (isOwn && (sum?.count >= 2 || mergeCands.length) ? `<div class="route-chip-list">${sum.count >= 2 ? '<button type="button" class="route-chip" id="btn-split-fleet">艦隊分離</button>' : ''}${mergeCands.map((mc) => `<button type="button" class="route-chip port-op" data-merge-id="${mc.fleet.id}">合流:${mc.fleet.short}</button>`).join('')}</div>` : '') +
-      (nearEnemyB ? `<div class="route-chip-list"><button type="button" class="route-chip bombard-op" id="btn-bombard-base">${nearEnemyB.base.short}へ艦砲射撃</button></div>` : '') +
+      (isOwn && (sum?.count >= 2 || mergeCands.length) ? `<div class="route-chip-list">${sum.count >= 2 ? '<button type="button" class="route-chip" id="btn-split-fleet">艦隊分離</button>' : ''}${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="route-chip port-op" data-merge-id="${mc.fleet.id}">合流:${mc.fleet.short}${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:10px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}` : '') +
+      (nearEnemyB ? `<div class="route-chip-list"><button type="button" class="route-chip bombard-op" id="btn-bombard-base">${nearEnemyB.base.short}へ艦砲射撃${nearEnemyB.base.riverPort ? '（河川港）' : ''}</button></div>` : '') +
       (canLanding ? `<div class="route-chip-list"><button type="button" class="route-chip amphib-op" id="btn-amphib-landing">${landingB.short}へ${landingB.owner === 'NEUTRAL' ? '無血上陸' : !hasTroops ? '橋頭堡補給揚陸' : landingB.riverPort ? '河川揚陸（受入量は小さい）' : '強襲上陸'}</button></div>` : '') +
       (blockedRiverB ? `<div style="color:#fca5a5;font-size:10px;">[河川揚陸不可] ${api.riverLandingCheck(battleState, f, blockedRiverB).reason}</div>` : '') +
       (isOwn && !f.withdrawDest ? `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '無線封止' : '無線封止解除'}</button></div>` : '') +
@@ -489,13 +498,21 @@
 
     if (inWz && $('btn-manual-withdraw')) $('btn-manual-withdraw').onclick = () => { const r = api.withdrawFleetFromTheater(f, battleState, inWz.zone, '手動離脱'); if (r.ok) { selectedType = 'none'; selectedId = null; addLog(`【戦域離脱】${f.name}が${r.destLabel}へ離脱。`); updateUI(); } };
     if ($('btn-split-fleet')) $('btn-split-fleet').onclick = () => ui.openFleetSplitModal(f, battleState, addLog, selectFleet);
-    bindAll(meta, 'data-merge-id', (id) => { const r = shipApi.mergeFleets(f, battleState.fleets.find((fl) => fl.id === id), battleState); if (r.ok) { addLog(`【艦隊統合】${r.donorName}が合流。`); selectFleet(f); } });
+    bindAll(meta, 'data-merge-id', async (id) => {
+      const donor = battleState.fleets.find((fl) => fl.id === id);
+      const coastalMax = donor ? mixedMergeCoastalMax(donor) : null;
+      if (coastalMax !== null && window.confirmDialog
+        && !await window.confirmDialog(`河川艦艇と海洋艦の混成艦隊になります。河川艦艇の沿岸上限（最小${coastalMax}nm）を超える外洋航行は艦隊全体でできなくなります。合流しますか？（艦隊分離でいつでも戻せます）`)) return;
+      const r = shipApi.mergeFleets(f, donor, battleState);
+      if (r.ok) { addLog(`【艦隊統合】${r.donorName}が合流。`); selectFleet(f); }
+      else if (r.reason) addLog(`【警告】${r.reason}`);
+    });
     if (nearPort) {
       $('btn-port-resupply').onclick = () => { const r = api.resupplyFleetAtBase(f, nearPort.base, battleState.currentTurn); if (!r.ok) return addLog(`【警告】${r.reason}`); selectFleet(f); addLog(`【泊地補給】${f.short}補給完了。`); };
-      if ($('btn-unload-cargo')) $('btn-unload-cargo').onclick = () => { const r = api.unloadFleetCargoToBase(f, nearPort.base, battleState.currentTurn); if (!r.ok) return addLog(`【警告】${r.reason}`); selectFleet(f); addLog(`【揚陸完了】${r.summaryText}`); };
+      if ($('btn-unload-cargo')) $('btn-unload-cargo').onclick = () => { const r = api.unloadFleetCargoToBase(f, nearPort.base, battleState.currentTurn, battleState); if (!r.ok) return addLog(`【警告】${r.reason}`); selectFleet(f); addLog(`【揚陸完了】${r.summaryText}`); };
     }
     if (nearEnemyB && $('btn-bombard-base')) $('btn-bombard-base').onclick = () => {
-      const r = shipApi.bombardBase(f, nearEnemyB.base, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, 'airfield', battleState.intelCatalog);
+      const r = shipApi.bombardBase(f, nearEnemyB.base, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn).phase, battleState.currentTurn, battleState.factions, 'airfield', battleState.intelCatalog, battleState);
       if (!r.ok) return addLog(`【警告】${r.reason}`);
       r.logs.forEach(addLog);
       handleFleetLossCheck(`【艦隊全滅】${f.name}は反撃により全滅しました。`, '艦隊全滅');

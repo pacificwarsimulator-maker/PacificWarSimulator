@@ -879,7 +879,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         : null;
       // 河川揚陸の条件（下流港確保・遡航区分）を満たさない敵河川港が
       // 近くにある場合は、ボタンが出ない理由を表示する（3c）
-      const blockedRiverLanding = isOwn && !dockedBase && hasTroops && !landingTarget?.riverPort
+      const blockedRiverLanding = isOwn && !dockedBase && (hasTroops || hasCargoLoad) && !landingTarget?.riverPort
         ? (strategicState.bases || [])
           .filter((b) => b.riverPort && b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner)
             && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 45
@@ -1023,7 +1023,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ($('btn-open-load') && dockedBase) $('btn-open-load').onclick = () => { if (encounterLockBlocks('積載', [f.id], [dockedBase.id])) return; ui.openLoadingModal(f, dockedBase, getUiCtx()); };
       if ($('btn-unload-cargo') && nearUnloadBase) $('btn-unload-cargo').onclick = () => {
         if (encounterLockBlocks('揚陸', [f.id], [nearUnloadBase.id])) return;
-        const r = api.unloadFleetCargoToBase(f, nearUnloadBase, curTurn);
+        const r = api.unloadFleetCargoToBase(f, nearUnloadBase, curTurn, strategicState);
         if (!r.ok) return addStratLog(`揚陸不可: ${r.reason}`);
         addStratLog(`【揚陸完了】${f.short}から${nearUnloadBase.short}へ揚陸（${r.summaryText}）。`, 'tech');
         updateAll();

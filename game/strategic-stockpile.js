@@ -675,7 +675,9 @@
     if (!fleet.dockedBaseId && logi.calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 45) {
       return { ok: false, reason: `${base.short}へ接岸または近接（45nm以内）していません。` };
     }
-    if (!isFriendly(base.owner, fleet.owner)) return { ok: false, reason: '自軍・同盟軍の拠点にのみ揚陸できます。' };
+    if (!isFriendly(base.owner, fleet.owner) && base.accessOwner !== fleet.owner) return { ok: false, reason: '自軍・同盟軍・使用権のある拠点にのみ揚陸できます。' };
+    // 機材荷下ろしも結氷期の河川港では止める（2026-12-23判断待ち）
+    if (logi.riverPortFrozen?.(strategicState, base)) return { ok: false, frozen: true, reason: logi.riverFrozenReason(base) };
     const turn = strategicState.currentTurn || 1;
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     // 河川港では機材も受入量の物資枠（受入量×0.3＋60、共有）を消費する

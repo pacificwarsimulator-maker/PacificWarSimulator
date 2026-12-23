@@ -8454,4 +8454,254 @@ try {
   }
 } catch (e) { check('河川港3監査 監査修正回帰', false, e.stack); }
 
+
+// 河川港第3段階 判断待ち全件の推し案実装（2026-12-23）回帰:
+// 結氷期揚陸制限・封鎖スコア推定帯・前線補給と定期輸送の二重取り防止・
+// 使用権港統一・次回監査項目（混成合流警告／索敵推定写し／配備救済／
+// 建造役割優先度／候補順／準備砲撃前提／戦術艦砲射撃／受入量正規化）。
+console.log('[河川港3判断待ち] 推し案実装回帰');
+try {
+  const ai = globalThis.SolomonStrategicAI;
+  const hist = globalThis.SolomonHistorical;
+  const shipApi = globalThis.SolomonShips;
+  const stock = globalThis.SolomonStrategicStockpile;
+  const transport = globalThis.SolomonStrategicTransport;
+  const mkState = (player = 'JP') => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', player);
+    hist.ensureHistoricalSystems(st);
+    st.autoConvoys = []; st.landConvoys = []; st.pendingEncounters = [];
+    return st;
+  };
+  const byIdOf = (st) => new Map(st.bases.map((b) => [b.id, b]));
+  const mkFleet = (id, owner, classes, at, troopsMen = 0) => ({
+    id, owner, type: 'TP', short: id, name: id, lat: at.lat, lon: at.lon,
+    dockedBaseId: null, waypoints: [], fuel: 1000, maxFuel: 1000,
+    ammoPct: 100, waterPct: 100, baseFuelPerHour: 10,
+    mission: 'patrol', stance: 'cautious',
+    ships: classes.map((c, i) => ({ name: `${c}_${i}`, classKey: c })),
+    troopLoad: troopsMen > 0
+      ? [{ id: `${id}_unit`, name: '揚陸部隊', owner, category: 'infantry', manpower: troopsMen, orgPct: 100, equipment: {} }]
+      : null,
+    cargoLoad: null
+  });
+
+  // 2. 結氷期: 敵河川港揚陸・友好荷下ろし・機材・AI目標化を止め、夏は可
+  {
+    const st = mkState('JP');
+    hist.setPair(st, 'JP', 'SU', { war: true, alignment: 'hostile', relation: -100 });
+    const byId = byIdOf(st);
+    byId.get('komsomolsk').owner = 'JP'; byId.get('komsomolsk').groundBattle = null;
+    const khab = byId.get('khabarovsk');
+    const fleet = mkFleet('frozen_atk', 'JP', ['seta_gunboat', 'cn_requisitioned_tp'], khab, 500);
+    st.eraMonth = 1;
+    const winterChk = api.riverLandingCheck(st, fleet, khab);
+    const winterRes = shipApi.executeAmphibiousLanding(fleet, khab, 'day', 10, st.factions, null, st);
+    st.eraMonth = 7;
+    const summerChk = api.riverLandingCheck(st, fleet, khab);
+    check('河川港3判断待ち: 結氷期は河川揚陸不可で理由に結氷が出て夏は可',
+      !winterChk.ok && winterChk.frozen && winterChk.reason.includes('結氷期')
+      && !winterRes.ok && winterRes.reason.includes('結氷期') && summerChk.ok,
+      `${winterChk.reason} / summer=${summerChk.ok}`);
+
+    const st2 = mkState('JP');
+    st2.eraMonth = 2;
+    const heihe = byIdOf(st2).get('heihe');
+    heihe.owner = 'JP'; heihe.groundUnits = [];
+    const unloadFleet = mkFleet('frozen_unload', 'JP', ['seta_gunboat', 'cn_requisitioned_tp'], heihe, 300);
+    unloadFleet.cargoLoad = { ammo: 50 };
+    const unloadRes = api.unloadFleetCargoToBase(unloadFleet, heihe, 10, st2);
+    const eqFleet = mkFleet('frozen_eq', 'JP', ['seta_gunboat', 'cn_requisitioned_tp'], heihe);
+    eqFleet.dockedBaseId = 'heihe';
+    eqFleet.equipmentCargo = { aircraft: {}, weapons: { type38_rifle: 10 } };
+    st2.currentTurn = 10;
+    const eqRes = stock.unloadFleetEquipmentToBase(st2, eqFleet, heihe);
+    st2.eraMonth = 8;
+    const summerUnload = api.unloadFleetCargoToBase(unloadFleet, heihe, 11, st2);
+    check('河川港3判断待ち: 友好河川港への荷下ろし・機材も結氷期は止まり夏は可',
+      !unloadRes.ok && unloadRes.frozen && !eqRes.ok && eqRes.frozen && summerUnload.ok,
+      JSON.stringify([unloadRes.reason, eqRes.reason, summerUnload.ok]));
+  }
+
+  // 3. 封鎖スコア推定帯: 敵在庫を大きく変えてもスコアが変わらない
+  {
+    const mkJpRiver = () => {
+      const st = mkState('CN');
+      hist.setPair(st, 'JP', 'CN', { war: true, alignment: 'hostile', relation: -100 });
+      const res = ai.runAiRiverineFleetSeparation(st, 'JP', []);
+      const fleet = res[0].riverineFleet;
+      st.fleets = [fleet];
+      fleet.fuel = fleet.maxFuel; fleet.ammoPct = 100;
+      return { st, fleet };
+    };
+    const a = mkJpRiver();
+    const scoreA = ai.runAiRiverBlockade(a.st, 'JP', 1935, 1, [])[0]?.score;
+    const b = mkJpRiver();
+    const nanjing = byIdOf(b.st).get('nanjing');
+    nanjing.ammo = 99999; nanjing.food = 99999; nanjing.cement = 99999; nanjing.iron = 99999;
+    const scoreB = ai.runAiRiverBlockade(b.st, 'JP', 1935, 1, [])[0]?.score;
+    check('河川港3判断待ち: 封鎖スコアは敵在庫の正確値に依存しない（推定帯）',
+      Number.isFinite(scoreA) && scoreA === scoreB, `a=${scoreA} b=${scoreB}`);
+  }
+
+  // 5. 前線補給: 到着見込みの定期輸送分を不足から差し引く
+  {
+    const mkFront = (withConvoy) => {
+      const st = mkState('JP');
+      hist.setPair(st, 'JP', 'CN', { war: true, alignment: 'hostile', relation: -100 });
+      const wuhan = byIdOf(st).get('wuhan');
+      wuhan.owner = 'JP'; wuhan.ammo = 0; wuhan.food = 0;
+      wuhan.maxStock = { ...(wuhan.maxStock || {}), ammo: 5000, food: 5000 };
+      wuhan.groundUnits = [{ id: 'wuhan_jp2', name: '武漢駐留隊', owner: 'JP',
+        category: 'infantry', manpower: 6000, orgPct: 100, equipment: {} }];
+      wuhan.groundBattle = { active: true, attackerSide: 'CN', defenderSide: 'JP' };
+      if (withConvoy) {
+        const convoyFleet = mkFleet('front_convoy', 'JP', ['liberty_tp'], wuhan);
+        convoyFleet.cargoLoad = { ammo: 100000, food: 100000 };
+        st.fleets = [convoyFleet];
+        st.autoConvoys = [{ id: 'front_route', owner: 'JP', fleetId: convoyFleet.id,
+          fromBaseId: 'shanghai', toBaseId: 'wuhan', phase: 'outbound',
+          active: true, departedTurn: (st.currentTurn || 1) - 1 }];
+      }
+      return hist.frontlineSupplyPlan(st, 'JP', 1000).find((x) => x.baseId === 'wuhan');
+    };
+    const without = mkFront(false);
+    const withC = mkFront(true);
+    check('河川港3判断待ち: 前線補給は到着見込みの定期輸送分を差し引き二重取りしない',
+      Boolean(without) && (without.ammo > 0 || without.food > 0) && !withC,
+      JSON.stringify({ without, withC }));
+  }
+
+  // 6. 使用権港: 補給・荷下ろし・定期輸送宛先・修理が認められる
+  {
+    const st = mkState('JP');
+    const saigon = byIdOf(st).get('saigon');
+    saigon.owner = 'FR'; saigon.accessOwner = 'JP'; saigon.groundUnits = [];
+    st.bases.forEach((b) => { if (b.owner === 'FR') b.accessOwner = 'JP'; });
+    saigon.ammo = 5000; saigon.food = 5000; saigon.water = 5000;
+    saigon.heavyOil = 5000; saigon.diesel = 5000; saigon.coal = 5000;
+    const fleet = mkFleet('access_fleet', 'JP', ['mutsuki_dd', 'jp_requisitioned_tp'], saigon, 300);
+    fleet.dockedBaseId = 'saigon'; fleet.fuel = 100; fleet.ammoPct = 40;
+    const resupply = api.resupplyFleetAtBase(fleet, saigon, 10, st);
+    fleet.portOpDoneTurn = 0;
+    const unload = api.unloadFleetCargoToBase(fleet, saigon, 11, st);
+    const tpFleet = mkFleet('access_tp', 'JP', ['cn_requisitioned_tp'], byIdOf(st).get('phnom_penh'));
+    tpFleet.dockedBaseId = 'phnom_penh';
+    st.fleets = [fleet, tpFleet];
+    const route = transport.createAutoConvoyRoute(st, { owner: 'JP', fleetId: tpFleet.id,
+      fromBaseId: 'phnom_penh', toBaseId: 'saigon', outboundResources: ['ammo'] });
+    check('河川港3判断待ち: 使用権港で補給・荷下ろし・定期輸送宛先が認められる',
+      resupply.ok && !resupply.treaty && unload.ok && route.ok,
+      JSON.stringify({ resupply, unload: unload.reason, route: route.reason }));
+  }
+
+  // 7a. 索敵推定の写し: AI分離・プレイヤー分離とも隻数比で按分される
+  {
+    const st = mkState('JP');
+    const hk = byIdOf(st).get('hong_kong');
+    const mixed = { id: 'intel_mixed', owner: 'UK', type: 'DD', short: '混成隊',
+      name: '混成隊', lat: hk.lat, lon: hk.lon, dockedBaseId: 'hong_kong',
+      waypoints: [], fuel: 500, maxFuel: 500, ammoPct: 100, waterPct: 100,
+      baseFuelPerHour: 8,
+      ships: [{ name: '砲艦', classKey: 'uk_insect_gunboat' },
+        { name: '駆逐艦', classKey: 'uk_vw_dd' }],
+      intel: { JP: { visible: true, everSpotted: true, detailLevel: 2,
+        estimatedCount: 10, estimatedRoles: '旧推定', misidentifiedNote: '旧誤認' } },
+      knownBy: { JP: true } };
+    st.fleets = [mixed];
+    const res = ai.runAiRiverineFleetSeparation(st, 'UK', []);
+    const river = res[0]?.riverineFleet;
+    const aiOk = river && river.intel.JP.estimatedCount === 5
+      && mixed.intel.JP.estimatedCount === 5
+      && river.intel.JP.estimatedRoles === '';
+
+    const src = mkFleet('intel_split', 'JP', ['mutsuki_dd', 'mutsuki_dd', 'mutsuki_dd', 'mutsuki_dd'], hk);
+    src.intel = { CN: { visible: true, everSpotted: true, detailLevel: 2,
+      estimatedCount: 8, estimatedRoles: '旧推定', misidentifiedNote: '' } };
+    src.knownBy = { CN: true };
+    const splitRes = shipApi.splitFleet(src, [0], { fleets: [src], autoConvoys: [] });
+    const playerOk = splitRes.ok && splitRes.newFleet.intel.CN.estimatedCount === 2
+      && src.intel.CN.estimatedCount === 6;
+    check('河川港3判断待ち: 分離時の索敵推定は隻数比で按分され水増しされない',
+      aiOk && playerOk,
+      JSON.stringify({ river: river?.intel?.JP, main: mixed.intel.JP,
+        det: splitRes.newFleet?.intel?.CN, src: src.intel.CN }));
+  }
+
+  // 7b. 配備救済: 長期待機ジョブは工廠で就役する
+  {
+    const st = mkState('JP');
+    const byId = byIdOf(st);
+    const kure = byId.get('kure');
+    st.bases.forEach((b) => { if (b.riverPort) { b.owner = 'CN'; delete b.accessOwner; } });
+    hist.setPair(st, 'JP', 'CN', { war: true, alignment: 'hostile', relation: -100 });
+    st.buildQueue = [{ id: 'wait_job', owner: 'JP', baseId: 'kure',
+      classKey: 'seta_gunboat', shipName: '待機砲艦', daysLeft: 0, totalDays: 60,
+      riverDeployChoice: 'deploy', riverDeployBaseId: 'wuhan',
+      waitingRiverDeploy: true, riverDeployWaitTurns: 39 }];
+    const econ = globalThis.SolomonStrategicEconomy;
+    const logs = [];
+    econ.processStrategicTurn(st, logs);
+    const commissioned = (st.fleets || []).some((f) => (f.ships || [])
+      .some((sh) => sh.name === '待機砲艦'));
+    check('河川港3判断待ち: 配備予約が解けないジョブは長期待機後に工廠で就役する',
+      commissioned && !(st.buildQueue || []).some((q) => q.id === 'wait_job'),
+      JSON.stringify({ commissioned, queue: (st.buildQueue || []).map((q) => q.id) }));
+  }
+
+  // 7c. 戦術艦砲射撃対象に河川港が入り、混成合流警告が戦術画面にある
+  {
+    const st = mkState('JP');
+    hist.setPair(st, 'JP', 'CN', { war: true, alignment: 'hostile', relation: -100 });
+    const wuhan = byIdOf(st).get('wuhan');
+    wuhan.knownBy = { ...(wuhan.knownBy || {}), JP: true };
+    const fleet = mkFleet('tac_bombard', 'JP', ['mutsuki_dd'], wuhan);
+    const found = api.findNearbyEnemyBase(fleet, 15, st.bases, 'JP');
+    const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+    check('河川港3判断待ち: 戦術画面で河川港が艦砲射撃対象になり混成合流警告がある',
+      found?.base?.id === 'wuhan' && tacSrc.includes('河川艦艇混成')
+      && tacSrc.includes('（河川港）'),
+      JSON.stringify(found?.base?.id));
+  }
+
+  // 7d. 異常セーブの受入量記録が正規化される
+  {
+    const st = mkState('JP');
+    st.currentTurn = 20;
+    const wuhan = byIdOf(st).get('wuhan');
+    wuhan.landingThroughputUsedTurn = 9999;
+    wuhan.landingThroughputUsedMen = -50;
+    wuhan.landingThroughputUsedSupply = 'x';
+    wuhan.landingThroughputWindowEndTurn = 72;
+    const nanjing = byIdOf(st).get('nanjing');
+    nanjing.landingThroughputUsedTurn = 20;
+    nanjing.landingThroughputUsedMen = 999999;
+    nanjing.landingThroughputUsedSupply = 999999;
+    const back = api.importStrategicSaveData(api.exportStrategicSaveData(st));
+    const backWuhan = back.bases.find((b) => b.id === 'wuhan');
+    const backNanjing = back.bases.find((b) => b.id === 'nanjing');
+    check('河川港3判断待ち: 異常セーブの受入量記録は未来・負数・上限超過が正規化される',
+      backWuhan.landingThroughputUsedTurn === undefined
+      && backWuhan.landingThroughputWindowEndTurn === undefined
+      && backNanjing.landingThroughputUsedMen === (backNanjing.portLv || 0) * 150
+      && backNanjing.landingThroughputUsedSupply
+        === Math.round((backNanjing.portLv || 0) * 150 * 0.30) + 60,
+      JSON.stringify([backWuhan.landingThroughputUsedTurn,
+        backNanjing.landingThroughputUsedMen, backNanjing.landingThroughputUsedSupply]));
+  }
+
+  // 8. wikiに抽象化・結氷・使用権港の明示がある
+  {
+    const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    check('河川港3判断待ち: wikiにプノンペン抽象化・結氷期・使用権港の明示がある',
+      wikiSrc.includes('プノンペンの下流をサイゴンとする連鎖')
+      && wikiSrc.includes('江陰のような河口閉塞線')
+      && wikiSrc.includes('結氷期（11月〜4月）には河川が凍結')
+      && wikiSrc.includes('使用権のある港では停泊の維持')
+      && aiSrc.includes('fleetHasRiverineShips(b.f)')
+      && aiSrc.includes('fleetGunPower'));
+  }
+} catch (e) { check('河川港3判断待ち 推し案実装回帰', false, e.stack); }
+
+
 };

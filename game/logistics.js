@@ -589,6 +589,20 @@
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
+  // 結氷期の河川揚陸制限（2026-12-23 判断待ち推し案）: アムール・松花江
+  // 水系の河川港は結氷期（11〜4月）航行自体が止まるため、敵河川港への
+  // 揚陸・友好河川港への荷下ろし・機材揚陸を止める（封鎖ミッションの
+  // 結氷期除外・補給到達率の結氷低下と揃える物理的整合）。対象港は
+  // 封鎖側 RIVER_FROZEN_EDGE_IDS と同じ水系の河川港。遡航・艦砲射撃・
+  // 停泊維持は止めない（逐次性と同じく揚陸・荷役だけに効かせる）。
+  const RIVER_FROZEN_PORT_IDS = new Set(['heihe', 'blagoveshchensk',
+    'khabarovsk', 'jiamusi', 'komsomolsk']);
+  function riverPortFrozen(state, base) {
+    if (!base?.riverPort || !RIVER_FROZEN_PORT_IDS.has(base.id)) return false;
+    const month = Number(state?.eraMonth);
+    return [11, 12, 1, 2, 3, 4].includes(month);
+  }
+  const riverFrozenReason = (base) => `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`;
   function riverDownstreamChain(base, baseList) {
     if (!base?.riverPort) return [];
     const byId = new Map((baseList || []).map((b) => [b.id, b]));
@@ -609,6 +623,10 @@
     if (!fleet) return { ok: false, river: true, reason: '揚陸艦隊がありません。', blockers: [], chain: [], capMen };
     const dock = canFleetDock(fleet, base);
     if (!dock.ok) return { ok: false, river: true, reason: dock.reason, blockers: dock.blockers, chain: [], capMen };
+    if (riverPortFrozen(state, base)) {
+      return { ok: false, river: true, frozen: true, blockers: [], chain: [], capMen,
+        reason: riverFrozenReason(base) };
+    }
     const chain = riverDownstreamChain(base, state?.bases || []);
     // 確保済みは自軍・同盟・使用権港で、地上戦が継続していないこと
     // （所有者だけ友好で戦闘中の港を確保扱いにしない。2026-12-23監査）
@@ -879,7 +897,10 @@
     return { ok: true, waypoints, nm: Math.round(dist.get(destBase.id)), path };
   }
   const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => canFleetDock(fleet, b).ok && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner)));
-  const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.canLand !== false && isEnemyFaction(b.owner, fleet.owner) && isBaseKnownTo(b, observerSide));
+  // 艦砲射撃対象: 通常拠点に加え、遡航区分内の敵河川港も対象にする
+  // （戦術画面に河川港艦砲射撃ボタンが出なかった。2026-12-23判断待ち）。
+  // 揚陸条件（下流確保・結氷期）は砲撃には課さない（逐次性現行維持）。
+  const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => (b.canLand !== false || (b.riverPort && canFleetDock(fleet, b).ok)) && isEnemyFaction(b.owner, fleet.owner) && isBaseKnownTo(b, observerSide));
   const findNearbyLandingTarget = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => !isAlliedFaction(b.owner, fleet.owner) && b.owner !== fleet.owner
     && (b.canLand !== false || (b.riverPort && riverLandingCheck({ bases: baseList }, fleet, b).ok))
     && (b.owner === 'NEUTRAL' || isBaseKnownTo(b, observerSide)));
@@ -1075,9 +1096,12 @@
   function resupplyFleetAtBase(fleet, base, turn = 1, state = null) {
     // 条約港停泊では最低限の補給だけ認める（燃料は最大の半分まで・弾薬50%まで。
     // 揚陸艇補充・魚雷補充・蓄電池充電は修理に近いため行わない）
-    const treaty = Boolean(fleet && base && fleet.owner !== base.owner
+    // 使用権港（進駐先）は通常補給を認める。条約港の最低限補給とは別扱い
+    // （2026-12-23判断待ち: 停泊維持・補給判定を使用権港へ統一）。
+    const accessPort = Boolean(fleet && base && base.accessOwner === fleet.owner);
+    const treaty = Boolean(fleet && base && !accessPort && fleet.owner !== base.owner
       && !isAlliedFaction(fleet.owner, base.owner) && canFleetTreatyDock(state, fleet, base));
-    if (!fleet || !base || (!treaty && fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '補給可能な自軍・同盟軍拠点がありません。' };
+    if (!fleet || !base || (!treaty && !accessPort && fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '補給可能な自軍・同盟軍拠点がありません。' };
     const dockChk = canFleetDock(fleet, base);
     if (!dockChk.ok) return { ok: false, reason: dockChk.reason };
     if (!fleet.dockedBaseId && calcNauticalMiles(fleet.lat, fleet.lon, base.lat, base.lon) > 30) return { ok: false, reason: '拠点の泊地圏内に接岸していません。' };
@@ -1133,8 +1157,11 @@
     return { ok: true, treaty, gotFuel, gotAmmo, gotWater, gotFood, restoredCraft: !treaty && (base.portLv || 0) > 0 ? lostCraftTotal : 0 };
   }
 
-  function unloadFleetCargoToBase(fleet, base, turn = 1) {
-    if (!fleet || !base || (fleet.owner !== base.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '揚陸可能な自軍・同盟軍拠点がありません。' };
+  function unloadFleetCargoToBase(fleet, base, turn = 1, state = null) {
+    if (!fleet || !base || (fleet.owner !== base.owner && base.accessOwner !== fleet.owner && !isAlliedFaction(fleet.owner, base.owner))) return { ok: false, reason: '揚陸可能な自軍・同盟軍拠点がありません。' };
+    // 友好河川港への荷下ろしも結氷期は止める（敵港揚陸と物理的整合。
+    // 状態が渡らない旧呼び出しでは月が分からないため判定しない）
+    if (state && riverPortFrozen(state, base)) return { ok: false, frozen: true, reason: riverFrozenReason(base) };
     // 自軍・同盟の河川港への荷下ろしは積載と対になる基本操作として可
     // （敵河川港への強襲上陸不可とは別。2026-12-23監査: canLand=false一律拒否で
     // 重慶等へ入港しても降ろせなかった）。遡航区分超過艦は泊地圏からも降ろせない。
@@ -2179,7 +2206,7 @@
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,
-    RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck,
+    RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck, riverPortFrozen, riverFrozenReason,
     TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
