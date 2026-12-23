@@ -184,6 +184,8 @@
 - [requisitioned-transport-2026-12-20.md](requisitioned-transport-2026-12-20.md)
 - [requisitioned-transport-national-2026-12-20.md](requisitioned-transport-national-2026-12-20.md)
 - [sea-blockade-supply-2026-12-22.md](sea-blockade-supply-2026-12-22.md)
+- [sea-blockade-stage2-2026-12-24.md](sea-blockade-stage2-2026-12-24.md)
+- [sea-blockade-stage2-audit-2026-12-24.md](sea-blockade-stage2-audit-2026-12-24.md)
 - [small-base-frontline-supply-2026-12-20.md](small-base-frontline-supply-2026-12-20.md)
 - [tier3-zero-production-2026-12-19.md](tier3-zero-production-2026-12-19.md)
 - [uk-transport-2026-12-20.md](uk-transport-2026-12-20.md)

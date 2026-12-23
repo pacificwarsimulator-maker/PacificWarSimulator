@@ -1963,7 +1963,7 @@ if(!enemies.length){
 const byBase={};const seen=new Set();
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];
 if(!b||!b.id||seen.has(b.id))continue;seen.add(b.id);
-byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id};}
+byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,approachCause:''};}
 return {byBase,edges:[],side};}
 const allySet=new Set([side]),enemySet=new Set(enemies);
 {const owners=new Set();
@@ -2056,7 +2056,7 @@ const uniq=[...byId.values()];
 const result={byBase:{},edges:[],side};
 const finish=()=>{perState.set(side,{sig,baseCount,result});return result;};
 // 交戦相手なし: 封鎖は働かず全拠点満額（平時バランス不変）
-if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id};});return finish();}
+if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,approachCause:''};});return finish();}
 // 辺の構築（海路 routes ＋ 陸路 landRoutes。陸路は大きい方を取る形で同じグラフへ）
 const edgeMap=new Map();
 const addEdge=(a,b,kind,extra={})=>{
@@ -2271,6 +2271,64 @@ e.cause=frozen?(/松花江/.test(e.name||'')?'松花江の結氷期':'アムー�
 :causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
 result.edges=edges.filter(e=>e.kind!=='land'||e.waterRoute)
 .map(e=>({from:e.from,to:e.to,kind:e.kind,waterRoute:Boolean(e.waterRoute),pass:e.pass,cause:e.cause})); // 敵圧の正確値P/Eは返さない（情報公開範囲）
+// 港接近率（2026-12-24封鎖第2段階）: 輸入船がその港へ入れる度合い。
+// 到達率は自軍大港湾が補給源（0.85〜1.0）化するため輸入港の封鎖を
+// 表せない。接続する最良の海路・短距離航路辺の通過率と、港近傍の
+// 敵航空・守備・哨戒圧への直接接近率（辺と同じ式）の幾何平均を取る。
+// 河川辺・陸路は輸入船の接近経路ではないため数えない。
+const approachById=new Map();
+{
+const bestSea=new Map();
+edges.forEach(e=>{
+if(!(e.kind==='sea'||e.kind==='ferry'||e.seaSegment))return;
+[e.from,e.to].forEach(id=>{
+const cur=bestSea.get(id);
+if(!cur||e.pass>cur.pass)bestSea.set(id,{pass:e.pass,cause:e.cause||''});});});
+// 近傍圧力の探索用バケット（敵圧は航空基地以外（港・守備・要塞）も数えるため全拠点）
+const pressureBuckets=new Map();
+uniq.forEach(b=>{const k=Math.floor(blockadeNum(b.lat)/5)+':'+Math.floor(((blockadeNum(b.lon)+540)%360)/5);
+if(!pressureBuckets.has(k))pressureBuckets.set(k,[]);pressureBuckets.get(k).push(b);});
+const nearbyBases=(lat,lon)=>{const out=[];
+const la=Math.floor(lat/5),lo=Math.floor(((lon+540)%360)/5);
+const lonSpan=Math.min(6,Math.max(1,Math.ceil(5/Math.max(0.25,Math.cos(lat*Math.PI/180)))));
+for(let i=-1;i<=1;i++)for(let j=-lonSpan;j<=lonSpan;j++){
+const cell=pressureBuckets.get((la+i)+':'+(((lo+j)%72+72)%72));if(cell)out.push(...cell);}
+return out;};
+uniq.forEach(b=>{
+if(blockadeNum(b.portLv)<=0)return;
+let P=0,E=0,topCause='',topP=0;
+const bLat=blockadeNum(b.lat),bLon=blockadeNum(b.lon);
+nearbyBases(bLat,bLon).forEach(x=>{
+const d=blockadeDistNm(bLat,bLon,x.lat,x.lon);
+if(d>=bal.nearbyNm)return;
+const fade=1-d/bal.nearbyNm;
+if(enemySet.has(x.owner)){
+const p=(bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.portLv)
++Math.min(bal.enemyAirCap,blockadeAirCount(x)/bal.enemyAirPer)
++Math.min(bal.enemyMenCap,blockadeMen(x)/bal.enemyMenPer)
++0.3*blockadeNum(x.fortLevel))*fade;
+if(p>0.03){P+=p;if(p>topP){topP=p;topCause=`${x.short||x.id}からの敵航空・守備圧`;}}
+}else if(allySet.has(x.owner)||x.owner===b.owner){
+E+=(bal.allyAirLv*blockadeNum(x.airbaseLv)
++Math.min(bal.allyAirCap,blockadeAirCount(x)/bal.allyAirPer))*fade;}});
+fleetPressure.forEach(f=>{
+if(Math.abs(f.lat-bLat)>5)return;
+const d=blockadeDistNm(bLat,bLon,f.lat,f.lon);
+if(d>=bal.fleetNm)return;
+const fade=1-d/bal.fleetNm;
+if(enemySet.has(f.owner)){
+if(f.mission==='avoid'||f.mission==='transport')return;
+const p=f.strength*(f.mission==='decisive'?0.5:1)*fade;
+if(p>0.03){P+=p;if(p>topP){topP=p;topCause=f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊';}}
+}else if(allySet.has(f.owner)||f.owner===b.owner){
+if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')
+E+=(f.strength+(f.hasFast&&f.mission==='escort'?0.3:0))*fade;}});
+const direct=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
+const sea=bestSea.get(b.id);
+const rate=clamp(Math.sqrt(direct*(sea?sea.pass:direct)),bal.floor,1);
+approachById.set(b.id,{rate,
+cause:rate>=0.99?'':(sea&&sea.pass<direct&&sea.cause)?sea.cause:topCause});});
+}
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
 const adj=new Map(uniq.map(b=>[b.id,[]]));
 edges.forEach(e=>{adj.get(e.from)?.push(e);adj.get(e.to)?.push(e);});
@@ -2336,16 +2394,26 @@ uniq.forEach(b=>{
 const d=dist.get(b.id);
 const hasGraph=(adj.get(b.id)||[]).length>0;
 // グラフ外（合成状態・接続なし）は情報なしとして満額にし、既存経路を壊さない
-if(!hasGraph||!dist.size){result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id};return;}
+const approach=approachById.get(b.id);
+if(!hasGraph||!dist.size){result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,
+approachRate:approach?approach.rate:1,approachCause:approach?approach.cause:''};return;}
 const path=[];let cur=b.id,guard=0;
 while(cur&&guard++<400){path.unshift(cur);cur=prev.get(cur)?.from;}
 result.byBase[b.id]={rate:clamp(d||0,bal.floor,1),path,
-bottleneck:prev.get(b.id)?.bottleneck||null,sourceId:prev.get(b.id)?.sourceId||null};});
+bottleneck:prev.get(b.id)?.bottleneck||null,sourceId:prev.get(b.id)?.sourceId||null,
+approachRate:approach?approach.rate:1,approachCause:approach?approach.cause:''};});
 return finish();
 }
 function supplyArrivalRate(state,side,baseId){
 if(!baseId)return 1;
 return seaSupplyArrival(state,side).byBase[baseId]?.rate??1;}
+// 輸入港への接近率（封鎖第2段階）。自軍・同盟港の表示と輸入計算用。
+// 敵港の正確値をUIへ出す用途には使わない（中国輸入は推定帯表示のみ）。
+function portApproachInfo(state,side,baseId){
+if(!baseId)return{rate:1,cause:''};
+const info=seaSupplyArrival(state,side).byBase[baseId];
+return{rate:info?.approachRate??1,cause:info?.approachCause||''};}
+function portApproachRate(state,side,baseId){return portApproachInfo(state,side,baseId).rate;}
 // 前線補給の配分先計画（2026-12-20 小拠点・前線補給バランス）
 // 旧方式は弾薬の絶対量が少ない順に上位6件へ均等割りしていたため、初期弾薬の
 // 少ない港1・tier3小拠点（無守備・無航空を含む）が無条件に最優先され、
@@ -4334,6 +4402,8 @@ frontlineSupplyPlan,
 FRONTLINE_SUPPLY_BALANCE,
 seaSupplyArrival,
 supplyArrivalRate,
+portApproachInfo,
+portApproachRate,
 SEA_BLOCKADE_BALANCE,
 completeBaseExpansion,
 processGarrisonGrowth,

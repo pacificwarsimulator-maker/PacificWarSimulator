@@ -1721,22 +1721,46 @@
     const hkOpen = baseMap.get('hong_kong')?.owner === 'UK' && baseMap.get('guangzhou')?.owner === 'CN';
     // 戦争判定は外交状態のみ（日付フォールバックで開戦見送りでも封鎖される事故防止）
     const atWarJP = Boolean(global.SolomonHistorical?.isWarPair?.('CN', 'JP', strategicState));
-    // 封鎖係数: 港Lv加重に比例し、開戦後は沿岸封鎖で細る。年次減衰で封鎖が年々強まる（I）。
-    const blockadeDecay = atWarJP ? Math.max(0.55, 1 - Math.max(0, d.year - 1937) * 0.06) : 1;
+    // 封鎖係数の統合（2026-12-24封鎖第2段階）: 旧・年次減衰は廃止し、
+    // 港加重へ港ごとの接近率（海路グラフ＋港近傍の日本軍航空・哨戒圧）を
+    // 掛けた実効港加重で決める。港喪失と実際の封鎖圧の両方が効き、
+    // 年次減衰との二重計上はしない。香港経由も香港の接近率で細る。
+    const hist = global.SolomonHistorical;
+    // 港ごとに portApproachInfo を呼ぶと封鎖キャッシュ署名を港数だけ再計算する
+    // ため、到達率表を1回だけ引く（2026-12-24監査）。
+    const cnArrival = hist?.seaSupplyArrival ? hist.seaSupplyArrival(strategicState, 'CN') : null;
+    const approachOf = (id) => {
+      const info = cnArrival?.byBase?.[id];
+      return { rate: info?.approachRate ?? 1, cause: info?.approachCause || '' };
+    };
+    const portApproaches = cnPorts.map((id) => ({ id, weight: cnImportPortWeight(id, d.year), ...approachOf(id) }));
+    const effectivePortWeight = portApproaches.reduce((a, x) => a + x.weight * Math.max(0, Math.min(1, x.rate)), 0);
+    const hkApproach = hkOpen ? approachOf('hong_kong') : { rate: 0, cause: '' };
     const importFactor = portWeight === 0 && !hkOpen ? 0
-      : atWarJP ? Math.min(0.45, (0.05 * portWeight + (hkOpen ? 0.18 : 0)) * blockadeDecay)
+      : atWarJP ? Math.min(0.45, 0.05 * effectivePortWeight + (hkOpen ? 0.18 * Math.max(0, Math.min(1, hkApproach.rate)) : 0))
       : Math.min(1, 0.3 + 0.7 * (portWeight / maxPortWeight) + (hkOpen ? 0.08 : 0));
+    // 表示用の推定帯（正確な係数は敵情報として出さない）
+    const blockadeBand = importFactor <= 0 ? '停止'
+      : !atWarJP ? '通常'
+      : importFactor < 0.08 ? 'ほぼ停止に近い'
+      : importFactor < 0.2 ? '大きく細っている'
+      : importFactor < 0.38 ? '細っている' : 'やや細っている';
+    const worstPort = portApproaches.slice()
+      .sort((a, b) => b.weight * (1 - b.rate) - a.weight * (1 - a.rate))[0];
     const routeActive = (id) => Boolean(strategicState.aidRoutes?.[id]?.active && !strategicState.aidRoutes?.[id]?.blocked);
     const suRoutes = routeActive('aid_northwest') ? ['aid_northwest'] : [];
     const usRoutes = ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift'].filter(routeActive);
-    return { cnPorts, portWeight, hkOpen, atWarJP, importFactor, suRoutes, usRoutes,
+    return { cnPorts, portWeight, effectivePortWeight, hkOpen, hkApproachRate: hkApproach.rate,
+      atWarJP, importFactor, blockadeBand,
+      blockadeCause: worstPort && worstPort.rate < 0.9 ? worstPort.cause : '',
+      suRoutes, usRoutes,
       chongqingCN: baseMap.get('chongqing')?.owner === 'CN', yananCCP: baseMap.get('yanan')?.owner === 'CCP' };
   }
   function processChinaProcurement(strategicState, dateInfo, _logs = []) {
     if (!strategicState || !dateInfo) return null;
     const cp = ensureChinaProcurement(strategicState);
     const st = chinaProcurementStatus(strategicState, dateInfo);
-    cp.status = { importFactor: st.importFactor, cnPorts: st.cnPorts, hkOpen: st.hkOpen, suRoutes: st.suRoutes, usRoutes: st.usRoutes, year: dateInfo.year, month: dateInfo.month };
+    cp.status = { importFactor: st.importFactor, blockadeBand: st.blockadeBand, cnPorts: st.cnPorts, hkOpen: st.hkOpen, suRoutes: st.suRoutes, usRoutes: st.usRoutes, year: dateInfo.year, month: dateInfo.month };
     if (!(strategicState.bases || []).some((b) => b.owner === 'CN' || b.owner === 'CCP')) return cp;
     // 重慶喪失時は供与（援蒋ルート経由）を止める。輸入は港湾支配のみで判定する。
     const aidOpen = st.chongqingCN;
@@ -1816,7 +1840,8 @@
     return {
       importText: st.importFactor <= 0 ? '停止（輸入港を喪失）'
         : !hasImport ? '契約終了（対象兵器なし）'
-        : `納入中${st.atWarJP ? '（沿岸封鎖で細っている模様）' : ''}`,
+        : st.atWarJP ? `納入中（沿岸封鎖で${st.blockadeBand}模様）`
+        : '納入中（推定）',
       suText: !st.chongqingCN ? '停止（重慶喪失）'
         : !st.suRoutes.length ? '停止（西北ルート遮断／未開始）'
         : !hasSU ? '契約終了（対象兵器なし）'

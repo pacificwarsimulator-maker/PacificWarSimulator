@@ -223,6 +223,8 @@
           rec.cap = cap;
           rec.stock = Math.max(0, Math.min(cap, Number.isFinite(rec.stock) ? rec.stock : Math.round(cap * 0.75)));
           rec.lastDelivered = Number.isFinite(rec.lastDelivered) ? Math.max(0, rec.lastDelivered) : 0;
+          rec.lastImportFactor = Number.isFinite(rec.lastImportFactor)
+            ? Math.max(0, Math.min(1, rec.lastImportFactor)) : null;
         }
       });
     });
@@ -320,6 +322,45 @@
     strategicState.tradeContracts = strategicState.tradeContracts.filter((c) => c.amountPerTurn > 0);
     return { ok: true, amount, cap, cost, capacity };
   }
+  // === 貿易輸入の港ごと封鎖減衰（2026-12-24封鎖第2段階） ===
+  // 受け入れ港（港Lv3以上・非河川港）ごとの接近率（海路グラフ＋港近傍圧力）
+  // から到着係数 0.5＋0.5×接近率 を作る。船腹係数で商船損耗を既に数えて
+  // いるため感応度は半分にし、完全封鎖でも細い経路が残る下限0.5とする。
+  // 配分重みにも係数を掛けて安全な港へ寄せ、総量は港重み・空き容量で
+  // 加重した係数で減衰させる。平時（交戦相手なし）は接近率1で不変。
+  const TRADE_BLOCKADE_FLOOR = 0.5;
+  function importPortWeight(resourceKey, b) {
+    const ind = b.industry || {}, port = b.portLv || 0;
+    if (resourceKey === 'scrapIron' || resourceKey === 'ironOre') return (ind.steelWorks || 0) * 3000 + port * 100;
+    if (resourceKey === 'coal') return ((ind.steelWorks || 0) + (ind.syntheticFuel || 0)) * 4000 + port * 100;
+    if (resourceKey === 'machineTools') return (ind.militaryFactory || 0) * 2000 + (ind.civilianFactory || 0) * 800 + port * 100;
+    return b.maxStock?.[resourceKey] || 0;
+  }
+  function tradeImportBlockadeInfo(strategicState, owner, resourceKey, gross = 0) {
+    const hist = global.SolomonHistorical;
+    // 港ごとに portApproachInfo を呼ぶと封鎖キャッシュ署名（全拠点・全艦隊走査）を
+    // 港数だけ再計算する（外交画面は貿易行48件分呼ぶため描画が重くなる）。
+    // 到達率表を1回だけ引いて港ごとの接近率を読む（2026-12-24監査）。
+    const arrival = hist?.seaSupplyArrival ? hist.seaSupplyArrival(strategicState, owner) : null;
+    const ports = (strategicState.bases || [])
+      .filter((b) => b.owner === owner && !b.riverPort && (b.portLv || 0) >= 3)
+      .map((b) => {
+        const weight = importPortWeight(resourceKey, b);
+        const info = arrival?.byBase?.[b.id];
+        const approach = { rate: info?.approachRate ?? 1, cause: info?.approachCause || '' };
+        const factor = TRADE_BLOCKADE_FLOOR + (1 - TRADE_BLOCKADE_FLOOR) * Math.max(0, Math.min(1, approach.rate));
+        const free = Math.max(0, (b.maxStock?.[resourceKey] || 0) - (b[resourceKey] || 0));
+        // 空きの少ない港は、配送量に対して受け入れ可能な割合だけ重みを持つ
+        const effWeight = weight * (gross > 0 ? Math.max(0, Math.min(1, free / gross)) : 1);
+        return { base: b, weight, effWeight, free, approachRate: approach.rate, cause: approach.cause || '', factor };
+      })
+      .filter((x) => x.weight > 0);
+    const wTotal = ports.reduce((a, x) => a + x.effWeight, 0);
+    if (!ports.length || wTotal <= 0) return { factor: 1, ports, worst: null };
+    const factor = ports.reduce((a, x) => a + x.effWeight * x.factor, 0) / wTotal;
+    const worst = ports.slice().sort((a, b) => b.effWeight * (1 - b.factor) - a.effWeight * (1 - a.factor))[0];
+    return { factor, ports, worst: worst && worst.factor < 0.99 ? worst : null };
+  }
   function processTradeContracts(strategicState, logs = []) {
     const logi = getLogi();
     // 旧セーブの重複契約（同一 owner/partner/resource）は統合し、交渉上限の迂回を防ぐ
@@ -367,24 +408,31 @@
     // 第2パス: 輸出枠在庫残量で制限して配送する
     plans.forEach(({ c, desired }) => {
       const pool = pools?.[c.partner]?.[c.resourceKey];
-      const delivered = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
-      if (pool) { pool.stock = Math.max(0, pool.stock - delivered); }
+      const gross = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
+      // 港ごと封鎖減衰: 届かなかった分は輸出枠在庫を消費せずプールへ残す
+      const blockade = tradeImportBlockadeInfo(strategicState, c.owner, c.resourceKey, gross);
+      const delivered = Math.round(gross * blockade.factor);
+      const blocked = Math.max(0, gross - delivered);
+      if (pool) {
+        pool.stock = Math.max(0, pool.stock - delivered);
+        pool.lastImportFactor = blockade.factor;
+      }
+      if (blocked >= 20 && blockade.factor < 0.92
+        && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 5 === 0) {
+        const worst = blockade.worst;
+        logs.push(`【港湾封鎖】${logi.ownerLabel?.(c.partner) || c.partner}からの${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入は、受け入れ港への敵圧・荒天で到着が約${Math.round(blockade.factor * 100)}%に細っています（${blocked}未達${worst ? `、${worst.base.short || worst.base.id}方面${worst.cause ? `・主因: ${worst.cause}` : ''}` : ''}）。護衛艦隊・航空優勢・安全な受け入れ港の確保で改善できます。`);
+      }
       if (delivered <= 0) {
-        if (desired > 0 && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 10 === 0) {
+        if (desired > 0 && gross <= 0 && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 10 === 0) {
           logs.push(`【輸出枠在庫枯渇】${logi.ownerLabel?.(c.partner) || c.partner}の${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸出余力が尽き、輸入が止まっています。`);
         }
         return;
       }
-      // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）
-      const ports = (strategicState.bases || []).filter((b) => b.owner === c.owner && !b.riverPort && (b.portLv || 0) >= 3);
-      // 屑鉄・石炭は製鉄所、工作機械は工場のある港へ寄せて配分する
-      const weightOf = (b) => {
-        const ind = b.industry || {}, port = b.portLv || 0;
-        if (c.resourceKey === 'scrapIron' || c.resourceKey === 'ironOre') return (ind.steelWorks || 0) * 3000 + port * 100;
-        if (c.resourceKey === 'coal') return ((ind.steelWorks || 0) + (ind.syntheticFuel || 0)) * 4000 + port * 100;
-        if (c.resourceKey === 'machineTools') return (ind.militaryFactory || 0) * 2000 + (ind.civilianFactory || 0) * 800 + port * 100;
-        return b.maxStock?.[c.resourceKey] || 0;
-      };
+      // 輸入分は自国港へ備蓄上限に比例して配分する（一港集中による上限廃棄を防ぐ）。
+      // 屑鉄・石炭は製鉄所、工作機械は工場のある港へ寄せ、封鎖の弱い港を優先する。
+      const ports = blockade.ports.map((x) => x.base);
+      const factorByBaseId = new Map(blockade.ports.map((x) => [x.base.id, x.factor]));
+      const weightOf = (b) => importPortWeight(c.resourceKey, b) * (factorByBaseId.get(b.id) ?? 1);
       // 石炭は到着分を港（65%）と鉄道石炭備蓄（35%）へ分割する。
       // 全量を港へ入れた上に鉄道へ上乗せする二重計上はしない。
       const railShare = c.resourceKey === 'coal' ? Math.round(delivered * 0.35) : 0;
@@ -433,7 +481,9 @@
         const hist = global.SolomonHistorical?.ensureHistoricalSystems?.(strategicState);
         const rs = hist?.railStock?.[c.owner], railBase = global.SolomonHistorical?.RAIL_STOCK_BASE?.[c.owner];
         let railStored = 0;
-        if (rs && railBase) {
+        // 受け入れ港が1つも無い場合は輸入船が着けないため、鉄道備蓄への
+        // 直接配送もしない（港へ着いた石炭の内陸配分が鉄道分。2026-12-24監査）
+        if (rs && railBase && ports.length) {
           const want = railShare + Math.max(0, portShare - portStored);
           railStored = Math.max(0, Math.min(want, Math.round(railBase.coal * 1.6) - (rs.coal || 0)));
           rs.coal = (rs.coal || 0) + railStored;
@@ -465,7 +515,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, partnerOutputEstimate, partnerDomesticDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, tradeImportBlockadeInfo, TRADE_BLOCKADE_FLOOR, partnerOutputEstimate, partnerDomesticDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);

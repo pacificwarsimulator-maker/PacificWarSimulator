@@ -850,6 +850,151 @@ try {
 } catch (e) { check('封鎖・補給到達率回帰', false, e.stack); }
 
 
+// 封鎖第2段階（2026-12-24）: 貿易輸入の港ごと減衰・中国封鎖係数の統合
+try {
+  const hist = globalThis.SolomonHistorical;
+  const trade = globalThis.SolomonStrategicTrade;
+  const transport = globalThis.SolomonStrategicTransport;
+  const byId = (st, id) => st.bases.find((b) => b.id === id);
+  const setWar = (st, a, b) => {
+    const p = st.historical.diplomacyPairs[[a, b].sort().join('-')];
+    if (p) { p.war = true; p.alignment = 'hostile'; }
+  };
+  const mk = (year, month) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = year; st.eraMonth = month;
+    return st;
+  };
+  const patrolFleet = (id, owner, base, n = 8) => ({
+    id, name: id, short: id, owner, type: 'DD', formation: 'double_column',
+    lat: base.lat + 0.4, lon: base.lon + 0.4, dockedBaseId: null, mission: 'patrol',
+    speedMode: 'cruise', fuel: 1000, maxFuel: 1200, waypoints: [], cargoLoad: {}, troopLoad: [],
+    ships: Array.from({ length: n }, (_, i) => ({ name: `${id}${i}`, classKey: 'kagero_dd', mods: [], airUnits: {} }))
+  });
+  // 平時は接近率・貿易係数とも満額（現行と同一）
+  const stPeace = mk(1935, 1);
+  check('封鎖第2段階: 平時は港接近率と貿易到着係数が満額',
+    hist.portApproachRate(stPeace, 'JP', 'tokyo') === 1
+    && trade.tradeImportBlockadeInfo(stPeace, 'JP', 'crudeOil').factor === 1);
+  // 敵哨戒艦隊を港近海に置くと接近率が下がり、自軍護衛で回復する
+  const stPort = mk(1943, 8);
+  ['US', 'UK', 'AU', 'NL', 'CN'].forEach((o) => setWar(stPort, 'JP', o));
+  const tokyoSafe = hist.portApproachRate(stPort, 'JP', 'tokyo');
+  stPort.fleets.push(patrolFleet('us_patrol_tokyo', 'US', byId(stPort, 'tokyo')));
+  const tokyoThreatened = hist.portApproachInfo(stPort, 'JP', 'tokyo');
+  const escort = patrolFleet('jp_escort_tokyo', 'JP', byId(stPort, 'tokyo'));
+  escort.mission = 'escort';
+  stPort.fleets.push(escort);
+  const tokyoEscorted = hist.portApproachRate(stPort, 'JP', 'tokyo');
+  check('封鎖第2段階: 敵哨戒で港接近率が下がり護衛で回復する（主因表示あり）',
+    tokyoSafe > 0.99 && tokyoThreatened.rate < tokyoSafe - 0.05
+    && tokyoEscorted > tokyoThreatened.rate && tokyoThreatened.cause.length > 0,
+    JSON.stringify({ tokyoSafe, tokyoThreatened, tokyoEscorted }));
+  // 貿易輸入: 受け入れ港を東京だけに絞り、敵哨戒の有無で到着量とプール消費を比べる
+  const mkTrade = (withEnemy) => {
+    const st = mk(1943, 8);
+    ['US', 'UK', 'AU', 'NL', 'CN'].forEach((o) => setWar(st, 'JP', o));
+    st.bases.forEach((b) => {
+      if (b.owner === 'JP' && b.id !== 'tokyo' && !b.riverPort && (b.portLv || 0) >= 3) b.owner = 'NEUTRAL';
+    });
+    byId(st, 'tokyo').coal = 0;
+    st.tradeContracts = [{ id: 't_man_coal', owner: 'JP', partner: 'MAN', resourceKey: 'coal', amountPerTurn: 500, status: 'active' }];
+    trade.ensureTradePools(st);
+    st.tradePools.MAN.coal.stock = 1000;
+    st.tradePoolTurn = st.currentTurn; // 補充を止めて配送だけを見る
+    if (withEnemy) st.fleets.push(patrolFleet('us_patrol_tokyo2', 'US', byId(st, 'tokyo')));
+    const logs = [];
+    trade.processTradeContracts(st, logs);
+    return { st, logs, factor: st.tradePools.MAN.coal.lastImportFactor,
+      delivered: st.tradePools.MAN.coal.lastDelivered, poolStock: st.tradePools.MAN.coal.stock };
+  };
+  const tradeSafe = mkTrade(false);
+  const tradeBlocked = mkTrade(true);
+  check('封鎖第2段階: 港湾封鎖で貿易輸入が細り未達分はプールを消費しない',
+    tradeSafe.factor > 0.99 && tradeBlocked.factor < tradeSafe.factor - 0.03
+    && tradeBlocked.delivered < tradeSafe.delivered
+    && tradeBlocked.poolStock > tradeSafe.poolStock,
+    JSON.stringify({ safe: tradeSafe.factor, blocked: tradeBlocked.factor,
+      dSafe: tradeSafe.delivered, dBlocked: tradeBlocked.delivered,
+      pSafe: tradeSafe.poolStock, pBlocked: tradeBlocked.poolStock }));
+  // 中国封鎖係数: 1937年は上限、港喪失で細り、哨戒圧でも細る。年次減衰はない
+  const stCn37 = mk(1937, 9);
+  setWar(stCn37, 'JP', 'CN'); setWar(stCn37, 'MAN', 'CN');
+  const cn37 = transport.chinaProcurementStatus(stCn37, { year: 1937, month: 9 });
+  const mkCn38 = (withFleet) => {
+    const st = mk(1938, 6);
+    setWar(st, 'JP', 'CN'); setWar(st, 'MAN', 'CN');
+    ['shanghai', 'nanjing', 'tianjin', 'qingdao', 'hangzhou', 'lianyungang']
+      .forEach((id) => { byId(st, id).owner = 'JP'; });
+    byId(st, 'shanghai').airbaseLv = 3;
+    byId(st, 'shanghai').airUnits = { a6m2: 60 };
+    if (withFleet) {
+      st.fleets.push(patrolFleet('jp_patrol_guangzhou', 'JP', byId(st, 'guangzhou'), 12));
+      st.fleets.push(patrolFleet('jp_patrol_hk', 'JP', byId(st, 'hong_kong'), 12));
+    }
+    return st;
+  };
+  const cn38 = transport.chinaProcurementStatus(mkCn38(false), { year: 1938, month: 6 });
+  const cn38Fleet = transport.chinaProcurementStatus(mkCn38(true), { year: 1938, month: 6 });
+  const cn44Same = transport.chinaProcurementStatus(mkCn38(false), { year: 1944, month: 6 });
+  const stCn40 = mk(1940, 6);
+  setWar(stCn40, 'JP', 'CN'); setWar(stCn40, 'MAN', 'CN');
+  ['shanghai', 'nanjing', 'tianjin', 'qingdao', 'hangzhou', 'lianyungang', 'guangzhou', 'xiamen', 'shantou']
+    .forEach((id) => { byId(stCn40, id).owner = 'JP'; });
+  byId(stCn40, 'guangzhou').airbaseLv = 3;
+  byId(stCn40, 'guangzhou').airUnits = { a6m2: 60 };
+  const cn40 = transport.chinaProcurementStatus(stCn40, { year: 1940, month: 6 });
+  check('封鎖第2段階: 中国輸入係数は港喪失と哨戒圧で細り年次減衰で細らない',
+    cn37.importFactor >= 0.44 && cn38.importFactor <= cn37.importFactor
+    && cn38Fleet.importFactor < cn38.importFactor - 0.02
+    && Math.abs(cn44Same.importFactor - cn38.importFactor) < 1e-9
+    && cn40.importFactor > 0 && cn40.importFactor < 0.08,
+    JSON.stringify({ cn37: cn37.importFactor, cn38: cn38.importFactor,
+      cn38Fleet: cn38Fleet.importFactor, cn40: cn40.importFactor }));
+  // 情報公開: 中国輸入は推定帯のみ（正確な％を出さない）、自軍貿易は到着推定と主因
+  const cnSummary = transport.chinaProcurementSummary(mkCn38(true));
+  const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('封鎖第2段階: 中国輸入は推定帯のみ・自軍貿易は到着推定と主因・wiki説明あり',
+    cnSummary.importText.includes('模様') && !/\d+%/.test(cnSummary.importText)
+    && modalSrc.includes('tradeImportBlockadeInfo') && modalSrc.includes('港湾封鎖・荒天で到着推定')
+    && wikiSrc.includes('港湾封鎖') && wikiSrc.includes('港ごとの沿岸封鎖'),
+    cnSummary.importText);
+  // 監査（2026-12-24）: 受け入れ港が無い石炭輸入は鉄道備蓄へ直接届かない
+  const stNoPort = mk(1943, 8);
+  stNoPort.bases.forEach((b) => {
+    if (b.owner === 'JP' && !b.riverPort && (b.portLv || 0) >= 3) b.owner = 'NEUTRAL';
+  });
+  stNoPort.tradeContracts = [{ id: 't_noport_coal', owner: 'JP', partner: 'MAN', resourceKey: 'coal', amountPerTurn: 500, status: 'active' }];
+  trade.ensureTradePools(stNoPort);
+  stNoPort.tradePools.MAN.coal.stock = 1000;
+  stNoPort.tradePoolTurn = stNoPort.currentTurn;
+  const railBefore = stNoPort.historical.railStock.JP.coal;
+  trade.processTradeContracts(stNoPort, []);
+  check('封鎖第2段階監査: 受け入れ港なしの石炭輸入は鉄道備蓄へ届かずプールも減らない',
+    stNoPort.historical.railStock.JP.coal === railBefore
+    && stNoPort.tradePools.MAN.coal.stock === 1000
+    && stNoPort.tradePools.MAN.coal.lastDelivered === 0,
+    JSON.stringify({ railBefore, railAfter: stNoPort.historical.railStock.JP.coal,
+      pool: stNoPort.tradePools.MAN.coal.stock, delivered: stNoPort.tradePools.MAN.coal.lastDelivered }));
+  // 監査: 戦時全陣営で接近率は下限0.05〜1.00・有限、敵圧の正確値P/Eを返さない
+  const stWar = mk(1943, 8);
+  [['JP', 'US'], ['JP', 'UK'], ['JP', 'CN'], ['JP', 'AU'], ['JP', 'NL'], ['DE', 'SU']]
+    .forEach(([a, b]) => setWar(stWar, a, b));
+  let approachOk = true;
+  for (const side of ['JP', 'US', 'UK', 'CN', 'AU', 'NL', 'SU', 'DE']) {
+    const r = hist.seaSupplyArrival(stWar, side);
+    for (const v of Object.values(r.byBase)) {
+      if (!Number.isFinite(v.approachRate) || v.approachRate < 0.05 || v.approachRate > 1
+        || v.P !== undefined || v.E !== undefined) approachOk = false;
+    }
+    for (const e of r.edges) if (e.P !== undefined || e.E !== undefined) approachOk = false;
+  }
+  check('封鎖第2段階監査: 接近率は0.05〜1.00で敵圧の正確値を返さない', approachOk);
+} catch (e) { check('封鎖第2段階回帰', false, e.stack); }
+
+
 // 海路データ是正一括（2026-12-22）回帰: 辺種別・河川辺・nm焼き込み・ゲート/コリドー・軌間
 try {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
