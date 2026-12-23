@@ -1430,6 +1430,61 @@ try {
         .includes('<img')
       && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'emily_2'))
         .includes('<img'));
+    // 九三式装甲自動車登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 火災絵・潜行絵なし、九二式重装甲車・九四式軽装甲車・
+    // 九七式軽装甲車テケへ漏れない
+    const type93CarEntry = all.find((e) => e.kind === 'ground' && e.key === 'type93_armored_car');
+    const type93CarHtml = enc.detailHtml(type93CarEntry);
+    check('兵器イラスト: 九三式装甲自動車は図鑑で通常絵のみ・隣接装備へ漏れない',
+      all.filter((e) => e.key === 'type93_armored_car').length === 1
+      && enc.filterEntries({ query: '九三式装甲自動車' })
+        .some((e) => e.key === 'type93_armored_car')
+      && enc.filterEntries({ query: '装甲自動車' })
+        .some((e) => e.key === 'type93_armored_car')
+      && type93CarHtml.includes('src="assets/weapon-art/ground/type93_armored_car.svg?v=')
+      && !type93CarHtml.includes('type93_armored_car_fire.svg')
+      && !type93CarHtml.includes('type93_armored_car_submerged.svg')
+      && !type93CarHtml.includes('type95_hago.svg')
+      && type93CarHtml.includes('九三式装甲自動車')
+      && type93CarHtml.includes('海軍陸戦隊用装甲車')
+      && type93CarHtml.includes('width="1280" height="720"')
+      && type93CarHtml.includes('class="enc-art enc-art-ground"')
+      && type93CarHtml.includes('alt="九三式装甲自動車のイラスト"')
+      && !type93CarHtml.includes('イラストは姿の一例です')
+      && type93CarHtml.includes('onerror=')
+      && (type93CarHtml.match(/<img/g) || []).length === 1
+      && manifest.path('ground', 'type93_armored_car', false)
+        === `assets/weapon-art/ground/type93_armored_car.svg?v=${manifest.ground.type93_armored_car[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.ground.type93_armored_car[2])
+      && manifest.path('ground', 'type93_armored_car', true) === null
+      && manifest.path('ground', 'type93_armored_car', 'submerged') === null
+      && JSON.stringify(manifest.size('ground', 'type93_armored_car', false)) === '[1280,720]'
+      && manifest.ground.type93_armored_car[2] !== manifest.ground.type95_hago[2]
+      && manifest.path('ground', 'type92_tankette', false) === null
+      && manifest.path('ground', 'type94_tankette', false) === null
+      && manifest.path('ground', 'type97_teke', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type92_tankette'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type94_tankette'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type97_teke'))
+        .includes('<img'));
+    const groundTypes93 = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('九三式装甲自動車監査: 武装表記・対装甲序列・エピソード採用年と生産数を是正',
+      groundTypes93.type93_armored_car.note.includes('ヴィッカース重機関銃1挺')
+      && groundTypes93.type93_armored_car.note.includes('十一年式軽機関銃4挺')
+      && groundTypes93.type93_armored_car.note.includes('砲は無く')
+      && type93CarHtml.includes('ヴィッカース重機関銃1挺')
+      && groundTypes93.type93_armored_car.hardAttack
+        === groundTypes93.type94_tankette.hardAttack
+      && groundTypes93.type93_armored_car.hardAttack
+        < groundTypes93.type92_tankette.hardAttack
+      && groundTypes93.type92_tankette.note.includes('13.2mm機関砲')
+      && groundTypes93.type94_tankette.note.includes('車載機銃のみ')
+      && episodes.type93_armored_car.includes('1933年に採用')
+      && episodes.type93_armored_car.includes('生産は3〜5輌')
+      && episodes.type93_armored_car.includes('上海海軍特別陸戦隊')
+      && !episodes.type93_armored_car.includes('小回りの利く'));
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
       airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
@@ -1655,7 +1710,7 @@ try {
       && Object.keys(manifest.shipFire).length === 24
       && Object.keys(manifest.shipSubmerged).length === 2
       && Object.keys(manifest.air).length === 6
-      && Object.keys(manifest.ground).length === 6
+      && Object.keys(manifest.ground).length === 7
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
