@@ -977,6 +977,69 @@ try {
       && auxSubBurning.includes('ship-detail-art-fallback')
       && !auxSubCatalog.includes('<img') && auxSubCatalog.includes('<svg'));
 
+    // 海大6型潜水艦登録（2026-12-23）: 図鑑は通常絵のみ、艦艇詳細は
+    // 潜望鏡深度／深々度かつ港外で潜行絵、浮上・停泊中は通常絵、
+    // 親艦級（海大1〜5型）・海大7型へ漏れない
+    const kaidai6Entry = all.find((e) => e.kind === 'ship' && e.key === 'kaidai6_ss');
+    const kaidai6Html = enc.detailHtml(kaidai6Entry);
+    const kaidaiHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'kaidai_ss'));
+    const kaidai7Html = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'kaidai7_ss'));
+    const mkKaidai6 = (hp, fire = 0) => ({ classKey: 'kaidai6_ss',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const kaidai6Art = (ship, opts) => ryujoUi.buildShipDetailArt(
+      'ss', ship, '海大6型潜水艦', null, opts);
+    const kaidai6Surface = kaidai6Art(mkKaidai6(100), { subDepth: 'surface' });
+    const kaidai6Periscope = kaidai6Art(mkKaidai6(100), { subDepth: 'periscope' });
+    const kaidai6Deep = kaidai6Art(mkKaidai6(100), { subDepth: 'deep' });
+    const kaidai6Docked = kaidai6Art(mkKaidai6(100),
+      { subDepth: 'periscope', dockedBaseId: 'kure' });
+    const kaidai6BurningSub = kaidai6Art(mkKaidai6(100, 1), { subDepth: 'periscope' });
+    const kaidai6Catalog = ryujoUi.buildShipCatalogArt('ss', 'kaidai6_ss', '海大6型潜水艦');
+    check('兵器イラスト: 海大6型潜水艦は図鑑で通常絵のみ・潜航中だけ潜行絵',
+      all.filter((e) => e.key === 'kaidai6_ss').length === 1
+      && enc.filterEntries({ query: '海大6型' })
+        .some((e) => e.key === 'kaidai6_ss')
+      && kaidai6Html.includes('src="assets/weapon-art/ship/kaidai6_ss.svg?v=')
+      && !kaidai6Html.includes('kaidai6_ss_submerged.svg')
+      && !kaidai6Html.includes('kaidai6_ss_fire.svg')
+      && kaidai6Html.includes('海大6型潜水艦')
+      && kaidai6Html.includes('10cm単装高角砲×1門（伊171以降は12cm単装砲）')
+      && kaidai6Html.includes('53cm前後魚雷発射管×6門（艦首4門・艦尾2門、魚雷14本）')
+      && globalThis.SolomonShips.SHIP_CLASSES.kaidai6_ss.torpCount === 14
+      && globalThis.SolomonShips.SHIP_CLASSES.kaidai6_ss.maxKt === 23
+      && kaidai7Html.includes('53cm艦首魚雷発射管×6門（九五式魚雷12本）')
+      && kaidai7Html.includes('25mm連装機銃×1基(2挺)')
+      && globalThis.SolomonShips.SHIP_CLASSES.kaidai7_ss.torpCount === 12
+      && kaidai6Html.includes('width="1280" height="480"')
+      && kaidai6Html.includes('alt="海大6型潜水艦のイラスト"')
+      && (kaidai6Html.match(/<img/g) || []).length === 1
+      && !kaidaiHtml.includes('<img')
+      && !kaidai7Html.includes('<img')
+      && manifest.path('ship', 'kaidai6_ss', 'normal')
+        === `assets/weapon-art/ship/kaidai6_ss.svg?v=${manifest.ship.kaidai6_ss[2]}`
+      && manifest.path('ship', 'kaidai6_ss', 'submerged')
+        === `assets/weapon-art/ship/kaidai6_ss_submerged.svg?v=${manifest.shipSubmerged.kaidai6_ss[2]}`
+      && manifest.path('ship', 'kaidai6_ss', 'fire') === null
+      && manifest.path('ship', 'kaidai_ss', false) === null
+      && manifest.path('ship', 'kaidai7_ss', false) === null
+      && JSON.stringify(manifest.size('ship', 'kaidai6_ss', 'normal')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'kaidai6_ss', 'submerged')) === '[1280,480]'
+      && manifest.ship.kaidai6_ss[2] !== manifest.shipSubmerged.kaidai6_ss[2]
+      && kaidai6Surface.includes('src="assets/weapon-art/ship/kaidai6_ss.svg?v=')
+      && !kaidai6Surface.includes('kaidai6_ss_submerged.svg')
+      && kaidai6Periscope.includes('src="assets/weapon-art/ship/kaidai6_ss_submerged.svg?v=')
+      && kaidai6Periscope.includes('alt="海大6型潜水艦のイラスト（潜航中）"')
+      && kaidai6Periscope.includes('dataset.artFallback')
+      && kaidai6Periscope.includes("this.src='assets/weapon-art/ship/kaidai6_ss.svg?v=")
+      && kaidai6Deep.includes('src="assets/weapon-art/ship/kaidai6_ss_submerged.svg?v=')
+      && kaidai6Docked.includes('src="assets/weapon-art/ship/kaidai6_ss.svg?v=')
+      && !kaidai6Docked.includes('kaidai6_ss_submerged.svg')
+      && kaidai6BurningSub.includes('src="assets/weapon-art/ship/kaidai6_ss_submerged.svg?v=')
+      && kaidai6BurningSub.includes('data-fire="1"')
+      && !kaidai6Catalog.includes('<img') && kaidai6Catalog.includes('<svg'));
+
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -1265,9 +1328,9 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 23
+      Object.keys(manifest.ship).length === 24
       && Object.keys(manifest.shipFire).length === 22
-      && Object.keys(manifest.shipSubmerged).length === 1
+      && Object.keys(manifest.shipSubmerged).length === 2
       && Object.keys(manifest.air).length === 2
       && Object.keys(manifest.ground).length === 6
       && encGenericFailures.length === 0, encGenericFailures.join(','));
