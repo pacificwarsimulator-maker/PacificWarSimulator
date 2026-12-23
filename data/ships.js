@@ -864,7 +864,7 @@
     TH: {}, CN: {}, CCP: {}, MAN: {}, DE: { capital: 1941, carrier: 1941, escortCarrier: 1941, cruiser: 1941, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 }
   };
   const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943, shokaku_cv: 1942,
-    yamato_bb: null, fuso_1935_bb: null };
+    yamato_bb: null, fuso_1935_bb: null, katori_asw_cl: 1944 }; // 香取型対潜掃討艦は1944年改装で22号電探（艦影側と一致）
   const RADAR_NEVER = new Set(['de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
     'prins_van_oranje_class', 'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
     'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
@@ -1006,7 +1006,8 @@
     const mainRatio = totalMainGuns ? activeMainGuns / totalMainGuns : (totalSecGuns ? activeSecGuns / totalSecGuns : 0);
     const effectiveGunPower = gunBlockedByList ? 0 : Math.round(((base.gunPower || 10) + dGunPower) * mainRatio * (0.65 + powerRatio * 0.35));
     const torpStockOk = base.role !== 'SS' || (ship.torpCount ?? 0) > 0;
-    const effectiveTorpPower = (!gunBlockedByList && totalTorps && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 45) * (activeTorps / totalTorps)) : 0;
+    // torpPower 0は「魚雷なし」の明示値。既定45へ化けさせると香取型対潜掃討艦・海防艦・米巡洋艦等が魚雷を撃つ（監査2026-12-23）。
+    const effectiveTorpPower = (!gunBlockedByList && totalTorps && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 0) * (activeTorps / totalTorps)) : 0;
 
     const bridgeDamaged = bridgeDamagedPart || commsDamaged, radarActive = !bridgeDamaged && powerRatio >= 0.5;
     const radarEraOk = radarActiveInEra(ship.classKey, mods);

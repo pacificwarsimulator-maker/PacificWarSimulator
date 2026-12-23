@@ -350,7 +350,7 @@
     nisshin_cs: { len: 0.913, freeboard: 20, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 0], barrels: 2, calibre: 12.7, masts: 2, catapult: true, aftDeck: true, heights: [[0, 1], []] }, // 日進型水上機母艦
     akitsushima_av: { len: 0.895, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 1], barrels: 2, heights: [[0], [0]] }, // 秋津洲型飛行艇母艦
     katori_cl: { len: 0.932, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 14, torp: true, catapult: true, masts: 2, heights: [[0], [0]] }, // 香取型練習巡洋艦
-    katori_asw_cl: { len: 0.932, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 14, catapult: true, masts: 2, heights: [[0], [0]] }, // 香取型対潜掃討艦（魚雷撤去）
+    katori_asw_cl: { len: 0.932, freeboard: 19, bridge: 'tower', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 14, torp: false, catapult: true, masts: 2, heights: [[0], [0]] }, // 香取型対潜掃討艦（魚雷撤去・カタパルト残存）
     mogami_aviation_ca: { len: 0.969, freeboard: 22, bridge: 'castle', bridgeH: 52, funnels: 1, funnelStyle: 'curved1', turrets: [3, 0], barrels: 2, calibre: 20.3, torp: true, catapult: true, masts: 2, heights: [[0, 1, 0], []], funnelW: 29, aftDeck: true }, // 最上型航空巡洋艦（改装型）
     minekaze_dd: { len: 0.866, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 峯風型駆逐艦
     wakatake_dd: { len: 0.871, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 2, turrets: [1, 2], barrels: 1, calibre: 12, torp: true, masts: 2, heights: [[0], [1, 0]] }, // 若竹型駆逐艦
@@ -827,7 +827,8 @@
         else if (year <= 1942) p.aaMounts = Math.min(p.aaMounts, 4);
       }
       p.buoyancy = buoy;
-      if ((Number(spec.torpPower) || 0) > 0 && kind === 'gunship') p.torp = true;
+      // torpPower 0は魚雷なし。layout既定の魚雷描画を消す（香取型対潜掃討艦・米巡洋艦等。監査2026-12-23）。
+      if (kind === 'gunship') p.torp = (Number(spec.torpPower) || 0) > 0;
       if ((Number(spec.airCap) || 0) > 0 && kind === 'gunship') p.catapult = true;
       p.asw = Number(spec.asw) || 0;
       // profile.sx は旧シルエットの一意化用ジッタを含むため長さへ強く効かせない。
@@ -1417,7 +1418,7 @@
         + `<circle cx="${r2(slx + 1)}" cy="${r2(deckY - 15)}" r="2" fill="rgba(254,240,180,0.85)"/>`;
     }
     // 爆雷投下軌条（駆逐・護衛・哨戒の艦尾。防空巡等には付けない）。
-    if (p.asw > 0 && ['DD', 'DE', 'PB', 'APD'].includes(p.role) && !p.smallCraft && p.year >= 1941) {
+    if (p.asw > 0 && (['DD', 'DE', 'PB', 'APD'].includes(p.role) || (p.role === 'CL' && p.asw >= 14)) && !p.smallCraft && p.year >= 1941) { // 対潜巡洋艦（香取型対潜掃討艦・五十鈴型）も艦尾軌条を描く
       s += line(x0 + 18, deckY - 5, x0 + 44, deckY - 5, C.line, 1.6)
         + line(x0 + 20, deckY - 5, x0 + 20, deckY + 1, C.superLo, 1.3)
         + line(x0 + 42, deckY - 5, x0 + 42, deckY + 1, C.superLo, 1.3)

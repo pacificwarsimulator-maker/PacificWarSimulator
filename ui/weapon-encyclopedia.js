@@ -259,6 +259,13 @@
         ? (window.SolomonShips?.getRefitAswDelta?.('asw_upgrade', s) || 0) : 0;
       const aswText = aswRefitDelta ? `${s.asw || 0}（対潜改装後${(s.asw || 0) + aswRefitDelta}）` : (s.asw || '');
       add('砲撃力（ゲーム内）', s.gunPower||''); add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
+      // 変換型の専用改装は汎用改装後表示に乗らないため別行で出す
+      // （香取型の対潜14が図鑑で見えなかった。監査2026-12-23）。
+      const convertRefits = (s.refitOptions || [])
+        .map((rk) => window.SolomonShips?.REFIT_PRESETS?.[rk])
+        .filter((pr) => pr?.convertMap?.[e.key])
+        .map((pr) => `${pr.label}（${pr.minYear}年以降→${window.SolomonShips?.SHIP_CLASSES?.[pr.convertMap[e.key]]?.name || pr.convertMap[e.key]}）`);
+      if (convertRefits.length) add('専用改装', convertRefits.join('／'));
       add('上陸用舟艇搭載', s.landingCraftCap || '');
       if (s.riverine) {
         const deployLabels = { kit: '分解輸送・現地組立（建造時に配備先を選択）',

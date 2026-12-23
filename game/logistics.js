@@ -1714,9 +1714,20 @@
         return ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
           && Number.isFinite(buildMin) && buildMin >= (presets[rk]?.minYear || 0);
       });
-      if (strip.length) {
-        migStripMods(sh, strip);
-        if (strip.includes(migObject(sh.refitJob)?.presetKey)) migCancelRefitJob(st, sh, owner);
+      // 変換型プリセットは完了時に艦級へ吸収され施工済みとして残らない。
+      // 残っていると変換先諸元へdeltaが二重計上される（香取型対潜掃討艦に
+      // katori_asw_refit が残ると対潜14+14=28。監査2026-12-23）。
+      // 変換元でない艦級への変換工事も、完了時に汎用改装として
+      // deltaだけ付くため取消して返還する。
+      const convertPresets = Object.entries(presets)
+        .filter(([, pr]) => pr?.convertMap).map(([rk]) => rk);
+      const allStrip = [...new Set([...strip, ...convertPresets])];
+      if (allStrip.length) migStripMods(sh, allStrip);
+      const jobKey = migObject(sh.refitJob)?.presetKey;
+      const jobPreset = jobKey ? presets[jobKey] : null;
+      if (strip.includes(jobKey)
+        || (jobPreset?.convertMap && !jobPreset.convertMap[sh.classKey])) {
+        migCancelRefitJob(st, sh, owner);
       }
       if (Array.isArray(sh.parts) && shipApi?.createShipParts) {
         const mods = ['mods', 'refits', 'fieldMods'].flatMap((k) => migModArray(sh[k]));

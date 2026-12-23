@@ -414,6 +414,73 @@ try {
       && JSON.stringify(ms[2].mods) === JSON.stringify(['asw_upgrade']),
       JSON.stringify(ms.map((s) => [s.classKey, s.mods])));
   }
+  // 対潜改装序列是正の監査（2026-12-23）: 魚雷撤去の実効値・艦影、
+  // 香取型の汎用対空改装競合、変換プリセット残存の移行、ウィレム級文面
+  {
+    const classes = ships.SHIP_CLASSES;
+    const torpOf = (key) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods: [] }).torpPower;
+    check('対潜監査: 魚雷威力0の艦は実効値でも魚雷を撃たない（香取型対潜掃討艦・海防艦・米巡洋艦）',
+      torpOf('katori_asw_cl') === 0 && torpOf('hiburi_de') === 0
+      && torpOf('northampton_ca') === 0 && torpOf('katori_cl') === 26
+      && Object.entries(classes).every(([k, c]) => (c.torpPower || 0) > 0 || torpOf(k) === 0));
+    const art = globalThis.SolomonShipParametricArt;
+    const katoriArt = art.deriveParams('cl', 'katori_asw_cl', classes.katori_asw_cl, null, { year: 1944 });
+    check('対潜監査: 香取型対潜掃討艦の艦影は魚雷なし・1944年から電探あり',
+      katoriArt.torp === false && katoriArt.radar === true
+      && art.deriveParams('cl', 'katori_asw_cl', classes.katori_asw_cl, null, { year: 1943 }).radar === false
+      && ships.radarFromYear('katori_asw_cl', []) === 1944);
+    check('対潜監査: 香取型は汎用対空改装を持たず変換で対空が下がらない／ウィレム級は爆雷文面あり',
+      JSON.stringify(classes.katori_cl.refitOptions) === JSON.stringify(['katori_asw_refit'])
+      && classes.willem_van_der_zaan.armament.depthCharge.includes('ASDIC')
+      && classes.willem_van_der_zaan.armament.depthCharge.includes('爆雷軌条')
+      && (classes.willem_van_der_zaan.refitOptions || []).includes('asw_upgrade'));
+    const mig2 = { eraYear: 1944, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+      fleets: [{ id: 'f2', owner: 'JP', ships: [
+        { name: '鹿島', classKey: 'katori_asw_cl', mods: ['katori_asw_refit', 'aa_1944', 'asw_upgrade'], parts: [],
+          refitJob: { presetKey: 'katori_asw_refit', baseId: 'kure', paidCost: { iron: 140, cement: 90, ammo: 120 }, paidSkilled: 0 } },
+        { name: '陽炎', classKey: 'kagero_dd', mods: [], parts: [],
+          refitJob: { presetKey: 'katori_asw_refit', baseId: 'kure', paidCost: { iron: 140 }, paidSkilled: 0 } }
+      ] }] };
+    api.migrateRemovedShipClasses(mig2);
+    const mig2Snap = JSON.stringify(mig2.fleets[0].ships.map((s) => [s.mods, s.refitJob]));
+    api.migrateRemovedShipClasses(mig2);
+    const ms2 = mig2.fleets[0].ships;
+    check('対潜監査: 変換プリセット残存・変換元でない工事は移行で除去／取消・返還し冪等',
+      ms2[0].mods.length === 0 && !ms2[0].refitJob && !ms2[1].refitJob
+      && mig2.bases[0].iron === 280 && mig2.bases[0].cement === 90
+      && JSON.stringify(mig2.fleets[0].ships.map((s) => [s.mods, s.refitJob])) === mig2Snap
+      && ships.getShipEffectiveStats(ms2[0]).asw === 14,
+      JSON.stringify([ms2.map((s) => [s.classKey, s.mods, s.refitJob]), mig2.bases[0]]));
+    // UI経路の実経路: 香取型は1944年に着工→完了で対潜掃討艦、汎用対潜改装も完了まで届く
+    {
+      const econ = globalThis.SolomonStrategicEconomy;
+      const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      st.eraYear = 1944;
+      st.factions.JP.unlockedTechs = [...new Set([...(st.factions.JP.unlockedTechs || []), 'jp_nav_type3_dc'])];
+      const kure = st.bases.find((b) => b.id === 'kure') || st.bases.find((b) => b.id === 'yokosuka');
+      const kShip = { name: '鹿島', classKey: 'katori_cl', sunk: false, mods: ['aa_1944', 'asw_upgrade'], airUnits: {} };
+      const dShip = { name: '陽炎', classKey: 'kagero_dd', sunk: false, mods: [], airUnits: {} };
+      st.fleets.push({ id: 'kf', name: '鹿島隊', short: '鹿島', owner: 'JP', type: 'CL',
+        dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon, ships: [kShip, dShip] });
+      const rK = econ.startShipRefit(kShip, 'katori_asw_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+      const rD = econ.startShipRefit(dShip, 'asw_upgrade', kure, st, { waiveCost: true, ownerSide: 'JP' });
+      if (kShip.refitJob) kShip.refitJob.daysLeft = 1;
+      if (dShip.refitJob) dShip.refitJob.daysLeft = 1;
+      api.processStrategicTurn(st);
+      const kStats = ships.getShipEffectiveStats(kShip);
+      check('対潜監査: 改装実経路（香取型60日→対潜掃討艦・旧汎用改装吸収、駆逐艦対潜+6完了）',
+        rK.ok && rK.days === 60 && rD.ok && kShip.classKey === 'katori_asw_cl' && !kShip.refitJob
+        && kStats.asw === 14 && kStats.aa === 14 && kStats.torpPower === 0
+        && !(kShip.mods || []).includes('aa_1944') && !(kShip.mods || []).includes('asw_upgrade')
+        && ships.getShipEffectiveStats(dShip).asw === 16,
+        JSON.stringify({ rK, rD, cls: kShip.classKey, mods: kShip.mods, kStats: [kStats.aa, kStats.asw, kStats.torpPower] }));
+    }
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const katoriEntry = enc.collectEntries().find((e) => e.key === 'katori_cl');
+    check('対潜監査: 図鑑の香取型に専用改装（1944年→対潜掃討艦）が表示される',
+      Boolean(katoriEntry) && enc.detailHtml(katoriEntry).includes('専用改装')
+      && enc.detailHtml(katoriEntry).includes('香取型対潜掃討艦'));
+  }
   // 1935年将来兵器混入なし
   {
     const st1935 = world.createStrategicScenarioState('long_1935_01_01', 'JP');

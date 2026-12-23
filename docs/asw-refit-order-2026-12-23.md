@@ -1,6 +1,6 @@
 # 対潜改装の序列是正（推し案B）実装記録（2026-12-23）
 
-状態: 実装完了・未push（pushは本人の承認が必要）
+状態: push済み（コミット e324510、2026-12-23。公開配信・CI緑化は未確認）
 対象: GitHub main 054eb7a / スモーク1,866件合格時点
 試作: `~/workspace/prototypes/asw-refit-order/design.md`
 
