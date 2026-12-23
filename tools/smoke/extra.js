@@ -5831,6 +5831,17 @@ try {
   check('歴史考証: 電探は年代ゲートで1935年に効かない',
     radar1935 === 0 && radar1941 > 0 && jpRadar1941 === 0 && jpRadar1944 > 0,
     `us1935=${radar1935} us1941=${radar1941} jp1941=${jpRadar1941} jp1944=${jpRadar1944}`);
+  // 高雄型改装前は電探なし（諸元0）で、文面もソロモン投入時の電探装備を
+  // うたわない。電探増備は1943年以降として明記する（艦影は1943年から描画）。
+  check('歴史考証: 高雄型改装前の電探文面は1943年以降の増備として明記',
+    ships.SHIP_CLASSES.takao_early_ca.airRadarNm === 0
+    && ships.SHIP_CLASSES.takao_early_ca.surfaceRadarNm === 0
+    && ships.SHIP_CLASSES.takao_early_ca.note.includes('電探はなく')
+    && ships.SHIP_CLASSES.takao_early_ca.note.includes('電探は1943年以降の増備')
+    && !ships.SHIP_CLASSES.takao_early_ca.note.includes('機銃・電探の小規模な増備のみでソロモン')
+    && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('ソロモン戦線投入時も電探はなかった')
+    && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('電探は1943年以降に増備')
+    && ships.SHIP_CLASSES.portland_ca.note.includes('レーダーの増設は1940年代に入ってから'));
   check('歴史考証: 上限（改装形態・試作・高速タンカー・千歳型別名）',
     world.LIMITED_UNIT_CAPS.ship.ise_hybrid_bb.total === 2
     && world.LIMITED_UNIT_CAPS.ship.chitose_cvl.total === 2
