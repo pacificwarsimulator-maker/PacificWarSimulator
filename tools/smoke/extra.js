@@ -1095,6 +1095,66 @@ try {
       && i121BurningSub.includes('data-fire="1"')
       && !i121Catalog.includes('<img') && i121Catalog.includes('<svg'));
 
+    // ポートランド級重巡登録（2026-12-24）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、隣接重巡へ漏れない
+    const portlandEntry = all.find((e) => e.kind === 'ship' && e.key === 'portland_ca');
+    const portlandHtml = enc.detailHtml(portlandEntry);
+    const northamptonHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'northampton_ca'));
+    const newOrleansHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'neworleans_ca'));
+    const mkPortland = (hp, fire = 0) => ({ classKey: 'portland_ca',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const portlandLayout = portlandEntry.spec.layout || 'ca_us';
+    const portlandCalm = ryujoUi.buildShipDetailArt(
+      portlandLayout, mkPortland(100), 'ポートランド級重巡');
+    const portlandHit = ryujoUi.buildShipDetailArt(
+      portlandLayout, mkPortland(85), 'ポートランド級重巡');
+    const portlandBurning = ryujoUi.buildShipDetailArt(
+      portlandLayout, mkPortland(100, 1), 'ポートランド級重巡');
+    const portlandHeavy = ryujoUi.buildShipDetailArt(
+      portlandLayout, mkPortland(40), 'ポートランド級重巡');
+    const portlandCatalog = ryujoUi.buildShipCatalogArt(
+      portlandLayout, 'portland_ca', 'ポートランド級重巡');
+    check('兵器イラスト: ポートランド級重巡は図鑑で通常絵のみ・隣接重巡へ漏れない',
+      all.filter((e) => e.key === 'portland_ca').length === 1
+      && enc.filterEntries({ query: 'ポートランド級' })
+        .some((e) => e.key === 'portland_ca')
+      && portlandHtml.includes('src="assets/weapon-art/ship/portland_ca.svg?v=')
+      && !portlandHtml.includes('portland_ca_fire.svg')
+      && portlandHtml.includes('ポートランド級重巡')
+      && portlandHtml.includes('20.3cm三連装砲×3基(9門)')
+      && portlandHtml.includes('12.7cm単装高角砲×4基(4門)')
+      && portlandHtml.includes('12.7mm機銃')
+      && globalThis.SolomonShips.SHIP_CLASSES.portland_ca.armament.torp === 'なし'
+      && globalThis.SolomonShips.SHIP_CLASSES.portland_ca.airCap === 4
+      && globalThis.SolomonShips.SHIP_CLASSES.portland_ca.aa === 10
+      && portlandHtml.includes('width="1280" height="480"')
+      && portlandHtml.includes('alt="ポートランド級重巡のイラスト"')
+      && portlandHtml.includes('onerror=')
+      && portlandHtml.includes('enc-art-fallback')
+      && (portlandHtml.match(/<img/g) || []).length === 1
+      && !northamptonHtml.includes('<img')
+      && !newOrleansHtml.includes('<img')
+      && manifest.path('ship', 'portland_ca', false)
+        === `assets/weapon-art/ship/portland_ca.svg?v=${manifest.ship.portland_ca[2]}`
+      && manifest.path('ship', 'portland_ca', true)
+        === `assets/weapon-art/ship/portland_ca_fire.svg?v=${manifest.shipFire.portland_ca[2]}`
+      && manifest.path('ship', 'northampton_ca', false) === null
+      && manifest.path('ship', 'neworleans_ca', false) === null
+      && JSON.stringify(manifest.size('ship', 'portland_ca', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'portland_ca', true)) === '[1280,480]'
+      && manifest.ship.portland_ca[2] !== manifest.shipFire.portland_ca[2]
+      && portlandCalm.includes('src="assets/weapon-art/ship/portland_ca.svg?v=')
+      && portlandHit.includes('src="assets/weapon-art/ship/portland_ca.svg?v=')
+      && portlandBurning.includes('src="assets/weapon-art/ship/portland_ca_fire.svg?v=')
+      && portlandHeavy.includes('src="assets/weapon-art/ship/portland_ca_fire.svg?v=')
+      && portlandBurning.includes('alt="ポートランド級重巡のイラスト（火災・大破）"')
+      && portlandBurning.includes('dataset.artFallback')
+      && portlandBurning.includes("this.src='assets/weapon-art/ship/portland_ca.svg?v=")
+      && portlandBurning.includes('ship-detail-art-fallback')
+      && !portlandCatalog.includes('<img') && portlandCatalog.includes('<svg'));
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
@@ -1809,8 +1869,8 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 27
-      && Object.keys(manifest.shipFire).length === 24
+      Object.keys(manifest.ship).length === 28
+      && Object.keys(manifest.shipFire).length === 25
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.air).length === 6
       && Object.keys(manifest.ground).length === 8

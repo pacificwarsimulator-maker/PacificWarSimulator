@@ -164,5 +164,6 @@
 - [takao-early-radar-wording-2026-12-24.md](takao-early-radar-wording-2026-12-24.md)
 - [ise-hybrid-catalog-year-2026-12-24.md](ise-hybrid-catalog-year-2026-12-24.md)
 - [i121-art-2026-12-24.md](i121-art-2026-12-24.md)
+- [portland-art-2026-12-24.md](portland-art-2026-12-24.md)
 
 最新の保守性点検は `maintainability-2026-12-18.md`、直近の全体監査は `overall-audit-performance-2026-12-18.md`。
