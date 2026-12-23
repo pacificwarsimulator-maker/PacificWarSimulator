@@ -708,7 +708,7 @@ try {
       const seta = ships.SHIP_CLASSES.seta_gunboat, t1 = ships.SHIP_CLASSES.type1_torpedo_boat;
       check('特設艦艇監査: 勢多型・一号型魚雷艇に対潜改装が漏れず区画ラベルも実兵装と一致',
         !(seta.refitOptions || []).includes('asw_upgrade') && seta.gunPen === 3
-        && seta.weaponLabels.sec_m.includes('8cm単装砲')
+        && seta.weaponLabels.sec_m.includes('8cm単装高角砲')
         && !(t1.refitOptions || []).includes('asw_upgrade')
         && !Object.values(t1.weaponLabels).some((v) => v.includes('12cm'))
         && sub.asw + 8 === 18);

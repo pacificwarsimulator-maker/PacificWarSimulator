@@ -396,11 +396,11 @@
     shimane_maru_cve: { len: 0.909, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 島根丸型護衛空母
     yamashio_maru_cve: { len: 0.921, freeboard: 21, kind: 'carrier', bridge: 'underdeck', funnels: 1, funnelStyle: 'side', masts: 1, deckRatio: 0.85 }, // 山汐丸型護衛空母
     armored_cruiser: { len: 0.951, freeboard: 20, bridge: 'box', bridgeH: 52, funnels: 2, funnelStyle: 'curved1', turrets: [1, 1], barrels: 2, calibre: 20.3, torp: true, masts: 2, casemates: [4, 4], heights: [[0], [0]] }, // 装甲巡洋艦（出雲型等）
-    seta_gunboat: { len: 0.844, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 勢多型河川砲艦
+    seta_gunboat: { len: 0.844, freeboard: 16, bridge: 'merchant', funnels: 2, funnelW: 18, masts: 2, turrets: [1, 1], barrels: 1, calibre: 8, heights: [[0], [0]] }, // 勢多型河川砲艦
     // 河川艦艇（2026-12-22追加）: 乾舷低く平甲板、主砲は前後単装が基本
-    ataka_gunboat: { len: 0.848, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, calibre: 12, heights: [[0], [0]] }, // 安宅型河川砲艦
+    ataka_gunboat: { len: 0.848, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, calibre: 12, calibreAft: 8, heights: [[0], [0]] }, // 安宅型河川砲艦（艦首12cm・艦尾8cm高角砲、1934年改装後。中央の8cm高角砲は省略）
     uji_gunboat: { len: 0.85, freeboard: 16, bridge: 'tower', bridgeH: 34, funnels: 1, masts: 2, turrets: [1, 1], barrels: 2, barrelsAft: 1, calibre: 12, heights: [[0], [0]] }, // 宇治型河川砲艦（橋立型）
-    fushimi_gunboat: { len: 0.83, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 1, turrets: [1, 0], barrels: 1, calibre: 8, heights: [[0], []] }, // 伏見型河川砲艦
+    fushimi_gunboat: { len: 0.83, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 2, turrets: [1, 0], barrels: 1, calibre: 8, heights: [[0], []] }, // 伏見型河川砲艦
     luzon_gunboat: { len: 0.845, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // ルソン級河川砲艦
     panay_gunboat: { len: 0.842, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // パナイ級河川砲艦
     guam_gunboat: { len: 0.84, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // グアム級河川砲艦
@@ -785,7 +785,7 @@
       funnelW: base.funnelW || 22, funnelWidths: null,
       masts: base.masts ?? 2,
       turrets: (base.turrets || [0, 0]).slice(), midTurrets: 0,
-      heights: null, barrels: base.barrels || 2, barrelsAft: base.barrelsAft || null, calibre: 20,
+      heights: null, barrels: base.barrels || 2, barrelsAft: base.barrelsAft || null, calibre: 20, calibreAft: base.calibreAft || null,
       casemates: [0, 0], exhaustDuct: false, aaMounts: 0, torp: !!base.torp,
       catapult: !!base.catapult, aftDeck: !!base.aftDeck, tankerDeck: !!base.tankerDeck,
       hangar: kind === 'carrier' ? 'closed' : '',
@@ -1513,7 +1513,7 @@
         + `<circle cx="${r2(x0 + 26)}" cy="${r2(deckY - 8)}" r="2.6" fill="${C.dark}" stroke="${C.line}" stroke-width="0.7"/>`
         + `<circle cx="${r2(x0 + 34)}" cy="${r2(deckY - 8)}" r="2.6" fill="${C.dark}" stroke="${C.line}" stroke-width="0.7"/>`;
     }
-    if (p.turrets[1] > 0) s += turretSvg(x0 + 56, deckY, 30, 12, -1, p.barrels, p.calibre, deckY + 3);
+    if (p.turrets[1] > 0) s += turretSvg(x0 + 56, deckY, 30, 12, -1, p.barrelsAft || p.barrels, p.calibreAft || p.calibre, deckY + 3);
     if (p.turrets[0] > 0) s += turretSvg(x1 - 56, deckY, 30, 12, 1, p.barrels, p.calibre, deckY + 3);
     s += aaMountsSvg(p, x0, x1, deckY);
     return s;

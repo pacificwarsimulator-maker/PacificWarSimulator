@@ -1104,6 +1104,82 @@ try {
       && takaoEarlyBurning.includes('ship-detail-art-fallback')
       && !takaoEarlyCatalog.includes('<img') && takaoEarlyCatalog.includes('<svg'));
 
+    // 安宅型河川砲艦登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、他河川砲艦へ漏れない
+    const atakaEntry = all.find((e) => e.kind === 'ship' && e.key === 'ataka_gunboat');
+    const atakaHtml = enc.detailHtml(atakaEntry);
+    const atakaSetaHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'seta_gunboat'));
+    const mkAtaka = (hp, fire = 0) => ({ classKey: 'ataka_gunboat',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const atakaLayout = atakaEntry.spec.layout || 'pb';
+    const atakaCalm = ryujoUi.buildShipDetailArt(
+      atakaLayout, mkAtaka(100), '安宅型河川砲艦');
+    const atakaHit = ryujoUi.buildShipDetailArt(
+      atakaLayout, mkAtaka(85), '安宅型河川砲艦');
+    const atakaBurning = ryujoUi.buildShipDetailArt(
+      atakaLayout, mkAtaka(100, 1), '安宅型河川砲艦');
+    const atakaHeavy = ryujoUi.buildShipDetailArt(
+      atakaLayout, mkAtaka(40), '安宅型河川砲艦');
+    const atakaCatalog = ryujoUi.buildShipCatalogArt(
+      atakaLayout, 'ataka_gunboat', '安宅型河川砲艦');
+    check('兵器イラスト: 安宅型河川砲艦は図鑑で通常絵のみ・他河川砲艦へ漏れない',
+      all.filter((e) => e.key === 'ataka_gunboat').length === 1
+      && enc.filterEntries({ query: '安宅型河川砲艦' })
+        .some((e) => e.key === 'ataka_gunboat')
+      && atakaHtml.includes('src="assets/weapon-art/ship/ataka_gunboat.svg?v=')
+      && !atakaHtml.includes('ataka_gunboat_fire.svg')
+      && atakaHtml.includes('安宅型河川砲艦')
+      && atakaHtml.includes('12cm単装砲×1門・8cm単装高角砲×2門')
+      && atakaHtml.includes('width="1280" height="480"')
+      && atakaHtml.includes('alt="安宅型河川砲艦のイラスト"')
+      && atakaHtml.includes('onerror=')
+      && atakaHtml.includes('enc-art-fallback')
+      && (atakaHtml.match(/<img/g) || []).length === 1
+      && !atakaSetaHtml.includes('<img')
+      && manifest.path('ship', 'ataka_gunboat', false)
+        === `assets/weapon-art/ship/ataka_gunboat.svg?v=${manifest.ship.ataka_gunboat[2]}`
+      && manifest.path('ship', 'ataka_gunboat', true)
+        === `assets/weapon-art/ship/ataka_gunboat_fire.svg?v=${manifest.shipFire.ataka_gunboat[2]}`
+      && manifest.path('ship', 'seta_gunboat', false) === null
+      && manifest.path('ship', 'uji_gunboat', false) === null
+      && manifest.path('ship', 'fushimi_gunboat', false) === null
+      && JSON.stringify(manifest.size('ship', 'ataka_gunboat', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'ataka_gunboat', true)) === '[1280,480]'
+      && manifest.ship.ataka_gunboat[2] !== manifest.shipFire.ataka_gunboat[2]
+      && atakaCalm.includes('src="assets/weapon-art/ship/ataka_gunboat.svg?v=')
+      && atakaHit.includes('src="assets/weapon-art/ship/ataka_gunboat.svg?v=')
+      && atakaBurning.includes('src="assets/weapon-art/ship/ataka_gunboat_fire.svg?v=')
+      && atakaHeavy.includes('src="assets/weapon-art/ship/ataka_gunboat_fire.svg?v=')
+      && atakaBurning.includes('alt="安宅型河川砲艦のイラスト（火災・大破）"')
+      && atakaBurning.includes('dataset.artFallback')
+      && atakaBurning.includes("this.src='assets/weapon-art/ship/ataka_gunboat.svg?v=")
+      && atakaBurning.includes('ship-detail-art-fallback')
+      && !atakaCatalog.includes('<img') && atakaCatalog.includes('<svg'));
+
+    // 安宅型監査（2026-12-23）: 1934年改装後の兵装・河川砲艦の
+    // 対空表記・艦影パラメータ・電探判定の二重管理是正
+    const riverCls = globalThis.SolomonShips.SHIP_CLASSES;
+    check('監査: 安宅型は1934年改装後の兵装で河川砲艦の表記・艦影が整合',
+      riverCls.ataka_gunboat.armament.main === '12cm単装砲×1門・8cm単装高角砲×2門'
+      && riverCls.ataka_gunboat.armament.aaGun === '8cm単装高角砲×2門'
+      && riverCls.ataka_gunboat.armament.mg.includes('13mm連装機銃')
+      && riverCls.ataka_gunboat.gunPower === 9
+      && riverCls.ataka_gunboat.note.includes('826ロングトン')
+      && riverCls.uji_gunboat.armament.aaGun === '主砲兼対空両用'
+      && riverCls.uji_gunboat.armament.mg.includes('25mm連装機銃×2基(4挺)')
+      && riverCls.seta_gunboat.armament.main === '8cm単装高角砲×2門'
+      && riverCls.seta_gunboat.armament.aaGun === '主砲兼対空両用'
+      && riverCls.seta_gunboat.note.includes('4隻')
+      && riverCls.fushimi_gunboat.gunPower === 4
+      && !riverCls.fushimi_gunboat.note.includes('1.26m')
+      && ['ataka_gunboat', 'uji_gunboat', 'fushimi_gunboat', 'seta_gunboat']
+        .every((k) => !riverCls[k].weaponLabels.hull_p.includes('船倉'))
+      && ['ataka_gunboat', 'uji_gunboat', 'fushimi_gunboat', 'luzon_gunboat',
+        'panay_gunboat', 'guam_gunboat', 'uk_falcon_gunboat', 'doudart_gunboat',
+        'yongsui_gunboat', 'minsheng_gunboat', 'shkval_monitor', 'bka1124_gunboat']
+        .every((k) => globalThis.SolomonShips.radarFromYear(k, []) === null));
+
     // 扶桑型（1938年・近代化改装後）登録: 図鑑は通常絵のみ、
     // ①改装前・③対空強化とは別キー
     const fusoBbHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_bb'));
@@ -1485,8 +1561,8 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 25
-      && Object.keys(manifest.shipFire).length === 23
+      Object.keys(manifest.ship).length === 26
+      && Object.keys(manifest.shipFire).length === 24
       && Object.keys(manifest.shipSubmerged).length === 2
       && Object.keys(manifest.air).length === 4
       && Object.keys(manifest.ground).length === 6

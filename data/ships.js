@@ -868,7 +868,9 @@
   const RADAR_NEVER = new Set(['de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
     'prins_van_oranje_class', 'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
     'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
-    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat']);
+    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat',
+    'ataka_gunboat', 'uji_gunboat', 'fushimi_gunboat', 'luzon_gunboat', 'panay_gunboat', 'guam_gunboat',
+    'uk_falcon_gunboat', 'doudart_gunboat', 'yongsui_gunboat', 'minsheng_gunboat', 'shkval_monitor', 'bka1124_gunboat']);
   const RADAR_ASW_REFIT_FLOOR = { JP: 1943, US: 1942, UK: 1942, AU: 1942, NL: 1943, FR: 1943 };
   let currentEraYear = 1945;
   function setEraYear(year) {
