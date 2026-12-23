@@ -129,7 +129,7 @@
       const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
       st.eraYear = dInfo.year;
       st.eraMonth = dInfo.month;
-      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day); // 詳細パネルの天候表示を初回から正しい日付にする
+      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day, dInfo.year, st.weatherSeed); // 天候表示を初回から正しい日付・seedにする
       if (!isReturnedFromTactical) smap.clearLastContacts?.(); // 新規開始・ロードで前ゲームの残像を持ち越さない
       if (!st.scenarioTitle) st.scenarioTitle = `開始年 ${st.eraYear}年 キャンペーン`;
       st.triggeredEventIds = Array.isArray(st.triggeredEventIds) ? st.triggeredEventIds : [];
@@ -554,6 +554,51 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       });
     }
 
+    function ensureMapLayers() {
+      if (!strategicState.mapLayers || typeof strategicState.mapLayers !== 'object'
+        || Array.isArray(strategicState.mapLayers)) strategicState.mapLayers = {};
+      if (!['normal', 'forecast', 'off'].includes(strategicState.mapLayers.weatherMode)) {
+        strategicState.mapLayers.weatherMode = 'normal';
+      }
+      strategicState.mapLayers.weatherAnim = strategicState.mapLayers.weatherAnim !== false;
+      return strategicState.mapLayers;
+    }
+    // 天候第1段階: 観測点（自軍・同盟の拠点／艦隊）と接近中個体の表示
+    function weatherObserverPoints(playerSide) {
+      return [
+        ...(strategicState.bases || []).filter((x) => isFriendlyOwner(x.owner, playerSide)),
+        ...(strategicState.fleets || []).filter((x) => isFriendlyOwner(x.owner, playerSide)
+          && (x.ships || []).some((sh) => !sh.sunk))
+      ].map((x) => ({ lat: x.lat, lon: x.lon }));
+    }
+    function approachingStormText(lat, lon, playerSide, dInfo) {
+      const st = window.SolomonWeather?.getApproachingStorm?.(lat, lon, dInfo.year, dInfo.month, dInfo.day,
+        { seed: strategicState.weatherSeed, observerPoints: weatherObserverPoints(playerSide) });
+      if (!st) return '';
+      const when = st.inStormRadius ? '現在暴風域内'
+        : st.possibleStormRadius ? '現在暴風域内の可能性'
+        : st.nextTurnStormRadius ? '次ターンまでに暴風域へ入る見込み'
+        : st.nextTurnPossibleStormRadius ? '次ターンまでに暴風域へ入る可能性'
+        : `${st.distanceNm != null ? `現在約${st.distanceNm}nm` : '現在は圏外'}${st.in3DaysNm != null ? `・3日後約${st.in3DaysNm}nm` : ''}`;
+      return `${st.label}（${st.classLabel}）接近中: ${when}${st.precision < 1 ? '（中心は概略位置）' : ''}`;
+    }
+    // 敵拠点の天候は、鮮度の高い偵察記録がある場合だけ正確値、無ければ帯表示
+    function enemyWeatherHtml(b, playerSide, dInfo, curTurn) {
+      const wx = window.SolomonWeather?.getWeatherAt?.(b.lat, b.lon, dInfo.month, dInfo.day, dInfo.year,
+        { seed: strategicState.weatherSeed });
+      if (!wx || wx.intensity <= 0) return '';
+      const intel = b.intel?.[playerSide];
+      const age = intel?.lastTurn ? curTurn - intel.lastTurn : Infinity;
+      if (age === 0 && (intel.detailLevel || 0) >= 1) {
+        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}、今ターンの偵察で確認）</div>`;
+      }
+      const band = wx.intensity < 0.3 ? '影響は小さい見込み'
+        : wx.intensity < 0.6 ? '索敵・上陸受入に中程度の低下が見込まれます'
+        : '索敵・上陸受入に大きな低下が見込まれます';
+      const kindLabel = wx.stormId ? '台風・サイクロン接近の可能性' : wx.label;
+      return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${kindLabel}: ${band}（正確な倍率は偵察で確認できます）</div>`;
+    }
+
     function renderBaseDetail(b, playerSide, dInfo, curTurn, det) {
       const col = smap.resolveDiplomaticColor(b.owner, playerSide, dInfo.year, dInfo.month);
       const isInland = b.isPort === false || (b.portLv || 0) <= 0;
@@ -576,6 +621,7 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
             .map(({ lr, intel }) => `<div style="font-size:9.5px;color:#fbbf24;">[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}${intel.congested ? '・混雑' : ''}（${intel.age}ターン前の${intel.source}）</div>`).join('')
           + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時で河川艦艇を含む艦隊は、停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）だけが認められます。修理・改装・積載・揚陸・定期輸送の宛先には使えません。交戦が始まると停泊は失効します。</div>` : '')
           + (() => { const ownTreaty = (strategicState.fleets || []).filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && api.canFleetTreatyDock?.(strategicState, f, b)); return ownTreaty.length ? `<div style="margin-top:4px;font-size:9.5px;color:#bfdbfe;">自軍艦隊が条約港停泊中: ${ownTreaty.map((f) => f.short).join('・')}（艦隊詳細から出港できます）</div>` : ''; })()
+          + enemyWeatherHtml(b, playerSide, dInfo, curTurn)
           + `<div class="base-fog-note">物資備蓄・産業施設・駐留部隊・在泊艦艇は偵察しないと分かりません。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
@@ -776,13 +822,14 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + (allyGarrisonHtml ? `<div class="garrison-note">${allyGarrisonHtml.replace(/^ ／ /, '')}</div>` : '')
         + (enemyHere ? '<div class="garrison-note" style="color:#fca5a5;">交戦中の敵部隊あり（作戦命令で確認）</div>' : '')
         + '</div>';
-      const wxHere = window.SolomonWeather?.getWeatherAt?.(b.lat, b.lon);
+      const wxHere = window.SolomonWeather?.getWeatherAt?.(b.lat, b.lon, dInfo.month, dInfo.day, dInfo.year, { seed: strategicState.weatherSeed });
       const baseFactsHtml = `<div class="base-facts">`
         + `<div class="base-fact"><span>航空</span><b>Lv${b.airbaseLv}</b></div>`
         + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : `Lv${b.portLv}`}</b></div>`
         + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
         + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
         + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵×${wxHere.reconMul}・上陸受入×${wxHere.landingMul}）</b></div>` : '')
+        + (() => { const t = approachingStormText(b.lat, b.lon, playerSide, dInfo); return t ? `<div class="base-fact wide"><span>接近中</span><b style="color:#fda4af;">${t}</b></div>` : ''; })()
         + `<div class="base-fact"><span>治安</span><b>${Math.round(b.security ?? 70)}/100</b></div>`
         + (b.airType === 'seaplane'
           ? `<div class="base-fact"><span>航空種別</span><b>水上機泊地${b.maxAirType && b.maxAirType !== 'airfield' ? '（専用）' : ''}</b></div>`
@@ -938,6 +985,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         : f.waypoints?.length ? `外洋航行予定: ${routeStats.nm}nm（約${estTurns}ターン / ${estTurns * 3}日）`
         : entryBase ? `外洋待機中（<b>${entryBase.short}</b> 入港圏内 ${Math.round(api.calcNauticalMiles(f.lat, f.lon, entryBase.lat, entryBase.lon))}nm）` : '外洋待機中';
 
+      const fleetStormText = isOwn ? approachingStormText(f.lat, f.lon, playerSide, dInfo) : '';
+      const fleetStormHtml = fleetStormText ? `<br><span style="color:#fda4af;">[天候] ${fleetStormText}</span>` : '';
       const speedModes = [['eco', `経済(${moveSpec.ecoKt}kt)`], ['cruise', `通常(${moveSpec.cruiseKt}kt)`], ['max', `高速(${moveSpec.maxKt}kt)`]];
       const speedModeHtml = isOwn
         ? `<div style="margin-top:4px;font-size:10px;"><b>航行速度モード:</b> <span style="color:#9bc5e8;">外洋燃料消費 約${estTurnFuel}/ターン</span><div class="chip-row">${speedModes.map(([mk, lbl]) => `<button type="button" class="chip ${moveSpec.mode === mk ? 'active' : ''}" data-speed-mode="${mk}">${lbl}</button>`).join('')}</div></div>`
@@ -998,7 +1047,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       };
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:9.5px;margin-top:3px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}</div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${blockedRiverDockHtml}${blockedRiverLandingHtml}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
       bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });
@@ -1084,7 +1133,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
       strategicState.eraYear = dInfo.year;
       strategicState.eraMonth = dInfo.month;
-      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day);
+      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day, dInfo.year, strategicState.weatherSeed);
       $('strat-date-badge').textContent = `T${dInfo.turn} ${dInfo.shortDate}`;
 
       const tacBtn = $('btn-open-tactical'), pendingCount = pendingPlayerEncounters().length;
@@ -1115,9 +1164,12 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['recon','layer-recon'],['supply','layer-supply']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
       const wxBtn = $('layer-weather-anim');
       if (wxBtn) {
-        wxBtn.style.background = strategicState.mapLayers?.weatherAnim !== false ? 'rgba(37,99,235,0.75)' : '';
-        wxBtn.setAttribute('aria-pressed', String(weatherAnimEnabled()));
-        wxBtn.title = weatherReducedMotion ? '端末の「動きを減らす」設定のため天候アニメーションは止まっています' : '天候アニメーション（台風の渦や風の流れ）の入切';
+        const wxMode = ensureMapLayers().weatherMode;
+        wxBtn.textContent = wxMode === 'forecast' ? '予報' : wxMode === 'off' ? '天候×' : '天候';
+        wxBtn.style.background = wxMode === 'forecast' ? 'rgba(124,58,237,0.8)'
+          : wxMode === 'normal' ? 'rgba(37,99,235,0.75)' : '';
+        wxBtn.setAttribute('aria-pressed', String(wxMode !== 'off'));
+        wxBtn.title = `天候表示: ${wxMode === 'forecast' ? '予報付き（3日後・6日後の進路と円錐）' : wxMode === 'off' ? '非表示' : '通常'}／アニメーション${ensureMapLayers().weatherAnim ? '入' : '切'}。押すと通常→予報付き→非表示と切り替わります（長押しまたはShift+クリックでアニメーション入切${weatherReducedMotion ? '。端末の「動きを減らす」設定のため現在は止まっています' : ''}）`;
       }
       startWeatherLoop(); // ロード／新規開始でON設定に戻った場合も再開する（監査2026-12-21）
       renderDetailPanel();
@@ -1139,14 +1191,14 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     }
     function drawMapOnly() {
       const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day);
+      window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day, dInfo.year, strategicState.weatherSeed);
       smap.drawStrategicMap(ctx, viewW, viewH, {
         bases: strategicState.bases, fleets: strategicState.fleets, factions: strategicState.factions,
         autoConvoys: strategicState.autoConvoys, landConvoys: strategicState.landConvoys,
         aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month, eraDay: dInfo.day,
         selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || [],
-        reconPreview: getReconPreview(), weatherAnim: strategicState.mapLayers?.weatherAnim !== false, weatherTime: weatherClockSec(),
+        reconPreview: getReconPreview(), weatherAnim: strategicState.mapLayers?.weatherAnim !== false, weatherTime: weatherClockSec(), weatherSeed: strategicState.weatherSeed,
         // シーレーン折れ線の漸進生成（1フレーム10ms予算）の続きを次フレームで描く
         onNeedRedraw: (done) => { if (drawMapOnly.redrawQueued) { done(); return; } drawMapOnly.redrawQueued = true; requestAnimationFrame(() => { drawMapOnly.redrawQueued = false; done(); drawMapOnly(); }); } // 背景＋場の静止再構築通知を1回の再描画へ合流
       });
@@ -1161,7 +1213,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function weatherClockSec() { return weatherPhaseSec; }
     function weatherAnimEnabled() {
-      return strategicState.mapLayers?.weatherAnim !== false && !weatherReducedMotion;
+      return strategicState.mapLayers?.weatherAnim !== false && !weatherReducedMotion
+        && (strategicState.mapLayers?.weatherMode || 'normal') !== 'off';
     }
     canvas.addEventListener('pointerdown', (e) => { weatherPointers.add(e.pointerId); });
     window.addEventListener('pointerup', (e) => { weatherPointers.delete(e.pointerId); });
@@ -1382,7 +1435,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('z-out').onclick = () => zoomAt(0.77);
     $('z-reset').onclick = () => { smap.resetView(viewW, viewH); updateAll(); };
     const toggleLayer = (key, btnId) => {
-      strategicState.mapLayers = strategicState.mapLayers || {};
+      ensureMapLayers();
       strategicState.mapLayers[key] = !strategicState.mapLayers[key];
       $(btnId).style.background = strategicState.mapLayers[key] ? 'rgba(37,99,235,0.75)' : '';
       updateAll();
@@ -1392,9 +1445,28 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('layer-sea').onclick = () => toggleLayer('seaControl', 'layer-sea');
     $('layer-recon').onclick = () => toggleLayer('recon', 'layer-recon');
     $('layer-supply').onclick = () => toggleLayer('supply', 'layer-supply');
-    $('layer-weather-anim').onclick = () => {
-      if (!strategicState.mapLayers) strategicState.mapLayers = {};
-      strategicState.mapLayers.weatherAnim = strategicState.mapLayers.weatherAnim === false;
+    const weatherBtn = $('layer-weather-anim');
+    let weatherLongPressTimer = null, weatherLongPressed = false;
+    weatherBtn.addEventListener('pointerdown', () => {
+      weatherLongPressed = false;
+      weatherLongPressTimer = setTimeout(() => {
+        weatherLongPressed = true;
+        ensureMapLayers().weatherAnim = !ensureMapLayers().weatherAnim;
+        updateAll(); startWeatherLoop();
+      }, 600);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((type) => {
+      weatherBtn.addEventListener(type, () => clearTimeout(weatherLongPressTimer));
+    });
+    weatherBtn.onclick = (e) => {
+      if (weatherLongPressed) { weatherLongPressed = false; return; }
+      ensureMapLayers();
+      if (e?.shiftKey) { // アニメーション入切は表示モードと分離
+        strategicState.mapLayers.weatherAnim = !strategicState.mapLayers.weatherAnim;
+      } else {
+        const cur = strategicState.mapLayers.weatherMode;
+        strategicState.mapLayers.weatherMode = cur === 'normal' ? 'forecast' : cur === 'forecast' ? 'off' : 'normal';
+      }
       updateAll();
       startWeatherLoop();
     };

@@ -36,7 +36,7 @@
     battleState.rngSeed = (Date.now() ^ 0x9e3779b9) >>> 0;
     window.SolomonRng.setSeed(battleState.rngSeed);
   }
-  window.SolomonWeather?.setMonth?.(battleState.eraMonth || 8); // 戦術画面でも季節天候の月を同期（既定8月固定にしない）
+  window.SolomonWeather?.setDate?.(battleState.eraMonth || 8, battleState.eraDay || 15, battleState.eraYear || 1942, battleState.weatherSeed); // 戦術画面でも天候の日付・seedを同期
   // 戦術マップ移行時は接触点中心の動的生成マップ（実海岸線・約1,200×800nm）で描く
   if (battleState.tacticalCenter && map.setTacticalArea) map.setTacticalArea(battleState.tacticalCenter.lat, battleState.tacticalCenter.lon);
 
@@ -618,6 +618,7 @@
 
     const nextTurn = battleState.currentTurn + 1, info = api.getTurnInfo(nextTurn, battleState.maxTurn);
     battleState.currentTurn = nextTurn; setMode('inspect'); startTurnBlock(nextTurn, info);
+    window.SolomonWeather?.setDatePlusDays?.(battleState.eraYear || 1942, battleState.eraMonth || 8, battleState.eraDay || 15, Math.floor((nextTurn - 1) / 24), battleState.weatherSeed);
     const aiRes = api.runEnemyAI?.(battleState, info);
     battleState.combatMarkers = [...(aiRes?.combatMarkers || [])];
     addSectionLogs('敵軍行動・上陸作戦', aiRes?.logs);

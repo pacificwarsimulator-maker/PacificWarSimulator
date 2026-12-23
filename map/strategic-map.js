@@ -1751,14 +1751,18 @@
   }
 
   function drawLayerWeather(env) {
-    const { ctx, w, h, eraMonth, eraDay, s, occupied, deferredLabels } = env;
+    const { ctx, w, h, eraYear, eraMonth, eraDay, s, occupied, deferredLabels } = env;
+    // 天候第1段階: 表示3状態（通常→予報付き→非表示）。非表示では何も描かない
+    if ((env.weatherMode || 'normal') === 'off') return;
     // 3.4 季節天候（台風・モンスーン等の海域表示。月で変わるため静的背景には含めない）
     // B案質感刷新第4段階（4b季節表現）: 破線楕円の縁を消し、強度グラデーション＋
     // 記号（台風=渦の腕3本、モンスーン/季節風=風の流線、梅雨=前線の波線）で表す。
     // アニメーションは天候アニメ設定ONのときだけ env.weatherTime（秒）で位相が進む。
     // パン/ピンチ中・非表示タブではアプリ側ループが止まるため位相も止まる。
     const wxZones = global.SolomonWeather?.getSeasonalZones?.(eraMonth, eraDay) || []; // 中心は季節で移動する
-    if (!wxZones.length) return;
+    const wxStorms = global.SolomonWeather?.getStormsAt?.(eraYear, eraMonth, eraDay,
+      { seed: env.weatherSeed, observerPoints: env.weatherObservers }) || [];
+    if (!wxZones.length && !wxStorms.length) return;
     const phase = env.weatherTime || 0; // OFF時は位相が進まないだけ（姿勢が跳ばない）
     const hash01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123; return v - Math.floor(v); };
     ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -1887,6 +1891,89 @@
           ctx.restore();
         });
       }
+    });
+    // 個別ストーム（台風・サイクロン）: 渦＋暴風域の輪＋階級ラベル。
+    // 予報付きモードでは3日後・6日後の予報位置と予報円錐を重ねる。
+    const pxPerNmWx = ppdW / 60;
+    wxStorms.forEach((st) => {
+      const c = geoToPixel(st.lat, st.lon, w, h);
+      const rPx = Math.max(14, st.radiusNm * pxPerNmWx);
+      const forecastPts = env.weatherMode === 'forecast'
+        ? st.forecast.map((f) => geoToPixel(f.lat, f.lon, w, h)) : [];
+      const visible = (pt, r) => pt.x + r >= -30 && pt.x - r <= w + 30 && pt.y + r >= -30 && pt.y - r <= h + 30;
+      if (!visible(c, rPx) && !forecastPts.some((pt) => visible(pt, 40))) return;
+      const col = st.intensity >= 0.8 ? '248,113,113' : st.intensity >= 0.55 ? '192,132,252' : '147,197,253';
+      if (env.weatherMode === 'forecast' && st.forecast.length) {
+        const pts = [{ x: c.x, y: c.y, u: (st.uncertaintyNm || 0) * pxPerNmWx },
+          ...st.forecast.map((f) => { const p = geoToPixel(f.lat, f.lon, w, h); return { x: p.x, y: p.y, u: f.uncertaintyNm * pxPerNmWx, days: f.days }; })];
+        // 予報円錐（中心線の両側へ不確実さ分だけ広げる）
+        const left = [], right = [];
+        pts.forEach((p, i) => {
+          const q = pts[Math.min(pts.length - 1, i + 1)], prev = pts[Math.max(0, i - 1)];
+          const dx = q.x - prev.x, dy = q.y - prev.y, len = Math.hypot(dx, dy) || 1;
+          left.push([p.x - dy / len * p.u, p.y + dx / len * p.u]);
+          right.push([p.x + dy / len * p.u, p.y - dx / len * p.u]);
+        });
+        ctx.fillStyle = `rgba(${col},0.13)`;
+        ctx.beginPath();
+        left.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        right.reverse().forEach(([x, y]) => ctx.lineTo(x, y));
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = `rgba(${col},0.75)`; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke(); ctx.setLineDash([]);
+        pts.slice(1).forEach((p) => {
+          ctx.strokeStyle = `rgba(${col},0.9)`; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(5, Math.min(26, p.u)), 0, Math.PI * 2); ctx.stroke();
+          deferredLabels.unshift(() => {
+            ctx.save(); ctx.font = 'bold 8.5px sans-serif';
+            const label = `+${p.days}日`;
+            if (tryPlaceLabel(ctx, label, p.x + 6, p.y - 6, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+              fillHaloText(ctx, label, p.x + 6, p.y - 6, `rgba(${col},0.95)`);
+            }
+            ctx.restore();
+          });
+        });
+      }
+      // 強度グラデーション＋暴風域の輪
+      if (typeof ctx.createRadialGradient === 'function') {
+        const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, rPx);
+        g.addColorStop(0, `rgba(${col},${(0.34 * st.intensity + 0.08).toFixed(3)})`);
+        g.addColorStop(0.6, `rgba(${col},${(0.16 * st.intensity).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = `rgba(${col},0.85)`; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      // 渦の腕3本（北半球は反時計回り・南半球は時計回り）
+      const dir = st.lat >= 0 ? -1 : 1;
+      const rot = dir * phase * Math.PI * 2 / 30;
+      for (let arm = 0; arm < 3; arm++) {
+        ctx.strokeStyle = `rgba(${col},${(0.45 + 0.4 * st.intensity).toFixed(3)})`;
+        ctx.lineWidth = 2.2; ctx.beginPath();
+        for (let k = 0; k <= 24; k++) {
+          const t = k / 24, ang = rot + arm * 2.1 + dir * t * 4.4, rr = 4 + t * rPx * 0.82;
+          const x = c.x + Math.cos(ang) * rr, y = c.y + Math.sin(ang) * rr * 0.86;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath(); ctx.arc(c.x, c.y, 3, 0, Math.PI * 2); ctx.fill();
+      const label = `${st.label} ${st.classLabel}${st.precision < 1 ? '（概略位置）' : ''}`;
+      deferredLabels.unshift(() => {
+        ctx.save(); ctx.font = 'bold 9px sans-serif';
+        const tw = ctx.measureText(label).width;
+        for (const [lx, ly] of [[c.x - tw / 2, c.y - rPx - 6], [c.x - tw / 2, c.y + rPx + 13], [c.x + rPx * 0.5, c.y], [c.x - rPx * 0.5 - tw, c.y]]) {
+          if (tryPlaceLabel(ctx, label, lx, ly, 'bold 9px sans-serif', w, h, occupied, 12, 2, 8)) {
+            fillHaloText(ctx, label, lx, ly, `rgba(${col},0.97)`);
+            break;
+          }
+        }
+        ctx.restore();
+      });
     });
     ctx.restore();
   }
@@ -3441,7 +3528,14 @@
     const env = { ctx, w, h, state, logi, world, bases, allFleets, zones, railways, autoConvoys, landConvoys,
       aidRoutes, aidDefs, playerSide, eraYear, eraMonth, eraDay: state?.eraDay || 15, selType, selId, s, visibleFleets, seaFleets, curTurn,
       dockedCountByBase, maxVisibleTier, occupied, deferredLabels, anim, animT, animPos, layers, pxPerNmLayer,
-      baseMap, seaLinkPending: false, weatherAnim: state?.weatherAnim !== false, weatherTime: state?.weatherTime || 0 };
+      baseMap, seaLinkPending: false, weatherAnim: state?.weatherAnim !== false, weatherTime: state?.weatherTime || 0,
+      weatherMode: state?.mapLayers?.weatherMode || 'normal', weatherSeed: state?.weatherSeed,
+      // 情報公開: 個別台風の中心精度は自軍・同盟の拠点／艦隊からの距離で決まる
+      weatherObservers: [
+        ...bases.filter((b) => b.owner === playerSide || logi?.isAlliedFaction?.(b.owner, playerSide)),
+        ...allFleets.filter((f) => (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide))
+          && (f.ships || []).some((sh) => !sh.sunk))
+      ].map((x) => ({ lat: x.lat, lon: x.lon })) };
     Object.assign(env, makeLinkHelpers(env));
     drawBackground(env);
     drawGridLabels(env);

@@ -1047,6 +1047,11 @@
     parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
     parsed.strategicTurnDays = Math.max(1, Math.min(7, Math.round(numOr(parsed.strategicTurnDays, 3))));
     if (!Number.isFinite(parsed.rngSeed)) parsed.rngSeed = 20261216;
+    // 天候第1段階: 旧セーブは既定seedで補完（形式v3不変・個体は保存しない）
+    parsed.weatherSeed = global.SolomonWeather?.normalizeSeed?.(parsed.weatherSeed) ?? 20261223;
+    if (!parsed.mapLayers || typeof parsed.mapLayers !== 'object' || Array.isArray(parsed.mapLayers)) parsed.mapLayers = {};
+    if (!['normal', 'forecast', 'off'].includes(parsed.mapLayers.weatherMode)) parsed.mapLayers.weatherMode = 'normal';
+    parsed.mapLayers.weatherAnim = parsed.mapLayers.weatherAnim !== false;
     // 乱数内部状態の正規化だけ先に行い、実際の復元は読込処理の最後
     // （return 直前）へ遅らせる。正規化の途中で例外になっても現行ゲームの
     // 乱数列を壊さず、正規化側の乱数消費で保存時点の列がずれないため。
@@ -3073,6 +3078,7 @@
     const days = Math.max(1, Math.min(7, Math.round(Number.isFinite(strategicState.strategicTurnDays) ? strategicState.strategicTurnDays : 3))), nextTurn = (strategicState.currentTurn || 1) + 1;
     // ターンごとにシードを固定し、同じセーブ＋同じ操作からは同じ結果になるようにする
     if (global.SolomonRng && Number.isFinite(strategicState.rngSeed)) global.SolomonRng.setSeed((strategicState.rngSeed + nextTurn * 7919) >>> 0);
+    const prevDateInfo = world.getStrategicDateInfo(strategicState.currentTurn || 1, days);
     strategicState.currentTurn = nextTurn;
     // 水際制圧（数時間の効果）は戦略ターン（3日）を跨いで持続しない。準備度は別途8ターン有効。
     (strategicState.bases || []).forEach((b) => { if ((b.prepSuppressTurns || 0) > 0) { b.prepSuppressTurns = 0; b.prepSuppressPower = 0; } });
@@ -3086,7 +3092,7 @@
     if (Number.isFinite(prevEraYear) && prevEraYear < 1944 && dateInfo.year >= 1944) {
       logi.migrateRemovedShipClasses?.(strategicState);
     }
-    global.SolomonWeather?.setDate?.(dateInfo.month, dateInfo.day); // 季節天候の日付を同期（処理期間の日付で解決し、表示と連続させる）
+    global.SolomonWeather?.setDatePlusDays?.(prevDateInfo.year, prevDateInfo.month, prevDateInfo.day, Math.floor(days / 2), strategicState.weatherSeed); // 効果はターン中日の天候で評価
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める

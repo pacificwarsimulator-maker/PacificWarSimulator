@@ -308,7 +308,8 @@ eraYear: state.eraYear || 1942, eraMonth: state.eraMonth || 8,
 playerSide: state.playerSide || 'JP', currentTurn: 1, maxTurn: TACTICAL_MAX_TURN,
 factions: state.factions, intelCatalog: state.intelCatalog, bases, fleets,
 withdrawalZones: buildWithdrawalZones(state, enc),
-historical: state.historical, rngSeed: state.rngSeed,
+historical: state.historical, rngSeed: state.rngSeed, weatherSeed: state.weatherSeed,
+eraDay: global.SolomonStrategicWorld?.getStrategicDateInfo?.(state.currentTurn || 1, state.strategicTurnDays || 3)?.day,
 timeBaseHour,
 reinforcementFleetIds: pendingReinforcements.map((r) => r.fleet.id)
 });
@@ -600,11 +601,12 @@ return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.s
 function resolveDelegated(state, enc) {
 const logi = getLogi();
 const tac = extractEncounter(state, enc);
-global.SolomonWeather?.setMonth?.(tac.eraMonth || 8); // 委任解決でも季節天候の月を同期
+global.SolomonWeather?.setDate?.(tac.eraMonth || 8, tac.eraDay || 15, tac.eraYear || 1942, tac.weatherSeed); // 委任解決でも天候の日付・seedを同期
 const sideLbl = (owners, fb) => owners?.length ? owners.map((o) => logi.ownerLabel?.(o) || o).join('・') : fb;
 const logs = [`${enc.battleName}（${sideLbl(enc.sideAOwners, '枢軸')}${enc.axisFleets.length}部隊×${sideLbl(enc.sideBOwners, '連合')}${enc.alliesFleets.length}部隊）— 司令官に委任`];
 for (let h = 1; h <= TACTICAL_MAX_TURN; h++) {
 tac.currentTurn = h;
+global.SolomonWeather?.setDatePlusDays?.(tac.eraYear || 1942, tac.eraMonth || 8, tac.eraDay || 15, Math.floor((h - 1) / 24), tac.weatherSeed);
 const info = logi.getTurnInfo(h, TACTICAL_MAX_TURN);
 const aiRes = logi.runEnemyAI?.(tac, info);
 if (aiRes?.logs?.length) logs.push(...aiRes.logs);

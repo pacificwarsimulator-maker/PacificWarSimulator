@@ -2096,6 +2096,8 @@
       // 戦略側の外交状態（diplomacyPairs 正本）を引き継ぐ（指揮経路で交戦判定が年次ルールへ落ちないように）
       historical: options.historical ? JSON.parse(JSON.stringify(options.historical)) : undefined,
       rngSeed: typeof options.rngSeed === 'number' ? options.rngSeed : undefined,
+      eraDay: typeof options.eraDay === 'number' && Number.isFinite(options.eraDay) ? Math.min(31, Math.max(1, Math.floor(options.eraDay))) : 15,
+      weatherSeed: global.SolomonWeather?.normalizeSeed?.(options.weatherSeed) ?? 20261223,
       // 乱数内部状態（戦術途中状態の保存・再開で結果を引き直せないように。
       // 旧ハンドオフには無いため undefined のまま＝従来動作。2026-12-20）
       rngState: (() => { const n = typeof options.rngState === 'string' && options.rngState.trim() !== '' ? Number(options.rngState) : options.rngState; return Number.isFinite(n) ? Math.floor(n) >>> 0 : undefined; })()

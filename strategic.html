@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261223-my0296ce">
+<link rel="stylesheet" href="./ui/common.css?v=20261223-my03p8sm">
 </head>
 <body>
 
@@ -80,7 +80,7 @@
       <button type="button" class="map-btn layer-btn" id="layer-sea" style="font-size:10px;" title="制海権レイヤー">制海</button>
       <button type="button" class="map-btn layer-btn" id="layer-recon" style="font-size:10px;" title="索敵圏レイヤー">索敵</button>
       <button type="button" class="map-btn layer-btn" id="layer-supply" style="font-size:10px;" title="補給線・貿易流量レイヤー">補給</button>
-      <button type="button" class="map-btn layer-btn" id="layer-weather-anim" style="font-size:10px;" title="天候アニメーション（台風の渦・風の流線）。押すと止まります">天候</button>
+      <button type="button" class="map-btn layer-btn" id="layer-weather-anim" style="font-size:10px;" title="天候表示。押すと通常→予報付き→非表示と切り替わります（Shift+クリックでアニメーション入切）">天候</button>
     </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">報告 ▶</button>
     <canvas id="strat-canvas"></canvas>
@@ -145,42 +145,42 @@
   }, true);
 })();
 </script>
-<script src="./game/weather.js?v=20261223-my0296ce"></script>
-<script src="./game/rng.js?v=20261223-my0296ce"></script>
-<script src="./data/ships.js?v=20261223-my0296ce"></script>
-<script src="./data/ships-jp.js?v=20261223-my0296ce"></script>
-<script src="./data/ships-allies.js?v=20261223-my0296ce"></script>
-<script src="./data/aircraft.js?v=20261223-my0296ce"></script>
-<script src="./data/ground.js?v=20261223-my0296ce"></script>
-<script src="./data/tech-tree.js?v=20261223-my0296ce"></script>
-<script src="./game/historical-systems.js?v=20261223-my0296ce"></script>
-<script src="./game/logistics.js?v=20261223-my0296ce"></script>
-<script src="./game/recon-combat.js?v=20261223-my0296ce"></script>
-<script src="./game/tactical-ai.js?v=20261223-my0296ce"></script>
-<script src="./game/tactical-transition.js?v=20261223-my0296ce"></script>
-<script src="./game/air-standing-orders.js?v=20261223-my0296ce"></script>
-<script src="./game/strategic-economy.js?v=20261223-my0296ce"></script>
-<script src="./game/strategic-stockpile.js?v=20261223-my0296ce"></script>
-<script src="./game/strategic-trade.js?v=20261223-my0296ce"></script>
-<script src="./game/strategic-transport.js?v=20261223-my0296ce"></script>
-<script src="./game/strategic-ai.js?v=20261223-my0296ce"></script>
-<script src="./data/sea-route-nm.js?v=20261223-my0296ce"></script>
-<script src="./data/strategic-world.js?v=20261223-my0296ce"></script>
-<script src="./map/coastline-data.js?v=20261223-my0296ce"></script>
-<script src="./map/sea-route.js?v=20261223-my0296ce"></script>
-<script src="./map/map-helpers.js?v=20261223-my0296ce"></script>
-<script src="./map/geo-data.js?v=20261223-my0296ce"></script>
-<script src="./map/strategic-map.js?v=20261223-my0296ce"></script>
-<script src="./ui/common.js?v=20261223-my0296ce"></script>
-<script src="./ui/wiki.js?v=20261223-my0296ce"></script>
-<script src="./ui/weapon-art-manifest.js?v=20261223-my0296ce"></script>
-<script src="./ui/weapon-episodes.js?v=20261223-my0296ce"></script>
-<script src="./ui/weapon-encyclopedia.js?v=20261223-my0296ce"></script>
-<script src="./ui/air-panel.js?v=20261223-my0296ce"></script>
-<script src="./ui/tactical-battle.js?v=20261223-my0296ce"></script>
-<script src="./ui/ship-parametric-art.js?v=20261223-my0296ce"></script>
-<script src="./ui/tactical-modals.js?v=20261223-my0296ce"></script>
-<script src="./ui/strategic-modals.js?v=20261223-my0296ce"></script>
-<script src="./ui/strategic-app.js?v=20261223-my0296ce"></script>
+<script src="./game/weather.js?v=20261223-my03p8sm"></script>
+<script src="./game/rng.js?v=20261223-my03p8sm"></script>
+<script src="./data/ships.js?v=20261223-my03p8sm"></script>
+<script src="./data/ships-jp.js?v=20261223-my03p8sm"></script>
+<script src="./data/ships-allies.js?v=20261223-my03p8sm"></script>
+<script src="./data/aircraft.js?v=20261223-my03p8sm"></script>
+<script src="./data/ground.js?v=20261223-my03p8sm"></script>
+<script src="./data/tech-tree.js?v=20261223-my03p8sm"></script>
+<script src="./game/historical-systems.js?v=20261223-my03p8sm"></script>
+<script src="./game/logistics.js?v=20261223-my03p8sm"></script>
+<script src="./game/recon-combat.js?v=20261223-my03p8sm"></script>
+<script src="./game/tactical-ai.js?v=20261223-my03p8sm"></script>
+<script src="./game/tactical-transition.js?v=20261223-my03p8sm"></script>
+<script src="./game/air-standing-orders.js?v=20261223-my03p8sm"></script>
+<script src="./game/strategic-economy.js?v=20261223-my03p8sm"></script>
+<script src="./game/strategic-stockpile.js?v=20261223-my03p8sm"></script>
+<script src="./game/strategic-trade.js?v=20261223-my03p8sm"></script>
+<script src="./game/strategic-transport.js?v=20261223-my03p8sm"></script>
+<script src="./game/strategic-ai.js?v=20261223-my03p8sm"></script>
+<script src="./data/sea-route-nm.js?v=20261223-my03p8sm"></script>
+<script src="./data/strategic-world.js?v=20261223-my03p8sm"></script>
+<script src="./map/coastline-data.js?v=20261223-my03p8sm"></script>
+<script src="./map/sea-route.js?v=20261223-my03p8sm"></script>
+<script src="./map/map-helpers.js?v=20261223-my03p8sm"></script>
+<script src="./map/geo-data.js?v=20261223-my03p8sm"></script>
+<script src="./map/strategic-map.js?v=20261223-my03p8sm"></script>
+<script src="./ui/common.js?v=20261223-my03p8sm"></script>
+<script src="./ui/wiki.js?v=20261223-my03p8sm"></script>
+<script src="./ui/weapon-art-manifest.js?v=20261223-my03p8sm"></script>
+<script src="./ui/weapon-episodes.js?v=20261223-my03p8sm"></script>
+<script src="./ui/weapon-encyclopedia.js?v=20261223-my03p8sm"></script>
+<script src="./ui/air-panel.js?v=20261223-my03p8sm"></script>
+<script src="./ui/tactical-battle.js?v=20261223-my03p8sm"></script>
+<script src="./ui/ship-parametric-art.js?v=20261223-my03p8sm"></script>
+<script src="./ui/tactical-modals.js?v=20261223-my03p8sm"></script>
+<script src="./ui/strategic-modals.js?v=20261223-my03p8sm"></script>
+<script src="./ui/strategic-app.js?v=20261223-my03p8sm"></script>
 </body>
 </html>

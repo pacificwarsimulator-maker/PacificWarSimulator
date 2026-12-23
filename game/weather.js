@@ -1,12 +1,32 @@
 (function (global) {
-  // 季節天候（モンスーン・台風シーズン等）。日付（月日）と位置だけで決まる決定論的モデルで、
-  // セーブには何も保存しない（旧セーブ互換のため）。影響は保守的に小さく接続する:
-  // 索敵発見率・航空索敵幅・上陸受入能力への軽い低下のみ。
-  // 再監査2026-12-21: 従来は中心固定・月境界で強度が段差になっていたため、
-  // 月別重みを日単位で連続補間し、ゾーン中心も季節の進行で移動させる
-  // （台風の発生域は季節後半に北西へ、梅雨前線は北上、モンスーンは内陸へ進む）。
-  let currentMonth = 8, currentDay = 15; // 戦略画面・ターン処理が setDate で更新する
-  const normalizeLon = (lon) => (lon < -30 ? lon + 360 : lon);
+  // 天候二層モデル（2026-12-23 第1段階）:
+  //  1) 季節気候ゾーン（モンスーン・梅雨・冬季荒天は現行維持、台風系は
+  //     発生域の淡い下地として効果を弱める）
+  //  2) 個別ストーム（台風・サイクロン）。weatherSeed＋年＋海域＋番号の
+  //     ハッシュから決定的に生成し、個体自体は保存しない。本体乱数は
+  //     消費しないため乱数列・リプレイに影響せず、セーブ＆ロードで
+  //     引き直せない。効果は気候と個体の最大値を取り二重計上を避ける。
+  // 影響は現行3効果のみ: 目視索敵発見率・航空索敵幅・上陸受入能力。
+  // 中心付近（暴風域内）の上陸だけ追加で強く抑える。
+  const DEFAULT_SEED = 20261223;
+  let currentYear = 1935, currentMonth = 8, currentDay = 15;
+  let currentSeed = DEFAULT_SEED;
+
+  // 数値または数値文字列だけをseedとして受け付ける。null・空文字・真偽値・
+  // 配列などの欠落相当値は既定seedへ寄せ、前ゲームのseedを引き継がない。
+  function normalizeSeed(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return Math.floor(value) >>> 0;
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+      return Math.floor(Number(value)) >>> 0;
+    }
+    return DEFAULT_SEED;
+  }
+  const normalizeLon = (lon) => {
+    const n = Number(lon);
+    if (!Number.isFinite(n)) return 0;
+    return ((n + 30) % 360 + 360) % 360 - 30;
+  };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   // [id,label,kind,lat,lon,rLat,rLon,月別重み(1-12),maxIntensity,季節移動[dLat,dLon](開始→終了)]
   const WEATHER_ZONES = [
     ['typhoon_nw_pacific', '台風シーズン（北西太平洋）', 'typhoon', 18, 137, 11, 24,
@@ -34,7 +54,7 @@
     ['cyclone_indian', 'サイクロンシーズン（インド洋南部）', 'typhoon', -16, 97, 9, 16,
       [0.9, 1, 0.8, 0.5, 0.1, 0, 0, 0, 0, 0.05, 0.35, 0.7], 0.65, [-2, -4]],
     ['aleutian_storm', '冬季荒天（アリューシャン・北太平洋）', 'storm', 52, 183, 7, 28,
-      [1, 0.95, 0.6, 0.3, 0.1, 0, 0, 0, 0.1, 0.4, 0.7, 0.95], 0.75, [0, 6]],
+      [1, 0.95, 0.6, 0.3, 0.1, 0, 0, 0, 0, 0.1, 0.4, 0.7, 0.95], 0.75, [0, 6]],
     ['winter_monsoon_home', '冬季季節風（日本海・本土近海）', 'storm', 38, 134, 6.5, 9,
       [1, 0.95, 0.55, 0.2, 0, 0, 0, 0, 0, 0.15, 0.5, 0.9], 0.55, [-1, 2]],
     ['mei_yu_south', '梅雨前線（華南・台湾・沖縄）', 'rain', 26, 121, 4.5, 7,
@@ -43,12 +63,15 @@
       [0, 0, 0, 0, 0.25, 0.9, 1, 0.25, 0, 0, 0, 0], 0.5, [3, 2]]
   ].map(([id, label, kind, lat, lon, rLat, rLon, weights, maxI, drift]) =>
     ({ id, label, kind, lat, lon, rLat, rLon, weights, maxIntensity: maxI, drift }));
+  const ZONE_BY_ID = Object.fromEntries(WEATHER_ZONES.map((z) => [z.id, z]));
+  // 台風系気候ゾーンの効果係数（個別ストームが主役になるため下地は弱める）
+  const TYPHOON_CLIMATE_EFFECT = 0.35;
+  const TYPHOON_CLIMATE_DISPLAY = 0.45;
 
   // 月別重みを「各月15日」の値として日単位で滑らかに補間する（月境界の段差をなくす）
   function seasonalFactor(zone, month, day) {
     const m = ((Math.floor(month == null ? currentMonth : month) - 1) % 12 + 12) % 12 + 1;
     const d = Math.min(31, Math.max(1, Math.floor(day == null ? currentDay : day) || 15));
-    // 15日を中心に前後月の重みへ寄せる。15日ちょうどで当月の重みになる
     const t = (d - 15) / 30; // -0.47..0.53
     const cur = zone.weights[m - 1];
     const other = t >= 0 ? zone.weights[m % 12] : zone.weights[(m + 10) % 12];
@@ -57,12 +80,9 @@
     return cur + (other - cur) * smooth;
   }
 
-  // 季節の進行度（重みが立ち上がってから下がるまでの位置 0..1）で中心を移動させる。
-  // 年内通日を重み曲線の重心前後で正規化する近似: 重みの累積分布の分位点を使う。
   function seasonProgress(zone, month, day) {
     const m = ((Math.floor(month == null ? currentMonth : month) - 1) % 12 + 12) % 12 + 1;
     const d = Math.min(31, Math.max(1, Math.floor(day == null ? currentDay : day) || 15));
-    // 活動期（重み>0.05）の開始月から測った経過月数（年跨ぎ対応）
     let start = null;
     for (let i = 0; i < 12; i++) {
       const idx = (m - 1 - i + 12) % 12;
@@ -81,7 +101,308 @@
     return { lat: zone.lat + zone.drift[0] * p, lon: zone.lon + zone.drift[1] * p };
   }
 
-  function getWeatherAt(lat, lon, month, day) {
+  // ---- 個別ストーム生成 -------------------------------------------------
+  // 海域は現行ゾーンを流用する。日本接近は独立海域にせず、北西太平洋
+  // 個体の進路タイプ（西進／北西進／北上・転向）で表す。
+  const STORM_BASINS = [
+    { zoneId: 'typhoon_nw_pacific', annual: 20, name: '台風', short: '北西太平洋', genesis: [9, 22, 128, 160] },
+    { zoneId: 'typhoon_south_china', annual: 7, name: '台風', short: '南シナ海', genesis: [11, 18, 112, 120] },
+    { zoneId: 'cyclone_bay_bengal', annual: 4, name: 'サイクロン', short: 'ベンガル湾', genesis: [10, 16, 85, 93] },
+    { zoneId: 'cyclone_arabian', annual: 3, name: 'サイクロン', short: 'アラビア海', genesis: [10, 17, 58, 71] },
+    { zoneId: 'cyclone_coral', annual: 5, name: 'サイクロン', short: '珊瑚海', genesis: [-19, -11, 150, 172] },
+    { zoneId: 'cyclone_south_pacific', annual: 6, name: 'サイクロン', short: '南太平洋', genesis: [-20, -11, 168, 196] },
+    { zoneId: 'cyclone_indian', annual: 5, name: 'サイクロン', short: 'インド洋南部', genesis: [-20, -11, 58, 104] }
+  ];
+  const MAX_ACTIVE_STORMS = 6;
+  const stormYearCache = new Map();
+
+  // 文字列キーから決定的な疑似乱数列を作る（本体乱数は消費しない）
+  function hashRng(key) {
+    let h = 2166136261 >>> 0;
+    const s = String(key);
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    let state = h >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const ordinalOf = (year, month, day) => Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+  const dateOfOrdinal = (ord) => {
+    const d = new Date(ord * 86400000);
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  };
+  const distNm = (lat1, lon1, lat2, lon2) => {
+    const dLon = ((normalizeLon(lon2) - normalizeLon(lon1) + 540) % 360) - 180;
+    return Math.hypot((lat2 - lat1) * 60, dLon * 60 * Math.cos((lat1 + lat2) / 2 * Math.PI / 180));
+  };
+  const isLandAt = (lat, lon) => {
+    try { return typeof global.SolomonSeaRoute?.isLand === 'function' && global.SolomonSeaRoute.isLand(lat, lon); }
+    catch (e) { return false; }
+  };
+  const classOf = (intensity, basinName) => {
+    const base = basinName || '台風';
+    if (intensity < 0.35) return '熱帯低気圧';
+    if (intensity < 0.6) return base;
+    if (intensity < 0.8) return `強い${base}`;
+    return `猛烈な${base}`;
+  };
+
+  // 発生日は海域の季節曲線（月別重みの日単位補間）で重み付けして選ぶ
+  function genesisOrdinal(basin, year, rand) {
+    const zone = ZONE_BY_ID[basin.zoneId];
+    const start = ordinalOf(year, 1, 1);
+    const days = ordinalOf(year + 1, 1, 1) - start;
+    let total = 0;
+    const weights = [];
+    for (let i = 0; i < days; i++) {
+      const d = dateOfOrdinal(start + i);
+      const w = Math.pow(Math.max(0, seasonalFactor(zone, d.month, d.day)), 1.5);
+      weights.push(w); total += w;
+    }
+    let pick = rand() * total;
+    for (let i = 0; i < days; i++) { pick -= weights[i]; if (pick <= 0) return start + i; }
+    return start + days - 1;
+  }
+
+  function buildStormCandidate(basin, year, index, seed) {
+    const rand = hashRng(`${seed}|${year}|${basin.zoneId}|${index}`);
+    const startOrd = genesisOrdinal(basin, year, rand);
+    const lifeDays = 5 + Math.floor(rand() * 11); // 5〜15日
+    const [lat0, lat1, lon0, lon1] = basin.genesis;
+    let lat = lat0 + rand() * (lat1 - lat0);
+    let lon = lon0 + rand() * (lon1 - lon0);
+    // 発生位置が陸上なら海側へ寄せる（決定的な再試行）
+    for (let k = 0; k < 8 && isLandAt(lat, lon); k++) {
+      lat = lat0 + rand() * (lat1 - lat0);
+      lon = lon0 + rand() * (lon1 - lon0);
+    }
+    const south = lat < 0;
+    const typeRoll = rand();
+    const trackType = basin.zoneId === 'typhoon_nw_pacific'
+      ? (typeRoll < 0.45 ? 'west' : typeRoll < 0.75 ? 'northwest' : 'recurve')
+      : (typeRoll < 0.7 ? 'west' : 'recurve');
+    const peak = 0.32 + Math.pow(rand(), 1.7) * 0.66; // 弱い個体も含め、猛烈な個体は少数
+    const radiusNm = Math.round(170 + peak * 260 + rand() * 60);
+    let vLat = (south ? -1 : 1) * (0.35 + rand() * 0.65);
+    let vLon = -(1.3 + rand() * 1.1);
+    if (basin.zoneId === 'cyclone_bay_bengal') { vLat = 0.8 + rand() * 0.6; vLon = -(0.2 + rand() * 0.6); }
+    if (basin.zoneId === 'cyclone_arabian') { vLat = 0.7 + rand() * 0.6; vLon = -0.55 + rand() * 0.7; }
+    if (basin.zoneId === 'typhoon_south_china') { vLat = 0.45 + rand() * 0.55; vLon = -(0.7 + rand() * 0.7); }
+    // 北西太平洋の北西進型は日本・朝鮮方面へ届く緯度まで進める
+    if (basin.zoneId === 'typhoon_nw_pacific' && trackType === 'northwest') vLat += 0.35;
+    const daily = [];
+    let decay = 1;
+    for (let age = 0; age <= lifeDays; age++) {
+      const t = lifeDays ? age / lifeDays : 1;
+      // 勢力包絡: 発達→最盛→衰弱
+      const envelope = t < 0.25 ? 0.45 + 0.55 * (t / 0.25)
+        : t > 0.75 ? 1 - 0.75 * ((t - 0.75) / 0.25) : 1;
+      daily.push({
+        ord: startOrd + age, lat, lon,
+        intensity: clamp(peak * envelope * decay, 0, 1),
+        onLand: isLandAt(lat, lon)
+      });
+      // 次の日の位置へ進める。転向型は後半に進路を曲げる
+      const turn = trackType === 'recurve' ? clamp((t - 0.45) / 0.4, 0, 1) : 0;
+      const stepLat = vLat + (south ? -1 : 1) * turn * 1.6; // 転向後は偏西風帯へ速く進む
+      const stepLon = vLon + turn * 2.0;
+      lat = clamp(lat + stepLat, -52, 56);
+      lon = normalizeLon(lon + stepLon);
+      // 上陸・高緯度入りで急衰弱する
+      if (isLandAt(lat, lon)) decay *= 0.55;
+      if (Math.abs(lat) > 38) decay *= 0.72;
+      if (Math.abs(lat) > 46) decay *= 0.6;
+    }
+    return {
+      id: `${basin.zoneId}-${year}-${index}`, basinId: basin.zoneId, basinName: basin.name, basinShort: basin.short,
+      year, index, startOrd, endOrd: startOrd + lifeDays, lifeDays, peak, radiusNm,
+      trackType, daily, priority: rand()
+    };
+  }
+
+  // 年単位で全海域の候補を生成し、同時活動が最大6個になるよう決定的に間引く
+  function stormsOfYear(year, seed) {
+    const landReady = typeof global.SolomonSeaRoute?.isLand === 'function' && Array.isArray(global.SolomonCoastline);
+    const key = `${seed}|${year}`;
+    if (landReady && stormYearCache.has(key)) return stormYearCache.get(key);
+    const candidates = [];
+    STORM_BASINS.forEach((basin) => {
+      for (let i = 0; i < basin.annual; i++) candidates.push(buildStormCandidate(basin, year, i, seed));
+    });
+    // 年ごとの活発さ（海域ごとに決定的に0.65〜1.35倍）で採用数を振らせる
+    const varied = candidates.filter((c) => {
+      const yearRand = hashRng(`${seed}|${year}|${c.basinId}|annual`)();
+      const factor = 0.65 + yearRand * 0.7;
+      return hashRng(`${seed}|${year}|${c.id}|annual-pick`)() < factor;
+    });
+    varied.sort((a, b) => (a.startOrd - b.startOrd) || (a.priority - b.priority));
+    const accepted = [];
+    const activeOn = (ord) => accepted.filter((s) => ord >= s.startOrd && ord <= s.endOrd).length;
+    varied.forEach((c) => {
+      let ok = true;
+      for (let ord = c.startOrd; ord <= c.endOrd; ord++) {
+        if (activeOn(ord) >= MAX_ACTIVE_STORMS) { ok = false; break; }
+      }
+      if (ok) accepted.push(c);
+    });
+    // 海域ごとに発生順で番号を振る（台風7号など）
+    STORM_BASINS.forEach((basin) => {
+      accepted.filter((s) => s.basinId === basin.zoneId)
+        .sort((a, b) => a.startOrd - b.startOrd)
+        .forEach((s, i) => { s.number = i + 1; s.label = `${basin.short}・${basin.name}${i + 1}号`; });
+    });
+    // 陸地判定の読み込み前に生成した個体は正本としてキャッシュしない。
+    // 読み込み後は同じseed・年で常に同じ個体へ収束させる。
+    if (landReady) {
+      if (stormYearCache.size > 24) stormYearCache.clear();
+      stormYearCache.set(key, accepted);
+    }
+    return accepted;
+  }
+
+  function stormStateAt(storm, ord) {
+    if (ord < storm.startOrd || ord > storm.endOrd) return null;
+    const d = storm.daily[ord - storm.startOrd];
+    if (!d) return null;
+    return { lat: d.lat, lon: d.lon, intensity: d.intensity, onLand: d.onLand };
+  }
+
+  // 情報公開: 観測点（自軍・同盟の拠点／艦隊）からの距離で中心をぼかす。
+  // 猛烈な個体は遠方でも概略位置が見える。ぼかし方向は個体ごとに固定し、
+  // 日ごとに跳ばない。
+  function discloseStorm(storm, state, ord, observerPoints) {
+    const pts = Array.isArray(observerPoints) ? observerPoints : null;
+    let precision = 1, offsetLat = 0, offsetLon = 0, uncertaintyNm = 0;
+    if (pts) {
+      const nearestNm = pts.length
+        ? Math.min(...pts.map((p) => distNm(state.lat, state.lon, p.lat, p.lon)))
+        : Infinity;
+      const severe = state.intensity >= 0.8;
+      if (nearestNm <= 600) precision = 1;
+      else if (nearestNm <= 1500) precision = 0.65;
+      else precision = severe ? 0.5 : 0.3;
+      const blurDeg = precision >= 1 ? 0 : (severe ? 1.1 : 2.6) * (1 - precision + 0.35);
+      uncertaintyNm = Math.round(blurDeg * 60);
+      if (blurDeg > 0) {
+        const rand = hashRng(`blur|${storm.id}`);
+        const ang = rand() * Math.PI * 2;
+        offsetLat = Math.sin(ang) * blurDeg;
+        offsetLon = Math.cos(ang) * blurDeg / Math.max(0.35, Math.cos(state.lat * Math.PI / 180));
+      }
+    }
+    // 表示用には真値を残さない。勢力・半径は階級帯へ丸め、予報位置の
+    // ぼかしは日数ごとに変えて移動ベクトルの正確な読み取りを防ぐ。
+    const displayIntensity = precision >= 1 ? state.intensity
+      : state.intensity >= 0.8 ? 0.85 : state.intensity >= 0.55 ? 0.65
+        : state.intensity >= 0.35 ? 0.45 : 0.25;
+    const displayRadiusNm = precision >= 1 ? storm.radiusNm
+      : Math.round(storm.radiusNm / 100) * 100;
+    const forecast = [3, 6].map((days) => {
+      const fs = stormStateAt(storm, ord + days);
+      if (!fs || fs.intensity < 0.12) return null;
+      let fLat = fs.lat + offsetLat, fLon = fs.lon + offsetLon;
+      if (precision < 1) {
+        const rand = hashRng(`blur-fc|${storm.id}|${days}`);
+        const ang = rand() * Math.PI * 2;
+        const extra = (1 - precision) * 1.4;
+        fLat += Math.sin(ang) * extra;
+        fLon += Math.cos(ang) * extra / Math.max(0.35, Math.cos(fs.lat * Math.PI / 180));
+      }
+      return {
+        days, lat: fLat, lon: normalizeLon(fLon),
+        intensity: precision >= 1 ? fs.intensity
+          : fs.intensity >= 0.8 ? 0.85 : fs.intensity >= 0.55 ? 0.65
+            : fs.intensity >= 0.35 ? 0.45 : 0.25,
+        uncertaintyNm: Math.round(90 + days * 55 + (1 - precision) * 260)
+      };
+    }).filter(Boolean);
+    const farClass = state.intensity >= 0.8 ? `猛烈な${storm.basinName}（推定）`
+      : state.intensity >= 0.55 ? `強い${storm.basinName}（推定）`
+        : state.intensity >= 0.35 ? `${storm.basinName}（推定）`
+          : `熱帯低気圧相当（推定）`;
+    return {
+      id: storm.id, basinId: storm.basinId, label: storm.label, number: storm.number,
+      lat: state.lat + offsetLat, lon: normalizeLon(state.lon + offsetLon),
+      intensity: displayIntensity, radiusNm: displayRadiusNm,
+      classLabel: precision >= 0.65 ? classOf(state.intensity, storm.basinName) : farClass,
+      precision, uncertaintyNm,
+      onLand: state.onLand, forecast
+    };
+  }
+
+  function resolveDate(year, month, day) {
+    const y = typeof year === 'number' && Number.isFinite(year) ? Math.floor(year) : currentYear;
+    const m = typeof month === 'number' && Number.isFinite(month) ? Math.floor(month) : currentMonth;
+    const d = typeof day === 'number' && Number.isFinite(day) ? Math.floor(day) : currentDay;
+    const clampedYear = clamp(y, 1900, 2100);
+    const clampedMonth = clamp(m, 1, 12);
+    const daysInMonth = new Date(Date.UTC(clampedYear, clampedMonth, 0)).getUTCDate();
+    return { year: clampedYear, month: clampedMonth, day: clamp(d, 1, daysInMonth) };
+  }
+
+  // その日に活動中の個別ストーム。opts: {seed, observerPoints}
+  // observerPoints を渡すと情報公開用のぼかしが入る。渡さなければ正確値。
+  function getStormsAt(year, month, day, opts = {}) {
+    if (!opts || typeof opts !== 'object') opts = {};
+    const d = resolveDate(year, month, day);
+    const seed = opts.seed == null ? currentSeed : normalizeSeed(opts.seed);
+    const ord = ordinalOf(d.year, d.month, d.day);
+    const out = [];
+    [d.year - 1, d.year].forEach((y) => {
+      stormsOfYear(y, seed).forEach((storm) => {
+        const state = stormStateAt(storm, ord);
+        if (state && state.intensity >= 0.12) out.push(discloseStorm(storm, state, ord, opts.observerPoints));
+      });
+    });
+    return out.sort((a, b) => b.intensity - a.intensity);
+  }
+
+  // 拠点／艦隊詳細用: 接近中（現在または3日後予報で近い）個体を1件返す
+  function getApproachingStorm(lat, lon, year, month, day, opts = {}) {
+    if (!opts || typeof opts !== 'object') opts = {};
+    const d = resolveDate(year, month, day);
+    const byId = new Map();
+    // 現在だけでなく次ターンまでの3日間を日単位で見て、途中で暴風域へ
+    // 入って離れる個体や、明日発生する個体も拾う。
+    for (let add = 0; add <= 3; add++) {
+      const dt = new Date(Date.UTC(d.year, d.month - 1, d.day + add));
+      getStormsAt(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate(), opts)
+        .forEach((s) => {
+          const dist = distNm(lat, lon, s.lat, s.lon);
+          const cur = byId.get(s.id) || { storm: s, days: [] };
+          cur.days[add] = { dist, storm: s };
+          byId.set(s.id, cur);
+        });
+    }
+    let best = null;
+    byId.forEach(({ storm, days }) => {
+      const nowNm = days[0] ? days[0].dist : Infinity;
+      const future = days.slice(1).filter(Boolean);
+      const minFutureNm = future.length ? Math.min(...future.map((x) => x.dist)) : Infinity;
+      const in3Nm = days[3] ? days[3].dist : Infinity;
+      const score = Math.min(nowNm, minFutureNm);
+      if (score > 1000 + (storm.uncertaintyNm || 0)) return;
+      const unc = storm.uncertaintyNm || 0;
+      const candidate = {
+        ...storm, score,
+        distanceNm: Number.isFinite(nowNm) ? Math.round(nowNm) : null,
+        in3DaysNm: Number.isFinite(in3Nm) ? Math.round(in3Nm) : null,
+        // ぼかしがある場合は断定せず、可能性として分ける
+        inStormRadius: Number.isFinite(nowNm) && nowNm + unc <= storm.radiusNm,
+        possibleStormRadius: Number.isFinite(nowNm) && nowNm - unc <= storm.radiusNm,
+        nextTurnStormRadius: Number.isFinite(minFutureNm) && minFutureNm + unc <= storm.radiusNm,
+        nextTurnPossibleStormRadius: Number.isFinite(minFutureNm) && minFutureNm - unc <= storm.radiusNm
+      };
+      if (!best || score < best.score) best = candidate;
+    });
+    return best;
+  }
+
+  function climateAt(lat, lon, month, day) {
     const nLon = normalizeLon(Number(lon) || 0), la = Number(lat) || 0;
     let best = null;
     WEATHER_ZONES.forEach((z) => {
@@ -91,40 +412,117 @@
       const dLon = Math.abs(((nLon - c.lon + 540) % 360) - 180);
       const q = Math.hypot((la - c.lat) / z.rLat, dLon / z.rLon);
       if (q >= 1) return;
-      const intensity = z.maxIntensity * sf * (1 - q * q);
-      if (!best || intensity > best.intensity) best = { zone: z, intensity };
+      const raw = z.maxIntensity * sf * (1 - q * q);
+      const effect = z.kind === 'typhoon' ? raw * TYPHOON_CLIMATE_EFFECT : raw;
+      if (!best || effect > best.effect) best = { zone: z, raw, effect };
     });
-    if (!best || best.intensity < 0.08) {
-      return { kind: 'fair', label: '好天', intensity: 0, reconMul: 1, airMul: 1, landingMul: 1, zoneId: null };
+    return best;
+  }
+
+  function getWeatherAt(lat, lon, month, day, year, opts = {}) {
+    if (!opts || typeof opts !== 'object') opts = {};
+    const d = resolveDate(year, month, day);
+    const climate = climateAt(lat, lon, d.month, d.day);
+    // 個別ストームの局地効果（正確値で評価する。表示のぼかしは別経路）
+    let stormHit = null, centerFactor = 1;
+    const seed = opts.seed == null ? currentSeed : normalizeSeed(opts.seed);
+    const ord = ordinalOf(d.year, d.month, d.day);
+    [d.year - 1, d.year].forEach((y) => stormsOfYear(y, seed).forEach((storm) => {
+      const state = stormStateAt(storm, ord);
+      if (!state || state.intensity < 0.12) return;
+      const dist = distNm(Number(lat) || 0, Number(lon) || 0, state.lat, state.lon);
+      const q = dist / Math.max(1, storm.radiusNm * 1.8);
+      if (q >= 1) return;
+      const local = state.intensity * (1 - q * q);
+      if (!stormHit || local > stormHit.local) {
+        stormHit = {
+          storm: { ...storm, intensity: state.intensity, classLabel: classOf(state.intensity, storm.basinName) },
+          local, distNm: dist, radiusRatio: dist / Math.max(1, storm.radiusNm)
+        };
+      }
+      // 中心上陸の追加抑制は全個体で判定し、半径比・勢力で滑らかに効かせる
+      const ratio = dist / Math.max(1, storm.radiusNm);
+      const ratioK = clamp((0.7 - ratio) / 0.4, 0, 1);
+      const intensityK = clamp((state.intensity - 0.45) / 0.2, 0, 1);
+      centerFactor = Math.min(centerFactor, 1 - 0.45 * ratioK * intensityK);
+    }));
+    const climateEffect = climate && climate.raw >= 0.08 ? climate.effect : 0;
+    const stormEffect = stormHit && stormHit.local >= 0.08 ? stormHit.local : 0;
+    if (climateEffect <= 0 && stormEffect <= 0) {
+      return { kind: 'fair', label: '好天', intensity: 0, reconMul: 1, airMul: 1, landingMul: 1, zoneId: null, stormId: null };
     }
-    // 閾値0.08で倍率が1.0へ連続接続するよう実効強度を再スケールする（段差防止）
-    const i = Math.min(1, (best.intensity - 0.08) / 0.92), kind = best.zone.kind;
-    const reconDrop = kind === 'typhoon' ? 0.22 : kind === 'monsoon' ? 0.12 : kind === 'storm' ? 0.15 : 0.10;
-    const landingDrop = kind === 'typhoon' ? 0.25 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.16 : 0.08;
+    const dropOf = (kind, effect) => {
+      const i = clamp((effect - 0.08) / 0.92, 0, 1);
+      const reconDrop = kind === 'typhoon' ? 0.22 : kind === 'monsoon' ? 0.12 : kind === 'storm' ? 0.15 : 0.10;
+      const landingDrop = kind === 'typhoon' ? 0.25 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.16 : 0.08;
+      return { recon: reconDrop * i, landing: landingDrop * i };
+    };
+    const cDrop = climateEffect > 0 ? dropOf(climate.zone.kind, climateEffect) : { recon: 0, landing: 0 };
+    const sDrop = stormEffect > 0 ? dropOf('typhoon', stormEffect) : { recon: 0, landing: 0 };
+    let landingMul = 1 - Math.max(cDrop.landing, sDrop.landing);
+    // 中心付近（暴風域内）の上陸は追加で強く抑える
+    const centerLanding = centerFactor < 0.8;
+    landingMul *= centerFactor;
+    const stormDominant = stormEffect >= climateEffect && stormEffect > 0;
+    const intensity = Math.max(climateEffect, stormEffect);
     return {
-      kind, label: best.zone.label, intensity: Number(best.intensity.toFixed(3)), zoneId: best.zone.id,
-      reconMul: Number((1 - reconDrop * i).toFixed(3)),
-      airMul: Number((1 - reconDrop * i).toFixed(3)),
-      landingMul: Number((1 - landingDrop * i).toFixed(3))
+      kind: stormDominant ? 'typhoon' : climate.zone.kind,
+      label: stormDominant
+        ? `${stormHit.storm.label}（${stormHit.storm.classLabel}${centerLanding ? '・暴風域内' : ''}）`
+        : climate.zone.label,
+      intensity: Number(intensity.toFixed(3)),
+      climateIntensity: Number(climateEffect.toFixed(3)),
+      stormIntensity: Number(stormEffect.toFixed(3)),
+      zoneId: stormDominant ? stormHit.storm.basinId : climate.zone.id,
+      stormId: stormHit && stormEffect > 0 ? stormHit.storm.id : null,
+      stormLabel: stormHit && stormEffect > 0 ? stormHit.storm.label : null,
+      stormDistanceNm: stormHit && stormEffect > 0 ? Math.round(stormHit.distNm) : null,
+      inStormRadius: Boolean(stormHit && stormEffect > 0 && stormHit.radiusRatio <= 1),
+      centerLandingPenalty: centerLanding,
+      reconMul: Number((1 - Math.max(cDrop.recon, sDrop.recon)).toFixed(3)),
+      airMul: Number((1 - Math.max(cDrop.recon, sDrop.recon)).toFixed(3)),
+      landingMul: Number(landingMul.toFixed(3))
     };
   }
 
-  // その日付に表示すべき天候海域（移動後の中心・強度つき）
+  // その日付に表示すべき気候海域（移動後の中心・強度つき）。
+  // 台風系は発生域の淡い下地として表示強度を落とす。
   function getSeasonalZones(month, day) {
     return WEATHER_ZONES.map((z) => {
       const c = zoneCenterAt(z, month, day);
-      return { ...z, lat: c.lat, lon: c.lon, intensity: z.maxIntensity * seasonalFactor(z, month, day) };
-    }).filter((z) => z.intensity >= 0.12);
+      const raw = z.maxIntensity * seasonalFactor(z, month, day);
+      return { ...z, lat: c.lat, lon: c.lon, rawIntensity: raw, climate: true,
+        intensity: z.kind === 'typhoon' ? raw * TYPHOON_CLIMATE_DISPLAY : raw };
+    }).filter((z) => z.rawIntensity >= 0.12);
   }
 
-  function setDate(month, day) {
+  function setSeed(seed) {
+    currentSeed = normalizeSeed(seed);
+    return currentSeed;
+  }
+  function setDatePlusDays(year, month, day, addDays, seed) {
+    const dt = new Date(Date.UTC(year, month - 1, day + (Number(addDays) || 0)));
+    return setDate(dt.getUTCMonth() + 1, dt.getUTCDate(), dt.getUTCFullYear(), seed);
+  }
+  function setDate(month, day, year, seed) {
     const m = Math.floor(Number(month));
     if (m >= 1 && m <= 12) currentMonth = m;
     const d = Math.floor(Number(day));
     if (d >= 1 && d <= 31) currentDay = d;
-    return { month: currentMonth, day: currentDay };
+    const y = Math.floor(Number(year));
+    if (Number.isFinite(y) && y >= 1900 && y <= 2100) currentYear = y;
+    if (seed != null) setSeed(seed);
+    return { year: currentYear, month: currentMonth, day: currentDay, seed: currentSeed };
   }
-  function setMonth(month, day) { return setDate(month, day).month; }
+  function setMonth(month, day, year, seed) { return setDate(month, day, year, seed).month; }
+  function setContext(ctx = {}) {
+    return setDate(ctx.month, ctx.day, ctx.year, ctx.seed ?? ctx.weatherSeed);
+  }
 
-  global.SolomonWeather = { getWeatherAt, getSeasonalZones, setMonth, setDate, zoneCenterAt, seasonalFactor };
+  global.SolomonWeather = {
+    getWeatherAt, getSeasonalZones, getStormsAt, getApproachingStorm,
+    setMonth, setDate, setDatePlusDays, setContext, setSeed, normalizeSeed,
+    getSeed: () => currentSeed, DEFAULT_SEED, MAX_ACTIVE_STORMS,
+    zoneCenterAt, seasonalFactor
+  };
 })(window);

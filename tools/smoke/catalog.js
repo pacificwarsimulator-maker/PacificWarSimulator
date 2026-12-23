@@ -1556,14 +1556,16 @@ try {
     && smap.GEO_LABELS.some((g) => g.label === 'マラッカ海峡') && smap.GEO_LABELS.some((g) => g.label === 'レイテ湾'));
   check('マップ: 詳細ズームで施設・守備・兵科が出る',
     (() => { const t = drawAt(20, 1, 35.62, 139.78); return t.some((x) => /港5/.test(x)) && t.some((x) => /守備/.test(x)) && t.some((x) => ['歩', '砲', '機', '工'].includes(x)); })());
-  check('天候: 8月マリアナは台風で索敵・上陸が低下し1月は好天',
-    wx.getWeatherAt(16, 144, 8).kind === 'typhoon' && wx.getWeatherAt(16, 144, 8).landingMul < 1
-    && wx.getWeatherAt(16, 144, 8).reconMul >= 0.75 && wx.getWeatherAt(16, 144, 1).intensity === 0
-    && wx.getWeatherAt(15, 89, 7).kind === 'monsoon');
+  check('天候: 8月マリアナは台風で索敵・上陸が低下し1月は好天', (() => {
+    const aug = wx.getWeatherAt(16, 144, 8, 15, 1938, { seed: 12345 });
+    return aug.kind === 'typhoon' && aug.landingMul < 1 && aug.reconMul >= 0.75
+      && wx.getWeatherAt(16, 144, 1, 15, 1938, { seed: 12345 }).intensity === 0
+      && wx.getWeatherAt(15, 89, 7, 15, 1938, { seed: 12345 }).kind === 'monsoon';
+  })());
   check('天候: 台風シーズンがマップに表示される', drawAt(4, 8, 20, 137).includes('台風シーズン'));
-  wx.setMonth(8);
+  wx.setDate(8, 15, 1938, 12345);
   const liftAug = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
-  wx.setMonth(1);
+  wx.setDate(1, 15, 1938, 12345);
   const liftJan = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
   check('天候: 上陸受入能力に天候低下と理由ラベルが接続されている',
     liftAug.beachCapTotal < liftJan.beachCapTotal && Boolean(liftAug.weatherLabel) && !liftJan.weatherLabel);
@@ -1606,19 +1608,106 @@ try {
   const transSrc = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
   // 再監査2026-12-21: 天候は日単位で連続し、中心が季節で移動する
   check('天候再監査: 月境界で強度が跳ばず中心が移動する', (() => {
-    const a = wx.getWeatherAt(18, 137, 6, 28).intensity, b = wx.getWeatherAt(18, 137, 7, 1).intensity;
+    const a = wx.getWeatherAt(18, 137, 6, 28, 1938, { seed: 12345 }).intensity, b = wx.getWeatherAt(18, 137, 7, 1, 1938, { seed: 12345 }).intensity;
     const jun = wx.getSeasonalZones(6, 1).find((z) => z.id === 'typhoon_nw_pacific');
     const sep = wx.getSeasonalZones(9, 15).find((z) => z.id === 'typhoon_nw_pacific');
     const meiMay = wx.getSeasonalZones(5, 15).find((z) => z.id === 'mei_yu');
     const meiJul = wx.getSeasonalZones(7, 15).find((z) => z.id === 'mei_yu');
     return Math.abs(b - a) < 0.12 && sep.lat > jun.lat + 1 && sep.lon < jun.lon - 1
       && meiJul.lat > meiMay.lat + 0.8
-      && wx.getWeatherAt(35.7, 139.7, 9, 15).intensity > 0 // 東京へ台風影響が届く
+      && wx.getWeatherAt(35.7, 139.7, 9, 15, 1938, { seed: 12345 }).intensity > 0 // 東京へ台風影響が届く
       && wx.getSeasonalZones(11, 15).some((z) => z.id === 'cyclone_bay_bengal')
       && wx.getSeasonalZones(1, 15).some((z) => z.id === 'monsoon_north_australia');
   })());
-  check('天候回帰: 戦術画面・委任解決で月が同期される',
-    tacSrc.includes('SolomonWeather?.setMonth?.(battleState.eraMonth') && transSrc.includes('SolomonWeather?.setMonth?.(tac.eraMonth'));
+  check('天候回帰: 戦術画面・委任解決で日付・seedが同期される',
+    tacSrc.includes('SolomonWeather?.setDate?.(battleState.eraMonth') && transSrc.includes('SolomonWeather?.setDate?.(tac.eraMonth'));
+  // 天候第1段階（2026-12-23）: 個別ストームの決定的生成・上限・予報・情報公開・中心上陸
+  check('天候第1段階: 同一種・同日付で個体が一致し同時活動は最大6個', (() => {
+    const a = wx.getStormsAt(1938, 8, 15, { seed: 12345 });
+    const b = wx.getStormsAt(1938, 8, 15, { seed: 12345 });
+    let maxActive = 0;
+    for (let m = 1; m <= 12; m++) for (let d = 1; d <= 28; d++) {
+      maxActive = Math.max(maxActive, wx.getStormsAt(1938, m, d, { seed: 12345 }).length);
+    }
+    return a.length >= 1 && JSON.stringify(a) === JSON.stringify(b) && maxActive <= wx.MAX_ACTIVE_STORMS
+      && a.every((x) => x.label && x.classLabel && x.radiusNm > 0);
+  })());
+  check('天候第1段階: 予報位置と円錐の不確実さが日数で広がる', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 }).find((x) => x.forecast.length === 2);
+    return Boolean(st0) && st0.forecast[0].days === 3 && st0.forecast[1].days === 6
+      && st0.forecast[1].uncertaintyNm > st0.forecast[0].uncertaintyNm;
+  })());
+  check('天候第1段階: 遠方の個体は中心がぼかされ階級が推定表示になる', (() => {
+    const exact = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const blurred = wx.getStormsAt(1938, 8, 15, { seed: 12345, observerPoints: [{ lat: -40, lon: 60 }] })
+      .find((x) => x.id === exact.id);
+    const near = wx.getStormsAt(1938, 8, 15, { seed: 12345, observerPoints: [{ lat: exact.lat, lon: exact.lon }] })
+      .find((x) => x.id === exact.id);
+    return blurred.precision < 1 && (blurred.lat !== exact.lat || blurred.lon !== exact.lon)
+      && !('trueLat' in blurred) && !('trueLon' in blurred) && !('peak' in blurred)
+      && blurred.radiusNm % 100 === 0 && [0.25, 0.45, 0.65, 0.85].includes(blurred.intensity)
+      && near.precision === 1 && near.lat === exact.lat;
+  })());
+  check('天候第1段階: 中心付近の上陸は追加で強く抑えられ索敵低下は上限内', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const center = wx.getWeatherAt(st0.lat, st0.lon, 8, 15, 1938, { seed: 12345 });
+    return center.centerLandingPenalty && center.landingMul < 0.55 && center.reconMul >= 0.75
+      && center.stormId === st0.id;
+  })());
+  check('天候第1段階: 旧セーブは既定seedで補完され保存で個体を引き直せない', (() => {
+    const legacy = JSON.parse(api.exportStrategicSaveData(st));
+    delete legacy.weatherSeed;
+    const restoredLegacy = api.importStrategicSaveData(JSON.stringify(legacy));
+    const withSeed = JSON.parse(api.exportStrategicSaveData(st));
+    const restored = api.importStrategicSaveData(JSON.stringify(withSeed));
+    return restoredLegacy.weatherSeed === wx.DEFAULT_SEED && restored.weatherSeed === st.weatherSeed;
+  })());
+  check('天候第1段階監査: 番号は海域付きで重複せず日本接近とアラビア海進路が地理に合う', (() => {
+    let dup = false, maxLat = -90, minArabianLon = 999;
+    for (let y = 1935; y <= 1949; y++) for (let m = 1; m <= 12; m++) for (let d = 1; d <= 28; d++) {
+      const ss = wx.getStormsAt(y, m, d, { seed: 20261223 });
+      if (new Set(ss.map((x) => x.label)).size !== ss.length) dup = true;
+      ss.forEach((x) => {
+        if (x.basinId === 'typhoon_nw_pacific') maxLat = Math.max(maxLat, x.lat);
+        if (x.basinId === 'cyclone_arabian') minArabianLon = Math.min(minArabianLon, x.lon);
+      });
+    }
+    return !dup && maxLat > 34 && minArabianLon > 50;
+  })());
+  check('天候第1段階監査: 異常seedと表示モードは既定へ正規化される', (() => {
+    const bad = JSON.parse(api.exportStrategicSaveData(st));
+    bad.weatherSeed = ''; bad.mapLayers = 'x';
+    const restored = api.importStrategicSaveData(JSON.stringify(bad));
+    return wx.normalizeSeed(null) === wx.DEFAULT_SEED && wx.normalizeSeed(false) === wx.DEFAULT_SEED
+      && restored.weatherSeed === wx.DEFAULT_SEED
+      && restored.mapLayers.weatherMode === 'normal' && restored.mapLayers.weatherAnim === true;
+  })());
+  check('天候第1段階監査: ぼかし時は暴風域入りを断定しない', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const blurred = wx.getStormsAt(1938, 8, 15, { seed: 12345, observerPoints: [{ lat: -40, lon: 60 }] })
+      .find((x) => x.id === st0.id);
+    const ap = wx.getApproachingStorm(blurred.lat + 6.5, blurred.lon, 1938, 8, 15,
+      { seed: 12345, observerPoints: [{ lat: -40, lon: 60 }] });
+    return ap && ap.id === st0.id && ap.possibleStormRadius && !ap.inStormRadius;
+  })());
+  check('天候第1段階: 表示3状態と予報描画・非表示が描画例外なく切り替わる', (() => {
+    const drawMode = (mode) => {
+      texts.length = 0;
+      smap.focusGeo(16, 141, 4, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: [], landConvoys: [], aidRoutes: {}, playerSide: 'JP', eraYear: 1938, eraMonth: 8, eraDay: 15,
+        selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [], mapLayers: { weatherMode: mode },
+        currentTurn: 1, tradeContracts: [], historical: st.historical, airFlights: [], combatMarkers: [],
+        weatherSeed: 12345 });
+      return [...texts];
+    };
+    const forecast = drawMode('forecast'), off = drawMode('off');
+    const uiSrcWx = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    return forecast.some((t) => t.includes('台風') && t.includes('号'))
+      && !off.some((t) => t.includes('台風シーズン'))
+      && uiSrcWx.includes("cur === 'normal' ? 'forecast' : cur === 'forecast' ? 'off' : 'normal'")
+      && uiSrcWx.includes('enemyWeatherHtml') && uiSrcWx.includes('approachingStormText');
+  })());
   check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
   // マップ改善6項目回帰（2026-12-15）: ラベル過密・鉄道主張・海域形状・地形密度・守備段階・勢力色
   const kansai = drawAt(27, 1, 34.7, 135.5);

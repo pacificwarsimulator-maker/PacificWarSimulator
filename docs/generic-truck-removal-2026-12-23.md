@@ -74,8 +74,9 @@
   `tools/smoke/catalog.js`、`tools/smoke/extra.js`、`tools/smoke/core.js`、
   `index.html`、`strategic.html`、本記録、`docs/README.md`、
   `docs/jp-cavalry-art-audit-2026-12-23.md`（push結果追記）。
-- **未push**。承認カードは出していない。
-  公開ビルド・実機目視は未pushのため未確認。
+- コミット `a64d17d` で push 済み（承認カード承認済み、main先頭を
+  読み戻して確認）。公開ページへの新バージョン `v=20261223-my0296ce`
+  配信とCI緑化・実機目視は未確認。
 
 ## push手順（2026-12-23）
 
