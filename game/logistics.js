@@ -563,6 +563,66 @@
       reason: `${base.short}は河川港（${RIVER_CLASS_LABELS[riverClass] || '遡航制限あり'}）のため、${blockers.map((sh) => sh.name).join('・')}は遡航できません。艦隊を分けてください。` };
   }
   const fleetRiverineShips = (fleet) => (fleet?.ships || []).filter((sh) => !sh.sunk && shipClassOf(sh)?.riverine);
+  // === 河川揚陸・限定版（2026-12-23 河川港第3段階3c） ===
+  // 敵河川港への揚陸は単純解禁しない。条件は (1) 遡航区分を全艦に適用
+  // （上流はPB＋小型TPのみ）(2) 経路上の下流河川港が全て自軍・同盟
+  // （南京→九江→武漢→宜昌→重慶の逐次性。宜昌確保なしに重慶へ行けない）
+  // (3) 受入量は港Lv×150名/ターン（浜辺処理より小さい共有上限）。
+  // 下流隣接港は河口・海側へ向かう次の河川港。null は河口側に河川港が
+  // 無い最下流港（南京・サイゴン・イェナンジャウン・コムソモリスク・
+  // ペカンバル）で、下流確保条件なしに揚陸できる。アムールは海側
+  // （ニコラエフスク→コムソモリスク→ハバロフスク→各支流）から見た連鎖。
+  // 連鎖の地理（2026-12-23監査で是正）: カレワ（チンドウィン川）は
+  // マンダレーの下流でイラワジに合流するため下流はイェナンジャウン直結。
+  // 黒河はブラゴヴェシチェンスクの対岸であり下流ではないため
+  // ハバロフスク直結。プノンペンの下流サイゴンは別水系（メコン河口と
+  // サイゴン川はデルタ運河・沿岸で接続）で、ゲーム上の抽象化として
+  // 仏印の入口を確保条件にしている。
+  const RIVER_DOWNSTREAM_PORT = {
+    nanjing: null, jiujiang: 'nanjing', wuhan: 'jiujiang', yichang: 'wuhan',
+    chongqing: 'yichang', xiangyang: 'wuhan',
+    saigon: null, phnom_penh: 'saigon',
+    yenangyaung: null, mandalay: 'yenangyaung', kalewa: 'yenangyaung',
+    komsomolsk: null, khabarovsk: 'komsomolsk',
+    blagoveshchensk: 'khabarovsk', heihe: 'khabarovsk', jiamusi: 'khabarovsk',
+    pekanbaru: null
+  };
+  const riverLandingCapMen = (base) => (base?.riverPort
+    ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
+  function riverDownstreamChain(base, baseList) {
+    if (!base?.riverPort) return [];
+    const byId = new Map((baseList || []).map((b) => [b.id, b]));
+    const chain = [], seen = new Set([base.id]);
+    let nextId = RIVER_DOWNSTREAM_PORT[base.id];
+    while (nextId && !seen.has(nextId)) {
+      seen.add(nextId);
+      const next = byId.get(nextId);
+      if (!next) { chain.push({ id: nextId, short: '下流河川港（未確認）', owner: null, missing: true }); break; }
+      chain.push(next);
+      nextId = RIVER_DOWNSTREAM_PORT[next.id];
+    }
+    return chain;
+  }
+  function riverLandingCheck(state, fleet, base) {
+    if (!base?.riverPort) return { ok: true, river: false, reason: '', blockers: [], chain: [], capMen: 0 };
+    const capMen = riverLandingCapMen(base);
+    if (!fleet) return { ok: false, river: true, reason: '揚陸艦隊がありません。', blockers: [], chain: [], capMen };
+    const dock = canFleetDock(fleet, base);
+    if (!dock.ok) return { ok: false, river: true, reason: dock.reason, blockers: dock.blockers, chain: [], capMen };
+    const chain = riverDownstreamChain(base, state?.bases || []);
+    // 確保済みは自軍・同盟・使用権港で、地上戦が継続していないこと
+    // （所有者だけ友好で戦闘中の港を確保扱いにしない。2026-12-23監査）
+    const unsecured = chain.filter((b) => b.missing || b.groundBattle?.active
+      || (b.owner !== fleet.owner && b.accessOwner !== fleet.owner
+        && !isAlliedFaction(fleet.owner, b.owner)));
+    if (unsecured.length) {
+      // 確保すべき順序（下流側から）で示す
+      const names = unsecured.slice().reverse().map((b) => b.short || b.id).join('→');
+      return { ok: false, river: true, blockers: unsecured, chain, capMen,
+        reason: `${base.short}への河川揚陸は、下流河川港（${names}）を自軍・同盟が確保してからでないとできません（河川の逐次遡航）。先に下流側から確保してください。` };
+    }
+    return { ok: true, river: true, reason: '', blockers: [], chain, capMen };
+  }
   // === 条約港停泊（2026-12-23 小段階） ===
   // 1935年の上海（民国所有）に日本第三艦隊・米揚子江哨戒隊が停泊するが、
   // 非友好港のため停泊が毎ターン解除され補給もできず帰投してしまう問題への
@@ -714,7 +774,7 @@
   }
   // 手動目的地（拠点指定）の経路探索。拠点の routes グラフを遡航区分と
   // 河川艦艇の外洋航行不可で絞り、河川辺は via ポリラインをそのまま航路にする。
-  // 敵河川港への遡航（砲撃・封鎖圧）も同じ経路で可（上陸は別判定で不可維持）。
+  // 敵河川港への遡航（砲撃・封鎖圧・条件を満たす河川揚陸）も同じ経路で可。
   function planFleetRouteToBase(state, fleet, destBase) {
     const baseList = state?.bases || [];
     if (!fleet || !destBase) return { ok: false, reason: '艦隊または目的地がありません。' };
@@ -820,7 +880,9 @@
   }
   const findNearbyFriendlyBase = (fleet, maxNm = 15, baseList = bases) => findNearbyBase(fleet, maxNm, baseList, (b) => canFleetDock(fleet, b).ok && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner)));
   const findNearbyEnemyBase = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => b.canLand !== false && isEnemyFaction(b.owner, fleet.owner) && isBaseKnownTo(b, observerSide));
-  const findNearbyLandingTarget = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => !isAlliedFaction(b.owner, fleet.owner) && b.owner !== fleet.owner && b.canLand !== false && (b.owner === 'NEUTRAL' || isBaseKnownTo(b, observerSide)));
+  const findNearbyLandingTarget = (fleet, maxNm = 15, baseList = bases, observerSide = 'JP') => findNearbyBase(fleet, maxNm, baseList, (b) => !isAlliedFaction(b.owner, fleet.owner) && b.owner !== fleet.owner
+    && (b.canLand !== false || (b.riverPort && riverLandingCheck({ bases: baseList }, fleet, b).ok))
+    && (b.owner === 'NEUTRAL' || isBaseKnownTo(b, observerSide)));
 
   function findNearbyMergeableFleets(fleet, fleets, maxNm = 15) {
     if (!fleet || fleet.withdrawDest) return [];
@@ -1103,11 +1165,15 @@
     if (troops.length) {
       if (!base.groundUnits) base.groundUnits = [];
       // 港湾設備の乏しい拠点（港湾Lv1以下）では友軍揚陸でも浜辺処理能力が上限になる。
-      // 大港湾では接岸揚陸として全軍を降ろせる。
+      // 大港湾では接岸揚陸として全軍を降ろせる。ただし河川港は港Lvに
+      // よらず受入量（港Lv×150名/ターン）の共有上限を適用し、使用量を
+      // 記録する（占領同ターンの無制限増援で上限を迂回させない。監査）。
       let liftCap = Infinity;
-      if ((base.portLv || 0) <= 1 && global.SolomonShips?.computeLandingLift) {
+      if ((base.riverPort || (base.portLv || 0) <= 1)
+        && global.SolomonShips?.computeLandingLift) {
         liftCap = global.SolomonShips.computeLandingLift(fleet, base, null, turn).maxLiftMen;
       }
+      const liftCapBefore = liftCap;
       const remainingTroops = [];
       troops.splice(0, troops.length).forEach((u) => {
         if (liftCap <= 0) { remainingTroops.push(u); return; }
@@ -1131,6 +1197,22 @@
         }
       });
       fleet.troopLoad = remainingTroops.length ? remainingTroops : null;
+      if (base.riverPort && Number.isFinite(liftCapBefore)) {
+        const landedMen = Math.max(0, liftCapBefore - Math.max(0, liftCap));
+        if (landedMen > 0) {
+          const active = base.landingThroughputUsedTurn === turn
+            || (base.landingThroughputWindowEndTurn
+              && turn <= base.landingThroughputWindowEndTurn
+              && (base.landingThroughputUsedTurn || 0) <= turn);
+          if (!active) {
+            base.landingThroughputUsedTurn = turn;
+            base.landingThroughputUsedMen = 0;
+            base.landingThroughputUsedSupply = 0;
+            delete base.landingThroughputWindowEndTurn;
+          } else base.landingThroughputUsedTurn = turn;
+          base.landingThroughputUsedMen = (base.landingThroughputUsedMen || 0) + landedMen;
+        }
+      }
     }
 
     const eqSummary = [];
@@ -2097,6 +2179,7 @@
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,
+    RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck,
     TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,

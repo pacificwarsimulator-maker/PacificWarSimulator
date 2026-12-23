@@ -746,6 +746,10 @@
     if (!targetFleet || !donorFleet || targetFleet.id === donorFleet.id) return { ok: false, reason: '統合対象の艦隊が正しく選択されていません。' };
     if (targetFleet.owner !== donorFleet.owner) return { ok: false, reason: '異なる陣営の艦隊とは統合できません。' };
     if (targetFleet.withdrawDest || donorFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は統合できません。' };
+    if (targetFleet.aiRiverBlockade || donorFleet.aiRiverBlockade
+      || targetFleet.aiInvasionTargetId || donorFleet.aiInvasionTargetId) {
+      return { ok: false, reason: '作戦実行中の艦隊は統合できません。' };
+    }
     if ((battleState?.autoConvoys || []).some((ac) => (ac.fleetId === targetFleet.id || ac.fleetId === donorFleet.id) && (ac.active || ac.suspended))) {
       return { ok: false, reason: '定期・都度航路の船団とは統合できません。先に航路配備を解除してください。' };
     }
@@ -1521,7 +1525,12 @@
   const throughputActive = (base, turn) => Boolean(base) && (base.landingThroughputUsedTurn === turn
     || (base.landingThroughputWindowEndTurn && turn <= base.landingThroughputWindowEndTurn && (base.landingThroughputUsedTurn || 0) <= turn));
   function computeLandingLift(fleet, base, factions = null, turn = 1, extraTroops = null, prepOverride = null) {
-    if (base && base.canLand === false) return { maxLiftMen: 0, beachCap: 0, beachCapTotal: 0, beachUsedMen: 0, prepPoints: 0, liftMul: 0, defenseMul: 1, throughputMul: 0, totalCraft: 0, troopCraftByKey: {}, shipCraft: 0, transportShips: 0, hasAssaultShip: false, escortGunPower: 0, weatherLabel: null, weatherLandingMul: 1, cannotLand: true };
+    // 河川港（canLand=false）は限定版河川揚陸の対象。受入量は港Lv×150名/
+    // ターンの共有上限で、浜辺処理（beachThroughput=0）とは別に数える。
+    // 下流港確保・遡航区分の可否は logistics.riverLandingCheck が判定し、
+    // ここでは量だけを返す（友好河川港の荷下ろし見積りにも使う）。
+    const riverLanding = Boolean(base?.riverPort);
+    if (base && base.canLand === false && !riverLanding) return { maxLiftMen: 0, beachCap: 0, beachCapTotal: 0, beachUsedMen: 0, prepPoints: 0, liftMul: 0, defenseMul: 1, throughputMul: 0, totalCraft: 0, troopCraftByKey: {}, shipCraft: 0, transportShips: 0, hasAssaultShip: false, escortGunPower: 0, weatherLabel: null, weatherLandingMul: 1, cannotLand: true, riverLanding: false, riverCapMen: 0 };
     const aliveShips = getAliveShips(fleet || {});
     const fact = factions?.[fleet?.owner] || null;
     const sum = summarizeFleetShips(fleet || {}, fact);
@@ -1547,7 +1556,11 @@
     const portMul = portLv > 0 ? 0.78 + portLv * 0.09 : 0.62;
     const beachBase = Number.isFinite(base?.beachThroughput) ? base.beachThroughput : Math.round(650 + portLv * 260);
     const weather = global.SolomonWeather?.getWeatherAt?.(base?.lat, base?.lon) || { landingMul: 1, label: '好天', intensity: 0 };
-    const beachCapTotal = Math.max(120, Math.round(beachBase * 2.0 * throughputMul * (weather.landingMul ?? 1)));
+    // 河川揚陸の受入量は港Lv×150名/ターン固定（準備度・天候で増えない。
+    // 狭い河岸と桟橋の処理能力が上限になるため）
+    const riverCapMen = riverLanding ? Math.max(0, Math.floor(portLv)) * 150 : 0;
+    const beachCapTotal = riverLanding ? riverCapMen
+      : Math.max(120, Math.round(beachBase * 2.0 * throughputMul * (weather.landingMul ?? 1)));
     // 浜辺処理は拠点・ターン単位で共有（艦隊分割で上限を突破できない）
     const usedMen = throughputActive(base, turn) ? Math.max(0, base.landingThroughputUsedMen || 0) : 0;
     const beachCap = Math.max(0, beachCapTotal - usedMen);
@@ -1562,7 +1575,7 @@
       maxLiftMen, beachCap, beachCapTotal, beachUsedMen: usedMen, prepPoints, liftMul, defenseMul, throughputMul,
       totalCraft, troopCraftByKey: troopCraft.byKey, shipCraft: sum.totalLandingCraft || 0,
       transportShips, hasAssaultShip: Boolean(sum.hasAssaultShip), escortGunPower, weatherLabel: weather.intensity > 0 ? weather.label : null, weatherLandingMul: weather.landingMul ?? 1,
-      totalCargo: sum.totalCargo || 0, aliveShips: aliveShips.length
+      totalCargo: sum.totalCargo || 0, aliveShips: aliveShips.length, riverLanding, riverCapMen
     };
   }
 
@@ -1581,7 +1594,12 @@
     if (ammoPct < 20) return { ok: false, reason: `${fleet.short}の砲撃弾薬が不足しています（必要弾薬20%以上）。` };
 
     const isPrepMode = targetMode === 'amphib_prep';
-    if (isPrepMode && base.canLand === false) return { ok: false, reason: `${base.short}は内陸拠点のため上陸準備砲撃の対象外です（飛行場・陣地砲撃を選択してください）。` };
+    if (isPrepMode && base.canLand === false && !base.riverPort) return { ok: false, reason: `${base.short}は内陸拠点のため上陸準備砲撃の対象外です（飛行場・陣地砲撃を選択してください）。` };
+    // 河川港への準備砲撃は河川揚陸の前提（下流港確保・遡航区分）を満たす場合のみ
+    if (isPrepMode && base.riverPort) {
+      const riverChk = global.SolomonLogistics?.riverLandingCheck?.(battleState, fleet, base);
+      if (!riverChk?.ok) return { ok: false, reason: riverChk?.reason || `${base.short}への河川揚陸条件を満たしていないため、準備砲撃の対象外です。` };
+    }
 
     const fact = factions?.[fleet.owner] || null, form = getFormationSpec(fleet.formation, fact?.doctrine), logistics = global.SolomonLogistics;
     const prepSpec = fact?.amphibPrep || { allowedRoles: ['DD', 'CL', 'CA'], efficiencyMul: 1.0, mineClearProb: 0, suppressHours: 3 };
@@ -1755,7 +1773,14 @@
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '強襲上陸の対象拠点がありません。' };
     if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため強襲上陸できません。` };
     if (base.owner !== 'NEUTRAL' && global.SolomonHistorical?.isWarPair && !global.SolomonHistorical.isWarPair(fleet.owner, base.owner, battleState)) return { ok: false, reason: `${base.short}は非交戦国の拠点です。強襲上陸には先に宣戦布告が必要です。` };
-    if (base.canLand === false) return { ok: false, reason: `${base.short}は河川港・内陸拠点のため海上から直接上陸できません（近隣拠点から陸路進撃してください）。` };
+    if (base.canLand === false && !base.riverPort) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接上陸できません（近隣拠点から陸路進撃してください）。` };
+    // 河川揚陸・限定版: 遡航区分（全艦）と下流河川港の確保が前提。
+    // 状態（拠点一覧）が無い呼び出しでは下流確保を確認できないため不可。
+    const riverLanding = Boolean(base.riverPort);
+    if (riverLanding) {
+      const riverChk = global.SolomonLogistics?.riverLandingCheck?.(battleState, fleet, base);
+      if (!riverChk?.ok) return { ok: false, reason: riverChk?.reason || `${base.short}への河川揚陸条件（下流河川港の確保・遡航区分）を確認できません。` };
+    }
     if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
     const aliveShips = getAliveShips(fleet);
     if (!aliveShips.length) return { ok: false, reason: '艦隊に稼働艦が存在しません。' };
@@ -1775,7 +1800,9 @@
     // 揚陸上限0（浜辺処理能力の枯渇等）で部隊を揚陸できない場合は成功扱いにしない。
     // 物資だけが敵拠点備蓄へ入る事故も防ぐ（副作用の前に理由付きで失敗させる）。
     if (troops.length && maxLiftMen <= 0) {
-      return { ok: false, reason: `${base.short}の浜辺処理能力が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。` };
+      return { ok: false, code: 'throughput', reason: riverLanding
+        ? `${base.short}の河川揚陸受入量（港Lv${base.portLv || 0}×150名/ターン）が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。`
+        : `${base.short}の浜辺処理能力が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。` };
     }
     const isNeutral = base.owner === 'NEUTRAL';
     const logs = [];
@@ -1807,10 +1834,12 @@
     const isNight = phase === 'night', nightMul = isNight ? (1 / (prepSpec.nightLandingBonus || 1.0)) : 1.0;
 
     if (isNeutral) {
-      logs.push(`【無血上陸】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始（1回揚陸上限${maxLiftMen}名・浜辺処理能力 約${lift.beachCap}名）！`);
+      logs.push(`【無血上陸】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始（1回揚陸上限${maxLiftMen}名・${riverLanding ? `河川揚陸受入量 ${lift.beachCap}名/ターン` : `浜辺処理能力 約${lift.beachCap}名`}）！`);
     } else {
-      logs.push(`・上陸準備度${lift.prepPoints}/5、浜辺処理能力 約${lift.beachCap}名。準備不足では水際損害と揚陸遅延が増えます。`);
-      logs.push(`【強襲上陸作戦・${base.name}】${fleet.name}（上陸用舟艇計${lift.totalCraft}隻稼働／輸送・特殊船${lift.transportShips}隻／1回揚陸上限${maxLiftMen}名${lift.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`);
+      logs.push(riverLanding
+        ? `・上陸準備度${lift.prepPoints}/5、河川揚陸受入量 ${lift.beachCap}名/ターン（港Lv${base.portLv || 0}×150名）。狭い河岸では機雷・沿岸砲の水際損害が通常上陸より重くなります。`
+        : `・上陸準備度${lift.prepPoints}/5、浜辺処理能力 約${lift.beachCap}名。準備不足では水際損害と揚陸遅延が増えます。`);
+      logs.push(`【${riverLanding ? '河川揚陸作戦' : '強襲上陸作戦'}・${base.name}】${fleet.name}（上陸用舟艇計${lift.totalCraft}隻稼働／輸送・特殊船${lift.transportShips}隻／1回揚陸上限${maxLiftMen}名${lift.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`);
       if (defSpec.isSuppressed) logs.push('・事前準備砲撃により敵水際陣地は制圧状態（反撃火力大幅低下中）！');
       else if ((defSpec.coastalDefense || 0) > 60) logs.push('・【警戒】敵水際陣地・沿岸砲台が健在のため激しい水際迎撃が予想されます！');
       if (lift.transportShips === 0 && (defSpec.coastalDefense || 0) > 40) logs.push('・【警告】輸送船・上陸用舟艇が不足した即席上陸です。守備の固い拠点では水際で撃退される恐れがあります。');
@@ -1821,20 +1850,24 @@
       logs.push('・随伴護衛艦艇が接岸援護射撃を実施（敵水際火点を牽制）。');
     }
 
-    if (!isNeutral && (defSpec.mineThreat || 0) > 0 && rngRandom() < Math.min(0.60, defSpec.mineThreat)) {
+    // 河川は航路が狭く機雷原を迂回できないため、触雷確率と威力を上げる
+    // （馬当・田家鎮型の閉塞線。2026-12-23 河川港第3段階3c）
+    const mineProb = riverLanding ? Math.min(0.75, (defSpec.mineThreat || 0) * 1.5) : Math.min(0.60, defSpec.mineThreat || 0);
+    if (!isNeutral && (defSpec.mineThreat || 0) > 0 && rngRandom() < mineProb) {
       const victimShip = pickWeightedShip(aliveShips, (r) => ['TP', 'APD', 'PB', 'LSV'].includes(r) ? 5 : 2);
-      if (victimShip) { logs.push(`・上陸船団の${victimShip.name}が${base.short}沖の機雷に触雷！`); applyHitToShip(victimShip, { kind: 'torpedo', category: 'mine', penetration: 18, power: 44 }).forEach((m) => logs.push(m)); }
+      if (victimShip) { logs.push(`・上陸船団の${victimShip.name}が${base.short}${riverLanding ? 'の河川機雷原' : '沖の機雷'}に触雷！`); applyHitToShip(victimShip, { kind: 'torpedo', category: 'mine', penetration: 18, power: riverLanding ? 52 : 44 }).forEach((m) => logs.push(m)); }
     }
 
     // 水際防御は飽和曲線で評価する。守備兵力・沿岸砲が増えるほど損害は増えるが、
     // 準備砲撃・護衛射撃・夜間・特殊船で実効防御を下げれば大規模上陸は可能になる。
+    // 河川揚陸は両岸から射撃を受け逃げ場が無いため実効防御を1.5倍で数える。
     const rawDefense = isNeutral ? 0 : Math.max(0,
       ((defSpec.coastalDefense || 0) * (1 + (defSpec.bunkerBonus || 0) * 0.7) - lift.escortGunPower * 0.55)
-      * nightMul * (lift.hasAssaultShip ? 0.85 : 1.0) * lift.defenseMul);
+      * nightMul * (lift.hasAssaultShip ? 0.85 : 1.0) * lift.defenseMul * (riverLanding ? 1.5 : 1.0));
     const effectiveDefense = 190 * rawDefense / (rawDefense + 190);
     let lostCraft = 0;
     if (effectiveDefense > 8 && lift.totalCraft > 0) {
-      const craftLossRate = Math.min(0.45, 0.42 * effectiveDefense / (effectiveDefense + 160) * (isNight ? 0.72 : 1.12));
+      const craftLossRate = Math.min(riverLanding ? 0.55 : 0.45, 0.42 * effectiveDefense / (effectiveDefense + 160) * (isNight ? 0.72 : 1.12) * (riverLanding ? 1.25 : 1.0));
       for (let i = 0; i < lift.totalCraft; i++) if (rngRandom() < craftLossRate) lostCraft++;
       if (lostCraft > 0) {
         let remDestroy = lostCraft;
@@ -1853,7 +1886,7 @@
     }
 
     const waterCasRate = isNeutral ? 0
-      : Math.min(0.38, 0.36 * effectiveDefense / (effectiveDefense + 170) * (isNight ? 0.75 : 1.12));
+      : Math.min(riverLanding ? 0.48 : 0.38, (riverLanding ? 0.46 : 0.36) * effectiveDefense / (effectiveDefense + 170) * (isNight ? 0.75 : 1.12));
     const orgDrop = Math.min(45, Math.round(waterCasRate * 90 + (isNeutral ? 0 : (5 - lift.prepPoints) * 2)));
     let remainingLift = maxLiftMen, totalLandedMen = 0, totalWaterCas = 0, waveSeq = 0;
     const landedUnitNames = [], remainingTroops = [], landedUnits = [];
@@ -1899,7 +1932,7 @@
     if (totalWaterCas > 0) logs.push(`・水際突破時の敵砲火により揚陸部隊に計${totalWaterCas}名の水際死傷者が発生！`);
     if (landedUnitNames.length > 0) logs.push(isNeutral
       ? `・${landedUnitNames.join('・')}が${base.short}へ上陸完了。`
-      : `【橋頭堡確保】${landedUnitNames.join('・')}が${base.short}の海岸へ強行上陸に成功！`);
+      : `【橋頭堡確保】${landedUnitNames.join('・')}が${base.short}の${riverLanding ? '河岸' : '海岸'}へ強行上陸に成功！`);
 
     // 物資揚陸は実際に上陸した部隊か既存の友軍橋頭堡がある場合のみ（失敗時に敵備蓄へ入れない）
     if (load && totalSupply > 0 && (landedUnits.length > 0 || hasFriendlyBeachhead)) {
@@ -1957,13 +1990,13 @@
     if (factions?.[fleet.owner]) factions[fleet.owner].doctrinePoints = (factions[fleet.owner].doctrinePoints || 0) + 14;
     if (!isNeutral) {
       logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 2, 25, 'base', turn, phase, false, false, true, intelCatalog);
-      logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, phase, spotterName: `${fleet.short}(強襲上陸)`, detailLevel: 2, isCombatReport: true, combatReportText: `強襲上陸実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）` });
+      logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, phase, spotterName: `${fleet.short}(${riverLanding ? '河川揚陸' : '強襲上陸'})`, detailLevel: 2, isCombatReport: true, combatReportText: `${riverLanding ? '河川揚陸' : '強襲上陸'}実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）` });
     }
     return {
       ok: true, logs, totalLandedMen, totalWaterCas, lostCraft, captured,
       maxLiftMen, beachCap: lift.beachCap, prepPoints: lift.prepPoints, remainingMen,
-      transportShips: lift.transportShips, totalCraft: lift.totalCraft,
-      combatMarker: isNeutral ? null : { lat: base.lat, lon: base.lon, label: `強襲上陸:${base.short}`, kind: 'amphib' }
+      transportShips: lift.transportShips, totalCraft: lift.totalCraft, riverLanding, riverCapMen: lift.riverCapMen || 0, waterCasRate,
+      combatMarker: isNeutral ? null : { lat: base.lat, lon: base.lon, label: `${riverLanding ? '河川揚陸' : '強襲上陸'}:${base.short}`, kind: 'amphib' }
     };
   }
 

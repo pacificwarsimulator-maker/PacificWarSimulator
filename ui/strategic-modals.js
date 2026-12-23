@@ -1295,14 +1295,29 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     if (alive.length < 2 || !shipApi) return;
     const fState = strategicState.factions[fleet.owner], body = $('strat-split-body');
     $('strat-split-title').textContent = `${fleet.short} - 分遣隊編制`;
+    // 河川艦艇は見分け表示（河川港第3段階3a）。混成艦隊は河川艦艇の
+    // 沿岸上限に艦隊全体が引きずられるため、分離の判断材料を出す。
+    const riverineOf = (sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine
+      ? ` <span style="color:#7dd3fc;">[河川艦艇・沿岸${shipApi.SHIP_CLASSES[sh.classKey].coastalMaxNm ?? 300}nm]</span>` : '';
+    const isMixed = alive.some((sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine)
+      && alive.some((sh) => !shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
     body.innerHTML = '<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>' +
-      alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); return `<label class="split-row"><span><input type="checkbox" class="strat-split-cb" value="${idx}"> <b>${st.name}</b> (${st.className}/${st.maxKt}kt)</span><span>${st.condition}</span></label>`; }).join('') +
+      (isMixed ? '<div style="margin-bottom:6px;color:#fde68a;font-size:10.5px;">河川艦艇と海洋艦の混成艦隊です。河川艦艇は外洋航行ができず、艦隊全体が沿岸上限（最も小さい艦に合わせます）に制限されます。河川艦艇だけを分離すると海洋艦は通常航行に戻ります。</div>' : '') +
+      alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); return `<label class="split-row"><span><input type="checkbox" class="strat-split-cb" value="${idx}"> <b>${st.name}</b> (${st.className}/${st.maxKt}kt)${riverineOf(sh)}</span><span>${st.condition}</span></label>`; }).join('') +
       '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip ok" style="flex:1;padding:6px;" id="exec-strat-split">選択した艦艇を分遣隊として分離</button></div>';
     $('exec-strat-split').onclick = () => {
       const checked = Array.from(body.querySelectorAll('.strat-split-cb:checked')).map((el) => Number(el.value));
       const res = shipApi.splitFleet(fleet, checked, strategicState);
       if (!res.ok) return addStratLog(`艦隊分離不可: ${res.reason}`);
       res.newFleet.strategicZoneId = fleet.strategicZoneId; res.newFleet.dockedBaseId = fleet.dockedBaseId || null;
+      // 分離で停泊資格を失った側（条約港の海洋艦・遡航区分超過等）は停泊を引き継がない
+      [fleet, res.newFleet].forEach((fl) => {
+        const dockBase = fl.dockedBaseId ? (strategicState.bases || []).find((b) => b.id === fl.dockedBaseId) : null;
+        if (dockBase && ((!isFriendlyOwner(dockBase.owner, fl.owner) && dockBase.accessOwner !== fl.owner
+          && !api.canFleetTreatyDock?.(strategicState, fl, dockBase)) || !api.canFleetDock(fl, dockBase).ok)) {
+          fl.dockedBaseId = null;
+        }
+      });
       if (fleet.type === 'TP') fleet.tacticalCommand = Boolean(fleet.tacticalCommand) && api.hasConvoyEscortShip(fleet);
       if (res.newFleet.type === 'TP') res.newFleet.tacticalCommand = api.hasConvoyEscortShip(res.newFleet);
       closeModal('strat-split-modal');

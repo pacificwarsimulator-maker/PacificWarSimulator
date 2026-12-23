@@ -2271,8 +2271,14 @@ const queue=Array.isArray(state.facilityQueue)?state.facilityQueue:[];
 const constructionBases=new Set(queue
 .filter(q=>q&&(q.kind==='baseExpansion'||q.kind==='facility')&&(!q.owner||q.owner===side)).map(q=>q.baseId));
 const seenBaseIds=new Set();
+// 河川港も配分先に含める（2026-12-23 河川港第3段階3cで点検）。
+// 旧実装は !b.riverPort で一律除外していたが、補給到達率（seaSupplyArrival）
+// は河川辺・結氷期・河川封鎖まで含めて計算しており、封鎖ログも河川区間を
+// 前提にしている。除外は意図的な仕様ではなく、武漢など河川港の前線が
+// 抽象前線補給を受けられない穴だった。受入上限だけ河川港は0.6倍に絞る
+// （桟橋処理が海港より小さい。定期輸送・陸路配分との二重取り防止も兼ねる）。
 const candidates=(Array.isArray(state.bases)?state.bases:[]).filter(b=>{
-if(!b||b.owner!==side||b.riverPort||b.isPort===false)return false;
+if(!b||b.owner!==side||b.isPort===false)return false;
 const portLv=Number.isFinite(Number(b.portLv))?Math.floor(Number(b.portLv)):0;
 if(portLv<1||seenBaseIds.has(b.id))return false;
 seenBaseIds.add(b.id);return true;})
@@ -2300,7 +2306,7 @@ const targetFood=Math.round(Math.min(maxFood,Math.max(bal.foodTargetFloor,demand
 const deficitAmmo=Math.max(0,targetAmmo-stockOf('ammo'));
 const deficitFood=Math.max(0,targetFood-stockOf('food'));
 if(deficitAmmo<=0&&deficitFood<=0)return null;
-const throughput=bal.throughputBase+bal.throughputPerPortLv*portLv;
+const throughput=Math.round((bal.throughputBase+bal.throughputPerPortLv*portLv)*(b.riverPort?0.6:1));
 const weight=(deficitAmmo+deficitFood)*(battle?bal.battleWeightMul:1);
 if(![targetAmmo,targetFood,deficitAmmo,deficitFood,weight].every(Number.isFinite))return null; // 異常値拠点は配分から外し正常拠点のプールを蒸発させない
 return{base:b,battle,men,aircraft,construction,targetAmmo,targetFood,deficitAmmo,deficitFood,throughput,weight,ammo:0,food:0};

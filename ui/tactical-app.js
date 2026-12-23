@@ -454,13 +454,23 @@
     const landingB = nearLandB?.base;
     const hasBeachhead = Boolean(landingB && (landingB.groundUnits || []).some((u) => isFriendlyOwner(u.owner, ps) && !u.marching && (u.manpower || 0) > 0));
     const canLanding = Boolean(landingB && (hasTroops || (hasBeachhead && hasCargo)));
+    // 条件未達の敵河川港が近い場合は不可理由を表示する（戦略画面と揃える）
+    const blockedRiverB = isOwn && !isSub && hasTroops && !landingB?.riverPort
+      ? (battleState.bases || [])
+        .filter((b) => b.riverPort && b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner)
+          && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 15
+          && !api.riverLandingCheck?.(battleState, f, b)?.ok)
+        .sort((a, b) => api.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon)
+          - api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null
+      : null;
 
     meta.innerHTML = `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span><span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
       (inWz ? `<div class="ship-list-box" style="border-color:#ffd166;"><div class="route-chip-list"><button type="button" class="route-chip withdraw-op" id="btn-manual-withdraw">戦域離脱（${inWz.zone.short}）</button></div></div>` : '') +
       (nearPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply">${nearPort.base.short}で泊地補給</button>${hasAnyLoad ? `<button type="button" class="route-chip port-op" id="btn-unload-cargo">${nearPort.base.short}へ揚陸</button>` : ''}</div>` : '') +
       (isOwn && (sum?.count >= 2 || mergeCands.length) ? `<div class="route-chip-list">${sum.count >= 2 ? '<button type="button" class="route-chip" id="btn-split-fleet">艦隊分離</button>' : ''}${mergeCands.map((mc) => `<button type="button" class="route-chip port-op" data-merge-id="${mc.fleet.id}">合流:${mc.fleet.short}</button>`).join('')}</div>` : '') +
       (nearEnemyB ? `<div class="route-chip-list"><button type="button" class="route-chip bombard-op" id="btn-bombard-base">${nearEnemyB.base.short}へ艦砲射撃</button></div>` : '') +
-      (canLanding ? `<div class="route-chip-list"><button type="button" class="route-chip amphib-op" id="btn-amphib-landing">${landingB.short}へ${landingB.owner === 'NEUTRAL' ? '無血上陸' : hasTroops ? '強襲上陸' : '橋頭堡補給揚陸'}</button></div>` : '') +
+      (canLanding ? `<div class="route-chip-list"><button type="button" class="route-chip amphib-op" id="btn-amphib-landing">${landingB.short}へ${landingB.owner === 'NEUTRAL' ? '無血上陸' : !hasTroops ? '橋頭堡補給揚陸' : landingB.riverPort ? '河川揚陸（受入量は小さい）' : '強襲上陸'}</button></div>` : '') +
+      (blockedRiverB ? `<div style="color:#fca5a5;font-size:10px;">[河川揚陸不可] ${api.riverLandingCheck(battleState, f, blockedRiverB).reason}</div>` : '') +
       (isOwn && !f.withdrawDest ? `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '無線封止' : '無線封止解除'}</button></div>` : '') +
       (isOwn && isSub ? `<div class="route-chip-list">${[['surface', '水上'], ['periscope', '潜望鏡'], ['deep', '深々度']].map(([dk, dl]) => `<button type="button" class="route-chip form-chip ${f.subDepth === dk ? 'active' : ''}" data-sub-depth="${dk}">${dl}</button>`).join('')}</div>` : '') +
       (isOwn ? buildOrdnanceBoxHtml('fleet', f, canAttack) : '') +

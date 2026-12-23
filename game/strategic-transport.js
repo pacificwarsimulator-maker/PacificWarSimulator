@@ -1338,7 +1338,8 @@
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const out = [];
     (strategicState.fleets || []).forEach((f) => {
-      if (f.owner !== side || !f.dockedBaseId || routeFleetIds.has(f.id) || f.aiInvasionTargetId) return;
+      if (f.owner !== side || !f.dockedBaseId || routeFleetIds.has(f.id)
+        || f.aiInvasionTargetId || f.aiRiverBlockade) return;
       const base = (strategicState.bases || []).find((b) => b.id === f.dockedBaseId);
       // 河川港で待機中の艦も出す（宛先ごとの遡航判定は配備時に行う）
       if (!base || !isFriendly(base.owner, side) || base.isPort === false || (base.portLv || 0) <= 0) return;

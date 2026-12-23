@@ -720,7 +720,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const dockedFleets = isInland ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
       const sailFleet = lastFleetId ? strategicState.fleets.find((f) => f.id === lastFleetId && f.owner === playerSide && f.dockedBaseId !== b.id) : null;
       const sailBtnHtml = sailFleet && (b.portLv || 0) > 0 && b.isPort !== false ? `<div class="chip-row"><button type="button" class="chip ok" id="btn-sail-to-base">${sailFleet.short}をこの拠点へ航行</button></div>` : '';
-      const dockedHtml = (isRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港（${api.RIVER_CLASS_LABELS?.[b.riverClass] || '遡航制限あり'}まで遡航・入港可）。敵への海上上陸は不可、自軍・同盟は荷下ろし可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>` : '')
+      const dockedHtml = (isRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港（${api.RIVER_CLASS_LABELS?.[b.riverClass] || '遡航制限あり'}まで遡航・入港可）。敵河川港への揚陸は遡航区分内＋下流河川港の確保が前提で受入量は港Lv×150名/ターン、自軍・同盟は荷下ろし可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>` : '')
         + sailBtnHtml
         + (isInland
         ? '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※内陸拠点のため艦隊入港不可（鉄道網で接続された港湾と自動連携）。</div>'
@@ -789,7 +789,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           : `<div class="base-fact"><span>滑走路</span><b>${b.runwayLength ? `${b.runwayLength}m` : 'なし'}</b></div>`)
         + (!ownBase && (b.fortLevel || 0) > 0 ? `<div class="base-fact"><span>要塞度</span><b>Lv${b.fortLevel}</b></div>` : '')
         + (!ownBase && (b.minefields || 0) > 0 ? `<div class="base-fact"><span>地雷原</span><b>${b.minefields}区画</b></div>` : '')
-        + ((isInland || isRiverPort) ? '' : `<div class="base-fact wide"><span>上陸受入能力</span><b>約${Math.round((b.beachThroughput || 0) * 2 * 0.7 * (wxHere?.landingMul ?? 1))}〜${Math.round((b.beachThroughput || 0) * 2 * 1.2 * (wxHere?.landingMul ?? 1))}名/ターン（準備度・天候で変動）</b></div>`)
+        + (isInland ? '' : isRiverPort
+          ? `<div class="base-fact wide"><span>河川揚陸受入量</span><b>${(b.portLv || 0) * 150}名/ターン（港Lv×150名・下流河川港の確保が前提）</b></div>`
+          : `<div class="base-fact wide"><span>上陸受入能力</span><b>約${Math.round((b.beachThroughput || 0) * 2 * 0.7 * (wxHere?.landingMul ?? 1))}〜${Math.round((b.beachThroughput || 0) * 2 * 1.2 * (wxHere?.landingMul ?? 1))}名/ターン（準備度・天候で変動）</b></div>`)
         + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b></div>` : '')
         + `</div>`;
       det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${arrivalHtml}${facQueueHtml}${depositHintHtml}${railHtml}${seaHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站拠点情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
@@ -866,10 +868,27 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       // 条約港では積載・揚陸はできないため、揚陸先候補から外す
       const nearUnloadBase = isOwn && !treatyDock ? (dockedBase || (entryBase && (isFriendlyOwner(entryBase.owner, f.owner) || entryBase.accessOwner === f.owner) ? entryBase : null)) : null;
       const nearAirBase = isOwn ? findNearbyAirTransferBase(f, strategicState.bases, 85) : null;
-      const landingTarget = isOwn && !dockedBase && (f.troopLoad || []).some((u) => (u.manpower || 0) > 0)
-        ? findNearbyBase(f, strategicState.bases, 45, (b) => b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && b.canLand !== false)
+      const hasTroops = (f.troopLoad || []).some((u) => (u.manpower || 0) > 0);
+      const hasCargoLoad = Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0);
+      // 物資のみでも友軍橋頭堡への補給揚陸はできる（戦術画面と揃える。監査）
+      const landingTarget = isOwn && !dockedBase && (hasTroops || hasCargoLoad)
+        ? findNearbyBase(f, strategicState.bases, 45, (b) => b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner)
+          && (hasTroops || (b.groundUnits || []).some((u) => u.owner === f.owner
+            && !u.marching && u.initialGarrison === false && (u.manpower || 0) > 0))
+          && (b.canLand !== false || (b.riverPort && api.riverLandingCheck?.(strategicState, f, b)?.ok)))
         : null;
-      // 敵河川港への艦砲射撃（上陸は不可でも遡航区分内なら砲撃できる）
+      // 河川揚陸の条件（下流港確保・遡航区分）を満たさない敵河川港が
+      // 近くにある場合は、ボタンが出ない理由を表示する（3c）
+      const blockedRiverLanding = isOwn && !dockedBase && hasTroops && !landingTarget?.riverPort
+        ? (strategicState.bases || [])
+          .filter((b) => b.riverPort && b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner)
+            && api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) <= 45
+            && !api.riverLandingCheck?.(strategicState, f, b)?.ok)
+          .sort((a, b) => api.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null
+        : null;
+      const blockedRiverLandingHtml = blockedRiverLanding
+        ? `<br><span style="color:#fca5a5;">[河川揚陸不可] ${api.riverLandingCheck(strategicState, f, blockedRiverLanding).reason}</span>` : '';
+      // 敵河川港への艦砲射撃（揚陸条件を満たさなくても遡航区分内なら砲撃できる）
       const riverBombardTarget = isOwn && !dockedBase && !landingTarget
         ? findNearbyBase(f, strategicState.bases, 45, (b) => b.riverPort && b.owner !== 'NEUTRAL'
           && b.owner !== f.owner && !api.isAlliedFaction(b.owner, f.owner) && api.canFleetDock(f, b).ok)
@@ -963,15 +982,23 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
           midgetTarget ? `<button type="button" class="chip warn" id="btn-midget-strike">甲標的発進: ${midgetTarget.short}（搭載${midgetCount}隻）</button>` : '',
           midgetReplenishBase ? `<button type="button" class="chip ok" id="btn-midget-replenish">甲標的再搭載（${midgetReplenishBase.short}・資材消費）</button>` : '',
-          riverBombardTarget ? `<button type="button" class="chip warn" id="btn-river-bombard" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'艦砲射撃（今ターンは実施済み）':'艦砲射撃'}: ${riverBombardTarget.short}（河川港・上陸不可）</button>` : '',
-          landingTarget ? `${landingTarget.owner !== 'NEUTRAL' ? `<button type="button" class="chip" id="btn-amphib-prep" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'上陸準備砲撃（今ターンは実施済み）':'上陸準備砲撃'}: ${landingTarget.short}（準備度${window.SolomonShips?.getLandingPrepPoints?window.SolomonShips.getLandingPrepPoints(f,landingTarget,curTurn):(f.amphibPrep?.baseId===landingTarget.id?f.amphibPrep.points||0:0)}/5・同盟共有）</button>` : ''}<button type="button" class="chip warn" id="btn-amphib-landing" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'強襲上陸（今ターンは実施済み）':'強襲上陸'}: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}）</button>` : ''
+          riverBombardTarget ? `<button type="button" class="chip warn" id="btn-river-bombard" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'艦砲射撃（今ターンは実施済み）':'艦砲射撃'}: ${riverBombardTarget.short}（河川港）</button>` : '',
+          landingTarget ? `${landingTarget.owner !== 'NEUTRAL' ? `<button type="button" class="chip" id="btn-amphib-prep" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'上陸準備砲撃（今ターンは実施済み）':'上陸準備砲撃'}: ${landingTarget.short}（準備度${window.SolomonShips?.getLandingPrepPoints?window.SolomonShips.getLandingPrepPoints(f,landingTarget,curTurn):(f.amphibPrep?.baseId===landingTarget.id?f.amphibPrep.points||0:0)}/5・同盟共有）</button>` : ''}<button type="button" class="chip warn" id="btn-amphib-landing" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?(landingTarget.riverPort?'河川揚陸（今ターンは実施済み）':'強襲上陸（今ターンは実施済み）'):(!hasTroops?'橋頭堡補給揚陸':landingTarget.riverPort?'河川揚陸':'強襲上陸')}: ${landingTarget.short}（${api.ownerLabel(landingTarget.owner)}${landingTarget.riverPort?'・受入量は小さい（港規模で変動）':''}）</button>` : ''
         ].filter(Boolean);
         actionsHtml = `<div class="chip-row">${btns.join('')}</div>`;
       }
 
-      const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)</button>`).join('')}</div></div>` : '';
+      // 混成合流の警告（河川港第3段階3a）: 合流禁止はしないが、河川艦艇の
+      // 沿岸上限に艦隊全体が制限されることを合流前に知らせる
+      const mixedMergeCoastalMax = (other) => {
+        const ships = [...alive, ...(other.ships || []).filter((s) => !s.sunk)];
+        const riverine = ships.filter((s) => shipApi.SHIP_CLASSES?.[s.classKey]?.riverine);
+        if (!riverine.length || riverine.length === ships.length) return null;
+        return Math.min(...riverine.map((s) => shipApi.SHIP_CLASSES[s.classKey].coastalMaxNm ?? 300));
+      };
+      const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:9.5px;margin-top:3px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}</div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${blockedRiverDockHtml}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${blockedRiverDockHtml}${blockedRiverLandingHtml}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
       bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });
@@ -1027,9 +1054,11 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         updateAll();
       };
       if (nearAirBase) bindAll(det, 'data-cv-transfer', (val) => { if (encounterLockBlocks('艦載機移転', [f.id], [nearAirBase.id])) return; const [ak, cntStr] = val.split(':'), r = api.transferCarrierAirToBase(f, nearAirBase, ak, Number(cntStr), strategicState, strategicState.playerSide); if (!r.ok) return addStratLog(`空輸補充不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); });
-      bindAll(det, 'data-strat-merge', (id) => {
+      bindAll(det, 'data-strat-merge', async (id) => {
         if (encounterLockBlocks('艦隊統合', [f.id, id])) return;
         const donor = strategicState.fleets.find((x) => x.id === id), wasConvoy = f.type === 'TP', prevFlag = Boolean(f.tacticalCommand);
+        const coastalMax = donor ? mixedMergeCoastalMax(donor) : null;
+        if (coastalMax !== null && !await window.confirmDialog(`河川艦艇と海洋艦の混成艦隊になります。河川艦艇の沿岸上限（最小${coastalMax}nm）を超える外洋航行は艦隊全体でできなくなります。合流しますか？（艦隊分離でいつでも戻せます）`)) return;
         const r = shipApi.mergeFleets(f, donor, strategicState);
         if (!r.ok) return addStratLog(`艦隊統合不可: ${r.reason}`);
         if (wasConvoy) { f.type = 'TP'; f.tacticalCommand = prevFlag && api.hasConvoyEscortShip(f); }

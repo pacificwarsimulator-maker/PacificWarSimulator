@@ -4117,8 +4117,10 @@ try {
     let seaLen = 0; const pts = [[hp.lat, hp.lon], ...wp];
     for (let i = 1; i < pts.length; i++) seaLen += globalThis.SolomonLogistics.calcNauticalMiles(pts[i-1][0], pts[i-1][1], pts[i][0], pts[i][1]);
     const stored = hp.routes.find((r) => r.to === 'zhanjiang')?.nm || 0;
-    check('仏印分割監査: 上陸不可拠点の揚陸量がゼロで湛江航路が大迂回しない',
-      liftH.maxLiftMen === 0 && liftS.maxLiftMen === 0 && stored > 0 && seaLen < stored * 1.6,
+    // ハノイ（内陸）は揚陸量ゼロ。サイゴン（河川港Lv4）は河川揚陸受入量
+    // 600名/ターンが上限になる（3c。旧「河川港もゼロ」から更新）
+    check('仏印分割監査: 内陸拠点の揚陸量がゼロ・サイゴンは河川揚陸受入量600名で湛江航路が大迂回しない',
+      liftH.maxLiftMen === 0 && liftS.beachCapTotal === 600 && liftS.maxLiftMen <= 600 && stored > 0 && seaLen < stored * 1.6,
       `lift=${liftH.maxLiftMen}/${liftS.maxLiftMen} sea=${Math.round(seaLen)} stored=${stored}`);
   }
   check('仏印分割: 現行セーブの使用権削除が再読込で復活しない',
@@ -5386,7 +5388,7 @@ try {
     return rp.length === 17 && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
       && riverEntries.length === 32 && riverEntries.every((r) => r.riverClass);
   });
-  check('河川港第1段階: 全シナリオで河川港17件は港Lv>0・区分あり・上陸不可、河川辺16辺生成',
+  check('河川港第1段階: 全シナリオで河川港17件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺16辺生成',
     scenarioOk && byId.get('chongqing').portLv === 2 && byId.get('wuhan').portLv === 3
     && byId.get('nanjing').riverClass === 'lower' && byId.get('saigon').riverClass === 'lower'
     && byId.get('wuhan').riverClass === 'middle' && byId.get('chongqing').riverClass === 'upper');

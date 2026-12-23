@@ -676,6 +676,22 @@
       return { ok: false, reason: `${base.short}へ接岸または近接（45nm以内）していません。` };
     }
     if (!isFriendly(base.owner, fleet.owner)) return { ok: false, reason: '自軍・同盟軍の拠点にのみ揚陸できます。' };
+    const turn = strategicState.currentTurn || 1;
+    if (fleet.portOpDoneTurn === turn) return { ok: false, reason: 'このターンはすでに泊地・砲撃作戦を実施済みです（次ターン再実行可）。' };
+    // 河川港では機材も受入量の物資枠（受入量×0.3＋60、共有）を消費する
+    // （複数艦隊の無制限投入防止。2026-12-23監査）
+    let equipBudget = Infinity, equipMovedWeight = 0;
+    if (base.riverPort) {
+      const capMen = Math.max(0, Math.floor(base.portLv || 0)) * 150;
+      const active = base.landingThroughputUsedTurn === turn
+        || (base.landingThroughputWindowEndTurn
+          && turn <= base.landingThroughputWindowEndTurn
+          && (base.landingThroughputUsedTurn || 0) <= turn);
+      const usedSupply = active ? Math.max(0, base.landingThroughputUsedSupply || 0) : 0;
+      equipBudget = Math.max(0, Math.round(capMen * 0.30) + 60 - usedSupply);
+      if (equipBudget <= 0) return { ok: false, reason: `${base.short}の河川揚陸受入量（物資枠）が尽きており、このターンは機材を揚陸できません。` };
+    }
+    const spendBudget = (weight) => { equipBudget -= weight; equipMovedWeight += weight; };
 
     const eqAir = fleet.equipmentCargo?.aircraft || {}, eqWp = fleet.equipmentCargo?.weapons || {};
     const airKeys = Object.keys(eqAir).filter((k) => (eqAir[k] || 0) > 0);
@@ -693,8 +709,11 @@
         const cnt = eqAir[ak] || 0, sp = airApi?.AIRCRAFT_TYPES?.[ak];
         if (hasAirFac && !(base.airType === 'seaplane' && !sp?.isSeaplane)) {
           const curAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
-          const take = Math.min(cnt, Math.max(0, airCap - curAir), aircrewSupportedDeploy(strategicState, fleet.owner));
+          const take = Math.min(cnt, Math.max(0, airCap - curAir),
+            aircrewSupportedDeploy(strategicState, fleet.owner),
+            Math.floor(equipBudget / 8));
           if (take > 0) {
+            spendBudget(take * 8);
             base.airUnits[ak] = (base.airUnits[ak] || 0) + take;
             // 梱包機材の現地配備は新規配備として搭乗員基準値を調整（損失計上しない）
             global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, base.owner, take);
@@ -703,9 +722,13 @@
           }
         }
         if ((eqAir[ak] || 0) > 0 && isHomeland) {
-          pool.aircraft[ak] = (pool.aircraft[ak] || 0) + eqAir[ak];
-          unloadedNotes.push(`${sp?.short || ak} ${eqAir[ak]}機（所有者備蓄在庫へ返納）`);
-          eqAir[ak] = 0;
+          const take = Math.min(eqAir[ak], Math.floor(equipBudget / 8));
+          if (take > 0) {
+            spendBudget(take * 8);
+            pool.aircraft[ak] = (pool.aircraft[ak] || 0) + take;
+            unloadedNotes.push(`${sp?.short || ak} ${take}機（所有者備蓄在庫へ返納）`);
+            eqAir[ak] -= take;
+          }
         }
         if ((eqAir[ak] || 0) <= 0) delete eqAir[ak];
       });
@@ -714,9 +737,13 @@
     if (wpKeys.length) {
       if (isHomeland) {
         wpKeys.forEach((wk) => {
-          pool.weapons[wk] = (pool.weapons[wk] || 0) + eqWp[wk];
-          unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${eqWp[wk]}門/両（備蓄在庫返納）`);
-          delete eqWp[wk];
+          const take = Math.min(eqWp[wk], Math.floor(equipBudget / 5));
+          if (take <= 0) return;
+          spendBudget(take * 5);
+          pool.weapons[wk] = (pool.weapons[wk] || 0) + take;
+          unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${take}門/両（備蓄在庫返納）`);
+          eqWp[wk] -= take;
+          if (eqWp[wk] <= 0) delete eqWp[wk];
         });
       } else {
         const gUnit = ensureGarrisonUnit(base, fleet.owner, `${base.short}防衛部隊`, 600, strategicState);
@@ -725,24 +752,45 @@
           const allowed = EQUIP_UNIT_CATEGORIES[cat] || null;
           let left = eqWp[wk];
           if (!allowed || allowed.includes(gUnit.category || 'infantry')) {
-            const add = Math.max(0, Math.min(left, equipUnitCap(gUnit) - equipHeldTotal(gUnit)));
+            const add = Math.max(0, Math.min(left, equipUnitCap(gUnit) - equipHeldTotal(gUnit),
+              Math.floor(equipBudget / 5)));
             if (add > 0) {
+              spendBudget(add * 5);
               gUnit.equipment[wk] = (gUnit.equipment[wk] || 0) + add;
               unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${add}門/両（守備隊配備）`);
               left -= add;
             }
           }
           if (left > 0) {
-            pool.weapons[wk] = (pool.weapons[wk] || 0) + left;
-            unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${left}門/両（所有者備蓄在庫へ）`);
+            const take = Math.min(left, Math.floor(equipBudget / 5));
+            if (take > 0) {
+              spendBudget(take * 5);
+              pool.weapons[wk] = (pool.weapons[wk] || 0) + take;
+              unloadedNotes.push(`${groundApi?.GROUND_WEAPON_TYPES?.[wk]?.name || wk} ${take}門/両（所有者備蓄在庫へ）`);
+              left -= take;
+            }
           }
-          delete eqWp[wk];
+          if (left > 0) eqWp[wk] = left; else delete eqWp[wk];
         });
         recalcEquipmentFill(gUnit);
       }
     }
 
     if (!unloadedNotes.length) return { ok: false, reason: `${base.short}には航空機を受け入れる飛行場施設がないか、収容上限に達しています。` };
+    fleet.portOpDoneTurn = turn;
+    if (base.riverPort && equipMovedWeight > 0) {
+      const active = base.landingThroughputUsedTurn === turn
+        || (base.landingThroughputWindowEndTurn
+          && turn <= base.landingThroughputWindowEndTurn
+          && (base.landingThroughputUsedTurn || 0) <= turn);
+      if (!active) {
+        base.landingThroughputUsedTurn = turn;
+        base.landingThroughputUsedMen = 0;
+        base.landingThroughputUsedSupply = 0;
+        delete base.landingThroughputWindowEndTurn;
+      } else base.landingThroughputUsedTurn = turn;
+      base.landingThroughputUsedSupply = (base.landingThroughputUsedSupply || 0) + equipMovedWeight;
+    }
     return { ok: true, summary: `【輸送機材揚陸】${fleet.short}から${base.short}へ揚陸完了（${unloadedNotes.join('・')}）。` };
   }
 

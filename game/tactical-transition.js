@@ -244,12 +244,18 @@ u.reserveCooldownUntilTurn = u.reserveCooldownUntilTurn > (state.currentTurn || 
 if (typeof unit.portOpDoneTurn === 'number') unit.portOpDoneTurn = 0;
 if (typeof unit.operationResolvedTurn === 'number') unit.operationResolvedTurn = 0;
 if (typeof unit.operationExecutedTurn === 'number') unit.operationExecutedTurn = 0;
+// 拠点の揚陸受入量は戦術72時間を通して共有上限を維持する。
+// 戦略側で未使用でもウィンドウを張り、戦術内の初回揚陸で記録が
+// 毎時リセットされる迂回を防ぐ（2026-12-23監査）。
+if (unit.terrainSize !== undefined || unit.isPort !== undefined) {
 if (unit.landingThroughputUsedTurn === (state.currentTurn || 1)) {
 unit.landingThroughputUsedTurn = 1;
+} else {
+unit.landingThroughputUsedTurn = 1;
+unit.landingThroughputUsedMen = 0;
+unit.landingThroughputUsedSupply = 0;
+}
 unit.landingThroughputWindowEndTurn = TACTICAL_MAX_TURN;
-} else if (typeof unit.landingThroughputUsedTurn === 'number') {
-unit.landingThroughputUsedTurn = 0;
-delete unit.landingThroughputWindowEndTurn;
 }
 prepToTactical(unit.amphibPrepState, state);
 prepToTactical(unit.amphibPrep, state);
