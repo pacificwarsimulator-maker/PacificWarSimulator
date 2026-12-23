@@ -956,6 +956,13 @@
         }
         return true;
       });
+    ['aiEvacuationCooldown', 'aiRatCooldown'].forEach((k) => {
+      if (!parsed[k] || typeof parsed[k] !== 'object' || Array.isArray(parsed[k])) { parsed[k] = {}; return; }
+      Object.keys(parsed[k]).forEach((key) => {
+        parsed[k][key] = Math.max(0, Math.min((parsed.currentTurn || 1) + 100,
+          Math.round(numOr(parsed[k][key], 0))));
+      });
+    });
     (parsed.fleets || []).forEach((f) => {
       if (!f || typeof f !== 'object') return;
       f.lat = Math.max(-90, Math.min(90, numOr(f.lat, 0)));
@@ -968,6 +975,33 @@
       if (!Array.isArray(f.waypoints)) f.waypoints = [];
       if (f.cargoLoad && typeof f.cargoLoad === 'object') {
         Object.keys(f.cargoLoad).forEach((k) => { f.cargoLoad[k] = Math.max(0, numOr(f.cargoLoad[k], 0)); });
+      }
+      // 鼠輸送任務（封鎖第3段階）の正規化。宛先・積出港が実在しない任務は解く
+      if (f.ratTransport !== undefined && f.ratTransport !== null) {
+        const op = f.ratTransport;
+        const baseIds = new Set((parsed.bases || []).map((b) => b?.id));
+        if (!op || typeof op !== 'object' || !baseIds.has(op.homeId) || !baseIds.has(op.targetId)
+          || op.homeId === op.targetId) f.ratTransport = null;
+        else {
+          op.phase = op.phase === 'return' ? 'return' : 'outbound';
+          op.launchedTurn = Math.max(1, Math.min(parsed.currentTurn || 1, Math.round(numOr(op.launchedTurn, parsed.currentTurn || 1))));
+          if (!['decisive', 'patrol', 'escort', 'raiding', 'avoid'].includes(op.prevMission)) op.prevMission = 'patrol';
+          if (!['eco', 'cruise', 'max'].includes(op.prevSpeedMode)) op.prevSpeedMode = 'cruise';
+          if (!['aggressive', 'cautious', 'avoid'].includes(op.prevStance)) op.prevStance = 'cautious';
+          op.cargo = { ammo: Math.max(0, numOr(op.cargo?.ammo, 0)), food: Math.max(0, numOr(op.cargo?.food, 0)) };
+        }
+      }
+      // 孤立撤収任務・クールダウンの正規化（2026-12-24監査）
+      if (f.aiEvacuation !== undefined && f.aiEvacuation !== null) {
+        const op = f.aiEvacuation;
+        const baseIds = new Set((parsed.bases || []).map((b) => b?.id));
+        if (!op || typeof op !== 'object' || !baseIds.has(op.toId)
+          || f.owner === (parsed.playerSide || 'JP')) f.aiEvacuation = null;
+        else {
+          if (!baseIds.has(op.fromId)) op.fromId = null;
+          op.launchedTurn = Math.max(1, Math.min(parsed.currentTurn || 1,
+            Math.round(numOr(op.launchedTurn, parsed.currentTurn || 1))));
+        }
       }
       f.ships.forEach((sh) => {
         if (!sh || typeof sh !== 'object') return;

@@ -777,6 +777,7 @@
   function splitFleet(sourceFleet, selectedIndices, battleState = null) {
     if (!sourceFleet) return { ok: false, reason: '分離元の艦隊が見つかりません。' };
     if (sourceFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は分離できません。' };
+    if (sourceFleet.ratTransport || sourceFleet.aiEvacuation) return { ok: false, reason: '鼠輸送・撤収作戦中の艦隊は分離できません。任務完了か中止後に分離してください。' };
     if ((battleState?.autoConvoys || []).some((ac) => ac.fleetId === sourceFleet.id && (ac.active || ac.suspended))) {
       return { ok: false, reason: '定期・都度航路の船団は分離できません。先に航路配備を解除してください。' };
     }
@@ -892,7 +893,9 @@
     if (targetFleet.owner !== donorFleet.owner) return { ok: false, reason: '異なる陣営の艦隊とは統合できません。' };
     if (targetFleet.withdrawDest || donorFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は統合できません。' };
     if (targetFleet.aiRiverBlockade || donorFleet.aiRiverBlockade
-      || targetFleet.aiInvasionTargetId || donorFleet.aiInvasionTargetId) {
+      || targetFleet.aiInvasionTargetId || donorFleet.aiInvasionTargetId
+      || targetFleet.ratTransport || donorFleet.ratTransport
+      || targetFleet.aiEvacuation || donorFleet.aiEvacuation) {
       return { ok: false, reason: '作戦実行中の艦隊は統合できません。' };
     }
     if ((battleState?.autoConvoys || []).some((ac) => (ac.fleetId === targetFleet.id || ac.fleetId === donorFleet.id) && (ac.active || ac.suspended))) {

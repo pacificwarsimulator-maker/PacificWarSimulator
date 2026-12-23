@@ -951,7 +951,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         : null;
       const midgetReplenishBase = isOwn && dockedBase && !treatyDock && midgetMother && midgetTechOk && (dockedBase.portLv || 0) >= 3
         && alive.some((sh) => (shipApi.SHIP_CLASSES[sh.classKey]?.midgetCap || 0) > (shipApi.ensureShipState?.(sh)?.midgetCount ?? 0)) ? dockedBase : null;
-      const mergeCands = isOwn && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
+      const mergeCands = isOwn && !f.ratTransport && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
       const nearbyOilers = isOwn && !dockedBase && api.findNearbyOilerFleets ? api.findNearbyOilerFleets(f, strategicState.fleets, 45) : [];
       const moveSpec = api.getFleetMovementSpec(f, strategicState.factions[f.owner]);
       const routeStats = api.calcFleetRouteStats(f, undefined, strategicState.factions[f.owner], { strategic: true });
@@ -963,6 +963,16 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
       const assignedConvoy = (strategicState.autoConvoys || []).find((ac) => ac.fleetId === f.id && ac.active);
       const convoyRouteBadge = assignedConvoy ? `<br><span style="color:#5eead4;">[定期航路] <b>${assignedConvoy.name}</b></span>` : '';
+      // 鼠輸送（封鎖第3段階）: 入港中の高速艦隊から、補給の細った自軍拠点へ
+      const ratOp = f.ratTransport || null;
+      const ratTarget = ratOp ? strategicState.bases.find((b) => b.id === ratOp.targetId) : null;
+      const ratHome = ratOp ? strategicState.bases.find((b) => b.id === ratOp.homeId) : null;
+      const ratBadge = ratOp ? `<br><span style="color:#fda4af;">[鼠輸送] ${ratOp.phase === 'return' ? `${ratHome?.short || '積出港'}へ帰投中` : `${ratTarget?.short || '宛先'}へ航行中`}（高速・回避優先、揚陸後は自動帰投）</span>` : '';
+      const ratCandidates = isOwn && dockedBase && !treatyDock && !ratOp && api.ratTransportCandidates
+        ? api.ratTransportCandidates(strategicState, f).slice(0, 4) : [];
+      const ratHtml = ratCandidates.length
+        ? `<div class="box" style="border-color:#fda4af;"><b>鼠輸送（高速艦で封鎖下の拠点へ弾薬・糧食を運ぶ）:</b><div class="chip-row">${ratCandidates.map((x) => `<button type="button" class="chip ok" data-rat-target="${x.base.id}" title="補給到達率${Math.round(x.quote.rate * 100)}%の${x.base.short}へ弾薬${x.quote.cargo.ammo}・糧食${x.quote.cargo.food}を運び、揚陸後に${dockedBase.short}へ帰投します">鼠輸送: ${x.base.short}（到達率${Math.round(x.quote.rate * 100)}%・弾薬${x.quote.cargo.ammo}／糧食${x.quote.cargo.food}・約${x.quote.distNm}nm）</button>`).join('')}</div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">駆逐艦・高速輸送艦・軽巡・潜水艦だけの艦隊で実施できます。航行中は高速・回避優先になり、接触すれば海戦で裁かれます。</div></div>`
+        : '';
 
       const resKeys = Array.from(new Set([...(api.getAllResourceTypes ? api.getAllResourceTypes().map((r) => r.key) : []), ...(api.SUPPLY_TYPES || []).map((s) => s.key)]));
       const cargoItems = f.cargoLoad ? resKeys.filter((k) => (f.cargoLoad[k] || 0) > 0).map((k) => `${api.getResourceLabel(k)}${f.cargoLoad[k]}`) : [];
@@ -1029,9 +1039,10 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           `<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図・拠点タップ)' : '広域航路を指定'}</button>`,
           f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : '',
           `<button type="button" class="chip drill" id="btn-fleet-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>`,
-          alive.length >= 2 ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
+          alive.length >= 2 && !ratOp ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
            alive.length >= 2 && dockedBase && !treatyDock ? (() => { const dq = api.disbandFleetQuote?.(strategicState, f.id, playerSide); return dq &&!dq.ok? `<button type="button" class="chip warn" disabled title="${dq.reason}">艦隊解散不可: ${dq.reason}</button>`: '<button type="button" class="chip warn" id="btn-fleet-disband">艦隊解散（単艦待機へ）</button>';})(): '',
           dockedBase && !treatyDock ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : '',
+          ratOp ? '<button type="button" class="chip warn" id="btn-rat-cancel">鼠輸送を中止</button>' : '',
           hasCargoOrTroops && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-cargo">物資・部隊を${nearUnloadBase.short}へ揚陸</button>` : '',
           eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
           midgetTarget ? `<button type="button" class="chip warn" id="btn-midget-strike">甲標的発進: ${midgetTarget.short}（搭載${midgetCount}隻）</button>` : '',
@@ -1052,7 +1063,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       };
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:9.5px;margin-top:3px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}</div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${oilerBadge}${convoyRouteBadge}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${oilerBadge}${convoyRouteBadge}${ratBadge}${f.aiEvacuation ? `<br><span style="color:#fda4af;">[孤立拠点撤収] ${strategicState.bases.find((b) => b.id === f.aiEvacuation.toId)?.short || '撤収先'}へ引き揚げ中</span>` : ''}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${ratHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
       bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });
@@ -1075,6 +1086,13 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ($('btn-strat-split')) $('btn-strat-split').onclick = () => { if (encounterLockBlocks('艦隊分離', [f.id])) return; ui.openStratSplitModal(f, getUiCtx()); };
       if ($('btn-fleet-disband')) $('btn-fleet-disband').onclick = async () => { if (!await window.confirmDialog(`${f.name}（${alive.length}隻）を解散し、各艦を${dockedBase?.short || '港'}の単艦待機へ分けますか？燃料は隻数で按分されます。積載物資・部隊がある場合や修理・改装中の艦がいる場合は解散できません。`)) return; const r = api.disbandFleet(strategicState, f.id, playerSide); if (!r.ok) return addStratLog(`艦隊解散不可: ${r.reason}`); addStratLog(`【艦隊解散】${r.summary}`); selectedType = 'base'; selectedId = r.baseId; updateAll(); };
       if ($('btn-open-load') && dockedBase) $('btn-open-load').onclick = () => { if (encounterLockBlocks('積載', [f.id], [dockedBase.id])) return; ui.openLoadingModal(f, dockedBase, getUiCtx()); };
+      bindAll(det, 'data-rat-target', (targetId) => {
+        if (encounterLockBlocks('鼠輸送', [f.id], [targetId])) return;
+        const r = api.startRatTransport(strategicState, f, targetId);
+        if (!r.ok) return addStratLog(`鼠輸送不可: ${r.reason}`);
+        addStratLog(r.summary, 'tech'); updateAll();
+      });
+      if ($('btn-rat-cancel')) $('btn-rat-cancel').onclick = () => { if (encounterLockBlocks('鼠輸送中止', [f.id])) return; const r = api.cancelRatTransport(f); if (!r.ok) return addStratLog(r.reason); addStratLog(r.summary, 'tech'); updateAll(); };
       if ($('btn-unload-cargo') && nearUnloadBase) $('btn-unload-cargo').onclick = () => {
         if (encounterLockBlocks('揚陸', [f.id], [nearUnloadBase.id])) return;
         const r = api.unloadFleetCargoToBase(f, nearUnloadBase, curTurn, strategicState);

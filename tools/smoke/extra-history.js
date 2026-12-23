@@ -995,6 +995,237 @@ try {
 } catch (e) { check('封鎖第2段階回帰', false, e.stack); }
 
 
+// 封鎖第3段階（2026-12-24）: 補給遮断加算・孤立撤収・敵孤立放置・鼠輸送
+try {
+  const hist = globalThis.SolomonHistorical;
+  const ai = globalThis.SolomonStrategicAI;
+  const byId = (st, id) => st.bases.find((b) => b.id === id);
+  const mkSolomon = () => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = 1943; st.eraMonth = 8; st.currentTurn = 200;
+    for (const o of ['US', 'UK', 'AU', 'NL']) {
+      const pair = st.historical.diplomacyPairs[['JP', o].sort().join('-')];
+      if (pair) { pair.war = true; pair.alignment = 'hostile'; }
+    }
+    for (const id of ['kolombangara', 'buin', 'bougainville', 'rabaul']) byId(st, id).owner = 'JP';
+    for (const id of ['new_georgia', 'vella_lavella', 'guadalcanal']) {
+      byId(st, id).owner = 'US'; byId(st, id).airbaseLv = 3;
+      byId(st, id).airUnits = { f4f_4: 60 };
+    }
+    byId(st, 'kolombangara').airbaseLv = 1;
+    byId(st, 'kolombangara').groundUnits = [{ id: 'g_kolo3', owner: 'JP', manpower: 5000, equipment: {} }];
+    byId(st, 'kolombangara').ammo = 0; byId(st, 'kolombangara').food = 0;
+    byId(st, 'buin').ammo = 1000; byId(st, 'buin').food = 1000;
+    return st;
+  };
+  const mkFleet = (id, base, classKey, n, type) => ({
+    id, name: id, short: id, owner: 'JP', type, formation: 'double_column',
+    lat: base.lat, lon: base.lon, dockedBaseId: base.id, mission: 'patrol',
+    stance: 'cautious', speedMode: 'cruise', fuel: 1000, maxFuel: 1200,
+    waypoints: [], cargoLoad: {}, troopLoad: [],
+    ships: Array.from({ length: n }, (_, i) => ({ name: `${id}${i}`, classKey, mods: [], airUnits: {} }))
+  });
+  // 補給遮断加算: ブインを経由する下流拠点があり、帯表示で評価される
+  const stCut = mkSolomon();
+  const cutBuin = ai.invasionSupplyCutInfo(stCut, 'US', byId(stCut, 'rabaul'));
+  const cutKolo = ai.invasionSupplyCutInfo(stCut, 'US', byId(stCut, 'kolombangara'));
+  check('封鎖第3段階: 中継拠点に補給遮断加算が付き孤立拠点は帯で判定される',
+    cutBuin.downstreamCount >= 1 && cutBuin.cutScore > 0
+    && Math.abs(cutKolo.bandRate * 10 - Math.round(cutKolo.bandRate * 10)) < 1e-9
+    && cutKolo.isolated === true,
+    JSON.stringify({ cutBuin, cutKolo }));
+  const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('封鎖第3段階: 敵孤立・低価値・固守拠点は侵攻対象から外す放置判断がある',
+    aiSrc.includes('bypassDefMenMin') && aiSrc.includes('cutInfo.cutScore - bypassPenalty'));
+  // 孤立拠点の撤収: 残留守備を残して輸送艦隊で引き揚げ、到着で揚陸する
+  const stEvac = mkSolomon();
+  const evacFleet = mkFleet('jp_evac_tp', byId(stEvac, 'kolombangara'), 'tp_transport', 2, 'TP');
+  stEvac.fleets.push(evacFleet);
+  const evacLogs = [];
+  const evacActed = ai.runAiIsolatedEvacuation(stEvac, 'JP', evacLogs, true);
+  const aboard = (evacFleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+  const remaining = byId(stEvac, 'kolombangara').groundUnits
+    .reduce((a, u) => a + (u.manpower || 0), 0);
+  const evacDest = evacFleet.aiEvacuation && byId(stEvac, evacFleet.aiEvacuation.toId);
+  check('封鎖第3段階: 孤立拠点から残留守備を残して撤収を開始する',
+    evacActed >= 1 && aboard >= 400 && remaining >= 400 && Boolean(evacDest)
+    && evacLogs.some((l) => l.includes('孤立拠点撤収')),
+    JSON.stringify({ evacActed, aboard, remaining, dest: evacFleet.aiEvacuation?.toId }));
+  if (evacDest) {
+    evacFleet.lat = evacDest.lat; evacFleet.lon = evacDest.lon; evacFleet.waypoints = [];
+    stEvac.currentTurn += 1;
+    ai.runAiIsolatedEvacuation(stEvac, 'JP', [], false);
+  }
+  check('封鎖第3段階: 撤収艦隊は到着先へ入港して揚陸する',
+    !evacFleet.aiEvacuation && evacFleet.dockedBaseId === evacDest?.id
+    && !(evacFleet.troopLoad || []).length,
+    JSON.stringify({ docked: evacFleet.dockedBaseId, dest: evacDest?.id }));
+  // 鼠輸送（明示操作）: 高速艦隊で積載・出撃し、揚陸後に帰投する
+  const stRat = mkSolomon();
+  const ratFleet = mkFleet('jp_rat_dd', byId(stRat, 'buin'), 'kagero_dd', 4, 'DD');
+  stRat.fleets.push(ratFleet);
+  const ratQuote = api.ratTransportQuote(stRat, ratFleet, 'kolombangara');
+  const ratStart = api.startRatTransport(stRat, ratFleet, 'kolombangara');
+  check('封鎖第3段階: 鼠輸送は高速艦隊で弾薬・糧食を積んで出撃できる',
+    ratQuote.ok && ratQuote.total >= 80 && ratStart.ok // 揚陸上限込み見積もり（監査2026-12-24）
+    && ratFleet.ratTransport?.phase === 'outbound' && ratFleet.mission === 'avoid'
+    && ratFleet.speedMode === 'max' && ratFleet.waypoints.length > 0
+    && byId(stRat, 'buin').ammo < 1000,
+    JSON.stringify({ ratQuote, ok: ratStart.ok, reason: ratStart.reason }));
+  const koloAmmoBefore = byId(stRat, 'kolombangara').ammo;
+  ratFleet.lat = byId(stRat, 'kolombangara').lat;
+  ratFleet.lon = byId(stRat, 'kolombangara').lon;
+  ratFleet.waypoints = [];
+  const ratLogs = [];
+  api.processRatTransports(stRat, ratLogs);
+  check('封鎖第3段階: 鼠輸送は到着で自動揚陸して帰投へ移る',
+    byId(stRat, 'kolombangara').ammo > koloAmmoBefore
+    && ratFleet.ratTransport?.phase === 'return'
+    && ratLogs.some((l) => l.includes('鼠輸送揚陸')),
+    JSON.stringify({ ammo: byId(stRat, 'kolombangara').ammo, phase: ratFleet.ratTransport?.phase }));
+  ratFleet.lat = byId(stRat, 'buin').lat; ratFleet.lon = byId(stRat, 'buin').lon;
+  ratFleet.waypoints = []; stRat.currentTurn += 1;
+  api.processRatTransports(stRat, []);
+  check('封鎖第3段階: 鼠輸送は帰投して任務・速度モードを戻す',
+    !ratFleet.ratTransport && ratFleet.dockedBaseId === 'buin'
+    && ratFleet.mission === 'patrol' && ratFleet.speedMode === 'cruise',
+    JSON.stringify({ docked: ratFleet.dockedBaseId, mission: ratFleet.mission }));
+  // 鼠輸送の制限: 低速・大型艦混成と補給の通る宛先は不可
+  const stRatNg = mkSolomon();
+  const bbFleet = mkFleet('jp_rat_bb', byId(stRatNg, 'buin'), 'yamato_bb', 1, 'BB');
+  stRatNg.fleets.push(bbFleet);
+  const ddFleet2 = mkFleet('jp_rat_dd2', byId(stRatNg, 'buin'), 'kagero_dd', 2, 'DD');
+  stRatNg.fleets.push(ddFleet2);
+  check('封鎖第3段階: 鼠輸送は大型艦混成と補給の通る宛先を拒否する',
+    !api.ratTransportQuote(stRatNg, bbFleet, 'kolombangara').ok
+    && !api.ratTransportQuote(stRatNg, ddFleet2, 'rabaul').ok);
+  // AI鼠輸送: 孤立拠点へ自発実施し、同時1任務に限る
+  const stAiRat = mkSolomon();
+  const aiRatFleet = mkFleet('jp_ai_rat_dd', byId(stAiRat, 'buin'), 'kagero_dd', 4, 'DD');
+  stAiRat.fleets.push(aiRatFleet);
+  const aiRatActed = ai.runAiRatTransport(stAiRat, 'JP', []);
+  const aiRatAgain = ai.runAiRatTransport(stAiRat, 'JP', []);
+  check('封鎖第3段階: AIが鼠輸送を自発実施し同時1任務に限る',
+    aiRatActed === 1 && aiRatFleet.ratTransport?.targetId === 'kolombangara' && aiRatAgain === 0,
+    JSON.stringify({ aiRatActed, aiRatAgain, target: aiRatFleet.ratTransport?.targetId }));
+  // セーブ互換: 有効な鼠輸送任務は保持され、宛先不明の任務は解かれる
+  const savedRat = JSON.parse(api.exportStrategicSaveData(stAiRat));
+  const savedFleet = savedRat.fleets.find((f) => f.id === 'jp_ai_rat_dd');
+  const restoredRat = api.importStrategicSaveData(JSON.stringify(savedRat));
+  const restoredFleet = restoredRat.fleets.find((f) => f.id === 'jp_ai_rat_dd');
+  if (savedFleet?.ratTransport) savedFleet.ratTransport.targetId = 'no_such_base';
+  const restoredBad = api.importStrategicSaveData(JSON.stringify(savedRat));
+  check('封鎖第3段階: 鼠輸送任務はセーブ往復で保持され不正任務は解かれる',
+    restoredFleet?.ratTransport?.targetId === 'kolombangara'
+    && !restoredBad.fleets.find((f) => f.id === 'jp_ai_rat_dd')?.ratTransport,
+    JSON.stringify({ restored: restoredFleet?.ratTransport }));
+  // UI・wiki: 艦隊詳細に鼠輸送ボタン、wikiに説明
+  const appSrc3 = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const wikiSrc3 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('封鎖第3段階: 艦隊詳細に鼠輸送操作とwiki説明がある',
+    appSrc3.includes('data-rat-target') && appSrc3.includes('btn-rat-cancel')
+    && wikiSrc3.includes('鼠輸送'));
+  // --- 封鎖第3段階監査（2026-12-24）回帰 ---
+  // 鼠輸送: 燃料不足・既積載・撤収中は見積もりで拒否する
+  const stRatAudit = mkSolomon();
+  const auditFleet = mkFleet('jp_rat_audit', byId(stRatAudit, 'buin'), 'kagero_dd', 4, 'DD');
+  stRatAudit.fleets.push(auditFleet);
+  auditFleet.fuel = 0;
+  const fuelNg = !api.ratTransportQuote(stRatAudit, auditFleet, 'kolombangara').ok;
+  auditFleet.fuel = 1000; auditFleet.cargoLoad = { steel: 40 };
+  const cargoNg = !api.ratTransportQuote(stRatAudit, auditFleet, 'kolombangara').ok;
+  auditFleet.cargoLoad = {}; auditFleet.aiEvacuation = { fromId: 'buin', toId: 'rabaul', launchedTurn: 200 };
+  const evacNg = !api.ratTransportQuote(stRatAudit, auditFleet, 'kolombangara').ok;
+  auditFleet.aiEvacuation = null;
+  check('封鎖第3段階監査: 鼠輸送は燃料不足・既積載・撤収中を拒否する',
+    fuelNg && cargoNg && evacNg, JSON.stringify({ fuelNg, cargoNg, evacNg }));
+  // 鼠輸送: 実積載と任務記録が一致し、揚陸で全量届く
+  const ratAuditStart = api.startRatTransport(stRatAudit, auditFleet, 'kolombangara');
+  const loadedAudit = (auditFleet.cargoLoad.ammo || 0) + (auditFleet.cargoLoad.food || 0);
+  const recordedAudit = (auditFleet.ratTransport?.cargo.ammo || 0) + (auditFleet.ratTransport?.cargo.food || 0);
+  auditFleet.lat = byId(stRatAudit, 'kolombangara').lat;
+  auditFleet.lon = byId(stRatAudit, 'kolombangara').lon;
+  auditFleet.waypoints = [];
+  api.processRatTransports(stRatAudit, []);
+  const leftAudit = (auditFleet.cargoLoad.ammo || 0) + (auditFleet.cargoLoad.food || 0);
+  check('封鎖第3段階監査: 鼠輸送の実積載・記録・揚陸量が一致する',
+    ratAuditStart.ok && loadedAudit === recordedAudit && loadedAudit >= 20
+    && byId(stRatAudit, 'kolombangara').ammo + byId(stRatAudit, 'kolombangara').food >= loadedAudit
+    && (leftAudit === 0 || auditFleet.ratTransport?.phase === 'outbound'),
+    JSON.stringify({ loadedAudit, recordedAudit, leftAudit, phase: auditFleet.ratTransport?.phase }));
+  // 統合・分離は鼠輸送中を拒否する
+  const shipApiAudit = globalThis.SolomonShips;
+  const donorAudit = mkFleet('jp_rat_donor', byId(stRatAudit, 'kolombangara'), 'yamato_bb', 1, 'BB');
+  stRatAudit.fleets.push(donorAudit);
+  check('封鎖第3段階監査: 鼠輸送中の統合・分離を拒否する',
+    !shipApiAudit.mergeFleets(auditFleet, donorAudit, stRatAudit).ok
+    && !shipApiAudit.splitFleet(auditFleet, [0], stRatAudit).ok);
+  // 撤収: 同盟部隊だけでは候補化せず、部分揚陸では任務を保持する
+  const stEvacAudit = mkSolomon();
+  byId(stEvacAudit, 'kolombangara').groundUnits = [
+    { id: 'g_ally_only', owner: 'MAN', manpower: 5000, equipment: {} }];
+  const evacFleetAudit = mkFleet('jp_evac_audit', byId(stEvacAudit, 'kolombangara'), 'tp_transport', 2, 'TP');
+  stEvacAudit.fleets.push(evacFleetAudit);
+  const allyOnlyActed = ai.runAiIsolatedEvacuation(stEvacAudit, 'JP', [], true);
+  check('封鎖第3段階監査: 撤収は同盟部隊を自軍守備に数えない',
+    allyOnlyActed === 0 && !evacFleetAudit.aiEvacuation
+    && !(evacFleetAudit.troopLoad || []).length,
+    JSON.stringify({ allyOnlyActed }));
+  const stEvacPartial = mkSolomon();
+  const evacPartialFleet = mkFleet('jp_evac_partial', byId(stEvacPartial, 'kolombangara'), 'tp_transport', 2, 'TP');
+  stEvacPartial.fleets.push(evacPartialFleet);
+  ai.runAiIsolatedEvacuation(stEvacPartial, 'JP', [], true);
+  const evacPartialDest = evacPartialFleet.aiEvacuation
+    && byId(stEvacPartial, evacPartialFleet.aiEvacuation.toId);
+  if (evacPartialDest) {
+    evacPartialDest.portLv = 1;
+    evacPartialFleet.lat = evacPartialDest.lat; evacPartialFleet.lon = evacPartialDest.lon;
+    evacPartialFleet.waypoints = [];
+    stEvacPartial.currentTurn += 1;
+    ai.runAiIsolatedEvacuation(stEvacPartial, 'JP', [], false);
+  }
+  const partialRemaining = (evacPartialFleet.troopLoad || [])
+    .reduce((a, u) => a + (u.manpower || 0), 0);
+  check('封鎖第3段階監査: 撤収の部分揚陸では任務を保持して再試行する',
+    !evacPartialDest || partialRemaining === 0 || Boolean(evacPartialFleet.aiEvacuation),
+    JSON.stringify({ partialRemaining, op: evacPartialFleet.aiEvacuation }));
+  // セーブ正規化: 不正な撤収任務・クールダウン・未来の開始ターンを直す
+  const savedAudit = JSON.parse(api.exportStrategicSaveData(stRatAudit));
+  const savedAuditFleet = savedAudit.fleets.find((f) => f.id === 'jp_rat_audit');
+  if (savedAuditFleet?.ratTransport) savedAuditFleet.ratTransport.launchedTurn = 99999;
+  savedAuditFleet.aiEvacuation = { fromId: 'buin', toId: 'no_such_base', launchedTurn: 99999 };
+  savedAudit.aiEvacuationCooldown = { 'JP:kolombangara': 'abc' };
+  savedAudit.aiRatCooldown = 'broken';
+  const restoredAudit = api.importStrategicSaveData(JSON.stringify(savedAudit));
+  const restoredAuditFleet = restoredAudit.fleets.find((f) => f.id === 'jp_rat_audit');
+  check('封鎖第3段階監査: 撤収任務・クールダウン・開始ターンを正規化する',
+    !restoredAuditFleet?.aiEvacuation
+    && (restoredAuditFleet?.ratTransport?.launchedTurn ?? 0) <= restoredAudit.currentTurn
+    && Number.isFinite(restoredAudit.aiEvacuationCooldown?.['JP:kolombangara'])
+    && typeof restoredAudit.aiRatCooldown === 'object',
+    JSON.stringify({ op: restoredAuditFleet?.aiEvacuation,
+      launched: restoredAuditFleet?.ratTransport?.launchedTurn,
+      cd: restoredAudit.aiEvacuationCooldown }));
+  // 遮断加算: 下流の自軍部隊を数えず、拠点数項も帯で重み付けする
+  const histAudit = globalThis.SolomonHistorical;
+  const origArrival = histAudit.seaSupplyArrival;
+  const stCutAudit = mkSolomon();
+  const downstreamAudit = byId(stCutAudit, 'buin');
+  downstreamAudit.groundUnits = [{ id: 'g_us_down', owner: 'US', manpower: 6000, equipment: {} }];
+  histAudit.seaSupplyArrival = () => ({ byBase: {
+    rabaul: { rate: 0.9, path: ['rabaul'] },
+    buin: { rate: 0.1, path: ['rabaul', 'buin'] }
+  } });
+  let cutAudit = null;
+  try { cutAudit = ai.invasionSupplyCutInfo(stCutAudit, 'US', byId(stCutAudit, 'rabaul')); }
+  finally { histAudit.seaSupplyArrival = origArrival; }
+  check('封鎖第3段階監査: 遮断加算は下流の攻撃側部隊と無重み拠点数を数えない',
+    cutAudit && cutAudit.cutScore < 30,
+    JSON.stringify({ cutAudit }));
+} catch (e) { check('封鎖第3段階回帰', false, e.stack); }
+
+
 // 海路データ是正一括（2026-12-22）回帰: 辺種別・河川辺・nm焼き込み・ゲート/コリドー・軌間
 try {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');

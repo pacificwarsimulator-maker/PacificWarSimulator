@@ -1378,6 +1378,248 @@
     return { ok: true, unloaded, landedUnitNames, summaryText, leftTotal: getFleetUsedCargoWeight(fleet) };
   }
 
+  // === 鼠輸送の明示操作形（2026-12-24 封鎖第3段階） ===
+  // 高速艦（駆逐艦・護衛駆逐艦・高速輸送艦・軽巡・潜水艦）が、封鎖で
+  // 補給到達率の落ちた自軍・同盟拠点へ弾薬・糧食を少量運び、揚陸後に
+  // 積出港へ帰投する明示任務。物理航行は止めず、接触と戦闘で裁かれる。
+  // 定期輸送・前線補給の抽象配分とは別に、実艦隊の燃料と危険を払う形。
+  const RAT_TRANSPORT_BALANCE = {
+    maxRate: 0.85, maxDistNm: 1200, perShipSupply: 45, perSubSupply: 30,
+    homeReserve: 100, timeoutTurns: 30
+  };
+  function ratTransportShips(fleet) {
+    const shipApi = global.SolomonShips;
+    return (fleet?.ships || []).filter((sh) => {
+      if (!sh || sh.sunk || sh.repairJob || sh.refitJob) return false;
+      const sc = shipApi?.SHIP_CLASSES?.[sh.classKey];
+      if (!sc || sc.riverine) return false;
+      if (sc.role === 'SS') return true;
+      return ['DD', 'DE', 'APD', 'CL'].includes(sc.role) && (sc.cruiseKt || 0) >= 17;
+    });
+  }
+  function ratTransportQuote(state, fleet, targetId, opts = {}) {
+    const fail = (reason) => ({ ok: false, reason });
+    if (!state || !fleet) return fail('艦隊が見つかりません。');
+    if (fleet.ratTransport) return fail('既に鼠輸送任務中です。');
+    if (fleet.aiInvasionTargetId || fleet.aiRiverBlockade || fleet.aiEvacuation || fleet.withdrawDest) return fail('侵攻・封鎖・撤収作戦中の艦隊は鼠輸送に出せません。');
+    if ((fleet.fuel || 0) < (fleet.maxFuel || 1000) * 0.35) return fail('燃料が不足しています（最大燃料の35%以上が必要です）。先に補給してください。');
+    if (Object.values(fleet.cargoLoad || {}).some((v) => (v || 0) > 0)
+      || Object.values(fleet.equipmentCargo?.aircraft || {}).some((v) => (v || 0) > 0)
+      || Object.values(fleet.equipmentCargo?.weapons || {}).some((v) => (v || 0) > 0)) {
+      return fail('既に物資・機材を積載中の艦隊は鼠輸送に出せません。先に揚陸してください。');
+    }
+    if ((state.autoConvoys || []).some((ac) => ac.fleetId === fleet.id && (ac.active || ac.suspended))) {
+      return fail('定期輸送航路の船団は鼠輸送に出せません。先に航路を閉じてください。');
+    }
+    const home = (state.bases || []).find((b) => b.id === fleet.dockedBaseId);
+    if (!home || (home.owner !== fleet.owner && !isAlliedFaction(home.owner, fleet.owner))) {
+      return fail('自軍・同盟軍の港に入港した状態で鼠輸送を開始してください。');
+    }
+    const target = (state.bases || []).find((b) => b.id === targetId);
+    if (!target || target.id === home.id) return fail('鼠輸送の宛先拠点が見つかりません。');
+    if (target.owner !== fleet.owner && !isAlliedFaction(target.owner, fleet.owner)) {
+      return fail('鼠輸送の宛先は自軍・同盟軍の拠点に限ります。');
+    }
+    if ((target.portLv || 0) < 1 || target.isPort === false
+      || (target.canLand === false && !target.riverPort)) {
+      return fail(`${target.short}は海上から揚陸できる港ではありません。`);
+    }
+    if (target.riverPort && !canFleetDock(fleet, target).ok) {
+      return fail(canFleetDock(fleet, target).reason);
+    }
+    if (riverPortFrozen(state, home) || riverPortFrozen(state, target)) {
+      return fail(riverFrozenReason(riverPortFrozen(state, target) ? target : home));
+    }
+    const alive = (fleet.ships || []).filter((sh) => !sh.sunk);
+    const eligible = ratTransportShips(fleet);
+    if (!alive.length || eligible.length !== alive.length) {
+      return fail('鼠輸送は駆逐艦・護衛駆逐艦・高速輸送艦・軽巡・潜水艦だけの高速艦隊で実施できます。');
+    }
+    if ((fleet.troopLoad || []).some((u) => (u.manpower || 0) > 0)) {
+      return fail('部隊を積載中の艦隊は鼠輸送に出せません。先に揚陸してください。');
+    }
+    const distNm = calcNauticalMiles(home.lat, home.lon, target.lat, target.lon);
+    if (distNm > RAT_TRANSPORT_BALANCE.maxDistNm) {
+      return fail(`鼠輸送の航続範囲（約${RAT_TRANSPORT_BALANCE.maxDistNm}nm）を超えています（約${Math.round(distNm)}nm）。中継港から出してください。`);
+    }
+    const rate = Number.isFinite(opts.arrivalRate) ? opts.arrivalRate
+      : global.SolomonHistorical?.supplyArrivalRate?.(state, fleet.owner, target.id);
+    if (!Number.isFinite(rate)) return fail('宛先の補給到達率を確認できませんでした。');
+    if (rate >= RAT_TRANSPORT_BALANCE.maxRate) {
+      return fail(`${target.short}への補給到達率は十分で、鼠輸送の必要がありません（定期輸送・前線補給で足ります）。`);
+    }
+    const cap = getFleetCargoCapacity(fleet);
+    const room = Math.max(0, cap.maxSupply - getFleetUsedCargoWeight(fleet));
+    const shipCap = eligible.reduce((a, sh) => a + (global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role === 'SS'
+      ? RAT_TRANSPORT_BALANCE.perSubSupply : RAT_TRANSPORT_BALANCE.perShipSupply), 0);
+    // 積載港の荒天荷役上限と宛先の揚陸上限も見積もりに含める
+    // （見積もり全量が積めない・降ろせない常態化を防ぐ。2026-12-24監査）
+    const homePortMul = Math.max(0.1, Math.min(1,
+      global.SolomonWeather?.getWeatherAt?.(home.lat, home.lon)?.portMul ?? 1));
+    const loadCap = Math.floor(room * homePortMul);
+    const sumShips = global.SolomonShips?.summarizeFleetShips?.(fleet);
+    const targetPortMul = Math.max(0.1, Math.min(1,
+      global.SolomonWeather?.getWeatherAt?.(target.lat, target.lon)?.portMul ?? 1));
+    const unloadCap = Math.max(10, Math.round((fleet.type === 'SS'
+      ? Math.max(35, (sumShips?.totalCargo || 2) * 14)
+      : Math.max(60, Math.round((sumShips?.totalCargo || 10) * 18
+        * ((target.portLv || 0) > 0 ? (1 + target.portLv * 0.25) : 0.75)
+        * (sumShips?.hasAssaultShip ? 1.35 : 1.0)))) * targetPortMul));
+    const totalCap = Math.min(room, shipCap, loadCap, unloadCap);
+    if (totalCap < 20) return fail('鼠輸送で運べる積載余力が不足しています。');
+    // 宛先の不足が大きい品目を優先し、積出港の備蓄下限は残す
+    const needAmmo = Math.max(0, 400 - (target.ammo || 0));
+    const needFood = Math.max(0, 400 - (target.food || 0));
+    const needTotal = needAmmo + needFood;
+    let ammo = needTotal > 0 ? Math.round(totalCap * needAmmo / needTotal) : Math.round(totalCap / 2);
+    ammo = Math.min(ammo, Math.max(0, (home.ammo || 0) - RAT_TRANSPORT_BALANCE.homeReserve));
+    let food = Math.min(totalCap - ammo, Math.max(0, (home.food || 0) - RAT_TRANSPORT_BALANCE.homeReserve));
+    if (ammo + food < totalCap) {
+      ammo = Math.min(totalCap - food, Math.max(0, (home.ammo || 0) - RAT_TRANSPORT_BALANCE.homeReserve));
+    }
+    if (ammo + food < 20) return fail(`${home.short}の弾薬・糧食備蓄が鼠輸送に回せるほどありません。`);
+    return { ok: true, home, target, distNm: Math.round(distNm), rate,
+      cargo: { ammo, food }, total: ammo + food, shipCount: eligible.length };
+  }
+  function ratTransportCandidates(state, fleet) {
+    if (!state || !fleet?.dockedBaseId) return [];
+    const home = (state.bases || []).find((b) => b.id === fleet.dockedBaseId);
+    if (!home) return [];
+    const arrival = global.SolomonHistorical?.seaSupplyArrival?.(state, fleet.owner);
+    return (state.bases || [])
+      .filter((b) => b.id !== fleet.dockedBaseId && (b.portLv || 0) >= 1
+        && calcNauticalMiles(home.lat, home.lon, b.lat, b.lon) <= RAT_TRANSPORT_BALANCE.maxDistNm)
+      .map((b) => ({ base: b, quote: ratTransportQuote(state, fleet, b.id,
+        { arrivalRate: arrival?.byBase?.[b.id]?.rate ?? 1 }) }))
+      .filter((x) => x.quote.ok)
+      .sort((a, b) => (a.quote.rate - b.quote.rate) || (a.quote.distNm - b.quote.distNm));
+  }
+  function startRatTransport(state, fleet, targetId) {
+    const quote = ratTransportQuote(state, fleet, targetId);
+    if (!quote.ok) return quote;
+    const beforeCargo = { ...(fleet.cargoLoad || {}) };
+    const loaded = loadCargoAndTroopsToFleet(fleet, quote.home, quote.cargo, []);
+    if (!loaded.ok) return { ok: false, reason: loaded.reason };
+    const actualCargo = {
+      ammo: Math.max(0, (fleet.cargoLoad?.ammo || 0) - (beforeCargo.ammo || 0)),
+      food: Math.max(0, (fleet.cargoLoad?.food || 0) - (beforeCargo.food || 0))
+    };
+    if (actualCargo.ammo + actualCargo.food < 20) {
+      // 実積載が僅少なら積出港へ戻して中止する
+      quote.home.ammo = (quote.home.ammo || 0) + actualCargo.ammo;
+      quote.home.food = (quote.home.food || 0) + actualCargo.food;
+      if (fleet.cargoLoad) {
+        fleet.cargoLoad.ammo = beforeCargo.ammo || 0;
+        fleet.cargoLoad.food = beforeCargo.food || 0;
+      }
+      return { ok: false, reason: '荒天等の荷役制限で十分な物資を積めませんでした。天候の回復を待ってください。' };
+    }
+    quote.cargo = actualCargo;
+    quote.total = actualCargo.ammo + actualCargo.food;
+    fleet.ratTransport = {
+      homeId: quote.home.id, targetId: quote.target.id, phase: 'outbound',
+      launchedTurn: state.currentTurn || 1, cargo: { ...quote.cargo },
+      prevMission: fleet.mission || 'patrol', prevSpeedMode: fleet.speedMode || 'cruise',
+      prevStance: fleet.stance || 'cautious'
+    };
+    fleet.mission = 'avoid';
+    fleet.stance = 'avoid';
+    fleet.speedMode = 'max';
+    fleet.dockedBaseId = null;
+    fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+      [fleet.lat, fleet.lon], [quote.target.lat, quote.target.lon]) || [[quote.target.lat, quote.target.lon]];
+    return { ok: true, quote, summary: `【鼠輸送】${fleet.short}が${quote.home.short}を出撃し、${quote.target.short}へ弾薬${quote.cargo.ammo}・糧食${quote.cargo.food}を運びます（高速・回避優先。揚陸後は自動で帰投します）。` };
+  }
+  function cancelRatTransport(fleet) {
+    if (!fleet?.ratTransport) return { ok: false, reason: '鼠輸送任務中ではありません。' };
+    fleet.mission = fleet.ratTransport.prevMission || 'patrol';
+    fleet.speedMode = fleet.ratTransport.prevSpeedMode || 'cruise';
+    fleet.stance = fleet.ratTransport.prevStance || 'cautious';
+    fleet.ratTransport = null;
+    fleet.waypoints = [];
+    return { ok: true, summary: `【鼠輸送中止】${fleet.short}の鼠輸送を中止しました（積載物資は艦内に残ります）。` };
+  }
+  function processRatTransports(state, logs = []) {
+    if (!state) return logs;
+    const turn = state.currentTurn || 1;
+    const playerSide = state.playerSide || 'JP';
+    const visible = (owner) => owner === playerSide || isAlliedFaction(owner, playerSide);
+    (state.fleets || []).forEach((fleet) => {
+      const op = fleet?.ratTransport;
+      if (!op) return;
+      const alive = (fleet.ships || []).some((sh) => !sh.sunk);
+      const home = (state.bases || []).find((b) => b.id === op.homeId);
+      const target = (state.bases || []).find((b) => b.id === op.targetId);
+      const finish = () => {
+        fleet.mission = op.prevMission || 'patrol';
+        fleet.speedMode = op.prevSpeedMode || 'cruise';
+        fleet.stance = op.prevStance || 'cautious';
+        fleet.ratTransport = null;
+      };
+      if (!alive || !home) { finish(); return; }
+      if (turn - (op.launchedTurn || turn) > RAT_TRANSPORT_BALANCE.timeoutTurns) {
+        if (visible(fleet.owner)) logs.push(`【鼠輸送】${fleet.short}の鼠輸送は期限超過のため任務を解きました。`);
+        fleet.waypoints = [];
+        finish();
+        return;
+      }
+      const sailTo = (base) => {
+        fleet.dockedBaseId = null;
+        fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+          [fleet.lat, fleet.lon], [base.lat, base.lon]) || [[base.lat, base.lon]];
+      };
+      if (op.phase === 'outbound') {
+        if (!target || (target.owner !== fleet.owner && !isAlliedFaction(target.owner, fleet.owner))) {
+          op.phase = 'return';
+          sailTo(home);
+          if (visible(fleet.owner)) logs.push(`【鼠輸送】宛先を失ったため${fleet.short}は${home.short}へ帰投します。`);
+          return;
+        }
+        if (calcNauticalMiles(fleet.lat, fleet.lon, target.lat, target.lon) > 45) {
+          if (!fleet.waypoints?.length && (fleet.fuel || 0) > 0) sailTo(target);
+          return;
+        }
+        fleet.waypoints = [];
+        const r = unloadFleetCargoToBase(fleet, target, turn, state);
+        if (!r.ok && fleet.portOpDoneTurn === turn) return; // 翌ターンに揚陸
+        const leftCargo = (fleet.cargoLoad?.ammo || 0) + (fleet.cargoLoad?.food || 0);
+        if (r.ok && leftCargo > 0) {
+          // 部分揚陸: 任務を保持して翌ターンに残りを降ろす
+          if (visible(fleet.owner)) logs.push(`【鼠輸送揚陸】${fleet.short}が${target.short}へ一部揚陸しました（${r.summaryText}。残りは翌ターンに揚陸）。`);
+          return;
+        }
+        if (visible(fleet.owner)) {
+          logs.push(r.ok
+            ? `【鼠輸送揚陸】${fleet.short}が${target.short}へ揚陸しました（${r.summaryText}）。${home.short}へ帰投します。`
+            : `【鼠輸送】${fleet.short}は${target.short}へ揚陸できず（${r.reason}）、${home.short}へ帰投します。`);
+        }
+        op.phase = 'return';
+        sailTo(home);
+        return;
+      }
+      // 帰投
+      if (calcNauticalMiles(fleet.lat, fleet.lon, home.lat, home.lon) > 45) {
+        if (!fleet.waypoints?.length && (fleet.fuel || 0) > 0) sailTo(home);
+        return;
+      }
+      fleet.waypoints = [];
+      if (home.owner === fleet.owner || isAlliedFaction(home.owner, fleet.owner)) {
+        fleet.dockedBaseId = home.id;
+        fleet.lat = home.lat; fleet.lon = home.lon;
+        if (Object.values(fleet.cargoLoad || {}).some((v) => (v || 0) > 0)) {
+          unloadFleetCargoToBase(fleet, home, turn, state);
+          if (Object.values(fleet.cargoLoad || {}).some((v) => (v || 0) > 0)
+            && fleet.portOpDoneTurn === turn) return; // 翌ターンに残りを降ろす
+        }
+        if (visible(fleet.owner)) logs.push(`【鼠輸送帰投】${fleet.short}が${home.short}へ帰投しました。`);
+      } else if (visible(fleet.owner)) {
+        logs.push(`【鼠輸送】積出港を失ったため${fleet.short}は${home.short}沖で任務を解きました（積載物資は艦内に残ります）。`);
+      }
+      finish();
+    });
+    return logs;
+  }
+
   function captureBase(base, winnerSide, battleState = null, logs = []) {
     const prevOwner = base.owner, airApi = global.SolomonAircraft, baseList = battleState?.bases || bases;
     // 占領は交戦中（または無主拠点）のみ。敵対・平時進駐では所有権は移らない
@@ -2521,6 +2763,8 @@
     TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
+    RAT_TRANSPORT_BALANCE, ratTransportQuote, ratTransportCandidates,
+    startRatTransport, cancelRatTransport, processRatTransports,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
     landMarchQuote: (...a) => getGroundApi().landMarchQuote?.(...a),
     resolveBaseGroundBattle: (...a) => getGroundApi().resolveBaseGroundBattle?.(...a),

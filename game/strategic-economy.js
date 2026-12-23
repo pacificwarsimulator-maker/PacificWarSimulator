@@ -1951,6 +1951,8 @@
     global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);
 
     turnPhaseFleetMovement(ctx);
+    // 鼠輸送（封鎖第3段階）: 移動後に到着揚陸・帰投判定を行う
+    logi.processRatTransports?.(strategicState, logs);
     const pendingEncounters = turnPhaseEncounters(ctx);
     // 情報公開範囲: ターン末の索敵圏で拠点・鉄道の確認記録を更新する（乱数不消費）
     logi.updateStrategicBaseIntel?.(strategicState, playerSide, nextTurn, dateInfo.year, dateInfo.month);

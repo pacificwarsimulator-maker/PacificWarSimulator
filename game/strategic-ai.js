@@ -1417,14 +1417,14 @@
         && ships.some((sh) => !shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
     };
     const mainFleets = ownFleets.filter((f) => f.type !== 'TP' && f.type !== 'SS');
-    const tinyFleets = ownFleets.filter((f) => f.dockedBaseId && f.type !== 'TP' && f.type !== 'SS' && !f.aiInvasionTargetId && !f.aiRiverBlockade
+    const tinyFleets = ownFleets.filter((f) => f.dockedBaseId && f.type !== 'TP' && f.type !== 'SS' && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.ratTransport
       && !(f.ships || []).some((sh) => sh.pendingConvoyRouteId)
       && (f.ships || []).filter((s) => !s.sunk).length <= 2);
     tinyFleets.forEach((tf) => {
       // 統合済みで艦隊一覧から消えた艦隊を再度統合先にしない（小規模艦隊
       // 同士が互いに吸収し合い、両方とも一覧から消える事故の防止）
       if (!(strategicState.fleets || []).includes(tf)) return;
-      const host = mainFleets.find((mf) => mf.id !== tf.id && mf.dockedBaseId === tf.dockedBaseId && !mf.aiInvasionTargetId && !mf.aiRiverBlockade
+      const host = mainFleets.find((mf) => mf.id !== tf.id && mf.dockedBaseId === tf.dockedBaseId && !mf.aiInvasionTargetId && !mf.aiRiverBlockade && !mf.ratTransport
         && !(mf.ships || []).some((sh) => sh.pendingConvoyRouteId)
         && (strategicState.fleets || []).includes(mf)
         && (mf.ships || []).filter((s) => !s.sunk).length <= 10 && !mixesRiverineAndOcean(mf, tf));
@@ -1498,7 +1498,7 @@
     const convoyFleets = (strategicState.fleets || []).filter((cf) => routeFleetIds.has(cf.id)
       && (cf.owner === side || cf.owner === (strategicState.playerSide || 'JP')));
     (strategicState.fleets || []).forEach((f) => {
-      if (f.owner !== side || f.aiInvasionTargetId || f.aiRiverBlockade) return; // 侵攻・河川封鎖作戦中の艦隊は通常運用で転進させない
+      if (f.owner !== side || f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport || f.aiEvacuation) return; // 侵攻・河川封鎖・鼠輸送作戦中の艦隊は通常運用で転進させない
       if (routeFleetIds.has(f.id)) return; // 定期・都度輸送船団は航路処理が運航する（二重指揮防止）
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
       if (!alive.length) return;
@@ -1694,6 +1694,58 @@
       }
     };
   }
+  // 封鎖第3段階: 侵攻目標の「敵の補給を切る」価値と孤立拠点の放置判断。
+  // 敵到達率はAI判断でも正確値を使わず0.1刻みの帯で見る。目標を経由する
+  // 敵側拠点（補給経路 path に目標を含む）の規模を下流価値とし、奪取で
+  // その補給が細る分をスコアへ加算する。逆に、既に孤立し（帯0.4以下）
+  // 戦略価値も下流価値も低く守備が固い拠点は、攻めるより封鎖して放置する
+  // 判断をスコア減点と実行不可で表す（弱い守備なら安く取れるため放置しない）。
+  const BLOCKADE_STAGE3 = {
+    cutScoreCap: 260, cutPerDownstreamValue: 18, cutPerDownstreamBase: 12,
+    bypassBandMax: 0.4, bypassDefMenMin: 1200, bypassCutScoreMax: 80,
+    evacRateMax: 0.35, evacCooldownTurns: 18, ratRateMax: 0.6
+  };
+  function bandArrivalRate(rate) {
+    const r = Number.isFinite(rate) ? Math.max(0, Math.min(1, rate)) : 1;
+    return Math.ceil(r * 10) / 10;
+  }
+  function invasionSupplyCutInfo(strategicState, side, target, cache = null) {
+    const logi = getLogi(), hist = global.SolomonHistorical;
+    const empty = { bandRate: 1, downstreamCount: 0, downstreamValue: 0, cutScore: 0, isolated: false };
+    if (!strategicState || !target || !hist?.seaSupplyArrival) return empty;
+    const owner = target.owner;
+    let arrival = cache?.get(owner);
+    if (!arrival) {
+      arrival = hist.seaSupplyArrival(strategicState, owner);
+      if (cache) cache.set(owner, arrival);
+    }
+    const bandRate = bandArrivalRate(arrival?.byBase?.[target.id]?.rate ?? 1);
+    let downstreamCount = 0, downstreamValue = 0, downstreamCountWeighted = 0;
+    (strategicState.bases || []).forEach((b) => {
+      if (!b || b.id === target.id) return;
+      if (b.owner !== owner && !logi.isAlliedFaction?.(b.owner, owner)) return;
+      const info = arrival?.byBase?.[b.id];
+      if (!info?.path?.includes(target.id)) return;
+      const men = (b.groundUnits || []).filter((u) => !u.marching
+        && (u.owner === owner || logi.isAlliedFaction?.(u.owner, owner)))
+        .reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+      const air = Object.values(b.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0);
+      const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
+        + Object.values(b.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0)
+        + Math.min(3, men / 2000) + Math.min(2, air / 40);
+      // 現在その経路で実際に補給が届いている分だけ「切る」価値がある
+      downstreamValue += value * bandArrivalRate(info.rate);
+      // 拠点数項も帯で重み付けする（孤立ハブの加算膨張で放置判断を
+      // 無効化しない。2026-12-24監査）
+      downstreamCountWeighted += bandArrivalRate(info.rate);
+      downstreamCount += 1;
+    });
+    const cutScore = Math.min(BLOCKADE_STAGE3.cutScoreCap,
+      downstreamValue * BLOCKADE_STAGE3.cutPerDownstreamValue
+      + downstreamCountWeighted * BLOCKADE_STAGE3.cutPerDownstreamBase);
+    return { bandRate, downstreamCount, downstreamValue, cutScore,
+      isolated: bandRate <= BLOCKADE_STAGE3.bypassBandMax };
+  }
   function invasionRelevant(strategicState, side, target) {
     const logi = getLogi(), playerSide = strategicState.playerSide || 'JP';
     return side === playerSide || logi.isAlliedFaction?.(side, playerSide)
@@ -1880,7 +1932,7 @@
     const routeFleetIds = new Set((strategicState.autoConvoys || [])
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const candidates = ownFleets
-      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id) && !f.aiRiverBlockade)
+      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id) && !f.aiRiverBlockade && !f.ratTransport && !f.aiEvacuation)
       // 河川艦艇を含む艦隊は海上侵攻には出さず、河川揚陸目標だけに限る（3c。
       // 目標フィルタ側で fleetHasRiverineShips を見る）
       .map((f) => {
@@ -1897,6 +1949,7 @@
         || (b.transportShips - a.transportShips) || (b.escort - a.escort));
 
     const riverPlanCache = new Map();
+    const supplyCutCache = new Map(); // 敵陣営ごとの到達率表を目標評価で使い回す
     for (const { f: fleet, home } of candidates) {
       const homeUnits = (home.groundUnits || []).filter((u) => u.owner === side && !u.marching && (u.manpower || 0) >= 800);
       if (!homeUnits.length) continue;
@@ -2050,10 +2103,28 @@
           const targetWx = aiWeatherAt(strategicState, b.lat, b.lon);
           if ((homeWx.navMul ?? 1) <= 0.70 || targetNav <= 0.70
             || (homeWx.hazard || 0) >= 0.3 || (targetWx.hazard || 0) >= 0.5) feasible = false;
+          // 封鎖第3段階: 補給中継を奪って敵の補給を切る価値を加算し、
+          // 既に孤立した低価値・固守拠点は封鎖して放置する判断を入れる。
+          // 河川目標は下流確保の逐次性が優先するため放置判定の対象外。
+          const cutInfo = feasible ? invasionSupplyCutInfo(strategicState, side, b, supplyCutCache)
+            : { bandRate: 1, downstreamCount: 0, downstreamValue: 0, cutScore: 0, isolated: false };
+          const industrySum = Object.values(b.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
+          const strategicValue = homeland || (b.portLv || 0) >= 3 || (b.airbaseLv || 0) >= 2 || industrySum >= 6;
+          // 蛙飛び: 大守備隊の要塞（ラバウル型）は戦略価値があっても孤立時は
+          // 放置対象にする。逆に飛行場拡張余地のある弱い拠点は蛙飛び先として
+          // 放置減点の対象にしない（2026-12-24監査・歴史考証）
+          const fortressBypass = strategicValue && defMen >= 6000;
+          const leapfrogValue = expansionPotential >= 2 && defMen < BLOCKADE_STAGE3.bypassDefMenMin;
+          const bypass = !b.riverPort && cutInfo.isolated && (!strategicValue || fortressBypass)
+            && !leapfrogValue
+            && cutInfo.cutScore < BLOCKADE_STAGE3.bypassCutScoreMax && theaterBonus <= 0;
+          const bypassPenalty = bypass ? Math.min(420, 140 + defMen * 0.08) : 0;
+          if (bypass && defMen >= BLOCKADE_STAGE3.bypassDefMenMin) feasible = false;
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
-            - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260;
-          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity };
+            - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260
+            + cutInfo.cutScore - bypassPenalty;
+          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity, cutInfo, bypass };
         })
         .filter((x) => x.feasible)
         .sort((a, b) => b.score - a.score);
@@ -2958,14 +3029,14 @@
     // 部隊・貨物を積んだ船は配備対象から外す（先頭1隻の失敗で全配備が止まる防止）
     const shipFree = (fleetId) => {
       const f = (strategicState.fleets || []).find((x) => x.id === fleetId);
-      return f && !f.aiRiverBlockade && !(f.troopLoad || []).length
+      return f && !f.aiRiverBlockade && !f.ratTransport && !(f.troopLoad || []).length
         && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0);
     };
     let waiting = tp.listUnassignedTransportShips(strategicState, side)
       .filter((w) => !w.pendingRouteId && shipFree(w.fleetId));
     // 洋上の単艦輸送船団も配備対象にする（積出港へ向かって運航を始める）
     const atSea = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP'
-      && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !f.aiRiverBlockade && !(f.troopLoad || []).length
+      && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.ratTransport && !(f.troopLoad || []).length
       && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
       && (f.fuel || 0) > 0
       && (f.ships || []).filter((sh) => !sh.sunk).length === 1
@@ -3230,7 +3301,7 @@
         : ['DD', 'DE'].includes(role) ? 6 : 3);
     const candidates = [];
     ownFleets.forEach((f) => {
-      if (!f.dockedBaseId || f.aiInvasionTargetId || f.aiRiverBlockade
+      if (!f.dockedBaseId || f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport
         || routeFleetIds.has(f.id) || f.waypoints?.length
         || (f.troopLoad || []).length
         || Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)) return;
@@ -3271,6 +3342,191 @@
     return 0;
   }
 
+  // 封鎖第3段階: 孤立拠点の撤収判断（自軍AI）。
+  // 到達率0.35以下・戦略価値の低い小拠点で備蓄も薄い場合、停泊中の
+  // 輸送余力のある艦隊で守備の一部（残留守備を残す）を補給の通る港へ
+  // 引き揚げる。本土・主要港・飛行場は撤収対象にしない。到着した撤収
+  // 艦隊の入港・揚陸は毎ターン処理し、新規判断は輪番評価で間引く。
+  function runAiIsolatedEvacuation(strategicState, side, logs = [], decide = true) {
+    const logi = getLogi(), hist = global.SolomonHistorical;
+    if (!strategicState || !logi) return 0;
+    const turn = strategicState.currentTurn || 1;
+    const playerSide = strategicState.playerSide || 'JP';
+    const visible = side === playerSide || logi.isAlliedFaction?.(side, playerSide);
+    let acted = 0;
+    // 到着処理（毎ターン）: 撤収先圏内へ着いたら入港して揚陸する。
+    // 部分揚陸・泊地作戦済みでは任務を保持して翌ターン再試行し、宛先喪失時は
+    // 代替の自軍・同盟港へ振り替える。期限超過で任務を解く（2026-12-24監査）。
+    (strategicState.fleets || []).forEach((fleet) => {
+      const op = fleet?.aiEvacuation;
+      if (!op || fleet.owner !== side) return;
+      if (!(fleet.ships || []).some((sh) => !sh.sunk)) { fleet.aiEvacuation = null; return; }
+      if (turn - (op.launchedTurn || turn) > 45) {
+        fleet.aiEvacuation = null; fleet.waypoints = [];
+        if (visible) logs.push(`【孤立拠点撤収】${fleet.short}の撤収は期限超過のため任務を解きました（乗船部隊は艦内に残ります）。`);
+        return;
+      }
+      let dest = (strategicState.bases || []).find((b) => b.id === op.toId);
+      const destFriendly = dest && (dest.owner === side || logi.isAlliedFaction?.(dest.owner, side));
+      if (!destFriendly) {
+        const alt = (strategicState.bases || [])
+          .filter((b) => (b.owner === side || logi.isAlliedFaction?.(b.owner, side))
+            && (b.portLv || 0) >= 1 && logi.canFleetDock(fleet, b).ok)
+          .map((b) => ({ b, dist: logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon) }))
+          .sort((a, b2) => a.dist - b2.dist)[0]?.b;
+        if (!alt) return; // 振替先が無ければ任務を保持して待つ
+        if (visible) logs.push(`【孤立拠点撤収】撤収先を失ったため${fleet.short}は${alt.short}へ振り替えます。`);
+        op.toId = alt.id; dest = alt;
+      }
+      if (logi.calcNauticalMiles(fleet.lat, fleet.lon, dest.lat, dest.lon) > 45) {
+        if (!fleet.waypoints?.length && (fleet.fuel || 0) > 0) {
+          fleet.dockedBaseId = null;
+          fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+            [fleet.lat, fleet.lon], [dest.lat, dest.lon]) || [[dest.lat, dest.lon]];
+        }
+        return;
+      }
+      fleet.waypoints = [];
+      fleet.dockedBaseId = dest.id; fleet.lat = dest.lat; fleet.lon = dest.lon;
+      const r = logi.unloadFleetCargoToBase?.(fleet, dest, turn, strategicState);
+      const remainingMen = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+      if (remainingMen > 0) {
+        // 部分揚陸・泊地作戦済み: 任務を保持し翌ターンに残りを降ろす
+        if (visible && r?.ok) logs.push(`【孤立拠点撤収】${fleet.short}が${dest.short}へ一部揚陸しました（残り約${remainingMen}名は翌ターンに揚陸）。`);
+        return;
+      }
+      if (visible && r?.ok) logs.push(`【孤立拠点撤収】${fleet.short}が${dest.short}へ到着し、撤収部隊を揚陸しました（${r.summaryText}）。`);
+      fleet.aiEvacuation = null;
+      acted += 1;
+    });
+    if (!decide || !hist?.seaSupplyArrival) return acted;
+    if (!strategicState.aiEvacuationCooldown || typeof strategicState.aiEvacuationCooldown !== 'object') {
+      strategicState.aiEvacuationCooldown = {};
+    }
+    const arrival = hist.seaSupplyArrival(strategicState, side);
+    const rateOf = (b) => arrival?.byBase?.[b.id]?.rate ?? 1;
+    const routeFleetIds = new Set((strategicState.autoConvoys || [])
+      .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
+    const candidates = (strategicState.bases || [])
+      .filter((b) => b.owner === side && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2
+        && (b.airbaseLv || 0) <= 1 && !isHomelandTarget(b)
+        && Object.values(b.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0) < 6
+        && rateOf(b) <= BLOCKADE_STAGE3.evacRateMax
+        && (strategicState.aiEvacuationCooldown[`${side}:${b.id}`] || 0) <= turn)
+      .map((b) => ({ b, men: (b.groundUnits || [])
+        .filter((u) => u.owner === side && !u.marching)
+        .reduce((a, u) => a + Math.max(0, u.manpower || 0), 0), rate: rateOf(b) }))
+      .filter((x) => x.men >= 800
+        && (x.rate <= 0.2 || (x.b.ammo || 0) + (x.b.food || 0) < x.men * 0.08))
+      .sort((a, b2) => a.rate - b2.rate);
+    for (const { b: base, men } of candidates) {
+      const dest = (strategicState.bases || [])
+        .filter((d) => d.id !== base.id && (d.owner === side || logi.isAlliedFaction?.(d.owner, side))
+          && (d.portLv || 0) >= 1 && rateOf(d) >= 0.6)
+        .map((d) => ({ d, dist: logi.calcNauticalMiles(base.lat, base.lon, d.lat, d.lon) }))
+        .filter((x) => x.dist <= 1500)
+        .sort((a, b2) => a.dist - b2.dist)[0]?.d;
+      if (!dest) continue;
+      const fleet = (strategicState.fleets || []).find((f) => f.owner === side
+        && f.dockedBaseId === base.id && !f.aiInvasionTargetId && !f.aiRiverBlockade
+        && !f.ratTransport && !f.aiEvacuation && !routeFleetIds.has(f.id)
+        && (f.fuel || 0) >= (f.maxFuel || 1000) * 0.35
+        && (f.ships || []).some((sh) => !sh.sunk)
+        && !(f.ships || []).some((sh) => !sh.sunk && (sh.repairJob || sh.refitJob))
+        && logi.canFleetDock(f, dest).ok
+        && (logi.getFleetCargoCapacity?.(f)?.maxTroops || 0)
+          - (f.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0) >= 400);
+      if (!fleet) continue;
+      const room = (logi.getFleetCargoCapacity(fleet).maxTroops || 0)
+        - (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+      const garrison = Math.max(400, Math.round(men * 0.25));
+      const evacMen = Math.min(room, men - garrison);
+      if (evacMen < 400) continue;
+      const groundSnapshot = JSON.stringify(base.groundUnits || []);
+      const troopSnapshot = JSON.stringify(fleet.troopLoad || []);
+      const aboardBefore = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+      const units = (base.groundUnits || [])
+        .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0)
+        .sort((a, b2) => (b2.manpower || 0) - (a.manpower || 0));
+      const loadIds = [];
+      let left = evacMen;
+      for (const u of units) {
+        if (left <= 0) break;
+        const take = Math.min(left, u.manpower || 0);
+        const detachment = splitDetachment(u, take, turn, 'evac');
+        if (!detachment) continue;
+        if (!detachment.whole) base.groundUnits.push(detachment.unit);
+        loadIds.push(detachment.unit.id);
+        left -= detachment.unit.manpower || 0;
+      }
+      if (!loadIds.length) continue;
+      const loaded = logi.loadCargoAndTroopsToFleet(fleet, base, null, loadIds);
+      const aboardTotal = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
+      const aboard = aboardTotal - aboardBefore;
+      if (!loaded.ok || aboard < 400) {
+        // 部分失敗は分割・乗船を巻き戻し、短い再判断間隔を置く
+        // （分割が進み続ける・部隊が滞留するのを防ぐ。2026-12-24監査）
+        base.groundUnits = JSON.parse(groundSnapshot);
+        fleet.troopLoad = JSON.parse(troopSnapshot);
+        strategicState.aiEvacuationCooldown[`${side}:${base.id}`] = turn + 3;
+        continue;
+      }
+      fleet.aiEvacuation = { fromId: base.id, toId: dest.id, launchedTurn: turn };
+      fleet.dockedBaseId = null;
+      fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+        [fleet.lat, fleet.lon], [dest.lat, dest.lon]) || [[dest.lat, dest.lon]];
+      strategicState.aiEvacuationCooldown[`${side}:${base.id}`] = turn + BLOCKADE_STAGE3.evacCooldownTurns;
+      if (visible) {
+        logs.push(`【孤立拠点撤収】${logi.ownerLabel?.(side) || side}は補給の細った${base.short}から守備約${aboard}名を${fleet.short}で${dest.short}へ引き揚げます（残留守備は維持）。`);
+      }
+      return acted + 1;
+    }
+    return acted;
+  }
+
+  // 封鎖第3段階: AIの鼠輸送。孤立しつつある自軍拠点へ、入港中の高速艦隊で
+  // 弾薬・糧食を運ぶ。1陣営同時1任務、クールダウンつき。敵AIの実施は
+  // ログに出さない（積載・宛先は敵情報のため）。
+  function runAiRatTransport(strategicState, side, logs = []) {
+    const logi = getLogi(), hist = global.SolomonHistorical;
+    if (!strategicState || !logi?.startRatTransport || !hist?.seaSupplyArrival) return 0;
+    const turn = strategicState.currentTurn || 1;
+    if ((strategicState.fleets || []).some((f) => f.owner === side && f.ratTransport)) return 0;
+    if (!strategicState.aiRatCooldown || typeof strategicState.aiRatCooldown !== 'object') {
+      strategicState.aiRatCooldown = {};
+    }
+    if ((strategicState.aiRatCooldown[side] || 0) > turn) return 0;
+    const arrival = hist.seaSupplyArrival(strategicState, side);
+    const targets = (strategicState.bases || [])
+      .filter((b) => b.owner === side && (b.portLv || 0) >= 1
+        && (arrival?.byBase?.[b.id]?.rate ?? 1) <= BLOCKADE_STAGE3.ratRateMax)
+      .map((b) => {
+        const men = friendlyMenAt(b, side);
+        const air = Object.values(b.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0);
+        const need = Math.max(0, 400 - (b.ammo || 0)) + Math.max(0, 400 - (b.food || 0));
+        return { b, men, air, need, rate: arrival.byBase[b.id].rate };
+      })
+      .filter((x) => (x.men >= 500 || x.air > 0) && x.need >= 100)
+      .sort((a, b2) => (b2.need - a.need) || (a.rate - b2.rate));
+    if (!targets.length) return 0;
+    const fleets = (strategicState.fleets || []).filter((f) => f.owner === side
+      && f.dockedBaseId && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.aiEvacuation
+      && (f.fuel || 0) >= (f.maxFuel || 1000) * 0.5);
+    for (const { b: target, rate } of targets) {
+      for (const fleet of fleets) {
+        const quote = logi.ratTransportQuote(strategicState, fleet, target.id, { arrivalRate: rate });
+        if (!quote.ok) continue;
+        const r = logi.startRatTransport(strategicState, fleet, target.id);
+        if (!r.ok) continue;
+        strategicState.aiRatCooldown[side] = turn + 6;
+        const playerSide = strategicState.playerSide || 'JP';
+        if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) logs.push(r.summary);
+        return 1;
+      }
+    }
+    return 0;
+  }
+
   function processStrategicAITurn(strategicState, logs = []) {
     const logi = getLogi();
     if (!strategicState || strategicState.mode !== 'strategic') return logs;
@@ -3285,6 +3541,9 @@
       // 河川港第3段階3a: 混成艦隊を侵攻処理の前に分離し、海洋艦を
       // 同ターンの侵攻・通常運用へ解放する（プレイヤー艦隊は対象外）
       runAiRiverineFleetSeparation(strategicState, side, logs);
+      // 封鎖第3段階: 撤収到着は毎ターン、新規の撤収・鼠輸送判断は輪番評価
+      runAiIsolatedEvacuation(strategicState, side, logs, (turn + idx) % 3 === 0);
+      if ((turn + idx) % 3 === 0) runAiRatTransport(strategicState, side, logs);
       runAiInvasion(strategicState, side, eraYear, eraMonth, logs);
       // 河川港第3段階3b: 遡航封鎖ミッション（分離後の河川側が同ターンに出撃可）
       runAiRiverBlockade(strategicState, side, eraYear, eraMonth, logs);
@@ -3341,7 +3600,7 @@
     runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed,
     runImportedReplenishment,
     importSupplyFactor,
-    runAiInvasion,
+    runAiInvasion, invasionSupplyCutInfo, runAiIsolatedEvacuation, runAiRatTransport,
     runAiFleetOperations, fleetHasRiverineShips, runAiRiverineFleetSeparation,
     runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding, runAiShipRefits,
     runAiAllyLandOffensive,
