@@ -1040,6 +1040,61 @@ try {
       && kaidai6BurningSub.includes('data-fire="1"')
       && !kaidai6Catalog.includes('<img') && kaidai6Catalog.includes('<svg'));
 
+    // 伊121型機雷敷設潜水艦登録（2026-12-24）: 図鑑は通常絵のみ、
+    // 艦艇詳細は潜望鏡深度／深々度かつ港外で潜行絵、浮上・停泊中は
+    // 通常絵、親艦級（海大1〜5型）へ漏れない
+    const i121Entry = all.find((e) => e.kind === 'ship' && e.key === 'i121_ss');
+    const i121Html = enc.detailHtml(i121Entry);
+    const mkI121 = (hp, fire = 0) => ({ classKey: 'i121_ss',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const i121Art = (ship, opts) => ryujoUi.buildShipDetailArt(
+      'ss', ship, '伊121型機雷敷設潜水艦', null, opts);
+    const i121Surface = i121Art(mkI121(100), { subDepth: 'surface' });
+    const i121Periscope = i121Art(mkI121(100), { subDepth: 'periscope' });
+    const i121Deep = i121Art(mkI121(100), { subDepth: 'deep' });
+    const i121Docked = i121Art(mkI121(100),
+      { subDepth: 'periscope', dockedBaseId: 'kure' });
+    const i121BurningSub = i121Art(mkI121(100, 1), { subDepth: 'periscope' });
+    const i121Catalog = ryujoUi.buildShipCatalogArt(
+      'ss', 'i121_ss', '伊121型機雷敷設潜水艦');
+    check('兵器イラスト: 伊121型機雷敷設潜水艦は図鑑で通常絵のみ・潜航中だけ潜行絵',
+      all.filter((e) => e.key === 'i121_ss').length === 1
+      && enc.filterEntries({ query: '伊121型' })
+        .some((e) => e.key === 'i121_ss')
+      && i121Html.includes('src="assets/weapon-art/ship/i121_ss.svg?v=')
+      && !i121Html.includes('i121_ss_submerged.svg')
+      && !i121Html.includes('i121_ss_fire.svg')
+      && i121Html.includes('伊121型機雷敷設潜水艦')
+      && i121Html.includes('12cm単装甲板砲×1門')
+      && i121Html.includes('53cm艦首魚雷発射管×4門・機雷42個')
+      && globalThis.SolomonShips.SHIP_CLASSES.i121_ss.torpCount === 12
+      && globalThis.SolomonShips.SHIP_CLASSES.i121_ss.cargo === 4
+      && i121Html.includes('width="1280" height="480"')
+      && i121Html.includes('alt="伊121型機雷敷設潜水艦のイラスト"')
+      && (i121Html.match(/<img/g) || []).length === 1
+      && !kaidaiHtml.includes('<img')
+      && manifest.path('ship', 'i121_ss', 'normal')
+        === `assets/weapon-art/ship/i121_ss.svg?v=${manifest.ship.i121_ss[2]}`
+      && manifest.path('ship', 'i121_ss', 'submerged')
+        === `assets/weapon-art/ship/i121_ss_submerged.svg?v=${manifest.shipSubmerged.i121_ss[2]}`
+      && manifest.path('ship', 'i121_ss', 'fire') === null
+      && manifest.path('ship', 'kaidai_ss', 'submerged') === null
+      && JSON.stringify(manifest.size('ship', 'i121_ss', 'normal')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'i121_ss', 'submerged')) === '[1280,480]'
+      && manifest.ship.i121_ss[2] !== manifest.shipSubmerged.i121_ss[2]
+      && i121Surface.includes('src="assets/weapon-art/ship/i121_ss.svg?v=')
+      && !i121Surface.includes('i121_ss_submerged.svg')
+      && i121Periscope.includes('src="assets/weapon-art/ship/i121_ss_submerged.svg?v=')
+      && i121Periscope.includes('alt="伊121型機雷敷設潜水艦のイラスト（潜航中）"')
+      && i121Periscope.includes('dataset.artFallback')
+      && i121Periscope.includes("this.src='assets/weapon-art/ship/i121_ss.svg?v=")
+      && i121Deep.includes('src="assets/weapon-art/ship/i121_ss_submerged.svg?v=')
+      && i121Docked.includes('src="assets/weapon-art/ship/i121_ss.svg?v=')
+      && !i121Docked.includes('i121_ss_submerged.svg')
+      && i121BurningSub.includes('src="assets/weapon-art/ship/i121_ss_submerged.svg?v=')
+      && i121BurningSub.includes('data-fire="1"')
+      && !i121Catalog.includes('<img') && i121Catalog.includes('<svg'));
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
@@ -1754,9 +1809,9 @@ try {
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 26
+      Object.keys(manifest.ship).length === 27
       && Object.keys(manifest.shipFire).length === 24
-      && Object.keys(manifest.shipSubmerged).length === 2
+      && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.air).length === 6
       && Object.keys(manifest.ground).length === 8
       && encGenericFailures.length === 0, encGenericFailures.join(','));
