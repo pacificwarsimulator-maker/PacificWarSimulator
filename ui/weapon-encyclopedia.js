@@ -301,7 +301,11 @@
       const cap = window.SolomonStrategicWorld?.limitedCapOf?.('ship', e.key);
       if (cap) add(cap.mode === 'holding' ? '同時保有上限' : '生涯上限', `${cap.total}隻`);
     }
-    add(s.build ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
+    // 新規建造不可の固有艦（noNewBuild）は建造期間・解禁年を出さない（監査2026-12-23）。
+    const noNewBuildAll = Boolean(s.build) && (e.owners || []).length > 0 && (e.owners || []).every((owner) =>
+      window.SolomonStrategicWorld?.getProductionWindow?.(e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground', e.key, owner)?.noNewBuild);
+    if (!s.build) add('入手方法', '新規建造・生産はできません（既存の艦・装備、改装、イベント等でのみ登場）');
+    add(s.build && !noNewBuildAll ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(s.build?.dev||s.build?.reqTech) add('開発前提','要開発（技術・戦訓画面で開発が必要）');
     // 生産・建造終了年と後継（2026-12-21）。既存装備の使用・修理・改装は終了後も可能。
     {
       const kindKey = e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground';
@@ -333,7 +337,7 @@
             .map((x) => `${x.owner ? `${ownerLabel(x.owner)}：` : ''}${x.entry.noNewBuild ? '新規建造不可' : windowLabel(x.entry)}`).join('／'));
       }
     }
-    if (s.build?.buildDays) {
+    if (s.build?.buildDays && !noNewBuildAll) {
       // 艦艇は艦種係数を掛けた実工期をカタログから引く（名目値のままだと実工期と大きくずれる）。
       const catalogDays = e.kind === 'ship'
         ? window.SolomonStrategicWorld?.SHIP_BUILD_CATALOG?.find((c) => c.classKey === e.key)?.buildDays : null;

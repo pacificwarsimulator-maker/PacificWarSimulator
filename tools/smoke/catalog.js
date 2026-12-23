@@ -514,7 +514,7 @@ try {
       check('特設艦艇分割: 特設砲艦は砲撃寄り・特設駆潜艇は対潜寄りで独立艦級',
         gun.name === '特設砲艦' && sub.name === '特設駆潜艇'
         && gun.gunPower === 6 && gun.asw === 6 && gun.maxKt === 15 && gun.buoyancy === 24
-        && sub.gunPower === 4 && sub.asw === 13 && sub.maxKt === 12 && sub.buoyancy === 10
+        && sub.gunPower === 4 && sub.asw === 10 && sub.maxKt === 12 && sub.buoyancy === 10
         && gun.armament.main.includes('12cm単装砲×1基(1門)')
         && sub.armament.depthCharge.includes('聴音機'));
       const winGun = world.getProductionWindow('ship', 'aux_gunboat', 'JP');
@@ -543,7 +543,7 @@ try {
           { id: 'jp1', owner: 'JP', ships: [{ name: '新京丸', classKey: 'aux_gunboat' }] },
           { id: 'man1', owner: 'MAN', ships: [{ name: '満州砲艦', classKey: 'aux_gunboat' }] }],
         buildQueue: [{ owner: 'SU', classKey: 'aux_gunboat' }, { owner: 'JP', classKey: 'aux_gunboat' }],
-        sunkShipRecords: [{ owner: 'SU', ship: { name: '沈没哨戒艦', classKey: 'aux_gunboat' } }],
+        sunkShipRecords: [{ ship: { name: 'ヴォロフスキー', classKey: 'aux_gunboat' } }], // owner欠落でも固有名でSU特定
         limitedUnitLedger: { SU: { 'ship:aux_gunboat': 2 }, JP: { 'ship:aux_gunboat': 3 } },
         intelCatalog: { JP: { ships: { aux_gunboat: { lv: 2, notes: ['x'] } } } },
         beforeSnapshot: { ships: {
@@ -555,8 +555,7 @@ try {
         stSplit.fleets[0].ships[0].classKey === 'su_patrol_ship'
         && stSplit.fleets[1].ships[0].classKey === 'aux_gunboat'
         && stSplit.fleets[2].ships[0].classKey === 'aux_gunboat'
-        && stSplit.buildQueue[0].classKey === 'su_patrol_ship'
-        && stSplit.buildQueue[1].classKey === 'aux_gunboat'
+        && stSplit.buildQueue.length === 1 && stSplit.buildQueue[0].classKey === 'aux_gunboat' // SU建造ジョブは取消（建造不可艦級へ変換しない）
         && stSplit.sunkShipRecords[0].ship.classKey === 'su_patrol_ship'
         && stSplit.limitedUnitLedger.SU['ship:su_patrol_ship'] === 2
         && !('ship:aux_gunboat' in stSplit.limitedUnitLedger.SU)
@@ -564,6 +563,36 @@ try {
         && stSplit.intelCatalog.JP.ships.aux_gunboat.lv === 2
         && Object.keys(stSplit.beforeSnapshot.ships).some((k) => k.includes('su_patrol_ship'))
         && Object.keys(stSplit.beforeSnapshot.ships).some((k) => k.includes('aux_gunboat')));
+      // 監査回帰（2026-12-23）: 派生継承漏れ（勢多型・一号型魚雷艇の対潜改装と
+      // 区画ラベル、勢多型の貫通）と特設艦艇の徴用船腹勘定
+      const seta = ships.SHIP_CLASSES.seta_gunboat, t1 = ships.SHIP_CLASSES.type1_torpedo_boat;
+      check('特設艦艇監査: 勢多型・一号型魚雷艇に対潜改装が漏れず区画ラベルも実兵装と一致',
+        !(seta.refitOptions || []).includes('asw_upgrade') && seta.gunPen === 3
+        && seta.weaponLabels.sec_m.includes('8cm単装砲')
+        && !(t1.refitOptions || []).includes('asw_upgrade')
+        && !Object.values(t1.weaponLabels).some((v) => v.includes('12cm'))
+        && sub.asw + 8 === 18);
+      const histA = globalThis.SolomonHistorical;
+      check('特設艦艇監査: 徴用母船トン数（砲艦3000・駆潜艇500）が船腹勘定に載る',
+        histA.requisitionedClassTonnage('aux_gunboat') === 3000
+        && histA.requisitionedClassTonnage('aux_subchaser') === 500);
+      const stV2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      histA.ensureHistoricalSystems(stV2);
+      delete stV2.historical.requisitionAccountingV2;
+      const cargoBefore = stV2.historical.shipping.JP.cargo;
+      stV2.fleets.push({ id: 'aux-audit', owner: 'JP', ships: [{ name: '監査砲艦', classKey: 'aux_gunboat' }] },
+        { id: 'aux-audit-su', owner: 'SU', ships: [{ name: '監査哨戒艦', classKey: 'aux_gunboat' }] });
+      stV2.buildQueue.push({ owner: 'JP', classKey: 'aux_subchaser' });
+      histA.ensureHistoricalSystems(stV2);
+      const cargoAfter = stV2.historical.shipping.JP.cargo;
+      histA.ensureHistoricalSystems(stV2);
+      check('特設艦艇監査: 既存艦・建造中ジョブの船腹を一回だけ差し引きSU分は引かない',
+        cargoBefore - cargoAfter === 3500
+        && stV2.historical.shipping.JP.cargo === cargoAfter
+        && stV2.fleets.find((f) => f.id === 'aux-audit').ships[0].paidShippingTonnage === 3000
+        && !stV2.fleets.find((f) => f.id === 'aux-audit-su').ships[0].paidShippingTonnage
+        && stV2.buildQueue.at(-1).paidShippingTonnage === 500,
+        `before=${cargoBefore} after=${cargoAfter} now=${stV2.historical.shipping.JP.cargo}`);
     }
     // 大和型3時期武装（2026-12-20 第1段階）: 艦級分割・改装経路・建造数値・
     // 空母化工期・旧セーブ移行・図鑑年代帯の回帰

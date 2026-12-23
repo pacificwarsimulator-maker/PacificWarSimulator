@@ -1674,17 +1674,41 @@
         migRelabelParts(sh, NEW_KEY);
       }
     });
+    // owner欠落の沈没記録は、ソ連初期配備4隻の固有名ならSUと特定できる。
+    const SU_PATROL_NAMES = ['ヴォロフスキー', 'クラスヌイ・ヴィンペル', 'ジェルジンスキー', 'キーロフ'];
     migArray(st.sunkShipRecords).forEach((r) => {
       const ship = migObject(migObject(r)?.ship);
       if (!ship || ship.classKey !== OLD_KEY) return;
-      const owner = migObject(r)?.owner || fleetOwnerById.get(migObject(r)?.fleetId);
+      const owner = migObject(r)?.owner || fleetOwnerById.get(migObject(r)?.fleetId)
+        || (SU_PATROL_NAMES.includes(ship.name) ? 'SU' : null);
       if (owner === 'SU') { r.owner = owner; ship.classKey = NEW_KEY; }
     });
-    migArray(st.buildQueue).forEach((q) => {
-      if (!migObject(q) || q.classKey !== OLD_KEY) return;
-      const owner = q.owner || baseOwnerById.get(q.baseId);
-      if (owner === 'SU') { q.owner = owner; q.classKey = NEW_KEY; }
-    });
+    // SU所有の建造ジョブは変換先が建造不可艦級のため、完成させず取消して
+    // 支払いを返還する（正規の旧セーブには入り得ないが、無返還取消や
+    // 建造不可艦の新規就役を防ぐ。監査2026-12-23）。
+    if (Array.isArray(st.buildQueue)) {
+      st.buildQueue = st.buildQueue.filter((q) => {
+        if (!migObject(q) || q.classKey !== OLD_KEY) return true;
+        const owner = q.owner || baseOwnerById.get(q.baseId);
+        if (owner !== 'SU') return true;
+        const base = migArray(st.bases).find((b) => migObject(b) && b.id === q.baseId);
+        const REFUND_KEYS = ['heavyOil', 'iron', 'cement', 'machineTools', 'ammo'];
+        if (base && migObject(q.paidCost)) {
+          Object.entries(q.paidCost).forEach(([k, v]) => {
+            if (REFUND_KEYS.includes(k) && Number.isFinite(v) && v > 0 && typeof base[k] === 'number') {
+              base[k] += Math.min(10000, Math.floor(v));
+            }
+          });
+        }
+        if (st.historical && Number.isFinite(q.paidSkilled) && q.paidSkilled > 0) {
+          global.SolomonHistorical?.refundManpower?.(st, 'SU', { skilled: Math.min(30000, Math.floor(q.paidSkilled)) });
+        }
+        if (st.historical && Number.isFinite(q.paidShippingTonnage) && q.paidShippingTonnage > 0) {
+          global.SolomonHistorical?.refundShippingTonnage?.(st, 'SU', Math.min(100000, Math.floor(q.paidShippingTonnage)));
+        }
+        return false;
+      });
+    }
     const ledger = migObject(st.limitedUnitLedger);
     const suLedger = migObject(ledger?.SU);
     if (suLedger && Object.prototype.hasOwnProperty.call(suLedger, `ship:${OLD_KEY}`)) {

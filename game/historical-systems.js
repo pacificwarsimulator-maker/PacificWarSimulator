@@ -23,7 +23,7 @@ MAN:{cargo:300000,tanker:30000}, TH:{cargo:250000,tanker:30000}, FR:{cargo:25000
 const REQUISITIONED_TRANSPORT=(()=>{
 const defs=global.SolomonShips?.REQUISITIONED_TRANSPORT_DEFS||{};
 const extraDefs=global.SolomonShips?.EXTRA_REQUISITION_DEFS||[];
-const bySide={}; const byClass={}; const classTonnage={requisitioned_tp:6000,tp_transport:6000,tp_high_speed_cargo:8000,tp_aa_escort_ship:6000};
+const bySide={}; const byClass={}; const classTonnage={requisitioned_tp:6000,tp_transport:6000,tp_high_speed_cargo:8000,tp_aa_escort_ship:6000,aux_gunboat:3000,aux_subchaser:500}; // 特設砲艦（新京丸型2,670総トン級）・特設駆潜艇（漁船・捕鯨船級）も徴用・徴傭母船を船腹から引く（2026-12-23監査）
 const toSpec=(side,def)=>({owner:side,classKey:def.classKey,name:def.name,tonnage:def.tonnage,days:def.days,
 cost:{...def.cost},skilled:def.skilled,crewNeed:def.crewNeed,fuelUseMul:def.fuelUseMul,
 cargo:def.cargo,landing:def.landing,cruiseKt:def.speeds?.[1],maxKt:def.speeds?.[2],
@@ -629,7 +629,7 @@ if(c&&c.h===state.historical&&c.turn===(state.currentTurn||1)&&c.year===(state.e
 &&c.month===(state.eraMonth||1)&&c.bases===(state.bases||[]).length
 &&!(state.declaredWars?.length||state.diplomacy)){
 // 同ターン内に外部から壊れた値が入った場合は高速経路を使わず再正規化する（安価な健全性確認）
-const h=c.h; let sane=Boolean(h.diplomacyMigrationDone&&h.manpowerModelV2&&h.requisitionAccountingV1&&Array.isArray(h.heldDecisions)&&h.decisionRetryAfter&&h.objectives);
+const h=c.h; let sane=Boolean(h.diplomacyMigrationDone&&h.manpowerModelV2&&h.requisitionAccountingV1&&h.requisitionAccountingV2&&Array.isArray(h.heldDecisions)&&h.decisionRetryAfter&&h.objectives);
 if(sane){const done=h.decisionsDone||{};const seen=new Set();
 for(const id of [...(h.pendingDecisions||[]),...(h.heldDecisions||[])]){if(!DECISIONS[id]||done[id]||seen.has(id)){sane=false;break;}seen.add(id);}}
 if(sane)for(const f of FACTIONS){
@@ -706,13 +706,32 @@ if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];
 if(!h.requisitionAccountingV1&&Array.isArray(state.fleets)){
 FACTIONS.forEach((side)=>{
 let deduct=0,deductTanker=0;
-(state.fleets||[]).filter(f=>f.owner===side).forEach(f=>(f.ships||[]).forEach(sh=>{deduct+=requisitionedClassTonnage(sh.classKey);deductTanker+=requisitionedTankerTonnage(sh.classKey);})); // 沈没分も差し引く（沈んだ徴用商船の船腹を復活させない。除籍済みで艦隊から消えた分は捕捉不能）
-(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidShippingTonnage).forEach(q=>{const t=requisitionedClassTonnage(q.classKey);if(t>0){deduct+=t;q.paidShippingTonnage=t;}}); // 支払い記録を補記し取消・中断で返還できるようにする
+(state.fleets||[]).filter(f=>f.owner===side).forEach(f=>(f.ships||[]).forEach(sh=>{if(sh.classKey!=='aux_gunboat'&&sh.classKey!=='aux_subchaser')deduct+=requisitionedClassTonnage(sh.classKey);deductTanker+=requisitionedTankerTonnage(sh.classKey);})); // 特設艦艇はV2でJP/MANのみ処理 // 沈没分も差し引く（沈んだ徴用商船の船腹を復活させない。除籍済みで艦隊から消えた分は捕捉不能）
+(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidShippingTonnage&&q.classKey!=='aux_gunboat'&&q.classKey!=='aux_subchaser').forEach(q=>{const t=requisitionedClassTonnage(q.classKey);if(t>0){deduct+=t;q.paidShippingTonnage=t;}}); // 支払い記録を補記し取消・中断で返還できるようにする
 (state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidTankerTonnage).forEach(q=>{const t=requisitionedTankerTonnage(q.classKey);if(t>0){deductTanker+=t;q.paidTankerTonnage=t;}});
 if(deduct>0&&h.shipping[side])h.shipping[side].cargo=Math.max(0,(h.shipping[side].cargo||0)-deduct);
 if(deductTanker>0&&h.shipping[side])h.shipping[side].tanker=Math.max(0,(h.shipping[side].tanker||0)-deductTanker);
 });
 h.requisitionAccountingV1=true;}
+// 特設砲艦・特設駆潜艇の船腹勘定移行（2026-12-23監査、一回限り・冪等）:
+// 分割後に船腹を引かず建造された既存艦・建造中ジョブ分を差し引く。
+// 対象はJP/MAN所有のみ（ソ連初期配備の旧aux_gunboatは国境警備哨戒艦へ
+// 移行する別物で、ソ連船腹からは引かない）。沈没分も差し引く。
+if(!h.requisitionAccountingV2&&Array.isArray(state.fleets)){
+['JP','MAN'].forEach((side)=>{
+let deduct=0;
+const fleets=[...(state.fleets||[]),...(state.withdrawnFleets||[]),
+...((state.pendingReinforcements||[]).map((r)=>r?.fleet).filter(Boolean))];
+fleets.filter(f=>f&&f.owner===side).forEach(f=>(f.ships||[]).forEach(sh=>{
+if(sh.classKey==='aux_gunboat'||sh.classKey==='aux_subchaser'){
+const t=requisitionedClassTonnage(sh.classKey);
+if(!(sh.paidShippingTonnage>0)){deduct+=t;sh.paidShippingTonnage=t;}}}));
+(state.buildQueue||[]).filter(q=>q.owner===side&&!q.paidShippingTonnage
+&&(q.classKey==='aux_gunboat'||q.classKey==='aux_subchaser')).forEach(q=>{
+const t=requisitionedClassTonnage(q.classKey);deduct+=t;q.paidShippingTonnage=t;});
+if(deduct>0&&h.shipping[side])h.shipping[side].cargo=Math.max(0,(h.shipping[side].cargo||0)-deduct);
+});
+h.requisitionAccountingV2=true;}
 Object.keys(h.embargo).forEach(p=>{h.embargo[p]=clamp(finite(h.embargo[p],0),0,4);});
 Object.entries(h.diplomacyPairs).forEach(([k,p])=>{p.relation=clamp(finite(p.relation,0),-100,100);p.war=Boolean(p.war);p.access=Boolean(p.access);const player=state.playerSide||'JP';const partner=k.split('-').find(x=>x!==player);if(p.allyRequest!==undefined){if(k.split('-').includes(player)&&ALLY_REQUEST_PARTNERS.includes(partner))p.allyRequest=normalizeAllyRequestRecord(p.allyRequest,partner);else delete p.allyRequest;}});
 importLegacyDiplomacyMirrors(state,h);

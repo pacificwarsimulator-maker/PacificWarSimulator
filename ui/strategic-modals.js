@@ -1153,7 +1153,10 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
           const windowText = Number.isFinite(c.maxYear) && c.maxYear < 1949
             ? `／建造可能${c.minYear}〜${c.maxYear}年${c.maxYear <= eraYear ? '（今年で建造終了）' : c.maxYear === eraYear + 1 ? '（来年で建造終了）' : ''}${successorName ? `・後継：${successorName}` : ''}`
             : `／建造可能${c.minYear}年〜${successorName ? `・後継：${successorName}` : ''}`;
-          return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}${windowText}）</button>`;
+          const reqTonnage = window.SolomonHistorical?.requisitionedClassTonnage?.(c.classKey) || 0;
+          const reqTanker = window.SolomonHistorical?.requisitionedTankerTonnage?.(c.classKey) || 0;
+          const reqText = reqTonnage ? `・船腹-${reqTonnage.toLocaleString()}トン（徴用）` : reqTanker ? `・タンカー船腹-${reqTanker.toLocaleString()}トン（徴用）` : '';
+          return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}${reqText}${windowText}）</button>`;
         }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id && (!q.owner || q.owner === side || isFriendlyOwner(q.owner, side))).map((q) => `${q.shipName}(残${q.daysLeft}日)${['merchantCargo', 'merchantTanker'].includes(q.kind) && (q.owner || side) === side ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : q.historicalInit ? '（開戦前工事・取消不可）' : ''}`).join('・') || 'なし'}${(strategicState.buildQueue || []).some((q) => q.baseId === targetBase.id && q.owner && q.owner !== side && !isFriendlyOwner(q.owner, side)) ? '（他国建造が船台を占有中・詳細不明）' : ''}</div></div>`
       : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください）</div>';
 
