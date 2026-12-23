@@ -1834,6 +1834,37 @@
     });
     return st;
   }
+  // 青葉・古鷹プリセット分離（2026-12-24 改装経路第3段階）の旧セーブ移行。
+  // 共通プリセット ca_early_modernize の工事中は艦級に応じた型別
+  // プリセットへ読み替える（読み替えないと完了時に変換先が引けず、
+  // 工事だけ終わって改装前のままになる）。施工済みとして残る分も
+  // 型別キーへ寄せる。冪等。
+  function migrateAobaFurutakaPresetSplit(st) {
+    if (!migObject(st)) return st;
+    const byClass = {
+      aoba_early_ca: ['aoba_modernize', '近代化改装（20.3cm砲換装・四連装魚雷・射出機換装）'],
+      furutaka_early_ca: ['furutaka_modernize', '近代化改装（20.3cm連装砲・四連装魚雷・射出機換装）']
+    };
+    migEachShip(st, (sh, owner) => {
+      const spec = byClass[sh.classKey];
+      ['mods', 'refits', 'fieldMods'].forEach((k) => {
+        if (Array.isArray(sh[k])) {
+          sh[k] = sh[k].map((m) => (m === 'ca_early_modernize' && spec ? spec[0] : m))
+            .filter((m) => m !== 'ca_early_modernize');
+        }
+      });
+      if (migObject(sh.refitJob)?.presetKey === 'ca_early_modernize') {
+        if (spec) {
+          sh.refitJob = { ...sh.refitJob, presetKey: spec[0], label: spec[1] };
+        } else {
+          // 変換済み艦級など読み替え先が無い旧工事は、未知プリセットのまま
+          // 完了して汎用改装として残らないよう返還取消する（監査2026-12-24）。
+          migCancelRefitJob(st, sh, owner);
+        }
+      }
+    });
+    return st;
+  }
   // 汎用対空・対潜改装の旧セーブ移行（2026-12-20）。
   // 現在の艦級で施工できない改装（後期諸元へ吸収済み、両方累積の対象外、
   // 潜水艦への対潜改装など）が施工済み・工事中なら除去／取消して
@@ -2116,6 +2147,7 @@
     migrateYamatoArmamentStages(st);
     migrateFusoAaStage(st);
     migrateNagatoKongoAaStage(st);
+    migrateAobaFurutakaPresetSplit(st);
     migrateLateAaMods(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;

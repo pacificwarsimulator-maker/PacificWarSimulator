@@ -1009,6 +1009,13 @@
         // 青葉・古鷹は改装前後で相互別名合算し、合わせて2隻まで。
         ['aoba_early_ca',2],['aoba_ca',2],['furutaka_early_ca',2],['furutaka_ca',2],
         ['tama_aa_cl',2],
+        // 最上型・長門型・金剛型（2026-12-24 改装経路第3段階）: 史実隻数を
+        // 時期・改装前後で相互別名合算する。最上型航空巡1隻は別枠のまま
+        // （合計が異なる別名は合算できないため。船体総数は軽巡・重巡の
+        // 合算4隻で守られ、航空巡化は船体を増やさない）。
+        ['mogami_cl',4],['mogami_ca',4],
+        ['nagato_1935_bb',2],['nagato_bb',2],['nagato_1944_bb',2],
+        ['kongo_1935_bb',4],['kongo_bb',4],['kongo_1944_bb',4],
         ['isuzu_aa_cl',1],['chitose_cvl',2],['oyodo_cl',1],['shimakaze_dd',1],['java_class',2],
         ['ninghai_cl',2],['ao_high_speed',8],
         // 英国輸送船（2026-12-20）: 徴用客船は史実艦名プール6隻、
@@ -1036,7 +1043,14 @@
     chitose_cvl: ['chitose_cs'], chitose_cs: ['chitose_cvl'],
     katori_cl: ['katori_asw_cl'], katori_asw_cl: ['katori_cl'],
     aoba_early_ca: ['aoba_ca'], aoba_ca: ['aoba_early_ca'],
-    furutaka_early_ca: ['furutaka_ca'], furutaka_ca: ['furutaka_early_ca'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦、香取型は練習/対潜掃討の同一3隻、青葉・古鷹は改装前後の同一2隻
+    furutaka_early_ca: ['furutaka_ca'], furutaka_ca: ['furutaka_early_ca'],
+    mogami_cl: ['mogami_ca'], mogami_ca: ['mogami_cl'],
+    nagato_1935_bb: ['nagato_bb', 'nagato_1944_bb'],
+    nagato_bb: ['nagato_1935_bb', 'nagato_1944_bb'],
+    nagato_1944_bb: ['nagato_1935_bb', 'nagato_bb'],
+    kongo_1935_bb: ['kongo_bb', 'kongo_1944_bb'],
+    kongo_bb: ['kongo_1935_bb', 'kongo_1944_bb'],
+    kongo_1944_bb: ['kongo_1935_bb', 'kongo_bb'] }; // 千歳型は水母/軽空母、鳳翔は延長前後の同一1艦、香取型は練習/対潜掃討の同一3隻、青葉・古鷹は改装前後の同一2隻、最上型は軽巡/重巡の同一4隻、長門型・金剛型は全時期で同一2隻・4隻
   const limitedKeysOf = (kind, key) => [key, ...((kind === 'ship' && LIMITED_CAP_ALIASES[key]) || [])];
   const finiteCount = (v) => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
   // 保有カウント。side=null は全陣営合計（holding上限と唯一艦は陣営間移転で

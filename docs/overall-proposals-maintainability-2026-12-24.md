@@ -1,6 +1,6 @@
 # 全体チェック提案「保守性・判断事項」実装記録（2026-12-24）
 
-状態: 実装・検証完了（未push、push承認待ち。push・承認カードは行わない）
+状態: push済み（コミット `63164f5`、2026-12-24）
 
 対象: `docs/overall-slim-perf-bug-maintainability-2026-12-24.md` の提案のうち
 保守性5点＋定数単一化と、判断事項（transferLandSupply／makePeace入口UI、

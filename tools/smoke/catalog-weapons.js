@@ -768,7 +768,7 @@ try {
       && JSON.stringify(ships.REFIT_PRESETS.nagato_modernize.convertMap) === '{"nagato_1935_bb":"nagato_bb"}'
       && ships.REFIT_PRESETS.nagato_aa_refit_1944.minYear === 1944 && ships.REFIT_PRESETS.nagato_aa_refit_1944.days === 60
       && ships.REFIT_PRESETS.kongo_aa_refit_1944.minYear === 1944 && ships.REFIT_PRESETS.kongo_aa_refit_1944.days === 60
-      && ships.REFIT_PRESETS.ca_early_modernize.minYear === 1937 && ships.REFIT_PRESETS.ca_early_modernize.days === 300
+      && ships.REFIT_PRESETS.furutaka_modernize.minYear === 1936 && ships.REFIT_PRESETS.aoba_modernize.minYear === 1938 && ships.REFIT_PRESETS.aoba_modernize.days === 300 && !ships.REFIT_PRESETS.ca_early_modernize
       && ships.REFIT_PRESETS.tama_aa_refit.minYear === 1943 && ships.REFIT_PRESETS.tama_aa_refit.days === 90
       && classes.nagato_1935_bb.aa === 13 && classes.nagato_bb.aa === 18 && classes.nagato_1944_bb.aa === 28
       && classes.kongo_1944_bb.aa === 28 && classes.kongo_1944_bb.gunPower === 68
@@ -813,8 +813,8 @@ try {
       econ.startShipRefit(nag1, 'nagato_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
       econ.startShipRefit(nag2, 'nagato_aa_refit_1944', kure, st, { waiveCost: true, ownerSide: 'JP' }),
       econ.startShipRefit(kon1, 'kongo_aa_refit_1944', kure, st, { waiveCost: true, ownerSide: 'JP' }),
-      econ.startShipRefit(aob1, 'ca_early_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
-      econ.startShipRefit(fur1, 'ca_early_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(aob1, 'aoba_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
+      econ.startShipRefit(fur1, 'furutaka_modernize', kure, st, { waiveCost: true, ownerSide: 'JP' }),
       econ.startShipRefit(kuma1, 'tama_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' }),
       econ.startShipRefit(kuma2, 'tama_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' })
     ];
@@ -863,6 +863,113 @@ try {
       && classes.tama_aa_cl.torpPower === 52
       && Boolean(usKnown.nagato_1935_bb) && !usKnown.nagato_bb,
       JSON.stringify({ usKnown: Object.keys(usKnown).filter((k) => k.includes('nagato')) }));
+    // 改装第3段階: 艦種係数・上限・開発ノード削除・AI自発改装・分離移行
+    {
+      const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      st3.eraYear = 1944;
+      const kure3 = st3.bases.find((b) => b.id === 'kure');
+      Object.assign(kure3, { iron: 10000, cement: 10000, ammo: 10000 });
+      st3.factions.JP.unlockedTechs = [...(st3.factions.JP.unlockedTechs || []),
+        'jp_25mm_aa_net', 'jp_nav_type3_dc'];
+      const q = (classKey, rk) => econ.quoteShipRefit(
+        { name: '検証艦', classKey, sunk: false, mods: [] }, rk, kure3, st3, { ownerSide: 'JP' });
+      const qBb = q('ise_bb', 'aa_1944'), qCl = q('kuma_cl', 'aa_1944');
+      const qDd = q('kagero_dd', 'aa_1944'), qPb = q('subchaser_no13', 'asw_upgrade');
+      const qConv = q('nagato_bb', 'nagato_aa_refit_1944');
+      check('改装第3段階: 汎用改装の費用・工期が艦種係数で逓減し変換型は不変',
+        qBb.ok && qBb.cost.iron === 100 && qBb.cost.skilled === 350 && qBb.days === 18 && qBb.roleFactor === 1
+        && qCl.ok && qCl.cost.iron === 60 && qCl.cost.cement === 48 && qCl.cost.skilled === 210 && qCl.days === 11
+        && qDd.ok && qDd.cost.iron === 35 && qDd.cost.skilled === 123 && qDd.days === 6
+        && qPb.ok && qPb.cost.iron === 30 && qPb.cost.skilled === 105 && qPb.days === 5
+        && qConv.ok && qConv.cost.iron === 120 && qConv.days === 60 && qConv.roleFactor === 1,
+        JSON.stringify({ qBb: [qBb.cost, qBb.days], qCl: [qCl.cost, qCl.days],
+          qDd: [qDd.cost, qDd.days], qPb: [qPb.cost, qPb.days], qConv: [qConv.cost, qConv.days] }));
+      const stCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      check('改装第3段階: 最上型4隻・長門型2隻・金剛型4隻の合算上限（初期配備で満枠）',
+        world.limitedCapOf('ship', 'mogami_ca').total === 4
+        && world.limitedCapOf('ship', 'nagato_bb').total === 2
+        && world.limitedCapOf('ship', 'kongo_bb').total === 4
+        && world.limitedCapRoom(stCap, 'JP', 'ship', 'mogami_cl') === 0
+        && world.limitedCapRoom(stCap, 'JP', 'ship', 'nagato_1935_bb') === 0
+        && world.limitedCapRoom(stCap, 'JP', 'ship', 'kongo_1944_bb') === 1 /* 比叡分が空き1 */
+        && world.limitedCapRoom(stCap, 'JP', 'ship', 'mogami_aviation_ca') === 1,
+        JSON.stringify([world.limitedCapRoom(stCap, 'JP', 'ship', 'mogami_cl'),
+          world.limitedCapRoom(stCap, 'JP', 'ship', 'nagato_bb'),
+          world.limitedCapRoom(stCap, 'JP', 'ship', 'kongo_bb')]));
+      const removedNodes = ['jp_wpn_chitose_cvl', 'jp_wpn_ise_hybrid_bb', 'jp_wpn_mogami_aviation_ca',
+        'jp_wpn_maya_aa_ca', 'jp_wpn_kitakami_torpedo_cl', 'jp_wpn_tama_aa_cl', 'jp_wpn_isuzu_aa_cl'];
+      const refitOnlyDev = ['chitose_cvl', 'ise_hybrid_bb', 'mogami_aviation_ca', 'maya_aa_ca',
+        'kitakami_torpedo_cl', 'tama_aa_cl', 'isuzu_aa_cl'];
+      check('改装第3段階: 改装専用艦級の派生開発ノード7件を削除',
+        removedNodes.every((k) => !tree.TECH_TREE_DEFS.JP.some((n) => n.key === k))
+        && refitOnlyDev.every((k) => !classes[k].build?.dev && !classes[k].build?.reqTech),
+        removedNodes.filter((k) => tree.TECH_TREE_DEFS.JP.some((n) => n.key === k)).join(','));
+      // AI自発改装: 1943年以降・同時2隻まで・敵陣営はログなし・出撃予定除外
+      const ai = globalThis.SolomonStrategicAI;
+      const stAi3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      const usPort = stAi3.bases.find((b) => b.owner === 'US' && (b.portLv || 0) >= 4);
+      Object.assign(usPort, { iron: 10000, cement: 10000, ammo: 10000 });
+      stAi3.factions.US.unlockedTechs = [...(stAi3.factions.US.unlockedTechs || []), 'us_bofors_oerlikon'];
+      const mkUs = (name) => ({ name, classKey: 'nc_bb', sunk: false, mods: [], airUnits: {} });
+      const usShips = [mkUs('検証戦艦1'), mkUs('検証戦艦2'), mkUs('検証戦艦3')];
+      stAi3.fleets = [{ id: 'ai_refit_f', name: '検証艦隊', short: '検証', owner: 'US', type: 'BB',
+        dockedBaseId: usPort.id, lat: usPort.lat, lon: usPort.lon, ships: usShips }];
+      stAi3.eraYear = 1942;
+      const gate1942 = ai.runAiShipRefits(stAi3, 'US', []);
+      stAi3.eraYear = 1944;
+      const aiLogs = [];
+      const started1 = ai.runAiShipRefits(stAi3, 'US', aiLogs);
+      const started2 = ai.runAiShipRefits(stAi3, 'US', aiLogs);
+      const started3 = ai.runAiShipRefits(stAi3, 'US', aiLogs);
+      check('改装第3段階: AI自発改装は1943年以降・同時2隻まで・敵着工は無言',
+        gate1942 === 0 && started1 === 1 && started2 === 1 && started3 === 0
+        && usShips.filter((sh) => sh.refitJob?.presetKey === 'aa_1944').length === 2
+        && aiLogs.length === 0,
+        JSON.stringify({ gate1942, started1, started2, started3, aiLogs }));
+      const migSplit = { eraYear: 1939, bases: [], fleets: [{ id: 'mig_split_f', owner: 'JP', ships: [
+        { name: '青葉', classKey: 'aoba_early_ca', mods: [], refits: [], parts: [],
+          refitJob: { presetKey: 'ca_early_modernize', daysLeft: 100 } },
+        { name: '古鷹', classKey: 'furutaka_early_ca', mods: [], refits: [], parts: [],
+          refitJob: { presetKey: 'ca_early_modernize', daysLeft: 100 } }
+      ] }] };
+      api.migrateRemovedShipClasses(migSplit); api.migrateRemovedShipClasses(migSplit);
+      check('改装第3段階: 旧セーブ共通プリセット工事中を型別へ読み替え（冪等）',
+        migSplit.fleets[0].ships[0].refitJob?.presetKey === 'aoba_modernize'
+        && migSplit.fleets[0].ships[1].refitJob?.presetKey === 'furutaka_modernize',
+        JSON.stringify(migSplit.fleets[0].ships.map((sh) => sh.refitJob?.presetKey)));
+      // 第3段階監査（2026-12-24）: 古鷹型改装後は青葉型と同水準の対空兵装
+      // （12cm高角砲4門・25mm連装4基）で対空12・最高速力33kt。
+      // 読み替え先の無い旧工事は返還取消。AI同時工事は退避艦隊分も数える。
+      const migOrphan = { eraYear: 1940, bases: [{ id: 'kure', iron: 0, cement: 0, ammo: 0 }],
+        fleets: [{ id: 'mig_orphan_f', owner: 'JP', ships: [
+          { name: '青葉', classKey: 'aoba_ca', mods: ['ca_early_modernize'], refits: [], parts: [],
+            refitJob: { presetKey: 'ca_early_modernize', daysLeft: 10, baseId: 'kure',
+              paidCost: { iron: 300, cement: 180, ammo: 120 } } }
+        ] }] };
+      api.migrateRemovedShipClasses(migOrphan); api.migrateRemovedShipClasses(migOrphan);
+      const stAiW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      stAiW.eraYear = 1944;
+      const usPortW = stAiW.bases.find((b) => b.owner === 'US' && (b.portLv || 0) >= 4);
+      Object.assign(usPortW, { iron: 10000, cement: 10000, ammo: 10000 });
+      stAiW.factions.US.unlockedTechs = [...(stAiW.factions.US.unlockedTechs || []), 'us_bofors_oerlikon'];
+      stAiW.fleets = [{ id: 'ai_refit_w', name: '検証艦隊', short: '検証', owner: 'US', type: 'BB',
+        dockedBaseId: usPortW.id, lat: usPortW.lat, lon: usPortW.lon,
+        ships: [{ name: '検証戦艦', classKey: 'nc_bb', sunk: false, mods: [], airUnits: {} }] }];
+      stAiW.withdrawnFleets = [{ id: 'ai_refit_wd', owner: 'US', ships: [
+        { name: '退避艦1', classKey: 'nc_bb', sunk: false, refitJob: { presetKey: 'aa_1943', daysLeft: 5 } },
+        { name: '退避艦2', classKey: 'nc_bb', sunk: false, refitJob: { presetKey: 'aa_1943', daysLeft: 5 } }
+      ] }];
+      check('改装第3段階監査: 古鷹型対空・速力是正、旧工事取消、AI同時数に退避分を含む',
+        classes.furutaka_ca.aa === 12 && classes.furutaka_ca.maxKt === 33
+        && classes.furutaka_ca.armament.mg.includes('25mm連装機銃×4基')
+        && ships.REFIT_PRESETS.furutaka_modernize.deltaAa === 6
+        && ships.REFIT_PRESETS.aoba_modernize.deltaAa === 5
+        && !migOrphan.fleets[0].ships[0].refitJob
+        && migOrphan.bases[0].iron === 300 && migOrphan.bases[0].cement === 180
+        && ai.runAiShipRefits(stAiW, 'US', []) === 0,
+        JSON.stringify({ furutaka: [classes.furutaka_ca.aa, classes.furutaka_ca.maxKt],
+          orphan: migOrphan.fleets[0].ships[0].refitJob, base: migOrphan.bases[0] }));
+    }
   }
   // 1935年将来兵器混入なし
   {
@@ -939,7 +1046,7 @@ try {
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
     check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が428/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
-      added.length === 401
+      added.length === 394
       && Object.keys(ships.SHIP_CLASSES).length === 428
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 368,

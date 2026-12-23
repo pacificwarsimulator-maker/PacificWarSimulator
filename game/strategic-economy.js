@@ -455,15 +455,19 @@
     const ownerSide = shipOwnerSide(ship, base, strategicState, options);
     const isMajor = Boolean(preset.convertMap);
     const isFieldMod = preset.kind === 'fieldMod';
+    // 汎用改装（変換型でないもの）は艦種係数で費用・工期を逓減する
+    // （2026-12-24 改装経路第3段階）。変換型は史実工期・個別費用が正本。
+    const roleFactor = isMajor ? 1 : (shipApi.getRefitRoleFactor?.(sc) ?? 1);
+    const scaled = (v) => Math.max(1, Math.round(v * roleFactor + 1e-9));
     const pc = preset.cost || {};
     const cost = {
-      iron: pc.iron ?? (isMajor ? 240 : isFieldMod ? 25 : 100),
-      cement: pc.cement ?? (isMajor ? 160 : isFieldMod ? 25 : 80),
-      ammo: pc.ammo ?? (isMajor ? 150 : isFieldMod ? 25 : 80),
-      skilled: pc.skilled ?? (isMajor ? 900 : isFieldMod ? 60 : 350)
+      iron: pc.iron ?? scaled(isMajor ? 240 : isFieldMod ? 25 : 100),
+      cement: pc.cement ?? scaled(isMajor ? 160 : isFieldMod ? 25 : 80),
+      ammo: pc.ammo ?? scaled(isMajor ? 150 : isFieldMod ? 25 : 80),
+      skilled: pc.skilled ?? scaled(isMajor ? 900 : isFieldMod ? 60 : 350)
     };
     const arBonus = getDockedRepairShipBonus(strategicState, base);
-    const rawDays = preset.days || (isMajor ? 180 : isFieldMod ? 6 : 18);
+    const rawDays = preset.days || scaled(isMajor ? 180 : isFieldMod ? 6 : 18);
     // 工廠必須の大改装は工作艦の工期短縮を受けない（②③等は既存仕様どおり短縮）
     const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus)));
     const assistedByRepairShip = Boolean(arBonus.hasRepairShip && !preset.requiresDockyard);
@@ -489,7 +493,7 @@
       const capTotal = global.SolomonStrategicWorld?.limitedCapOf?.('ship', targetKey)?.total || 1;
       requirements.push(`${shipApi.SHIP_CLASSES[targetKey]?.name || targetKey}は生涯${capTotal}隻まで`);
     }
-    const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost,
+    const quote = { ok: true, presetKey, label: preset.label, days, rawDays, cost, roleFactor,
       ownerSide, assistedByRepairShip, requirements, effectText, targetKey, occupiesShipyard };
     // 条約港停泊では修理・改装は認めない（停泊と最低限の補給のみ。2026-12-23）
     // 使用権港（進駐先）では修理・改装も認める（条約港の最低限扱いとは

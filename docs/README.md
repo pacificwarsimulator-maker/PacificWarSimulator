@@ -161,6 +161,8 @@
 - [refit-expansion-stage1-audit-2026-12-23.md](refit-expansion-stage1-audit-2026-12-23.md)
 - [refit-expansion-stage2-2026-12-23.md](refit-expansion-stage2-2026-12-23.md)
 - [refit-expansion-stage2-audit-2026-12-24.md](refit-expansion-stage2-audit-2026-12-24.md)
+- [refit-expansion-stage3-2026-12-24.md](refit-expansion-stage3-2026-12-24.md)
+- [refit-expansion-stage3-audit-2026-12-24.md](refit-expansion-stage3-audit-2026-12-24.md)
 - [takao-early-radar-wording-2026-12-24.md](takao-early-radar-wording-2026-12-24.md)
 - [ise-hybrid-catalog-year-2026-12-24.md](ise-hybrid-catalog-year-2026-12-24.md)
 - [i121-art-2026-12-24.md](i121-art-2026-12-24.md)

@@ -544,7 +544,16 @@
       jp_air_reppu_ryusei: ['jp_wpn_a7m', 'jp_wpn_b7a', 'jp_wpn_c6n'], jp_air_ginga: ['jp_wpn_p1y'],
       us_air_b17_fortress: ['us_wpn_b17e'],
       // 長鯨は迅鯨型へ統合（2026-12-19）。旧セーブの解禁・研究進捗を引き継ぐ
-      jp_wpn_chogei_as: ['jp_wpn_jingei_as']
+      jp_wpn_chogei_as: ['jp_wpn_jingei_as'],
+      // 改装専用艦級の派生開発ノード削除（2026-12-24 改装経路第3段階）。
+      // 研究しても改装には不要だったため、前提技術へ寄せて掃除する。
+      jp_wpn_chitose_cvl: ['jp_wpn_zuiho'],
+      jp_wpn_ise_hybrid_bb: ['jp_nav_hull_strength'],
+      jp_wpn_mogami_aviation_ca: ['jp_nav_treaty_exit'],
+      jp_wpn_maya_aa_ca: ['jp_25mm_aa_net'],
+      jp_wpn_kitakami_torpedo_cl: ['jp_nav_torp_reload'],
+      jp_wpn_tama_aa_cl: ['jp_25mm_aa_net'],
+      jp_wpn_isuzu_aa_cl: ['jp_25mm_aa_net']
     };
     Object.entries(REMOVED_NODE_GRANTS).forEach(([oldKey, grants]) => {
       if (unlockedSet.has(oldKey)) grants.forEach((g) => {

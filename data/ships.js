@@ -179,11 +179,15 @@
     // 副砲の一部を撤去し25mm機銃を大量増設した姿。工期60日・費用個別指定。
     // 汎用aa_1944は金剛型3時期とも外す。deltaは対空18→28・砲撃72→68。
     kongo_aa_refit_1944: { label: '対空強化改装（25mm機銃大量増設・副砲一部撤去・電探増備）', kind: 'refit', minYear: 1944, days: 60, reqTech: 'jp_25mm_aa_net', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, deltaGunPower: -4, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃群', cost: { iron: 120, cement: 80, ammo: 90, skilled: 450 }, convertMap: { kongo_bb: 'kongo_1944_bb' } },
-    // 青葉型・古鷹型近代化（2026-12-23 改装経路第2段階）: 1936〜39年に
-    // 20.3cm連装砲・四連装魚雷へ換装し射出機を換装した史実改装を一括する。
-    // 解禁1937年・工期300日（船台占有）。deltaは両型平均の差分表示で、
-    // 到達値は変換先艦級の諸元が正本。
-    ca_early_modernize: { label: '近代化改装（20.3cm連装砲・四連装魚雷・射出機換装）', kind: 'refit', minYear: 1937, days: 300, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, deltaGunPower: 4, secGunLabel: '12cm単装高角砲・25mm機銃', cost: { iron: 300, cement: 180, ammo: 120, skilled: 900 }, convertMap: { aoba_early_ca: 'aoba_ca', furutaka_early_ca: 'furutaka_ca' } },
+    // 青葉型・古鷹型近代化（2026-12-23 改装経路第2段階、2026-12-24第3段階で分離）:
+    // 20.3cm連装砲・四連装魚雷へ換装し射出機を換装した史実改装。
+    // 古鷹型は1936〜39年、青葉型は1938〜40年と時期がずれ、対空の伸びも
+    // 古鷹型+6（6→12）・青葉型+5（7→12）と異なるため型別プリセットにする。
+    // 改装後の対空兵装は両型とも12cm高角砲4門・25mm連装4基で同水準
+    // （監査2026-12-24に古鷹型の機銃基数・対空・最高速力を是正）。
+    // 工期300日（船台占有）・費用は共通。到達値は変換先艦級の諸元が正本。
+    furutaka_modernize: { label: '近代化改装（20.3cm連装砲・四連装魚雷・射出機換装）', kind: 'refit', minYear: 1936, days: 300, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, deltaGunPower: 4, secGunLabel: '12cm単装高角砲・25mm機銃', cost: { iron: 300, cement: 180, ammo: 120, skilled: 900 }, convertMap: { furutaka_early_ca: 'furutaka_ca' } },
+    aoba_modernize: { label: '近代化改装（20.3cm砲換装・四連装魚雷・射出機換装）', kind: 'refit', minYear: 1938, days: 300, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, deltaGunPower: 4, secGunLabel: '12cm単装高角砲・25mm機銃', cost: { iron: 300, cement: 180, ammo: 120, skilled: 900 }, convertMap: { aoba_early_ca: 'aoba_ca' } },
     // 多摩・木曾型防空軽巡改装（2026-12-23 改装経路第2段階）: 1943〜44年に
     // 14cm砲2門を撤去し12.7cm高角砲・25mm機銃を増備し爆雷投下軌道を整備した北方護衛艦。
     // 変換元は球磨型汎用艦級で艦名では縛らず、生涯上限2隻（cappedTarget）。
@@ -221,6 +225,18 @@
   // 駆逐艦を最も伸ばし、巡洋艦・護衛空母・特設巡洋艦・水上機母艦は控えめに、
   // 重巡洋艦は爆雷装備自体が確認できないため対象外とする。
   const ASW_REFIT_DELTA_BY_ROLE = { DE: 6, PB: 6, DD: 6, CL: 4, CVE: 4, AMC: 3, AV: 2 };
+  // 汎用改装の費用・工期の艦種係数（2026-12-24 改装経路第3段階）。
+  // 対空・対潜・高速輸送・自衛機銃のような汎用改装は、積める機銃・爆雷の
+  // 量も工事規模も艦の大きさで変わるため、基準値（大型艦相当）へ係数を
+  // 掛ける。変換型の大改装は史実工期・個別費用が正本なので対象外。
+  // 軽空母・水上機母艦・特設巡洋艦は巡洋艦級、護衛空母は商船改装のため
+  // 補助艦級として扱う。
+  const REFIT_ROLE_FACTOR = {
+    BB: 1.0, CV: 1.0,
+    CA: 0.6, CL: 0.6, CVL: 0.6, CS: 0.6, AMC: 0.6,
+    DD: 0.35, DE: 0.35
+  };
+  const REFIT_ROLE_FACTOR_DEFAULT = 0.3; // 補助艦・護衛空母・潜水艦ほか
   // 1943年型と1944年型の両方を施工できる艦級。いずれも基礎諸元を
   // 就役時／解禁時相当へ戻し、到達値が既存序列（アイオワ42・
   // ミッドウェイ44・大和③38・扶桑③26）を超えないものだけを残す。
@@ -497,6 +513,10 @@
     ...Object.entries(REQUISITIONED_TRANSPORT_DEFS).map(([owner, def]) => [def.classKey, requisitionClassFromDef(owner, def)]),
     ...EXTRA_REQUISITION_DEFS.map((def) => [def.classKey, requisitionClassFromDef(def.owner, def)])
   ]));
+  function getRefitRoleFactor(shipClass) {
+    const cls = typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass;
+    return REFIT_ROLE_FACTOR[cls?.role] ?? REFIT_ROLE_FACTOR_DEFAULT;
+  }
   function getRefitAaDelta(presetKey, shipClass) {
     const preset = REFIT_PRESETS[presetKey];
     if (!preset) return 0;
@@ -553,7 +573,7 @@
         ? '対空20・対潜14（施工済み汎用改装は吸収）・搭載機なし'
         : '対空+11（対空20）・対潜+8（対潜14）・搭載機なし';
     }
-    if (presetKey === 'ca_early_modernize') return '20.3cm連装砲6門・四連装魚雷8門・水上機2機搭載可';
+    if (presetKey === 'aoba_modernize' || presetKey === 'furutaka_modernize') return '20.3cm連装砲6門・四連装魚雷8門・水上機2機搭載可';
     if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
     return null;
@@ -2188,7 +2208,7 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
-    getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
+    getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
     getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };

@@ -3193,6 +3193,84 @@
     return started;
   }
 
+  // AI自発改装（2026-12-24 改装経路第3段階）: 1943年以降、自軍港湾Lv4以上に
+  // 停泊中の艦へ汎用改装と短い変換改装（工期120日以内）を緩やかに着工する。
+  // 同時工事は1陣営2隻まで、1回の輪番評価（3ターン周期）で新規着工1隻まで。
+  // 侵攻・河川封鎖・定期輸送・航路指定・積載のある艦隊（出撃予定）と
+  // 重損傷艦は対象外。資材は改装後も費用の2倍以上が港に残る場合だけ使い、
+  // 造船・修理を干上がらせない。敵陣営の着工はログに出さない
+  // （情報公開範囲。同盟陣営のみ同盟国報告）。
+  const AI_REFIT_MIN_YEAR = 1943;
+  const AI_REFIT_MAX_CONCURRENT = 2;
+  const AI_REFIT_MAX_DAYS = 120;
+  function runAiShipRefits(strategicState, side, logs = []) {
+    const econ = getEcon(), shipApi = global.SolomonShips;
+    if (!strategicState || !econ.quoteShipRefit || !econ.startShipRefit || !shipApi) return 0;
+    if ((strategicState.eraYear || 1935) < AI_REFIT_MIN_YEAR) return 0;
+    const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side);
+    // 同時工事は退避・増援待ち艦隊内の工事も数える（上限カウントと同じ
+    // 艦隊集合。数えないと同時2隻の上限を超えて着工できる。監査2026-12-24）
+    const inProgress = [...ownFleets,
+      ...(strategicState.withdrawnFleets || []).filter((f) => f.owner === side),
+      ...(strategicState.pendingReinforcements || []).map((r) => r?.fleet)
+        .filter((f) => f && f.owner === side)]
+      .reduce((n, f) => n
+        + (f.ships || []).filter((sh) => !sh.sunk && sh.refitJob).length, 0);
+    if (inProgress >= AI_REFIT_MAX_CONCURRENT) return 0;
+    const baseById = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+    const routeFleetIds = new Set((strategicState.autoConvoys || [])
+      .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
+    const presetScore = (rk, preset) => (rk === 'aa_1944' ? 60
+      : rk === 'aa_1943' ? 55
+        : rk === 'asw_upgrade' ? 50
+          : preset.convertMap ? 58
+            : rk === 'apd_transport' ? 30 : 20);
+    const roleScore = (role) => (['BB', 'CV'].includes(role) ? 10
+      : ['CA', 'CL', 'CVL'].includes(role) ? 8
+        : ['DD', 'DE'].includes(role) ? 6 : 3);
+    const candidates = [];
+    ownFleets.forEach((f) => {
+      if (!f.dockedBaseId || f.aiInvasionTargetId || f.aiRiverBlockade
+        || routeFleetIds.has(f.id) || f.waypoints?.length
+        || (f.troopLoad || []).length
+        || Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)) return;
+      const base = baseById.get(f.dockedBaseId);
+      if (!base || base.owner !== side || base.isPort === false
+        || (base.portLv || 0) < 4 || base.groundBattle?.active) return;
+      (f.ships || []).forEach((sh) => {
+        if (sh.sunk || sh.refitJob || sh.repairJob
+          || sh.pendingConvoyRouteId || sh.pendingDetach) return;
+        const sc = shipApi.SHIP_CLASSES[sh.classKey];
+        if (!sc || sc.riverine) return;
+        if ((shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2) return;
+        (sc.refitOptions || []).forEach((rk) => {
+          const preset = shipApi.REFIT_PRESETS[rk];
+          if (!preset || (preset.days || 18) > AI_REFIT_MAX_DAYS) return;
+          const q = econ.quoteShipRefit(sh, rk, base, strategicState, { ownerSide: side });
+          if (!q.ok) return;
+          const reserveOk = ['iron', 'cement', 'ammo'].every((k) => (
+            typeof base[k] !== 'number' || base[k] >= q.cost[k] * 3));
+          if (!reserveOk) return;
+          candidates.push({ fleet: f, ship: sh, base, presetKey: rk,
+            score: presetScore(rk, preset) * 100 + roleScore(sc.role) });
+        });
+      });
+    });
+    candidates.sort((a, b) => b.score - a.score
+      || String(a.ship.name).localeCompare(String(b.ship.name)));
+    for (const cand of candidates) {
+      const r = econ.startShipRefit(cand.ship, cand.presetKey, cand.base,
+        strategicState, { ownerSide: side });
+      if (!r.ok) continue;
+      const playerSide = strategicState.playerSide || 'JP';
+      if (global.SolomonHistorical?.isAlliedPair?.(side, playerSide, strategicState)) {
+        logs.push(`【同盟国報告】${cand.base.short}にて${cand.ship.name}の「${r.label}」が開始されました（工期${r.days}日）。`);
+      }
+      return 1;
+    }
+    return 0;
+  }
+
   function processStrategicAITurn(strategicState, logs = []) {
     const logi = getLogi();
     if (!strategicState || strategicState.mode !== 'strategic') return logs;
@@ -3250,6 +3328,8 @@
         // 平時も本土枠の東洋向け建造だけは細く続く（現地建造は動員後）。
         runAiShipbuilding(strategicState, side, doctrine, atWar, true);
       }
+      // 自発改装は艦隊運用の前に着工し、着工した艦隊を同ターンに出撃させない
+      runAiShipRefits(strategicState, side, logs);
       runAiFleetOperations(strategicState, side, doctrine, atWar, eraYear, eraMonth);
     });
 
@@ -3263,7 +3343,7 @@
     importSupplyFactor,
     runAiInvasion,
     runAiFleetOperations, fleetHasRiverineShips, runAiRiverineFleetSeparation,
-    runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding,
+    runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding, runAiShipRefits,
     runAiAllyLandOffensive,
     runAiLandOffensive,
     defenderMenOf,
