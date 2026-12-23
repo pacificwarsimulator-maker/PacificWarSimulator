@@ -6,8 +6,10 @@
   //     ハッシュから決定的に生成し、個体自体は保存しない。本体乱数は
   //     消費しないため乱数列・リプレイに影響せず、セーブ＆ロードで
   //     引き直せない。効果は気候と個体の最大値を取り二重計上を避ける。
-  // 影響は現行3効果のみ: 目視索敵発見率・航空索敵幅・上陸受入能力。
-  // 中心付近（暴風域内）の上陸だけ追加で強く抑える。
+  // 影響は第1段階の3効果（目視索敵発見率・航空索敵幅・上陸受入能力）に
+  // 加え、第2段階で航行速度（navMul）・燃料消費（fuelMul）・航空出撃効率
+  // （sortieMul）・補給辺通過率（supplyMul）へ接続する。
+  // 中心付近（暴風域内）は上陸を中心に各倍率へ追加で効かせる。
   const DEFAULT_SEED = 20261223;
   let currentYear = 1935, currentMonth = 8, currentDay = 15;
   let currentSeed = DEFAULT_SEED;
@@ -449,20 +451,37 @@
     const climateEffect = climate && climate.raw >= 0.08 ? climate.effect : 0;
     const stormEffect = stormHit && stormHit.local >= 0.08 ? stormHit.local : 0;
     if (climateEffect <= 0 && stormEffect <= 0) {
-      return { kind: 'fair', label: '好天', intensity: 0, reconMul: 1, airMul: 1, landingMul: 1, zoneId: null, stormId: null };
+      return { kind: 'fair', label: '好天', intensity: 0, reconMul: 1, airMul: 1, landingMul: 1,
+        navMul: 1, fuelMul: 1, sortieMul: 1, supplyMul: 1, zoneId: null, stormId: null };
     }
     const dropOf = (kind, effect) => {
       const i = clamp((effect - 0.08) / 0.92, 0, 1);
       const reconDrop = kind === 'typhoon' ? 0.22 : kind === 'monsoon' ? 0.12 : kind === 'storm' ? 0.15 : 0.10;
       const landingDrop = kind === 'typhoon' ? 0.25 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.16 : 0.08;
-      return { recon: reconDrop * i, landing: landingDrop * i };
+      // 第2段階: 航行・燃料・出撃・補給。避ける・待つ判断が生まれる程度に
+      // し、中心付近の追加分と合わせても下限で止める（過度な罰にしない）。
+      const navDrop = kind === 'typhoon' ? 0.35 : kind === 'monsoon' ? 0.12 : kind === 'storm' ? 0.18 : 0.04;
+      const fuelAdd = kind === 'typhoon' ? 0.45 : kind === 'monsoon' ? 0.15 : kind === 'storm' ? 0.22 : 0.05;
+      const sortieDrop = kind === 'typhoon' ? 0.45 : kind === 'monsoon' ? 0.18 : kind === 'storm' ? 0.22 : 0.12;
+      const supplyDrop = kind === 'typhoon' ? 0.30 : kind === 'monsoon' ? 0.10 : kind === 'storm' ? 0.14 : 0.04;
+      return { recon: reconDrop * i, landing: landingDrop * i,
+        nav: navDrop * i, fuel: fuelAdd * i, sortie: sortieDrop * i, supply: supplyDrop * i };
     };
-    const cDrop = climateEffect > 0 ? dropOf(climate.zone.kind, climateEffect) : { recon: 0, landing: 0 };
-    const sDrop = stormEffect > 0 ? dropOf('typhoon', stormEffect) : { recon: 0, landing: 0 };
+    const cDrop = climateEffect > 0 ? dropOf(climate.zone.kind, climateEffect)
+      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0 };
+    const sDrop = stormEffect > 0 ? dropOf('typhoon', stormEffect)
+      : { recon: 0, landing: 0, nav: 0, fuel: 0, sortie: 0, supply: 0 };
     let landingMul = 1 - Math.max(cDrop.landing, sDrop.landing);
     // 中心付近（暴風域内）の上陸は追加で強く抑える
     const centerLanding = centerFactor < 0.8;
     landingMul *= centerFactor;
+    // 中心付近の追加分は上陸より緩やかに効かせる（centerFactor 0.55〜1）
+    const navMul = clamp((1 - Math.max(cDrop.nav, sDrop.nav)) * (0.75 + 0.25 * centerFactor), 0.55, 1);
+    // fuelMulは時間当たり消費。航程当たり（fuelMul/navMul）が最大約1.6倍に
+    // 収まるよう、減速分を差し引く（荒天で減速すれば時間当たり消費は増えない）。
+    const fuelMul = clamp(navMul * (1 + Math.max(cDrop.fuel, sDrop.fuel)) * (1.15 - 0.15 * centerFactor), 0.5, 1.6);
+    const sortieMul = clamp((1 - Math.max(cDrop.sortie, sDrop.sortie)) * (0.6 + 0.4 * centerFactor), 0.45, 1);
+    const supplyMul = clamp((1 - Math.max(cDrop.supply, sDrop.supply)) * (0.85 + 0.15 * centerFactor), 0.65, 1);
     const stormDominant = stormEffect >= climateEffect && stormEffect > 0;
     const intensity = Math.max(climateEffect, stormEffect);
     return {
@@ -481,7 +500,11 @@
       centerLandingPenalty: centerLanding,
       reconMul: Number((1 - Math.max(cDrop.recon, sDrop.recon)).toFixed(3)),
       airMul: Number((1 - Math.max(cDrop.recon, sDrop.recon)).toFixed(3)),
-      landingMul: Number(landingMul.toFixed(3))
+      landingMul: Number(landingMul.toFixed(3)),
+      navMul: Number(navMul.toFixed(3)),
+      fuelMul: Number(fuelMul.toFixed(3)),
+      sortieMul: Number(sortieMul.toFixed(3)),
+      supplyMul: Number(supplyMul.toFixed(3))
     };
   }
 

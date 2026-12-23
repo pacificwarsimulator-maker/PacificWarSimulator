@@ -1,6 +1,7 @@
 # 天候表現 第1段階 監査
 
-2026-12-23 監査。状態: 修正済み・未push（公開配信・CI緑化・実機目視は未確認）。
+2026-12-23 監査。状態: 修正済み・push済み（コミット `f5ead30`。
+公開配信・CI緑化・実機目視は未確認）。
 対象は実装記録 `docs/weather-stage1-2026-12-23.md` と試作
 `~/workspace/prototypes/weather-expression/design.md`。
 

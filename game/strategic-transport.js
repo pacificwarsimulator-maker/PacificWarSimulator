@@ -1182,7 +1182,7 @@
           logs.push(`【${ac.oneWay ? '片道輸送揚陸' : '定期船団揚陸'}】${fleet.short}が${targetBase.short}へ到着し物資（${unloaded.join('・')}）を揚陸しました。`);
         }
         if (lostList.length && fleet.owner === playerSide) {
-          logs.push(`【定期船団損失】${fleet.short}の積荷（${lostList.join('・')}）は封鎖・襲撃のため${targetBase.short}へ到着しませんでした。`);
+          logs.push(`【定期船団損失】${fleet.short}の積荷（${lostList.join('・')}）は封鎖・襲撃・荒天のため${targetBase.short}へ到着しませんでした。`);
         }
         // 揚陸先が満杯で貨物が残る場合は持ち戻さず停泊して翌ターン再揚陸する
         const leftover = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);

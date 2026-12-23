@@ -590,11 +590,11 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       const intel = b.intel?.[playerSide];
       const age = intel?.lastTurn ? curTurn - intel.lastTurn : Infinity;
       if (age === 0 && (intel.detailLevel || 0) >= 1) {
-        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}、今ターンの偵察で確認）</div>`;
+        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}・出撃×${wx.sortieMul ?? 1}・航行×${wx.navMul ?? 1}、今ターンの偵察で確認）</div>`;
       }
       const band = wx.intensity < 0.3 ? '影響は小さい見込み'
-        : wx.intensity < 0.6 ? '索敵・上陸受入に中程度の低下が見込まれます'
-        : '索敵・上陸受入に大きな低下が見込まれます';
+        : wx.intensity < 0.6 ? '索敵・上陸受入・航空出撃・航行・補給に中程度の低下が見込まれます'
+        : '索敵・上陸受入・航空出撃・航行・補給に大きな低下が見込まれます';
       const kindLabel = wx.stormId ? '台風・サイクロン接近の可能性' : wx.label;
       return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${kindLabel}: ${band}（正確な倍率は偵察で確認できます）</div>`;
     }
@@ -707,7 +707,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const arrivalInfo = isFriendlyOwner(b.owner, playerSide)
         ? window.SolomonHistorical?.seaSupplyArrival?.(strategicState, playerSide)?.byBase?.[b.id] : null;
       const arrivalHtml = arrivalInfo && arrivalInfo.rate < 0.98
-        ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}${arrivalInfo.bottleneck?.kind === 'river' || /結氷期/.test(arrivalInfo.bottleneck?.cause || '') ? '河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。' : '護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}（補給レイヤーで補給経路の色を確認）。</div>` : '';
+        ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}${/荒天/.test(arrivalInfo.bottleneck?.cause || '') ? '台風・サイクロンが過ぎるまで待つか、荒天を避ける中継経路で改善できます。' : arrivalInfo.bottleneck?.kind === 'river' || /結氷期/.test(arrivalInfo.bottleneck?.cause || '') ? '河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。' : '護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}（補給レイヤーで補給経路の色を確認）。</div>` : '';
       const resCats = world.RESOURCE_CATEGORIES || [];
       const curCat = resCats.find((c) => c.key === activeResTab) || resCats[0], allRes = api.getAllResourceTypes();
       const baseDelta = api.getBaseResourceNetDelta ? api.getBaseResourceNetDelta(b, strategicState.factions) : {};
@@ -828,7 +828,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : `Lv${b.portLv}`}</b></div>`
         + (b.isDockyard ? '<div class="base-fact"><span>造船工廠</span><b>あり</b></div>' : '')
         + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
-        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵×${wxHere.reconMul}・上陸受入×${wxHere.landingMul}）</b></div>` : '')
+        + (wxHere && wxHere.intensity > 0 ? `<div class="base-fact wide"><span>天候</span><b style="color:#7dd3fc;">${wxHere.label}（索敵×${wxHere.reconMul}・上陸受入×${wxHere.landingMul}・出撃×${wxHere.sortieMul ?? 1}・航行×${wxHere.navMul ?? 1}）</b></div>` : '')
         + (() => { const t = approachingStormText(b.lat, b.lon, playerSide, dInfo); return t ? `<div class="base-fact wide"><span>接近中</span><b style="color:#fda4af;">${t}</b></div>` : ''; })()
         + `<div class="base-fact"><span>治安</span><b>${Math.round(b.security ?? 70)}/100</b></div>`
         + (b.airType === 'seaplane'
@@ -951,7 +951,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const mergeCands = isOwn && api.findNearbyMergeableFleets ? api.findNearbyMergeableFleets(f, strategicState.fleets, 30) : [];
       const nearbyOilers = isOwn && !dockedBase && api.findNearbyOilerFleets ? api.findNearbyOilerFleets(f, strategicState.fleets, 45) : [];
       const moveSpec = api.getFleetMovementSpec(f, strategicState.factions[f.owner]);
-      const routeStats = api.calcFleetRouteStats(f, undefined, strategicState.factions[f.owner]);
+      const routeStats = api.calcFleetRouteStats(f, undefined, strategicState.factions[f.owner], { strategic: true });
       const estTurns = routeStats.hours > 0 ? Math.max(1, Math.ceil(routeStats.hours / 72)) : 0;
 
       const trainSt = treeApi?.getUnitTrainingStatus
@@ -977,12 +977,14 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
 
       const fuelRatioInfo = api.getFleetFuelRatio ? api.getFleetFuelRatio(f) : { dieselRatio: 0 };
       const fuelTypeLabel = fuelRatioInfo.dieselRatio >= 0.8 ? '軽油' : (fuelRatioInfo.dieselRatio > 0 ? '重油・軽油混成' : '重油');
-      const estTurnFuel = Math.max(1, Math.round((moveSpec.fuelPerHour || 8) * 0.35 * 72));
+      const wxHereFleet = (f.type === 'SS' && f.subDepth !== 'surface') ? null
+        : window.SolomonWeather?.getWeatherAt?.(f.lat, f.lon, dInfo.month, dInfo.day, dInfo.year, { seed: strategicState.weatherSeed });
+      const estTurnFuel = Math.max(1, Math.round((moveSpec.fuelPerHour || 8) * 0.35 * 72 * Math.max(0.5, wxHereFleet?.fuelMul ?? 1)));
       const statusText = dockedBase
         ? (treatyDock
           ? `条約港停泊中: <b>[泊]${dockedBase.short}</b>（平時の停泊と最低限の補給のみ。燃料は最大の半分まで・弾薬50%まで。修理・改装・積載・揚陸は不可。交戦開始で失効）`
           : `入港中: <b>[泊]${dockedBase.short}</b>（拠点格納・自動補給圏内）`)
-        : f.waypoints?.length ? `外洋航行予定: ${routeStats.nm}nm（約${estTurns}ターン / ${estTurns * 3}日）`
+        : f.waypoints?.length ? `外洋航行予定: ${routeStats.nm}nm（約${estTurns}ターン / ${estTurns * 3}日・燃料約${routeStats.fuelCost}${routeStats.weatherNavMul < 1 ? `・荒天で航行×${routeStats.weatherNavMul}` : ''}${routeStats.outOfFuel ? '・燃料不足' : ''}）`
         : entryBase ? `外洋待機中（<b>${entryBase.short}</b> 入港圏内 ${Math.round(api.calcNauticalMiles(f.lat, f.lon, entryBase.lat, entryBase.lon))}nm）` : '外洋待機中';
 
       const fleetStormText = isOwn ? approachingStormText(f.lat, f.lon, playerSide, dInfo) : '';

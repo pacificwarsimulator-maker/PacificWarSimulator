@@ -753,6 +753,12 @@
     };
   }
 
+  // 天候第2段階: 発進元（基地・艦隊）の荒天で出撃効率が落ちる。
+  // 索敵線数は減らさない（航空索敵幅の低下と二重計上しない）。
+  const sortieMulAt = (unit) => Math.max(0.1, Math.min(1,
+    global.SolomonWeather?.getWeatherAt?.(unit?.lat, unit?.lon)?.sortieMul ?? 1));
+  const scaleSortieCap = (cap, mul) => cap > 0 ? Math.max(1, Math.floor(cap * mul)) : cap;
+
   function buildStrikeWavePreview(sourceType, unit, strikeOrdnance = null, factions = null) {
     const ord = ensureUnitOrdnance(sourceType, unit), ready = getReadyAirMap(sourceType, unit, false), sq = {};
     const shipApi = global.SolomonShips, isFighterOnly = strikeOrdnance?.waveType === 'fighter_only';
@@ -767,27 +773,30 @@
       return total;
     };
 
+    const sortieMul = sortieMulAt(unit);
     let strikeCount = 0, fCount = 0;
     if (isFighterOnly) {
-      strikeCount = fCount = allocateGroup(isEscortFighter, Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail));
+      strikeCount = fCount = allocateGroup(isEscortFighter,
+        scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail), sortieMul));
     } else {
       const rawCap = sourceType === 'fleet' ? Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => a + (shipApi?.getShipEffectiveStats(sh).canOperateAircraft ? (shipApi.SHIP_CLASSES[sh.classKey]?.airCap || 0) : 0), 0) * 0.34) : (unit.airbaseLv || 1) * 6;
       const maxStrikeCap = sourceType === 'fleet' ? (unit.type === 'SS' ? Math.max(3, rawCap) : Math.max(12, Math.min(48, rawCap))) : Math.max(12, Math.min(30, rawCap));
-      strikeCount = allocateGroup(isStrikeAircraft, maxStrikeCap);
-      fCount = strikeCount > 0 ? allocateGroup(isEscortFighter, Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail)) : 0;
+      strikeCount = allocateGroup(isStrikeAircraft, scaleSortieCap(maxStrikeCap, sortieMul));
+      fCount = strikeCount > 0 ? allocateGroup(isEscortFighter,
+        scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail), sortieMul)) : 0;
     }
 
     const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp', torpedoMode = ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
     const fState = factions?.[unit.owner] || null, keys = Object.keys(sq);
     const minSpeed = keys.length ? Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.speedKt || 140) * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).speedMul))) : 0;
     const rawMinRange = keys.length ? Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380) * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).rangeMul))) : 0;
-    return { sq, strikeCount, fCount, isFighterOnly, bombType, torpedoMode, fState, minSpeed, minRange: isFighterOnly ? Math.round(rawMinRange * 0.85) : rawMinRange };
+    return { sq, strikeCount, fCount, isFighterOnly, bombType, torpedoMode, fState, minSpeed, sortieMul, minRange: isFighterOnly ? Math.round(rawMinRange * 0.85) : rawMinRange };
   }
 
   function getStrikeCapability(sourceType, unit, strikeOrdnance = null, factions = null) {
     if (!unit) return { canStrike: false, isFighterOnly: false, maxRangeNm: 0, speedKt: 0, totalPlanes: 0, strikeCount: 0, escortCount: 0, summary: '' };
     const w = buildStrikeWavePreview(sourceType, unit, strikeOrdnance, factions);
-    return { canStrike: w.strikeCount > 0, isFighterOnly: w.isFighterOnly, maxRangeNm: w.minRange, speedKt: w.minSpeed, totalPlanes: sumSquadrons(w.sq), strikeCount: w.strikeCount, escortCount: w.fCount, summary: w.strikeCount > 0 ? formatAirSummary(w.sq) : '' };
+    return { canStrike: w.strikeCount > 0, isFighterOnly: w.isFighterOnly, maxRangeNm: w.minRange, speedKt: w.minSpeed, totalPlanes: sumSquadrons(w.sq), strikeCount: w.strikeCount, escortCount: w.fCount, sortieMul: w.sortieMul, summary: w.strikeCount > 0 ? formatAirSummary(w.sq) : '' };
   }
 
   const formatAirSummary = (airMap) => { const e = Object.entries(airMap || {}).filter(([, c]) => c > 0); return e.length ? e.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k} ${c}機`).join('・') : '稼働機なし'; };
@@ -1054,7 +1063,7 @@
     const capReady = getReadyAirMap(targetType, targetUnit, false), targetOrd = ensureUnitOrdnance(targetType, targetUnit);
     const capFighters = Object.keys(capReady).filter((k) => (capReady[k] || 0) > 0 && (targetType === 'fleet' ? isCapFighter(k) : isEscortFighter(k)));
     const rawCapAvail = capFighters.reduce((a, k) => a + capReady[k], 0);
-    const capPool = Math.round(rawCapAvail * Math.max(0, Math.min(1, targetOrd.capRatio)));
+    const capPool = scaleSortieCap(Math.round(rawCapAvail * Math.max(0, Math.min(1, targetOrd.capRatio))), sortieMulAt(targetUnit)); // 天候第2段階: 直掩発進も荒天で細る
     const usedThisTurn = (turn != null && targetUnit.capUsedTurn === turn) ? (targetUnit.capUsedCount || 0) : 0;
     const capCount = Math.min(24, Math.max(0, capPool - usedThisTurn));
     if (capCount <= 0) return null;

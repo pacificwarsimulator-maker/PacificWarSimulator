@@ -297,7 +297,10 @@ const pendingReinforcements = (state.fleets || [])
 .map((f) => ({ f, d: logi.calcNauticalMiles(enc.lat, enc.lon, f.lat, f.lon)}))
 .filter(({ d}) => d > CONTACT_RADIUS_NM && d <= REINFORCE_RADIUS_NM)
 .map(({ f, d}) => {
-const speed = Math.max(8, logi.getFleetMovementSpec?.(f, state.factions?.[f.owner])?.speedKt || 16);
+const baseSpeed = Math.max(8, logi.getFleetMovementSpec?.(f, state.factions?.[f.owner])?.speedKt || 16);
+const wxEta = (f.type === 'SS' && f.subDepth !== 'surface') ? null
+  : global.SolomonWeather?.getWeatherAt?.((f.lat + enc.lat) / 2, (f.lon + enc.lon) / 2);
+const speed = baseSpeed * Math.max(0.1, wxEta?.navMul ?? 1);
 const c = clone(f); c.waypoints = [[enc.lat, enc.lon]]; c.collisionIsland = null;
 convertUnitTimesToTactical(c, state, timeBaseHour);
 return { etaTurn: Math.max(2, Math.min(TACTICAL_MAX_TURN, Math.round((d - CONTACT_RADIUS_NM) / speed))), fleet: c};
@@ -626,13 +629,19 @@ tac.playerSide = savedSide;
 (tac.fleets || []).forEach((f) => {
 if (!f.waypoints?.length || (f.fuel || 0) <= 0) return;
 const spec = logi.getFleetMovementSpec?.(f, tac.factions?.[f.owner]) || { speedKt: 16, fuelPerHour: 10 };
-let rem = spec.speedKt;
+// 天候第2段階: 荒天では航行が遅くなり燃料消費が増える（潜航中は影響なし）
+if (!(spec.speedKt > 0)) return;
+const wxNav = (f.type === 'SS' && f.subDepth !== 'surface') ? null : global.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
+const effSpeed = spec.speedKt * Math.max(0.1, wxNav?.navMul ?? 1);
+const effFuelPerHour = Math.max(0.01, spec.fuelPerHour * Math.max(0.5, wxNav?.fuelMul ?? 1));
+// 戦術画面と同じく燃料残量で距離を制限し、実航行時間分だけ徴収する
+let rem = effSpeed * Math.min(1, (f.fuel || 0) / effFuelPerHour), steamed = 0;
 while (rem > 0.01 && f.waypoints.length) {
 const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
-if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; }
-else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; rem = 0; }
+if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
+else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
 }
-f.fuel = Math.max(0, (f.fuel || 0) - spec.fuelPerHour);
+if (steamed > 0) f.fuel = Math.max(0, (f.fuel || 0) - (steamed / Math.max(1, effSpeed)) * effFuelPerHour);
 });
 logs.push(...(logi.processSubmarineHourlyCycle?.(tac.fleets, tac.playerSide) || []));
 logs.push(...(logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions) || []));

@@ -1956,6 +1956,20 @@ let sigHash=((state.currentTurn||0)*2654435761+(state.eraYear||1935)*100+(state.
 const mix=(n)=>{sigHash=((sigHash*31)+(n|0))>>>0;};
 const mixStr=(s)=>{const t=String(s||'');for(let i=0;i<t.length;i++)mix(t.charCodeAt(i));mix(t.length);};
 enemies.forEach(mixStr);[...allySet].sort().forEach(mixStr);
+// 天候第2段階: 補給辺通過率へ荒天を反映するため、天候の評価日とseedも
+// 署名へ入れる。評価日は状態の年月を正とし、日はターン日付と年月が
+// 一致する場合だけその日、そうでなければ15日（テスト・旧状態の防御）。
+// 評価日はターン中日に統一する。ターン処理中は weatherEffectDate（中日）、
+// 表示時は次ターンの区間中日（現在日+1日）で見積もる。
+const wxEff=state.weatherEffectDate;
+const wxDerived=global.SolomonStrategicWorld?.getStrategicDateInfo?.(state.currentTurn||1,state.strategicTurnDays||3);
+const wxEraMismatch=!wxEff&&wxDerived&&((state.eraYear&&state.eraYear!==wxDerived.year)||(state.eraMonth&&state.eraMonth!==wxDerived.month));
+const wxMid=(wxEff||wxEraMismatch)?null:new Date(Date.UTC(wxDerived?.year||state.eraYear||1935,(wxDerived?.month||state.eraMonth||1)-1,(wxDerived?.day||15)+Math.floor((state.strategicTurnDays||3)/2)));
+const wxYear=wxEff?.year||(wxEraMismatch?state.eraYear:wxMid.getUTCFullYear()),wxMonth=wxEff?.month||(wxEraMismatch?state.eraMonth:(wxMid.getUTCMonth()+1));
+const wxDay=wxEff?.day||(wxEraMismatch?15:wxMid.getUTCDate());
+const wxSeed=global.SolomonWeather?.normalizeSeed?.(state.weatherSeed)??20261223;
+mix(wxYear*372+wxMonth*31+wxDay);
+mix(wxSeed);
 bases.forEach(b=>{mixStr(b.owner);mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
 mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));
 mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);});
@@ -2171,10 +2185,31 @@ e.pass=landCond===null?pressurePass:clamp(clamp(landCond/100,0.1,1)*pressurePass
 // アムール・松花江水系は結氷期（11月〜4月）航行不可に近く、河川辺の通過率を大きく落とす
 const frozen=(e.kind==='river'||e.waterRoute)&&frozenSeason;
 if(frozen)e.pass=clamp(e.pass*0.4,bal.floor,1);
+// 天候第2段階: 海路・河川・短距離航路・水運辺の通過率へ辺中点の荒天を
+// 掛ける（陸路辺は対象外）。封鎖・結氷と重なっても下限0.05を割らない。
+// 主因は個別ストーム名を出さず「荒天による航行遅延」とだけ表示する。
+// 長い辺は1/4・1/2・3/4地点で標本化し、短い辺の積算で罰が膨らまないよう
+// 辺長で効きを弱める（同一台風圏の短辺を何本通っても35%級を超えにくくする）。
+let wxFactor=1;
+if(e.kind!=='land'||e.waterRoute){
+let wxMul=1;
+[0.25,0.5,0.75].forEach(t=>{
+let sLon=blockadeNum(a.lon)+(blockadeNum(b.lon)-blockadeNum(a.lon))*t;
+if(Math.abs(blockadeNum(a.lon)-blockadeNum(b.lon))>180)sLon+=sLon<-180?360:sLon>180?-360:0;
+const m=clamp(global.SolomonWeather?.getWeatherAt?.(
+blockadeNum(a.lat)+(blockadeNum(b.lat)-blockadeNum(a.lat))*t,sLon,wxMonth,wxDay,wxYear,{seed:wxSeed})?.supplyMul??1,0.65,1);
+wxMul=Math.min(wxMul,m);});
+const edgeNm=blockadeDistNm(a.lat,a.lon,b.lat,b.lon);
+const lenK=clamp(edgeNm/700,0.25,1);
+wxFactor=1-(1-wxMul)*lenK;}
+const passBeforeWx=e.pass;
+if(wxFactor<1)e.pass=clamp(e.pass*wxFactor,bal.floor,1);
 causes.sort((x,y)=>y[0]-x[0]);
-e.cause=frozen?(/松花江/.test(e.name||'')?'松花江の結氷期':'アムール水系の結氷期'):causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
-result.edges=edges.filter(e=>e.kind!=='land')
-.map(e=>({from:e.from,to:e.to,kind:e.kind,pass:e.pass,cause:e.cause})); // 敵圧の正確値P/Eは返さない（情報公開範囲）
+e.cause=frozen?(/松花江/.test(e.name||'')?'松花江の結氷期':'アムール水系の結氷期')
+:(wxFactor<0.98&&wxFactor<=passBeforeWx)?'荒天による航行遅延'
+:causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
+result.edges=edges.filter(e=>e.kind!=='land'||e.waterRoute)
+.map(e=>({from:e.from,to:e.to,kind:e.kind,waterRoute:Boolean(e.waterRoute),pass:e.pass,cause:e.cause})); // 敵圧の正確値P/Eは返さない（情報公開範囲）
 // 補給源: 本土港=1.0、大港湾（tier1〜2・港Lv3以上）=0.85。無ければ自軍最大港を0.8で代用
 const adj=new Map(uniq.map(b=>[b.id,[]]));
 edges.forEach(e=>{adj.get(e.from)?.push(e);adj.get(e.to)?.push(e);});
@@ -2457,7 +2492,8 @@ if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.
 else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;}
 });
 if(side===(state.playerSide||'JP')&&(blockedAmmo+blockedFood)>=20&&(state.currentTurn%5===0||worstPlan)){
-logs.push(`【封鎖】敵の航空・艦隊圧で前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${worstPlan?.bottleneck?.kind==='river'||/結氷期/.test(worstPlan?.bottleneck?.cause||'')?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
+const wxCause=/荒天/.test(worstPlan?.bottleneck?.cause||'');
+logs.push(`【${wxCause?'荒天':'封鎖'}】${wxCause?'荒天による航行遅延で':'敵の航空・艦隊圧で'}前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${wxCause?'台風・サイクロンが過ぎるまで待つか、荒天を避ける中継経路で改善できます。':worstPlan?.bottleneck?.kind==='river'||/結氷期/.test(worstPlan?.bottleneck?.cause||'')?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
 }
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);

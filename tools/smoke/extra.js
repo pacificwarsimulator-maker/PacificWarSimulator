@@ -7023,6 +7023,7 @@ try {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(st);
     st.eraYear = 1943; st.eraMonth = month;
+    st.weatherSeed = 20261223; // 新規ゲームのseedは時刻依存のため、天候倍率を固定する
     enemies.forEach((o) => {
       const k = [side, o].sort().join('-');
       if (st.historical.diplomacyPairs[k]) {
@@ -7047,10 +7048,14 @@ try {
       .forEach((id) => { byIdOf(st).get(id).owner = 'CN'; });
     st.fleets = [pbFleet('JP', 30.22, 115.05)];
     const e = edgeOf(st, 'CN', 'jiujiang', 'wuhan');
+    // 天候第2段階で辺通過率へ荒天倍率が入るため、隣接辺は艦隊なし基準と比べる
+    const base = mkWar('CN', ['JP']);
+    ['shanghai', 'nanjing', 'jiujiang', 'wuhan', 'yichang']
+      .forEach((id) => { byIdOf(base).get(id).owner = 'CN'; });
     check('河川港2b: 敵艦隊近傍の河川辺通過率が下がり、最寄り1辺だけに効く',
       Math.abs(e.pass - 0.776) < 0.01 && /河川哨戒/.test(e.cause || '')
-      && edgeOf(st, 'CN', 'nanjing', 'jiujiang').pass === 1
-      && edgeOf(st, 'CN', 'wuhan', 'yichang').pass === 1,
+      && edgeOf(st, 'CN', 'nanjing', 'jiujiang').pass === edgeOf(base, 'CN', 'nanjing', 'jiujiang').pass
+      && edgeOf(st, 'CN', 'wuhan', 'yichang').pass === edgeOf(base, 'CN', 'wuhan', 'yichang').pass,
       JSON.stringify(e));
   }
   // 45nm外・停泊中・回避任務は効かない
@@ -7062,8 +7067,12 @@ try {
       st.fleets = [pbFleet('JP', lat, lon, extra)];
       return edgeOf(st, 'CN', 'jiujiang', 'wuhan').pass;
     });
+    // 天候第2段階で辺通過率へ荒天倍率が入るため、艦隊なし基準と比べる
+    const baseState = mkWar('CN', ['JP']);
+    ['jiujiang', 'wuhan'].forEach((id) => { byIdOf(baseState).get(id).owner = 'CN'; });
+    const basePass = edgeOf(baseState, 'CN', 'jiujiang', 'wuhan').pass;
     check('河川港2b: 45nm外・停泊中・回避任務の敵艦隊は河川辺に効かない',
-      passes.every((p) => p === 1), JSON.stringify(passes));
+      passes.every((p) => p === basePass), JSON.stringify({ passes, basePass }));
   }
   // 並行水運辺への迂回無効化防止: 長江連鎖のみで武漢到達率が下がる
   {

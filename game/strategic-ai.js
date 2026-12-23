@@ -11,6 +11,18 @@
     return { mag, option: mag > 0 ? (hist?.allyRequestOption?.(state, side, category) || null) : null };
   };
 
+  // 天候第2段階: AIの出発判断用。状態の年月を正とし、日はターン日付と
+  // 年月が一致する場合だけその日を使う。敵の正確な倍率ではなく、
+  // 自軍の出撃・輸送の優先度付けに必要な荒天の程度だけを見る。
+  const aiWeatherAt = (state, lat, lon) => {
+    const derived = global.SolomonStrategicWorld?.getStrategicDateInfo?.(state?.currentTurn || 1, state?.strategicTurnDays || 3);
+    const year = state?.eraYear || derived?.year || 1935;
+    const month = state?.eraMonth || derived?.month || 1;
+    const day = (derived && derived.year === year && derived.month === month) ? derived.day : 15;
+    return global.SolomonWeather?.getWeatherAt?.(lat, lon, month, day, year, { seed: global.SolomonWeather?.normalizeSeed?.(state?.weatherSeed) })
+      || { navMul: 1, sortieMul: 1, supplyMul: 1, intensity: 0 };
+  };
+
   // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度）
   const AI_FACTION_DOCTRINES = {
     US: {
@@ -2749,6 +2761,7 @@
 
       const ownBases = (strategicState.bases || []).filter((b) => b.owner === side || logi.isAlliedFaction?.(b.owner, side));
       const fleetRiverine = fleetHasRiverineShips(fleet);
+      const homeWx = aiWeatherAt(strategicState, home.lat, home.lon);
       const targets = (strategicState.bases || [])
         .filter((b) => b.owner !== side && b.owner !== 'NEUTRAL' && !logi.isAlliedFaction?.(b.owner, side)
           && isWar(b.owner) && (activeVsOwner[b.owner] || 0) < 2
@@ -2858,10 +2871,22 @@
           // ボーナスは付けず、満州国は対ソ国境拠点のみ。
           const sovietBorderIds = ['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok'];
           const theaterBonus = allyMil.option === 'soviet_pressure' && sovietBorderIds.includes(b.id) ? 450 * allyMil.mag : 0;
+          // 天候第2段階: 出発地・目標・中点の荒天で優先度を下げ、
+          // 出発地または目標が暴風域中心級（航行×0.70以下）なら
+          // そのターンの新規侵攻出撃を見送る（進行中の作戦は止めない）。
+          // 敵目標・中点は正確値ではなく0.1刻みの帯で見る（情報公開の非対称を避ける）。
+          // 中点経度は日付変更線を跨ぐ場合に補正する。
+          const bandNav = (wx) => Math.ceil((wx.navMul ?? 1) * 10) / 10;
+          let midLon = (home.lon + b.lon) / 2;
+          if (Math.abs(home.lon - b.lon) > 180) midLon += midLon < 0 ? 180 : -180;
+          const targetNav = bandNav(aiWeatherAt(strategicState, b.lat, b.lon));
+          const midNav = bandNav(aiWeatherAt(strategicState, (home.lat + b.lat) / 2, midLon));
+          const wxSeverity = Math.max(1 - (homeWx.navMul ?? 1), 1 - targetNav, (1 - midNav) * 0.7);
+          if ((homeWx.navMul ?? 1) <= 0.70 || targetNav <= 0.70) feasible = false;
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
-            - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus;
-          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan };
+            - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260;
+          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity };
         })
         .filter((x) => x.feasible)
         .sort((a, b) => b.score - a.score);
@@ -3874,10 +3899,13 @@
       // 近い小拠点が遠い大拠点に常に負ける／空の島が最優先になる両極端を避ける。
       // 既に航路のある宛先への重複作成はしない。
       const arrivalOf = (b) => global.SolomonHistorical?.supplyArrivalRate?.(strategicState, side, b.id) ?? 1;
+      // 天候第2段階: 荒天方面の宛先は優先度を軽く下げる（航路作成は止めない。
+      // 到達率側の天候と重なるため係数は控えめにする）。
+      const wxDestFactor = (b) => 0.85 + 0.15 * (aiWeatherAt(strategicState, b.lat, b.lon).navMul ?? 1);
       const frontPort = atWar ? ownPorts
-        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * arrivalOf(b)), d: dist(b), rate: arrivalOf(b) }))
+        .map((b) => { const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * arrivalOf(b)); return { b, needRaw, need: needRaw * wxDestFactor(b), d: dist(b), rate: arrivalOf(b) }; })
         .filter((x) => x.rate >= 0.15)
-        .filter((x) => x.need > 120 && x.d <= 2500 && !routeDestIds.has(x.b.id))
+        .filter((x) => x.needRaw > 120 && x.d <= 2500 && !routeDestIds.has(x.b.id))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b : null;
       if (frontPort) {
         const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
@@ -3897,9 +3925,9 @@
       // 運ぶ。港1→2拡張は現地在庫だけでは資材が足りず、輸送が来なければ
       // 着工できないため（平時の小拠点開発の足）。
       const smallDest = ownPorts
-        .map((b) => ({ b, need: aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * arrivalOf(b)), d: dist(b), rate: arrivalOf(b) }))
+        .map((b) => { const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * arrivalOf(b)); return { b, needRaw, need: needRaw * wxDestFactor(b), d: dist(b), rate: arrivalOf(b) }; })
         .filter((x) => x.rate >= 0.15)
-        .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500 && x.need > 320
+        .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500 && x.needRaw > 320
           && !routeDestIds.has(x.b.id))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b;
       const dest = playerPorts[0] || smallDest

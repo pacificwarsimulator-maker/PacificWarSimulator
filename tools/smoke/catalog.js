@@ -1708,6 +1708,89 @@ try {
       && uiSrcWx.includes("cur === 'normal' ? 'forecast' : cur === 'forecast' ? 'off' : 'normal'")
       && uiSrcWx.includes('enemyWeatherHtml') && uiSrcWx.includes('approachingStormText');
   })());
+  // 天候第2段階（2026-12-23）: 航行・燃料・出撃・補給・AI出発判断
+  check('天候第2段階: 中心付近の倍率が下限・上限内で好天は全て1', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const c = wx.getWeatherAt(st0.lat, st0.lon, 8, 15, 1938, { seed: 12345 });
+    const fair = wx.getWeatherAt(16, 144, 1, 15, 1938, { seed: 12345 });
+    return c.navMul >= 0.55 && c.navMul < 0.85 && c.fuelMul / c.navMul > 1.15 && c.fuelMul / c.navMul <= 1.65
+      && c.sortieMul >= 0.45 && c.sortieMul < 0.8 && c.supplyMul >= 0.65 && c.supplyMul < 0.9
+      && fair.navMul === 1 && fair.fuelMul === 1 && fair.sortieMul === 1 && fair.supplyMul === 1;
+  })());
+  check('天候第2段階: 航路見積もりは荒天で所要時間と燃料が増える', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const fleet = { ...st.fleets[0], lat: st0.lat, lon: st0.lon - 5, fuel: 99999,
+      waypoints: [[st0.lat, st0.lon + 5]] };
+    wx.setDate(8, 15, 1938, 12345);
+    const aug = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner]);
+    wx.setDate(1, 15, 1938, 12345);
+    const jan = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner]);
+    return aug.hours > jan.hours && aug.fuelCost > jan.fuelCost && aug.weatherNavMul < 1
+      && jan.weatherNavMul === 1;
+  })());
+  check('天候第2段階: 基地航空の出撃機数が荒天で細り索敵線数は減らない', (() => {
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const base = { ...st.bases.find((b) => b.id === 'tokyo'), lat: st0.lat, lon: st0.lon,
+      airbaseLv: 5, airUnits: { g3m_96: 60, a2n_90: 30 } };
+    wx.setDate(8, 15, 1938, 12345);
+    const aug = globalThis.SolomonAircraft.getStrikeCapability('base', base, null, st.factions);
+    const reconAug = globalThis.SolomonAircraft.getReconCapability('base', base, 8, st.factions);
+    wx.setDate(1, 15, 1938, 12345);
+    const jan = globalThis.SolomonAircraft.getStrikeCapability('base', base, null, st.factions);
+    const reconJan = globalThis.SolomonAircraft.getReconCapability('base', base, 8, st.factions);
+    return aug.sortieMul < 1 && aug.strikeCount < jan.strikeCount && aug.strikeCount >= 1
+      && reconAug.maxLines === reconJan.maxLines;
+  })());
+  check('天候第2段階: 補給辺通過率へ荒天が掛かり下限を割らない', (() => {
+    const hist = globalThis.SolomonHistorical;
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stW);
+    stW.eraYear = 1938; stW.eraMonth = 8; stW.weatherSeed = 12345;
+    const pairs = stW.historical.diplomacyPairs;
+    for (const o of ['US', 'UK', 'AU', 'NL']) {
+      const k = ['JP', o].sort().join('-');
+      if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; }
+    }
+    const st0 = wx.getStormsAt(1938, 8, 15, { seed: 12345 })[0];
+    const byIdW = new Map(stW.bases.map((b) => [b.id, b]));
+    const augEdges = hist.seaSupplyArrival(stW, 'JP').edges;
+    const nearest = augEdges.map((e) => {
+      const a = byIdW.get(e.from), b = byIdW.get(e.to);
+      return { e, d: Math.hypot((a.lat + b.lat) / 2 - st0.lat, (a.lon + b.lon) / 2 - st0.lon) };
+    }).sort((x, y) => x.d - y.d)[0].e;
+    stW.eraMonth = 1;
+    const janEdge = hist.seaSupplyArrival(stW, 'JP').edges
+      .find((e) => e.from === nearest.from && e.to === nearest.to && e.kind === nearest.kind);
+    return augEdges.every((e) => e.pass >= 0.05 && e.pass <= 1)
+      && nearest.pass < janEdge.pass
+      && augEdges.every((e) => !/台風\d+号|サイクロン\d+号/.test(e.cause || ''));
+  })());
+  check('天候第2段階: AI侵攻・輸送の出発判断へ天候が接続されている', (() => {
+    const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+    const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+    return aiSrc.includes('aiWeatherAt') && aiSrc.includes('wxSeverity * 260')
+      && aiSrc.includes('targetNav <= 0.70') && aiSrc.includes('wxDestFactor') && aiSrc.includes('needRaw')
+      && econSrc.includes('wx?.navMul') && econSrc.includes('wx?.fuelMul');
+  })());
+  check('天候第2段階監査: 戦略見積もり燃料は実消費基準で油槽船込み', (() => {
+    const fleet = { ...st.fleets[0], lat: 20, lon: 140, fuel: 10, waypoints: [[20, 150]] };
+    wx.setDate(1, 15, 1938, 12345);
+    const tac = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner]);
+    const strat = api.calcFleetRouteStats(fleet, undefined, st.factions[fleet.owner], { strategic: true });
+    return strat.fuelCost < tac.fuelCost && Math.abs(strat.fuelCost / tac.fuelCost - 0.35) < 0.05;
+  })());
+  check('天候第2段階監査: 補給主因は荒天を名指しし水運辺も返す', (() => {
+    const hist = globalThis.SolomonHistorical;
+    const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stW);
+    stW.eraYear = 1938; stW.eraMonth = 8; stW.weatherSeed = 12345;
+    const pairs = stW.historical.diplomacyPairs;
+    for (const o of ['US', 'UK', 'AU', 'NL']) { const k = ['JP', o].sort().join('-');
+      if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; } }
+    const res = hist.seaSupplyArrival(stW, 'JP');
+    return res.edges.some((e) => e.waterRoute)
+      && res.edges.every((e) => e.pass >= 0.05 && e.pass <= 1);
+  })());
   check('マップ回帰: 残像クリアAPIがある', typeof smap.clearLastContacts === 'function');
   // マップ改善6項目回帰（2026-12-15）: ラベル過密・鉄道主張・海域形状・地形密度・守備段階・勢力色
   const kansai = drawAt(27, 1, 34.7, 135.5);

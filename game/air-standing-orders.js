@@ -214,7 +214,10 @@ const ready = air().getReadyAirMap(type, unit, false);
 const fighterKeys = Object.keys(ready).filter((k) => ready[k] > 0 && air().AIRCRAFT_TYPES[k]?.category === 'fighter');
 const totalFighters = fighterKeys.reduce((a, k) => a + ready[k], 0);
 const capRatio = air().ensureUnitOrdnance(type, unit).capRatio?? 0.5;
-const scramblePool = Math.round(totalFighters * (1 - Math.max(0, Math.min(1, capRatio))));
+// 天候第2段階: 荒天では緊急発進できる機数が細る（最低1機は出せる）
+const sortieMul = Math.max(0.1, Math.min(1, global.SolomonWeather?.getWeatherAt?.(unit.lat, unit.lon)?.sortieMul ?? 1));
+const scramblePoolRaw = Math.max(0, totalFighters - Math.round(totalFighters * Math.max(0, Math.min(1, capRatio)))); // 直掩側の丸めと差し引きで一致させる（機数が増殖しない）
+const scramblePool = scramblePoolRaw > 0 ? Math.max(1, Math.floor(scramblePoolRaw * sortieMul)) : 0;
 if (scramblePool <= 0) return;
 let committedThisHour = 0;
 

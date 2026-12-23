@@ -2180,11 +2180,36 @@
 
   const getEffectiveReconRange = (sourceType, unit, phase = 'day') => sourceType === 'fleet' ? getFleetSensors(unit, phase).surfaceEffNm : getBaseAutoGuardRange(unit, phase);
 
-  function calcFleetRouteStats(fleet, waypointsOverride, factionState = null) {
+  function calcFleetRouteStats(fleet, waypointsOverride, factionState = null, opts = {}) {
     const wps = waypointsOverride !== undefined ? waypointsOverride : (fleet?.waypoints || []);
     if (!fleet || !wps.length) return { nm: 0, hours: 0, fuelCost: 0, outOfFuel: false };
-    const { speedKt, fuelPerHour } = getFleetMovementSpec(fleet, factionState), nm = calcSeaRouteNm(fleet.lat, fleet.lon, wps), rawHours = nm / Math.max(1, speedKt), fuelCost = Math.round(rawHours * fuelPerHour);
-    return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost, outOfFuel: fuelCost > fleet.fuel };
+    const { speedKt, fuelPerHour: rawFuelPerHour } = getFleetMovementSpec(fleet, factionState), nm = calcSeaRouteNm(fleet.lat, fleet.lon, wps);
+    // 戦略移動の実消費は0.35倍＋随伴油槽船燃料込み。戦術画面は全額基準。
+    const fuelPerHour = opts?.strategic ? rawFuelPerHour * 0.35 : rawFuelPerHour;
+    // 天候第2段階: 経路を標本化して所要時間・燃料へ荒天の遅れを反映する
+    // （現在の天候が続く前提の見積もり。潜航中の潜水艦は影響なし）。
+    const submerged = fleet.type === 'SS' && fleet.subDepth !== 'surface';
+    let rawHours = 0, fuelRaw = 0, worstNavMul = 1;
+    let prev = [fleet.lat, fleet.lon];
+    wps.forEach((wp) => {
+      const dist = calcNauticalMiles(prev[0], prev[1], wp[0], wp[1]);
+      const steps = Math.max(1, Math.ceil(dist / 150));
+      for (let i = 0; i < steps; i++) {
+        const t = (i + 0.5) / steps;
+        const wx = submerged ? null
+          : global.SolomonWeather?.getWeatherAt?.(prev[0] + (wp[0] - prev[0]) * t, prev[1] + (wp[1] - prev[1]) * t);
+        const navMul = Math.max(0.1, wx?.navMul ?? 1);
+        worstNavMul = Math.min(worstNavMul, navMul);
+        const segHours = (dist / steps) / Math.max(1, speedKt * navMul);
+        rawHours += segHours;
+        fuelRaw += segHours * fuelPerHour * Math.max(0.5, wx?.fuelMul ?? 1);
+      }
+      prev = wp;
+    });
+    const fuelCost = Math.round(fuelRaw);
+    const usableFuel = (fleet.fuel || 0) + (opts?.strategic ? (getFleetAvailableOilerFuel?.(fleet)?.total || 0) : 0);
+    return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost,
+      outOfFuel: fuelCost > usableFuel, weatherNavMul: Number(worstNavMul.toFixed(3)) };
   }
 
   const FACTION_META = {

@@ -627,13 +627,17 @@
       if (!f.waypoints.length || f.fuel <= 0) return;
       const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f, getFactionOf(f.owner));
       if (speedKt <= 0) return;
-      let rem = speedKt * Math.min(1, f.fuel / Math.max(1, fuelPerHour)), steamed = 0;
+      // 天候第2段階: 荒天では航行が遅くなり燃料消費が増える（潜航中は影響なし）
+      const wxNav = (f.type === 'SS' && f.subDepth !== 'surface') ? null : window.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
+      const effSpeedKt = speedKt * Math.max(0.1, wxNav?.navMul ?? 1);
+      const effFuelPerHour = fuelPerHour * Math.max(0.5, wxNav?.fuelMul ?? 1);
+      let rem = effSpeedKt * Math.min(1, f.fuel / Math.max(1, effFuelPerHour)), steamed = 0;
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
         if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
         else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
       }
-      if (steamed > 0) f.fuel = Math.max(0, Number((f.fuel - Number(((steamed / Math.max(1, speedKt)) * fuelPerHour).toFixed(1))).toFixed(1)));
+      if (steamed > 0) f.fuel = Math.max(0, Number((f.fuel - Number(((steamed / Math.max(1, effSpeedKt)) * effFuelPerHour).toFixed(1))).toFixed(1)));
       updateCollision(f);
     });
 

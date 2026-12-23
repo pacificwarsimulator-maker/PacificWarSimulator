@@ -2458,23 +2458,34 @@
     }
     f.outOfFuelWarned = false;
 
-    const maxHours = Math.min(72, totalUsableFuel / fuelPerHour);
-    let remNm = speedKt * maxHours, movedNm = 0;
-
-    while (remNm > 0.5 && f.waypoints.length) {
+    // 天候第2段階: 区間を最大約120nmに割って現在位置の天候を標本化し、
+    // 実効速度（navMul）と燃料消費（fuelMul）を変える。潜航中の潜水艦は
+    // 水面下のため天候の影響を受けない。好天時は従来と同一の移動・消費。
+    const submerged = f.type === 'SS' && f.subDepth !== 'surface';
+    let hoursLeft = 72, fuelLeft = totalUsableFuel, fuelUsed = 0, movedNm = 0;
+    while (hoursLeft > 0.01 && fuelLeft > 0 && f.waypoints.length) {
       const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
-      if (dist <= remNm) {
-        f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift();
-        remNm -= dist; movedNm += dist;
-      } else {
-        const r = remNm / dist;
-        f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r;
-        movedNm += remNm; remNm = 0;
-      }
+      if (dist <= 0.5) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); continue; }
+      // 区間中点で標本化し、航路見積もり（中点標本）と系統的にずれないようにする
+      const guessNm = Math.min(dist, 120, speedKt * hoursLeft);
+      const midR = dist > 0 ? (guessNm / 2) / dist : 0;
+      const wx = submerged ? null : global.SolomonWeather?.getWeatherAt?.(
+        f.lat + (wp[0] - f.lat) * midR, f.lon + (wp[1] - f.lon) * midR);
+      const effSpeed = speedKt * Math.max(0.1, wx?.navMul ?? 1);
+      const effFuelPerHour = fuelPerHour * Math.max(0.5, wx?.fuelMul ?? 1);
+      const chunkNm = Math.min(dist, 120, effSpeed * hoursLeft, effSpeed * (fuelLeft / effFuelPerHour));
+      if (chunkNm <= 0.01) break;
+      const r = chunkNm / dist;
+      f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r;
+      const chunkHours = chunkNm / effSpeed;
+      hoursLeft -= chunkHours;
+      fuelUsed += chunkHours * effFuelPerHour;
+      fuelLeft -= chunkHours * effFuelPerHour;
+      movedNm += chunkNm;
+      if (chunkNm >= dist - 0.01) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); }
     }
 
-    const usedHours = movedNm / Math.max(1, speedKt);
-    const fuelSpent = Math.max(1, Math.round(usedHours * fuelPerHour));
+    const fuelSpent = movedNm > 0 ? Math.max(1, Math.round(fuelUsed)) : 0;
     let remSpend = fuelSpent;
 
     if (oilerInfo.total > 0 && logi.consumeFleetOilerFuel) {
@@ -3093,6 +3104,8 @@
       logi.migrateRemovedShipClasses?.(strategicState);
     }
     global.SolomonWeather?.setDatePlusDays?.(prevDateInfo.year, prevDateInfo.month, prevDateInfo.day, Math.floor(days / 2), strategicState.weatherSeed); // 効果はターン中日の天候で評価
+    { const mid = new Date(Date.UTC(prevDateInfo.year, prevDateInfo.month - 1, prevDateInfo.day + Math.floor(days / 2)));
+      strategicState.weatherEffectDate = { year: mid.getUTCFullYear(), month: mid.getUTCMonth() + 1, day: mid.getUTCDate() }; }
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
@@ -3134,6 +3147,7 @@
     // 情報公開範囲: ターン末の索敵圏で拠点・鉄道の確認記録を更新する（乱数不消費）
     logi.updateStrategicBaseIntel?.(strategicState, playerSide, nextTurn, dateInfo.year, dateInfo.month);
     global.SolomonHistorical?.updateRailIntel?.(strategicState, playerSide);
+    delete strategicState.weatherEffectDate;
     return { logs, dateInfo, pendingEncounters, triggeredEvents };
   }
 

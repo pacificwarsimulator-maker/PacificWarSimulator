@@ -3149,7 +3149,7 @@
       traceSmoothCommands(ctx, buildSmoothPathCommands(pts, Math.min(20, 4 * s), geoPts, w, h, true)); ctx.stroke(); ctx.setLineDash([]);
       pts.slice(1).forEach((p, i) => { const last = i === pts.length - 2; ctx.fillStyle = last ? '#60a5fa' : '#bae6fd'; ctx.beginPath(); ctx.arc(p.x, p.y, last ? 4 : 2.8, 0, Math.PI * 2); ctx.fill(); });
       if (isSel && logi?.calcFleetRouteStats) {
-        const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner]), estT = rs.hours > 0 ? Math.max(1, Math.ceil(rs.hours / 72)) : 1, endPt = pts[pts.length - 1];
+        const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner], { strategic: true }), estT = rs.hours > 0 ? Math.max(1, Math.ceil(rs.hours / 72)) : 1, endPt = pts[pts.length - 1];
         if (drawHaloLabel(ctx, `約${estT}ターン (${rs.nm}nm)`, endPt.x + 7, endPt.y + 3, 'bold 9px sans-serif', '#bae6fd', '#60a5fa', w, h, occupied, 12)) routeEtaShown.add(f.id);
       }
       ctx.restore();
@@ -3221,7 +3221,7 @@
         }
       }
       if (f.owner === playerSide && f.waypoints?.length && lodAlpha(s, LOD_BOUNDARIES[1]) > 0.01 && !routeEtaShown.has(f.id) && logi?.calcFleetRouteStats) {
-        const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner]);
+        const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner], { strategic: true });
         if (!(rs.hours > 0) || !(rs.nm > 0)) { /* 到着済み相当はETAを出さない */ }
         else {
         const etaT = Math.max(1, Math.ceil(rs.hours / 72));
