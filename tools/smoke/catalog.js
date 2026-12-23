@@ -654,12 +654,38 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が422/408/364（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が422/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦追加後）',
       added.length === 400
       && Object.keys(ships.SHIP_CLASSES).length === 422
       && Object.keys(air).length === 408
-      && Object.keys(groundAll).length === 364,
+      && Object.keys(groundAll).length === 368,
       `added=${added.length}`);
+    // 各国共通枠トラック削除（2026-12-23）: 国別トラックと旧セーブ付け替え
+    {
+      const stT = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      stT.stockpile.weapons = { truck: 10, type94_truck: 5 };
+      stT.stockpileBySide = { SU: { aircraft: {}, weapons: { truck: 7 } }, CCP: { aircraft: {}, weapons: { truck: 3 } } };
+      stT.factoryQueue = [{ id: 'fq_truck', baseId: 'tokyo', owner: 'US', kind: 'ground', itemKey: 'truck', itemName: '軍用トラック', lotSize: 12, daysLeft: 5, totalDays: 15 }];
+      const tokyoT = stT.bases.find((b) => b.id === 'tokyo');
+      tokyoT.groundUnits = [{ id: 'u_truck', owner: 'JP', name: '旧トラック部隊', category: 'infantry', manpower: 1000, equipment: { truck: 4 } }];
+      stT.fleets = [{ id: 'f_truck', owner: 'UK', equipmentCargo: { aircraft: {}, weapons: { truck: 6 } } }];
+      stT.facilityQueue = [{ id: 'form_truck', owner: 'FR', equipment: { truck: 2 }, supportEquipment: { medical: { truck: 1 } } }];
+      globalThis.SolomonStrategicStockpile.ensureStrategicStockpile(stT);
+      globalThis.SolomonStrategicStockpile.ensureStrategicStockpile(stT); // 冪等
+      check('共通枠トラック削除: カタログから消え国別トラックが揃い旧セーブが付け替わる',
+        !groundAll.truck
+        && ['type94_truck', 'us_gmc_truck', 'uk_morris_truck', 'au_ford_truck', 'chevrolet_15t_truck', 'fr_renault_truck', 'su_zis5_truck', 'cn_import_truck', 'th_truck']
+          .every((k) => groundAll[k]?.category === 'logistics' && groundAll[k]?.towCap === 2)
+        && stT.stockpile.weapons.type94_truck === 15 && !stT.stockpile.weapons.truck
+        && stT.stockpileBySide.SU.weapons.su_zis5_truck === 7
+        && stT.stockpileBySide.CCP.weapons.horse === 3
+        && stT.factoryQueue[0].itemKey === 'us_gmc_truck'
+        && tokyoT.groundUnits[0].equipment.type94_truck === 4
+        && stT.fleets[0].equipmentCargo.weapons.uk_morris_truck === 6
+        && stT.facilityQueue[0].equipment.fr_renault_truck === 2
+        && stT.facilityQueue[0].supportEquipment.medical.fr_renault_truck === 1,
+        JSON.stringify(stT.stockpile.weapons));
+    }
     // 長鯨統合（2026-12-19 是正B）: 迅鯨型へ統合し上限2隻、旧セーブ移行
     {
       const mig = api.migrateRemovedShipClasses;
@@ -2312,7 +2338,7 @@ try {
       rb.coal >= 0 && rb.industryDamage.steelWorks <= (rb.industry.steelWorks || 0)
       && restored.tradeContracts[0].amountPerTurn >= 0
       && globalThis.SolomonHistorical.relationValue(restored, 'US') === -100 && !('diplomacy' in restored)
-      && restored.stockpile.weapons.truck >= 0 && !restored.stockpile.weapons.undefined);
+      && !restored.stockpile.weapons.truck && restored.stockpile.weapons.type94_truck >= 0 && !restored.stockpile.weapons.undefined);
     const cap = world.TRADE_EXPORT_CAPACITY;
     const scrapOthers = Object.entries(cap).filter(([k]) => k !== 'US')
       .reduce((a, [, v]) => a + (v.scrapIron || 0), 0);
@@ -2358,12 +2384,12 @@ try {
     check('ステップ3: 舟艇装備が多くても歩兵部隊の兵科判定が上陸舟艇にならない',
       globalThis.SolomonGround.getUnitBranchProfile({ category: 'infantry', equipment: { daihatsu_lc: 30, type92_hmg: 10 } }).isScreenBranch === true);
     // 未分割師団は軍馬・トラックが多くても輜重扱いにならず攻撃命令・占領戦力になる
-    const undividedDiv = { category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 24, type38_75mm: 36, horse: 60, truck: 40, daihatsu_lc: 12 } };
+    const undividedDiv = { category: 'infantry', manpower: 7000, orgPct: 100, equipment: { type92_hmg: 24, type38_75mm: 36, horse: 60, type94_truck: 40, daihatsu_lc: 12 } };
     check('仕上げ: 未分割師団の兵科判定が輸送装備に支配されない',
       globalThis.SolomonGround.getUnitBranchProfile(undividedDiv).isScreenBranch === true
       && globalThis.SolomonGround.getDefaultOperationOrder(undividedDiv, false) === 'attack');
     check('仕上げ: 輸送装備のみの部隊は輜重として待機する',
-      globalThis.SolomonGround.getDefaultOperationOrder({ category: 'logistics', manpower: 600, orgPct: 100, equipment: { truck: 40 } }, false) === 'wait');
+      globalThis.SolomonGround.getDefaultOperationOrder({ category: 'logistics', manpower: 600, orgPct: 100, equipment: { type94_truck: 40 } }, false) === 'wait');
     // 準備度の共有・期限・敵への非共有
     const f1 = mkFleet3('JP', ['akizuki_dd']);
     const f2 = mkFleet3('JP', ['tp_transport']);
@@ -2646,7 +2672,7 @@ try {
     && ships.isCarrierRole('CVL') && ships.isCarrierRole('CVE') && !ships.isCarrierRole('DD'));
   check('監査: railway 地形がある', ground.LAND_TERRAIN_TYPES.railway.speedMul > 1);
   const splitBase = { owner: 'JP', groundUnits: [{ id: 'u1', name: '小部隊', owner: 'JP', category: 'infantry', manpower: 60, establishment: 60, orgPct: 100,
-    equipment: { type38_rifle: 10, type92_howitzer: 2, type89_tank: 1, type88_aa: 1, truck: 1 } }] };
+    equipment: { type38_rifle: 10, type92_howitzer: 2, type89_tank: 1, type88_aa: 1, type94_truck: 1 } }] };
   const splitRes = ground.splitUnitByBranch(splitBase, 'u1');
   check('監査: 兵科分割で兵力が増殖しない', splitRes.ok
     && splitBase.groundUnits.reduce((a, u) => a + u.manpower, 0) === 60
@@ -3345,10 +3371,10 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
   const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
-  check('英蘭仏・英印: 艦艇UK69・NL22・FR19（河川艦艇ファルコン級・ドゥダール級追加後）（国別徴用輸送船・英国客船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK53・NL25・FR21',
+  check('英蘭仏・英印: 艦艇UK69・NL22・FR19（河川艦艇ファルコン級・ドゥダール級追加後）（国別徴用輸送船・英国客船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK54・NL25・FR22',
     byOwner(ships.SHIP_CLASSES, 'UK') === 69 && byOwner(ships.SHIP_CLASSES, 'NL') === 22 && byOwner(ships.SHIP_CLASSES, 'FR') === 19
     && byOwner(air, 'UK') === 55 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
-    && byOwner(groundAll, 'UK') === 53 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 21);
+    && byOwner(groundAll, 'UK') === 54 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 22);
   check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',
     ['uk_queen_elizabeth_bb', 'uk_renown_bc', 'uk_king_george_v_bb', 'uk_illustrious_cv', 'de_ruyter', 'java_class', 'k_xiv_class', 'o19_class', 'duguay_trouin_cl', 'richelieu_bb'].every((k) => ships.SHIP_CLASSES[k]?.build && !ships.SHIP_CLASSES[k].build.dev && !ships.SHIP_CLASSES[k].build.reqTech)
     && ['uk_buffalo_1', 'uk_hurricane_2b', 'uk_spitfire_8', 'uk_beaufighter_10', 'cw21b_demon', 'brewster_b339c', 'p40e_kittyhawk_nl', 'ms406', 'potez_542'].every((k) => air[k]?.build && !air[k].build.dev && !air[k].build.reqTech)
@@ -4045,7 +4071,7 @@ try {
   // 師団支援付属: 熟練工二重計上なし・付属装備配分
   const stR = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   histR.ensureHistoricalSystems(stR);
-  stR.stockpile.weapons = { type92_hmg: 500, type38_75mm: 200, truck: 200, bulldozer: 10, jp_cavalry: 10 };
+  stR.stockpile.weapons = { type92_hmg: 500, type38_75mm: 200, type94_truck: 200, bulldozer: 10, jp_cavalry: 10 };
   const tokyoR = stR.bases.find((b) => b.id === 'tokyo');
   const beforeR = tokyoR.groundUnits.length;
   const formR = histR.startUnitFormation(stR, 'tokyo', 'infantry_division', { withSupport: true });
@@ -5521,7 +5547,7 @@ try {
           const from = { id: 'audit_a', short: '出発地', owner: 'JP',
             landRoutes: [{ to: 'audit_b', nm: 100, terrain: 'road' }],
             groundUnits: [{ id: 'audit_u', name: '監査部隊', owner: 'JP', manpower: 1000,
-              equipment: { [key]: 12, truck: 12 } }] };
+              equipment: { [key]: 12, type94_truck: 12 } }] };
           const state = { bases: [from, { id: 'audit_b', short: '到着地', owner: 'JP' }],
             eraYear: 1942, eraMonth: 1, currentTurn: 1 };
           return globalThis.SolomonGround.landMarchQuote(from, 'audit_b', ['audit_u'], state, 'JP');

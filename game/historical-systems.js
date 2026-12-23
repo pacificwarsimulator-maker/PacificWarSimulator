@@ -1674,8 +1674,8 @@ base.groundUnits=(base.groundUnits||[]).concat([unit]);
 try{assignUnitTemplate(unit,base);}catch(e){/* テンプレート割当失敗でも部隊自体は有効 */}
 if(visibleToPlayer(state,owner))logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員兵力不足のため減員編成':''}）。`);
 return true;};
-const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,au_25pdr:8,horse:20,truck:16};
-const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,in_25pdr:8,horse:20,truck:12};
+const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,au_25pdr:8,horse:20,au_ford_truck:16};
+const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,in_25pdr:8,horse:20,uk_morris_truck:12};
 const thEq={th_rifle_set:24,th_madsen_lmg:16,th_vickers_hmg:8,th_81_mortar:8,th_bofors_75_mountain:10,horse:20,th_truck:10};
 histSpawn('aif_6div1939',ym(1939,9),ym(1941,9),()=>spawnHistUnit('au_aif_6div',['sydney','melbourne','brisbane'],'AU','豪州第2AIF 第6師団',7000,auEq));
 histSpawn('aif_7div1940',ym(1940,4),ym(1942,4),()=>spawnHistUnit('au_aif_7div',['melbourne','sydney','brisbane'],'AU','豪州第2AIF 第7師団',7000,auEq));
@@ -3694,7 +3694,7 @@ const SUPPORT_TEMPLATES={
 engineer:{label:'工兵隊',manpower:800,days:45,skilledFrac:0.35,note:'工事/復旧',equipment:{bulldozer:2}},
 recon:{label:'偵察隊',manpower:400,days:30,skilledFrac:0.15,note:'敵推定精度向上',equipmentNeeds:[{cat:'infantryWeapon',prefer:'cavalry',count:4}]},
 signals:{label:'通信隊',manpower:300,days:60,skilledFrac:0.45,note:'組織回復/砲撃連携',equipment:{}},
-medical:{label:'衛生隊',manpower:500,days:45,skilledFrac:0.30,note:'損害後送',equipment:{truck:2}},
+medical:{label:'衛生隊',manpower:500,days:45,skilledFrac:0.30,note:'損害後送',equipmentNeeds:[{cat:'logistics',prefer:'truck',count:2}]},
 security:{label:'治安隊',manpower:1000,days:30,skilledFrac:0.05,note:'占領地治安',equipment:{}}};
 function supportManpower(base,owner,category){return (base?.groundUnits||[]).filter(u=>u.owner===owner&&!u.marching&&u.category===category).reduce((a,u)=>{
 // 装備不足時は効果を逓減する（充足率0で半分、満額で1.0。既存初期部隊は満額扱い）
@@ -3781,7 +3781,7 @@ if(need.key){ // 支援兵科の固定装備
 const candidates=Object.entries(types).filter(([k,sp])=>sp.category===need.cat&&ownerOk(sp)&&!sp.needsEmplacement
   &&(sp.build?.minYear||1935)<=year
   &&(need.prefer==='cavalry'||!k.includes('cavalry'))
-  &&!(owner==='CN'&&k==='truck')&&!(owner==='CCP'&&k==='truck'))
+)
  .sort((a,b)=>{
    const pref=(e)=>need.prefer&&e[0].includes(need.prefer)?0:1;
    const own=(e)=>e[1].owner===owner?0:1;
@@ -3967,7 +3967,7 @@ const DIVISION_SUPPORT_PACKAGE=[
 {category:'engineer',label:'工兵隊',manpower:400,equipment:{bulldozer:1}},
 {category:'recon',label:'偵察隊',manpower:200,equipmentNeeds:[{cat:'infantryWeapon',prefer:'cavalry',count:2}]},
 {category:'signals',label:'通信隊',manpower:150,equipment:{}},
-{category:'medical',label:'衛生隊',manpower:250,equipment:{truck:1}}];
+{category:'medical',label:'衛生隊',manpower:250,equipmentNeeds:[{cat:'logistics',prefer:'truck',count:1}]}];
 function divisionSupportCost(){return{manpower:DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower,0),
 skilled:Math.round(DIVISION_SUPPORT_PACKAGE.reduce((a,x)=>a+x.manpower*(SUPPORT_SKILLED_FRAC[x.category]||0),0)),extraDays:15};}
 function startUnitFormation(state,baseId,category,opts={},actorSide=null){const h=ensureHistoricalSystems(state);const base=(state.bases||[]).find(b=>b.id===baseId);const tpl=allFormationTemplates()[category];if(!base||!tpl)return{ok:false,reason:'編成する部隊の種類を選んでください。'};if(base.groundBattle?.active||hostilePresentAt(state,base,base.owner))return{ok:false,reason:`${base.short}は地上戦闘中のため新規編成できません。`};

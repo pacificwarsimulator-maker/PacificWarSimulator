@@ -1008,7 +1008,7 @@ console.log(`  セーブサイズ: ${(raw.length / 1024).toFixed(0)}KB / Turn ${
     Number.isFinite(res.report.breakthroughAfter) && target.fuel === target.heavyOil + target.diesel + target.avgas && target.fortLevel === 5,
     `bt=${res.report.breakthroughAfter} fuel=${target.fuel}/${target.heavyOil + target.diesel + target.avgas} fort=${target.fortLevel}`);
 
-  const splitBase = { owner: 'JP', groundUnits: [{ id: 'audit_split', name: '監査師団', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, operationOrder: 'defense', reserve: true, equipment: { type92_hmg: 12, type38_75mm: 12, truck: 20 } }] };
+  const splitBase = { owner: 'JP', groundUnits: [{ id: 'audit_split', name: '監査師団', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, operationOrder: 'defense', reserve: true, equipment: { type92_hmg: 12, type38_75mm: 12, type94_truck: 20 } }] };
   ground.splitUnitByBranch(splitBase, 'audit_split');
   check('兵科分割で予備指定が砲兵・輜重へ残らない',
     splitBase.groundUnits.filter((u) => u.reserve).every((u) => ground.getUnitBranchProfile(u).isScreenBranch && u.operationOrder === 'defense'),

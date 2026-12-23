@@ -5,8 +5,51 @@
   const syncBaseFuelTotal = (b) => global.SolomonLogistics?.syncBaseFuelTotal?.(b);
   const addToBaseMax = (b,k,a) => global.SolomonStrategicEconomy?.addToBaseMax?.(b,k,a);
   const ensureGarrisonUnit = (base, owner, name, mp, strategicState = null) => global.SolomonStrategicEconomy.ensureGarrisonUnit(base, owner, name, mp, strategicState);
+  // 各国共通枠トラック削除（2026-12-23）: 旧セーブの `truck` を所有陣営の
+  // 国別トラックへ付け替える。国別が無い陣営は軍馬へ（輸送能力を残す）。
+  // 正規化（未知キー除去）より前に実行し、同一 state には1回だけ走査する。
+  const LEGACY_TRUCK_BY_OWNER = {
+    JP: 'type94_truck', US: 'us_gmc_truck', UK: 'uk_morris_truck', AU: 'au_ford_truck',
+    NL: 'chevrolet_15t_truck', FR: 'fr_renault_truck', SU: 'su_zis5_truck',
+    CN: 'cn_import_truck', TH: 'th_truck'
+  };
+  const legacyTruckMigrated = new WeakSet();
+  function migrateLegacyTruck(strategicState) {
+    if (!strategicState || legacyTruckMigrated.has(strategicState)) return;
+    legacyTruckMigrated.add(strategicState);
+    const targetOf = (owner) => LEGACY_TRUCK_BY_OWNER[owner] || 'horse';
+    const moveBag = (bag, owner) => {
+      if (!bag || typeof bag !== 'object' || !('truck' in bag)) return;
+      const n = Math.floor(Number(bag.truck));
+      delete bag.truck;
+      if (Number.isFinite(n) && n !== 0) {
+        const key = targetOf(owner);
+        bag[key] = (Math.floor(Number(bag[key])) || 0) + n;
+      }
+    };
+    moveBag(strategicState.stockpile?.weapons, strategicState.playerSide || 'JP');
+    Object.entries(strategicState.stockpileBySide || {}).forEach(([side, pool]) => moveBag(pool?.weapons, side));
+    (strategicState.factoryQueue || []).forEach((q) => {
+      if (q && q.itemKey === 'truck') {
+        q.itemKey = targetOf(q.owner || strategicState.playerSide || 'JP');
+        q.itemName = getItemDisplayName('ground', q.itemKey);
+      }
+    });
+    (strategicState.bases || []).forEach((b) => {
+      (b.groundUnits || []).forEach((u) => moveBag(u?.equipment, u?.owner || b.owner));
+    });
+    (strategicState.fleets || []).forEach((f) => moveBag(f?.equipmentCargo?.weapons, f?.owner));
+    (strategicState.facilityQueue || []).forEach((q) => {
+      if (!q) return;
+      moveBag(q.equipment, q.owner);
+      moveBag(q.abstractEquipment, q.owner);
+      Object.values(q.supportEquipment || {}).forEach((eq) => moveBag(eq, q.owner));
+      Object.values(q.supportAbstractEquipment || {}).forEach((eq) => moveBag(eq, q.owner));
+    });
+  }
   function ensureStrategicStockpile(strategicState) {
     if (!strategicState) return { aircraft: {}, weapons: {} };
+    migrateLegacyTruck(strategicState);
     if (!strategicState.stockpile || typeof strategicState.stockpile !== 'object') {
       const world = global.SolomonStrategicWorld;
       strategicState.stockpile = world?.createInitialStockpile

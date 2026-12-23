@@ -1665,7 +1665,7 @@
         if ((poolByCat[cat] || 0) > 120) return false; // プール上限
         if (c.weaponKey === 'horse' || c.weaponKey.endsWith('_pack_horse')) {
           if ((pool.weapons.horse || 0) > 40) return false;
-          if (year >= 1940 && usable.some((x) => x.weaponKey === 'truck')) return false; // 馬偏り抑制
+          if (year >= 1940 && usable.some((x) => x.weaponKey.includes('truck'))) return false; // 馬偏り抑制（国別トラック）
         }
         return true;
       });
