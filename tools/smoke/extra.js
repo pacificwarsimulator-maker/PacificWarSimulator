@@ -1485,6 +1485,54 @@ try {
       && episodes.type93_armored_car.includes('生産は3〜5輌')
       && episodes.type93_armored_car.includes('上海海軍特別陸戦隊')
       && !episodes.type93_armored_car.includes('小回りの利く'));
+    // 騎兵連隊装備登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 火災絵・潜行絵なし、中国騎兵師装備・共産党騎兵小部隊へ漏れない
+    const jpCavalryEntry = all.find((e) => e.kind === 'ground' && e.key === 'jp_cavalry');
+    const jpCavalryHtml = enc.detailHtml(jpCavalryEntry);
+    check('兵器イラスト: 騎兵連隊装備は図鑑で通常絵のみ・隣接装備へ漏れない',
+      all.filter((e) => e.key === 'jp_cavalry').length === 1
+      && enc.filterEntries({ query: '騎兵連隊装備' })
+        .some((e) => e.key === 'jp_cavalry')
+      && enc.filterEntries({ query: '騎兵連隊' })
+        .some((e) => e.key === 'jp_cavalry')
+      && jpCavalryHtml.includes('src="assets/weapon-art/ground/jp_cavalry.svg?v=')
+      && !jpCavalryHtml.includes('jp_cavalry_fire.svg')
+      && !jpCavalryHtml.includes('jp_cavalry_submerged.svg')
+      && jpCavalryHtml.includes('騎兵連隊装備')
+      && jpCavalryHtml.includes('機動偵察と追撃を担う騎兵')
+      && jpCavalryHtml.includes('width="1280" height="720"')
+      && jpCavalryHtml.includes('class="enc-art enc-art-ground"')
+      && jpCavalryHtml.includes('alt="騎兵連隊装備のイラスト"')
+      && !jpCavalryHtml.includes('イラストは姿の一例です')
+      && jpCavalryHtml.includes('onerror=')
+      && (jpCavalryHtml.match(/<img/g) || []).length === 1
+      && manifest.path('ground', 'jp_cavalry', false)
+        === `assets/weapon-art/ground/jp_cavalry.svg?v=${manifest.ground.jp_cavalry[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.ground.jp_cavalry[2])
+      && manifest.path('ground', 'jp_cavalry', true) === null
+      && manifest.path('ground', 'jp_cavalry', 'submerged') === null
+      && JSON.stringify(manifest.size('ground', 'jp_cavalry', false)) === '[1280,720]'
+      && manifest.ground.jp_cavalry[2] !== manifest.ground.type93_armored_car[2]
+      && manifest.path('ground', 'cn_cavalry', false) === null
+      && manifest.path('ground', 'ccp_cavalry', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'cn_cavalry'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'ccp_cavalry'))
+        .includes('<img'));
+    const groundTypesCav = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('騎兵連隊装備監査: 兵装表記・編制規模・エピソード1941年機甲兵統合を是正',
+      groundTypesCav.jp_cavalry.note.includes('軍刀・騎兵銃と軽・重機関銃')
+      && groundTypesCav.jp_cavalry.note.includes('約950名')
+      && jpCavalryHtml.includes('軍刀・騎兵銃と軽・重機関銃')
+      && groundTypesCav.jp_cavalry.softAttack > groundTypesCav.cn_cavalry.softAttack
+      && groundTypesCav.cn_cavalry.softAttack > groundTypesCav.ccp_cavalry.softAttack
+      && groundTypesCav.jp_cavalry.speedMul > groundTypesCav.cn_cavalry.speedMul
+      && groundTypesCav.cn_cavalry.note.includes('小銃・機関銃・軽砲')
+      && groundTypesCav.ccp_cavalry.note.includes('小銃中心で重火器は乏しい')
+      && episodes.jp_cavalry.includes('約950名')
+      && episodes.jp_cavalry.includes('騎兵3個中隊と機関銃中隊')
+      && episodes.jp_cavalry.includes('1941年に騎兵科は戦車兵と統合')
+      && !episodes.jp_cavalry.includes('役割は次第に縮小した'));
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
       airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
@@ -1710,7 +1758,7 @@ try {
       && Object.keys(manifest.shipFire).length === 24
       && Object.keys(manifest.shipSubmerged).length === 2
       && Object.keys(manifest.air).length === 6
-      && Object.keys(manifest.ground).length === 7
+      && Object.keys(manifest.ground).length === 8
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936

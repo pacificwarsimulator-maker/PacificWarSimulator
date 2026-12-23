@@ -494,13 +494,13 @@ try {
       { ownerSide: 'JP' });
     const art = globalThis.SolomonShipParametricArt;
     const hoshoArt = art.deriveParams('cvl', 'hosho_1944_cv', classes.hosho_1944_cv, null, { year: 1944 });
-    check('鳳翔延長: 1944年31日改装で延長後形態（搭載21維持・対空10・砲撃0・新造不可・電探1944年）',
+    check('鳳翔延長: 1944年31日改装で延長後形態（搭載21維持・対空12・砲撃0・新造不可・電探1944年）',
       (classes.hosho_cv.refitOptions || []).includes('hosho_deck_extension_1944')
       && ships.REFIT_PRESETS.hosho_deck_extension_1944.minYear === 1944
       && ships.REFIT_PRESETS.hosho_deck_extension_1944.days === 31
       && JSON.stringify(ships.REFIT_PRESETS.hosho_deck_extension_1944.convertMap) === '{"hosho_cv":"hosho_1944_cv"}'
       && !classes.hosho_1944_cv.build && classes.hosho_1944_cv.catalogYear === 1944
-      && classes.hosho_1944_cv.airCap === 21 && classes.hosho_1944_cv.aa === 10
+      && classes.hosho_1944_cv.airCap === 21 && classes.hosho_1944_cv.aa === 12
       && classes.hosho_1944_cv.gunPower === 0 && classes.hosho_1944_cv.maxKt === 23
       && classes.hosho_1944_cv.refitOptions.length === 0
       && !q1943.ok && q1944.ok && q1944.days === 31
@@ -527,7 +527,7 @@ try {
     const entry1944 = enc.collectEntries().find((e) => e.key === 'hosho_1944_cv');
     check('鳳翔延長: 実経路で変換し汎用対空を吸収・上限合算・図鑑専用改装表示',
       roomBefore === 0 && r.ok && r.days === 31 && hosho.classKey === 'hosho_1944_cv'
-      && !hosho.refitJob && stats.aa === 10 && stats.gunPower === 0 && stats.airCap === 21
+      && !hosho.refitJob && stats.aa === 12 && stats.gunPower === 0 && stats.airCap === 21
       && !(hosho.mods || []).includes('aa_1943')
       && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_cv') === 0
       && world.limitedCapRoom(st, 'JP', 'ship', 'hosho_1944_cv') === 0
@@ -548,14 +548,15 @@ try {
       && mig.bases[0].iron === 110 && mig.bases[0].cement === 70 && mig.bases[0].ammo === 40
       && JSON.stringify(mig.fleets[0].ships.map((sh) => [sh.mods, sh.refitJob])) === migSnap,
       JSON.stringify([mig.fleets[0].ships[0], mig.bases[0]]));
-    // 監査2026-12-23: aa_1943施工済み（対空12）では変換で対空10へ下がるため
-    // 見積り表示が固定の「対空+4」にならないこと。図鑑では建造定義のない
+    // 監査2026-12-23＋対空12決定: aa_1943施工済み（対空12）では変換後も対空12のため
+    // 見積り表示が固定の「対空+6」にならないこと。未施工は6→12で「対空+6」。図鑑では建造定義のない
     // 変換型でも生涯上限1隻と、搭載定数0の抽象化・兵装年代が読めること。
     const qAa = econ.quoteShipRefit({ name: '鳳翔', classKey: 'hosho_cv', mods: ['aa_1943'] },
       'hosho_deck_extension_1944', richBase, { eraYear: 1944, fleets: [], factions: { JP: { unlockedTechs: [] } } },
       { ownerSide: 'JP' });
     check('鳳翔延長監査: 対空改装施工済みの見積り表示と図鑑の上限・抽象化明記',
-      qAa.ok && qAa.effectText.includes('対空10') && !qAa.effectText.includes('対空+4')
+      qAa.ok && qAa.effectText.includes('対空12') && !qAa.effectText.includes('対空+6')
+      && q1944.effectText.includes('対空+6')
       && enc.detailHtml(entry1944).includes('生涯上限') && enc.detailHtml(entry1944).includes('1隻')
       && enc.detailHtml(entry1944).includes('搭載定数は1942年8月以降0')
       && classes.hosho_cv.armament.mg.includes('1936年以降13mm連装機銃×6基')

@@ -136,8 +136,8 @@
     // 168.25mから180.8mへ延長し、昇降機・着艦制動装置・滑走制止装置を
     // 更新した史実工事。格納庫は増えないため搭載機21は維持し、1940〜42年に
     // 撤去済みの14cm砲・8cm高角砲と25mm機銃群への換装を変換先諸元へ吸収する。
-    // deltaは変換前後の差分（対空6→10・砲撃8→0）。工期31日・費用は個別指定。
-    hosho_deck_extension_1944: { label: '飛行甲板延長改装（180.8m・昇降機／着艦装置更新）', kind: 'refit', minYear: 1944, days: 31, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 0, deltaGunPower: -8, secGunLabel: '25mm機銃群', cost: { iron: 110, cement: 70, ammo: 40, skilled: 420 }, convertMap: { hosho_cv: 'hosho_1944_cv' } },
+    // deltaは変換前後の差分（対空6→12・砲撃8→0）。工期31日・費用は個別指定。
+    hosho_deck_extension_1944: { label: '飛行甲板延長改装（180.8m・昇降機／着艦装置更新）', kind: 'refit', minYear: 1944, days: 31, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 0, deltaGunPower: -8, secGunLabel: '25mm機銃群', cost: { iron: 110, cement: 70, ammo: 40, skilled: 420 }, convertMap: { hosho_cv: 'hosho_1944_cv' } },
     myoko_2nd_refit: { label: '第一次改装（20.3cm砲・四連装魚雷換装）', kind: 'refit', minYear: 1935, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 5, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 4, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { myoko_1935_ca: 'myoko_ca' } },
     takao_modernize: { label: '近代化改装（高角砲・四連装魚雷換装）', kind: 'refit', minYear: 1937, days: 360, deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装高角砲・25mm機銃', convertMap: { takao_early_ca: 'takao_ca' } },
     // 大和型3時期（2026-12-20）: ②90日・③45日は本人の指定。汎用aa_1944は
@@ -480,11 +480,11 @@
     if (presetKey === 'asw_upgrade') return `対潜+${getRefitAswDelta(presetKey, shipClass)}・対空+${delta}`;
     if (presetKey === 'katori_asw_refit') return '対潜14・対空+4・魚雷撤去';
     if (presetKey === 'hosho_deck_extension_1944') {
-      // 汎用対空改装施工済み（対空12）では変換先諸元10へ吸収され対空は下がる。
-      // 固定の「対空+4」表示は実結果と食い違うため施工状態で出し分ける（監査2026-12-23）。
+      // 汎用対空改装施工済み（対空12）では変換先諸元12へ吸収され対空は変わらない。
+      // 固定の「対空+6」表示は実結果と食い違うため施工状態で出し分ける（監査2026-12-23、対空12決定）。
       return appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944')
-        ? '飛行甲板180.8m・対空10（施工済み対空改装は吸収）・砲撃なし・搭載機21機維持'
-        : '飛行甲板180.8m・対空+4・砲撃なし・搭載機21機維持';
+        ? '飛行甲板180.8m・対空12（施工済み対空改装は吸収）・砲撃なし・搭載機21機維持'
+        : '飛行甲板180.8m・対空+6・砲撃なし・搭載機21機維持';
     }
     if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
