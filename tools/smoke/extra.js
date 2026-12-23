@@ -1249,7 +1249,50 @@ try {
       && manifest.path('air', 'type92_fighter', 'bogus') === null
       && manifest.size('air', 'type92_fighter', 'bogus') === null
       && manifest.path('air', 'TYPE92_FIGHTER', false) === null);
+    // 九三式単発軽爆撃機登録（2026-12-23）: 図鑑は通常絵のみ、
+    // 火災絵・潜行絵なし、九三式双発軽爆撃機・九七式軽爆撃機へ漏れない
+    const ki3Entry = all.find((e) => e.kind === 'air' && e.key === 'ki3_93_light');
+    const ki3Html = enc.detailHtml(ki3Entry);
+    check('兵器イラスト: 九三式単発軽爆撃機は図鑑で通常絵のみ・隣接機種へ漏れない',
+      all.filter((e) => e.key === 'ki3_93_light').length === 1
+      && enc.filterEntries({ query: '九三式単発軽爆撃機' })
+        .some((e) => e.key === 'ki3_93_light')
+      && enc.filterEntries({ query: '九三式単軽' })
+        .some((e) => e.key === 'ki3_93_light')
+      && ki3Html.includes('src="assets/weapon-art/air/ki3_93_light.svg?v=')
+      && !ki3Html.includes('ki3_93_light_fire.svg')
+      && !ki3Html.includes('ki3_93_light_submerged.svg')
+      && !ki3Html.includes('type92_fighter.svg')
+      && ki3Html.includes('九三式単発軽爆撃機')
+      && ki3Html.includes('陸軍単発軽爆・直協爆撃')
+      && ki3Html.includes('width="1280" height="720"')
+      && ki3Html.includes('class="enc-art enc-art-air"')
+      && ki3Html.includes('alt="九三式単発軽爆撃機のイラスト"')
+      && !ki3Html.includes('イラストは姿の一例です')
+      && ki3Html.includes('onerror=')
+      && (ki3Html.match(/<img/g) || []).length === 1
+      && manifest.path('air', 'ki3_93_light', false)
+        === `assets/weapon-art/air/ki3_93_light.svg?v=${manifest.air.ki3_93_light[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.air.ki3_93_light[2])
+      && manifest.path('air', 'ki3_93_light', true) === null
+      && manifest.path('air', 'ki3_93_light', 'submerged') === null
+      && JSON.stringify(manifest.size('air', 'ki3_93_light', false)) === '[1280,720]'
+      && manifest.air.ki3_93_light[2] !== manifest.air.type92_fighter[2]
+      && manifest.path('air', 'ki2_93_twinlight', false) === null
+      && manifest.path('air', 'ki30', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki2_93_twinlight'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki30'))
+        .includes('<img'));
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+    check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
+      airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
+      && airTypes.ki3_93_light.traitLabel.includes('爆弾最大500kg')
+      && ki3Html.includes('7.7mm機銃2挺')
+      && episodes.ki3_93_light.includes('1933年に九三式単発軽爆撃機として採用')
+      && episodes.ki3_93_light.includes('計243機')
+      && !episodes.ki3_93_light.includes('1930年代半ばに配備')
+      && airTypes.ki3_93_light.speedKt < airTypes.ki30.speedKt);
     check('九〇式監査: 諸元ラベル・九五式後継関係・エピソード年代を是正',
       a2nHtml.includes('速度（ゲーム内）') && a2nHtml.includes('135kt')
       && a2nHtml.includes('行動半径（ゲーム内）') && a2nHtml.includes('260nm')
@@ -1445,7 +1488,7 @@ try {
       Object.keys(manifest.ship).length === 25
       && Object.keys(manifest.shipFire).length === 23
       && Object.keys(manifest.shipSubmerged).length === 2
-      && Object.keys(manifest.air).length === 3
+      && Object.keys(manifest.air).length === 4
       && Object.keys(manifest.ground).length === 6
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
