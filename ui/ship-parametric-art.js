@@ -22,8 +22,8 @@
 // 甲板上航空機なし、文字・ラベル・国旗なし、消火放水なし。
 // 一覧描画（識別図譜）は軽量モード（歪みフィルタなし・細部間引き）、
 // 艦艇詳細・兵器図鑑は詳細モード。opts.detail: 'light' | 'full'。
-// 電探は年代・改装で切り替える（RADAR_TABLE 参照）: 陣営×艦種別に
-// 実用化・普及年を持ち、1935年は全艦描かない。対潜・電探強化改装は
+// 電探は年代・改装で切り替える（正本は data/ships.js radarFromYear）:
+// 陣営×艦種別に実用化・普及年を持ち、1935年は全艦描かない。対潜・電探強化改装は
 // 年代・陣営・艦種・改装可否を検証した場合のみ前倒しし、対空改装
 // （aa_1943/aa_1944）だけでは電探にならない。opts.year は表示年代
 // （識別図譜=表示中の年代、艦艇詳細=現在年代）、opts.refits は施工済み
@@ -633,147 +633,27 @@
   // 艦級パラメータ導出。spec は SHIP_CLASSES の艦級データ（無ければ layout 既定値）。
   // profile は既存 CLASS_SILHOUETTE_PROFILES（sx/layout のみ利用、add は使わない）。
   //
-  // 電探の陣営×艦種別判定（2026-12-18監査反映・歴史考証）:
-  // 1935年は全艦なし。範囲で示される普及過程（例: 日本駆逐1943-44）は
-  // 「電探性能値を持つ新鋭艦級が先行年、一般艦級が後年」で表す。
-  //  日本: 主力/空母/巡1943、駆逐1943（性能値あり）-44（一般）、
-  //        護衛1944、潜水1944、航空母艦（水母）1943、補助1943（性能値あり）-44
-  //  米国: 主力/空母/巡1940（CXAM）、護衛空母1942、駆逐1941（性能値あり）-42、
-  //        護衛1943（哨戒艇は性能値あり1942）、潜水1942（SJ）、補助1943
-  //  英国: 主力/空母/巡1940（Type79/279）、駆逐・護衛1941（Type271等）、
-  //        護衛空母1942、潜水1943、補助1943
-  //  豪州: 英米供与で1942（全艦種）
-  //  蘭印: 原則なし。亡命艦のみ駆逐1942・護衛/潜水/護衛空母1943。
-  //        デ・ロイテル/ジャワ/スーラバヤ/アドミラーレン級等、1942年2月時点で
-  //        蘭印にあって無装備のまま失われた艦級は RADAR_NEVER で明示除外。
-  //        トロンプは亡命後に装備したものとして1943年例外。
-  //  仏: リシュリュー1941例外（SADIR）、他は1943（自由仏・米改装後）。
-  //  ソ連: 主力/巡1943、駆逐・潜水1944（一般普及は1943-44）。
-  //  伊: 1942（EC3。カタログ掲載は特殊潜航艇のみで、それは除外）。
-  //  タイ・中国: なし。
-  // 補助艦・哨戒艇は原則として電探性能値を持つ艦級のみ（米工作/潜水母艦は
-  // 1943年以降の艦隊補助艦として例外）。性能値があっても年代・陣営・艦種の
-  // 表を上回って早出ししない。性能値0でも表の艦種は後付けとして描く。
-  const RADAR_TABLE = {
-    JP: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: 1943, auxiliary: 1944 },
-    US: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1942, escort: 1943, submarine: 1942, aviation: 1942, auxiliary: 1943 },
-    UK: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1941, escort: 1941, submarine: 1943, aviation: 1942, auxiliary: 1943 },
-    AU: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: null, aviation: 1942, auxiliary: 1942 },
-    NL: { capital: null, carrier: null, escortCarrier: 1943, cruiser: null, destroyer: 1942, escort: 1943, submarine: 1943, aviation: null, auxiliary: null },
-    FR: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1943, escort: 1943, submarine: 1943, aviation: 1943, auxiliary: 1943 },
-    SU: { capital: 1943, carrier: null, escortCarrier: null, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: null, auxiliary: null },
-    IT: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 },
-    TH: { capital: null, carrier: null, escortCarrier: null, cruiser: null, destroyer: null, escort: null, submarine: null, aviation: null, auxiliary: null },
-    CN: { capital: null, carrier: null, escortCarrier: null, cruiser: null, destroyer: null, escort: null, submarine: null, aviation: null, auxiliary: null }
-  };
-  // 艦級例外（表より優先）。null は電探を描かない。
-  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943,
-    // 大和型新造時は電探未装備（1944年改装後艦級で初めて描く）。
-    yamato_bb: null, yamato_1944_bb: 1944, yamato_1945_bb: 1945,
-    // 扶桑型対空強化は1944年の姿として電探を描く（②は1943年の21号装備に合わせ年代の表で1943年から。①改装前は描かない）。
-    fuso_1935_bb: null, fuso_1944_bb: 1944,
-    nagato_1935_bb: null, nagato_1944_bb: 1944, kongo_1944_bb: 1944,
-    aoba_early_ca: null, furutaka_early_ca: null, tama_aa_cl: 1943,
-    // 香取型対潜掃討艦は1944年改装で22号電探を装備した姿として描く。
-    katori_asw_cl: 1944,
-    // 鳳翔延長後は最終時の電探1基を1944年形態として描く（型式・装備時期は抽象化）。
-    hosho_1944_cv: 1944 };
-  // role上はDDでも護衛駆逐艦として電探年代を扱う艦級。
-  const RADAR_CATEGORY_OVERRIDE = { buckley_de: 'escort', cannon_de: 'escort' };
-  const RADAR_NEVER = new Set([
-    // 蘭印で1942年2月時点で無装備のまま失われた艦級
-    'de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
-    'prins_van_oranje_class',
-    // 特殊潜航艇・特攻艇・魚雷艇・河川砲艦（電探アンテナを描かない）
-    'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
-    'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
-    'tm_mtb', 'seta_gunboat', 'sacramento_gunboat',
-    'ataka_gunboat', 'uji_gunboat', 'fushimi_gunboat', 'luzon_gunboat', 'panay_gunboat', 'guam_gunboat',
-    'uk_falcon_gunboat', 'doudart_gunboat', 'yongsui_gunboat', 'minsheng_gunboat', 'shkval_monitor', 'bka1124_gunboat'
-  ]);
-  // 対潜・電探強化改装（asw_upgrade、minYear1942）で電探を前倒しできる
-  // 下限年（陣営別）。対空改装 aa_1943/aa_1944 は電探の根拠にしない。
-  const RADAR_ASW_REFIT_FLOOR = { JP: 1943, US: 1942, UK: 1942, AU: 1942, NL: 1943, FR: 1943 };
-  // 後方互換: 主力艦の実用化年だけを抜いた旧API。
-  const RADAR_FROM_YEAR = Object.fromEntries(
-    Object.entries(RADAR_TABLE).map(([k, v]) => [k, v.capital]).filter(([, v]) => v != null));
-
-  function radarCategoryOf(role, lay, kind) {
-    switch (role) {
-      case 'BB': return 'capital';
-      case 'CV': case 'CVL': return 'carrier';
-      case 'CVE': return 'escortCarrier';
-      case 'CA': case 'CL': return 'cruiser';
-      case 'DD': return 'destroyer';
-      case 'DE': case 'PB': case 'APD': return 'escort';
-      case 'SS': return 'submarine';
-      case 'CS': case 'AV': return 'aviation';
-      case 'AO': case 'TP': case 'LSV': case 'AMC': case 'AR': case 'AF': case 'AS':
-        return 'auxiliary';
-      default: break;
-    }
-    if (kind === 'carrier') return 'carrier';
-    if (kind === 'submarine') return 'submarine';
-    if (kind === 'auxiliary') return 'auxiliary';
-    if (lay.startsWith('bb')) return 'capital';
-    if (lay.startsWith('ca') || lay.startsWith('cl') || lay === 'cs') return 'cruiser';
-    return 'destroyer';
-  }
-
-  // 電探判定の正本。戻り値 {radar, fromYear, category, eligible}。
-  // fromYear はその艦級に電探アンテナが出る最初の表示年（null=出ない）。
+  // 電探判定は性能側 data/ships.js の radarFromYear が唯一の正本
+  // （2026-12-24 正本化。以前はここに陣営×艦種表の複製があり、艦影と
+  // 性能で有効年が食い違う艦級が98件あった）。艦影は正本の戻り値で
+  // アンテナの有無を決め、独自表を持たない。正本が読めない環境では
+  // 年代を捏造せず電探を描かない。
   function judgeRadar(p, spec, year, refits, radarFitted = false) {
-    const category = RADAR_CATEGORY_OVERRIDE[p.classKey] || radarCategoryOf(p.role, p.layout, p.kind);
-    const capable = !!spec && ((Number(spec.airRadarNm) || 0) > 0
-      || (Number(spec.surfaceRadarNm) || 0) > 0);
+    const shipsApi = global.SolomonShips;
+    const category = shipsApi?.radarCategoryOf?.(spec) || '';
+    const never = new Set(shipsApi?.radarNeverKeys || []);
     let fromYear = null;
-    let eligible = false;
-    if (spec && !RADAR_NEVER.has(p.classKey) && p.layout !== 'ss_midget') {
-      const table = RADAR_TABLE[p.owner];
-      fromYear = p.classKey in RADAR_CLASS_YEAR
-        ? RADAR_CLASS_YEAR[p.classKey]
-        : (table ? table[category] : null);
-      if (fromYear != null) {
-        eligible = true;
-        // 補助艦・哨戒艇は性能値を持つ艦級のみ（米工作/潜水母艦を除く）。
-        if (category === 'auxiliary' && !capable
-          && !(p.owner === 'US' && (p.role === 'AR' || p.role === 'AS'))) eligible = false;
-        if (p.role === 'PB' && !capable) eligible = false;
-        // 普及範囲の先行組: 性能値を持つ新鋭艦級は1年早く出る。
-        if (eligible && capable && (
-          (p.owner === 'JP' && (category === 'destroyer' || category === 'auxiliary'))
-          || (p.owner === 'US' && category === 'destroyer')
-          || (p.owner === 'US' && p.role === 'PB'))) fromYear -= 1;
-      }
+    if (spec && p.layout !== 'ss_midget' && shipsApi?.radarFromYear) {
+      fromYear = shipsApi.radarFromYear(p.classKey, refits);
     }
-    let radar = eligible && fromYear != null && year >= fromYear;
+    let eligible = fromYear != null;
+    let radar = eligible && year >= fromYear;
     // 個別艦に電探装備が明示されている場合（翔鶴1942年の21号等）は、
-    // 艦級表の一般普及年より前でも実装備として描く。1935年には出さない。
-    if (!radar && radarFitted && spec && !RADAR_NEVER.has(p.classKey)
+    // 艦級一般の普及年より前でも実装備として描く。1935年には出さない。
+    // 性能側 getShipEffectiveStats の個別装備例外と対になる。
+    if (!radar && radarFitted && spec && !never.has(p.classKey)
       && p.layout !== 'ss_midget' && year >= 1940) {
       radar = true; eligible = true; if (fromYear == null || year < fromYear) fromYear = year;
-    }
-    // 改装による前倒し: asw_upgrade のみ。年代（改装解禁1942年と陣営別
-    // 下限）、陣営（表にない/下限なしは不可）、艦種（主力・空母・潜水艦は
-    // 対象外で表どおり）、改装可否（艦級の refitOptions にあること）を
-    // すべて検証する。aa_1943/aa_1944 だけでは電探にならない。
-    if (!radar && spec && refits.includes('asw_upgrade') && year >= 1942
-      && !RADAR_NEVER.has(p.classKey) && p.layout !== 'ss_midget'
-      && (spec.refitOptions || []).includes('asw_upgrade')) {
-      const floor = RADAR_ASW_REFIT_FLOOR[p.owner];
-      const refitCategoryOk = ['cruiser', 'destroyer', 'escort', 'aviation'].includes(category)
-        || (category === 'auxiliary' && capable);
-      // 蘭印巡洋艦のように表で対象外の艦種は、例外艦級以外は改装でも出さない。
-      const tableOk = fromYear != null || p.classKey in RADAR_CLASS_YEAR
-        || (category === 'escort' && p.role === 'PB');
-      if (floor != null && year >= floor && refitCategoryOk && tableOk) {
-        // 日本の補助艦は改装でも1944年から（一般普及の後年側）。
-        if (!(p.owner === 'JP' && category === 'auxiliary' && year < 1944)) {
-          radar = true;
-          eligible = true;
-          if (fromYear == null || year < fromYear) fromYear = year;
-        }
-      }
     }
     return { radar, fromYear: eligible ? fromYear : null, category, eligible };
   }
@@ -785,7 +665,7 @@
     // 表示年代: opts.year（識別図譜の表示年代／艦艇詳細の現在年代）を優先し、
     // 無ければ識別図譜掲載年（catalogYear、無ければ建造解禁年 minYear）。
     const year = Number(opts.year) || Number(spec?.catalogYear || spec?.build?.catalogYear || spec?.build?.minYear) || 1935;
-    const refits = Array.isArray(opts.refits) ? opts.refits : [];
+    const refits = Array.isArray(opts.refits) ? opts.refits : (typeof opts.refits === 'string' && opts.refits ? [opts.refits] : []);
     const p = {
       classKey, layout: lay, kind, year,
       owner: spec?.owner || opts.owner || '', role: spec?.role || opts.role || '',
@@ -849,9 +729,10 @@
     }
     const ov = PARAM_OVERRIDES[classKey];
     if (ov) Object.assign(p, ov);
-    // 電探は個別上書き（kind等）確定後に陣営×艦種表で判定する。
+    // 電探は個別上書き（kind等）確定後に正本（ships.js radarFromYear）で判定する。
     // 小艇・護衛補助艦の細部除外判定（特攻艇等に大型艦の細部を付けない）。
-    p.smallCraft = p.layout === 'ss_midget' || RADAR_NEVER.has(classKey)
+    p.smallCraft = p.layout === 'ss_midget'
+      || (global.SolomonShips?.radarNeverKeys || []).includes(classKey)
       || (p.role === 'PB' && (Number(spec?.buoyancy) || 99) <= 12);
     p.escortAux = p.kind === 'auxiliary' && ['PB', 'DE', 'APD'].includes(p.role);
     const judged = judgeRadar(p, spec, year, refits, !!opts.radarFitted);
@@ -1672,7 +1553,6 @@
     renderSvg,
     assessDamage,
     overrideKeys: Object.keys(PARAM_OVERRIDES),
-    radarFromYear: RADAR_FROM_YEAR,
     lightBudget: LIGHT_BUDGET
   };
 })(window);

@@ -960,12 +960,19 @@
     return { ok: true, mergedCount: donorAlive.length, donorName: donorFleet.short };
   }
 
-  // 電探の年代ゲート（2026-12-20 全体歴史考証）:
+  // 電探の年代ゲート（2026-12-20 全体歴史考証、2026-12-24 正本化）:
   // 艦級諸元の電探値は後期姿の到達値であり、1935年時点から常時有効に
   // すると米英艦が史実より早く電探索敵を得て、技術ツリーの電探ノードと
-  // 二重計上になる。艦影描画（ui/ship-parametric-art.js RADAR_TABLE）と
-  // 同じ陣営×艦種別の実用化年で性能側も止める。現在年代はシナリオ生成・
-  // ターン進行・戦術状態生成・セーブ読込で setEraYear により同期する。
+  // 二重計上になる。電探の有効年はここ radarFromYear が唯一の正本で、
+  // 艦影描画（ui/ship-parametric-art.js）もこの判定を参照する。
+  // 陣営×艦種別の実用化・普及年で止め、1935年は全艦なし。範囲で示される
+  // 普及過程（例: 日本駆逐1943-44）は「電探性能値を持つ新鋭艦級が先行年、
+  // 一般艦級が後年」で表す。補助艦・哨戒艇は性能値を持つ艦級のみ
+  // （米工作艦・潜水母艦は艦隊補助艦として例外）。軽空母（CVL）は空母扱い、
+  // 護衛空母（CVE）は護衛空母扱い。蘭印は原則なしで亡命艦のみ、
+  // デ・ロイテル級等1942年2月時点で無装備のまま失われた艦級は
+  // RADAR_NEVER で明示除外する。現在年代はシナリオ生成・ターン進行・
+  // 戦術状態生成・セーブ読込で setEraYear により同期する。
   // 未同期（図鑑等の単体参照）では後期値をそのまま返すため既定は1945年。
   const RADAR_ERA_TABLE = {
     JP: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: 1943, auxiliary: 1944 },
@@ -978,8 +985,20 @@
     IT: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 },
     TH: {}, CN: {}, CCP: {}, MAN: {}, DE: { capital: 1941, carrier: 1941, escortCarrier: 1941, cruiser: 1941, destroyer: 1942, escort: 1942, submarine: 1942, aviation: 1942, auxiliary: 1943 }
   };
-  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943, shokaku_cv: 1942,
-    yamato_bb: null, fuso_1935_bb: null, nagato_1935_bb: null, aoba_early_ca: null, furutaka_early_ca: null, katori_asw_cl: 1944, hosho_1944_cv: 1944, nagato_1944_bb: 1944, kongo_1944_bb: 1944, tama_aa_cl: 1943 }; // 香取型対潜掃討艦は22号電探、鳳翔延長後は最終時の電探装備（艦影側と一致）
+  // 艦級例外（表より優先）。null は電探なし（改装前・新造時の形態）。
+  // 翔鶴型は艦級一般1943年で、1942年の翔鶴個別装備（21号）は個別艦の
+  // 明示装備として別途扱う。扶桑・大和の対空強化形態は形態の年から。
+  // 香取型対潜掃討艦は22号電探、鳳翔延長後は最終時の電探装備。
+  // 大和型新造時形態は武蔵1942年9月・大和1943年7月の21号初装備を受け
+  // 艦級一般1943年（性能値0でアンテナのみ。武蔵の1942年は個別装備で表す）。
+  // ラングレー（1937年水上機母艦化・1942年沈没）・ハーミーズ（1942年沈没）は
+  // 電探装備の確認が取れないため、軽空母の空母扱いから外して電探なし。
+  const RADAR_CLASS_YEAR = { richelieu_bb: 1941, tromp_class: 1943, pt_boat: 1943,
+    langley_cvl: null, uk_hermes_cv: null,
+    yamato_bb: 1943, yamato_1944_bb: 1944, yamato_1945_bb: 1945,
+    fuso_1935_bb: null, fuso_1944_bb: 1944,
+    nagato_1935_bb: null, aoba_early_ca: null, furutaka_early_ca: null,
+    katori_asw_cl: 1944, hosho_1944_cv: 1944, nagato_1944_bb: 1944, kongo_1944_bb: 1944, tama_aa_cl: 1943 };
   const RADAR_NEVER = new Set(['de_ruyter', 'java_class', 'soerabaia', 'admiralen_group1', 'admiralen_group2',
     'prins_van_oranje_class', 'maruyu_ss', 'kohyoteki_ss', 'koryu_ss', 'kaiten_ss', 'kairyu_ss',
     'maiale_ss', 'uk_xe_midget', 'shinyo_boat', 'type1_torpedo_boat', 'chidori_tb', 'otori_tb',
@@ -996,8 +1015,8 @@
   function radarCategoryOf(base) {
     const role = base?.role || '';
     if (role === 'BB') return 'capital';
-    if (role === 'CV') return 'carrier';
-    if (role === 'CVL' || role === 'CVE') return 'escortCarrier';
+    if (role === 'CV' || role === 'CVL') return 'carrier';
+    if (role === 'CVE') return 'escortCarrier';
     if (role === 'CA' || role === 'CL') return 'cruiser';
     if (role === 'DD') return 'destroyer';
     if (role === 'DE' || role === 'PB' || role === 'APD') return 'escort';
@@ -1005,17 +1024,49 @@
     if (role === 'CS' || role === 'AV') return 'aviation';
     return 'auxiliary';
   }
-  // その艦級・改装状態で電探が有効になる最初の年（null=有効にならない）
+  // その艦級・改装状態で電探が有効になる最初の年（null=有効にならない）。
+  // 艦影描画もこの戻り値で電探アンテナの有無を決める（正本はここだけ）。
   function radarFromYear(classKey, mods = []) {
     const base = SHIP_CLASSES[classKey];
     if (!base || RADAR_NEVER.has(classKey)) return null;
+    const category = radarCategoryOf(base);
+    const capable = (Number(base.airRadarNm) || 0) > 0 || (Number(base.surfaceRadarNm) || 0) > 0;
     let fromYear = classKey in RADAR_CLASS_YEAR
       ? RADAR_CLASS_YEAR[classKey]
-      : (RADAR_ERA_TABLE[base.owner]?.[radarCategoryOf(base)] ?? null);
-    // 対潜・電探強化改装は陣営別の下限年まで前倒しできる
-    if (modArray(mods).includes('asw_upgrade')) {
+      : (RADAR_ERA_TABLE[base.owner]?.[category] ?? null);
+    if (fromYear != null) {
+      // 補助艦・哨戒艇は性能値を持つ艦級のみ（米工作艦・潜水母艦を除く）。
+      // 性能値0の艦級に年代だけで電探を付けると、艦影と性能が食い違う。
+      if (category === 'auxiliary' && !capable
+        && !(base.owner === 'US' && (base.role === 'AR' || base.role === 'AS'))) fromYear = null;
+      else if (base.role === 'PB' && !capable) fromYear = null;
+      // 普及範囲の先行組: 性能値を持つ新鋭艦級は一般普及の1年前に出る。
+      // 日本駆逐（秋月・島風等1943年）と日本補助（防空基幹船・熊野丸は
+      // 船団防空の抽象化で史実の先行装備ではない）、米哨戒（PC等1942年）。
+      // 米駆逐はSC電探の量産装備が1942年からのため先行させず一般普及1942年。
+      // 艦級例外の年（PTボート1943年等）には先行を重ねない。
+      else if (capable && !(classKey in RADAR_CLASS_YEAR) && (
+        (base.owner === 'JP' && (category === 'destroyer' || category === 'auxiliary'))
+        || (base.owner === 'US' && base.role === 'PB'))) fromYear -= 1;
+    }
+    // 改装による前倒し: asw_upgrade のみ。陣営（下限なしは不可）、艦種
+    // （主力・空母・潜水艦は対象外で表どおり）、改装可否（艦級の
+    // refitOptions にあること）をすべて検証する。aa_1943/aa_1944 だけでは
+    // 電探にならない。日本補助艦は改装でも1944年から（一般普及の後年側）。
+    if (modArray(mods).includes('asw_upgrade')
+      && (base.refitOptions || []).includes('asw_upgrade')) {
       const floor = RADAR_ASW_REFIT_FLOOR[base.owner];
-      if (floor != null) fromYear = fromYear == null ? floor : Math.min(fromYear, floor);
+      const refitCategoryOk = ['cruiser', 'destroyer', 'escort', 'aviation'].includes(category)
+        || (category === 'auxiliary' && capable);
+      // 蘭印巡洋艦のように表で対象外の艦種は、例外艦級以外は改装でも出さない。
+      const tableOk = fromYear != null
+        || (classKey in RADAR_CLASS_YEAR && RADAR_CLASS_YEAR[classKey] != null)
+        || (category === 'escort' && base.role === 'PB');
+      if (floor != null && refitCategoryOk && tableOk) {
+        let refitYear = Math.max(floor, 1942);
+        if (base.owner === 'JP' && category === 'auxiliary') refitYear = Math.max(refitYear, 1944);
+        fromYear = fromYear == null ? refitYear : Math.min(fromYear, refitYear);
+      }
     }
     return fromYear;
   }
@@ -1025,6 +1076,7 @@
   }
 
   function getShipEffectiveStats(ship, factionState = null) {
+    if (!ship || typeof ship !== 'object') ship = { classKey: '' };
     if (!ship.parts?.length) ensureShipState(ship);
     const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, landingCraftCap: 0, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
     const mods = getShipAppliedMods(ship);
@@ -1127,9 +1179,26 @@
     const effectiveTorpPower = (!gunBlockedByList && totalTorps && activeTorps > 0 && torpStockOk) ? Math.round((base.torpPower || 0) * (activeTorps / totalTorps)) : 0;
 
     const bridgeDamaged = bridgeDamagedPart || commsDamaged, radarActive = !bridgeDamaged && powerRatio >= 0.5;
+    // 個別艦に電探装備が明示されている場合（翔鶴1942年の21号等、艦級値0に
+    // 対して艦側だけ値を持つ）は、艦級一般の普及年より前でも実装備として
+    // 有効にする。1935年には出さず、電探なし艦級（特殊潜航艇等）も除く。
+    // 個別装備は種別ごとに解放する（水上だけの個別値で対空の艦級値まで
+    // 前倒ししない）。異常値（文字列・NaN・負値）は無効化し、未知艦級と
+    // 電探なし艦級では解放しない（艦影側 judgeRadar と対になる）。
+    const radarNmOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+    const individualOk = Boolean(SHIP_CLASSES[ship.classKey])
+      && !RADAR_NEVER.has(ship.classKey) && currentEraYear >= 1940;
+    const individualSurface = individualOk
+      ? radarNmOf(ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm) : 0;
+    const individualAir = individualOk
+      ? radarNmOf(ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm) : 0;
     const radarEraOk = radarActiveInEra(ship.classKey, mods);
-    const rawSurfaceRadar = radarEraOk ? (ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm ?? base.surfaceRadarNm ?? 0) : 0;
-    const rawAirRadar = radarEraOk ? (ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm ?? 0) : 0;
+    const rawSurfaceRadar = Math.max(
+      radarEraOk ? radarNmOf(ship.equipment?.surfaceRadar?.rangeNm ?? ship.surfaceRadarNm ?? base.surfaceRadarNm) : 0,
+      individualSurface);
+    const rawAirRadar = Math.max(
+      radarEraOk ? radarNmOf(ship.equipment?.airRadar?.rangeNm ?? ship.airRadarNm ?? base.airRadarNm) : 0,
+      individualAir);
 
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
     const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasAaDefense ? 'aa_defense' : undefined;
@@ -1535,7 +1604,7 @@
 
       if (isNight && hasSurfaceRadar) {
         logs.push(`・${attacker.short}は水上電探によるレーダー照準射撃を実施！`);
-        attShips.forEach((sh) => { if ((SHIP_CLASSES[sh.classKey]?.surfaceRadarNm || 0) >= dist) logistics?.recordCatalogIntel?.(intelCatalog, defender.owner, 'ships', sh.classKey, 3, '夜間交戦にて高精度な水上射撃電探の運用を確認'); });
+        attShips.forEach((sh) => { if ((getShipEffectiveStats(sh, attFact).surfaceRadarNm || 0) >= dist) logistics?.recordCatalogIntel?.(intelCatalog, defender.owner, 'ships', sh.classKey, 3, '夜間交戦にて高精度な水上射撃電探の運用を確認'); });
       }
 
       let gunHits = 0, outOfRangeCount = 0, auxHits = 0;
@@ -2221,6 +2290,8 @@
     mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
     getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
-    getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
+    getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf,
+    radarNeverKeys: [...RADAR_NEVER],
+    applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };
 })(window);

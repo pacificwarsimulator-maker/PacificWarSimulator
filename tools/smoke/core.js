@@ -1493,17 +1493,19 @@ try {
     const noRadar = (svg) => svg.includes('data-radar="0"') && radarParts(svg) === 0;
     const R = (k, year, refits) => art.deriveParams(silClasses[k].layout, k, silClasses[k], null, { year, refits }).radar;
     // 日本: 主力/巡1943、駆逐は性能値あり1943・一般1944、潜水1944、補助は性能値あり1943
-    // 大和型は新造時（yamato_bb）電探なし、1944年改装後艦級から電探あり
-    const jpOk = !R('yamato_bb', 1942) && !R('yamato_bb', 1943) && !R('yamato_bb', 1945)
+    // 大和型新造時形態は1943年から電探あり（武蔵1942・大和1943年初装備。監査2026-12-24）
+    const jpOk = !R('yamato_bb', 1942) && R('yamato_bb', 1943) && R('yamato_bb', 1945)
       && !R('yamato_1944_bb', 1943) && R('yamato_1944_bb', 1944)
       && !R('yamato_1945_bb', 1944) && R('yamato_1945_bb', 1945)
       && !R('kagero_dd', 1943) && R('kagero_dd', 1944) && R('akizuki_dd', 1943)
       && !R('i_boat_ss', 1943) && R('i_boat_ss', 1944) && !R('kohyoteki_ss', 1945)
       && R('tp_aa_escort_ship', 1943) && !R('tp_transport', 1945)
       && !R('shokaku_cv', 1935) && R('shokaku_cv', 1943);
-    // 米国主力1940・駆逐1941(性能値あり)-42・潜水1942、英国主力1940・駆逐護衛1941、豪1942
+    // 米国主力1940・駆逐1942（SC量産装備。監査2026-12-24）・潜水1942、英国主力1940・駆逐護衛1941、豪1942
     const usUkAuOk = !R('nc_bb', 1939) && R('nc_bb', 1940)
-      && R('benson_dd', 1941) && !R('clemson_dd', 1941) && R('clemson_dd', 1942)
+      && !R('benson_dd', 1941) && R('benson_dd', 1942) && !R('clemson_dd', 1941) && R('clemson_dd', 1942)
+      && !R('pt_boat', 1942) && R('pt_boat', 1943)
+      && !R('langley_cvl', 1945) && !R('uk_hermes_cv', 1945)
       && !R('gato_ss', 1941) && R('gato_ss', 1942)
       && !R('uk_king_george_v_bb', 1939) && R('uk_king_george_v_bb', 1940)
       && !R('uk_vw_dd', 1940) && R('uk_vw_dd', 1941) && R('uk_flower_corvette', 1941)
@@ -1582,7 +1584,7 @@ try {
       '陽炎型駆逐艦', null, { year: 1943 });
     const legacy = silUi.buildLegacySilhouette('bb_us', 'iowa_bb', { year: 1945 });
     const cat1944 = silUi.buildShipCatalogArt('bb', 'yamato_1944_bb', '大和型戦艦（1944年改装後）', { year: 1944 });
-    const wiringOk = noRadar(cat1935) && noRadar(cat1943) && hasRadar(cat1944)
+    const wiringOk = noRadar(cat1935) && hasRadar(cat1943) && hasRadar(cat1944)
       && cat1943.includes('data-art-detail="light"') && !cat1943.includes('data-ship-damage-overlay')
       && hasRadar(detailRefit) && detailRefit.includes('data-art-detail="full"')
       && legacy.includes('data-radar="0"') && legacy.includes('data-year="1945"')
@@ -1642,6 +1644,69 @@ try {
     const legIds = [leg1, leg2].flatMap((x) => [...x.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
     const legOk = new Set(legIds).size === legIds.length;
     return encOk && lockOk && robustOk && radarOk && smallOk && lightDmgOk && legOk;
+  })(), '');
+  check('電探年代正本化: 全艦級で艦影年＝性能年（改装込み）・1935年なし・翔鶴個別・図鑑表示', (() => {
+    const art = globalThis.SolomonShipParametricArt;
+    const ships = globalThis.SolomonShips;
+    // 全艦級×改装有無で艦影の表示年と性能の有効年が一致し、年代ごとの
+    // 有無も一致する（不一致98艦級の再発防止）。1935年は全艦なし。
+    const allOk = Object.entries(silClasses).every(([k, sc]) => {
+      const lay = sc.role === 'CS' ? 'cs' : sc.layout;
+      return [[], ['asw_upgrade'], ['aa_1944']].every((refits) => {
+        const p = art.deriveParams(lay, k, sc, null, { year: 1949, refits });
+        if (p.radarFromYear !== ships.radarFromYear(k, refits)) return false;
+        return [1935, 1940, 1941, 1942, 1943, 1944, 1945].every((year) =>
+          art.deriveParams(lay, k, sc, null, { year, refits }).radar
+            === ships.radarActiveInEra(k, refits, year));
+      }) && !art.deriveParams(lay, k, sc, null, { year: 1935 }).radar;
+    });
+    // 先行組・軽空母・形態例外・補助艦ゲートの代表値
+    const spotOk = ships.radarFromYear('akizuki_dd', []) === 1943
+      && ships.radarFromYear('kagero_dd', []) === 1944
+      && ships.radarFromYear('kagero_dd', ['asw_upgrade']) === 1943
+      && ships.radarFromYear('benson_dd', []) === 1942
+      && ships.radarFromYear('pt_boat', []) === 1943
+      && ships.radarFromYear('langley_cvl', []) === null
+      && ships.radarFromYear('uk_hermes_cv', []) === null
+      && ships.radarFromYear('yamato_bb', []) === 1943
+      && ships.radarFromYear('clemson_dd', []) === 1942
+      && ships.radarFromYear('independence_cvl', []) === 1940
+      && ships.radarFromYear('fuso_1944_bb', []) === 1944
+      && ships.radarFromYear('yamato_1945_bb', []) === 1945
+      && ships.radarFromYear('shokaku_cv', []) === 1943
+      && ships.radarFromYear('tp_transport', []) === null
+      && ships.radarFromYear('pb_patrol', []) === null
+      && ships.radarFromYear('pb_patrol', ['asw_upgrade']) === 1943
+      && ships.radarFromYear('fulton_as', []) === 1943;
+    // 翔鶴個別装備は1942年でも有効、瑞鶴（艦級一般）は1943年から
+    ships.setEraYear(1942);
+    const shokakuOk = ships.getShipEffectiveStats(
+      { classKey: 'shokaku_cv', name: '翔鶴', airRadarNm: 30, mods: [] }, null).airRadarNm === 30
+      && ships.getShipEffectiveStats(
+        { classKey: 'shokaku_cv', name: '瑞鶴', mods: [] }, null).airRadarNm === 0;
+    // 個別装備は種別ごとに解放し、異常値・未知艦級では解放しない（監査2026-12-24）
+    ships.setEraYear(1940);
+    const indivOk = ships.getShipEffectiveStats(
+      { classKey: 'akizuki_dd', name: '秋月', surfaceRadarNm: 9, mods: [] }, null).airRadarNm === 0
+      && ships.getShipEffectiveStats(
+        { classKey: 'akizuki_dd', name: '秋月', surfaceRadarNm: 9, mods: [] }, null).surfaceRadarNm === 9
+      && ships.getShipEffectiveStats(
+        { classKey: 'shokaku_cv', name: '翔鶴', airRadarNm: '30', mods: [] }, null).airRadarNm === 30
+      && ships.getShipEffectiveStats(
+        { classKey: 'shokaku_cv', name: '翔鶴', airRadarNm: NaN, mods: [] }, null).airRadarNm === 0
+      && ships.getShipEffectiveStats(
+        { classKey: 'unknown_ship', name: '不明', airRadarNm: 30, mods: [] }, null).airRadarNm === 0
+      && ships.getShipEffectiveStats(null, null).airRadarNm === 0;
+    ships.setEraYear(1945);
+    // 図鑑の電探行が正本の有効年と一致する
+    const enc = globalThis.SolomonWeaponEncyclopedia;
+    const entry = (k) => enc.collectEntries().find((e) => e.kind === 'ship' && e.key === k);
+    const encOk = enc.detailHtml(entry('akizuki_dd')).includes('電探（ゲーム内）')
+      && enc.detailHtml(entry('akizuki_dd')).includes('1943年以降有効')
+      && enc.detailHtml(entry('tp_transport')).includes('電探（ゲーム内）</span><b>なし</b>')
+      && enc.detailHtml(entry('pb_patrol')).includes('改装で装備')
+      && enc.detailHtml(entry('kagero_dd')).includes('対潜・電探強化改装後は1943年以降');
+    return allOk && spotOk && shokakuOk && indivOk && encOk;
   })(), '');
   check('識別図譜で鳳翔パラメータ駆動艦影・識別点・区画表示が併記される', (() => {
     // 同期描画のため再描画でも同じ艦影が出る（検索再描画で点滅しない）

@@ -261,6 +261,22 @@
       // 砲撃力0（砲撤去艦）も明示する（監査2026-12-23）
       add('砲撃力（ゲーム内）', s.gunPower != null ? String(s.gunPower) : '');
       add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
+      // 電探は艦影・性能と同じ正本（ships.js radarFromYear）の有効年で示す。
+      // 対潜・電探強化改装で前倒し／新規装備になる艦級はその旨も併記する
+      // （対空・対潜行の「汎用改装後」併記と対称。監査2026-12-24）。
+      const radarFrom = window.SolomonShips?.radarFromYear?.(e.key, []);
+      const radarRefitFrom = (s.refitOptions || []).includes('asw_upgrade')
+        ? window.SolomonShips?.radarFromYear?.(e.key, ['asw_upgrade']) : null;
+      const radarRefitNote = radarRefitFrom != null && radarRefitFrom !== radarFrom
+        ? `（対潜・電探強化改装後は${radarRefitFrom}年以降）` : '';
+      const radarText = radarFrom == null
+        ? (radarRefitNote ? `改装で装備${radarRefitNote}` : 'なし')
+        : (s.surfaceRadarNm || s.airRadarNm)
+          ? `${s.surfaceRadarNm ? `水上${s.surfaceRadarNm}nm` : ''}${s.surfaceRadarNm && s.airRadarNm ? '・' : ''}${s.airRadarNm ? `対空${s.airRadarNm}nm` : ''}（${radarFrom}年以降有効）${radarRefitNote}`
+          : s.role === 'SS'
+            ? `${radarFrom}年以降に装備（艦影表示のみ。潜水艦の索敵距離は増えません）${radarRefitNote}`
+            : `${radarFrom}年以降に装備（索敵距離は技術・艦隊編成で決まります）${radarRefitNote}`;
+      add('電探（ゲーム内）', radarText);
       // 変換型の専用改装は汎用改装後表示に乗らないため別行で出す
       // （香取型の対潜14が図鑑で見えなかった。監査2026-12-23）。
       const convertRefits = (s.refitOptions || [])
