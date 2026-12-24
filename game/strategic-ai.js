@@ -156,9 +156,10 @@
     // （最優先拠点のセメント不足で全国の建設が止まらないようにする）
     // 名目産出ではなく損傷を差し引いた実効産出で判定する（工場損傷時の誤判定防止）
     const cementPerLv = world.REFINING_RECIPES?.cementPlant?.outputsPerLv?.cement ?? 0;
-    const nationalCementProd0 = ownBases.reduce((a, b) => a + (econ.innateCementOf ? econ.innateCementOf(b) : (b.innateCementProd || 0))
+    const nationalCementProd0 = ownBases.reduce((a, b) => a + ((econ.innateCementOf ? econ.innateCementOf(b) : (b.innateCementProd || 0))
       + (econ.effectiveIndustryLv ? econ.effectiveIndustryLv(b, 'cementPlant')
-        : Math.max(0, (b.industry?.cementPlant || 0) - (b.industryDamage?.cementPlant || 0))) * cementPerLv, 0);
+        : Math.max(0, (b.industry?.cementPlant || 0) - (b.industryDamage?.cementPlant || 0))) * cementPerLv)
+      * (econ.occupationProductionMul ? econ.occupationProductionMul(b) : 1), 0);
     // セメント自給が細い国はセメント工場の実費用で着工を許す（費用は施設定義が正本。在庫も併用）
     const cementDef = world.INDUSTRIAL_FACILITY_TYPES?.cementPlant?.cost || {};
     const cementStock = ownBases.reduce((a, b) => a + Math.max(0, b.cement || 0), 0);
@@ -509,6 +510,7 @@
         const matches = localCatalog.filter((c) => {
           const r = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
           if (r !== role || (shipCountByClass[c.classKey] || 0) >= classCap) return false;
+          if (dy.owner === 'MAN' && ['BB', 'CV', 'CVL', 'CVE'].includes(r)) return false; // 満州国主力艦禁止で空転させない
           // 河川艦艇は需要目標の範囲内かつ配備先候補がある場合だけ（3b）
           let costMul = 1;
           if (isRiverineClass(c.classKey)) {
@@ -2999,13 +3001,13 @@
     if (kind === 'merchantCargo') {
       if (side === 'JP') return y < 1937 ? 1.05 : y < 1940 ? 1.2 : y < 1942 ? 1.45 : 1.55;
       if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.05 : y < 1943 ? 1.5 : y < 1944 ? 2.3 : y < 1945 ? 3.1 : 3.5);
-      if (side === 'UK') return 0.95;
+      if (side === 'UK') return 0.88; // 移管分と相殺し英国船腹が膨らみすぎない目標
       return atWar ? 1.02 : 0.99;
     }
     if (kind === 'merchantTanker') {
       if (side === 'JP') return y < 1940 ? 1.5 : y < 1942 ? 2.2 : 2.6; // タンカー偏重で貨物建造を止めない水準
       if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.2 : y < 1943 ? 1.6 : y < 1944 ? 2.1 : y < 1945 ? 2.6 : 2.9);
-      if (side === 'UK') return 0.95;
+      if (side === 'UK') return 0.90;
       return atWar ? 1.02 : 0.99;
     }
     if (kind === 'railLocomotive') {

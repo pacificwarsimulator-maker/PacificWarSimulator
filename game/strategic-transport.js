@@ -30,6 +30,16 @@
   Object.keys(cp[bucket]).forEach((k) => { cp[bucket][k] = finiteNonNeg(cp[bucket][k]);});
   });
   if (!cp.status || typeof cp.status!== 'object') cp.status = {};
+  // 輸入資金台帳（外貨・借款の抽象化）。旧セーブは上限60%から開始し遡及課金しない。
+  if (!cp.importFunds || typeof cp.importFunds !== 'object') cp.importFunds = {};
+  const funds = cp.importFunds;
+  funds.cap = Number.isFinite(funds.cap) ? Math.max(100, Math.min(300, funds.cap)) : 300;
+  funds.balance = Number.isFinite(funds.balance) ? Math.max(0, Math.min(funds.cap, funds.balance)) : Math.round(funds.cap * 0.6);
+  funds.incomeTotal = finiteNonNeg(funds.incomeTotal);
+  funds.spentTotal = finiteNonNeg(funds.spentTotal);
+  funds.shortageTurns = Math.round(finiteNonNeg(funds.shortageTurns));
+  funds.lastIncome = finiteNonNeg(funds.lastIncome);
+  funds.lastTurn = Math.round(finiteNonNeg(funds.lastTurn));
   return cp;
   }
   function ensureAidRoutes(strategicState, year) {
@@ -1709,6 +1719,18 @@
   // === 中国軍の調達（輸入・供与・鹵獲） ===
   // 国内生産品は従来通り工場生産。輸入品は港湾支配、供与品は援蒋ルート開閉、
   // 共産党軍の鹵獲品は拠点占領（logistics.captureBase）と限定的な国民党供与で届く。
+  const importUnitCost = (sp) => {
+    const c = sp?.build?.cost || [];
+    return Math.max(4, Math.round(((c[0] || 0) + (c[1] || 0) + (c[2] || 0)) / 18));
+  };
+  function chinaImportFundsIncome(strategicState, st) {
+    const civilian = (strategicState.bases || []).filter((b) => b.owner === 'CN')
+      .reduce((a, b) => a + Math.max(0, (b.industry?.civilianFactory || 0) - (b.industryDamage?.civilianFactory || 0)), 0);
+    const base = 2 + civilian * 0.22 + (st.effectivePortWeight || 0) * 0.55
+      + (st.hkOpen ? 2.5 * Math.max(0, Math.min(1, st.hkApproachRate ?? 1)) : 0);
+    // 輸入経路が止まれば外貨収入も止まる（封鎖中の貯金を防ぐ）
+    return Math.round(base * (st.atWarJP ? 0.55 : 1) * Math.max(0, Math.min(1, st.importFactor || 0)));
+  }
   function chinaProcurementStatus(strategicState, dateInfo) {
     ensureAidRoutes(strategicState, dateInfo?.year);
     const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
@@ -1761,6 +1783,15 @@
     const cp = ensureChinaProcurement(strategicState);
     const st = chinaProcurementStatus(strategicState, dateInfo);
     cp.status = { importFactor: st.importFactor, blockadeBand: st.blockadeBand, cnPorts: st.cnPorts, hkOpen: st.hkOpen, suRoutes: st.suRoutes, usRoutes: st.usRoutes, year: dateInfo.year, month: dateInfo.month };
+    const turnNo = Math.round(strategicState.currentTurn || 0);
+    if (turnNo > 0 && cp.importFunds.lastTurn < turnNo) {
+      cp.importFunds.lastTurn = turnNo;
+      const income = chinaImportFundsIncome(strategicState, st);
+      cp.importFunds.lastIncome = income;
+      const added = Math.max(0, Math.min(cp.importFunds.cap, cp.importFunds.balance + income) - cp.importFunds.balance);
+      cp.importFunds.balance += added;
+      cp.importFunds.incomeTotal += added; // 上限で溢れた分は収入に数えない
+    }
     if (!(strategicState.bases || []).some((b) => b.owner === 'CN' || b.owner === 'CCP')) return cp;
     // 重慶喪失時は供与（援蒋ルート経由）を止める。輸入は港湾支配のみで判定する。
     const aidOpen = st.chongqingCN;
@@ -1769,19 +1800,33 @@
     if (st.importFactor > 0 && (strategicState.bases || []).some((b) => b.owner === 'CN')) {
       const openRoutes = [...st.usRoutes, ...st.suRoutes];
       runCreditChannel(cp, 'import', 0.14 * st.importFactor, () => {
-        const ground = procurementCandidates(strategicState, 'ground', 'CN', 'import', dateInfo)
+        const affordable = (c) => importUnitCost(c.sp) <= cp.importFunds.balance;
+        const groundAll = procurementCandidates(strategicState, 'ground', 'CN', 'import', dateInfo)
           .filter((c) => !c.sp.procurement.routes || c.sp.procurement.routes.some((r) => openRoutes.includes(r)));
-        const air = procurementCandidates(strategicState, 'air', 'CN', 'import', dateInfo)
+        const airAll = procurementCandidates(strategicState, 'air', 'CN', 'import', dateInfo)
           .filter((c) => !c.sp.procurement.routes || c.sp.procurement.routes.some((r) => openRoutes.includes(r)));
+        const ground = groundAll.filter(affordable), air = airAll.filter(affordable);
+        if ((groundAll.length || airAll.length) && !ground.length && !air.length) {
+          if (cp.importFunds.lastShortageTurn !== turnNo) { cp.importFunds.lastShortageTurn = turnNo; cp.importFunds.shortageTurns += 1; }
+          return null;
+        }
         const useAir = air.length && (!ground.length || rngRandom() < 0.3);
         const pick = pickWeighted(useAir ? air : ground);
         if (!pick) return null;
         const capLeft = pick.sp.procurement.totalCap
           ? Math.max(0, pick.sp.procurement.totalCap - finiteNonNeg(cp.deliveredByKey[pick.key]) - finiteNonNeg(cp.reservedByKey?.[pick.key])) : Infinity;
-        const lot = Math.min(capLeft, Math.max(1, Math.round((pick.sp.build?.lotSize || 4) * 0.75)));
+        const unitCost = importUnitCost(pick.sp);
+        const affordableLot = Math.floor(cp.importFunds.balance / unitCost);
+        const lot = Math.min(capLeft, affordableLot, Math.max(1, Math.round((pick.sp.build?.lotSize || 4) * 0.75)));
+        if (lot <= 0) { if (cp.importFunds.lastShortageTurn !== turnNo) { cp.importFunds.lastShortageTurn = turnNo; cp.importFunds.shortageTurns += 1; } return null; }
         const delivered = useAir
           ? deliverAircraft(strategicState, 'CN', ['nanjing', 'guangzhou', 'wuhan', 'chongqing'], pick.key, Math.min(6, lot))
           : deliverGroundEquipment(strategicState, 'CN', ['nanjing', 'guangzhou', 'wuhan', 'chongqing'], pick.key, lot);
+        if (delivered > 0) {
+          const spent = delivered * unitCost;
+          cp.importFunds.balance = Math.max(0, cp.importFunds.balance - spent);
+          cp.importFunds.spentTotal += spent;
+        }
         return { kind: useAir ? 'air' : 'ground', pick, delivered };
       });
     }
@@ -1837,7 +1882,11 @@
       + procurementCandidates(strategicState, 'air', 'CN', 'aid', d, ['aid_northwest']).length > 0;
     const hasUS = procurementCandidates(strategicState, 'ground', 'CN', 'aid', d, ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift']).length
       + procurementCandidates(strategicState, 'air', 'CN', 'aid', d, ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift']).length > 0;
+    const fundRatio = cp.importFunds.balance / Math.max(1, cp.importFunds.cap);
+    const fundsBand = fundRatio >= 0.6 ? '潤沢（推定）' : fundRatio >= 0.3 ? '中程度（推定）'
+      : fundRatio >= 0.1 ? '逼迫（推定）' : '枯渇に近い（推定）';
     return {
+      importFundsBand: fundsBand,
       importText: st.importFactor <= 0 ? '停止（輸入港を喪失）'
         : !hasImport ? '契約終了（対象兵器なし）'
         : st.atWarJP ? `納入中（沿岸封鎖で${st.blockadeBand}模様）`
@@ -1850,14 +1899,13 @@
         : !st.usRoutes.length ? '停止（援蒋ルート遮断／未開始）'
         : !hasUS ? '契約終了（対象兵器なし）'
         : '納入中（推定）',
-      totals: cp.totals, deliveredByKey: cp.deliveredByKey, reservedByKey: cp.reservedByKey,
-      modeLabel: PROCUREMENT_MODE_LABEL
+      modeLabel: PROCUREMENT_MODE_LABEL // 正確な納入量・資金残高は要約APIでも返さない
     };
   }
 
   const transportExports = {
     processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, 
-    ensureChinaProcurement, ensureAidRoutes, procurementCandidates, processRailwayNetworkDistribution,
+    ensureChinaProcurement, ensureAidRoutes, procurementCandidates, importUnitCost, chinaImportFundsIncome, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
     createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
     planConvoyLeg, reserveAutoConvoyRiverCapacity, convoyLegPass,

@@ -680,7 +680,8 @@ try {
       Object.entries(items).forEach(([res, cap]) => {
         const domRef = trade.DOMESTIC_DEMAND_REFERENCE[partner]?.[res];
         if (domRef !== undefined && st.bases.some((b) => b.owner === partner)) {
-          const dom = Math.round(trade.partnerDomesticDemand(st, partner, res));
+          const dom = Math.round(trade.partnerDomesticDemand(st, partner, res)
+            + trade.partnerActualJobDemand(st, partner, res));
           if (Math.abs(dom - domRef) > 1) { ok = false; detail.push(`${partner}.${res} dom ${dom}!=${domRef}`); }
         }
         const ratioRef = trade.INITIAL_OUTPUT_RATIO[partner]?.[res];
@@ -1972,6 +1973,155 @@ try {
     && Boolean(hist.processConditionLinkage(stOld, [])));
 } catch (e) { check('条件連動回帰', false, e.stack); }
 
+
+
+console.log('[経済・調達残提案] セメント・占領生産・配分月粒度・船腹移管・再派遣・中国輸入資金回帰');
+try {
+  const hist = globalThis.SolomonHistorical, econ = globalThis.SolomonStrategicEconomy,
+    off = globalThis.SolomonStrategicOffmap, transport = globalThis.SolomonStrategicTransport;
+  const mk = (y = 1935, m = 1) => { const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = y; st.eraMonth = m; hist.ensureHistoricalSystems(st); return st; };
+  // レシピ質量収支
+  const rec = world.REFINING_RECIPES;
+  check('経済残提案: レシピ歩留まりが100%を超えずセメント窯は石炭を消費する',
+    Object.values(rec.refinery.outputsPerLv).reduce((a, v) => a + v, 0) < rec.refinery.inputPerLv
+    && rec.aluminumSmelter.outputsPerLv.aluminum < rec.aluminumSmelter.inputPerLv
+    && rec.ammoFactory.outputsPerLv.ammo <= rec.ammoFactory.inputPerLv * 1.3
+    && rec.cementPlant.outputsPerLv.cement === 40 && rec.cementPlant.coalPerLv === 10);
+  // 占領後生産逓減（表示・実処理共通コア）
+  const stOcc = mk();
+  const occBase = stOcc.bases.find((b) => b.owner === 'JP' && (b.prodPerTurn.cement || 0) > 0);
+  occBase.security = 70; delete occBase.allyBurdenFactor;
+  const bdFull = econ.simulateBaseIndustry(occBase, stOcc.factions).breakdown.cement.produced;
+  occBase.security = 38;
+  const bdOcc = econ.simulateBaseIndustry(occBase, stOcc.factions).breakdown.cement.produced;
+  check('経済残提案: 占領直後（治安38）は生産約70%・治安70で満額',
+    Math.abs(econ.occupationProductionMul({ owner: 'JP', security: 38 }) - 0.703) < 0.01
+    && econ.occupationProductionMul({ owner: 'JP', security: 70 }) === 1
+    && bdOcc < bdFull && bdOcc >= Math.floor(bdFull * 0.6),
+    JSON.stringify({ bdFull, bdOcc }));
+  // 配分月粒度
+  check('経済残提案: 配分は開戦月で切り替わり中間帯を挟む',
+    hist.initialAllocation('JP', 'steel', 1937, 6).civilian > hist.initialAllocation('JP', 'steel', 1937, 7).civilian
+    && hist.initialAllocation('US', 'steel', 1941, 11).civilian > hist.initialAllocation('US', 'steel', 1941, 12).civilian
+    && hist.initialAllocation('US', 'steel', 1940, 7).civilian < hist.initialAllocation('US', 'steel', 1937, 1).civilian
+    && hist.initialAllocation('IT', 'steel', 1943, 9).civilian > hist.initialAllocation('IT', 'steel', 1943, 8).civilian);
+  // 工事費 via 折れ線長
+  const stRail = mk();
+  const cands = hist.railwayConstructionCandidates(stRail, 'tokyo');
+  check('経済残提案: 鉄道工事見積もりは距離nmを持ち費用と整合する',
+    cands.length > 0 && cands.every((c) => c.quote.nm >= 60 && c.quote.cost.cement > 0),
+    JSON.stringify(cands.map((c) => [c.label, c.quote.nm])));
+  // 満州国条約迂回
+  const stMan = mk(1935, 1);
+  const dalian = stMan.bases.find((b) => b.id === 'dalian');
+  dalian.owner = 'MAN'; dalian.isDockyard = true; dalian.portLv = Math.max(4, dalian.portLv || 0);
+  const bbClass = Object.entries(globalThis.SolomonShips.SHIP_CLASSES)
+    .find(([, sc]) => sc.role === 'BB' && sc.owner === 'JP')?.[0];
+  const manCheck = hist.canStartShipConstruction(stMan, dalian, bbClass);
+  check('経済残提案: 満州国は戦艦・空母を建造できない',
+    manCheck.ok === false && /満州国/.test(manCheck.reason), JSON.stringify(manCheck));
+  // 英国船腹移管: 米国建造分は米国船腹から差し引かれ上限内で到着する
+  const stUkT = mk(1943, 6);
+  hist.setPair(stUkT, 'UK', 'DE', { alignment: 'hostile', war: true });
+  hist.setPair(stUkT, 'JP', 'US', { alignment: 'hostile', war: true });
+  const ukCargo0 = stUkT.historical.shipping.UK.cargo, usCargo0 = stUkT.historical.shipping.US.cargo;
+  for (let i = 0; i < 80; i++) { stUkT.currentTurn = 100 + i; off.processUkShippingTransfers(stUkT, [], 3); }
+  const tr = off.ensureShippingTransfers(stUkT);
+  check('経済残提案: 英国船腹移管は累計上限内・米国分は米国船腹と相殺',
+    tr.totals.usBuilt > 0 && tr.totals.usBuilt <= off.UK_TRANSFER.usBuilt.cap
+    && tr.totals.charter <= off.UK_TRANSFER.charter.cap
+    && stUkT.historical.shipping.US.cargo < usCargo0
+    && stUkT.historical.shipping.UK.cargo > ukCargo0 - 100000,
+    JSON.stringify({ totals: tr.totals, uk: stUkT.historical.shipping.UK.cargo, us: stUkT.historical.shipping.US.cargo }));
+  // 独伊オフマップ商船
+  const stAxis = mk(1941, 6);
+  stAxis.historical.shipping.DE.cargo = Math.round(stAxis.historical.shipping.DE.cargo * 0.6);
+  const deCargo0 = stAxis.historical.shipping.DE.cargo;
+  for (let i = 0; i < 120; i++) off.processAxisOffmapShipping(stAxis, [], 3);
+  check('経済残提案: 独伊オフマップ商船建造で船腹が回復する（同時1ロット）',
+    stAxis.historical.shipping.DE.cargo > deCargo0
+    && off.ensureAxisOffmap(stAxis).DE.queue.length <= 1,
+    JSON.stringify({ de: [deCargo0, stAxis.historical.shipping.DE.cargo] }));
+  // イーグル再派遣保証
+  const stEagle = mk(1937, 1);
+  for (let i = 0; i < 60; i++) off.processHistoricalRedeployments(stEagle, [], 3);
+  const eagleFleet = stEagle.fleets.find((f) => f.owner === 'UK'
+    && (f.ships || []).some((sh) => sh.classKey === 'uk_eagle_cv'));
+  check('経済残提案: イーグルは1937年再派遣で艦載機付き到着する',
+    Boolean(eagleFleet) && eagleFleet.ships[0].airUnits.uk_osprey === 9
+    && off.ensureRedeployments(stEagle).eagle.status === 'done');
+  // ベアルン再派遣保証（敵港へ出さない）
+  const stBearn = mk(1945, 7);
+  for (let i = 0; i < 60; i++) off.processHistoricalRedeployments(stBearn, [], 3);
+  const bearnFleet = stBearn.fleets.find((f) => f.owner === 'FR'
+    && (f.ships || []).some((sh) => sh.classKey === 'bearn_cv'));
+  check('経済残提案: ベアルンは1945年再派遣で仏印友好港へ到着する',
+    Boolean(bearnFleet) && ['saigon', 'haiphong', 'cam_ranh', 'da_nang'].includes(bearnFleet.dockedBaseId),
+    JSON.stringify({ docked: bearnFleet?.dockedBaseId }));
+  // レンジャー編入接続
+  const stRanger = mk();
+  const rangerJob = stRanger.buildQueue.find((q) => q.id === 'build_init_ranger');
+  check('経済残提案: レンジャー初期ジョブは希望艦隊と艦載機を持つ',
+    rangerJob?.historicalArrival?.preferredFleetId === 'us_1935_pacific'
+    && rangerJob.historicalArrival.airUnits.f4b_4 === 18
+    && rangerJob.historicalArrival.airUnits.sbu_1 === 18);
+  // 仏印自活目標
+  check('経済残提案: 仏印自活目標は1945年3月に0.47まで下がる',
+    hist.frReplenishTarget(mk(1945, 3)) === 0.47
+    && hist.CONDITION_LINKAGE.fr.excessAgingAnnualRate > 0);
+  // 中国輸入資金
+  const stCn = mk(1936, 6);
+  stCn.currentTurn = 10;
+  transport.processChinaProcurement(stCn, { year: 1936, month: 6 }, []);
+  const funds = transport.ensureChinaProcurement(stCn).importFunds;
+  const summaryCn = transport.chinaProcurementSummary(stCn);
+  check('経済残提案: 中国輸入資金台帳と推定帯表示がある',
+    funds.cap > 0 && funds.balance >= 0 && funds.balance <= funds.cap
+    && /推定/.test(summaryCn.importFundsBand),
+    JSON.stringify({ funds, band: summaryCn.importFundsBand }));
+  const stCnPoor = mk(1936, 6);
+  const cpPoor = transport.ensureChinaProcurement(stCnPoor);
+  cpPoor.importFunds.balance = 0; cpPoor.credit.import = 0.99;
+  stCnPoor.currentTurn = 20;
+  transport.processChinaProcurement(stCnPoor, { year: 1936, month: 6 }, []);
+  check('経済残提案: 資金不足時は輸入が止まりクレジット上限0.99を保つ',
+    cpPoor.credit.import <= 0.99 && cpPoor.importFunds.balance >= 0,
+    JSON.stringify({ credit: cpPoor.credit.import, funds: cpPoor.importFunds }));
+  // 監査修正: 同盟負担と占領逓減は小さい方・主原料消費も稼働率に比例
+  check('経済残提案監査: 同盟負担があっても占領逓減は消えず境界で跳ねない',
+    Math.abs(econ.occupationProductionMul({ owner: 'MAN', security: 0, allyBurdenFactor: 0.999 }) - 0.35) < 1e-9
+    && Math.abs(econ.occupationProductionMul({ owner: 'MAN', security: 70, allyBurdenFactor: 0.9 }) - 0.9) < 1e-9);
+  const stRef = mk(); const refBase = stRef.bases.find((b) => b.owner === 'JP' && (b.industry?.refinery || 0) > 0);
+  refBase.crudeOil = 5000; refBase.heavyOil = 0; refBase.diesel = 0; refBase.avgas = 0; refBase.coal = 5000;
+  refBase.security = 70; delete refBase.allyBurdenFactor;
+  const bdRefFull = econ.simulateBaseIndustry(refBase, stRef.factions).breakdown;
+  refBase.security = 0;
+  const bdRefOcc = econ.simulateBaseIndustry(refBase, stRef.factions).breakdown;
+  check('経済残提案監査: 占領で産出が減る分だけ原油消費も減る',
+    bdRefOcc.crudeOil.consumed < bdRefFull.crudeOil.consumed
+    && bdRefOcc.crudeOil.consumed >= Math.floor(bdRefFull.crudeOil.consumed * 0.3),
+    JSON.stringify({ full: bdRefFull.crudeOil, occ: bdRefOcc.crudeOil }));
+  // 監査修正: 満州国は軽空母も起工できない・配分転換月（英国1940年6月）
+  const cvlClass = Object.entries(globalThis.SolomonShips.SHIP_CLASSES)
+    .find(([, sc]) => sc.role === 'CVL' && sc.owner === 'JP')?.[0];
+  check('経済残提案監査: 満州国は軽空母も起工できず英国配分は1940年6月に全面転換',
+    hist.canStartShipConstruction(stMan, dalian, cvlClass).ok === false
+    && hist.initialAllocation('UK', 'steel', 1940, 5).civilian > hist.initialAllocation('UK', 'steel', 1940, 6).civilian);
+  // 監査修正: 米国建造移管は欧州交戦が前提・中国資金は港喪失で収入停止
+  const stPeace = mk(1943, 6); stPeace.currentTurn = 500;
+  for (let i = 0; i < 30; i++) { stPeace.currentTurn = 500 + i; off.processUkShippingTransfers(stPeace, [], 3); }
+  check('経済残提案監査: 欧州和平中は米国建造船の移管が進まない',
+    off.ensureShippingTransfers(stPeace).totals.usBuilt === 0);
+  check('経済残提案監査: 中国輸入資金は輸入係数0で収入が止まる',
+    transport.chinaImportFundsIncome(stCn, { effectivePortWeight: 0, hkOpen: false, atWarJP: true, importFactor: 0 }) === 0
+    && summaryCn.totals === undefined);
+  // セーブ往復（新台帳）
+  const backCn = econ.importStrategicSaveData(econ.exportStrategicSaveData(stCn));
+  check('経済残提案: 輸入資金・移管台帳がセーブ往復で残る',
+    Boolean(backCn.chinaProcurement?.importFunds)
+    && Boolean(off.ensureShippingTransfers(backCn)));
+} catch (e) { check('経済・調達残提案回帰', false, e.stack); }
 
 
 };

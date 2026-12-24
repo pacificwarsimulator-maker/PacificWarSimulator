@@ -1192,6 +1192,12 @@
       const histApi = global.SolomonHistorical;
       const factions = new Set(getLogi().ALL_FACTIONS || []);
       const baseIds = new Set((parsed.bases || []).map((b) => b.id));
+      // レンジャー初期到着ジョブの旧セーブ補完（編入先・艦載機）
+      (parsed.buildQueue || []).forEach((q) => {
+        if (q && q.id === 'build_init_ranger' && !q.historicalArrival) {
+          q.historicalArrival = { preferredFleetId: 'us_1935_pacific', airUnits: { f4b_4: 18, sbu_1: 18 } };
+        }
+      });
       parsed.buildQueue = (parsed.buildQueue || []).filter((q) => {
         // 徴用系ジョブの船腹支払い記録を艦級の定額でクランプ（改竄セーブで
         // 取消返還が船腹上限まで膨らまないようにする）

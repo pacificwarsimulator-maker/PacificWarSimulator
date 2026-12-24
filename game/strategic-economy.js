@@ -174,6 +174,17 @@
   // 単価・係数を変えても表示と実処理がずれないようにする。
   // 意図的に含めないもの: 民需工場の自動復旧（確率事象。UI注記あり）、
   // 在泊艦隊・輸送・工場生産の消費（作戦/生産消費。収支表示の注記どおり対象外）。
+  // 占領後生産逓減: 治安70で満額、日本占領直後（治安38）で約70%。同盟要請負担とは二重に掛けない。
+  function occupationProductionMul(base) {
+    if (!base || base.owner === 'NEUTRAL') return 1;
+    const security = Number.isFinite(base.security) ? Math.max(0, Math.min(70, base.security)) : 70;
+    const occupationMul = Math.max(0.35, Math.min(1, 0.35 + 0.65 * security / 70));
+    // 同盟要請負担とは二重に掛けず、効いている方（小さい方）だけを取る。
+    // 負担があると占領逓減が消える形にすると負担解消直後に産出が跳ね落ちるため。
+    const allyBurdenMul = Number.isFinite(base.allyBurdenFactor)
+      ? Math.max(0.82, Math.min(1, base.allyBurdenFactor)) : 1;
+    return Math.min(occupationMul, allyBurdenMul);
+  }
   function simulateBaseIndustry(base, factions = null) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
     const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
@@ -189,9 +200,9 @@
     const rawMul = global.SolomonTechTree?.industryProdMulOf?.(factions, base.owner);
     // 地上戦中は産業が半減する（占領直後の満額生産も戦闘継続中は抑える）
     const battleMul = base.groundBattle?.active ? 0.5 : 1;
-    // 同盟国への要請の負担が積もると産出が細る（満州国は治安・産出へ跳ね返る。表示と実処理は同じ値）
-    const allyBurdenMul = Number.isFinite(base.allyBurdenFactor) ? Math.max(0.82, Math.min(1, base.allyBurdenFactor)) : 1;
-    const prodMul = (Number.isFinite(rawMul) ? Math.max(0, rawMul) : 1.0) * battleMul * allyBurdenMul;
+    // 同盟要請負担と占領逓減は occupationProductionMul 内で小さい方を取る
+    const occupationMul = occupationProductionMul(base);
+    const prodMul = (Number.isFinite(rawMul) ? Math.max(0, rawMul) : 1.0) * battleMul * occupationMul; // occupationMul は同盟負担との小さい方
     const ind = base.industry || {};
     const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
     const addProducedStored = (k, amount) => {
@@ -226,7 +237,7 @@
       const theoretical = resKey ? Math.round(getEffectivePrimaryProd(base, resKey) * prodMul) : 0;
       const capped = theoretical > (primaryStored[resKey] || 0);
       industryStatus[fk] = {
-        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * battleMul * allyBurdenMul).toFixed(2)) : 0,
+        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * battleMul * occupationMul).toFixed(2)) : 0,
         shortageKey: effLv <= 0 ? 'damage' : null,
         shortageLabel: effLv <= 0 ? '空襲損傷停止' : null, capped,
         outputText: effLv <= 0 ? '停止中'
@@ -263,7 +274,8 @@
       let inputRatio = 1.0;
       if (rec.inputKey && rec.inputPerLv > 0) {
         const perLvNeed = isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv;
-        const needInput = Math.round(perLvNeed * effLv), availInput = projected[rec.inputKey] || 0;
+        // 稼働率（占領・戦闘・技術）で産出が減る分、主原料の所要も比例して減らす
+        const needInput = Math.max(1, Math.round(perLvNeed * effLv * prodMul)), availInput = projected[rec.inputKey] || 0;
         if (availInput <= 0) { // 原料切れ停止: 消費も生産もなし
           industryStatus[rec.facilityKey] = {
             activeLv: effLv, totalLv, ratio: 0, shortageKey: rec.inputKey,
@@ -294,8 +306,8 @@
       capRatio = Math.min(1, capRatio);
       if (rec.inputKey && rec.inputPerLv > 0) {
         const perLvNeed = isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv;
-        addConsumedActual(rec.inputKey, Math.round(perLvNeed * effLv * inputRatio * coalRatio * capRatio));
-        if (isSteel && scrapPerLv > 0) addConsumedActual('scrapIron', Math.round(scrapPerLv * effLv * scrapRatio * inputRatio * coalRatio * capRatio));
+        addConsumedActual(rec.inputKey, Math.round(perLvNeed * effLv * prodMul * inputRatio * coalRatio * capRatio));
+        if (isSteel && scrapPerLv > 0) addConsumedActual('scrapIron', Math.round(scrapPerLv * effLv * prodMul * scrapRatio * inputRatio * coalRatio * capRatio));
       }
       if (coalNeedPerLv > 0) {
         const burn = coalNeedPerLv * effLv * inputRatio * scrapEff * machineMul * coalRatio * capRatio;
@@ -313,7 +325,7 @@
       if (capped) outParts.push('備蓄上限');
       industryStatus[rec.facilityKey] = {
         activeLv: effLv, totalLv, capped,
-        ratio: Number(((effLv / totalLv) * inputRatio * scrapEff * coalRatio * machineMul * battleMul * allyBurdenMul).toFixed(2)),
+        ratio: Number(((effLv / totalLv) * inputRatio * scrapEff * coalRatio * machineMul * battleMul * occupationMul).toFixed(2)),
         shortageKey, shortageLabel, outputText: outParts.join('・') || '稼働中'
       };
     });
@@ -323,7 +335,7 @@
       if (lv <= 0) return;
       const effLv = effectiveIndustryLv(base, fk);
       industryStatus[fk] = {
-        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * machineFactor * battleMul * allyBurdenMul).toFixed(2)) : 0,
+        activeLv: effLv, totalLv: lv, ratio: lv > 0 ? Number(((effLv / lv) * machineFactor * battleMul * occupationMul).toFixed(2)) : 0,
         shortageKey: effLv <= 0 ? 'damage' : (machineFactor < 0.99 ? 'machineTools' : null),
         shortageLabel: effLv <= 0 ? '空襲損傷停止' : (machineFactor < 0.99 ? '工作機械不足' : null),
         outputText: effLv <= 0 ? '停止中'
@@ -502,6 +514,11 @@
       return fail(`${base.short}は条約港のため、停泊と最低限の補給だけが認められています。改装は自軍・同盟国の港へ入港して行ってください。`, quote);
     }
     if (ship.sunk) return fail('撃沈された艦艇は改装できません。', quote);
+    // 満州国工廠での主力艦化大改装も起工禁止と同じ趣旨で塞ぐ（条約迂回防止）
+    const targetRole = targetKey ? shipApi.SHIP_CLASSES[targetKey]?.role : null;
+    if (base.owner === 'MAN' && occupiesShipyard && ['BB', 'CV', 'CVL', 'CVE'].includes(targetRole)) {
+      return fail('満州国では戦艦・空母への大改装は実施できません（主力艦工事は日本本土の造船工廠で実施してください）。', quote);
+    }
     if (ship.refitJob) return fail(`${ship.name}はすでに改装工事中です（残${ship.refitJob.daysLeft}日）。`, quote);
     if (ship.repairJob) return fail(`${ship.name}は現在修理ドックに入渠中です。`, quote);
     if (!(sc.refitOptions || []).includes(presetKey)) {
@@ -1636,19 +1653,32 @@
       }
       world.commitLimitedCap?.(strategicState, job.owner, 'ship', job.classKey, 1);
       commitUsedShipName(strategicState, job.classKey, job.shipName);
-      const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: {},
+      const arrivalAir = {};
+      if (job.historicalArrival?.airUnits && typeof job.historicalArrival.airUnits === 'object') {
+        let room = Math.max(0, sc?.airCap || 0);
+        Object.entries(job.historicalArrival.airUnits).forEach(([k, v]) => {
+          const n = Math.max(0, Math.min(room, Math.floor(Number.isFinite(v) ? v : 0)));
+          if (n > 0 && global.SolomonAircraft?.AIRCRAFT_TYPES?.[k]) { arrivalAir[k] = n; room -= n; }
+        });
+      }
+      const newShip = shipApi.ensureShipState({ name: job.shipName, classKey: job.classKey, mods: [], airUnits: arrivalAir,
         ...(job.paidShippingTonnage ? { paidShippingTonnage: job.paidShippingTonnage } : {}),
         ...(job.paidTankerTonnage ? { paidTankerTonnage: job.paidTankerTonnage } : {}) });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
       // 輸送船は戦闘艦隊へ自動編入せず、港で待機する単艦船団として就役する。
       // 定期輸送・都度輸送への配備は定期輸送画面から明示的に行う。
-      const hostFleet = isTransportShip ? null : (strategicState.fleets || []).find((f) => f.owner === job.owner && f.dockedBaseId === deliverBase.id
+      const hostCandidates = isTransportShip ? [] : (strategicState.fleets || []).filter((f) => f.owner === job.owner
+        && (f.dockedBaseId === deliverBase.id || (job.historicalArrival?.preferredFleetId && f.id === job.historicalArrival.preferredFleetId))
         && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
         && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips
-        // 河川艦艇と海洋艦を自動編入で混ぜない（混成艦隊はAI運用で停泊固定になる）
         && (f.ships || []).filter((sh) => !sh.sunk)
           .every((sh) => Boolean(shipApi.SHIP_CLASSES[sh.classKey]?.riverine) === Boolean(sc?.riverine)));
+      // 編入先は希望艦隊＞同艦種親和（空母は空母部隊）＞その他。レンジャーが戦艦部隊へ入る事故を防ぐ
+      const hostScore = (f) => (job.historicalArrival?.preferredFleetId === f.id ? 100 : 0)
+        + (sc?.role === 'CV' && (f.type === 'CV' || (f.ships || []).some((sh) => !sh.sunk && shipApi.SHIP_CLASSES[sh.classKey]?.role === 'CV')) ? 50 : 0)
+        + (f.type === sc?.role ? 10 : 0);
+      const hostFleet = hostCandidates.sort((a, b) => hostScore(b) - hostScore(a))[0] || null;
       if (hostFleet) {
         hostFleet.ships.push(newShip);
         if (job.owner === playerSide) logs.push(`【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${hostFleet.short}へ編入されました！`);
@@ -1663,7 +1693,7 @@
       if (job.owner === playerSide) {
         logs.push(job.kind === 'requisition'
           ? `【徴用輸送船就役】${homeBase.short}で艤装を終えた「${job.shipName}」が輸送船として就役しました（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）。`
-          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `${job.riverDeployMode === 'rail' ? '鉄道輸送・現地組立' : '分解輸送・現地組立'}を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）' : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
+          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `${job.riverDeployMode === 'rail' ? '鉄道輸送・現地組立' : '分解輸送・現地組立'}を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? (Object.keys(arrivalAir).length ? '（艦載機搭載済み）' : '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）') : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
       }
     });
   }
@@ -1971,6 +2001,9 @@
     global.SolomonStrategicAI?.processUkOffmap?.(strategicState, logs, days);
     // 米国緊急造船・大西洋岸オフマップ枠の建造・回航・到着
     global.SolomonStrategicAI?.processUsEmergencyShipbuilding?.(strategicState, logs, days);
+    // 英国船腹の接収・用船・移管と独伊オフマップ商船建造
+    global.SolomonStrategicOffmap?.processUkShippingTransfers?.(strategicState, logs, days);
+    global.SolomonStrategicOffmap?.processAxisOffmapShipping?.(strategicState, logs, days);
 
     global.SolomonStrategicTransport?.processAutoConvoyRoutes(strategicState, logs);
     global.SolomonStrategicTransport?.processLogisticsReport?.(strategicState, logs);
@@ -2541,7 +2574,7 @@
     syncBaseFuelTotal, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
-    processBaseIndustryAndRefining, simulateBaseIndustry, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
+    processBaseIndustryAndRefining, simulateBaseIndustry, occupationProductionMul, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     quoteShipRefit, startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     requisitionedTransportQuote, startRequisitionedTransport, cancelRequisitionedTransport, ensureUsedShipNames, nextPooledShipName,

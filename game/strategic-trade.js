@@ -73,7 +73,8 @@
       // 要請負担による産出低下を輸出余力推定にも反映する（係数は再導出済みの値）
       const burdenMul = Number.isFinite(b.allyBurdenFactor)
         ? Math.max(0.82, Math.min(1, b.allyBurdenFactor)) : 1;
-      return a + out * burdenMul;
+      const occupationMul = econ?.occupationProductionMul ? econ.occupationProductionMul(b) : 1;
+      return a + out * burdenMul * occupationMul;
     }, 0);
   }
   // 国内消費の基準量（1935年の産業構造での自国消費、ゲーム尺度）。
@@ -85,17 +86,17 @@
   // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
-    US: { crudeOil: 720, ironOre: 540, iron: 715, bauxite: 400, coal: 630, scrapIron: 450, machineTools: 121 },
+    US: { crudeOil: 720, ironOre: 540, iron: 726, bauxite: 400, coal: 700, scrapIron: 450, machineTools: 121 },
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 256, scrapIron: 100, machineTools: 85, coal: 140 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 256, scrapIron: 100, machineTools: 85, coal: 150 },
     AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
     FR: { ironOre: 0, food: 62, machineTools: 12 },
-    MAN: { ironOre: 300, food: 167, iron: 220, coal: 450, scrapIron: 250, machineTools: 61 },
+    MAN: { ironOre: 300, food: 167, iron: 220, coal: 480, scrapIron: 250, machineTools: 61 },
     TH: { food: 44 },
-    CN: { ironOre: 60, food: 779, coal: 70, scrapIron: 50 },
+    CN: { ironOre: 60, food: 779, coal: 90, scrapIron: 50 },
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { crudeOil: 0, ironOre: 0, iron: 220, coal: 0, food: 265, scrapIron: 0, machineTools: 56 }
+    SU: { crudeOil: 0, ironOre: 0, iron: 220, coal: 10, food: 265, scrapIron: 0, machineTools: 56 }
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
@@ -150,6 +151,45 @@
       return a + d;
     }, 0);
   }
+  // 国内消費の実消費接続: 進行中ジョブの支払済み費用を工期で割り1ターン当たりへ換算する。
+  // 米国緊急造船・英国オフマップ商船は輸出枠在庫から既に引いているため除外（二重計上防止）。
+  function partnerActualJobDemand(strategicState, partner, resourceKey) {
+    const cap = { iron: 120, coal: 60, machineTools: 60 }[resourceKey];
+    if (!cap) return 0;
+    let total = 0;
+    const world = global.SolomonStrategicWorld;
+    const catalogEntry = (job) => {
+      if (job.classKey) return world?.SHIP_BUILD_CATALOG?.find((c) => c.classKey === job.classKey);
+      if (job.itemKey && job.kind === 'aircraft') return world?.AIRCRAFT_BUILD_CATALOG?.find((c) => c.airKey === job.itemKey && c.owner === partner);
+      if (job.itemKey) return world?.GROUND_BUILD_CATALOG?.find((c) => c.weaponKey === job.itemKey && c.owner === partner);
+      return null;
+    };
+    const addJob = (job, ownerOverride = null) => {
+      if (!job || (ownerOverride || job.owner) !== partner) return;
+      if (job.historicalArrival) return; // 就役済み艦の回航（レンジャー）は建造消費ではない
+      // 緊急造船・英国オフマップは鉄鋼だけ輸出枠在庫から引くため、鉄鋼のみ除外する
+      if (resourceKey === 'iron' && (job.emergencyWay || job.paidIronPool || job.paidUkOffmapIron)) return;
+      const entry = catalogEntry(job);
+      const cost = job.paidCost || job.cost || job.resourceCost || entry?.resourceCost || {};
+      let amount = Number.isFinite(cost[resourceKey]) ? Math.max(0, cost[resourceKey]) : 0;
+      if (resourceKey === 'machineTools' && Number.isFinite(job.paidMachineTools)) amount += Math.max(0, job.paidMachineTools);
+      // 初期ジョブは totalDays=残日数のため、カタログ工期と比べて長い方を分母にする
+      const days = Math.max(30, Number.isFinite(job.totalDays) ? job.totalDays : (Number.isFinite(job.daysLeft) ? job.daysLeft : 180),
+        (!job.paidCost && Number.isFinite(entry?.buildDays)) ? entry.buildDays : 0);
+      total += amount * 3 / days;
+    };
+    (strategicState.buildQueue || []).forEach((j) => addJob(j));
+    (strategicState.factoryQueue || []).forEach((j) => addJob(j));
+    (strategicState.facilityQueue || []).forEach((j) => addJob(j));
+    // 修理・改装ジョブ（艦隊内）も実消費として数える。資材は停泊拠点の在庫から
+    // 引かれるため、帰属は艦隊所有国ではなく拠点所有国にする
+    const baseOwnerById = new Map((strategicState.bases || []).map((b) => [b.id, b.owner]));
+    (strategicState.fleets || []).forEach((f) => (f.ships || []).forEach((sh) => {
+      if (sh.repairJob) addJob(sh.repairJob, baseOwnerById.get(sh.repairJob.baseId) || f.owner);
+      if (sh.refitJob) addJob(sh.refitJob, baseOwnerById.get(sh.refitJob.baseId) || f.owner);
+    }));
+    return Math.min(cap, total);
+  }
   function getTradeSupplyDetail(strategicState, partner, resourceKey) {
     const baseCap = global.SolomonStrategicWorld?.TRADE_EXPORT_CAPACITY?.[partner]?.[resourceKey] || 0;
     if (!baseCap) return { supplyPerTurn: 0, grossSupply: 0, domesticDemand: 0, referenceDemand: 0, demandMultiplier: 1 };
@@ -183,7 +223,9 @@
     const atWar = hist?.FACTIONS?.some((o) => o !== partner && hist.isWarPair?.(partner, o, strategicState));
     const mobilizationMultiplier = [1, 1.15, 1.35, 1.55][Math.max(0, Math.min(3, Math.round(Number.isFinite(mobLevel) ? mobLevel : (atWar ? 1 : 0))))];
     const demandMultiplier = (resourceKey === 'food' || resourceKey === 'machineTools') ? 1 : mobilizationMultiplier;
-    const domesticDemand = currentDemand * demandMultiplier;
+    // 実ジョブ燃焼は戦時動員自体を反映するため動員倍率を掛けない
+    const domesticDemand = currentDemand * demandMultiplier
+      + (hasBases ? partnerActualJobDemand(strategicState, partner, resourceKey) : 0);
     // 同盟・傀儡は輸出を優先配分するため国内競合の効きを弱める（満州の石炭・鉄鉱石等）
     const alignment = hist?.pair?.(strategicState, strategicState.playerSide || 'JP', partner)?.alignment;
     const passThrough = ['ally', 'puppet', 'co_belligerent'].includes(alignment) ? 0.35 : 0.75;
@@ -574,7 +616,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, tradeImportBlockadeInfo, tradeExportBlockadeInfo, tradeBlockadeInfo, TRADE_BLOCKADE_FLOOR, partnerOutputEstimate, partnerDomesticDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, tradeImportBlockadeInfo, tradeExportBlockadeInfo, tradeBlockadeInfo, TRADE_BLOCKADE_FLOOR, partnerOutputEstimate, partnerDomesticDemand, partnerActualJobDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);

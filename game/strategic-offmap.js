@@ -413,6 +413,9 @@
       : kind === 'aircraft' ? c.airKey : c.weaponKey) === entryKey);
     const limitedRoom = world.limitedCapRoom ? world.limitedCapRoom(st, 'UK', kind, entryKey) : Infinity;
     if (limitedRoom <= 0) return { ok: false, reason: '少数配備・唯一艦の総数上限に達しているため発注できません。' };
+    if (kind === 'ship' && entryKey === 'uk_eagle_cv' && ensureRedeployments(st).eagle.status === 'waiting') {
+      return { ok: false, reason: 'イーグルは再派遣の手配中です（二重派遣防止のため発注できません）。' };
+    }
     if (!catalogEntry) {
       return { ok: false, reason: '年代・技術研究・生産終了のいずれかにより発注できません。' };
     }
@@ -508,7 +511,7 @@
     if (job.kind === 'ship') {
       const shipApi = global.SolomonShips, logi = getLogi();
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
-      const newShip = shipApi.ensureShipState({ name: job.shipName || job.itemName, classKey: job.classKey, mods: [], airUnits: {} });
+      const newShip = shipApi.ensureShipState({ name: job.shipName || job.itemName, classKey: job.classKey, mods: [], airUnits: job.historicalRedeploy === 'eagle' ? { uk_osprey: 9 } : {} });
       const maxShips = logi.getEraMaxShips ? logi.getEraMaxShips(st.eraYear || 1935, isSub, st.factions?.UK) : 10;
       const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
       const host = isTransportShip ? null : (st.fleets || []).find((f) => f.owner === 'UK' && f.dockedBaseId === port.id
@@ -545,6 +548,7 @@
     const o = ensureUkOffmap(st);
     if (!o) return o;
     replenishUkOffmapStock(st); // 原資補充はキューが空でも毎ターン進む
+    processHistoricalRedeployments(st, logs, days);
     if (!o.queue.length) return o;
     const era = ukOffmapEra(st);
     const shipInfo = ukOffmapShipping(st);
@@ -916,5 +920,289 @@
 
   // 1. AIの産業施設建設・大鉱床試掘
 
-  global.SolomonStrategicOffmap = { UK_OFFMAP, ukYm, ukOffmapEra, ukOffmapOrderCost, ukOffmapAffordable, ukOffmapMerchantIron, ensureUkOffmap, ukOffmapSlotCap, ukOffmapBuildingCount, ukOffmapArrivalPort, ukOffmapArrivalInfo, ukOffmapShipping, startUkOffmapJob, processUkOffmap, ukOffmapSummary, isUkLocalShipClass, isUkHeavyGroundCategory, ensureUsEmergency, usEmergencyBuildingCount, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding, usEmergencySummary };
+
+  // === 経済・調達残提案（2026-12-24）: 英国船腹移管・独伊商船・再派遣保証 ===
+  function shipExistsAnywhere(st, owner, classKey) {
+    const inFleets = (st.fleets || []).some((f) => f.owner === owner
+      && (f.ships || []).some((sh) => !sh.sunk && sh.classKey === classKey));
+    const inBuild = (st.buildQueue || []).some((q) => q.owner === owner && q.classKey === classKey);
+    const inUk = owner === 'UK' && (ensureUkOffmap(st)?.queue || []).some((j) => j.classKey === classKey);
+    const sunk = (st.sunkShipRecords || []).some((r) => r?.owner === owner && r?.ship?.classKey === classKey);
+    return inFleets || inBuild || inUk || sunk;
+  }
+  function ensureRedeployments(st) {
+    if (!st.historicalRedeployments || typeof st.historicalRedeployments !== 'object') st.historicalRedeployments = {};
+    const r = st.historicalRedeployments;
+    ['eagle', 'bearn'].forEach((k) => {
+      if (!r[k] || typeof r[k] !== 'object') r[k] = {};
+      r[k].status = ['pending', 'queued', 'waiting', 'done'].includes(r[k].status) ? r[k].status : 'pending';
+      r[k].daysLeft = Number.isFinite(r[k].daysLeft) ? Math.max(0, Math.min(3650, r[k].daysLeft)) : 0;
+    });
+    return r;
+  }
+  function processHistoricalRedeployments(st, logs = [], days = 3) {
+    const hist = global.SolomonHistorical;
+    hist?.ensureHistoricalSystems?.(st);
+    const r = ensureRedeployments(st);
+    const ym = ukYm(st);
+    // イーグル: 1937年再派遣を予約し、本土枠の通常発注・船腹容量に食われないよう
+    // 専用タイマーで改装・回航（90日・費用35%）する。原資不足時は予約保持。
+    if (ym >= 1937 * 12 + 1 && r.eagle.status === 'pending') {
+      if (shipExistsAnywhere(st, 'UK', 'uk_eagle_cv')) r.eagle.status = 'done';
+      else {
+        const cost = { iron: 147, aluminum: 0, ammo: 0, machineTools: 6 };
+        const mob = st.historical?.mobilization?.UK;
+        if (mob && (mob.skilled || 0) >= 900 && !ukOffmapCostShortage(st, cost)) {
+          mob.skilled -= 900;
+          payUkOffmapCost(st, cost);
+          r.eagle.status = 'waiting';
+          r.eagle.daysLeft = 90;
+        }
+      }
+    }
+    if (r.eagle.status === 'queued'
+      && !(ensureUkOffmap(st)?.queue || []).some((j) => j.historicalRedeploy === 'eagle')) {
+      r.eagle.status = 'done';
+    }
+    if (r.eagle.status === 'waiting') {
+      r.eagle.daysLeft = Math.max(0, r.eagle.daysLeft - days);
+      if (r.eagle.daysLeft <= 0) {
+        if (shipExistsAnywhere(st, 'UK', 'uk_eagle_cv')) { r.eagle.status = 'done'; return r; }
+        const port = ['singapore', 'hong_kong', 'trincomalee', 'colombo', 'bombay', 'karachi', 'calcutta', 'madras']
+          .map((id) => (st.bases || []).find((b) => b.id === id))
+          .find((b) => b && (b.owner === 'UK' || b.accessOwner === 'UK' || hist?.isAlliedPair?.('UK', b.owner, st))
+            && b.isPort !== false && (b.portLv || 0) >= 2 && !b.groundBattle?.active
+            && !hist?.hostilePresentAt?.(st, b, 'UK'));
+        if (port && global.SolomonShips && getLogi().cloneFleetDef) {
+          const newShip = global.SolomonShips.ensureShipState({
+            name: 'イーグル', classKey: 'uk_eagle_cv', mods: [], airUnits: { uk_osprey: 9 } });
+          st.fleets.push(getLogi().cloneFleetDef({
+            id: 'uk_eagle_redeploy', name: 'イーグル隊', short: 'イーグル', owner: 'UK',
+            type: 'CV', formation: 'double_column', lat: port.lat, lon: port.lon,
+            strategicZoneId: port.zoneId || 'zone_malacca', dockedBaseId: port.id,
+            speedMode: 'cruise', radioSilence: true, fuel: 1200, maxFuel: 1200,
+            baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
+          }, 10));
+          getWorld().commitLimitedCap?.(st, 'UK', 'ship', 'uk_eagle_cv', 1);
+          r.eagle.status = 'done';
+          if ((st.playerSide || 'JP') === 'UK') logs.push(`【再派遣】航空母艦イーグルが${port.short}へ到着しました。`);
+        }
+      }
+    }
+    // ベアルン: 1945年7月予約、約90日後に仏印の友好港へ到着。敵港へは出さない。
+    if (ym >= 1945 * 12 + 7 && r.bearn.status === 'pending') {
+      if (shipExistsAnywhere(st, 'FR', 'bearn_cv')) r.bearn.status = 'done';
+      else { r.bearn.status = 'waiting'; r.bearn.daysLeft = 90; }
+    }
+    if (r.bearn.status === 'waiting') {
+      r.bearn.daysLeft = Math.max(0, r.bearn.daysLeft - days);
+      if (r.bearn.daysLeft <= 0 && ym <= 1947 * 12 + 12
+        && !hist?.isWarPair?.('FR', 'JP', st)) {
+        if (shipExistsAnywhere(st, 'FR', 'bearn_cv')) { r.bearn.status = 'done'; return r; }
+        const port = ['saigon', 'haiphong', 'cam_ranh', 'da_nang']
+          .map((id) => (st.bases || []).find((b) => b.id === id))
+          .find((b) => b && (b.owner === 'FR' || b.accessOwner === 'FR' || hist?.isAlliedPair?.('FR', b.owner, st))
+            && b.isPort !== false && (b.portLv || 0) >= 2 && !b.groundBattle?.active
+            && !hist?.hostilePresentAt?.(st, b, 'FR'));
+        if (port && global.SolomonShips && getLogi().cloneFleetDef) {
+          const shipApi = global.SolomonShips;
+          const newShip = shipApi.ensureShipState({ name: 'ベアルン', classKey: 'bearn_cv', mods: [], airUnits: {} });
+          st.fleets.push(getLogi().cloneFleetDef({
+            id: 'fr_bearn_redeploy', name: 'ベアルン隊', short: 'ベアルン', owner: 'FR',
+            type: 'TP', formation: 'double_column', lat: port.lat, lon: port.lon,
+            strategicZoneId: port.zoneId || 'zone_south_china_sea', dockedBaseId: port.id,
+            speedMode: 'cruise', radioSilence: true, fuel: 1200, maxFuel: 1200,
+            baseFuelPerHour: 10, maxFuelMultiplier: 1.8, ships: [newShip]
+          }, 10));
+          getWorld().commitLimitedCap?.(st, 'FR', 'ship', 'bearn_cv', 1);
+          r.bearn.status = 'done';
+          if ((st.playerSide || 'JP') === 'FR') logs.push(`【再派遣】航空機輸送艦ベアルンが${port.short}へ到着しました。`);
+        }
+      }
+    }
+    return r;
+  }
+
+  const UK_TRANSFER = {
+    charter: { from: [1939, 9], cap: 360000, perTurn: 600 },
+    usBuilt: { from: [1942, 1], cap: 1440000, perTurn: 6000 },
+    canada: { from: [1943, 1], cap: 600000, perTurn: 3000 },
+    tanker: { from: [1943, 1], cap: 300000, perTurn: 1000 },
+    lot: 30000, transitDays: 45, attrition: 0.02
+  };
+  function ensureShippingTransfers(st) {
+    if (!st.shippingTransfers || typeof st.shippingTransfers !== 'object') st.shippingTransfers = {};
+    const t = st.shippingTransfers;
+    if (!Array.isArray(t.queue)) t.queue = [];
+    t.queue = t.queue.filter((j) => j && ['charter', 'usBuilt', 'canada', 'tanker'].includes(j.source)
+      && Number.isFinite(j.tonnage) && j.tonnage > 0).slice(0, 24);
+    t.queue.forEach((j) => {
+      j.tonnage = Math.min(60000, Math.max(1000, Math.round(j.tonnage)));
+      j.daysLeft = Number.isFinite(j.daysLeft) ? Math.max(0, Math.min(3650, j.daysLeft)) : UK_TRANSFER.transitDays;
+    });
+    if (!t.credit || typeof t.credit !== 'object') t.credit = {};
+    if (!t.totals || typeof t.totals !== 'object') t.totals = {};
+    ['charter', 'usBuilt', 'canada', 'tanker'].forEach((k) => {
+      t.credit[k] = Number.isFinite(t.credit[k]) ? Math.max(0, Math.min(UK_TRANSFER.lot, t.credit[k])) : 0;
+      t.totals[k] = Number.isFinite(t.totals[k]) ? Math.max(0, Math.min(UK_TRANSFER[k].cap, t.totals[k])) : 0;
+    });
+    t.charterArrived = Number.isFinite(t.charterArrived) ? Math.max(0, t.charterArrived) : 0;
+    t.charterReturned = Number.isFinite(t.charterReturned) ? Math.max(0, Math.min(t.charterArrived, t.charterReturned)) : 0;
+    t.lastTurn = Number.isFinite(t.lastTurn) ? Math.max(0, Math.round(t.lastTurn)) : 0;
+    return t;
+  }
+  function processUkShippingTransfers(st, _logs = [], days = 3) {
+    const hist = global.SolomonHistorical;
+    hist?.ensureHistoricalSystems?.(st);
+    const t = ensureShippingTransfers(st);
+    const turn = Math.max(0, Math.round(st.currentTurn || 0));
+    if (t.lastTurn >= turn && turn > 0) return t;
+    t.lastTurn = turn;
+    const ym = ukYm(st);
+    const shipUK = st.historical?.shipping?.UK, shipUS = st.historical?.shipping?.US;
+    if (!shipUK) return t;
+    // 到着（回航損耗2%）
+    const remaining = [];
+    t.queue.forEach((j) => {
+      j.daysLeft = Math.max(0, j.daysLeft - days);
+      if (j.daysLeft > 0) { remaining.push(j); return; }
+      const key = j.source === 'tanker' ? 'tanker' : 'cargo';
+      const arrived = Math.round(j.tonnage * (1 - UK_TRANSFER.attrition));
+      const cap = hist?.abstractProductionCap?.('UK', key === 'cargo' ? 'merchantCargo' : 'merchantTanker', st) || Infinity;
+      const before = shipUK[key] || 0;
+      shipUK[key] = Math.max(before, Math.min(Math.max(cap, before), before + arrived));
+      if (j.source === 'charter') t.charterArrived += Math.max(0, shipUK[key] - before);
+    });
+    t.queue = remaining;
+    const warEuropeNow = hist?.isWarPair?.('UK', 'DE', st) || hist?.isWarPair?.('UK', 'IT', st);
+    // 用船返還（1945年9月以降かつ欧州交戦終了後、段階的に）
+    if (ym >= 1945 * 12 + 9 && !warEuropeNow && t.charterReturned < t.charterArrived) {
+      const back = Math.min(1000, t.charterArrived - t.charterReturned, Math.max(0, (shipUK.cargo || 0) - 5000000));
+      shipUK.cargo = Math.max(0, (shipUK.cargo || 0) - back);
+      t.charterReturned += back;
+    }
+    const warEurope = warEuropeNow;
+    const dispatch = (source) => {
+      const def = UK_TRANSFER[source];
+      const queued = t.queue.filter((j) => j.source === source).reduce((a, j) => a + j.tonnage, 0);
+      if (t.totals[source] + queued + UK_TRANSFER.lot > def.cap) return;
+      if (t.credit[source] < UK_TRANSFER.lot) return;
+      // 米国建造分は米国船腹から同量を差し引く（二重計上防止）
+      if ((source === 'usBuilt' || source === 'tanker') && shipUS) {
+        const key = source === 'tanker' ? 'tanker' : 'cargo';
+        const floor = source === 'tanker' ? 1500000 : 6000000;
+        if ((shipUS[key] || 0) - UK_TRANSFER.lot < floor) return;
+        shipUS[key] -= UK_TRANSFER.lot;
+      }
+      if (source === 'canada') {
+        // カナダ建造は東洋配分原資の鉄鋼を少量消費する
+        if (!ukOffmapMerchantIron(st, 3, true).ok) return;
+        ukOffmapMerchantIron(st, 3);
+      }
+      t.credit[source] -= UK_TRANSFER.lot;
+      t.totals[source] += UK_TRANSFER.lot;
+      t.queue.push({ source, tonnage: UK_TRANSFER.lot, daysLeft: UK_TRANSFER.transitDays });
+    };
+    if (warEurope && ym >= 1939 * 12 + 9) {
+      t.credit.charter = Math.min(UK_TRANSFER.lot, t.credit.charter + UK_TRANSFER.charter.perTurn);
+      dispatch('charter');
+    }
+    const usEra = hist?.usEmergencyEra?.(st);
+    if (warEurope && usEra?.ways > 0 && !hist?.isWarPair?.('UK', 'US', st)) {
+      t.credit.usBuilt = Math.min(UK_TRANSFER.lot, t.credit.usBuilt + UK_TRANSFER.usBuilt.perTurn);
+      dispatch('usBuilt');
+      if (ym >= 1943 * 12 + 1) {
+        t.credit.tanker = Math.min(UK_TRANSFER.lot, t.credit.tanker + UK_TRANSFER.tanker.perTurn);
+        dispatch('tanker');
+      }
+    }
+    if (warEurope && ym >= 1943 * 12 + 1) {
+      t.credit.canada = Math.min(UK_TRANSFER.lot, t.credit.canada + UK_TRANSFER.canada.perTurn);
+      dispatch('canada');
+    }
+    return t;
+  }
+
+  const AXIS_OFFMAP = {
+    DE: { lot: 20000, days: 240, target: { cargo: 0.78, tanker: 0.70 } },
+    IT: { lot: 15000, days: 270, target: { cargo: 0.82, tanker: 0.75 } }
+  };
+  function ensureAxisOffmap(st) {
+    if (!st.axisOffmapShipping || typeof st.axisOffmapShipping !== 'object') st.axisOffmapShipping = {};
+    const o = st.axisOffmapShipping;
+    ['DE', 'IT'].forEach((side) => {
+      if (!o[side] || typeof o[side] !== 'object') o[side] = {};
+      if (!Array.isArray(o[side].queue)) o[side].queue = [];
+      o[side].queue = o[side].queue.filter((j) => j && ['cargo', 'tanker'].includes(j.key)
+        && Number.isFinite(j.tonnage) && j.tonnage > 0).slice(0, 1); // 同時1ロット
+      o[side].queue.forEach((j) => {
+        j.tonnage = Math.min(40000, Math.max(1000, Math.round(j.tonnage)));
+        j.daysLeft = Number.isFinite(j.daysLeft) ? Math.max(0, Math.min(3650, j.daysLeft)) : AXIS_OFFMAP[side].days;
+      });
+      o[side].totalBuilt = Number.isFinite(o[side].totalBuilt) ? Math.max(0, o[side].totalBuilt) : 0;
+    });
+    return o;
+  }
+  function axisOffmapStopped(st, side) {
+    const hist = global.SolomonHistorical, ym = ukYm(st);
+    if (side === 'IT') return ym >= 1943 * 12 + 9
+      && ['UK', 'US', 'FR'].some((o) => hist?.isWarPair?.('IT', o, st));
+    return ym >= 1945 * 12 + 5
+      && ['UK', 'US', 'SU'].some((o) => hist?.isWarPair?.('DE', o, st));
+  }
+  function processAxisOffmapShipping(st, _logs = [], days = 3) {
+    const hist = global.SolomonHistorical;
+    hist?.ensureHistoricalSystems?.(st);
+    const o = ensureAxisOffmap(st);
+    ['DE', 'IT'].forEach((side) => {
+      const rec = o[side], ship = st.historical?.shipping?.[side];
+      if (!ship) return;
+      if (axisOffmapStopped(st, side)) {
+        // 休戦・降伏で建造中止: 未完成ロットの支払い済み原資は半分返還する
+        rec.queue.forEach((j) => {
+          const pools = global.SolomonStrategicTrade?.ensureTradePools?.(st)?.[side];
+          if (pools?.iron && j.paidCost?.iron) pools.iron.stock = (pools.iron.stock || 0) + Math.floor(j.paidCost.iron / 2);
+          if (pools?.machineTools && j.paidCost?.machineTools) pools.machineTools.stock = (pools.machineTools.stock || 0) + Math.floor(j.paidCost.machineTools / 2);
+          const mob = st.historical?.mobilization?.[side];
+          if (mob && j.paidSkilled) mob.skilled = (mob.skilled || 0) + Math.floor(j.paidSkilled / 2);
+        });
+        rec.queue = []; return;
+      }
+      const remaining = [];
+      rec.queue.forEach((j) => {
+        j.daysLeft = Math.max(0, j.daysLeft - days);
+        if (j.daysLeft > 0) { remaining.push(j); return; }
+        const atWar = ['UK', 'US', 'SU', 'FR', 'JP'].some((x) => x !== side && hist?.isWarPair?.(side, x, st));
+        const arrived = Math.round(j.tonnage * (atWar ? 0.98 : 1));
+        const cap = hist?.abstractProductionCap?.(side, j.key === 'cargo' ? 'merchantCargo' : 'merchantTanker', st) || Infinity;
+        const before = ship[j.key] || 0;
+        ship[j.key] = Math.max(before, Math.min(Math.max(cap, before), before + arrived));
+        rec.totalBuilt += Math.max(0, ship[j.key] - before);
+      });
+      rec.queue = remaining;
+      if (rec.queue.length) return; // 同時1ロットまで
+      const base = hist?.SHIPPING_BASE?.[side] || {};
+      const ratio = (key) => (ship[key] || 0) / Math.max(1, base[key] || 1);
+      const atWar = ['UK', 'US', 'SU', 'FR'].some((x) => hist?.isWarPair?.(side, x, st));
+      const target = atWar ? AXIS_OFFMAP[side].target : { cargo: 0.95, tanker: 0.95 };
+      const key = ratio('tanker') < target.tanker - 0.05 && ratio('tanker') < ratio('cargo') ? 'tanker'
+        : ratio('cargo') < target.cargo ? 'cargo' : null;
+      if (!key) return;
+      const lot = key === 'tanker' ? Math.round(AXIS_OFFMAP[side].lot / 2) : AXIS_OFFMAP[side].lot;
+      const ironNeed = Math.round(lot / 450), mtNeed = 2, skilledNeed = Math.round(lot * 0.02);
+      const pools = global.SolomonStrategicTrade?.ensureTradePools?.(st)?.[side];
+      const mob = st.historical?.mobilization?.[side];
+      if (!pools?.iron || (pools.iron.stock || 0) < ironNeed) return;
+      if (!pools.machineTools || (pools.machineTools.stock || 0) < mtNeed) return;
+      if (!mob || (mob.skilled || 0) < skilledNeed) return;
+      pools.iron.stock -= ironNeed;
+      pools.machineTools.stock -= mtNeed;
+      mob.skilled -= skilledNeed;
+      rec.queue.push({ key, tonnage: lot, daysLeft: AXIS_OFFMAP[side].days,
+        paidCost: { iron: ironNeed, machineTools: mtNeed }, paidSkilled: skilledNeed });
+    });
+    return o;
+  }
+
+  global.SolomonStrategicOffmap = { UK_OFFMAP, ukYm, ukOffmapEra, ukOffmapOrderCost, ukOffmapAffordable, ukOffmapMerchantIron, ensureUkOffmap, ukOffmapSlotCap, ukOffmapBuildingCount, ukOffmapArrivalPort, ukOffmapArrivalInfo, ukOffmapShipping, startUkOffmapJob, processUkOffmap, ukOffmapSummary, isUkLocalShipClass, isUkHeavyGroundCategory, ensureUsEmergency, usEmergencyBuildingCount, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding, usEmergencySummary, processHistoricalRedeployments, ensureRedeployments, processUkShippingTransfers, ensureShippingTransfers, UK_TRANSFER, processAxisOffmapShipping, ensureAxisOffmap, AXIS_OFFMAP };
 })(window);

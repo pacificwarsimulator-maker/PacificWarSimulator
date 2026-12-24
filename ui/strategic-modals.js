@@ -1209,7 +1209,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     const factionBackdrop=$('faction-modal');
     const keepScroll=factionBackdrop?.classList?.contains('open')?factionCard?.scrollTop:null;
     const chinaProc=global.SolomonStrategicTransport?.chinaProcurementSummary?.(strategicState);
-    const chinaProcHtml=chinaProc?`<div class="box"><b>中国軍の兵器調達（推定）</b><div style="font-size:10px;color:#9bc5e8;">国民党軍の主力兵器は輸入・供与に依存し、港湾占領と援蒋ルート遮断で細ります。共産党軍は鹵獲主体です。正確な納入量は不明です。</div><div style="font-size:11px;margin-top:4px;">輸入購入: <b>${chinaProc.importText}</b><br>ソ連供与: <b>${chinaProc.suText}</b><br>米英供与: <b>${chinaProc.usText}</b></div></div>`:'';
+    const chinaProcHtml=chinaProc?`<div class="box"><b>中国軍の兵器調達（推定）</b><div style="font-size:10px;color:#9bc5e8;">国民党軍の主力兵器は輸入・供与に依存し、港湾占領と援蒋ルート遮断で細ります。共産党軍は鹵獲主体です。正確な納入量は不明です。</div><div style="font-size:11px;margin-top:4px;">輸入購入: <b>${chinaProc.importText}</b>（輸入資金: <b>${chinaProc.importFundsBand||'不明'}</b>）<br>ソ連供与: <b>${chinaProc.suText}</b><br>米英供与: <b>${chinaProc.usText}</b></div></div>`:'';
     const ukOff=global.SolomonStrategicAI?.ukOffmapSummary?.(strategicState);
     const ukResText=ukOff?.resourceBand?Object.entries(ukOff.resourceBand).map(([k,band])=>`${ukOff.resourceLabels?.[k]||k} <b>${playerSide==='UK'?`${ukOff.resourceStock?.[k]??0}`:band}</b>`).join('／'):'';
     const ukArrivalText=ukOff?.arrivalApproach&&ukOff.arrivalApproach.band!=='通常'?`<br>到着港方面の封鎖: <b>${playerSide==='UK'?`到着推定約${Math.round(ukOff.arrivalApproach.factor*100)}%`:ukOff.arrivalApproach.band}</b>（封鎖の弱い港へ振り替えられます）`:'';

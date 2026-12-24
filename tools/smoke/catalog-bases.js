@@ -1876,7 +1876,7 @@ try {
     && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 0 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1600
     && sumOwner('JP', (b) => b.prodPerTurn.food) === 5358 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5177
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
-    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 593 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 2062
+    && sumOwner('CN', (b) => b.prodPerTurn.cement) === 316 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 1183
     && sumOwner('CN', (b) => b.population) === 1720 && sumOwner('JP', (b) => b.population) === 1885
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 640 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',

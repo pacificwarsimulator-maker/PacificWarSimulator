@@ -13,7 +13,7 @@ module.exports = async function run(ctx) {
       ? Math.min(bal.urbanTier3CementCap, Math.round((b.population || 0) / 3)) : 0);
     check('tier3生産ゼロ化: 固有セメントは都市型地方建材のみ、燃料ゼロ、糧食真水は人口連動、施設産出は残る',
       t3.length === 225 && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
-        && b.prodPerTurn.cement === b.innateCementProd + (b.industry.cementPlant || 0) * 75
+        && b.prodPerTurn.cement === b.innateCementProd + (b.industry.cementPlant || 0) * 40
         && b.prodPerTurn.food <= foodCap(b)
         && b.prodPerTurn.water <= (b.waterSource === 'none' ? bal.tier3NoWaterProd : foodCap(b)))
       && stT3.bases.filter((b) => b.tier < 3).every((b) => b.innateCementProd >= 0

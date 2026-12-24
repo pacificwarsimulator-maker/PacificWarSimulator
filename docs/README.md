@@ -207,6 +207,8 @@
 - [landscape-label-remaining-audit-2026-12-24.md](landscape-label-remaining-audit-2026-12-24.md)
 - [terrain-geography-remaining-2026-12-24.md](terrain-geography-remaining-2026-12-24.md)
 - [terrain-geography-remaining-audit-2026-12-24.md](terrain-geography-remaining-audit-2026-12-24.md)
+- [economy-procurement-remaining-2026-12-24.md](economy-procurement-remaining-2026-12-24.md)
+- [economy-procurement-remaining-audit-2026-12-24.md](economy-procurement-remaining-audit-2026-12-24.md)
 - [small-base-frontline-supply-2026-12-20.md](small-base-frontline-supply-2026-12-20.md)
 - [tier3-zero-production-2026-12-19.md](tier3-zero-production-2026-12-19.md)
 - [uk-transport-2026-12-20.md](uk-transport-2026-12-20.md)

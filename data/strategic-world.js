@@ -74,12 +74,12 @@
   ]));
 
   const REFINING_RECIPES = {
-    refinery:        { facilityKey: 'refinery',        inputKey: 'crudeOil', inputPerLv: 90,  outputsPerLv: { heavyOil: 48, diesel: 24, avgas: 18 } },
+    refinery:        { facilityKey: 'refinery',        inputKey: 'crudeOil', inputPerLv: 90,  outputsPerLv: { heavyOil: 44, diesel: 22, avgas: 16 } }, // 歩留まり約91%（残りは自家消費・損失）
     syntheticFuel:   { facilityKey: 'syntheticFuel',   inputKey: null,       inputPerLv: 0,   coalPerLv: 100, outputsPerLv: { heavyOil: 22, diesel: 14, avgas: 10 } }, // 石炭100/Lvを消費（レシピ外後付けを廃し単価の正本をここに置く）
     steelWorks:      { facilityKey: 'steelWorks',      inputKey: 'ironOre',  inputPerLv: 100, coalPerLv: 70, scrapPerLv: 50, scrapSubstitutePerLv: 40, scrapEffFloor: 0.55, outputsPerLv: { iron: 72 } }, // 石炭70/Lv・屑鉄50/Lvで鉄鉱石消費を最大40/Lv代替し、屑鉄不足時は製鉄効率が最大45%低下
-    aluminumSmelter: { facilityKey: 'aluminumSmelter', inputKey: 'bauxite',  inputPerLv: 80,  outputsPerLv: { aluminum: 52 } },
-    ammoFactory:     { facilityKey: 'ammoFactory',     inputKey: 'iron',     inputPerLv: 55,  outputsPerLv: { ammo: 95 } },
-    cementPlant:     { facilityKey: 'cementPlant',     inputKey: null,       inputPerLv: 0,   outputsPerLv: { cement: 75 } }
+    aluminumSmelter: { facilityKey: 'aluminumSmelter', inputKey: 'bauxite',  inputPerLv: 80,  outputsPerLv: { aluminum: 36 } },
+    ammoFactory:     { facilityKey: 'ammoFactory',     inputKey: 'iron',     inputPerLv: 55,  outputsPerLv: { ammo: 70 } }, // 質量が増える173%を是正
+    cementPlant:     { facilityKey: 'cementPlant',     inputKey: null,       inputPerLv: 0,   coalPerLv: 10, outputsPerLv: { cement: 40 } } // 窯の石炭を消費し過剰産出を是正
   };
 
   // === 貿易: 各国の輸出可能量（1ターンあたり上限）と価格係数 ===
@@ -1486,10 +1486,10 @@
     tier3FoodWaterPer10k: 1,      // 人口1万人あたり（都市消費0.15/万人に対し後背地集約として十分）
     tier3AtollFoodBase: 3,        // 環礁・水源なし小島嶼の糧食自給（漁撈・椰子程度）
     tier3NoWaterProd: 2,          // 水源なし拠点の真水（雨水貯留程度。要給水）
-    cementInnateRate: 0.25,       // tier1/2のセメント固有産出 = 係数pc × この率（最低保証なし）
+    cementInnateRate: 0.12,       // tier1/2のセメント固有産出 = 係数pc × この率（最低保証なし）
     cementInnatePopBase: 5,       // 固有セメントの人口連動上限 = この値 + 人口(万人)（前進地が大都市を上回らない）
     urbanTier3PopThreshold: 20,   // 都市型tier3（人口20万人以上）は地方建材を少量産出
-    urbanTier3CementCap: 12,      // 地方建材の上限（セメント工場1Lv=75/Tの1/6以下）
+    urbanTier3CementCap: 12,      // 地方建材の上限（セメント工場1Lv=40/Tの1/3以下）
     urbanTier3CementPer10k: 1 / 3 // 都市型tier3の地方建材 = 人口(万人) × この率（上限12）
   };
   // 一次産出係数の正本（初期生成・再計算・損傷按分で共用。2026-12-19監査で3重複写を解消）
@@ -2310,7 +2310,7 @@
         { id: 'build_init_yorktown', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'ヨークタウン', daysLeft: 1003, totalDays: 1003 },
         { id: 'build_init_enterprise', baseId: 'san_francisco', baseShort: 'サンフランシスコ', owner: 'US', classKey: 'yorktown_cv', shipName: 'エンタープライズ', daysLeft: 1227, totalDays: 1227 },
         // レンジャー: 1934年6月就役、1935年3月28日ノーフォーク出航→4月15日サンディエゴ到着（回航をキューで表す）
-        { id: 'build_init_ranger', baseId: 'san_diego', baseShort: 'サンディエゴ', owner: 'US', classKey: 'ranger_cv', shipName: 'レンジャー', daysLeft: 104, totalDays: 104 },
+        { id: 'build_init_ranger', baseId: 'san_diego', baseShort: 'サンディエゴ', owner: 'US', classKey: 'ranger_cv', shipName: 'レンジャー', daysLeft: 104, totalDays: 104, historicalArrival: { preferredFleetId: 'us_1935_pacific', airUnits: { f4b_4: 18, sbu_1: 18 } } },
         { id: 'build_init_sydney', baseId: 'sydney', baseShort: 'シドニー', owner: 'AU', classKey: 'au_leander_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
         { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'de_ruyter', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
       ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],

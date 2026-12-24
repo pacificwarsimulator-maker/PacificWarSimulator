@@ -154,10 +154,11 @@ us:{
  tensionEmbargoLevel:2,tensionRelation:-40},
 fr:{
  cutoff:[1940,6],
- replenishTargetStages:[[1940,6,0.80],[1942,1,0.68],[1944,1,0.55]], // 自活減衰の充足回復目標
+ replenishTargetStages:[[1940,6,0.78],[1941,7,0.70],[1942,7,0.62],[1943,7,0.55],[1944,7,0.50],[1945,3,0.47]], // 自活減衰の充足回復目標（月粒度）
+excessAgingAnnualRate:2.4, // 目標超過分の共食い整備・老朽化（自活時のみ）
  linkedReplenishTarget:0.75, // 日本補給網接続時
  agingAnnualRate:0.04,linkedAgingAnnualRate:0.01, // 装備老朽化（抽象保有の年率減耗）
- airAttritionAnnualRate:0.15,linkedAirAttritionAnnualRate:0.05, // 整備不良による航空減耗
+ airAttritionAnnualRate:0.22,linkedAirAttritionAnnualRate:0.05, // 整備不良による航空減耗
  isolatedSupplyMul:0.30,linkedSupplyMul:0.55,
  japanFoodPerTurnBase:8,japanFoodPerTurnPer10000Men:1.6, // 進駐接続の糧食消費
  japanShippingOccupiedTonnage:80000}, // 進駐接続で占有する日本船腹
@@ -399,12 +400,30 @@ shipping:[[1935,[.24,.56,.20]],[1937,[.30,.50,.20]],[1941,[.22,.58,.20]],[1944,[
 SU:{steel:[[1935,[.14,.08,.03,.16,.32,.27]],[1937,[.15,.08,.03,.18,.34,.22]],[1941,[.12,.07,.04,.22,.42,.13]],[1944,[.12,.07,.05,.23,.42,.11]]],
 shipping:[[1935,[.24,.56,.20]],[1937,[.28,.52,.20]],[1941,[.40,.38,.22]],[1944,[.42,.36,.22]]]}
 };
-function initialAllocation(side,kind='steel',year=1935){
+function allocationBandStartYm(side,bandYear){
+if(bandYear===1935)return 1935*12+1;
+if(bandYear===1937)return 1937*12+(['JP','CN','CCP','MAN'].includes(side)?7:1);
+if(bandYear===1941){
+ if(['FR','IT','UK','AU'].includes(side))return 1940*12+6; // 仏陥落・伊参戦・英本土戦
+ if(side==='NL')return 1940*12+5; // 蘭本土陥落
+ if(['DE','SU'].includes(side))return 1941*12+6;
+ return 1941*12+12;} // 日米英蘭豪泰満中は太平洋開戦
+if(bandYear===1944)return side==='IT'?1943*12+9:1944*12+1;
+return bandYear*12+1;}
+function initialAllocation(side,kind='steel',year=1935,month=1){
 const keys=ALLOCATION_KEYS[kind]||ALLOCATION_KEYS.steel;
 const bands=ALLOCATION_PROFILES[side]?.[kind];
 const fallback=kind==='shipping'?[.34,.46,.20]:[.28,.16,.08,.16,.18,.14];
 let values=fallback;
-if(bands)bands.forEach(([from,v])=>{if((year||1935)>=from)values=v;});
+if(bands){
+ const ym=(year||1935)*12+Math.max(1,Math.min(12,month||1));
+ // 大きな跳躍は中間帯（前後の中点）を挟み、月粒度の転換にドリフトが追いつく形にする
+ const midpointAt={1941:{US:1940*12+7,UK:1939*12+9,AU:1939*12+9,IT:1939*12+9,DE:1939*12+9},
+  1944:{JP:1943*12+7,US:1943*12+7,UK:1943*12+7,DE:1943*12+7,SU:1943*12+7}};
+ bands.forEach(([from,v],i)=>{
+  const start=allocationBandStartYm(side,from),mid=midpointAt[from]?.[side];
+  if(mid&&i>0&&ym>=mid&&ym<start)values=v.map((x,j)=>(x+bands[i-1][1][j])/2);
+  else if(ym>=start)values=v;});}
 const out={};keys.forEach((k,i)=>{out[k]=values[i]??fallback[i];});
 const total=Object.values(out).reduce((a,v)=>a+v,0);
 if(total>0)keys.forEach((k)=>{out[k]/=total;});
@@ -430,10 +449,10 @@ FACTIONS.forEach((side)=>{
 [['steel',h.mobilization[side]?.steelAllocation],['shipping',h.shipping[side]?.allocation]].forEach(([kind,alloc])=>{
 if(!alloc)return;
 if(side===playerSide&&h.allocationAdjusted?.[kind])return;
-const target=initialAllocation(side,kind,year);
+const target=initialAllocation(side,kind,year,state.eraMonth||1);
 Object.keys(target).forEach((k)=>{
 const cur=Number.isFinite(alloc[k])?alloc[k]:target[k];
-alloc[k]=cur+clamp(target[k]-cur,-0.0010,0.0010);
+alloc[k]=cur+clamp(target[k]-cur,-0.00045,0.00045); // 正規化の増幅込みで実効約0.10%/ターン
 });
 normalizeAllocationShares(alloc,target); // ドリフト後も最低3%を割らない
 });
@@ -452,7 +471,7 @@ function mobilizationCap(side,key,level){
 const base=MOBILIZATION_BASE[side]?.[key]||0, frac=MOB_CAP_FRAC[key]?.[clamp(Math.round(level||0),0,3)]??1;
 return Math.round(base*frac);
 }
-function initialMobilization(side,year){
+function initialMobilization(side,year,month=1){
 const b=MOBILIZATION_BASE[side]||{};
 return {manpower:Math.round((b.manpower||0)*MOB_INIT_FRAC.manpower),
 skilled:Math.round((b.skilled||0)*MOB_INIT_FRAC.skilled),
@@ -461,7 +480,7 @@ aircrewQuality:b.aircrewQuality||60,
 navalCrew:Math.round((b.navalCrew||0)*MOB_INIT_FRAC.navalCrew),
 seamen:Math.round((b.seamen||0)*MOB_INIT_FRAC.seamen),
 level:year>=1941?2:year>=1937?1:0,fatigue:0,
-steelAllocation:initialAllocation(side,'steel',year)};
+steelAllocation:initialAllocation(side,'steel',year,month)};
 }
 
 // 装備希釈・補充バランス（2026-12-16 A案＋国別難度）:
@@ -680,23 +699,26 @@ if (!h.garrisonDispatchDone||typeof h.garrisonDispatchDone!=='object') h.garriso
 if (!h.garrisonDispatchNotified||typeof h.garrisonDispatchNotified!=='object') h.garrisonDispatchNotified={};
 if (!h.shipping) h.shipping={};
 FACTIONS.forEach((side)=>{
-if (!h.shipping[side]) h.shipping[side]={...SHIPPING_BASE[side],allocation:initialAllocation(side,'shipping',year),losses:0,efficiency:1};
+if (!h.shipping[side]) h.shipping[side]={...SHIPPING_BASE[side],allocation:initialAllocation(side,'shipping',year,month),losses:0,efficiency:1};
 });
 if (!h.mobilization) h.mobilization={};
 FACTIONS.forEach((side)=>{
-if (!h.mobilization[side]||typeof h.mobilization[side]!=='object') h.mobilization[side]=initialMobilization(side,year);
+if (!h.mobilization[side]||typeof h.mobilization[side]!=='object') h.mobilization[side]=initialMobilization(side,year,month);
 });
 if (!h.railStock||typeof h.railStock!=='object') h.railStock={};
 FACTIONS.forEach((side)=>{if(!h.railStock[side]||typeof h.railStock[side]!=='object')h.railStock[side]={...RAIL_STOCK_BASE[side],priority:'military'};});
 // 配分の手動調整フラグ: 新規開始（1935年・初ターン）は年代移行に任せ、進行済み旧セーブは
 // プレイヤーの選択を守るため調整済みとして扱う（年代移行で上書きしない）。
-if(!h.allocationAdjusted||typeof h.allocationAdjusted!=='object'){const progressed=hadHistorical&&((state.currentTurn||1)>1||year>1935);h.allocationAdjusted={steel:progressed,shipping:progressed};}
+if(!h.allocationAdjusted||typeof h.allocationAdjusted!=='object'){const progressed=hadHistorical&&((state.currentTurn||1)>1||year>1935);
+const playerSide0=state.playerSide||'JP';
+const atInitial=(alloc,kind)=>{if(!alloc||typeof alloc!=='object')return true;const init=initialAllocation(playerSide0,kind,1935,1);return Object.keys(init).every(k=>Math.abs((Number.isFinite(alloc[k])?alloc[k]:init[k])-init[k])<0.005);};
+h.allocationAdjusted={steel:progressed&&!atInitial(h.mobilization?.[playerSide0]?.steelAllocation,'steel'),shipping:progressed&&!atInitial(h.shipping?.[playerSide0]?.allocation,'shipping')};}
 if(!Array.isArray(h.medicalReturns))h.medicalReturns=[];h.medicalReturns=h.medicalReturns.filter(r=>r&&Number.isFinite(r.men)&&r.men>0);
 if (!h.china) h.china={wangRegime:false,guerrillaPressure:year>=1937?35:8,security:{}};
 if (!h.europe) h.europe={barbarossa:year>=1941};
 const finite=(v,d)=>Number.isFinite(v)?v:d;
 const normalizeAllocation=(alloc,defaults)=>{Object.entries(defaults).forEach(([k,v])=>{alloc[k]=clamp(finite(alloc[k],v),0.03,0.9);});Object.keys(alloc).forEach(k=>{if(!(k in defaults))delete alloc[k];});normalizeAllocationShares(alloc,defaults);};
-FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(ship.cargo,SHIPPING_BASE[side].cargo),0,abstractProductionHardCap(side,'merchantCargo'));ship.tanker=clamp(finite(ship.tanker,SHIPPING_BASE[side].tanker),0,abstractProductionHardCap(side,'merchantTanker'));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,initialAllocation(side,'shipping',year));const mob=h.mobilization[side];const mobInit=initialMobilization(side,year);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,initialAllocation(side,'steel',year));const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{const capK=k==='locomotives'?abstractProductionHardCap(side,'railLocomotive'):k==='wagons'?abstractProductionHardCap(side,'railWagon'):v*1.6;rs[k]=clamp(finite(rs[k],v),0,capK);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
+FACTIONS.forEach((side)=>{const ship=h.shipping[side];ship.cargo=clamp(finite(ship.cargo,SHIPPING_BASE[side].cargo),0,abstractProductionHardCap(side,'merchantCargo'));ship.tanker=clamp(finite(ship.tanker,SHIPPING_BASE[side].tanker),0,abstractProductionHardCap(side,'merchantTanker'));ship.losses=Math.max(0,finite(ship.losses,0));ship.efficiency=clamp(finite(ship.efficiency,1),0.2,1.2);ship.lastCoalImport=Math.max(0,finite(ship.lastCoalImport,0));if(!ship.allocation||typeof ship.allocation!=='object')ship.allocation={};normalizeAllocation(ship.allocation,initialAllocation(side,'shipping',year,month));const mob=h.mobilization[side];const mobInit=initialMobilization(side,year,month);Object.entries(MOBILIZATION_BASE[side]).forEach(([k,v])=>{mob[k]=Math.max(0,finite(mob[k],mobInit[k]??v));});mob.level=clamp(Math.round(finite(mob.level,mobInit.level)),0,3);mob.fatigue=clamp(finite(mob.fatigue,0),0,60);mob.aircrewQuality=clamp(finite(mob.aircrewQuality,MOBILIZATION_BASE[side].aircrewQuality||60),20,98);['lastAircraft','lastShipCrewDemand'].forEach((k)=>{if(mob[k]!=null&&!Number.isFinite(mob[k]))delete mob[k];});if(!mob.steelAllocation||typeof mob.steelAllocation!=='object')mob.steelAllocation={};normalizeAllocation(mob.steelAllocation,initialAllocation(side,'steel',year,month));const rs=h.railStock[side];Object.entries(RAIL_STOCK_BASE[side]).forEach(([k,v])=>{const capK=k==='locomotives'?abstractProductionHardCap(side,'railLocomotive'):k==='wagons'?abstractProductionHardCap(side,'railWagon'):v*1.6;rs[k]=clamp(finite(rs[k],v),0,capK);});if(!['military','civilian','coal'].includes(rs.priority))rs.priority='military';});
 // 人的資源モデル移行（旧セーブの巨大プールを動員Lv上限へ寄せる。一回限り）
 if(!h.manpowerModelV2){FACTIONS.forEach((side)=>{const mob=h.mobilization[side];['manpower','skilled','aircrew','navalCrew','seamen'].forEach((k)=>{mob[k]=Math.min(mob[k],mobilizationCap(side,k,mob.level));});});h.manpowerModelV2=true;}
 // 徴用船腹の勘定移行（2026-12-20、一回限り・冪等）: 既存の徴用系輸送船
@@ -2775,16 +2797,33 @@ mob.seamen=Math.max(mob.seamen||0,Math.min(mobilizationCap(side,'seamen',mob.lev
 function processChina(state,logs) {
 const h=ensureHistoricalSystems(state);
 // 本土・朝鮮・満州の再占領拠点は治安が回復する（中国・南方限定だと奪還後も鉄道破壊工作が永久化する）
+const chinaSecurityIds=['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng','tianjin','sanya','haikou','xiamen','lianyungang','tangshan'];
 (state.bases||[]).forEach((base)=>{
 if (!['JP','MAN'].includes(base.owner)) return;
+if (base.groundBattle?.active) return;
+if ((state.eraYear||1935)>=1937&&chinaSecurityIds.includes(base.id)) return; // 中国処理に任せる（二重回復防止）
 if (!['zone_home_islands','zone_sea_of_japan','zone_yellow_sea','zone_kurils','zone_manchuria','zone_east_china_sea'].includes(base.zoneId)) return;
 // 要請の負担が積もった満州国は治安の回復上限そのものが下がる（搾れば実りが細る）
 const allyCeiling=base.owner==='MAN'?70-(ensureAllyRequest(state,'MAN')?.burden||0)*0.25:70;
 if ((base.security??70)>=allyCeiling) return;
-const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0);
+const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.manpower||0),0);
 base.security=clamp((base.security??38)+(garrison>=3000?0.6:garrison>=1000?0.35:0.15),5,85);
 base.occupationResistance=clamp(100-base.security,5,95);
 });
+// 一般の占領地も守備で治安が70まで回復する（生産逓減が永久固定にならないように）。
+// 日本の中国・南方（下の既存処理）と本土圏（上の処理）は対象外として二重適用を避ける。
+const southernSecurityExcluded=['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai','peleliu'];
+(state.bases||[]).forEach((base)=>{
+if(!base.owner||base.owner==='NEUTRAL'||(base.security??70)>=70||base.groundBattle?.active)return;
+if(['MAN','TH','FR'].includes(base.owner))return; // 同盟要請側の治安処理に任せる
+if(['JP','MAN'].includes(base.owner)&&['zone_home_islands','zone_sea_of_japan','zone_yellow_sea','zone_kurils','zone_manchuria','zone_east_china_sea'].includes(base.zoneId)&&!((state.eraYear||1935)>=1937&&chinaSecurityIds.includes(base.id)))return;
+// 中国処理が扱う拠点は一般回復から外す。ただし南方の除外ID（香港等）は
+// 中国処理も扱わないため一般回復で拾い、治安が永久固定にならないようにする
+if((state.eraYear||1935)>=1937&&(base.zoneId==='zone_china_inland'||chinaSecurityIds.includes(base.id)))return;
+if(base.owner==='JP'&&(state.eraYear||1935)>=1937&&!southernSecurityExcluded.includes(base.id)&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId))return;
+const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.manpower||0),0);
+base.security=clamp((base.security??65)+(garrison>=8000?0.6:garrison>=3000?0.35:0.15),5,70);
+base.occupationResistance=clamp(100-base.security,5,95);});
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
@@ -2880,10 +2919,15 @@ ensureHistoricalSystems(state);
 const role=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role||'DD';
 // ワシントン・ロンドン条約下（1936年末まで）: 日米英の主力艦新規起工禁止、日本重巡は保有枠充足。
 // 蒼龍・ヨークタウンは1934年起工済みの条約内建造として各1隻まで例外（初期キュー分）。
-if ((state.eraYear||1935)<=1936 && ['JP','US','UK'].includes(base.owner) && ['BB','CV','CA'].includes(role)) {
+// 満州国は日本艦級の主力艦を建造できない（条約迂回・占領工廠での量産防止）
+if(base.owner==='MAN'&&['BB','CV','CVL','CVE'].includes(role))return{ok:false,reason:'満州国は戦艦・空母（軽空母・護衛空母含む）を建造できません（主力艦は日本本土の造船工廠で建造してください）。'};
+const treatyOwner=base.owner==='MAN'?'JP':base.owner; // 満州国経由でも条約帰属は日本
+if ((state.eraYear||1935)<=1936 && ['JP','US','UK'].includes(treatyOwner) && ['BB','CV','CA'].includes(role)) {
 const allow={soryu_cv:1,yorktown_cv:1}[classKey]||0;
-const existing=(state.fleets||[]).filter(f=>f.owner===base.owner).reduce((a,f)=>a+(f.ships||[]).filter(sh=>!sh.sunk&&sh.classKey===classKey).length,0)
-+(state.buildQueue||[]).filter(q=>q.owner===base.owner&&q.classKey===classKey).length;
+const countedOwners=treatyOwner==='JP'?['JP','MAN']:[treatyOwner];
+const existing=(state.fleets||[]).filter(f=>countedOwners.includes(f.owner)).reduce((a,f)=>a+(f.ships||[]).filter(sh=>!sh.sunk&&sh.classKey===classKey).length,0)
++(state.buildQueue||[]).filter(q=>countedOwners.includes(q.owner)&&q.classKey===classKey).length
++(state.sunkShipRecords||[]).filter(r=>countedOwners.includes(r?.owner)&&r?.ship?.classKey===classKey).length; // 例外枠は沈没で復活しない
 if (existing>=allow) return {ok:false,reason:`軍縮条約下（1936年末まで）は${role==='CA'?'8インチ砲巡洋艦の保有枠超過':'主力艦の新規起工が禁止'}のため起工できません。無条約時代（1937年〜）に解禁されます。`};
 }
 const slots=shipyardSlots(base,role);
@@ -3353,9 +3397,12 @@ if(jpShip)jpShip.conditionOccupiedTonnage=CONDITION_LINKAGE.fr.japanShippingOccu
 }else{rec.frLinkQuality=null;rec.frFoodNeedPerTurn=0;}
 // 装備老朽化: 抽象保有クレジットが年率で減る（共食い整備・代替燃料の限界）。
 // 実装備そのものは消さず、充足率の低下として効く。接続時は整備が回り減耗が鈍る。
-const agingRate=(linked?CONDITION_LINKAGE.fr.linkedAgingAnnualRate:CONDITION_LINKAGE.fr.agingAnnualRate)*3/365;
+const frTarget=frReplenishTarget(state);
 (state.bases||[]).forEach(base=>{(base.groundUnits||[]).filter(u=>u.owner==='FR').forEach(unit=>{
 ensureEquipmentFill(unit,base);
+const excess=!linked&&frTarget!=null?Math.max(0,(unit.equipmentFill??1)-frTarget):0;
+const agingRate=((linked?CONDITION_LINKAGE.fr.linkedAgingAnnualRate:CONDITION_LINKAGE.fr.agingAnnualRate)
+ +excess*CONDITION_LINKAGE.fr.excessAgingAnnualRate)*3/365;
 Object.keys(unit.equipmentCreditByCat||{}).forEach(cat=>{
 unit.equipmentCreditByCat[cat]=Number(Math.max(0,unit.equipmentCreditByCat[cat]*(1-agingRate)).toFixed(3));
 if(unit.equipmentCreditByCat[cat]<=0.01)delete unit.equipmentCreditByCat[cat];});
@@ -3787,13 +3834,20 @@ if(!targetBase||!def)return fatal('新線候補ではありません。');
 if(def.seaCrossing&&kind==='newRail')return fatal('津軽海峡を跨ぐため新線鉄道は建設できません（青函連絡船・港湾整備として公路扱いのみ可能です）。');
 if((base.landRoutes||[]).some(lr=>lr.to===target))return fatal('すでに接続されています。');railwayId=`${def.from}|${def.to}`;}
 if(!targetBase)return fatal('相手拠点が見つかりません。');
-const nm=Math.max(60,Math.round(Math.hypot((base.lat-targetBase.lat)*60,(base.lon-targetBase.lon)*48)));
+const calcNm=global.SolomonLogistics?.calcNauticalMiles;
+const viaPts=[[base.lat,base.lon],...((def.from===baseId||!def.from)?(def.via||[]):[...(def.via||[])].reverse()),[targetBase.lat,targetBase.lon]];
+const routeNm=calcNm?viaPts.reduce((acc,pt,i)=>i?acc+calcNm(viaPts[i-1][0],viaPts[i-1][1],pt[0],pt[1]):acc,0)
+ :Math.hypot((base.lat-targetBase.lat)*60,(base.lon-targetBase.lon)*48);
+if(!Number.isFinite(routeNm))return fatal('路線の距離を計算できません（拠点座標が不正です）。');
+const actualNm=Math.max(1,Math.round(routeNm));
+const nm=Math.max(60,actualNm); // 工事費はvia折れ線長（最低60nmフロア込み）
 const costMul={double:1,regauge:0.75,upgrade:1.15,newRoad:0.7,newRail:1.5}[kind]||1;
-const cost={cement:Math.round(nm*1.1*costMul),iron:Math.round(nm*1.5*costMul),
-manpower:opts.waiveEngineers?0:Math.round(nm*1.8*costMul),skilled:opts.waiveEngineers?0:Math.round(nm*0.35*costMul)};
+// via化で総量が約+8%になる分を係数×0.92で相殺し、地理の再配分だけにする
+const cost={cement:Math.round(nm*1.02*costMul),iron:Math.round(nm*1.38*costMul),
+manpower:opts.waiveEngineers?0:Math.round(nm*1.66*costMul),skilled:opts.waiveEngineers?0:Math.round(nm*0.32*costMul)};
 cost.materialEquivalent=cost.cement+cost.iron; // 資金相当の目安（別途消費はしない資材換算）
 const localEngineers=engineerManpower(base,owner);
-const days=opts.daysOverride||Math.max(60,Math.round(nm*(kind==='newRail'?1.5:kind==='double'?0.9:0.75)/(1+Math.min(0.6,localEngineers/5000))));
+const days=opts.daysOverride||Math.max(60,Math.round(nm*0.92*(kind==='newRail'?1.5:kind==='double'?0.9:0.75)/(1+Math.min(0.6,localEngineers/5000))));
 const engineers=(state.bases||[]).filter(b=>b.owner===owner||b.accessOwner===owner).reduce((a,b)=>a+engineerManpower(b,owner),0);
 const maxConcurrent=Math.min(4,1+Math.floor(engineers/8000)+((h.mobilization[owner]?.steelAllocation?.army||0)>=0.22?1:0));
 const concurrent=(state.facilityQueue||[]).filter(q=>q.kind==='railwayConstruction'&&q.owner===owner).length;
@@ -3808,7 +3862,7 @@ if((base.iron||0)<cost.iron)blockers.push(`鉄鋼不足（必要${cost.iron}・�
 if(cost.manpower>0&&(mob.manpower||0)<cost.manpower)blockers.push(`人的資源不足（必要${cost.manpower}名・現在${Math.round(mob.manpower||0)}名）`);
 if(cost.skilled>0&&(mob.skilled||0)<cost.skilled)blockers.push(`熟練工不足（必要${cost.skilled}名・現在${Math.round(mob.skilled||0)}名）`);
 const label={double:'複線化',regauge:'改軌',upgrade:'鉄道化',newRoad:'新線公路建設',newRail:'新線鉄道建設'}[kind]+` ${base.short}—${targetBase.short}`;
-return{ok:!blockers.length,reason:blockers[0]||'',blockers,kind,baseId,targetBaseId:targetBase.id,railwayId,owner,label,nm,days,cost,
+return{ok:!blockers.length,reason:blockers[0]||'',blockers,kind,baseId,targetBaseId:targetBase.id,railwayId,owner,label,nm,actualNm,days,cost,
 engineersRequired:opts.waiveEngineers?0:500,localEngineers,concurrent,maxConcurrent,
 stock:{cement:Math.round(base.cement||0),iron:Math.round(base.iron||0),manpower:Math.round(mob.manpower||0),skilled:Math.round(mob.skilled||0)}};}
 function railwayConstructionCandidates(state,baseId){ensureRailways(state);const base=(state.bases||[]).find(b=>b.id===baseId);if(!base)return[];const out=[];

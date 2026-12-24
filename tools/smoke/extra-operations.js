@@ -1283,7 +1283,8 @@ try {
     check('監査3: 所有者変更後は負担係数が1へ戻る', manBase.allyBurdenFactor === 1);
     const econSrc = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
     check('監査18: 施設稼働率ratioに負担係数が含まれる',
-      (econSrc.match(/ratio:.*allyBurdenMul/g) || []).length >= 3);
+      (econSrc.match(/ratio:.*occupationMul/g) || []).length >= 3
+      && econSrc.includes('Math.min(occupationMul, allyBurdenMul)'));
   }
   {
     // 4/22. 実供与でだけ見返りが効き、冷却で関係が逆に上がらない
