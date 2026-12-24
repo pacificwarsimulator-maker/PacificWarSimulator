@@ -203,25 +203,83 @@
     'shanghai', 'sydney', 'trincomalee', 'melbourne', 'hong_kong', 'singapore', 'bombay', 'manila',
     'soerabaja', 'pearl_harbor', 'seattle', 'san_francisco', 'san_diego']);
   const intelFreshnessWeight = (ageTurns) => {
+    if (ageTurns == null || ageTurns === '') return 0;
     const age = Number(ageTurns);
     if (!Number.isFinite(age) || age < 0 || age > INTEL_FRESHNESS.maxAgeTurns) return 0;
     return Math.pow(0.5, age / INTEL_FRESHNESS.halfLifeTurns);
   };
   // 艦隊intelのlastTurnは戦略では時間刻み（ターン×72+時）で記録される場合があるため戦略ターンへ換算する
   function intelAgeTurns(lastTurn, currentTurn) {
-    const last = Number(lastTurn) || 0, cur = Number(currentTurn) || 1;
-    if (last <= 0) return Infinity;
+    const last = Number(lastTurn) || 0, cur = Math.max(1, Math.floor(Number(currentTurn)) || 1);
+    if (!Number.isFinite(last) || last <= 0) return Infinity;
+    // 時間刻み（ターン×72+時）の記録だけ戦略ターンへ換算する。
+    // 現在より先の未来記録（不正セーブ）は鮮度1にせず期限切れ扱いにする（監査）
+    if (last > cur + INTEL_FRESHNESS.maxAgeTurns && last > (cur + 1) * 72) return Infinity;
     const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= 72) ? Math.floor(last / 72) : last;
     return Math.max(0, cur - lastStrategic);
   }
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  // 情報公開範囲第3段階: 推定は正確値を残さず帯の中点だけを記録する。
+  const intelBandMid = (value, bands) => {
+    const v = Math.max(0, Number(value) || 0);
+    for (const [limit, mid] of bands) if (v < limit) return mid;
+    return bands[bands.length - 1][1];
+  };
+  const INTEL_BANDS = {
+    defenderMen: [[1, 0], [300, 150], [800, 550], [1600, 1200], [3200, 2400], [6400, 4800], [12000, 9200], [20000, 16000], [32000, 26000], [Infinity, 40000]],
+    airCount: [[1, 0], [6, 3], [15, 10], [30, 22], [60, 45], [120, 90], [Infinity, 150]],
+    coastal: [[1, 0], [25, 13], [50, 37], [90, 70], [150, 120], [Infinity, 180]],
+    industry: [[1, 0], [3, 2], [6, 4.5], [10, 8], [16, 13], [Infinity, 20]],
+    berthed: [[1, 0], [4, 2], [9, 6], [18, 13], [Infinity, 24]]
+  };
+  const DOCKYARD_ACTIVITY_LABELS = ['停止中と推定', '低調と推定', '稼働中と推定', '活発と推定'];
+  // 読込・旧セーブのintel正規化（監査）: 観測者と項目を既知のものへ限定し、
+  // 推定値は帯の中点へ寄せ、正確値・負数・巨大値・未知項目を残さない。
+  const snapToBandMid = (value, bands) => {
+    if (!Number.isFinite(value)) return null;
+    let best = bands[0][1];
+    bands.forEach(([, mid]) => { if (Math.abs(mid - value) < Math.abs(best - value)) best = mid; });
+    return best;
+  };
+  const cleanIntelText = (v, max = 60) => typeof v === 'string'
+    ? v.replace(/[<>&"']/g, '').slice(0, max) : '';
+  function sanitizeBaseIntelSnap(raw) {
+    const out = createEmptyBaseIntel();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    out.everInspected = raw.everInspected === true;
+    const turnOf = (v) => Number.isFinite(v) && v > 0 ? Math.min(100000, Math.floor(v)) : 0;
+    out.lastTurn = turnOf(raw.lastTurn);
+    out.lastDateText = cleanIntelText(raw.lastDateText, 40);
+    out.spotterName = cleanIntelText(raw.spotterName);
+    out.detailLevel = Math.max(0, Math.min(2, Math.floor(Number(raw.detailLevel)) || 0));
+    out.runwayStatus = cleanIntelText(raw.runwayStatus, 80) || '未確認';
+    out.runwayDamageKnown = Number.isFinite(raw.runwayDamageKnown)
+      ? snapToBandMid(Math.max(0, Math.min(100, raw.runwayDamageKnown)), [[1, 0], [45, 25], [80, 65], [90, 85], [Infinity, 95]]) : null;
+    out.estAirCount = snapToBandMid(raw.estAirCount, INTEL_BANDS.airCount);
+    out.estAirbaseLv = [0, 1.5, 3.5, 5].includes(raw.estAirbaseLv) ? raw.estAirbaseLv : null;
+    out.estPortLv = [0, 1.5, 3.5, 5].includes(raw.estPortLv) ? raw.estPortLv : null;
+    out.estDefenderMen = snapToBandMid(raw.estDefenderMen, INTEL_BANDS.defenderMen);
+    out.estCoastalDefense = snapToBandMid(raw.estCoastalDefense, INTEL_BANDS.coastal);
+    out.estIndustryLv = snapToBandMid(raw.estIndustryLv, INTEL_BANDS.industry);
+    out.estBerthedShips = snapToBandMid(raw.estBerthedShips, INTEL_BANDS.berthed);
+    out.dockyardKnown = raw.dockyardKnown === true ? true : raw.dockyardKnown === false ? false : null;
+    out.dockyardCheckedTurn = turnOf(raw.dockyardCheckedTurn);
+    out.dockyardSource = cleanIntelText(raw.dockyardSource);
+    out.dockyardActivityLv = Number.isInteger(raw.dockyardActivityLv)
+      && raw.dockyardActivityLv >= 0 && raw.dockyardActivityLv <= 3 ? raw.dockyardActivityLv : null;
+    out.dockyardActivityTurn = turnOf(raw.dockyardActivityTurn);
+    out.confirmedAirKeys = Array.isArray(raw.confirmedAirKeys)
+      ? raw.confirmedAirKeys.filter((k) => typeof k === 'string').slice(0, 3) : [];
+    out.observedDefenses = Array.isArray(raw.observedDefenses)
+      ? raw.observedDefenses.filter((k) => typeof k === 'string').map((k) => cleanIntelText(k, 40)).slice(0, 8) : [];
+    out.combatReportText = cleanIntelText(raw.combatReportText, 200);
+    return out;
+  }
   function ensureBaseIntel(base) {
     if (!base) return;
-    if (!base.intel || typeof base.intel !== 'object') base.intel = {};
-    ALL_FACTIONS.forEach((side) => {
-      if (!base.intel[side]) base.intel[side] = createEmptyBaseIntel();
-      else base.intel[side] = { ...createEmptyBaseIntel(), ...base.intel[side] }; // 旧セーブの欠落項目を補う
-    });
+    const raw = (base.intel && typeof base.intel === 'object' && !Array.isArray(base.intel)) ? base.intel : {};
+    base.intel = {};
+    ALL_FACTIONS.forEach((side) => { base.intel[side] = sanitizeBaseIntelSnap(raw[side]); });
   }
   // 造船工廠の所在が観測者に判明しているか。自軍・同盟は正確、公知の有名軍港は初期判明、
   // それ以外は拠点偵察（detailLevel2）等の確認記録がある場合のみ。未判明でも「無い」とは言わない。
@@ -238,33 +296,53 @@
   function recordBaseIntelSnapshot(base, observer, opts = {}) {
     if (!base || !observer || base.owner === observer || isAlliedFaction(base.owner, observer)) return null;
     ensureBaseIntel(base);
-    const prev = base.intel[observer], turn = opts.turn || 1, lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
+    const prev = base.intel[observer], turn = Math.max(1, Math.floor(Number(opts.turn)) || 1), lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
     const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= 72 ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv) };
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
     // 施設規模は正確値でなく概算区分の中点で記録する（制海レイヤーの敵飛行場入力など）
     const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
     snap.estAirbaseLv = scaleMid(base.airbaseLv || 0);
     snap.estPortLv = scaleMid(base.portLv || 0);
+    // 第3段階: 守備・沿岸防御・工業は帯の中点だけを記録する（正確値は残さない）
+    const defenderMen = (base.groundUnits || [])
+      .filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === base.owner || isAlliedFaction(u.owner, base.owner)))
+      .reduce((a, u) => a + (u.manpower || 0), 0);
+    snap.estDefenderMen = intelBandMid(defenderMen, INTEL_BANDS.defenderMen);
+    snap.estCoastalDefense = intelBandMid(summarizeBaseDefense(base).coastalDefense || 0, INTEL_BANDS.coastal);
+    snap.estIndustryLv = intelBandMid(Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0), INTEL_BANDS.industry);
+    if (Number.isFinite(opts.berthedShipCount)) snap.estBerthedShips = intelBandMid(opts.berthedShipCount, INTEL_BANDS.berthed);
     if (PUBLIC_DOCKYARD_IDS.has(base.id) && base.isDockyard) {
       snap.dockyardKnown = true; snap.dockyardCheckedTurn = turn; snap.dockyardSource = '公知の軍港・造船所';
     } else if (lv >= 2) {
       snap.dockyardKnown = Boolean(base.isDockyard); snap.dockyardCheckedTurn = turn; snap.dockyardSource = opts.spotterName || '拠点偵察';
     }
+    // 工廠稼働・船台の埋まり具合は、所在判明＋偵察記録がある場合だけ
+    // 区分で記録する（正確な占有数・建造中艦名は記録しない）
+    if (snap.dockyardKnown === true && Number.isFinite(opts.dockyardJobCount)) {
+      const jobs = Math.max(0, opts.dockyardJobCount);
+      snap.dockyardActivityLv = jobs === 0 ? 0 : jobs <= 2 ? 1 : jobs <= 5 ? 2 : 3;
+      snap.dockyardActivityTurn = turn;
+    }
 
     if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) {
-      if (typeof opts.runwayDamageKnown === 'number') {
-        snap.runwayDamageKnown = opts.runwayDamageKnown;
-        snap.runwayStatus = opts.runwayDamageKnown >= 90 ? `使用不能（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown >= 80 ? `閉鎖・戦闘機のみ可（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown >= 45 ? `大破・制限中（被害約${opts.runwayDamageKnown}%）` : opts.runwayDamageKnown > 0 ? `一部損傷（被害約${opts.runwayDamageKnown}%）` : '発着支障なし';
+      // 滑走路被害も正確な%でなく区分の中点だけを記録する（監査）
+      const runwayBand = (dmg) => dmg >= 90 ? [95, '使用不能'] : dmg >= 80 ? [85, '閉鎖・戦闘機のみ可']
+        : dmg >= 45 ? [65, '大破・制限中'] : dmg > 0 ? [25, '一部損傷'] : [0, '発着支障なし'];
+      if (typeof opts.runwayDamageKnown === 'number' && Number.isFinite(opts.runwayDamageKnown)) {
+        const [mid, label] = runwayBand(Math.max(0, Math.min(100, opts.runwayDamageKnown)));
+        snap.runwayDamageKnown = mid;
+        snap.runwayStatus = mid > 0 ? `${label}（被害は概算区分）` : label;
       } else if (!opts.isCombatReport) {
-        snap.runwayDamageKnown = lv >= 2 ? rwDmg : null;
-        snap.runwayStatus = rwDmg >= 90 ? (lv >= 2 ? `使用不能（被害約${rwDmg}%）` : '滑走路使用不能') : rwDmg >= 80 ? (lv >= 2 ? `閉鎖・戦闘機のみ可（被害約${rwDmg}%）` : '滑走路大破（戦闘機のみ発進可）') : rwDmg >= 45 ? (lv >= 2 ? `半壊・大型機不可（被害約${rwDmg}%）` : '滑走路損傷・発着制限') : rwDmg > 0 ? (lv >= 2 ? `軽微損傷（被害約${rwDmg}%）` : '滑走路に一部弾痕あり') : '滑走路異常なし';
+        snap.runwayDamageKnown = lv >= 2 ? runwayBand(rwDmg)[0] : null;
+        snap.runwayStatus = rwDmg >= 90 ? (lv >= 2 ? '使用不能（被害は概算区分）' : '滑走路使用不能') : rwDmg >= 80 ? (lv >= 2 ? '閉鎖・戦闘機のみ可（被害は概算区分）' : '滑走路大破（戦闘機のみ発進可）') : rwDmg >= 45 ? (lv >= 2 ? '大破・制限中（被害は概算区分）' : '滑走路損傷・発着制限') : rwDmg > 0 ? (lv >= 2 ? '一部損傷（被害は概算区分）' : '滑走路に一部弾痕あり') : '滑走路異常なし';
       }
     } else if ((base.airbaseLv || 0) > 0) snap.runwayStatus = `${(AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.seaplane).label}稼働中`;
     else snap.runwayStatus = '航空施設なし';
 
     if (!opts.isCombatReport) {
       const actualAir = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
-      snap.estAirCount = actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (opts.noRandomEstimate ? 1 : (1 + (rngRandom() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32)))));
+      // 駐機数も正確値を残さず推定帯の中点だけを記録する（監査）
+      snap.estAirCount = intelBandMid(actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (opts.noRandomEstimate ? 1 : (1 + (rngRandom() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32))))), INTEL_BANDS.airCount);
       const keys = Object.keys(base.airUnits || {}).filter((k) => (base.airUnits[k] || 0) > 0);
       snap.confirmedAirKeys = lv >= 2 ? keys.slice(0, 3) : [];
       if (lv >= 2) {
@@ -276,6 +354,70 @@
     base.intel[observer] = snap;
     return snap;
   }
+
+
+  // 情報公開範囲第3段階: 観測者から見た拠点の推定ビュー。
+  // 自軍・同盟は正確値。非友好は偵察記録の推定帯を鮮度で重み付けし、
+  // 未確認・期限切れ分は港湾・飛行場規模からの事前推定へ寄せる。
+  // AI判断と表示はこの推定だけを使い、敵の正確値を読まない。
+  function estimateBaseForObserver(base, observer, turn = 1) {
+    if (!base) return null;
+    turn = Math.max(1, Math.floor(Number(turn)) || 1);
+    const friendly = base.owner === observer || isAlliedFaction(base.owner, observer);
+    const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
+    if (friendly) {
+      const defMen = (base.groundUnits || [])
+        .filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === base.owner || isAlliedFaction(u.owner, base.owner)))
+        .reduce((a, u) => a + (u.manpower || 0), 0);
+      return {
+        friendly: true, inspected: true, detailLevel: 3, ageTurns: 0, freshness: 1, uncertainty: 0,
+        defMen, coastal: summarizeBaseDefense(base).coastalDefense || 0,
+        portLv: base.portLv || 0, airbaseLv: base.airbaseLv || 0,
+        industrySum: Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0),
+        airCount: Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0),
+        berthedShips: null, bunkerObserved: (base.facilities?.bunker?.lv || 0) >= 2,
+        dockyardKnown: Boolean(base.isDockyard), dockyardActivityLv: null
+      };
+    }
+    const snap = base.intel?.[observer];
+    const inspected = Boolean(snap?.everInspected);
+    const age = inspected ? intelAgeTurns(snap.lastTurn, turn) : Infinity;
+    const freshness = inspected ? intelFreshnessWeight(age) : 0;
+    const portScale = scaleMid(base.portLv || 0), airScale = scaleMid(base.airbaseLv || 0);
+    // 事前推定: 規模の大きい港・飛行場ほど守備も厚いと保守的に見る
+    const prior = {
+      defMen: 250 + portScale * 450 + airScale * 350,
+      coastal: portScale * 10 + airScale * 4,
+      // 工業の事前推定も規模区分から決め、正確な港Lv境界を漏らさない（監査）
+      industrySum: portScale >= 5 ? 6 : portScale >= 3.5 ? 3 : portScale >= 1.5 ? 1 : 0,
+      airCount: airScale * 8,
+      berthedShips: portScale * 2
+    };
+    const blend = (snapVal, priorVal) => Number.isFinite(snapVal)
+      ? snapVal * freshness + priorVal * (1 - freshness) : priorVal;
+    const detailLevel = inspected ? (snap.detailLevel || 0) : 0;
+    const uncertainty = inspected
+      ? Math.min(1, (1 - freshness) * 0.7 + (detailLevel >= 2 ? 0.12 : 0.25) * freshness)
+      : 1;
+    const activityAge = snap?.dockyardActivityTurn ? intelAgeTurns(snap.dockyardActivityTurn, turn) : Infinity;
+    return {
+      friendly: false, inspected, detailLevel, ageTurns: age, freshness, uncertainty,
+      defMen: Math.round(blend(snap?.estDefenderMen, prior.defMen)),
+      coastal: Math.round(blend(snap?.estCoastalDefense, prior.coastal)),
+      portLv: blend(snap?.estPortLv, portScale),
+      airbaseLv: blend(snap?.estAirbaseLv, airScale),
+      industrySum: blend(snap?.estIndustryLv, prior.industrySum),
+      airCount: Math.round(blend(snap?.estAirCount, prior.airCount)),
+      berthedShips: Math.round(blend(snap?.estBerthedShips, prior.berthedShips)),
+      bunkerObserved: freshness > 0 && Array.isArray(snap?.observedDefenses)
+        ? snap.observedDefenses.includes('掩体壕・トーチカ群') : null,
+      dockyardKnown: isDockyardKnownTo(base, observer),
+      dockyardActivityLv: (isDockyardKnownTo(base, observer) && snap?.dockyardKnown === true && Number.isFinite(snap?.dockyardActivityLv)
+        && activityAge <= INTEL_FRESHNESS.maxAgeTurns) ? snap.dockyardActivityLv : null,
+      dockyardActivityAge: activityAge
+    };
+  }
+  const dockyardActivityLabel = (lv) => DOCKYARD_ACTIVITY_LABELS[lv] || '';
 
   // 戦略ターン末に、自軍・同盟の索敵圏（拠点・艦隊）に入った非友好拠点を偵察記録へ残す。
   // 圏外へ出た後は鮮度劣化で薄れ、期限切れで不明に戻る。乱数は消費しない。
@@ -292,6 +434,26 @@
       if (!friendly(f.owner) || !(f.ships || []).some((sh) => !sh.sunk)) return;
       sources.push({ lat: f.lat, lon: f.lon, kind: 'fleet' });
     });
+    // 在泊艦艇数・工廠ジョブ数は帯化して記録するため、拠点ごとに数える
+    const berthedByBase = new Map(), jobsByBase = new Map();
+    const baseById = new Map(bases.map((b) => [b.id, b]));
+    // 在泊艦艇は拠点所有者・同盟側だけ、工廠ジョブは所有者側の船台占有
+    // （軍艦・商船建造）だけを数える。条約港の自軍艦や徴用艤装・旧所有者の
+    // 残ジョブを敵戦力・敵稼働として数えない（監査）
+    fleets.forEach((f) => {
+      if (!f.dockedBaseId) return;
+      const home = baseById.get(f.dockedBaseId);
+      if (!home || !(f.owner === home.owner || isAlliedFaction(f.owner, home.owner))) return;
+      const n = (f.ships || []).filter((sh) => !sh.sunk).length;
+      if (n > 0) berthedByBase.set(f.dockedBaseId, (berthedByBase.get(f.dockedBaseId) || 0) + n);
+    });
+    (state.buildQueue || []).forEach((q) => {
+      if (!q?.baseId || q.kind === 'requisition' || q.kind === 'facility'
+        || q.kind === 'survey' || q.kind === 'baseExpansion') return;
+      const home = baseById.get(q.baseId);
+      if (!home || !(q.owner === home.owner || isAlliedFaction(q.owner, home.owner))) return;
+      jobsByBase.set(q.baseId, (jobsByBase.get(q.baseId) || 0) + 1);
+    });
     let recorded = 0;
     bases.forEach((b) => {
       if (friendly(b.owner) || b.owner === 'NEUTRAL') return;
@@ -299,9 +461,18 @@
       let best = Infinity;
       sources.forEach((src) => {
         const range = src.kind === 'base' ? Math.max(260, src.airbaseLv * (war ? 130 : 90)) : (war ? 360 : 280);
+        // 距離プリフィルタ: 緯度経度差だけで確実に圏外と言える候補を弾く
+        // （AI全陣営分を毎ターン記録するため。判定結果は不変）
+        if (Math.abs(b.lat - src.lat) * 59 > range) return;
+        const dLon = Math.abs(((b.lon - src.lon + 540) % 360) - 180);
+        const cosLat = Math.max(0.15, Math.cos(Math.min(89, Math.abs(src.lat) + range / 59) * RAD));
+        if (dLon * 59 * cosLat > range) return;
         best = Math.min(best, calcNauticalMiles(src.lat, src.lon, b.lat, b.lon) / range);
       });
-      if (best <= 1 && recordBaseIntelSnapshot(b, observer, { turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察', noRandomEstimate: true })) recorded++;
+      if (best <= 1 && recordBaseIntelSnapshot(b, observer, {
+        turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察', noRandomEstimate: true,
+        berthedShipCount: berthedByBase.get(b.id) || 0, dockyardJobCount: jobsByBase.get(b.id) || 0
+      })) recorded++;
     });
     return recorded;
   }
@@ -2755,7 +2926,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,

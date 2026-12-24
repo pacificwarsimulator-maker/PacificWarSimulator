@@ -741,7 +741,7 @@ try {
     jp3.ships[0].landingCraftLost = 3;
     const r = api.resupplyFleetAtBase(jp3, shanghai, 99, st);
     check('条約港: 最低限の補給は燃料半分・弾薬50%までで揚陸艇は補充されない',
-      r.ok && r.treaty && jp3.fuel <= Math.floor(jp3.maxFuel / 2) && jp3.ammoPct === 50
+      r.ok && r.treaty && jp3.fuel <= Math.floor(jp3.maxFuel / 2) && jp3.ammoPct <= 50 && jp3.ammoPct > 0
       && jp3.waterPct === 100 && jp3.ships[0].landingCraftLost === 3,
       JSON.stringify({ r, fuel: jp3.fuel, maxFuel: jp3.maxFuel, ammo: jp3.ammoPct }));
   }

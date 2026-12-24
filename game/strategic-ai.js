@@ -1488,7 +1488,9 @@
       f.aiRiverineHomeRetryTurn = turn + RIVERINE_HOME_RETRY_TURNS;
       return false;
     };
-    const enemyFleets = (strategicState.fleets || []).filter((f) => !f.dockedBaseId && logi.areFactionsAtWar?.(side, f.owner, eraYear, eraMonth) && (f.ships || []).some((s) => !s.sunk));
+    // 情報公開範囲第3段階: 敵艦隊は索敵で発見済みの接触情報だけを見る
+    const enemyContacts = estimatedEnemyFleetContacts(strategicState, side)
+      .filter((c) => logi.areFactionsAtWar?.(side, c.owner, eraYear, eraMonth));
     const priorityZones = (world.STRATEGIC_SEA_ZONES || []).filter((z) => (doctrine.priorityZones || []).includes(z.id));
 
     const routeFleetIds = new Set((strategicState.autoConvoys || []).filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
@@ -1531,7 +1533,7 @@
 
       // 平時は軍港待機（必要時のみ哨戒移動）。交戦相手がこの戦域にいない場合
       // （例: 1941年ソ連の対独交戦のみ）も平時運用とし、燃料枯渇出撃を防ぐ
-      const theaterWar = atWar && (enemyFleets.length > 0
+      const theaterWar = atWar && (enemyContacts.length > 0
         || (strategicState.bases || []).some((b) => logi.areFactionsAtWar?.(side, b.owner, eraYear, eraMonth)
           && ownPorts.some((p) => logi.calcNauticalMiles(p.lat, p.lon, b.lat, b.lon) <= 1500)));
       if (!theaterWar) {
@@ -1584,8 +1586,8 @@
       if (allyDefensive && f.dockedBaseId
         && rngRandom() < Math.min(0.9, 0.45 + 0.3 * allyMilOps.mag)) return;
 
-      // 交戦相手の艦隊が近くにいる場合は迎撃へ
-      const nearbyEnemy = enemyFleets
+      // 発見済みの交戦相手艦隊が近くにいる場合は最終確認位置へ迎撃へ
+      const nearbyEnemy = enemyContacts
         .map((ef) => ({ ef, dist: logi.calcNauticalMiles(f.lat, f.lon, ef.lat, ef.lon) }))
         .filter((x) => x.dist <= 950)
         .sort((a, b) => a.dist - b.dist)[0];
@@ -1644,6 +1646,57 @@
   function isHomelandTarget(base) {
     if (base.owner === 'JP' && JP_HOMELAND_IDS.has(base.id)) return true;
     return Boolean(getWorld().isHomelandBase?.(base, base.owner));
+  }
+  // 情報公開範囲第3段階: AI判断の敵側入力は推定ビューだけを使う。
+  // 守備は不確実性ぶん上乗せした計画値で見る（未確認目標への過小評価防止）。
+  function estimatedEnemyBase(strategicState, side, base) {
+    const logi = getLogi();
+    const est = logi.estimateBaseForObserver?.(base, side, strategicState?.currentTurn || 1);
+    if (est) {
+      return { ...est, defMenPlan: Math.round(est.defMen * (1 + 0.25 * est.uncertainty) + est.uncertainty * 150) };
+    }
+    // 推定関数が無い場合も正確値へ落とさず規模区分の事前推定だけを使う（監査）
+    const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
+    const portScale = scaleMid(base.portLv || 0), airScale = scaleMid(base.airbaseLv || 0);
+    const defMen = Math.round(250 + portScale * 450 + airScale * 350);
+    return { friendly: false, inspected: false, freshness: 0, uncertainty: 1, defMen,
+      defMenPlan: Math.round(defMen * 1.25 + 150), coastal: Math.round(portScale * 10 + airScale * 4),
+      portLv: portScale, airbaseLv: airScale, industrySum: 0, airCount: Math.round(airScale * 8),
+      berthedShips: Math.round(portScale * 2), bunkerObserved: null };
+  }
+  // 索敵で発見済みの敵艦隊だけを接触情報として返す（現在接触中、または
+  // 鮮度内の最終確認位置×推定隻数）。未発見艦隊の位置・隻数は読まない。
+  // 交戦中AIの拠点intelをターンに1回だけ更新する（判断入口の共通保証。
+  // マーカーは列挙不可プロパティでセーブへ残さない）
+  function ensureAiBaseIntel(strategicState, side, eraYear, eraMonth) {
+    const logi = getLogi(), turn = strategicState?.currentTurn || 1;
+    if (!strategicState || !side) return;
+    if (!strategicState._aiIntelTurn) {
+      Object.defineProperty(strategicState, '_aiIntelTurn', { value: {}, writable: true, enumerable: false });
+    }
+    if (strategicState._aiIntelTurn[side] === turn) return;
+    strategicState._aiIntelTurn[side] = turn;
+    if (isFactionAtWarWithAnyone(side, eraYear, eraMonth)) {
+      logi.updateStrategicBaseIntel?.(strategicState, side, turn, eraYear, eraMonth);
+    }
+  }
+  function estimatedEnemyFleetContacts(strategicState, side, ownerFilter = null) {
+    const logi = getLogi(), turn = strategicState?.currentTurn || 1, out = [];
+    (strategicState?.fleets || []).forEach((ef) => {
+      if (ef.owner === side || logi.isAlliedFaction?.(ef.owner, side)) return;
+      if (ownerFilter && ef.owner !== ownerFilter) return;
+      if (ef.dockedBaseId) return;
+      if (!(ef.ships || []).some((sh) => !sh.sunk)) return;
+      const intel = ef.intel?.[side];
+      if (!intel?.everSpotted || !Number.isFinite(intel.lastLat) || !Number.isFinite(intel.lastLon)) return;
+      const age = logi.intelAgeTurns ? logi.intelAgeTurns(intel.lastTurn, turn) : Infinity;
+      // visibleでも古い記録は鮮度で落とす（AI対AIで更新されず永続する接触の防止。監査）
+      const freshness = intel.visible && age <= 0 ? 1 : (logi.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 0);
+      if (freshness <= 0) return;
+      out.push({ owner: ef.owner, lat: intel.lastLat, lon: intel.lastLon,
+        estCount: Math.max(1, intel.estimatedCount || 1) * freshness, freshness, visible: Boolean(intel.visible) && age <= 0 });
+    });
+    return out;
   }
   // 目標近傍の友軍基地航空（攻撃機）の支援可能数。艦載機は艦隊側で別途評価する。
   function airSupportNear(strategicState, side, target) {
@@ -1726,13 +1779,10 @@
       if (b.owner !== owner && !logi.isAlliedFaction?.(b.owner, owner)) return;
       const info = arrival?.byBase?.[b.id];
       if (!info?.path?.includes(target.id)) return;
-      const men = (b.groundUnits || []).filter((u) => !u.marching
-        && (u.owner === owner || logi.isAlliedFaction?.(u.owner, owner)))
-        .reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
-      const air = Object.values(b.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0);
-      const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
-        + Object.values(b.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0)
-        + Math.min(3, men / 2000) + Math.min(2, air / 40);
+      // 下流拠点の規模も推定ビューで見る（正確な守備・航空機・工業は読まない）
+      const est = estimatedEnemyBase(strategicState, side, b);
+      const value = est.portLv * 2 + est.airbaseLv * 2 + est.industrySum
+        + Math.min(3, est.defMen / 2000) + Math.min(2, est.airCount / 40);
       // 現在その経路で実際に補給が届いている分だけ「切る」価値がある
       downstreamValue += value * bandArrivalRate(info.rate);
       // 拠点数項も帯で重み付けする（孤立ハブの加算膨張で放置判断を
@@ -1810,6 +1860,7 @@
   }
 
   function runAiInvasion(strategicState, side, eraYear, eraMonth, logs) {
+    ensureAiBaseIntel(strategicState, side, eraYear, eraMonth);
     const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips;
     if (!shipApi?.executeAmphibiousLanding || !shipApi.computeLandingLift) return;
     const turn = strategicState.currentTurn || 1;
@@ -1923,7 +1974,8 @@
     // 同一防衛国への同時侵攻は最大2陣営まで（多国籍の本土集中を防ぐ）
     const activeVsOwner = {};
     (strategicState.fleets || []).forEach((f) => {
-      if (!f.aiInvasionTargetId) return;
+      // 非同盟AIの秘密作戦を全知で数えない。自軍・同盟分だけ数える（監査）
+      if (!f.aiInvasionTargetId || !(f.owner === side || logi.isAlliedFaction?.(f.owner, side))) return;
       const t = (strategicState.bases || []).find((b) => b.id === f.aiInvasionTargetId);
       if (t) activeVsOwner[t.owner] = (activeVsOwner[t.owner] || 0) + 1;
     });
@@ -1990,11 +2042,13 @@
             ? logi.riverLandingCheck?.(strategicState, fleet, b)?.ok
             : b.canLand !== false && !fleetRiverine))
         .map((b) => {
-          const defMen = defenderMenOf(b, side, strategicState);
+          // 情報公開範囲第3段階: 目標評価は推定ビューだけを使う。
+          // 守備は不確実性上乗せの計画値、沿岸防御・規模は推定帯。
+          const est = estimatedEnemyBase(strategicState, side, b);
+          const defMen = est.defMenPlan;
           const straightDist = logi.calcNauticalMiles(home.lat, home.lon, b.lat, b.lon);
           const distStaging = ownBases.reduce((m, ob) => Math.min(m, logi.calcNauticalMiles(ob.lat, ob.lon, b.lat, b.lon)), Infinity);
-          const defSpec = logi.summarizeBaseDefense?.(b, strategicState.factions?.[b.owner]) || { coastalDefense: 0 };
-          const coastal = defSpec.coastalDefense || 0;
+          const coastal = est.coastal;
           const airSupport = airSupportNear(strategicState, side, b);
           const carrierSupport = (fleet.ships || []).some((sh) => !sh.sunk && ['CV', 'CVL', 'CVE'].includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
           // 守備規模に応じた準備砲撃計画（航空支援があれば1回分を代替）
@@ -2008,9 +2062,13 @@
             .reduce((s2, sh) => s2 + (shipApi.SHIP_CLASSES?.[sh.classKey]?.gunPower || 0), 0);
           if (fleetGunPower <= 0) prepTurns = 0;
           while (prepTurns > 0 && (fleet.ammoPct ?? 100) - (prepTurns - 1) * 24 < 30) prepTurns -= 1;
-          const lift = shipApi.computeLandingLift(fleet, b, strategicState.factions, turn,
+          // 計画見積もりは推定港Lvの複製拠点で見る。正確な港Lv・浜辺使用量は
+          // 到着後の実行判定（現地観測）でのみ使う（監査）
+          const liftBase = { ...b, portLv: Math.round(est.portLv),
+            beachThroughput: undefined, landingThroughputUsedMen: 0, landingThroughputTurn: 0 };
+          const lift = shipApi.computeLandingLift(fleet, liftBase, strategicState.factions, turn,
             [{ manpower: maxEmbark, equipment: embarkEq }], prepTurns * 2);
-          const fortified = coastal >= 70 || (b.facilities?.bunker?.lv || 0) >= 2 || defMen >= 3500;
+          const fortified = coastal >= 70 || est.bunkerObserved === true || defMen >= 3500;
           // 準備砲撃・航空/空母支援で必要比率を下げる（主要拠点で永久凍結しない）
           const supportBonus = (prepTurns * INVASION_BALANCE.prepBonusPerTurn) + ((airSupport >= 12 || carrierSupport) ? INVASION_BALANCE.airSupportBonus : 0);
           const ratioKey = fortified ? 'fortified' : defMen >= 1200 ? 'medium' : 'light';
@@ -2040,9 +2098,10 @@
             }
             distHome = riverPlan?.ok ? riverPlan.nm : Infinity;
           }
-          const enemyNavalNear = (strategicState.fleets || []).filter((ef) => ef.owner === b.owner && !ef.dockedBaseId
-            && logi.calcNauticalMiles(ef.lat, ef.lon, b.lat, b.lon) <= 420)
-            .reduce((a, ef) => a + (ef.ships || []).filter((sh) => !sh.sunk).length, 0);
+          // 敵艦隊は発見済み接触の推定隻数＋在泊推定の半分で見る
+          const enemyNavalNear = estimatedEnemyFleetContacts(strategicState, side, b.owner)
+            .filter((c) => logi.calcNauticalMiles(c.lat, c.lon, b.lat, b.lon) <= 420)
+            .reduce((a, c) => a + c.estCount, 0) + (est.berthedShips || 0) * 0.5;
           const ownNavalNear = (strategicState.fleets || []).filter((ef) => ef.owner === side
             && logi.calcNauticalMiles(ef.lat, ef.lon, b.lat, b.lon) <= 600)
             .reduce((a, ef) => a + (ef.ships || []).filter((sh) => !sh.sunk).length, 0);
@@ -2078,11 +2137,10 @@
           const airCap = b.maxAirType && b.maxAirType !== 'airfield' ? (b.airbaseLv || 0)
             : Math.min(b.maxAirbaseLv || terrainCap, terrainCap);
           const expansionPotential = Math.min(4,
-            Math.max(0, portCap - (b.portLv || 0)) + Math.max(0, airCap - (b.airbaseLv || 0)));
-          const steppingStone = (b.portLv || 0) >= 1 && defMen < 100 ? 1.2 : 0;
-          const airfieldPotential = (b.airbaseLv || 0) === 0 && airCap >= 2 ? 0.8 : 0;
-          const value = (b.portLv || 0) * 2 + (b.airbaseLv || 0) * 2
-            + Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0)
+            Math.max(0, portCap - est.portLv) + Math.max(0, airCap - est.airbaseLv));
+          const steppingStone = est.portLv >= 1 && est.defMen < 100 ? 1.2 : 0;
+          const airfieldPotential = est.airbaseLv < 0.5 && airCap >= 2 ? 0.8 : 0;
+          const value = est.portLv * 2 + est.airbaseLv * 2 + est.industrySum
             + expansionPotential * 0.7 + steppingStone + airfieldPotential;
           // 攻勢要請は方面内の目標の優先順位だけを傾ける（実行可否の条件は緩めない）
           // 方面は史実の作戦範囲に限る: タイはシャン州方面（ラシオ）のみで海上侵攻
@@ -2108,8 +2166,7 @@
           // 河川目標は下流確保の逐次性が優先するため放置判定の対象外。
           const cutInfo = feasible ? invasionSupplyCutInfo(strategicState, side, b, supplyCutCache)
             : { bandRate: 1, downstreamCount: 0, downstreamValue: 0, cutScore: 0, isolated: false };
-          const industrySum = Object.values(b.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
-          const strategicValue = homeland || (b.portLv || 0) >= 3 || (b.airbaseLv || 0) >= 2 || industrySum >= 6;
+          const strategicValue = homeland || est.portLv >= 3 || est.airbaseLv >= 1.5 || est.industrySum >= 6;
           // 蛙飛び: 大守備隊の要塞（ラバウル型）は戦略価値があっても孤立時は
           // 放置対象にする。逆に飛行場拡張余地のある弱い拠点は蛙飛び先として
           // 放置減点の対象にしない（2026-12-24監査・歴史考証）
@@ -2264,6 +2321,7 @@
       && logi.canFleetDock?.(probe, b).ok && logi.planFleetRouteToBase?.(strategicState, probe, b).ok);
   }
   function runAiRiverBlockade(strategicState, side, eraYear, eraMonth, logs = []) {
+    ensureAiBaseIntel(strategicState, side, eraYear, eraMonth);
     const logi = getLogi(), econ = getEcon(), shipApi = global.SolomonShips;
     if (!strategicState || !shipApi || side === (strategicState.playerSide || 'JP')) return [];
     const turn = strategicState.currentTurn || 1;
@@ -2596,6 +2654,16 @@
         + Object.values(b.industry || {}).reduce((s, v) => s + (v || 0), 0)
         + expansion * 0.7;
     };
+    // 敵側拠点の価値は推定ビューで見る（第3段階）
+    const enemyBaseValue = (b) => {
+      const est = estimatedEnemyBase(strategicState, side, b);
+      const terrainCap = { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[b.terrainSize] || 5;
+      const portCap = Math.min(b.maxPortLv || terrainCap, terrainCap);
+      const airCap = Math.min(b.maxAirbaseLv || terrainCap, terrainCap);
+      const expansion = Math.min(4, Math.max(0, portCap - est.portLv)
+        + Math.max(0, airCap - est.airbaseLv));
+      return est.portLv * 2 + est.airbaseLv * 2 + est.industrySum + expansion * 0.7;
+    };
     let best = null;
     candidates.forEach((fleet) => {
       edges.forEach((edge) => {
@@ -2616,14 +2684,14 @@
         if (!route.sequential) return;
         // 価値: 敵側拠点の侵攻目標value＋定期輸送需要＋水運容量枠。
         // 防御的封鎖では守る自軍河川港の価値・需要も数える。
-        const enemyValues = enemyEnds.map(baseValue).sort((x, y) => y - x);
+        const enemyValues = enemyEnds.map(enemyBaseValue).sort((x, y) => y - x);
         // 敵需要は在庫・守備・航空機の正確値から読まず、港・飛行場・
         // 工業規模から推定帯（0/300/600/900）で見る（情報公開を厳しく
         // する。2026-12-23判断待ち）。自軍側の需要は正確値のまま。
         const enemyNeedEst = (b) => {
-          const scale = (b.portLv || 0) * 90 + (b.airbaseLv || 0) * 60
-            + Object.values(b.industry || {}).reduce((s2, v) => s2 + (v || 0), 0) * 40
-            + (b.groundBattle?.active ? 300 : 0);
+          const est = estimatedEnemyBase(strategicState, side, b);
+          const scale = est.portLv * 90 + est.airbaseLv * 60 + est.industrySum * 40
+            + (b.groundBattle?.active && est.freshness > 0 ? 300 : 0);
           return scale >= 750 ? 900 : scale >= 450 ? 600 : scale >= 200 ? 300 : 0;
         };
         const enemyNeed = Math.max(...enemyEnds.map(enemyNeedEst));
@@ -2636,20 +2704,21 @@
             + Math.min(60, Math.max(...friendlyEnds.map((b) => aiFrontPortNeed(strategicState, b))) / 25);
         }
         // 定期輸送: 敵船団が使う辺は価値増、自軍船団が使う辺は相殺減
+        // 敵定期輸送の辺利用は、端点の偵察鮮度ぶんだけ価値に数える
+        const enemyFreshness = Math.max(0, ...enemyEnds.map((b) => estimatedEnemyBase(strategicState, side, b).freshness));
         (strategicState.autoConvoys || []).forEach((ac) => {
           if (!ac.active || ac.suspended || !convoyUsesEdge(ac, edge)) return;
-          if (isWar(ac.owner)) score += 35;
+          if (isWar(ac.owner)) score += 35 * enemyFreshness;
           else if (isFriendlyOwner(ac.owner)) score -= 45;
         });
         // 危険: 守備・沿岸防御・敵航空も推定帯で見る（守備500名刻み・
         // 沿岸防御25刻み・航空12機刻みで切り上げ。到達率の正確値は
         // 読まない。2026-12-23判断待ち）
         const bandUp = (v, step) => Math.ceil(Math.max(0, v || 0) / step) * step;
-        const defMen = bandUp(Math.max(...enemyEnds.map((b) => defenderMenOf(b, side, strategicState))), 500);
-        const coastal = bandUp(Math.max(...enemyEnds.map((b) => logi.summarizeBaseDefense?.(
-          b, strategicState.factions?.[b.owner])?.coastalDefense || 0)), 25);
-        const enemyAir = bandUp(Math.max(...enemyEnds.map((b) => airSupportNear(strategicState, b.owner,
-          { lat: edge.mid[0], lon: edge.mid[1] }))), 12);
+        const enemyEsts = enemyEnds.map((b) => estimatedEnemyBase(strategicState, side, b));
+        const defMen = bandUp(Math.max(...enemyEsts.map((e) => e.defMenPlan)), 500);
+        const coastal = bandUp(Math.max(...enemyEsts.map((e) => e.coastal)), 25);
+        const enemyAir = bandUp(Math.max(...enemyEsts.map((e) => e.airCount)), 12);
         // 沿岸防御は数百〜千級の尺度のため上限付きで効かせる
         const danger = Math.min(70, defMen / 180) + Math.min(80, coastal * 0.12) + Math.min(60, enemyAir * 0.9);
         const gunPower = aliveOf(fleet).reduce((s, sh) => s
@@ -2694,6 +2763,7 @@
   // タイのビルマ方面・満州国の対ソ国境方面が対象。要請がない間は動かず、
   // 守備を残し、目標守備を上回る兵力と補給がある場合だけ進撃する。
   function runAiAllyLandOffensive(strategicState, side, eraYear, eraMonth, logs) {
+    ensureAiBaseIntel(strategicState, side, eraYear, eraMonth);
     const allyMil = allyReq(strategicState, side, 'military');
     if (!['burma_offensive', 'soviet_pressure'].includes(allyMil.option)) return 0;
     const logi = getLogi(), econ = getEcon(), groundApi = global.SolomonGround;
@@ -2725,7 +2795,7 @@
       for (const lr of routes) {
         if (launched >= 1) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
-        const defMen = defenderMenOf(dst, side, strategicState);
+        const defMen = estimatedEnemyBase(strategicState, side, dst).defMenPlan;
         // 守備残留は同盟国軍自身で判定する（日本軍を分母に入れて同盟国軍を
         // 全て引き抜く「盾」運用を防ぐ）
         const ownMen = (base.groundUnits || []).filter((u) => u.owner === side && !u.marching)
@@ -2788,6 +2858,7 @@
   // 目標守備を上回る兵力がある場合のみ、数ターン間隔で最大2軸まで。
   function runAiLandOffensive(strategicState, side, eraYear, eraMonth, logs) {
     if (side !== 'SU') return;
+    ensureAiBaseIntel(strategicState, side, eraYear, eraMonth);
     const logi = getLogi(), econ = getEcon(), groundApi = global.SolomonGround;
     if (!groundApi?.startLandMarch) return;
     const turn = strategicState.currentTurn || 1;
@@ -2813,7 +2884,7 @@
       for (const lr of routes) {
         if (launched >= 3 || usedFronts.has(frontOf(base))) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
-        const defMen = defenderMenOf(dst, side, strategicState);
+        const defMen = estimatedEnemyBase(strategicState, side, dst).defMenPlan;
         const ownMen = friendlyMenAt(base, side);
         const reserveMen = Math.max(800, Math.round(ownMen * 0.30));
         const available = ownMen - reserveMen;
@@ -3538,6 +3609,9 @@
     const aiFactions = (logi.ALL_FACTIONS || []).filter((code) => code !== playerSide);
 
     aiFactions.forEach((side, idx) => {
+      // 情報公開範囲第3段階: 交戦中のAI陣営も索敵圏内の非友好拠点を
+      // intelへ記録し、以後の判断は推定ビューだけを使う
+      ensureAiBaseIntel(strategicState, side, eraYear, eraMonth);
       // 河川港第3段階3a: 混成艦隊を侵攻処理の前に分離し、海洋艦を
       // 同ターンの侵攻・通常運用へ解放する（プレイヤー艦隊は対象外）
       runAiRiverineFleetSeparation(strategicState, side, logs);
@@ -3605,7 +3679,7 @@
     runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding, runAiShipRefits,
     runAiAllyLandOffensive,
     runAiLandOffensive,
-    defenderMenOf,
+    defenderMenOf, estimatedEnemyBase, estimatedEnemyFleetContacts,
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
     startUkOffmapJob, ukOffmapArrivalPort, ukOffmapOrderCost,

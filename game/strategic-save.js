@@ -790,7 +790,7 @@
       if (out.industryDamage && !Object.keys(out.industryDamage).length) delete out.industryDamage;
       delete out.industryStatus; // 表示キャッシュ（毎ターン再計算）。読込直後は空で、次ターンで再生成される
       if (Array.isArray(out.discoveredDepositIds) && !out.discoveredDepositIds.length) delete out.discoveredDepositIds;
-      out.intel = slimIntel(b.intel, (v) => v.everInspected || (v.detailLevel || 0) > 0);
+      out.intel = slimIntel(b.intel, (v) => v.everInspected || (v.detailLevel || 0) > 0 || v.dockyardKnown != null || v.dockyardActivityLv != null);
       if (!out.intel) delete out.intel;
       // 陸上部隊は既定値（行軍なし・予備でない・抽象装備空）と長小数を削る（読込側は既定値前提で読む）
       if (Array.isArray(out.groundUnits)) out.groundUnits = out.groundUnits.map((u) => {

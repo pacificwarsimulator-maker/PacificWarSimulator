@@ -615,7 +615,7 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
         det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${relLabel}]</span></div>`
           + `<div class="base-actions-title">施設概算</div><div class="base-facts"><div class="base-fact"><span>航空</span><b>${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')}</b></div>`
           + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : ((b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模')}</b></div>`
-          + (api.isDockyardKnownTo?.(b, playerSide) ? `<div class="base-fact"><span>造船工廠</span><b>あり（${api.dockyardIntelStatus?.(b, playerSide)?.source || '判明'}）</b></div>` : '')
+          + (api.isDockyardKnownTo?.(b, playerSide) ? (() => { const est = api.estimateBaseForObserver?.(b, playerSide, curTurn); const act = est && est.dockyardActivityLv != null ? `／稼働${api.dockyardActivityLabel?.(est.dockyardActivityLv) || ''}（${est.dockyardActivityAge === 0 ? '今ターン確認' : `${est.dockyardActivityAge}ターン前確認`}）` : '／稼働不明（偵察で確認できます）'; return `<div class="base-fact"><span>造船工廠</span><b>あり（${api.dockyardIntelStatus?.(b, playerSide)?.source || '判明'}）${act}</b></div>`; })() : '')
           + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
           + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${contestedHere ? `${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '交戦中（詳細不明）'}</b></div>` : '')
           + `</div>`
@@ -625,7 +625,7 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
           + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時で河川艦艇を含む艦隊は、停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）だけが認められます。修理・改装・積載・揚陸・定期輸送の宛先には使えません。交戦が始まると停泊は失効します。</div>` : '')
           + (() => { const ownTreaty = (strategicState.fleets || []).filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && api.canFleetTreatyDock?.(strategicState, f, b)); return ownTreaty.length ? `<div style="margin-top:4px;font-size:9.5px;color:#bfdbfe;">自軍艦隊が条約港停泊中: ${ownTreaty.map((f) => f.short).join('・')}（艦隊詳細から出港できます）</div>` : ''; })()
           + enemyWeatherHtml(b, playerSide, dInfo, curTurn)
-          + `<div class="base-fog-note">物資備蓄・産業施設・駐留部隊・在泊艦艇は偵察しないと分かりません。</div>`
+          + `<div class="base-fog-note">物資備蓄・産業施設・駐留部隊・在泊艦艇・未判明の造船工廠は偵察しないと分かりません。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
 bindAll(det, 'data-cancel-march-fallen', async (uid) => {

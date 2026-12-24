@@ -146,6 +146,127 @@ try {
     && !mapSrc.includes('else if (logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth)) enemy += (b.airbaseLv || 0) * 1.5'));
 } catch (e) { check('情報公開範囲回帰', false, e.stack); }
 
+try {
+  // 情報公開範囲第3段階: AI推定ビュー・工廠稼働・発見済み接触のみ
+  // 後続テストの乱数列を乱さないよう状態を保存・復元する
+  const rngState3 = globalThis.SolomonRng.getState();
+  const ai3 = globalThis.SolomonStrategicAI;
+  const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const sing3 = st3.bases.find((b) => b.id === 'singapore');
+  const exactMen3 = (sing3.groundUnits || []).filter((u) => !u.marching && u.owner === sing3.owner)
+    .reduce((a, u) => a + (u.manpower || 0), 0);
+  const estUnseen = api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1);
+  check('情報公開第3段階: 未偵察の敵拠点は事前推定で正確値と一致しない',
+    !estUnseen.inspected && estUnseen.uncertainty === 1 && estUnseen.defMen !== exactMen3
+    && estUnseen.dockyardKnown === true && estUnseen.dockyardActivityLv === null,
+    JSON.stringify({ exactMen3, estUnseen }));
+  st3.buildQueue = Array.from({ length: 7 }, (_, i) => ({ id: `q${i}`, baseId: 'singapore', owner: 'UK' }));
+  const jpFleet3 = st3.fleets.find((f) => f.owner === 'JP');
+  jpFleet3.dockedBaseId = null; jpFleet3.lat = sing3.lat; jpFleet3.lon = sing3.lon;
+  api.updateStrategicBaseIntel(st3, 'JP', st3.currentTurn || 1, 1935, 1);
+  const snap3 = sing3.intel.JP;
+  check('情報公開第3段階: 索敵圏内では推定帯と工廠稼働区分を記録（正確値は残さない）',
+    snap3.everInspected && [0, 150, 550, 1200, 2400, 4800, 9200, 16000, 26000, 40000].includes(snap3.estDefenderMen)
+    && snap3.estDefenderMen !== exactMen3 && snap3.dockyardActivityLv === 3
+    && api.dockyardActivityLabel(3) === '活発と推定',
+    JSON.stringify({ exactMen3, snap3 }));
+  const estFresh = api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1);
+  const estStale = api.estimateBaseForObserver(sing3, 'JP', (st3.currentTurn || 1) + 6);
+  check('情報公開第3段階: 鮮度で不確実性が増し工廠稼働は期限切れで不明',
+    estFresh.freshness === 1 && estFresh.uncertainty < 0.3
+    && estStale.freshness === 0 && estStale.uncertainty >= 0.7 && estStale.dockyardActivityLv === null,
+    JSON.stringify({ estFresh, estStale }));
+  const plan3 = ai3.estimatedEnemyBase(st3, 'JP', sing3);
+  check('情報公開第3段階: AI計画守備は不確実性ぶん上乗せされる',
+    plan3.defMenPlan >= plan3.defMen && plan3.defMenPlan > 0);
+  const enemyFleet3 = st3.fleets.find((f) => f.owner === 'UK' && !f.dockedBaseId)
+    || st3.fleets.find((f) => f.owner === 'UK');
+  enemyFleet3.dockedBaseId = null;
+  enemyFleet3.intel = enemyFleet3.intel || {};
+  enemyFleet3.intel.JP = { visible: false, everSpotted: false, lastLat: null, lastLon: null, lastTurn: 0, estimatedCount: 0 };
+  const contactsUnseen = ai3.estimatedEnemyFleetContacts(st3, 'JP', 'UK');
+  enemyFleet3.intel.JP = { visible: true, everSpotted: true, lastLat: enemyFleet3.lat, lastLon: enemyFleet3.lon,
+    lastTurn: st3.currentTurn || 1, estimatedCount: 5 };
+  const contactsSeen = ai3.estimatedEnemyFleetContacts(st3, 'JP', 'UK');
+  check('情報公開第3段階: 敵艦隊接触は発見済みのみ推定隻数で返る',
+    contactsSeen.length === contactsUnseen.length + 1
+    && contactsSeen.some((c) => c.estCount === 5 && c.visible));
+  const aiSrc3 = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('情報公開第3段階: 侵攻・河川封鎖・陸上攻勢が推定ビュー経由',
+    aiSrc3.includes('estimatedEnemyBase(strategicState, side, b)')
+    && aiSrc3.includes('estimatedEnemyFleetContacts(strategicState, side, b.owner)')
+    && aiSrc3.includes('updateStrategicBaseIntel?.(strategicState, side, turn, eraYear, eraMonth)')
+    && !aiSrc3.includes('const enemyNavalNear = (strategicState.fleets || [])'));
+  globalThis.SolomonRng.setState(rngState3);
+} catch (e) { check('情報公開範囲第3段階回帰', false, e.stack); }
+
+try {
+  // 情報公開範囲第3段階監査: 正確値漏れ・不正intel・接触鮮度の回帰
+  const aiA = globalThis.SolomonStrategicAI;
+  const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const singA = stA.bases.find((b) => b.id === 'singapore');
+  singA.airUnits = { ...(singA.airUnits || {}), audit_probe: 42 };
+  singA.runwayDamage = 73;
+  const jpFleetA = stA.fleets.find((f) => f.owner === 'JP');
+  jpFleetA.dockedBaseId = null; jpFleetA.lat = singA.lat; jpFleetA.lon = singA.lon;
+  // 自軍艦の停泊と自軍・徴用ジョブは敵の在泊・稼働に数えない
+  const jpDockedA = stA.fleets.find((f) => f.owner === 'JP' && f !== jpFleetA);
+  jpDockedA.dockedBaseId = 'singapore';
+  stA.buildQueue = [
+    { id: 'qa1', baseId: 'singapore', owner: 'UK' },
+    { id: 'qa2', baseId: 'singapore', owner: 'JP' },
+    { id: 'qa3', baseId: 'singapore', owner: 'UK', kind: 'requisition' }
+  ];
+  api.updateStrategicBaseIntel(stA, 'JP', stA.currentTurn || 1, 1935, 1);
+  const snapA = singA.intel.JP;
+  check('情報公開第3段階監査: 駐機数・滑走路被害は帯の中点だけを記録',
+    [0, 3, 10, 22, 45, 90, 150].includes(snapA.estAirCount) && snapA.estAirCount !== 42
+    && [0, 25, 65, 85, 95].includes(snapA.runwayDamageKnown) && snapA.runwayDamageKnown !== 73,
+    JSON.stringify(snapA));
+  check('情報公開第3段階監査: 在泊・工廠ジョブは所有者側だけを数える',
+    snapA.dockyardActivityLv === 1,
+    JSON.stringify({ berthed: snapA.estBerthedShips, activity: snapA.dockyardActivityLv }));
+  // 不正intelの正規化（未来ターン・負数・巨大値・未知項目・HTML文字列）
+  singA.intel = { JP: { everInspected: true, lastTurn: 999999, detailLevel: 99,
+    estDefenderMen: -5000, estAirCount: 99999, dockyardKnown: true,
+    dockyardActivityLv: 99, dockyardActivityTurn: 999999,
+    dockyardSource: '<script>x</script>', evilExact: 12345 },
+    XX: { everInspected: true, estDefenderMen: 12345 } };
+  api.ensureBaseIntel(singA);
+  const cleanA = singA.intel.JP;
+  const estBadA = api.estimateBaseForObserver(singA, 'JP', 10);
+  check('情報公開第3段階監査: 不正intelは正規化され未来記録は鮮度1にならない',
+    !singA.intel.XX && !('evilExact' in cleanA) && cleanA.detailLevel === 2
+    && cleanA.estDefenderMen >= 0 && cleanA.estAirCount <= 150
+    && cleanA.dockyardActivityLv === null && !cleanA.dockyardSource.includes('<')
+    && estBadA.freshness === 0 && estBadA.dockyardActivityLv === null,
+    JSON.stringify({ cleanA, estBadA }));
+  // 工業事前推定から正確な港Lv境界が漏れない（Lv3とLv4で同一）
+  const port3A = { ...singA, portLv: 3, intel: {} };
+  const port4A = { ...singA, portLv: 4, intel: {} };
+  check('情報公開第3段階監査: 事前推定は規模区分のみで港Lv3/4を判別できない',
+    api.estimateBaseForObserver(port3A, 'JP', 1).industrySum
+      === api.estimateBaseForObserver(port4A, 'JP', 1).industrySum);
+  // 古いvisible接触と全艦撃沈艦隊は接触として残らない
+  const ukFleetA = stA.fleets.find((f) => f.owner === 'UK');
+  ukFleetA.dockedBaseId = null;
+  ukFleetA.intel = { JP: { visible: true, everSpotted: true, lastLat: ukFleetA.lat,
+    lastLon: ukFleetA.lon, lastTurn: 1, estimatedCount: 7 } };
+  stA.currentTurn = 100;
+  const staleContactsA = aiA.estimatedEnemyFleetContacts(stA, 'JP', 'UK')
+    .filter((c) => c.estCount >= 7);
+  ukFleetA.intel.JP.lastTurn = 100;
+  ukFleetA.ships.forEach((sh) => { sh.sunk = true; });
+  const sunkContactsA = aiA.estimatedEnemyFleetContacts(stA, 'JP', 'UK');
+  check('情報公開第3段階監査: 古いvisible接触・全艦撃沈艦隊は接触に残らない',
+    staleContactsA.length === 0 && sunkContactsA.length === 0,
+    JSON.stringify({ staleContactsA, sunkContactsA }));
+  const aiSrcA = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('情報公開第3段階監査: 揚陸見積もりは推定港Lv・作戦カウントは友好分のみ',
+    aiSrcA.includes('portLv: Math.round(est.portLv)')
+    && aiSrcA.includes('非同盟AIの秘密作戦を全知で数えない'));
+} catch (e) { check('情報公開範囲第3段階監査回帰', false, e.stack); }
+
 
 try {
   const readSrc = (f) => fs.readFileSync(path.join(root, f), 'utf8');

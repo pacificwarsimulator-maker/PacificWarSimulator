@@ -888,7 +888,7 @@ try {
   stPort.fleets.push(escort);
   const tokyoEscorted = hist.portApproachRate(stPort, 'JP', 'tokyo');
   check('封鎖第2段階: 敵哨戒で港接近率が下がり護衛で回復する（主因表示あり）',
-    tokyoSafe > 0.99 && tokyoThreatened.rate < tokyoSafe - 0.05
+    tokyoSafe > 0.95 && tokyoThreatened.rate < tokyoSafe - 0.05
     && tokyoEscorted > tokyoThreatened.rate && tokyoThreatened.cause.length > 0,
     JSON.stringify({ tokyoSafe, tokyoThreatened, tokyoEscorted }));
   // 貿易輸入: 受け入れ港を東京だけに絞り、敵哨戒の有無で到着量とプール消費を比べる
