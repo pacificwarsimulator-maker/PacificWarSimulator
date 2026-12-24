@@ -1,6 +1,6 @@
 # 日本戦闘艦全体の年代粒度（2026-12-24）
 
-状態: 実装完了（未push・push承認待ち。承認カードは出さない）
+状態: 実装完了。監査修正分と合わせてpush済み（コミット `bd69baa`、2026-12-24）。公開配信・CI緑化・実機目視は未確認。
 対象: PacificWarSimulator GitHub main 6c83eb3 / スモーク2,108件合格時点
 試作: `~/workspace/prototypes/jp-combat-era-granularity/design.md`（画像4枚）
 指示: ゲームマスター「推し案でお願いします」

@@ -562,6 +562,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         strategicState.mapLayers.weatherMode = 'normal';
       }
       strategicState.mapLayers.weatherAnim = strategicState.mapLayers.weatherAnim !== false;
+      // 情報レイヤー追加（2026-12-25）: 補給・索敵の3状態化。旧真偽値を移行する
+      const ml = strategicState.mapLayers;
+      ml.supply = ml.supply === 'arrival' ? 'arrival' : (ml.supply === true || ml.supply === 'routes') ? 'routes' : 'off';
+      ml.recon = ml.recon === 'freshness' ? 'freshness' : (ml.recon === true || ml.recon === 'range') ? 'range' : 'off';
       return strategicState.mapLayers;
     }
     // 天候第1段階: 観測点（自軍・同盟の拠点／艦隊）と接近中個体の表示
@@ -1198,7 +1202,25 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if (jump.dataset.jumpHtml !== jumpHtml) { jump.innerHTML = jumpHtml; jump.dataset.jumpHtml = jumpHtml; }
       if (Array.from(jump.options).some((o) => o.value === `${selectedType}:${selectedId}`)) jump.value = `${selectedType}:${selectedId}`;
 
-      [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['recon','layer-recon'],['supply','layer-supply']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
+      [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
+      // 補給・索敵は3状態循環（天候と同じ作法。文言と色で状態を示す）
+      const mlNow = ensureMapLayers();
+      const supplyBtn = $('layer-supply');
+      if (supplyBtn) {
+        supplyBtn.textContent = mlNow.supply === 'arrival' ? '到達' : mlNow.supply === 'off' ? '補給×' : '補給';
+        supplyBtn.style.background = mlNow.supply === 'arrival' ? 'rgba(13,148,136,0.85)'
+          : mlNow.supply === 'routes' ? 'rgba(37,99,235,0.75)' : '';
+        supplyBtn.setAttribute('aria-pressed', String(mlNow.supply !== 'off'));
+        supplyBtn.title = `補給表示: ${mlNow.supply === 'arrival' ? '到達範囲（自軍・同盟拠点の到達率帯）' : mlNow.supply === 'off' ? '非表示' : '補給線・貿易流量'}。押すと補給→到達→非表示と切り替わります`;
+      }
+      const reconBtn = $('layer-recon');
+      if (reconBtn) {
+        reconBtn.textContent = mlNow.recon === 'freshness' ? '鮮度' : mlNow.recon === 'off' ? '索敵×' : '索敵';
+        reconBtn.style.background = mlNow.recon === 'freshness' ? 'rgba(13,148,136,0.85)'
+          : mlNow.recon === 'range' ? 'rgba(37,99,235,0.75)' : '';
+        reconBtn.setAttribute('aria-pressed', String(mlNow.recon !== 'off'));
+        reconBtn.title = `索敵表示: ${mlNow.recon === 'freshness' ? '情報鮮度（敵・中立拠点と海域の確認からの経過）' : mlNow.recon === 'off' ? '非表示' : '索敵圏'}。押すと索敵→鮮度→非表示と切り替わります`;
+      }
       const wxBtn = $('layer-weather-anim');
       if (wxBtn) {
         const wxMode = ensureMapLayers().weatherMode;
@@ -1491,8 +1513,18 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('layer-control').onclick = () => toggleLayer('control', 'layer-control');
     $('layer-air').onclick = () => toggleLayer('airRange', 'layer-air');
     $('layer-sea').onclick = () => toggleLayer('seaControl', 'layer-sea');
-    $('layer-recon').onclick = () => toggleLayer('recon', 'layer-recon');
-    $('layer-supply').onclick = () => toggleLayer('supply', 'layer-supply');
+    $('layer-recon').onclick = () => {
+      ensureMapLayers();
+      const cur = strategicState.mapLayers.recon;
+      strategicState.mapLayers.recon = cur === 'range' ? 'freshness' : cur === 'freshness' ? 'off' : 'range';
+      updateAll();
+    };
+    $('layer-supply').onclick = () => {
+      ensureMapLayers();
+      const cur = strategicState.mapLayers.supply;
+      strategicState.mapLayers.supply = cur === 'routes' ? 'arrival' : cur === 'arrival' ? 'off' : 'routes';
+      updateAll();
+    };
     const weatherBtn = $('layer-weather-anim');
     let weatherLongPressTimer = null, weatherLongPressed = false;
     weatherBtn.addEventListener('pointerdown', () => {

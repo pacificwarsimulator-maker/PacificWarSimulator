@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20261224-my1ojjlk">
+<link rel="stylesheet" href="./ui/common.css?v=20261224-my1px72m">
 </head>
 <body>
 
@@ -78,8 +78,8 @@
       <button type="button" class="map-btn layer-btn" id="layer-control" style="font-size:10px;" title="勢力圏レイヤー">勢力</button>
       <button type="button" class="map-btn layer-btn" id="layer-air" style="font-size:10px;" title="航空行動半径レイヤー">航空</button>
       <button type="button" class="map-btn layer-btn" id="layer-sea" style="font-size:10px;" title="制海権レイヤー">制海</button>
-      <button type="button" class="map-btn layer-btn" id="layer-recon" style="font-size:10px;" title="索敵圏レイヤー">索敵</button>
-      <button type="button" class="map-btn layer-btn" id="layer-supply" style="font-size:10px;" title="補給線・貿易流量レイヤー">補給</button>
+      <button type="button" class="map-btn layer-btn" id="layer-recon" style="font-size:10px;" title="索敵表示。押すと索敵→鮮度→非表示と切り替わります">索敵</button>
+      <button type="button" class="map-btn layer-btn" id="layer-supply" style="font-size:10px;" title="補給表示。押すと補給→到達→非表示と切り替わります">補給</button>
       <button type="button" class="map-btn layer-btn" id="layer-weather-anim" style="font-size:10px;" title="天候表示。押すと通常→予報付き→非表示と切り替わります（Shift+クリックでアニメーション入切）">天候</button>
     </div>
     <button type="button" class="map-btn panel-toggle-btn" id="toggle-right">報告 ▶</button>
@@ -161,41 +161,41 @@
   }, true);
 })();
 </script>
-<script src="./game/weather.js?v=20261224-my1ojjlk"></script>
-<script src="./game/rng.js?v=20261224-my1ojjlk"></script>
-  <script src="./game/constants.js?v=20261224-my1ojjlk"></script>
-<script src="./data/ships.js?v=20261224-my1ojjlk"></script>
-<script src="./data/ships-jp.js?v=20261224-my1ojjlk"></script>
-<script src="./data/ships-allies.js?v=20261224-my1ojjlk"></script>
-<script src="./data/aircraft.js?v=20261224-my1ojjlk"></script>
-<script src="./data/ground.js?v=20261224-my1ojjlk"></script>
-<script src="./data/tech-tree.js?v=20261224-my1ojjlk"></script>
-<script src="./game/historical-systems.js?v=20261224-my1ojjlk"></script>
-<script src="./game/logistics.js?v=20261224-my1ojjlk"></script>
-<script src="./game/recon-combat.js?v=20261224-my1ojjlk"></script>
-<script src="./game/tactical-ai.js?v=20261224-my1ojjlk"></script>
-<script src="./game/tactical-transition.js?v=20261224-my1ojjlk"></script>
-<script src="./game/air-standing-orders.js?v=20261224-my1ojjlk"></script>
-<script src="./game/strategic-economy.js?v=20261224-my1ojjlk"></script>
-  <script src="./game/strategic-save.js?v=20261224-my1ojjlk"></script>
-<script src="./game/strategic-stockpile.js?v=20261224-my1ojjlk"></script>
-<script src="./game/strategic-trade.js?v=20261224-my1ojjlk"></script>
-<script src="./game/strategic-transport.js?v=20261224-my1ojjlk"></script>
-  <script src="./game/strategic-offmap.js?v=20261224-my1ojjlk"></script>
-  <script src="./game/strategic-ai.js?v=20261224-my1ojjlk"></script>
-<script src="./data/sea-route-nm.js?v=20261224-my1ojjlk"></script>
-<script src="./data/strategic-world.js?v=20261224-my1ojjlk"></script>
-<script src="./map/coastline-data.js?v=20261224-my1ojjlk"></script>
-<script src="./map/sea-route.js?v=20261224-my1ojjlk"></script>
-<script src="./map/map-helpers.js?v=20261224-my1ojjlk"></script>
-<script src="./map/geo-data.js?v=20261224-my1ojjlk"></script>
-<script src="./map/strategic-map.js?v=20261224-my1ojjlk"></script>
-<script src="./ui/common.js?v=20261224-my1ojjlk"></script>
-<script src="./ui/weapon-art-manifest.js?v=20261224-my1ojjlk"></script>
-<script src="./ui/air-panel.js?v=20261224-my1ojjlk"></script>
-<script src="./ui/tactical-battle.js?v=20261224-my1ojjlk"></script>
-  <script src="./ui/strategic-staff-todo.js?v=20261224-my1ojjlk"></script>
-  <script src="./ui/strategic-modals.js?v=20261224-my1ojjlk"></script>
-<script src="./ui/strategic-app.js?v=20261224-my1ojjlk"></script>
+<script src="./game/weather.js?v=20261224-my1px72m"></script>
+<script src="./game/rng.js?v=20261224-my1px72m"></script>
+  <script src="./game/constants.js?v=20261224-my1px72m"></script>
+<script src="./data/ships.js?v=20261224-my1px72m"></script>
+<script src="./data/ships-jp.js?v=20261224-my1px72m"></script>
+<script src="./data/ships-allies.js?v=20261224-my1px72m"></script>
+<script src="./data/aircraft.js?v=20261224-my1px72m"></script>
+<script src="./data/ground.js?v=20261224-my1px72m"></script>
+<script src="./data/tech-tree.js?v=20261224-my1px72m"></script>
+<script src="./game/historical-systems.js?v=20261224-my1px72m"></script>
+<script src="./game/logistics.js?v=20261224-my1px72m"></script>
+<script src="./game/recon-combat.js?v=20261224-my1px72m"></script>
+<script src="./game/tactical-ai.js?v=20261224-my1px72m"></script>
+<script src="./game/tactical-transition.js?v=20261224-my1px72m"></script>
+<script src="./game/air-standing-orders.js?v=20261224-my1px72m"></script>
+<script src="./game/strategic-economy.js?v=20261224-my1px72m"></script>
+  <script src="./game/strategic-save.js?v=20261224-my1px72m"></script>
+<script src="./game/strategic-stockpile.js?v=20261224-my1px72m"></script>
+<script src="./game/strategic-trade.js?v=20261224-my1px72m"></script>
+<script src="./game/strategic-transport.js?v=20261224-my1px72m"></script>
+  <script src="./game/strategic-offmap.js?v=20261224-my1px72m"></script>
+  <script src="./game/strategic-ai.js?v=20261224-my1px72m"></script>
+<script src="./data/sea-route-nm.js?v=20261224-my1px72m"></script>
+<script src="./data/strategic-world.js?v=20261224-my1px72m"></script>
+<script src="./map/coastline-data.js?v=20261224-my1px72m"></script>
+<script src="./map/sea-route.js?v=20261224-my1px72m"></script>
+<script src="./map/map-helpers.js?v=20261224-my1px72m"></script>
+<script src="./map/geo-data.js?v=20261224-my1px72m"></script>
+<script src="./map/strategic-map.js?v=20261224-my1px72m"></script>
+<script src="./ui/common.js?v=20261224-my1px72m"></script>
+<script src="./ui/weapon-art-manifest.js?v=20261224-my1px72m"></script>
+<script src="./ui/air-panel.js?v=20261224-my1px72m"></script>
+<script src="./ui/tactical-battle.js?v=20261224-my1px72m"></script>
+  <script src="./ui/strategic-staff-todo.js?v=20261224-my1px72m"></script>
+  <script src="./ui/strategic-modals.js?v=20261224-my1px72m"></script>
+<script src="./ui/strategic-app.js?v=20261224-my1px72m"></script>
 </body>
 </html>

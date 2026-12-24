@@ -189,6 +189,29 @@
 
   // 索敵距離比の一本化: 1以下で可視、閾値で接触精度。定数は情報レイヤー描画と共有する。
   const RECON_RANGE = { baseMin: 260, baseBonusWar: 130, baseBonusPeace: 90, fleetWar: 360, fleetPeace: 280 };
+  // 情報レイヤー追加（2026-12-25）: 補給・索敵は3状態循環。旧セーブの真偽値も読む
+  // （true=従来表示、false/未定義/異常値=非表示）。表示のみで数値は不変。
+  const supplyLayerMode = (layers) => layers?.supply === 'arrival' ? 'arrival'
+    : (layers?.supply === true || layers?.supply === 'routes') ? 'routes' : 'off';
+  const reconLayerMode = (layers) => layers?.recon === 'freshness' ? 'freshness'
+    : (layers?.recon === true || layers?.recon === 'range') ? 'range' : 'off';
+  // 到達率帯（辺色分けと同じ閾値）と鮮度帯の色
+  const ARRIVAL_BANDS = [
+    { min: 0.85, rgb: [74, 222, 128] }, { min: 0.6, rgb: [250, 204, 21] },
+    { min: 0.35, rgb: [251, 146, 60] }, { min: -1, rgb: [239, 68, 68] }];
+  const arrivalBandOf = (rate) => ARRIVAL_BANDS.findIndex((b) => rate >= b.min);
+  const FRESHNESS_BANDS = [ // age: 0=確認済み / 1-2=新しい / 3-5=古い / それ以外=不明・失効
+    { maxAge: 0, rgb: [74, 222, 128] }, { maxAge: 2, rgb: [250, 204, 21] },
+    { maxAge: 5, rgb: [251, 146, 60] }, { maxAge: Infinity, rgb: [148, 163, 184] }];
+  const freshnessBandOf = (age) => FRESHNESS_BANDS.findIndex((b) => age <= b.maxAge);
+  // 到達・鮮度リングは場ラスタ（accumulateField）と同じ東西伸縮で楕円にし、面と輪を一致させる（監査2026-12-25）
+  const ringXScale = (lat) => (Number.isFinite(lat)
+    ? Math.max(0.7, Math.min(1.7, COS_REF / Math.max(0.3, Math.cos(lat * Math.PI / 180)))) : 1);
+  const traceRing = (ctx, p, r, lat) => {
+    ctx.beginPath();
+    if (typeof ctx.ellipse === 'function') ctx.ellipse(p.x, p.y, r * ringXScale(lat), r, 0, 0, Math.PI * 2);
+    else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  };
   function strategicReconRatio(fleet, bases, fleets, playerSide, eraYear, eraMonth) {
     const logi = global.SolomonLogistics;
     const isFriendly = (own) => own === playerSide || Boolean(logi?.isAlliedFaction?.(own, playerSide));
@@ -261,10 +284,14 @@
   // ラベル配置の外周は画面端近くまで使い、上部ボタン・凡例・ズーム等の実在する重なりだけを
   // occupied へ登録して避ける（上端44pxを全幅で空けると画面端拠点のラベルが脱落する）。
   const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
-  function registerMapOverlayOccupied(occupied, w, h, s) {
+  function registerMapOverlayOccupied(occupied, w, h, s, layers) {
     // レイヤーバー実幅は6ボタンで約231px（監査2026-12-24: 旧212px登録では両端約9px不足し
-    // ラベルがボタン下へ入った）。max-width: calc(100% - 124px) とも揃える。
-    const layerW = Math.min(231, Math.max(0, w - 124));
+    // ラベルがボタン下へ入った）。非表示状態は「補給×」等3文字で1ボタン約6px太るため
+    // 状態に応じて加算する（監査2026-12-25）。max-width: calc(100% - 124px) とも揃える。
+    const offCount = (supplyLayerMode(layers) === 'off' ? 1 : 0)
+      + (reconLayerMode(layers) === 'off' ? 1 : 0)
+      + (layers?.weatherMode === 'off' ? 1 : 0);
+    const layerW = Math.min(231 + offCount * 6, Math.max(0, w - 124));
     // 実寸化（2026-12-24）: 情報／報告ボタンは top7px・高さ32px・実幅約62px、
     // レイヤーバーも top7px・高さ32px。旧登録（78x42）は広すぎて端ラベルを脱落させた。
     // セーフエリア分だけボタンが内側へ寄るため、占有もその分広げる（監査2026-12-24）。
@@ -2038,6 +2065,229 @@
     ctx.restore();
   }
 
+
+  // 情報レイヤー第1段階（2026-12-25）: 補給到達範囲。自軍・同盟拠点中心の
+  // 到達率帯リング＋淡い面（拠点中心の模式で連続量ではない）。敵・中立には
+  // 面も数値も出さない。辺色分け（原因）と孤立バッジは従来どおり残る。
+  function drawLayerSupplyArrival(env) {
+    const { ctx, w, h, logi, bases, playerSide, selType, selId, s, layers, pxPerNmLayer, occupied, deferredLabels, supplyArrival } = env;
+    if (supplyLayerMode(layers) !== 'arrival') return;
+    const arrival = supplyArrival;
+    if (!arrival?.byBase) return;
+    const friendly = (owner) => owner === playerSide || Boolean(logi?.isAlliedFaction?.(owner, playerSide));
+    const entries = [];
+    bases.forEach((b) => {
+      if (!friendly(b.owner)) return; // 敵・中立の到達率は出さない（情報公開）
+      const rate = arrival.byBase[b.id]?.rate;
+      if (!Number.isFinite(rate)) return;
+      const p = geoToPixel(b.lat, b.lon, w, h);
+      const rNm = b.tier === 1 ? 300 : b.tier === 2 ? 220 : 150;
+      entries.push({ b, p, rate, band: arrivalBandOf(rate), rNm });
+    });
+    if (!entries.length) return;
+    const sources = entries.map(({ b, p, band, rNm }) => {
+      const weight = [0, 0, 0, 0]; weight[band] = 1;
+      return { x: p.x, y: p.y, lat: b.lat, r: rNm * pxPerNmLayer * 1.12, w: weight };
+    });
+    const sig = [playerSide, entries.map((e) => `${e.b.id}:${e.band}:${e.b.lat},${e.b.lon}`).join(',')].join('|');
+    drawFieldLayer(env, 'supplyArrival', sig, (gw, gh, cell) => {
+      const fields = accumulateField(sources, 4, gw, gh, cell);
+      const THR = 0.041; // 単独源の輪郭が帯半径に一致する閾値（核半径1.12倍、勢力圏と同じ校正）
+      const canvas = rasterizeField(gw, gh, (idx) => {
+        let best = -1, bestV = 0;
+        for (let c = 0; c < 4; c++) if (fields[c][idx] > bestV) { bestV = fields[c][idx]; best = c; }
+        if (best < 0 || bestV <= THR) return null;
+        const rgb = ARRIVAL_BANDS[best].rgb;
+        return [rgb[0], rgb[1], rgb[2], (0.10 + 0.20 * Math.min(1, (bestV - THR) / 0.9)) * 255];
+      });
+      return canvas ? { canvas, contours: [] } : null;
+    }, () => {
+      ctx.save();
+      entries.forEach(({ b, p, band, rNm }) => {
+        const r = rNm * pxPerNmLayer;
+        if (p.x + r * 1.7 < -20 || p.x - r * 1.7 > w + 20 || p.y + r < -20 || p.y - r > h + 20) return;
+        const rgb = ARRIVAL_BANDS[band].rgb;
+        traceRing(ctx, p, r, b.lat);
+        ctx.fillStyle = `rgba(${rgb.join(',')},0.12)`; ctx.fill();
+      });
+      ctx.restore();
+    }, null);
+    // リング主体: 拠点ごとの帯半径を輪で示し、面の重なりは「厚い方向」の目安に留める
+    ctx.save();
+    entries.forEach(({ b, p, band, rNm }) => {
+      const r = rNm * pxPerNmLayer;
+      if (r < 5 || p.x + r * 1.7 < -20 || p.x - r * 1.7 > w + 20 || p.y + r < -20 || p.y - r > h + 20) return;
+      // tier3拠点はマーカー・名前と同じLODで薄れる（名前の無いリングだけ残さない。監査2026-12-25）
+      const alpha = (b.tier || 2) >= 3 && !(selType === 'base' && selId === b.id) ? tier3Alpha(s) : 1;
+      if (alpha <= 0.05) return;
+      const rgb = ARRIVAL_BANDS[band].rgb;
+      traceRing(ctx, p, r, b.lat);
+      ctx.strokeStyle = `rgba(${rgb.join(',')},${(0.55 * alpha).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
+    });
+    ctx.restore();
+    // ラベルは遅延配置（prio2）で到達率<60%と選択中拠点だけ。置けなければ消える
+    entries.forEach(({ b, p, rate, band }) => {
+      const isSel = selType === 'base' && selId === b.id;
+      if (!(rate < 0.6 || isSel)) return;
+      if ((b.tier || 2) >= 3 && !isSel && tier3Alpha(s) <= 0.2) return; // 名前の消える倍率では値だけ残さない
+      if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) return;
+      const label = `到達率${Math.round(rate * 100)}%`;
+      const rgb = ARRIVAL_BANDS[band].rgb;
+      const place = () => {
+        ctx.font = 'bold 8.5px sans-serif';
+        const tw = ctx.measureText(label).width;
+        const cands = [[p.x - tw / 2, p.y + 18], [p.x - tw / 2, p.y - 14],
+          [p.x + 12, p.y + 3], [p.x - tw - 12, p.y + 3],
+          [p.x - tw / 2, p.y + 30], [p.x - tw / 2, p.y - 26],
+          [p.x + 12, p.y + 16], [p.x - tw - 12, p.y + 16]];
+        for (const [lx, ly] of cands) {
+          if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+            fillHaloText(ctx, label, lx, ly, `rgba(${rgb.join(',')},0.97)`);
+            return;
+          }
+        }
+      };
+      place.prio = 2;
+      deferredLabels.push(place);
+    });
+  }
+
+  // 情報レイヤー第2段階（2026-12-25）: 情報鮮度。敵・中立拠点と海域について
+  // 「最後に確認してからの経過」だけを帯で示し、推定値そのものは出さない。
+  // 自軍・同盟は常に正確なので出さない（色が付く＝他国情報の古さ）。
+  function drawLayerIntelFreshness(env) {
+    const { ctx, w, h, state, logi, bases, allFleets, zones, seaFleets, playerSide, eraYear, eraMonth, selType, selId, s, layers, pxPerNmLayer, occupied, deferredLabels } = env;
+    if (reconLayerMode(layers) !== 'freshness') return;
+    const curTurn = state?.currentTurn || 1;
+    const friendly = (owner) => owner === playerSide || Boolean(logi?.isAlliedFaction?.(owner, playerSide));
+    const ageOf = (snap) => (snap?.everInspected
+      ? (logi?.intelAgeTurns ? logi.intelAgeTurns(snap.lastTurn, curTurn) : Math.max(0, curTurn - (snap.lastTurn || curTurn)))
+      : Infinity);
+    // 索敵源と圏内判定は偵察記録更新・索敵圏表示と同じ平時／交戦半径を使う
+    // （平時に交戦半径で「確認済み」と断定しない。監査2026-12-25）
+    const reconSrc = [];
+    bases.forEach((b) => { if (friendly(b.owner)) reconSrc.push({ lat: b.lat, lon: b.lon, airbaseLv: b.airbaseLv || 1, kind: 'base' }); });
+    allFleets.forEach((f) => {
+      if (friendly(f.owner) && (f.ships || []).some((sh) => !sh.sunk)) reconSrc.push({ lat: f.lat, lon: f.lon, kind: 'fleet' });
+    });
+    const coveredAt = (lat, lon, war) => Boolean(logi?.calcNauticalMiles)
+      && reconSrc.some((src) => logi.calcNauticalMiles(src.lat, src.lon, lat, lon)
+        <= (src.kind === 'base' ? Math.max(RECON_RANGE.baseMin, src.airbaseLv * (war ? RECON_RANGE.baseBonusWar : RECON_RANGE.baseBonusPeace))
+          : (war ? RECON_RANGE.fleetWar : RECON_RANGE.fleetPeace)));
+    const anyWar = bases.some((b) => !friendly(b.owner) && b.owner !== 'NEUTRAL'
+      && logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth));
+    const queueAgeLabel = (p, age, r) => {
+      if (!(age >= 3) || !Number.isFinite(age)) return; // 古い帯だけ（不明は斜線で示す）
+      if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) return;
+      // 推定値そのものは出していないため「最終確認」と呼ぶ（監査2026-12-25）
+      const label = age > 5 ? `失効（最終確認${Math.round(age)}ターン前）` : `最終確認${Math.round(age)}ターン前`;
+      const rgb = FRESHNESS_BANDS[freshnessBandOf(age)].rgb;
+      const place = () => {
+        ctx.font = 'bold 8.5px sans-serif';
+        const tw = ctx.measureText(label).width;
+        const cands = [[p.x - tw / 2, p.y - Math.min(r, 40) - 4], [p.x - tw / 2, p.y + Math.min(r, 40) + 14],
+          [p.x + 12, p.y + 3], [p.x - tw - 12, p.y + 3]];
+        for (const [lx, ly] of cands) {
+          if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+            fillHaloText(ctx, label, lx, ly, `rgba(${rgb.join(',')},0.97)`);
+            return;
+          }
+        }
+      };
+      place.prio = 2;
+      deferredLabels.push(place);
+    };
+    // 海域の経過材料は先に集約し、海域ごとに全拠点・全艦隊を走査しない（監査2026-12-25）
+    const zoneBaseAge = new Map(), zoneContact = new Set(), fleetGhosts = [];
+    bases.forEach((b) => {
+      if (friendly(b.owner) || b.owner === 'NEUTRAL' || !b.zoneId) return;
+      const age = ageOf(b.intel?.[playerSide]);
+      if (age < (zoneBaseAge.get(b.zoneId) ?? Infinity)) zoneBaseAge.set(b.zoneId, age);
+    });
+    seaFleets.forEach((f) => { if (!friendly(f.owner) && f.strategicZoneId) zoneContact.add(f.strategicZoneId); }); // 現在接触中（可視艦隊のみ）
+    allFleets.forEach((f) => {
+      if (friendly(f.owner) || f.dockedBaseId) return;
+      const intel = f.intel?.[playerSide];
+      if (!intel?.everSpotted || typeof intel.lastLat !== 'number') return;
+      const age = logi?.intelAgeTurns ? logi.intelAgeTurns(intel.lastTurn, curTurn) : Math.max(0, curTurn - (intel.lastTurn || curTurn));
+      fleetGhosts.push({ lat: intel.lastLat, lon: intel.lastLon, age });
+    });
+    const hatchCircles = []; // 不明・失効の斜線は最後に一括で引く（毎フレームの個別stroke削減）
+    ctx.save();
+    zones.forEach((z) => {
+      const p = geoToPixel(z.lat, z.lon, w, h);
+      const r = Math.max(14, (z.radiusNm || 0) * pxPerNmLayer);
+      if (p.x + r < -30 || p.x - r > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
+      let age = (coveredAt(z.lat, z.lon, anyWar) || zoneContact.has(z.id)) ? 0 : (zoneBaseAge.get(z.id) ?? Infinity);
+      if (age > 0 && logi?.calcNauticalMiles) {
+        fleetGhosts.forEach((g) => {
+          if (g.age < age && logi.calcNauticalMiles(g.lat, g.lon, z.lat, z.lon) <= (z.radiusNm || 0) * 1.2) age = g.age;
+        });
+      }
+      const band = freshnessBandOf(age);
+      const rgb = FRESHNESS_BANDS[band].rgb;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${rgb.join(',')},0.05)`; ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb.join(',')},0.5)`; ctx.lineWidth = 1.1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+      if (band === 3) hatchCircles.push({ p, r, lat: z.lat, zone: true });
+      if (lodAlpha(s, 4) > 0.01) queueAgeLabel(p, age, r);
+    });
+    // 敵拠点: 偵察記録の鮮度リング（推定値そのものは出さない）。
+    // 中立拠点は軍事偵察の対象外で記録が更新されないため対象から外す（永久に灰にしない。監査2026-12-25）。
+    // 現在索敵圏内なら記録更新を待たず確認済みとして扱い、海域側と読みを揃える。
+    bases.forEach((b) => {
+      if (friendly(b.owner) || b.owner === 'NEUTRAL') return;
+      const p = geoToPixel(b.lat, b.lon, w, h);
+      const rNm = b.tier === 1 ? 170 : b.tier === 2 ? 130 : 90;
+      const r = Math.max(8, rNm * pxPerNmLayer);
+      if (p.x + r * 1.7 < -30 || p.x - r * 1.7 > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
+      const alpha = (b.tier || 2) >= 3 && !(selType === 'base' && selId === b.id) ? tier3Alpha(s) : 1;
+      if (alpha <= 0.05) return;
+      const war = Boolean(logi?.areFactionsAtWar?.(b.owner, playerSide, eraYear, eraMonth));
+      const age = coveredAt(b.lat, b.lon, war) ? 0 : ageOf(b.intel?.[playerSide]);
+      const band = freshnessBandOf(age);
+      const rgb = FRESHNESS_BANDS[band].rgb;
+      traceRing(ctx, p, r, b.lat);
+      ctx.fillStyle = `rgba(${rgb.join(',')},${(0.06 * alpha).toFixed(3)})`; ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb.join(',')},${(0.6 * alpha).toFixed(3)})`; ctx.lineWidth = 1.2; ctx.stroke();
+      if (band === 3) hatchCircles.push({ p, r, lat: b.lat });
+      if (alpha > 0.2) queueAgeLabel(p, age, r);
+    });
+    // 斜線（制海「情報不足」と同じ作法）: 全円を1つのクリップにまとめ、画面内だけ引く
+    if (hatchCircles.length) {
+      ctx.save();
+      if (typeof global.Path2D === 'function' && typeof ctx.clip === 'function') {
+        const clip = new global.Path2D();
+        hatchCircles.forEach(({ p, r, lat, zone }) => {
+          const rx = zone ? r : r * ringXScale(lat);
+          for (let i = 0; i <= 24; i++) {
+            const t = i / 24 * Math.PI * 2, cx = p.x + Math.cos(t) * rx, cy = p.y + Math.sin(t) * r;
+            if (i === 0) clip.moveTo(cx, cy); else clip.lineTo(cx, cy);
+          }
+          clip.closePath();
+        });
+        ctx.clip(clip);
+        ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let d = -h; d < w + h; d += 9) { ctx.moveTo(d, h); ctx.lineTo(d + h, 0); }
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
+        hatchCircles.forEach(({ p, r, lat, zone }) => {
+          ctx.save();
+          if (typeof ctx.clip === 'function') { if (zone) { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); } else traceRing(ctx, p, r, lat); ctx.clip(); }
+          ctx.beginPath();
+          for (let d = -r * 2; d < r * 2; d += 9) { ctx.moveTo(p.x + d, p.y + r); ctx.lineTo(p.x + d + r, p.y - r); }
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+
   function drawLayerInfoAndRecon(env) {
     const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer, occupied, deferredLabels } = env;
     // 3.5 情報レイヤー（勢力圏・航空行動半径・制海権・索敵圏）
@@ -2310,7 +2560,7 @@
       });
     }
 
-    if (layers.recon) {
+    if (reconLayerMode(layers) === 'range') {
       // 可視判定は対象艦隊の所有者毎に交戦半径が変わる。平時半径を濃い面で、
       // 交戦相手にだけ届く拡大分を外側の薄い帯として別レイヤーで描き過大表示を防ぐ。
       // 索敵圏は「覆えているかどうか」が情報そのものなので、単独源の輪郭が
@@ -2412,7 +2662,7 @@
         }
         ctx.restore();
       };
-      const layerBoost = (layers.recon || layers.airRange) ? 1 : 0;
+      const layerBoost = (reconLayerMode(layers) !== 'off' || layers.airRange) ? 1 : 0;
       // 常設命令（自軍のみ。敵の索敵方向は見えないのが正しい）
       [...bases, ...allFleets].forEach((u) => {
         const o = u.airStandingOrder;
@@ -2498,8 +2748,11 @@
 
   function drawLayerSupplyRailAid(env) {
     const { ctx, w, h, state, logi, bases, allFleets, railways, autoConvoys, landConvoys, aidRoutes, aidDefs, playerSide, eraYear, s, occupied, deferredLabels, layers, baseMap, drawGeoPolyline, drawSeaLink, drawLandRoute, seaLinkPts } = env;
-    if (layers.supply) {
-      ctx.save();
+    const supplyMode = supplyLayerMode(layers);
+    if (supplyMode !== 'off') {
+      // 到達表示では貿易・船団の線を細く落として面を主役にする（辺色分けと孤立バッジは残す）
+      const lineAlpha = supplyMode === 'arrival' ? 0.35 : 1;
+      ctx.save(); ctx.globalAlpha *= lineAlpha;
       const partnerBase = { US:'san_francisco', NL:'jakarta', UK:'singapore', AU:'brisbane', MAN:'mukden', FR:'saigon', DE:'singapore', IT:'singapore', TH:'bangkok', SU:'vladivostok', CN:'nanjing', CCP:'yanan' };
       const homePort = bases.find((b) => b.id === 'tokyo') || bases.find((b) => b.owner === playerSide);
       (state?.tradeContracts || []).filter((c) => c.owner === playerSide && c.status === 'active' && c.amountPerTurn > 0).forEach((c) => {
@@ -2616,7 +2869,7 @@
 
     // 3.6. 陸路・鉄道 定期輸送ルート（補給レイヤーON時はそちらの太線と重複させない）
     // 鉄道の真上に重ならないよう横ずれさせ、補給フロー（点列＋矢印）を付ける
-    if (lodAlpha(s, 2.0) > 0.01 && landConvoys.length && !layers.supply) {
+    if (lodAlpha(s, 2.0) > 0.01 && landConvoys.length && supplyLayerMode(layers) === 'off') {
       ctx.save(); ctx.globalAlpha *= lodAlpha(s, 2.0);
       landConvoys.forEach((lc) => {
         if (!lc.active || lc.owner !== playerSide) return;
@@ -2658,7 +2911,7 @@
   }
 
   function drawLayerZonesAndSeaLanes(env) {
-    const { ctx, w, h, state, logi, bases, zones, autoConvoys, playerSide, eraYear, eraMonth, s, seaFleets, occupied, deferredLabels, layers, pxPerNmLayer, baseMap, drawSeaLink, drawGeoPolyline } = env;
+    const { ctx, w, h, state, logi, bases, zones, autoConvoys, playerSide, eraYear, eraMonth, s, seaFleets, occupied, deferredLabels, layers, pxPerNmLayer, baseMap, drawSeaLink, drawGeoPolyline, supplyArrival } = env;
     // 4. 戦略海域ゾーン（表示円は海岸線で海側へクリップ。内陸戦区と交戦発生表示は例外）
     const pendingSet = new Set((state?.pendingEncounters || []).map((e) => e.zoneId));
     const zoneEntries = [];
@@ -2721,8 +2974,8 @@
     // 補給レイヤーは自軍・同盟拠点への補給経路上の辺だけを色分けする。
     // 全辺を色分けすると未索敵の敵艦隊圧・敵内部の遮断状況まで漏れる（2026-12-22監査）。
     const blockadeEdges = (() => {
-      if (!layers.supply) return null;
-      const arrival = global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide);
+      if (supplyLayerMode(layers) === 'off') return null;
+      const arrival = supplyArrival;
       if (!arrival) return null;
       const friendlyIds = new Set(bases.filter((b) => b.owner === playerSide
         || logi?.isAlliedFaction?.(b.owner, playerSide)).map((b) => b.id));
@@ -2772,7 +3025,7 @@
       });
     }));
 
-    if (!layers.supply) autoConvoys.forEach((ac) => { // 補給レイヤーON時はそちらの太線と重複させない
+    if (supplyLayerMode(layers) === 'off') autoConvoys.forEach((ac) => { // 補給レイヤーON時はそちらの太線と重複させない
       if (ac.active && ac.owner === playerSide) {
         drawAutoConvoyLink(ac, 'rgba(74, 222, 128, 0.52)', 1.8, [4, 3],
           baseMap, drawSeaLink, drawGeoPolyline);
@@ -2819,7 +3072,7 @@
   }
 
   function drawLayerBases(env) {
-    const { ctx, w, h, logi, bases, allFleets, seaFleets, animPos, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied, state, curTurn, layers } = env;
+    const { ctx, w, h, logi, bases, allFleets, seaFleets, animPos, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied, state, curTurn, layers, supplyArrival } = env;
     // 6. 拠点マーカー（ズーム段階の情報密度: 広域=クラスタ、標準=主要拠点、詳細=施設・守備・兵科）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
@@ -2838,8 +3091,8 @@
     };
     // 孤立バッジ対象（補給レイヤーON時、自軍・同盟拠点のみ）は描画1回につき
     // 1度だけ求める（拠点ごとに到達率APIを呼ぶと署名計算が拠点数分走る）
-    const isolatedBaseIds = layers?.supply
-      ? new Set(Object.entries(global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide)?.byBase || {})
+    const isolatedBaseIds = supplyLayerMode(layers) !== 'off'
+      ? new Set(Object.entries(supplyArrival?.byBase || {})
         .filter(([, v]) => v && v.rate < 0.35).map(([id]) => id))
       : null;
     // マーカーを先行登録し、後から描く拠点のマーカーが先行ラベル・詳細文を上書きしないようにする
@@ -3637,7 +3890,7 @@
     const dockedCountByBase = new Map();
     visibleFleets.forEach((f) => { if (f.dockedBaseId) dockedCountByBase.set(f.dockedBaseId, (dockedCountByBase.get(f.dockedBaseId) || 0) + 1); });
 
-    const maxVisibleTier = getMaxVisibleTier(s), occupied = [], deferredLabels = []; registerMapOverlayOccupied(occupied, w, h, s); // 天候・援蒋・海域名は拠点/艦隊ラベルの後に配置し、選択中拠点を塞がない
+    const maxVisibleTier = getMaxVisibleTier(s), occupied = [], deferredLabels = []; registerMapOverlayOccupied(occupied, w, h, s, state?.mapLayers); // 天候・援蒋・海域名は拠点/艦隊ラベルの後に配置し、選択中拠点を塞がない
     const anim = state?.anim || null;
     const { animT, animPos } = makeAnimPos(anim);
     lastHitRects = [];
@@ -3657,10 +3910,15 @@
         ...allFleets.filter((f) => (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide))
           && (f.ships || []).some((sh) => !sh.sunk))
       ].map((x) => ({ lat: x.lat, lon: x.lon })) };
+    // 補給到達率は到達面・辺色分け・孤立バッジで共用し、描画1回に1度だけ求める（監査2026-12-25）
+    env.supplyArrival = supplyLayerMode(layers) !== 'off'
+      ? (global.SolomonHistorical?.seaSupplyArrival?.(state, playerSide) || null) : null;
     Object.assign(env, makeLinkHelpers(env));
     drawBackground(env);
     drawLayerWeather(env);
     drawLayerInfoAndRecon(env);
+    drawLayerSupplyArrival(env);
+    drawLayerIntelFreshness(env);
     drawLayerSupplyRailAid(env);
     drawLayerZonesAndSeaLanes(env);
     drawLayerBases(env);
@@ -3717,5 +3975,7 @@
   global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, computeFleetScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
     lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints,
     // 監査用: 海判定拠点のラベル陸側方位（スモークで方位が陸側を向くことを機械検証する）
-    _auditLandwardLabelAngle: landwardLabelAngle };
+    _auditLandwardLabelAngle: landwardLabelAngle,
+    // 情報レイヤー監査用: 3状態モード正規化と帯判定
+    supplyLayerMode, reconLayerMode, arrivalBandOf, freshnessBandOf };
 })(window);

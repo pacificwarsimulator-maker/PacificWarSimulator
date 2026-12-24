@@ -77,6 +77,91 @@ try {
   check('マップ回帰: 情報レイヤー5種個別＋全ONで描画例外なし（補給TDZ）',
     ['control', 'airRange', 'seaControl', 'recon', 'supply'].every((k) => drawLayers({ [k]: true }).length > 0)
     && drawLayers({ control: true, airRange: true, seaControl: true, recon: true, supply: true }).length > 0);
+  // 情報レイヤー追加（2026-12-25）: 補給到達範囲・情報鮮度の3状態循環
+  check('情報レイヤー: 補給・索敵モード正規化と帯判定（旧真偽値・異常値）', (() => {
+    return smap.supplyLayerMode({ supply: true }) === 'routes'
+      && smap.supplyLayerMode({ supply: 'arrival' }) === 'arrival'
+      && smap.supplyLayerMode({ supply: false }) === 'off'
+      && smap.supplyLayerMode({ supply: 'x' }) === 'off' && smap.supplyLayerMode({}) === 'off'
+      && smap.reconLayerMode({ recon: true }) === 'range'
+      && smap.reconLayerMode({ recon: 'freshness' }) === 'freshness'
+      && smap.reconLayerMode({ recon: 1 }) === 'off'
+      && smap.arrivalBandOf(0.85) === 0 && smap.arrivalBandOf(0.6) === 1
+      && smap.arrivalBandOf(0.35) === 2 && smap.arrivalBandOf(0.34) === 3
+      && smap.freshnessBandOf(0) === 0 && smap.freshnessBandOf(2) === 1
+      && smap.freshnessBandOf(5) === 2 && smap.freshnessBandOf(Infinity) === 3;
+  })());
+  check('情報レイヤー第1段階: 到達表示で選択中拠点の到達率ラベルが出て敵数値は出ない', (() => {
+    const sapporo = st.bases.find((b) => b.id === 'sapporo');
+    const drawArrival = (mode) => {
+      texts.length = 0;
+      smap.focusGeo(sapporo.lat, sapporo.lon, 9, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'sapporo', pendingEncounters: [],
+        mapLayers: { supply: mode }, currentTurn: 1, tradeContracts: st.tradeContracts,
+        historical: st.historical, airFlights: [], combatMarkers: [] });
+      return [...texts];
+    };
+    const t = drawArrival('arrival');
+    const routes = drawArrival('routes');
+    return t.some((x) => /^到達率\d+%$/.test(x))
+      && !routes.some((x) => /^到達率\d+%$/.test(x));
+  })());
+  check('情報レイヤー第2段階: 鮮度表示で古い敵拠点に最終確認Nターン前が出る', (() => {
+    // 現在索敵圏外の敵拠点を使う（圏内は記録更新前でも確認済みになる。監査2026-12-25）
+    const vlad = st.bases.find((b) => b.id === 'singapore');
+    const prevIntel = vlad.intel;
+    vlad.intel = { ...(prevIntel || {}), JP: { everInspected: true, lastTurn: 6 } };
+    texts.length = 0;
+    smap.focusGeo(vlad.lat, vlad.lon, 9, 900, 400);
+    smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: { recon: 'freshness' }, currentTurn: 10, tradeContracts: st.tradeContracts,
+      historical: st.historical, airFlights: [], combatMarkers: [] });
+    const t = [...texts];
+    vlad.intel = prevIntel;
+    return t.some((x) => x === '最終確認4ターン前');
+  })());
+  check('情報レイヤー監査: 敵拠点選択でも到達率ラベルは出ず自軍に鮮度ラベルは出ない', (() => {
+    const vlad = st.bases.find((b) => b.id === 'vladivostok');
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    const prevVlad = vlad.intel, prevTokyo = tokyo.intel;
+    tokyo.intel = { ...(prevTokyo || {}), JP: { everInspected: true, lastTurn: 1 } };
+    const draw = (focus, layers, selId) => {
+      texts.length = 0;
+      smap.focusGeo(focus.lat, focus.lon, 9, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: selId, pendingEncounters: [],
+        mapLayers: layers, currentTurn: 10, tradeContracts: st.tradeContracts,
+        historical: st.historical, airFlights: [], combatMarkers: [] });
+      return [...texts];
+    };
+    const enemyArrival = draw(vlad, { supply: 'arrival' }, 'vladivostok');
+    const ownFresh = draw(tokyo, { recon: 'freshness' }, 'tokyo');
+    vlad.intel = prevVlad; tokyo.intel = prevTokyo;
+    return !enemyArrival.some((x) => /^到達率\d+%$/.test(x))
+      && !ownFresh.some((x) => /^最終確認\d+ターン前$/.test(x) || /^失効/.test(x));
+  })());
+  check('情報レイヤー: 旧セーブ真偽値が3状態へ移行し異常値はoffになる', (() => {
+    const legacy = JSON.parse(api.exportStrategicSaveData(st));
+    legacy.mapLayers = { supply: true, recon: true, weatherMode: 'normal' };
+    const restored = api.importStrategicSaveData(JSON.stringify(legacy));
+    const bad = JSON.parse(api.exportStrategicSaveData(st));
+    bad.mapLayers = { supply: 'x', recon: 1 };
+    const restoredBad = api.importStrategicSaveData(JSON.stringify(bad));
+    const offSave = JSON.parse(api.exportStrategicSaveData(st));
+    offSave.mapLayers = { supply: false };
+    const restoredOff = api.importStrategicSaveData(JSON.stringify(offSave));
+    const uiSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    return restored.mapLayers.supply === 'routes' && restored.mapLayers.recon === 'range'
+      && restoredBad.mapLayers.supply === 'off' && restoredBad.mapLayers.recon === 'off'
+      && restoredOff.mapLayers.supply === 'off' && restoredOff.mapLayers.recon === 'off'
+      && uiSrc.includes("cur === 'routes' ? 'arrival' : cur === 'arrival' ? 'off' : 'routes'")
+      && uiSrc.includes("cur === 'range' ? 'freshness' : cur === 'freshness' ? 'off' : 'range'");
+  })());
   // 横画面・ラベル配置残課題 2026-12-24 単位4: 制海・索敵・格子目盛りは拠点名の後
   // （遅延配置）。索敵設定中プレビューだけ優先残留する。
   const drawOrder = (layers, extra = {}) => {

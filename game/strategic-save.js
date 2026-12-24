@@ -921,6 +921,11 @@
     if (!parsed.mapLayers || typeof parsed.mapLayers !== 'object' || Array.isArray(parsed.mapLayers)) parsed.mapLayers = {};
     if (!['normal', 'forecast', 'off'].includes(parsed.mapLayers.weatherMode)) parsed.mapLayers.weatherMode = 'normal';
     parsed.mapLayers.weatherAnim = parsed.mapLayers.weatherAnim !== false;
+    // 情報レイヤー追加（2026-12-25）: 補給・索敵3状態化の旧真偽値移行（形式v3不変）
+    parsed.mapLayers.supply = parsed.mapLayers.supply === 'arrival' ? 'arrival'
+      : (parsed.mapLayers.supply === true || parsed.mapLayers.supply === 'routes') ? 'routes' : 'off';
+    parsed.mapLayers.recon = parsed.mapLayers.recon === 'freshness' ? 'freshness'
+      : (parsed.mapLayers.recon === true || parsed.mapLayers.recon === 'range') ? 'range' : 'off';
     // 乱数内部状態の正規化だけ先に行い、実際の復元は読込処理の最後
     // （return 直前）へ遅らせる。正規化の途中で例外になっても現行ゲームの
     // 乱数列を壊さず、正規化側の乱数消費で保存時点の列がずれないため。
