@@ -437,6 +437,14 @@
     if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));
     // 重巡洋艦は爆雷装備が確認できないため汎用対潜改装の対象外（2026-12-23）。
     if (cls.role === 'CA') refs = refs.filter((rk) => rk !== 'asw_upgrade');
+    // 変換型改装は変換元艦級だけが候補に持てる。派生艦級が土台から
+    // 継承すると（瑞穂型・日進型の軽空母化、摩耶型・五十鈴型の自艦級への
+    // 変換）、艦級が変わらないまま delta だけ付く工事になるため落とす
+    // （2026-12-24 間宮対空是正のバグチェックで同種検索して発見）。
+    refs = refs.filter((rk) => {
+      const preset = REFIT_PRESETS[rk];
+      return !preset?.convertMap || Boolean(preset.convertMap[key]);
+    });
     // 両方累積は許可艦級だけ。それ以外は1944年型だけを残す。
     if (refs.includes('aa_1943') && refs.includes('aa_1944') && !AA_BOTH_ALLOWED.has(key)) {
       refs = refs.filter((rk) => rk !== 'aa_1943');

@@ -55,6 +55,70 @@ try {
     && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('ソロモン戦線投入時も電探はなかった')
     && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('電探は1943年以降に増備')
     && ships.SHIP_CLASSES.portland_ca.note.includes('レーダーの増設は1940年代に入ってから'));
+  // 間宮の対空兵装（2026-12-24）: 1935年基礎は8cm高角砲2門級で対空3、
+  // aa_defense（1938年〜+3）で6、aa_1944（1944年〜AF+5）を重ねて11。
+  // 伊良湖は基礎8→aa_1944で13。間宮派生の迅鯨型・大鯨型・樫野型へ
+  // 基礎値・改装候補・兵装文面が漏れないことも固定する。
+  const aaWithMods = (classKey, mods) => ships.getShipEffectiveStats(
+    ships.ensureShipState({ name: '検証艦', classKey, mods })).aa;
+  check('歴史考証: 間宮の対空は1935年基礎3から段階改装で1944年11へ',
+    ships.SHIP_CLASSES.mamiya_af.aa === 3
+    && ships.SHIP_CLASSES.mamiya_af.build.minYear === 1935
+    && JSON.stringify(ships.SHIP_CLASSES.mamiya_af.refitOptions) === '["aa_defense","aa_1944"]'
+    && ships.SHIP_CLASSES.mamiya_af.armament.aaGun.includes('8cm単装高角砲×2門')
+    && ships.SHIP_CLASSES.mamiya_af.armament.mg.includes('1944年時は三連装2基・連装2基・単装4挺')
+    && aaWithMods('mamiya_af', []) === 3
+    && aaWithMods('mamiya_af', ['aa_defense']) === 6
+    && aaWithMods('mamiya_af', ['aa_defense', 'aa_1944']) === 11
+    && ships.SHIP_CLASSES.irako_af.aa === 8
+    && aaWithMods('irako_af', ['aa_1944']) === 13
+    && ships.SHIP_CLASSES.irako_af.armament.mg.includes('1944年6月以降に25mm三連装機銃×3基を増設')
+    && ships.SHIP_CLASSES.jingei_as.aa === 6
+    && JSON.stringify(ships.SHIP_CLASSES.jingei_as.refitOptions) === '["aa_defense"]'
+    && ships.SHIP_CLASSES.taigei_as.aa === 10
+    && JSON.stringify(ships.SHIP_CLASSES.taigei_as.refitOptions) === '["aa_defense"]'
+    && ships.SHIP_CLASSES.taigei_as.armament.mg.includes('毘式40mm連装機銃×2基')
+    && ships.SHIP_CLASSES.kashino_af.aa === 5
+    && ships.SHIP_CLASSES.kashino_af.refitOptions.length === 0
+    && ships.SHIP_CLASSES.kashino_af.armament.main.includes('12cm単装高角砲×2門')
+    && ships.SHIP_CLASSES.kashino_af.armament.mg.includes('13mm連装機銃×2基'));
+  // 高速貨物船・沖島型の対空兵装（2026-12-24史実検証）: 高速貨物船は
+  // 民間船で1935年は無武装、徴用武装化は1941年（同型山陽丸は特設運送船時
+  // 12cm砲2門・25mm機銃2基2門・7.7mm機銃2基）。基礎対空2から
+  // aa_defense（TP+3）で5へ。沖島は1936年竣工時13mm連装2基で25mm未装備
+  // （1942年戦没）。特設巡洋艦から継承した対空10を基礎7へ戻し、
+  // aa_defense（AMC+3）で10へ到達させる。土台の特設巡洋艦・津軽型は不変。
+  check('歴史考証: 高速貨物船・沖島型の対空は基礎姿から段階改装で戦時姿へ',
+    ships.SHIP_CLASSES.tp_high_speed_cargo.aa === 2
+    && ships.SHIP_CLASSES.tp_high_speed_cargo.build.minYear === 1935
+    && JSON.stringify(ships.SHIP_CLASSES.tp_high_speed_cargo.refitOptions) === '["aa_defense"]'
+    && ships.SHIP_CLASSES.tp_high_speed_cargo.armament.mg.startsWith('13mm')
+    && aaWithMods('tp_high_speed_cargo', []) === 2
+    && aaWithMods('tp_high_speed_cargo', ['aa_defense']) === 5
+    && ships.SHIP_CLASSES.minelayer_okijima.aa === 7
+    && ships.SHIP_CLASSES.minelayer_okijima.build.minYear === 1936
+    && JSON.stringify(ships.SHIP_CLASSES.minelayer_okijima.refitOptions) === '["aa_defense","asw_upgrade"]'
+    && ships.SHIP_CLASSES.minelayer_okijima.armament.mg.startsWith('13mm連装機銃×2基')
+    && ships.SHIP_CLASSES.minelayer_okijima.note.includes('25mm機銃は未装備')
+    && aaWithMods('minelayer_okijima', []) === 7
+    && aaWithMods('minelayer_okijima', ['aa_defense']) === 10
+    && ships.SHIP_CLASSES.aux_cruiser.aa === 10
+    && ships.SHIP_CLASSES.minelayer_tsugaru.aa === 14);
+  // 変換型改装の候補漏れ（2026-12-24 間宮対空是正のバグチェック）:
+  // 派生艦級が土台の変換候補を継承すると、艦級が変わらないまま
+  // deltaだけ付く工事になる。登録時正規化で変換元以外の候補を落とし、
+  // 全艦級で変換型候補は convertMap の変換元だけに限る。
+  check('バグチェック: 変換型改装の候補は変換元艦級だけに付く',
+    Object.entries(ships.SHIP_CLASSES).every(([key, cls]) => (cls.refitOptions || [])
+      .every((rk) => !ships.REFIT_PRESETS[rk]?.convertMap
+        || Boolean(ships.REFIT_PRESETS[rk].convertMap[key])))
+    && !ships.SHIP_CLASSES.mizuho_cs.refitOptions.includes('chitose_carrier_refit')
+    && !ships.SHIP_CLASSES.nisshin_cs.refitOptions.includes('chitose_carrier_refit')
+    && ships.SHIP_CLASSES.chitose_cs.refitOptions.includes('chitose_carrier_refit')
+    && ships.SHIP_CLASSES.maya_aa_ca.refitOptions.length === 0
+    && ships.SHIP_CLASSES.isuzu_aa_cl.refitOptions.length === 0
+    && ships.SHIP_CLASSES.takao_ca.refitOptions.includes('maya_aa_refit')
+    && ships.SHIP_CLASSES.nagara_cl.refitOptions.includes('isuzu_aa_refit'));
   check('歴史考証: 上限（改装形態・試作・高速タンカー・千歳型別名）',
     world.LIMITED_UNIT_CAPS.ship.ise_hybrid_bb.total === 2
     && world.LIMITED_UNIT_CAPS.ship.chitose_cvl.total === 2

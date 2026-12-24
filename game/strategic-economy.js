@@ -507,6 +507,12 @@
     if (!(sc.refitOptions || []).includes(presetKey)) {
       return fail(`${ship.name}（${sc.name}）はこの改装に対応していません。`, quote);
     }
+    // 変換型改装は変換元艦級でのみ実施できる。派生艦級が候補を継承した
+    // 場合に、艦級が変わらないまま delta だけ付く工事を防ぐ二重防御
+    // （登録時正規化でも落とす。2026-12-24 間宮対空是正のバグチェック）。
+    if (preset.convertMap && !preset.convertMap[ship.classKey]) {
+      return fail(`${ship.name}（${sc.name}）はこの改装に対応していません。`, quote);
+    }
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return fail('すでに施工済みの改装です。', quote);
     const eraYear = strategicState?.eraYear || 1935;
     if (preset.minYear && eraYear < preset.minYear) {

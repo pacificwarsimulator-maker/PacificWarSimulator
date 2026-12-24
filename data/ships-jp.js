@@ -107,9 +107,15 @@
       '徴用商船を改装した標準的な輸送船。物資・兵員を搭載できるが、防御力・対空火力は低い。',
       { main: 'なし', aaGun: 'なし', mg: '自衛用7.7mm単装機銃×2', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
       { build: mkBuild(1935, 65, [90, 40, 150], '特設輸送船') }),
-    tp_high_speed_cargo: mkClass('JP', '高速貨物船（崎戸丸・畿内丸級）', 'TP', 'aux', [13, 16, 18], [4, 2, 15, 2], [40, 0, 0], [0, 0], [4, 2, 0], ['aa_defense'],
-      'ニューヨーク航路等で活躍した優秀高速ディーゼル貨物船を徴用。高い速力と積載量で前線への緊急輸送を担う。',
-      { main: '12cm単装砲×2門', aaGun: 'なし', mg: '25mm連装機銃×2基(4挺)', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
+    // 高速貨物船の対空兵装（2026-12-24史実検証）: 畿内丸級・崎戸丸は
+    // 民間貨物船で、1935年時点では無武装。徴用・武装化は1941年で、
+    // 同型の山陽丸は特設運送船時に12cm砲2門・25mm機銃2基2門・
+    // 7.7mm機銃2基だった。基礎諸元は1935年の徴用初期姿として
+    // 12cm砲2門・13mm／7.7mm機銃級の対空2とし、aa_defense
+    // （1938年〜・TP+3）で25mm連装機銃を備えた戦時姿の対空5へ到達させる。
+    tp_high_speed_cargo: mkClass('JP', '高速貨物船（崎戸丸・畿内丸級）', 'TP', 'aux', [13, 16, 18], [2, 2, 15, 2], [40, 0, 0], [0, 0], [4, 2, 0], ['aa_defense'],
+      'ニューヨーク航路等で活躍した優秀高速ディーゼル貨物船を徴用。高い速力と積載量で前線への緊急輸送を担う。民間船のため平時は無武装で、対空機銃は徴用後の武装化・戦時増備による。',
+      { main: '12cm単装砲×2門（徴用時の武装化）', aaGun: 'なし', mg: '13mm・7.7mm機銃（25mm連装機銃は戦時増備）', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
       { build: mkBuild(1935, 75, [120, 50, 180], '高速貨物船') }),
     tp_1a_standard: mkClass('JP', '1A型輸送船（1A戦時標準）', 'TP', 'aux', [10, 12, 15], [3, 1, 16, 2], [38, 0, 0], [0, 0], [3, 1, 0], ['aa_defense'],
       '技術ツリー「基礎工業力強化 II」で解禁される大型戦時標準貨物船。高速貨物船よりやや低速だが、工期が短縮され積載容量に優れる。',
@@ -160,13 +166,19 @@
       '日露戦争の日本海海戦を戦った敷島型戦艦の2番艦で、1937年に工作艦へ改装された特務艦（1隻限定・追加建造不可）。前線泊地での艦艇修理・整備支援に従事する。',
       { main: '7.6cm（八糎）単装高角砲×2門', aaGun: '7.6cm（八糎）単装高角砲×2門', mg: '13mm機銃×2', torp: 'なし', depthCharge: 'なし' }, { brg: '艦橋', sec_m: '7.6cm高角砲・機銃', hull_p: '左舷工作室・船体', hull_s: '右舷工作室・船体', eng1: '機関室', gen1: '発電機・工作機械電源' },
       { repairBonus: 1.15, catalogYear: 1937 }),
-    mamiya_af: mkClass('JP', '給糧艦 間宮', 'AF', 'aux', [11, 13, 14], [6, 0, 14, 2], [48, 1, 0], [0, 0], [6, 2, 0], ['aa_defense'],
-      '大型冷凍庫・精米・製菓工場まで備えた連合艦隊の象徴的給糧艦。随伴艦隊および停泊泊地の糧食・真水消費を軽減し艦隊士気を維持する。',
-      { main: '14cm単装砲×2門', aaGun: '8cm高角砲×2門', mg: '25mm連装機銃×2基(4挺)', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
+    // 間宮の対空兵装（2026-12-24是正）: 1935年姿は14cm砲2門・8cm高角砲
+    // 2門が基本（平時は砲本体を陸上保管。ゲームでは戦時搭載を前提に
+    // 対空3）。25mm機銃は戦時増備で、1944年時は三連装2基・連装2基・
+    // 単装4挺と13mm単装2挺。aa_defense（1938年〜・+3）で連装機銃の
+    // 段階、aa_1944（1944年〜・AF+5）で1944年機銃群の段階を表し、
+    // 到達対空は11（伊良湖の到達13より下）。
+    mamiya_af: mkClass('JP', '給糧艦 間宮', 'AF', 'aux', [11, 13, 14], [3, 0, 14, 2], [48, 1, 0], [0, 0], [6, 2, 0], ['aa_defense', 'aa_1944'],
+      '大型冷凍庫・精米・製菓工場まで備えた連合艦隊の象徴的給糧艦。随伴艦隊および停泊泊地の糧食・真水消費を軽減し艦隊士気を維持する。対空兵装は1935年時点では8cm高角砲2門級で、25mm機銃群は戦時増備による（1944年時は三連装2基・連装2基・単装4挺と13mm単装2挺）。',
+      { main: '14cm単装砲×2門（平時は陸上保管）', aaGun: '8cm単装高角砲×2門（平時は陸上保管）', mg: 'なし（戦時増備で25mm機銃群、1944年時は三連装2基・連装2基・単装4挺と13mm単装2挺）', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
       { supplySaveMul: 0.75, build: mkBuild(1935, 75, [150, 80, 230], '間宮型給糧艦') }),
     irako_af: mkClass('JP', '給糧艦 伊良湖', 'AF', 'aux', [12, 15, 17], [8, 2, 15, 2], [46, 1, 0], [0, 0], [8, 3, 0], ['aa_1944'],
       '間宮に続いて建造された新鋭大型給糧艦。艦隊随伴可能な速力と大容量冷蔵設備を備え、遠征機動部隊の長期作戦を支える。',
-      { main: '12cm高角砲×4門', aaGun: '12cm高角砲×4門', mg: '25mm連装機銃×2基(4挺)', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
+      { main: '12cm連装高角砲×2基(4門)', aaGun: '主砲兼対空両用(4門)', mg: '25mm連装機銃×2基(4挺)（1944年6月以降に25mm三連装機銃×3基を増設）', torp: 'なし', depthCharge: 'なし' }, AUX_LABELS,
       { supplySaveMul: 0.72, build: mkBuild(1940, 81, [165, 95, 250], '伊良湖型給糧艦') }),
 
     // === 5. 潜水艦・特殊潜航艇 ===
@@ -252,9 +264,9 @@
     kamoi_ao: deriveShipVariant('ao_high_speed',"神威型給油艦","1922年竣工の給油艦。1932年に水上機母艦へ改造され、1935年時点では飛行艇母艦として運用されていた（1944年に運送艦へ復帰）",{"buildDays":75,"maxKt":15,"cargo":16,"ecoKt":11,"cruiseKt":13,"armament":{"main":"14cm単装砲×2門","aaGun":"8cm単装高角砲×2門","mg":"13mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":402,"minYear":1944,"designYear":1934,"devDays":180,"tier":0,"col":2,"prereq":null,"reqTech":"jp_wpn_kamoi_ao"}),
     shiretoko_ao: deriveShipVariant('ao_high_speed',"知床型給油艦","能登呂を1番艦とする給油艦7隻の級（能登呂型と同一級）",{"buildDays":75,"maxKt":14,"cargo":15,"ecoKt":11,"cruiseKt":12,"armament":{"main":"12cm／14cm単装砲×2門（艦により異なる）","aaGun":"8cm単装高角砲×2門","mg":"13mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":403,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":3,"prereq":null,"reqTech":"jp_wpn_shiretoko_ao"}),
     notoro_ao: deriveShipVariant('ao_high_speed',"能登呂型給油艦","知床型給油艦の1番艦。1934年に水上機母艦へ類別変更された",{"buildDays":75,"maxKt":12,"cargo":14,"ecoKt":10,"cruiseKt":11,"armament":{"main":"12cm単装砲×2門","aaGun":"8cm単装高角砲×2門","mg":"13mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":404,"minYear":1944,"designYear":1934,"devDays":180,"tier":0,"col":4,"prereq":null,"reqTech":"jp_wpn_notoro_ao"}),
-    jingei_as: deriveShipVariant('mamiya_af',"迅鯨型潜水母艦","迅鯨・長鯨の2隻。潜水戦隊の旗艦として補給・修理・指揮を担う母艦",{"buildDays":85,"role":"AS","cargo":12,"supplySaveMul":null,"ecoKt":11,"cruiseKt":14,"maxKt":16,"buoyancy":38,"gunPower":9,"landingCraftCap":0,"armament":{"main":"14cm連装砲×2基(4門)","aaGun":"7.6cm単装高角砲×2門","mg":"13mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":405,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_jingei_as"}),
-    taigei_as: deriveShipVariant('mamiya_af',"大鯨型潜水母艦","空母への改装を前提に設計された高速の潜水母艦（後に軽空母龍鳳）",{"buildDays":85,"role":"AS","cargo":12,"supplySaveMul":null,"ecoKt":13,"cruiseKt":17,"maxKt":20,"buoyancy":54,"aa":10,"landingCraftCap":0,"armament":{"main":"12.7cm連装高角砲×2基(4門)","aaGun":"主砲兼対空両用(4門)","mg":"25mm連装機銃×2基(4挺)","torp":"なし","depthCharge":"なし"}},{"seq":406,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_taigei_as"}),
-    kashino_af: deriveShipVariant('mamiya_af',"樫野型運送艦","弾薬運送艦",{"cargo":16,"supplySaveMul":null,"landingCraftCap":0},{"seq":408,"minYear":1940,"designYear":1938,"devDays":360,"tier":3,"col":0,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_kashino_af"}),
+    jingei_as: deriveShipVariant('mamiya_af',"迅鯨型潜水母艦","迅鯨・長鯨の2隻。潜水戦隊の旗艦として補給・修理・指揮を担う母艦",{"buildDays":85,"role":"AS","aa":6,"refitOptions":["aa_defense"],"cargo":12,"supplySaveMul":null,"ecoKt":11,"cruiseKt":14,"maxKt":16,"buoyancy":38,"gunPower":9,"landingCraftCap":0,"armament":{"main":"14cm連装砲×2基(4門)","aaGun":"7.6cm単装高角砲×2門","mg":"13mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":405,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_jingei_as"}),
+    taigei_as: deriveShipVariant('mamiya_af',"大鯨型潜水母艦","空母への改装を前提に設計された高速の潜水母艦（後に軽空母龍鳳）",{"buildDays":85,"role":"AS","refitOptions":["aa_defense"],"cargo":12,"supplySaveMul":null,"ecoKt":13,"cruiseKt":17,"maxKt":20,"buoyancy":54,"aa":10,"landingCraftCap":0,"armament":{"main":"12.7cm連装高角砲×2基(4門)","aaGun":"主砲兼対空両用(4門)","mg":"毘式40mm連装機銃×2基(4挺)・保式13mm四連装機銃×2基(8挺)","torp":"なし","depthCharge":"なし"}},{"seq":406,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_taigei_as"}),
+    kashino_af: deriveShipVariant('mamiya_af',"樫野型運送艦","大和型主砲塔・砲身の運搬を主目的に建造された運送艦（給兵艦）。後に弾薬輸送にも従事した",{"cargo":16,"supplySaveMul":null,"landingCraftCap":0,"aa":5,"refitOptions":[],"armament":{"main":"12cm単装高角砲×2門","aaGun":"主砲兼対空両用(2門)","mg":"13mm連装機銃×2基(4挺)","torp":"なし","depthCharge":"なし"}},{"seq":408,"minYear":1940,"designYear":1938,"devDays":360,"tier":3,"col":0,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_kashino_af"}),
     akatsuki_dd: deriveShipVariant('fubuki_dd',"暁型駆逐艦","特型後期型・次発装填装置初採用",{"maxKt":38,"gunPower":16,"torpPower":56,"buoyancy":21},{"seq":444,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":4,"prereq":null,"reqTech":"jp_wpn_akatsuki_dd"}),
     momi_dd: deriveShipVariant('kamikaze_dd',"樅型駆逐艦","二等駆逐艦の主力",{"maxKt":36,"gunPower":10,"torpPower":34,"buoyancy":14,"buildCostScale":0.65,"buildDays":80,"armament":{"main":"12cm単装砲×3基(3門)","aaGun":"なし","mg":"7.7mm・13mm機銃×2","torp":"53cm連装魚雷×2基(4門)","depthCharge":"投射機×2・爆雷18個"}},{"seq":445,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_momi_dd"}),
     chidori_tb: deriveShipVariant('pb_patrol',"千鳥型水雷艇","小型護衛・対潜艦",{"role":"PB","maxKt":28,"gunPower":9,"torpPower":20,"asw":11,"buoyancy":12,"buildCostScale":0.55,"buildDays":85,"cargo":0,"landingCraftCap":0,"armament":{"main":"12cm単装砲×3基(3門)","aaGun":"なし","mg":"13mm機銃×1挺","torp":"53cm連装魚雷×1基(2門)","depthCharge":"投射機×1・爆雷9個"}},{"seq":446,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_chidori_tb"}),
@@ -267,7 +279,13 @@
     transport_no2: deriveShipVariant('lsv_shinshumaru',"二等輸送艦（第百一号型）","小型量産輸送艦",{"cargo":8,"landingCraftCap":6,"maxKt":16,"buoyancy":20,"buildCostScale":0.55,"buildDays":50,"airCap":0,"ecoKt":11,"cruiseKt":14},{"seq":452,"minYear":1944,"designYear":1943,"devDays":240,"tier":4,"col":4,"prereq":"jp_wpn_transport_no1","reqTech":"jp_wpn_transport_no2"}),
     subchaser_no13: deriveShipVariant('aux_subchaser',"第十三号型駆潜艇","量産対潜艦",{"role":"PB","ecoKt":11,"cruiseKt":14,"maxKt":16,"asw":14,"gunPower":5,"torpPower":0,"buoyancy":12,"buildCostScale":2.5,"buildDays":70,"aa":5,"cargo":0,"landingCraftCap":0,"armament":{"main":"8cm単装高角砲×1門","aaGun":"主砲兼対空両用","mg":"13mm連装機銃×1基(2挺)","torp":"なし","depthCharge":"投射機×2・爆雷36個"}},{"seq":453,"minYear":1940,"designYear":1940,"devDays":240,"tier":2,"col":5,"prereq":"jp_asw_sonar93","reqTech":"jp_wpn_subchaser_no13"}),
     minesweeper_w19: deriveShipVariant('pb_patrol',"第十九号型掃海艇","掃海・護衛・対潜兼用",{"role":"PB","maxKt":20,"asw":15,"gunPower":9,"buoyancy":14,"buildCostScale":0.55,"buildDays":70,"cargo":0,"landingCraftCap":0,"armament":{"main":"12cm単装砲×3基(3門)","aaGun":"なし","mg":"25mm連装機銃×1基(2挺)","torp":"なし","depthCharge":"爆雷36個・大掃海具"}},{"seq":454,"minYear":1942,"designYear":1940,"devDays":240,"tier":2,"col":6,"prereq":"jp_asw_sonar93","reqTech":"jp_wpn_minesweeper_w19"}),
-    minelayer_okijima: deriveShipVariant('aux_cruiser',"沖島型敷設艦","機雷500個搭載の大型敷設艦",{"buildDays":130,"cargo":10,"gunPower":20,"maxKt":20,"buoyancy":42,"torpPower":0,"airCap":0,"isConvoyEscortCapable":null,"armament":{"main":"14cm連装砲×2基(4門)","aaGun":"8cm単装高角砲×2門","mg":"25mm連装機銃×2基(4挺)","torp":"なし","depthCharge":"爆雷投射機・機雷500個"}},{"seq":455,"minYear":1936,"designYear":1935,"devDays":300,"tier":0,"col":7,"prereq":"jp_nav_treaty_exit","reqTech":"jp_wpn_minelayer_okijima"}),
+    // 沖島型の対空兵装（2026-12-24史実検証）: 1936年竣工時は14cm連装砲
+    // 2基・8cm（7.6cm）単装高角砲2門・九三式13mm連装機銃2基で、
+    // 25mm機銃は未装備（1942年5月に戦没し増備の記録なし）。特設巡洋艦
+    // から継承していた対空10・25mm連装2基は戦時姿の先取りのため、
+    // 基礎対空7・13mm連装2基へ戻し、aa_defense（1938年〜・AMC+3）で
+    // 25mm機銃を増備した姿の対空10へ到達させる。
+    minelayer_okijima: deriveShipVariant('aux_cruiser',"沖島型敷設艦","機雷500個搭載の大型敷設艦。1936年竣工時の対空兵装は8cm単装高角砲2門と13mm連装機銃2基で、25mm機銃は未装備だった（1942年に戦没）",{"buildDays":130,"aa":7,"cargo":10,"gunPower":20,"maxKt":20,"buoyancy":42,"torpPower":0,"airCap":0,"isConvoyEscortCapable":null,"armament":{"main":"14cm連装砲×2基(4門)","aaGun":"8cm単装高角砲×2門","mg":"13mm連装機銃×2基(4挺)（25mm機銃は戦時増備想定）","torp":"なし","depthCharge":"爆雷投射機・機雷500個"}},{"seq":455,"minYear":1936,"designYear":1935,"devDays":300,"tier":0,"col":7,"prereq":"jp_nav_treaty_exit","reqTech":"jp_wpn_minelayer_okijima"}),
     minelayer_tsugaru: deriveShipVariant('aux_cruiser',"津軽型敷設艦","高速敷設艦",{"buildDays":130,"aa":14,"cargo":12,"maxKt":20,"cruiseKt":17,"ecoKt":13,"gunPower":14,"torpPower":0,"airCap":0,"isConvoyEscortCapable":null,"armament":{"main":"12.7cm連装高角砲×2基(4門)","aaGun":"主砲兼対空両用(4門)","mg":"25mm連装機銃×4基(8挺)","torp":"なし","depthCharge":"爆雷投射機・機雷500個"}},{"seq":456,"minYear":1941,"designYear":1939,"devDays":300,"tier":2,"col":0,"prereq":"jp_wpn_minelayer_okijima","reqTech":"jp_wpn_minelayer_tsugaru"}),
     junseisen1_ss: deriveShipVariant('i_boat_ss',"巡潜1型潜水艦","大型巡洋潜水艦の初期型",{"maxKt":18,"torpPower":48,"buoyancy":34,"airCap":0},{"seq":457,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":1,"prereq":null,"reqTech":"jp_wpn_junseisen1_ss"}),
     junseisen2_ss: deriveShipVariant('i_boat_ss',"巡潜2型・3型潜水艦","水上偵察機搭載の巡洋潜水艦",{"maxKt":20,"torpPower":52,"buoyancy":36,"airCap":1},{"seq":458,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":2,"prereq":null,"reqTech":"jp_wpn_junseisen2_ss"}),
