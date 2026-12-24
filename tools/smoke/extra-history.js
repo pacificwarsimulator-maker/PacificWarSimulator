@@ -184,7 +184,15 @@ try {
       .armament.mg.includes('九八式20mm高射機関砲増設')
     && !ships.getShipEffectiveStats(ships.ensureShipState(
       { name: '検証艦', classKey: 'lsv_shinshumaru', mods: ['aa_defense'] }))
-      .armament.mg.includes('25mm連装機銃増設'));
+      .armament.mg.includes('25mm連装機銃増設')
+    // 神州丸監査（2026-12-25）: aa_1944単独・併用でも陸軍特殊船の
+    // 実効機銃文面は25mmでなく九八式20mm（あきつ丸・にぎつ丸も同種）。
+    && [['lsv_shinshumaru', ['aa_1944']], ['lsv_shinshumaru', ['aa_defense', 'aa_1944']],
+      ['lsv_akitsumaru', ['aa_1944']], ['lsv_nigitsumaru', ['aa_1944']]].every(([ck, mods]) => {
+      const mg = ships.getShipEffectiveStats(ships.ensureShipState(
+        { name: '検証艦', classKey: ck, mods })).armament.mg;
+      return mg.includes('九八式20mm') && !mg.includes('25mm');
+    }));
   // 千歳型軽空母化の到達可能性（2026-12-24補助艦監査）: 変換元が変換先の
   // 別名合算対象のため、千歳・千代田2隻保有（建造キュー含む）でも自艦分を
   // 戻して見積りが通ること。変換先4型の汎用改装吸収は実経路で固定する。

@@ -605,9 +605,15 @@
     return null;
   }
   function aaModLabel(owner, presetKey, classKey) {
+    // 陸軍特殊船（神州丸・あきつ丸・にぎつ丸）の増備は海軍の25mmでなく
+    // 陸軍の九八式20mm高射機関砲（熊野丸は25mm装備のため除く）。
+    // aa_1944単独・併用でも25mm表示にならないよう全段階で出し分ける
+    // （2026-12-25神州丸監査。従来は aa_defense のみ対応していた）。
+    if (['lsv_shinshumaru', 'lsv_akitsumaru', 'lsv_nigitsumaru'].includes(classKey)) {
+      return presetKey === 'aa_defense' ? '九八式20mm高射機関砲増設'
+        : '九八式20mm高射機関砲・高射砲増設';
+    }
     if (presetKey === 'aa_defense') {
-      // 神州丸の増備は海軍の25mmでなく陸軍の九八式20mm高射機関砲
-      if (classKey === 'lsv_shinshumaru') return '九八式20mm高射機関砲増設';
       if (owner === 'JP') return '25mm連装機銃増設';
       if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃増設';
       return '20mm機銃増設';

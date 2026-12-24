@@ -596,7 +596,10 @@
     const isSubmerged = isSub && !opts.dockedBaseId
       && (opts.subDepth === 'periscope' || opts.subDepth === 'deep');
     const useFire = isShipOnFire(ship) || dmg.stage === 2;
-    const isRefitArt = Boolean(spec?.artRefitMod && refits.includes(spec.artRefitMod));
+    // artRefitMod は単一キーか複数キーの配列（どれか施工済みで切替）。
+    // 神州丸は aa_defense／aa_1944 のどちらでも機銃台座のある姿になる。
+    const isRefitArt = Boolean(spec?.artRefitMod
+      && [].concat(spec.artRefitMod).some((mk) => refits.includes(mk)));
     // 潜航中は火災・大破でも改装後でも潜行絵を最優先する
     // （火災・大破は区画バッジ・傾斜図で読む。2026-12-24監査で
     // 火災時の候補順が潜行絵より火災絵・改装後火災絵を先にしていた

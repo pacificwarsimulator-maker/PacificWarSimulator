@@ -308,18 +308,23 @@ function main() {
     if (!found.ship.includes(key)) {
       errors.push(`assets/weapon-art/ship/${key}_refit: 通常絵 ${key} がありません（改装後絵だけの登録は不可）`);
     }
-    const artRefitMod = catalogs.shipClasses[key]?.artRefitMod;
-    if (!artRefitMod) {
+    // artRefitMod は単一キーか複数キーの配列（どれか施工済みで切替。
+    // 神州丸は aa_defense／aa_1944 のどちらでも改装後絵になる）。
+    const artRefitMods = [].concat(catalogs.shipClasses[key]?.artRefitMod || []);
+    if (!artRefitMods.length) {
       errors.push(`assets/weapon-art/ship/${key}_refit: 艦級定義に artRefitMod（切替条件の改装キー）がありません`);
-    } else if (!catalogs.refitPresets[artRefitMod]) {
-      // 切替条件が実在しない改装キーだと、登録できても改装後絵へ
-      // 永遠に切り替わらない（2026-12-24監査で検証不足を是正）。
-      errors.push(`assets/weapon-art/ship/${key}_refit: artRefitMod「${artRefitMod}」は実在しない改装キーです`);
-    } else if (!(catalogs.shipClasses[key].refitOptions || []).includes(artRefitMod)) {
-      // 変換型プリセットは完了時に mods へ残らないため切替条件に
-      // できない。同一艦級で施工できる改装だけを条件にする。
-      errors.push(`assets/weapon-art/ship/${key}_refit: artRefitMod「${artRefitMod}」はこの艦級の改装候補（refitOptions）にありません`);
     }
+    artRefitMods.forEach((artRefitMod) => {
+      if (!catalogs.refitPresets[artRefitMod]) {
+        // 切替条件が実在しない改装キーだと、登録できても改装後絵へ
+        // 永遠に切り替わらない（2026-12-24監査で検証不足を是正）。
+        errors.push(`assets/weapon-art/ship/${key}_refit: artRefitMod「${artRefitMod}」は実在しない改装キーです`);
+      } else if (!(catalogs.shipClasses[key].refitOptions || []).includes(artRefitMod)) {
+        // 変換型プリセットは完了時に mods へ残らないため切替条件に
+        // できない。同一艦級で施工できる改装だけを条件にする。
+        errors.push(`assets/weapon-art/ship/${key}_refit: artRefitMod「${artRefitMod}」はこの艦級の改装候補（refitOptions）にありません`);
+      }
+    });
   });
   found.shipRefitFire.forEach((key) => {
     if (!found.shipRefit.includes(key)) {

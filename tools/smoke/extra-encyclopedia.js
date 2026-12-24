@@ -1278,9 +1278,71 @@ try {
           'assets/weapon-art/ship/i121_ss.svg?v=stub'])
         && Object.values(globalThis.SolomonShips.SHIP_CLASSES)
           .filter((sc) => sc.artRefitMod)
-          .every((sc) => globalThis.SolomonShips.REFIT_PRESETS[sc.artRefitMod]
-            && (sc.refitOptions || []).includes(sc.artRefitMod)));
+          .every((sc) => [].concat(sc.artRefitMod).every((mk) =>
+            globalThis.SolomonShips.REFIT_PRESETS[mk]
+            && (sc.refitOptions || []).includes(mk))));
     }
+
+    // 神州丸差し替え（2026-12-25）: 図鑑は改装前通常絵のみ、
+    // 艦艇詳細は aa_defense 施工済みで改装後絵へ切替。派生する
+    // 一等・二等輸送艦へ artRefitMod が漏れないこと。
+    const shinshuEntry = all.find((e) => e.kind === 'ship' && e.key === 'lsv_shinshumaru');
+    const shinshuDetailHtml = enc.detailHtml(shinshuEntry);
+    const mkShinshu = (hp, fire = 0, mods = []) => ({ classKey: 'lsv_shinshumaru', mods,
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const shinshuLayout = shinshuEntry.spec.layout || 'lsv';
+    const shinshuCalm = ryujoUi.buildShipDetailArt(shinshuLayout, mkShinshu(100), '陸軍特殊船 神州丸');
+    const shinshuBurning = ryujoUi.buildShipDetailArt(
+      shinshuLayout, mkShinshu(100, 1), '陸軍特殊船 神州丸');
+    const shinshuRefit = ryujoUi.buildShipDetailArt(
+      shinshuLayout, mkShinshu(100, 0, ['aa_defense']), '陸軍特殊船 神州丸');
+    const shinshuRefitBurning = ryujoUi.buildShipDetailArt(
+      shinshuLayout, mkShinshu(100, 1, ['aa_defense', 'aa_1944']), '陸軍特殊船 神州丸');
+    const shinshuRefitHeavy = ryujoUi.buildShipDetailArt(
+      shinshuLayout, mkShinshu(40, 0, ['aa_defense']), '陸軍特殊船 神州丸');
+    const shinshuCatalog = ryujoUi.buildShipCatalogArt(
+      shinshuLayout, 'lsv_shinshumaru', '陸軍特殊船 神州丸');
+    // 神州丸監査（2026-12-25）: aa_1944 は aa_defense 未施工でも単独施工
+    // できるため、その場合も改装後絵へ切り替わること。
+    const shinshu1944Only = ryujoUi.buildShipDetailArt(
+      shinshuLayout, mkShinshu(100, 0, ['aa_1944']), '陸軍特殊船 神州丸');
+    check('兵器イラスト: 神州丸は図鑑で改装前通常絵のみ・aa_defenseで改装後絵へ切替',
+      all.filter((e) => e.key === 'lsv_shinshumaru').length === 1
+      && shinshuDetailHtml.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
+      && !shinshuDetailHtml.includes('lsv_shinshumaru_fire.svg')
+      && !shinshuDetailHtml.includes('lsv_shinshumaru_refit')
+      && shinshuDetailHtml.includes('陸軍特殊船 神州丸')
+      && shinshuDetailHtml.includes('九八式20mm高射機関砲は未装備')
+      && globalThis.SolomonShips.SHIP_CLASSES.lsv_shinshumaru.aa === 7
+      && JSON.stringify(globalThis.SolomonShips.SHIP_CLASSES.lsv_shinshumaru.artRefitMod) === '["aa_defense","aa_1944"]'
+      && !globalThis.SolomonShips.SHIP_CLASSES.transport_no1.artRefitMod
+      && !globalThis.SolomonShips.SHIP_CLASSES.transport_no2.artRefitMod
+      && shinshuDetailHtml.includes('width="1280" height="480"')
+      && (shinshuDetailHtml.match(/<img/g) || []).length === 1
+      && manifest.path('ship', 'lsv_shinshumaru', 'refit')
+        === `assets/weapon-art/ship/lsv_shinshumaru_refit.svg?v=${manifest.shipRefit.lsv_shinshumaru[2]}`
+      && manifest.path('ship', 'lsv_shinshumaru', 'refit_fire')
+        === `assets/weapon-art/ship/lsv_shinshumaru_refit_fire.svg?v=${manifest.shipRefitFire.lsv_shinshumaru[2]}`
+      && manifest.path('ship', 'transport_no1', 'refit') === null
+      && manifest.path('ship', 'transport_no2', 'refit') === null
+      && JSON.stringify(manifest.size('ship', 'lsv_shinshumaru', 'refit')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'lsv_shinshumaru', 'refit_fire')) === '[1280,480]'
+      && new Set([manifest.ship.lsv_shinshumaru[2], manifest.shipFire.lsv_shinshumaru[2],
+        manifest.shipRefit.lsv_shinshumaru[2],
+        manifest.shipRefitFire.lsv_shinshumaru[2]]).size === 4
+      && shinshuCalm.includes('src="assets/weapon-art/ship/lsv_shinshumaru.svg?v=')
+      && !shinshuCalm.includes('lsv_shinshumaru_refit')
+      && shinshuBurning.includes('src="assets/weapon-art/ship/lsv_shinshumaru_fire.svg?v=')
+      && shinshuRefit.includes('src="assets/weapon-art/ship/lsv_shinshumaru_refit.svg?v=')
+      && shinshuRefit.includes('alt="陸軍特殊船 神州丸のイラスト（改装後）"')
+      && shinshuRefitBurning.includes('src="assets/weapon-art/ship/lsv_shinshumaru_refit_fire.svg?v=')
+      && shinshuRefitBurning.includes('alt="陸軍特殊船 神州丸のイラスト（改装後・火災・大破）"')
+      && shinshuRefitBurning.includes("this.src='assets/weapon-art/ship/lsv_shinshumaru_fire.svg?v=")
+      && shinshuRefitBurning.includes("this.src='assets/weapon-art/ship/lsv_shinshumaru_refit.svg?v=")
+      && shinshuRefitBurning.includes("this.src='assets/weapon-art/ship/lsv_shinshumaru.svg?v=")
+      && shinshuRefitHeavy.includes('src="assets/weapon-art/ship/lsv_shinshumaru_refit_fire.svg?v=')
+      && shinshu1944Only.includes('src="assets/weapon-art/ship/lsv_shinshumaru_refit.svg?v=')
+      && !shinshuCatalog.includes('<img') && shinshuCatalog.includes('<svg'));
 
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
@@ -2068,8 +2130,8 @@ try {
       Object.keys(manifest.ship).length === 29
       && Object.keys(manifest.shipFire).length === 26
       && Object.keys(manifest.shipSubmerged).length === 3
-      && Object.keys(manifest.shipRefit).length === 1
-      && Object.keys(manifest.shipRefitFire).length === 1
+      && Object.keys(manifest.shipRefit).length === 2
+      && Object.keys(manifest.shipRefitFire).length === 2
       && Object.keys(manifest.air).length === 6
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
