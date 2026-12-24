@@ -960,7 +960,7 @@ const ALLY_AID_CAP_DEFAULT=60; // 工作機械/月。1回の輸入補充供与30
 const ALLY_AID_CAP_MAX=300;
 const ALLY_AID_BONUS_THRESHOLD=60; // 見返りとみなす直近（当月または前月）の実供与量
 const ALLY_RESOURCE_ITEMS={MAN:['ironOre','coal','food'],TH:['food'],FR:['ironOre','food'],DE:['iron','machineTools'],IT:['iron','machineTools']};
-const ALLY_FR_INDOCHINA_BASES=['hanoi','haiphong','da_nang','qui_nhon','vientiane','luang_prabang','phnom_penh','saigon','cam_ranh'];
+const ALLY_FR_INDOCHINA_BASES=['hanoi','haiphong','da_nang','qui_nhon','vientiane','luang_prabang','phnom_penh','saigon','cam_ranh','lang_son','savannakhet'];
 const allyPartnerLabel=(partner)=>({MAN:'満州国',TH:'タイ',FR:'仏印',DE:'ドイツ',IT:'イタリア'}[partner]||global.SolomonLogistics?.ownerLabel?.(partner)||partner);
 const allyCategoryLabel=(partner,category)=>category==='labor'&&partner==='TH'
 ?'労働力と警備の協力を求める':(ALLY_REQUEST_CATEGORIES[category]?.label||category);
@@ -1640,7 +1640,7 @@ logs.push('南京政権が樹立され、占領地統治と資源徴収が改善
 } else if (id==='northern_indochina') {
 h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
 ['US','UK','NL'].forEach(p=>{h.embargo[p]=Math.max(h.embargo[p]||0,2);changeRelation(state,p,-25);});
-['hanoi','haiphong'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない
+['hanoi','haiphong','lang_son'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない。諒山は北部仏印進駐の国境門戸
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
 setPair(state,'JP','DE',{alignment:'ally'});
@@ -1752,7 +1752,7 @@ histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangko
 // 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
 h.timelineDone.franco_thai_war1940=true;
-const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','cam_ranh','phnom_penh','hanoi','haiphong','da_nang','qui_nhon','vientiane','luang_prabang','zhanjiang'].includes(b.id));
+const frBases=(state.bases||[]).some(b=>b.owner==='FR'&&['saigon','cam_ranh','phnom_penh','hanoi','haiphong','da_nang','qui_nhon','vientiane','luang_prabang','zhanjiang','lang_son','savannakhet'].includes(b.id));
 if(frBases&&!isWarPair('JP','TH',state)&&pair(state,'JP','TH').alignment!=='ally'&&!isWarPair('TH','FR',state)){
 setPair(state,'TH','FR',{alignment:'hostile',war:true});h.flags.francoThaiWar=true;
 spawnHistUnit('th_burapha_army',['khorat','bangkok'],'TH','タイ陸軍 ブーラパー軍（カンボジア方面）',5000,thEq,{forcePartial:true});
@@ -1878,7 +1878,7 @@ const dili=(state.bases||[]).find(b=>b.id==='dili');
 if(!dili||dili.owner!=='NEUTRAL'||at(1943,1)){h.timelineDone.dili_allied_occupation1941=true;}
 else{
 const atWarAuNl=['AU','NL'].every(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
-const southernIds=['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','jakarta','semarang','bali','bandung','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','kuching','miri','sandakan','singapore','kuala_lumpur','kota_bharu','penang','ipoh','alor_setar','saigon','cam_ranh','qui_nhon','da_nang','hanoi','haiphong','phnom_penh','vientiane','luang_prabang','bangkok','chiang_mai','khorat','hat_yai','kanchanaburi','songkhla','prachuap','chumphon','pattani'];
+const southernIds=['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','jakarta','semarang','bali','bandung','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','kuching','miri','sandakan','singapore','kuala_lumpur','kota_bharu','penang','ipoh','alor_setar','saigon','cam_ranh','qui_nhon','da_nang','hanoi','haiphong','phnom_penh','vientiane','luang_prabang','bangkok','chiang_mai','khorat','hat_yai','kanchanaburi','songkhla','prachuap','chumphon','pattani','padang','labuan','jesselton','lang_son','savannakhet','meiktila'];
 const southernAdvance=Boolean(h.flags.southernIndochina)
 ||(state.bases||[]).some(b=>southernIds.includes(b.id)&&(['JP','MAN'].includes(b.owner)||b.accessOwner==='JP'||b.accessOwner==='MAN'));
 const staging=(state.bases||[]).some(b=>['kupang','darwin'].includes(b.id)&&['AU','NL','UK','US'].includes(b.owner));
@@ -2798,7 +2798,7 @@ mob.seamen=Math.max(mob.seamen||0,Math.min(mobilizationCap(side,'seamen',mob.lev
 function processChina(state,logs) {
 const h=ensureHistoricalSystems(state);
 // 本土・朝鮮・満州の再占領拠点は治安が回復する（中国・南方限定だと奪還後も鉄道破壊工作が永久化する）
-const chinaSecurityIds=['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng','tianjin','sanya','haikou','xiamen','lianyungang','tangshan'];
+const chinaSecurityIds=['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng','tianjin','sanya','haikou','xiamen','lianyungang','tangshan','guisui','bengbu','yueyang'];
 (state.bases||[]).forEach((base)=>{
 if (!['JP','MAN'].includes(base.owner)) return;
 if (base.groundBattle?.active) return;
@@ -2828,7 +2828,7 @@ base.occupationResistance=clamp(100-base.security,5,95);});
 if ((state.eraYear||1935)<1937) return;
 h.china.guerrillaPressure=clamp(h.china.guerrillaPressure+(h.china.wangRegime?-0.03:0.06),5,90);
 (state.bases||[]).forEach((base)=>{
-const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai','peleliu'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng','tianjin','sanya','haikou','xiamen','lianyungang','tangshan'].includes(base.id);
+const inChina=base.zoneId==='zone_china_inland'||(base.owner==='JP'&&['zone_java_sea','zone_malacca','zone_philippines','zone_gulf_of_thailand','zone_south_china_sea','zone_indian_ocean','zone_timor_sea','zone_coral_sea','zone_solomons','zone_south_pacific','zone_marianas','zone_marshalls','zone_central_pacific'].includes(base.zoneId)&&!['hong_kong','takao_tw','calcutta','colombo','bombay','saipan','tinian','rota','chichijima','iwo_jima','palau','truk','kwajalein','yap','ulithi','ponape','kusaie','eniwetok','jaluit','wotje','maloelap','mili','majuro','roi_namur','woleai','peleliu'].includes(base.id))||['beiping','shanghai','nanjing','wuhan','guangzhou','xuzhou','jinan','taiyuan','shijiazhuang','zhengzhou','luoyang','datong','chengdu','chongqing','kunming','xian','lanzhou','changsha','nanchang','hangzhou','nanning','guiyang','guilin','liuzhou','shantou','yanan','hefei','xiangyang','yichang','hengyang','shaoguan','ganzhou','wenzhou','baoji','yinchuan','urumqi','dali','zhanjiang','qingdao','fuzhou','shanhaiguan','zhangjiakou','baotou','kaifeng','tianjin','sanya','haikou','xiamen','lianyungang','tangshan','guisui','bengbu','yueyang'].includes(base.id);
 if (!inChina) return;
 const garrison=(base.groundUnits||[]).filter(u=>u.owner===base.owner).reduce((a,u)=>a+(u.manpower||0),0)+supportManpower(base,base.owner,'security')*SUPPORT_BALANCE.security.garrisonWeight;
 if (base.owner==='JP') {
@@ -3099,7 +3099,9 @@ xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzh
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
-thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0}};
+thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
+// 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
+etorofu:1.0,amami_oshima:1.0,guisui:1.1,bengbu:1.1,yueyang:1.1,lang_son:0.8,savannakhet:1.15,meiktila:1.3,padang:1.2,labuan:1.2,jesselton:1.3,santa_isabel:1.0,port_blair:1.1,kokoda:1.0}};
 const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]

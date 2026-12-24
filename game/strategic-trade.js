@@ -83,17 +83,18 @@
   // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
   // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
   // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
+  // 2026-12-25拠点拡充第4段階Aで345拠点初期状態の実測へ再校正（tier3自給下限の糧食純増分を産出比へ反映し初期補充量を保つ）。
   // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
     US: { crudeOil: 720, ironOre: 540, iron: 726, bauxite: 400, coal: 700, scrapIron: 450, machineTools: 121 },
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 256, scrapIron: 100, machineTools: 85, coal: 150 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 253, scrapIron: 100, machineTools: 85, coal: 150 },
     AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
     FR: { ironOre: 0, food: 62, machineTools: 12 },
     MAN: { ironOre: 300, food: 167, iron: 220, coal: 480, scrapIron: 250, machineTools: 61 },
     TH: { food: 44 },
-    CN: { ironOre: 60, food: 779, coal: 90, scrapIron: 50 },
+    CN: { ironOre: 60, food: 780, coal: 90, scrapIron: 50 },
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
     SU: { crudeOil: 0, ironOre: 0, iron: 220, coal: 10, food: 265, scrapIron: 0, machineTools: 56 }
@@ -105,17 +106,17 @@
   const INITIAL_OUTPUT_RATIO = {
     US: { ironOre: 2.4, iron: 2.592, bauxite: 5.25 },
     NL: { crudeOil: 2.889, scrapIron: 1.067 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.753, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
-    AU: { food: 13.095, scrapIron: 3.12 },
-    FR: { food: 1.475 },
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.96, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
+    AU: { food: 13.135, scrapIron: 3.12 },
+    FR: { food: 1.555 },
     MAN: { food: 5.214, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
-    CN: { ironOre: 5.6, food: 20.900, coal: 10.667, scrapIron: 4.740 },
+    CN: { ironOre: 5.6, food: 20.945, coal: 10.667, scrapIron: 4.740 },
     SU: { crudeOil: 1.3, coal: 3.2, food: 4.08, scrapIron: 1.6, machineTools: 1.2 }
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に
   // 輸入が湧き続けないようにする）。米英仏ソ・独伊は地図外本土が残るため従来どおり。
-  const INITIAL_BASE_COUNT = { MAN: 26, TH: 9, CN: 53, NL: 27, AU: 39 }; // 第3段階でNL+2（マノクワリ・テルナテ）、AU+2（木曜島・アリススプリングス）
+  const INITIAL_BASE_COUNT = { MAN: 26, TH: 9, CN: 56, NL: 28, AU: 40 }; // 第3段階でNL+2・AU+2、第4段階AでCN+3（帰綏・蚌埠・岳陽）・NL+1（パダン）・AU+1（ココダ）
   const LOW_OFFMAP_THRESHOLD = 0.3;
   // 基準国内消費ゼロ品目（地図内に消費施設が無い品目）の地図外国内消費の最低基準。
   // 総供給側にも同じ量を足すため1935年初期補充量は不変で、動員倍率が掛かる分だけ細る。

@@ -1409,7 +1409,7 @@ try {
       const pair = st.historical.diplomacyPairs[['JP', o].sort().join('-')];
       if (pair) { pair.war = true; pair.alignment = 'hostile'; }
     }
-    for (const id of ['kolombangara', 'buin', 'bougainville', 'rabaul']) byId(st, id).owner = 'JP';
+    for (const id of ['kolombangara', 'buin', 'bougainville', 'rabaul', 'santa_isabel']) byId(st, id).owner = 'JP'; // レカタ湾は1943年10月まで日本保持
     for (const id of ['new_georgia', 'vella_lavella', 'guadalcanal']) {
       byId(st, id).owner = 'US'; byId(st, id).airbaseLv = 3;
       byId(st, id).airUnits = { f4f_4: 60 };
@@ -1638,9 +1638,9 @@ try {
   }));
   const kindCount = { sea: 0, river: 0, ferry: 0 };
   edges.forEach((r) => { kindCount[r.kind || 'sea']++; });
-  check('海路是正: 辺445（sea419・river16・ferry10）で保存nmが焼き込み表と完全一致',
-    edges.size === 445 && kindCount.sea === 419 && kindCount.river === 16 && kindCount.ferry === 10
-    && Object.keys(globalThis.SolomonSeaRouteNm).length === 445
+  check('海路是正: 辺457（sea428・river19・ferry10）で保存nmが焼き込み表と完全一致',
+    edges.size === 457 && kindCount.sea === 428 && kindCount.river === 19 && kindCount.ferry === 10
+    && Object.keys(globalThis.SolomonSeaRouteNm).length === 457
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
@@ -1651,7 +1651,7 @@ try {
     !byId.get('osaka').routes.some((r) => r.to === 'maizuru')
     && byId.get('osaka').landRoutes.some((r) => r.to === 'maizuru')
     && !byId.get('wuhan').routes.some((r) => r.to === 'chongqing')
-    && byId.get('wuhan').routes.some((r) => r.to === 'yichang' && r.kind === 'river')
+    && byId.get('wuhan').routes.some((r) => r.to === 'yueyang' && r.kind === 'river') && !byId.get('wuhan').routes.some((r) => r.to === 'yichang')
     && !byId.get('medan').routes.some((r) => r.to === 'pekanbaru'));
   check('海路是正: ペカンバル・ハバロフスクは河川港で canLand=false（河川揚陸は別判定）',
     ['pekanbaru', 'khabarovsk'].every((id) => byId.get(id).riverPort === true
@@ -1716,8 +1716,8 @@ try {
     if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; }
   }
   const arrival = hist.seaSupplyArrival(st, 'JP');
-  check('海路是正: 封鎖グラフに河川辺16・短距離航路辺10が種別付きで参加する',
-    arrival.edges.filter((e) => e.kind === 'river').length === 16
+  check('海路是正: 封鎖グラフに河川辺19・短距離航路辺10が種別付きで参加する',
+    arrival.edges.filter((e) => e.kind === 'river').length === 19
     && arrival.edges.filter((e) => e.kind === 'ferry').length === 10
     && arrival.edges.every((e) => e.pass >= 0.05 && e.pass <= 1));
   // 監査追加: コリドー・アプローチ経由点列が陸上を横断しない

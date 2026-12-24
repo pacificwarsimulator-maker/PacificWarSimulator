@@ -750,9 +750,9 @@
   // サイゴン川はデルタ運河・沿岸で接続）で、ゲーム上の抽象化として
   // 仏印の入口を確保条件にしている。
   const RIVER_DOWNSTREAM_PORT = {
-    nanjing: null, jiujiang: 'nanjing', wuhan: 'jiujiang', yichang: 'wuhan',
+    nanjing: null, jiujiang: 'nanjing', wuhan: 'jiujiang', yueyang: 'wuhan', yichang: 'yueyang', bengbu: 'nanjing',
     chongqing: 'yichang', xiangyang: 'wuhan',
-    saigon: null, phnom_penh: 'saigon',
+    saigon: null, phnom_penh: 'saigon', savannakhet: 'phnom_penh',
     yenangyaung: null, mandalay: 'yenangyaung', kalewa: 'yenangyaung',
     komsomolsk: null, khabarovsk: 'komsomolsk',
     blagoveshchensk: 'khabarovsk', heihe: 'khabarovsk', jiamusi: 'khabarovsk',
@@ -826,8 +826,8 @@
   // 通常の停泊解除・帰投判定へ戻る。判定はここに一本化し、ターン処理・
   // 艦隊詳細・入港候補・補給が共有する。
   const TREATY_PORT_IDS = ['tianjin', 'shanghai', 'hangzhou', 'nanjing', 'jiujiang',
-    'wuhan', 'yichang', 'chongqing', 'fuzhou', 'xiamen', 'shantou', 'guangzhou',
-    'haikou', 'wenzhou'];
+    'wuhan', 'yueyang', 'yichang', 'chongqing', 'fuzhou', 'xiamen', 'shantou', 'guangzhou',
+    'haikou', 'wenzhou']; // 岳陽は開港場（第4段階Aで追加）
   const isTreatyPortBase = (base) => Boolean(base && base.owner === 'CN'
     && TREATY_PORT_IDS.includes(base.id) && base.isPort !== false && (base.portLv || 0) >= 1);
   function canFleetTreatyDock(state, fleet, base) {
@@ -1020,7 +1020,7 @@
         startEdges.push({ to: b.id, kind: 'sea', nm: Math.round(nm), virtual: true });
       });
     }
-    // Dijkstra（辺数約900・拠点331のため単純な線形探索で十分）
+    // Dijkstra（辺数約950・拠点345のため単純な線形探索で十分）
     const dist = new Map(), prev = new Map(), done = new Set();
     const relax = (fromId, edge) => {
       const nd = (fromId ? dist.get(fromId) : 0) + (edge.nm || 0);

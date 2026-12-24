@@ -89,7 +89,7 @@
   `ui/weapon-art-manifest.js`、`data/ships-jp.js`、
   `tools/smoke/extra-encyclopedia.js`、`index.html`、`strategic.html`、
   本記録、`docs/README.md`（`package-lock.json` はpush対象外）。
-- **未push**。承認カードは出していない。
+- push済み（コミット `ad88a7d`、初回はTree SHAエラーで失敗し再送で成功）。
 
 ## 残課題
 

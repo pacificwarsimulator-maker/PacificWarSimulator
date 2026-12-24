@@ -657,6 +657,10 @@
     darwin: 'plain', port_moresby: 'jungle', brisbane: 'plain', rabaul: 'jungle', guadalcanal: 'jungle', espiritu_santo: 'jungle',
     tinian: 'island', rota: 'island', yap: 'island', ulithi: 'island', ponape: 'island', kusaie: 'island', eniwetok: 'island', jaluit: 'island', wotje: 'island', maloelap: 'island', mili: 'island',
     bougainville: 'jungle', tulagi: 'island', new_georgia: 'jungle', admiralty: 'jungle', kavieng: 'island', santa_cruz: 'island',
+    // 拠点拡充第4段階A（zone既定と異なる地形を明示）
+    etorofu: 'island', amami_oshima: 'island', guisui: 'plain', bengbu: 'river', yueyang: 'river', lang_son: 'mountain',
+    savannakhet: 'river', meiktila: 'plain', padang: 'jungle', labuan: 'island', jesselton: 'jungle',
+    santa_isabel: 'jungle', port_blair: 'jungle', kokoda: 'mountain',
     tarawa: 'island', makin: 'island', funafuti: 'island', suva: 'island', apia: 'island', tongatapu: 'island', noumea: 'island',
     lae: 'jungle', wewak: 'jungle', hollandia: 'jungle', madang: 'jungle', milne_bay: 'jungle', buna: 'jungle',
     guam: 'island', johnston: 'island', palmyra: 'island', canton: 'island',

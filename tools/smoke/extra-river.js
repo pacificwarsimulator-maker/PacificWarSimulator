@@ -207,7 +207,7 @@ try {
     check('河川港2b: 敵艦隊近傍の河川辺通過率が下がり、最寄り1辺だけに効く',
       Math.abs(e.pass - 0.776) < 0.01 && /河川哨戒/.test(e.cause || '')
       && edgeOf(st, 'CN', 'nanjing', 'jiujiang').pass === edgeOf(base, 'CN', 'nanjing', 'jiujiang').pass
-      && edgeOf(st, 'CN', 'wuhan', 'yichang').pass === edgeOf(base, 'CN', 'wuhan', 'yichang').pass,
+      && edgeOf(st, 'CN', 'wuhan', 'yueyang').pass === edgeOf(base, 'CN', 'wuhan', 'yueyang').pass,
       JSON.stringify(e));
   }
   // 45nm外・停泊中・回避任務は効かない
@@ -723,12 +723,12 @@ try {
     const before = api.canFleetTreatyDock(st, jp3, shanghai) && api.canFleetTreatyDock(st, usY, shanghai)
       && jp3.dockedBaseId === 'shanghai' && usY.dockedBaseId === 'shanghai'
       && shanghai.owner === 'CN'
-      && api.TREATY_PORT_IDS.length === 14
+      && api.TREATY_PORT_IDS.length === 15
       && api.TREATY_PORT_IDS.every((id) => { const b = byIdOf(st).get(id); return b && b.owner === 'CN' && (b.portLv || 0) >= 1; })
       && nonTreaty.every((b) => !api.isTreatyPortBase(b))
       && !api.canFleetTreatyDock(st, oceanOnly, shanghai);
     setWar(st, 'JP', 'CN');
-    check('条約港: 定義14港・初期2艦隊停泊可・海洋艦のみ不可・交戦で失効',
+    check('条約港: 定義15港・初期2艦隊停泊可・海洋艦のみ不可・交戦で失効',
       before && !api.canFleetTreatyDock(st, jp3, shanghai) && api.canFleetTreatyDock(st, usY, shanghai));
   }
   // 最低限の補給: 燃料半分・弾薬50%・真水回復・揚陸艇補充なし
@@ -1570,7 +1570,7 @@ try {
       `${chkWuhan.reason} / ${chkChongqing.reason}`);
     check('河川港3c: 下流連鎖は南京→九江→武漢→宜昌→重慶の順で定義される',
       api.riverDownstreamChain(chongqing, st.bases).map((b) => b.id).join(',')
-        === 'yichang,wuhan,jiujiang,nanjing'
+        === 'yichang,yueyang,wuhan,jiujiang,nanjing'
       && api.riverDownstreamChain(byId.get('nanjing'), st.bases).length === 0
       && api.riverDownstreamChain(byId.get('kalewa'), st.bases).map((b) => b.id).join(',')
         === 'yenangyaung'
@@ -1607,7 +1607,7 @@ try {
   {
     const st = mkState('JP');
     const byId = byIdOf(st);
-    ['nanjing', 'jiujiang', 'wuhan', 'yichang'].forEach((id) => { byId.get(id).owner = 'JP'; });
+    ['nanjing', 'jiujiang', 'wuhan', 'yueyang', 'yichang'].forEach((id) => { byId.get(id).owner = 'JP'; });
     const chongqing = byId.get('chongqing');
     const ddFleet = mkFleet('river_dd', 'JP', ['mutsuki_dd', 'cn_requisitioned_tp'], chongqing, 500);
     const pbFleet = mkFleet('river_pb', 'JP', ['seta_gunboat', 'cn_requisitioned_tp'], chongqing, 500);

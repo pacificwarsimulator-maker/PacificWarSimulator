@@ -152,7 +152,7 @@
     ['sapporo', '札幌（北海道庁・都市）', '札幌', 'JP', 43.06, 141.35, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 0, false, [80, 60, 140, 140, 60], [], {}],
     ['sendai', '仙台（東北の都市・塩釜港）', '仙台', 'JP', 38.27, 141.02, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 2, false, [80, 60, 140, 140, 60], ['tokyo', 'kamaishi', 'ominato'], { civilianFactory: 1 }],
     ['hiroshima', '広島（都市・宇品港）', '広島', 'JP', 34.39, 132.46, 'zone_home_islands', 3, 'major_island', 'airfield', 1, 2, false, [80, 60, 130, 130, 60], ['kure', 'osaka'], { civilianFactory: 1, militaryFactory: 1 }],
-    ['kagoshima', '鹿児島（南九州の都市）', '鹿児島', 'JP', 31.59, 130.56, 'zone_east_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [70, 50, 120, 120, 50], ['sasebo', 'naha'], {}],
+    ['kagoshima', '鹿児島（南九州の都市）', '鹿児島', 'JP', 31.59, 130.56, 'zone_east_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [55, 40, 95, 95, 40], ['sasebo'], {}],
     ['yokosuka', '横須賀軍港・東京湾要塞', '横須賀', 'JP', 35.28, 139.67, 'zone_home_islands', 1, 'major_island', 'airfield', 5, 5, true, [180, 260, 220, 240, 220], ['tokyo', 'kure', 'ominato', 'chichijima', 'saipan', 'truk'], { refinery: 1, ammoFactory: 2, militaryFactory: 2, civilianFactory: 1 }],
     ['nagoya', '中京工業地帯・名古屋港', '中京', 'JP', 35.08, 136.88, 'zone_home_islands', 2, 'major_island', 'airfield', 4, 4, false, [150, 220, 220, 220, 210], ['tokyo', 'osaka'], { refinery: 1, aluminumSmelter: 2, ammoFactory: 2, cementPlant: 1, militaryFactory: 4, civilianFactory: 3 }],
     ['osaka', '大阪工業地帯・大阪港', '大阪', 'JP', 34.67, 135.25, 'zone_home_islands', 1, 'major_island', 'airfield', 4, 5, true, [190, 250, 230, 240, 250], ['nagoya', 'kure', 'maizuru'], { refinery: 2, steelWorks: 1, aluminumSmelter: 1, ammoFactory: 2, cementPlant: 2, militaryFactory: 2, civilianFactory: 2 }],
@@ -163,9 +163,9 @@
     ['maizuru', '舞鶴軍港・日本海要港', '舞鶴', 'JP', 35.52, 135.33, 'zone_sea_of_japan', 2, 'major_island', 'airfield', 3, 4, true, [110, 150, 160, 170, 150], ['osaka', 'kure', 'niigata', 'ominato', 'busan', 'seishin'], { ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['niigata', '新潟港（北陸・日本海貿易港）', '新潟', 'JP', 37.92, 139.04, 'zone_sea_of_japan', 3, 'major_island', 'airfield', 2, 3, false, [110, 100, 220, 210, 130], ['maizuru', 'ominato'], { oilField: 1, refinery: 2, aluminumSmelter: 1 }],
     ['kamaishi', '釜石製鉄所・三陸要港', '釜石', 'JP', 39.27, 141.88, 'zone_home_islands', 3, 'major_island', 'seaplane', 2, 3, false, [95, 130, 140, 160, 150], ['tokyo', 'ominato'], { ironMine: 2, steelWorks: 2, cementPlant: 1, civilianFactory: 1 }],
-    ['ominato', '大湊要港・津軽防備隊', '大湊', 'JP', 41.24, 141.12, 'zone_kurils', 2, 'major_island', 'airfield', 3, 3, false, [95, 120, 140, 150, 110], ['yokosuka', 'kamaishi', 'niigata', 'maizuru', 'muroran', 'paramushiro'], { ammoFactory: 1, civilianFactory: 1 }],
-    ['muroran', '室蘭製鉄所・夕張炭鉱（北海道）', '室蘭', 'JP', 42.32, 140.98, 'zone_kurils', 2, 'major_island', 'airfield', 2, 4, false, [150, 160, 210, 200, 180], ['ominato', 'paramushiro'], { syntheticFuel: 2, ironMine: 1, steelWorks: 3, ammoFactory: 1, cementPlant: 1, militaryFactory: 1, civilianFactory: 1 }],
-    ['paramushiro', '幌筵島・千島前進基地', '幌筵', 'JP', 50.35, 155.90, 'zone_kurils', 3, 'medium_island', 'airfield', 2, 2, false, [50, 65, 60, 80, 50], ['ominato', 'muroran', 'attu'], {}],
+    ['ominato', '大湊要港・津軽防備隊', '大湊', 'JP', 41.24, 141.12, 'zone_kurils', 2, 'major_island', 'airfield', 3, 3, false, [95, 120, 140, 150, 110], ['yokosuka', 'kamaishi', 'niigata', 'maizuru', 'muroran'], { ammoFactory: 1, civilianFactory: 1 }],
+    ['muroran', '室蘭製鉄所・夕張炭鉱（北海道）', '室蘭', 'JP', 42.32, 140.98, 'zone_kurils', 2, 'major_island', 'airfield', 2, 4, false, [150, 160, 210, 200, 180], ['ominato'], { syntheticFuel: 2, ironMine: 1, steelWorks: 3, ammoFactory: 1, cementPlant: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['paramushiro', '幌筵島・千島前進基地', '幌筵', 'JP', 50.35, 155.90, 'zone_kurils', 3, 'medium_island', 'airfield', 2, 2, false, [40, 55, 45, 65, 40], ['attu'], {}],
     ['naha', '那覇・中城湾泊地（沖縄）', '那覇', 'JP', 26.21, 127.68, 'zone_east_china_sea', 2, 'medium_island', 'airfield', 3, 3, false, [55, 70, 65, 65, 60], ['sasebo', 'shanghai', 'takao_tw', 'chichijima', 'miyako'], {}],
     ['miyako', '宮古島・平良泊地（宮古群島）', '宮古島', 'JP', 24.80, 125.28, 'zone_east_china_sea', 3, 'small_island', 'airfield', 2, 1, false, [15, 15, 25, 25, 15], ['naha', 'ishigaki'], {}],
     ['ishigaki', '石垣島・石垣港（八重山群島）', '石垣島', 'JP', 24.34, 124.16, 'zone_east_china_sea', 3, 'small_island', 'airfield', 2, 1, false, [10, 10, 20, 20, 10], ['miyako', 'taipei'], {}],
@@ -194,7 +194,7 @@
     ['chengde', '承徳（熱河省都・長城北側）', '承徳', 'MAN', 40.95, 117.96, 'zone_manchuria', 3, 'major_island', 'airfield', 1, 0, false, [45, 80, 130, 120, 65], [], { civilianFactory: 1 }],
     ['shanhaiguan', '山海関・秦皇島（長城東端・関門）', '山海関', 'CN', 40.00, 119.77, 'zone_yellow_sea', 3, 'major_island', 'airfield', 1, 2, false, [60, 90, 150, 140, 80], ['dalian', 'qingdao'], { civilianFactory: 1 }],
     ['zhangjiakou', '張家口（察哈爾・平綏線要衝）', '張家口', 'CN', 40.82, 114.89, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 150, 140, 75], [], { civilianFactory: 1 }],
-    ['baotou', '包頭（綏遠・平綏線終着）', '包頭', 'CN', 40.66, 109.84, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 145, 135, 75], [], { civilianFactory: 1 }],
+    ['baotou', '包頭（綏遠・平綏線終着）', '包頭', 'CN', 40.66, 109.84, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [35, 65, 105, 100, 55], [], { civilianFactory: 1 }],
     ['kaifeng', '開封（河南・隴海線）', '開封', 'CN', 34.80, 114.31, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [50, 90, 175, 155, 75], [], { civilianFactory: 1 }],
     ['beiping', '北平（平津政治・交通中枢）', '北平', 'CN', 39.90, 116.40, 'zone_yellow_sea', 1, 'major_island', 'airfield', 2, 0, false, [25, 40, 75, 65, 30], [], { ironMine: 1, ammoFactory: 1, civilianFactory: 1 }],
     ['tangshan', '唐山・開灤炭鉱・啓新洋灰（冀東工業都市）', '唐山', 'CN', 39.63, 118.18, 'zone_yellow_sea', 3, 'major_island', 'airfield', 1, 0, false, [20, 25, 35, 35, 30], [], { cementPlant: 1 }],
@@ -209,7 +209,7 @@
     ['nanchang', '南昌（江西省都・贛江沿岸）', '南昌', 'CN', 28.68, 115.88, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [30, 60, 120, 100, 45], [], { civilianFactory: 1 }],
     ['jiujiang', '九江（長江・鄱陽湖口河川港）', '九江', 'CN', 29.71, 116.00, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 2, false, [25, 35, 60, 60, 30], [], {}],
     ['wuhan', '武漢・漢口・大冶鉄山', '武漢', 'CN', 30.58, 114.27, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 3, false, [55, 105, 175, 165, 80], ['chongqing'], { ironMine: 3, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
-    ['changsha', '長沙（湖南穀倉・粤漢線）', '長沙', 'CN', 28.22, 112.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [60, 105, 240, 180, 80], [], { ironMine: 1, ammoFactory: 1, civilianFactory: 1 }],
+    ['changsha', '長沙（湖南穀倉・粤漢線）', '長沙', 'CN', 28.22, 112.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [50, 90, 220, 160, 70], [], { ironMine: 1, ammoFactory: 1, civilianFactory: 1 }],
     ['chongqing', '重慶（国民政府戦時首都）', '重慶', 'CN', 29.56, 106.55, 'zone_china_inland', 1, 'major_island', 'airfield', 3, 2, false, [55, 120, 190, 180, 85], ['wuhan'], { ammoFactory: 2, militaryFactory: 2, civilianFactory: 2 }],
     ['yanan', '延安（陝甘寧辺区根拠地）', '延安', 'CCP', 36.59, 109.49, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [35, 85, 130, 120, 50], [], { ammoFactory: 1, civilianFactory: 1, militaryFactory: 1 }],
     ['xian', '西安（陝西・西北ルート中継点）', '西安', 'CN', 34.26, 108.94, 'zone_china_inland', 2, 'major_island', 'airfield', 3, 0, false, [35, 70, 120, 105, 55], [], { civilianFactory: 1 }],
@@ -236,9 +236,9 @@
     ['lashio', 'ラシオ（ビルマ鉄道終点・滇緬公路起点）', 'ラシオ', 'UK', 22.94, 97.75, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 0, false, [75, 95, 150, 140, 80], [], { civilianFactory: 1 }],
 
     // === 拠点拡充（中国12・満州8・ソ連7・南樺太1） ===
-    ['hefei', '合肥（安徽・淮南炭鉱圏）', '合肥', 'CN', 31.86, 117.28, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [45, 80, 165, 150, 70], [], { civilianFactory: 1 }],
+    ['hefei', '合肥（安徽・淮南炭鉱圏）', '合肥', 'CN', 31.86, 117.28, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [30, 60, 120, 110, 50], [], { civilianFactory: 1 }],
     ['xiangyang', '襄陽（漢水・鄂西北要衝）', '襄陽', 'CN', 32.01, 112.12, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 1, false, [45, 85, 160, 150, 65], [], { civilianFactory: 1 }],
-    ['yichang', '宜昌（長江三峡入口・川江門戸）', '宜昌', 'CN', 30.69, 111.29, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 2, false, [45, 85, 150, 150, 65], ['wuhan', 'chongqing'], { civilianFactory: 1 }],
+    ['yichang', '宜昌（長江三峡入口・川江門戸）', '宜昌', 'CN', 30.69, 111.29, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 2, false, [45, 85, 150, 150, 65], ['chongqing'], { civilianFactory: 1 }],
     ['hengyang', '衡陽（湘南・粤漢湘桂分岐）', '衡陽', 'CN', 26.90, 112.57, 'zone_china_inland', 2, 'major_island', 'airfield', 1, 0, false, [50, 95, 190, 160, 70], [], { civilianFactory: 2 }],
     ['shaoguan', '韶関（粤北・粤漢線山地門戸）', '韶関', 'CN', 24.81, 113.59, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [45, 80, 145, 140, 65], [], { civilianFactory: 1 }],
     ['ganzhou', '贛州（江西南部・贛江上流）', '贛州', 'CN', 25.83, 114.93, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [45, 80, 155, 145, 65], [], { civilianFactory: 1 }],
@@ -305,8 +305,8 @@
     // 資源は既存の集約拠点（パレンバン・シンガポール等）から分割し、総量はほぼ不変
     ['jakarta', 'バタビア（蘭印総督府・タンジュンプリオク港）', 'バタビア', 'NL', -6.10, 106.85, 'zone_java_sea', 1, 'major_island', 'airfield', 3, 4, false, [60, 60, 90, 85, 10], ['singapore', 'batavia', 'semarang', 'medan', 'makassar'], { militaryFactory: 1, civilianFactory: 1 }],
     ['bandung', 'バンドン（蘭印軍司令部・アンディール飛行場）', 'バンドン', 'NL', -6.91, 107.61, 'zone_java_sea', 3, 'major_island', 'airfield', 2, 0, false, [30, 35, 50, 45, 5], [], { civilianFactory: 1 }],
-    ['medan', 'メダン（北スマトラ油田・精油所・パダン方面セメント集約）', 'メダン', 'NL', 3.59, 98.67, 'zone_malacca', 2, 'major_island', 'airfield', 2, 3, false, [85, 50, 100, 85, 45], ['singapore', 'penang', 'jakarta', 'sabang'], { oilField: 1, refinery: 1, civilianFactory: 1, cementPlant: 1 }],
-    ['sabang', 'サバン（ウェー島・マラッカ海峡西口給炭港）', 'サバン', 'NL', 5.89, 95.32, 'zone_malacca', 3, 'medium_island', 'airfield', 1, 2, false, [25, 15, 25, 25, 20], ['medan', 'penang', 'colombo', 'rangoon'], {}],
+    ['medan', 'メダン（北スマトラ油田・精油所）', 'メダン', 'NL', 3.59, 98.67, 'zone_malacca', 2, 'major_island', 'airfield', 2, 3, false, [60, 35, 80, 65, 30], ['singapore', 'penang', 'jakarta', 'sabang'], { oilField: 1, refinery: 1, civilianFactory: 1 }],
+    ['sabang', 'サバン（ウェー島・マラッカ海峡西口給炭港）', 'サバン', 'NL', 5.89, 95.32, 'zone_malacca', 3, 'medium_island', 'airfield', 1, 2, false, [25, 15, 25, 25, 20], ['medan', 'penang', 'colombo'], {}],
     ['tarakan', 'タラカン油田（北ボルネオ東岸）', 'タラカン', 'NL', 3.30, 117.58, 'zone_java_sea', 3, 'medium_island', 'airfield', 2, 2, false, [220, 70, 90, 100, 70], ['balikpapan', 'davao', 'sandakan', 'menado'], { oilField: 1, refinery: 1 }],
     ['banjarmasin', 'バンジャルマシン（南ボルネオ・バリト川口）', 'バンジャルマシン', 'NL', -3.32, 114.59, 'zone_java_sea', 3, 'major_island', 'airfield', 1, 2, false, [40, 20, 45, 45, 40], ['balikpapan', 'soerabaja', 'makassar'], { civilianFactory: 1 }],
     ['makassar', 'マカッサル（セレベス南端・東部諸島中継港）', 'マカッサル', 'NL', -5.15, 119.43, 'zone_java_sea', 2, 'major_island', 'airfield', 2, 3, false, [55, 45, 85, 65, 40], ['soerabaja', 'jakarta', 'balikpapan', 'ambon', 'kupang'], { civilianFactory: 1 }],
@@ -319,13 +319,13 @@
     ['penang', 'ペナン・ジョージタウン（海峡植民地）', 'ペナン', 'UK', 5.41, 100.33, 'zone_malacca', 2, 'medium_island', 'airfield', 2, 3, false, [75, 90, 135, 120, 80], ['singapore', 'medan', 'rangoon', 'alor_setar'], { civilianFactory: 1 }],
     ['alor_setar', 'アロースター・クアラケダー（ケダー州都・ケパラバタス飛行場）', 'アロースター', 'UK', 6.12, 100.37, 'zone_malacca', 3, 'major_island', 'airfield', 1, 1, false, [20, 20, 35, 30, 20], ['penang'], {}],
     ['kuching', 'クチン（サラワク王国都）', 'クチン', 'UK', 1.55, 110.36, 'zone_java_sea', 3, 'major_island', 'airfield', 1, 2, false, [80, 85, 150, 150, 80], ['singapore', 'miri'], { civilianFactory: 1 }],
-    ['miri', 'ミリ油田（サラワク・ルートン精油所）', 'ミリ', 'UK', 4.40, 113.99, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [160, 70, 110, 120, 75], ['kuching', 'sandakan', 'singapore'], { oilField: 1, refinery: 1 }],
-    ['sandakan', 'サンダカン（英領北ボルネオ都）', 'サンダカン', 'UK', 5.84, 118.12, 'zone_philippines', 3, 'major_island', 'airfield', 1, 2, false, [80, 85, 140, 140, 80], ['miri', 'tarakan', 'davao', 'zamboanga'], { civilianFactory: 1 }],
+    ['miri', 'ミリ油田（サラワク・ルートン精油所）', 'ミリ', 'UK', 4.40, 113.99, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [145, 55, 85, 95, 60], ['kuching', 'singapore'], { oilField: 1, refinery: 1 }],
+    ['sandakan', 'サンダカン（英領北ボルネオ都）', 'サンダカン', 'UK', 5.84, 118.12, 'zone_philippines', 3, 'major_island', 'airfield', 1, 2, false, [60, 65, 100, 100, 60], ['tarakan', 'davao', 'zamboanga'], { civilianFactory: 1 }],
     ['mandalay', 'マンダレー（上ビルマ・イラワジ川河川港）', 'マンダレー', 'UK', 21.96, 96.08, 'zone_indian_ocean', 2, 'major_island', 'airfield', 2, 2, false, [50, 75, 155, 120, 60], [], { civilianFactory: 1 }],
     ['myitkyina', 'ミートキーナ（ビルマ北部・カチン州）', 'ミートキーナ', 'UK', 25.38, 97.40, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [50, 85, 140, 140, 65], [], {}],
-    ['toungoo', 'タウングー（中部ビルマ・シッタン川）', 'タウングー', 'UK', 18.93, 96.43, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [60, 90, 180, 155, 75], [], { civilianFactory: 1 }],
+    ['toungoo', 'タウングー（中部ビルマ・シッタン川）', 'タウングー', 'UK', 18.93, 96.43, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [40, 65, 135, 115, 50], [], { civilianFactory: 1 }],
     ['moulmein', 'モールメイン（テナセリム・サルウィン川口）', 'モールメイン', 'UK', 16.49, 97.63, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 2, false, [55, 65, 135, 115, 60], ['rangoon', 'tavoy'], { civilianFactory: 1 }],
-    ['vientiane', 'ヴィエンチャン（仏領ラオス都・メコン川）', 'ヴィエンチャン', 'FR', 17.97, 102.63, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 0, false, [50, 80, 150, 145, 65], [], { civilianFactory: 1 }],
+    ['vientiane', 'ヴィエンチャン（仏領ラオス都・メコン川）', 'ヴィエンチャン', 'FR', 17.97, 102.63, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 0, false, [35, 60, 110, 105, 45], [], { civilianFactory: 1 }],
     ['luang_prabang', 'ルアンプラバン（ラオス王都・メコン上流）', 'ルアンプラバン', 'FR', 19.89, 102.13, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 0, false, [45, 75, 140, 140, 60], [], {}],
     ['da_nang', 'トゥーラン（ダナン・安南中部港）', 'トゥーラン', 'FR', 16.05, 108.22, 'zone_south_china_sea', 3, 'major_island', 'airfield', 2, 2, false, [50, 70, 120, 105, 60], ['haiphong', 'qui_nhon', 'hong_kong'], { civilianFactory: 1 }],
     ['chiang_mai', 'チェンマイ（シャム北部・ピン川）', 'チェンマイ', 'TH', 18.79, 98.98, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 0, false, [60, 90, 180, 155, 40], [], { civilianFactory: 1 }],
@@ -352,8 +352,8 @@
     ['wotje', 'ウォッジェ環礁（マーシャル北部・未開発）', 'ウォッジェ', 'JP', 9.45, 170.24, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['roi_namur', 'maloelap', 'wake'], {}],
     ['maloelap', 'マロエラップ環礁（マーシャル中部・未開発）', 'マロエラップ', 'JP', 8.68, 171.22, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['wotje', 'majuro', 'kwajalein'], {}],
     ['mili', 'ミリ環礁（マーシャル南東端・未開発）', 'ミリ環礁', 'JP', 6.14, 171.92, 'zone_marshalls', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['majuro', 'jaluit', 'tarawa'], {}],
-    ['bougainville', 'ブーゲンビル島・キエタ（豪州委任統治領）', 'ブーゲンビル', 'AU', -6.22, 155.63, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 2, false, [25, 30, 35, 35, 25], ['rabaul', 'new_georgia', 'tulagi'], {}],
-    ['tulagi', 'ツラギ島（英領ソロモン諸島保護領都）', 'ツラギ', 'UK', -9.10, 160.15, 'zone_solomons', 3, 'small_island', 'seaplane', 1, 2, false, [55, 65, 90, 90, 50], ['guadalcanal', 'new_georgia', 'santa_cruz'], {}],
+    ['bougainville', 'ブーゲンビル島・キエタ（豪州委任統治領）', 'ブーゲンビル', 'AU', -6.22, 155.63, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 2, false, [25, 30, 35, 35, 25], ['rabaul', 'new_georgia'], {}],
+    ['tulagi', 'ツラギ島（英領ソロモン諸島保護領都）', 'ツラギ', 'UK', -9.10, 160.15, 'zone_solomons', 3, 'small_island', 'seaplane', 1, 2, false, [50, 60, 80, 80, 45], ['guadalcanal', 'new_georgia', 'santa_cruz'], {}],
     ['new_georgia', 'ニュージョージア島・ムンダ（英領ソロモン）', 'ニュージョージア', 'UK', -8.33, 157.27, 'zone_solomons', 3, 'medium_island', 'emergency', 0, 1, false, [20, 25, 35, 35, 15], ['bougainville', 'tulagi', 'guadalcanal', 'kolombangara'], {}],
     ['admiralty', 'アドミラルティ諸島・マヌス島（豪州委任統治領）', 'アドミラルティ', 'AU', -2.02, 147.27, 'zone_solomons', 3, 'medium_island', 'seaplane', 1, 2, false, [35, 30, 90, 90, 50], ['rabaul', 'kavieng', 'wewak', 'madang'], {}],
     ['kavieng', 'カビエン（ニューアイルランド島・豪州委任統治領）', 'カビエン', 'AU', -2.57, 150.80, 'zone_solomons', 3, 'medium_island', 'airfield', 1, 2, false, [35, 40, 55, 55, 25], ['rabaul', 'admiralty', 'bougainville'], {}],
@@ -370,7 +370,7 @@
     ['hollandia', 'ホーランジア（蘭領ニューギニア北岸）', 'ホーランジア', 'NL', -2.55, 140.70, 'zone_coral_sea', 3, 'major_island', 'emergency', 0, 1, false, [15, 15, 35, 30, 40], ['biak', 'wewak', 'palau'], {}],
     ['madang', 'マダン（ニューギニア北岸・豪州委任統治領）', 'マダン', 'AU', -5.22, 145.79, 'zone_coral_sea', 3, 'major_island', 'seaplane', 1, 2, false, [45, 50, 80, 80, 40], ['wewak', 'lae', 'admiralty'], {}],
     ['milne_bay', 'ミルン湾（パプア南東端・豪州領）', 'ミルン湾', 'AU', -10.32, 150.42, 'zone_coral_sea', 3, 'major_island', 'seaplane', 0, 1, false, [30, 35, 55, 60, 25], ['port_moresby', 'buna', 'townsville'], {}],
-    ['buna', 'ブナ（パプア北岸・豪州領）', 'ブナ', 'AU', -8.67, 148.40, 'zone_coral_sea', 3, 'major_island', 'emergency', 0, 1, false, [45, 55, 90, 90, 45], ['lae', 'milne_bay', 'port_moresby'], {}],
+    ['buna', 'ブナ（パプア北岸・豪州領）', 'ブナ', 'AU', -8.67, 148.40, 'zone_coral_sea', 3, 'major_island', 'emergency', 0, 1, false, [40, 50, 80, 80, 40], ['lae', 'milne_bay'], {}],
     ['guam', 'グアム島・アプラ港（米領マリアナ）', 'グアム', 'US', 13.44, 144.79, 'zone_marianas', 2, 'small_island', 'seaplane', 1, 2, false, [35, 35, 30, 25, 40], ['rota', 'ulithi', 'saipan', 'wake'], {}],
     ['johnston', 'ジョンストン環礁（米領・水上機中継地）', 'ジョンストン', 'US', 16.73, -169.53, 'zone_central_pacific', 3, 'atoll', 'seaplane', 1, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'palmyra', 'wake'], {}],
     ['palmyra', 'パルミラ環礁（米領・未開発）', 'パルミラ', 'US', 5.88, -162.08, 'zone_central_pacific', 3, 'atoll', 'seaplane', 0, 1, false, [40, 50, 55, 40, 40], ['pearl_harbor', 'johnston', 'canton'], {}],
@@ -456,14 +456,14 @@
     ['takao_tw', '高雄・馬公要港（台湾）', '高雄', 'JP', 22.62, 120.28, 'zone_south_china_sea', 1, 'medium_island', 'airfield', 4, 4, false, [75, 105, 155, 125, 50], ['shanghai', 'naha', 'fuzhou', 'xiamen', 'hong_kong', 'manila', 'saipan', 'taipei'], { refinery: 1, aluminumSmelter: 1, cementPlant: 1, civilianFactory: 1 }],
     ['taipei', '台北・基隆（台湾総督府・基隆港）', '台北', 'JP', 25.08, 121.65, 'zone_east_china_sea', 3, 'medium_island', 'airfield', 3, 3, false, [45, 55, 85, 65, 30], ['takao_tw', 'ishigaki', 'fuzhou', 'shanghai'], { civilianFactory: 1 }],
     // 仏印分割（297→299）: 既存IDは都市側へ移し、新規IDは旧集約座標の外港・泊地を担う
-    ['hanoi', 'ハノイ（仏領インドシナ総督府・トンキン師団司令部）', 'ハノイ', 'FR', 21.03, 105.85, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 0, false, [45, 55, 95, 80, 15], [], { civilianFactory: 1 }],
+    ['hanoi', 'ハノイ（仏領インドシナ総督府・トンキン師団司令部）', 'ハノイ', 'FR', 21.03, 105.85, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 0, false, [35, 45, 75, 65, 10], [], { civilianFactory: 1 }],
     ['haiphong', 'ハイフォン（トンキン外港・滇越鉄道海側終点）', 'ハイフォン', 'FR', 20.84, 106.78, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 3, false, [35, 35, 65, 60, 25], ['hong_kong', 'guangzhou', 'zhanjiang', 'da_nang', 'cam_ranh'], { cementPlant: 1 }],
     ['saigon', 'サイゴン・チョロン（コーチシナ都・サイゴン川河川港）', 'サイゴン', 'FR', 10.78, 106.70, 'zone_south_china_sea', 2, 'major_island', 'airfield', 3, 4, false, [35, 35, 50, 40, 25], ['bangkok', 'singapore', 'cam_ranh'], { civilianFactory: 1 }],
     ['cam_ranh', 'カムラン湾（バーニョイ泊地・潜水艦基地）', 'カムラン湾', 'FR', 11.88, 109.25, 'zone_south_china_sea', 3, 'major_island', 'seaplane', 1, 2, false, [15, 15, 20, 20, 15], ['haiphong', 'qui_nhon', 'saigon', 'singapore', 'manila'], {}],
     ['bangkok', 'バンコク・サッタヒープ軍港', 'バンコク', 'TH', 13.52, 100.62, 'zone_gulf_of_thailand', 1, 'major_island', 'airfield', 3, 3, false, [40, 45, 120, 75, 15], ['saigon', 'singapore', 'rangoon'], { ammoFactory: 1, civilianFactory: 2, cementPlant: 1 }],
     ['singapore', 'シンガポール・セレター軍港（マレー資源圏）', 'シンガポール', 'UK', 1.29, 103.85, 'zone_malacca', 1, 'major_island', 'airfield', 5, 5, true, [220, 240, 210, 200, 40], ['bangkok', 'saigon', 'cam_ranh', 'batavia', 'jakarta', 'penang', 'kuching', 'rangoon', 'colombo', 'bintan'], { refinery: 2, ironMine: 1, bauxiteMine: 1, militaryFactory: 1, civilianFactory: 2 }],
-    ['rangoon', 'ラングーン・シリアム精油所（ビルマ要衝）', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [25, 25, 60, 40, 20], ['bangkok', 'singapore', 'calcutta'], { civilianFactory: 1 }],
-    ['calcutta', 'カルカッタ（ベンガル湾拠点・ジャムシェードプル製鉄集約）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [95, 115, 140, 115, 95], ['rangoon', 'colombo', 'madras', 'trincomalee', 'chittagong'], { ironMine: 1, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
+    ['rangoon', 'ラングーン・シリアム精油所（ビルマ要衝）', 'ラングーン', 'UK', 16.80, 96.15, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 3, false, [20, 20, 50, 30, 15], ['bangkok', 'singapore'], { civilianFactory: 1 }],
+    ['calcutta', 'カルカッタ（ベンガル湾拠点・ジャムシェードプル製鉄集約）', 'カルカッタ', 'UK', 22.15, 88.45, 'zone_indian_ocean', 2, 'major_island', 'airfield', 3, 4, false, [95, 115, 140, 115, 95], ['colombo', 'madras', 'trincomalee', 'chittagong'], { ironMine: 1, steelWorks: 2, ammoFactory: 1, militaryFactory: 1, civilianFactory: 1 }],
     ['chittagong', 'チッタゴン（ベンガル東部・アラカン方面補給港）', 'チッタゴン', 'UK', 22.36, 91.78, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 3, false, [25, 25, 45, 40, 30], ['calcutta', 'akyab'], {}],
     ['dimapur', 'ディマプル（アッサム鉄道・インパール補給門戸）', 'ディマプル', 'UK', 25.91, 93.73, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [10, 10, 25, 25, 15], [], {}],
     ['colombo', 'コロンボ（セイロン植民地都・商業港）', 'コロンボ', 'UK', 6.93, 79.85, 'zone_indian_ocean', 1, 'major_island', 'airfield', 3, 4, false, [160, 180, 200, 190, 160], ['singapore', 'calcutta', 'bombay', 'madras', 'trincomalee', 'karachi', 'fremantle'], { refinery: 1, civilianFactory: 1 }],
@@ -505,7 +505,24 @@
     ['dili', 'ディリ（ポルトガル領ティモール）', 'ディリ', 'NEUTRAL', -8.56, 125.57, 'zone_timor_sea', 3, 'medium_island', 'airfield', 1, 2, false, [15, 20, 25, 25, 15], ['kupang', 'darwin', 'ambon'], {}],
     // コロンバンガラ後追い（330→331、推し案A: 正式名ラベル・ヴィラ実地座標。行定義は潜在飛行場1・港1、1935年は飛行場0）
     // 基礎産出係数はニュージョージアから小分けし総量相殺。海路はベララベラ―ニュージョージア直通を分割して廃止
-    ['kolombangara', 'コロンバンガラ島・ヴィラ（英領ソロモン）', 'コロンバンガラ', 'UK', -8.13, 157.14, 'zone_solomons', 3, 'small_island', 'airfield', 1, 1, false, [5, 5, 10, 10, 5], ['new_georgia', 'vella_lavella'], {}]
+    ['kolombangara', 'コロンバンガラ島・ヴィラ（英領ソロモン）', 'コロンバンガラ', 'UK', -8.13, 157.14, 'zone_solomons', 3, 'small_island', 'airfield', 1, 1, false, [5, 5, 10, 10, 5], ['new_georgia', 'vella_lavella'], {}],
+    // 拠点拡充第4段階A（331→345、2026-12-25）: 全件tier3・工業ゼロ（パダンのセメント工場1Lvのみ
+    // メダン集約分からの移転）。行定義は潜在施設で、1935年・1941年の実在値へは下の上書きで抑える。
+    // 人口・守備・prodArrは集約側から分割し総量を膨らませない（docs/base-expansion-stage4a-2026-12-25.md）。
+    ['etorofu', '択捉島・単冠湾（紗那・漁業集落）', '択捉島', 'JP', 44.92, 147.77, 'zone_kurils', 3, 'medium_island', 'airfield', 1, 1, false, [10, 10, 15, 15, 10], ['ominato', 'toyohara', 'paramushiro'], {}],
+    ['amami_oshima', '奄美大島・古仁屋泊地（名瀬・大島要塞）', '奄美大島', 'JP', 28.14, 129.31, 'zone_east_china_sea', 3, 'medium_island', 'airfield', 1, 2, false, [15, 10, 25, 25, 10], ['kagoshima', 'naha'], {}],
+    ['guisui', '帰綏（綏遠省都・平綏線）', '帰綏', 'CN', 40.84, 111.75, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [15, 25, 40, 35, 20], [], {}],
+    ['bengbu', '蚌埠（津浦線・淮河河川港）', '蚌埠', 'CN', 32.92, 117.36, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 1, false, [15, 20, 45, 40, 20], [], {}],
+    ['yueyang', '岳陽（洞庭湖口・粤漢線河川港）', '岳陽', 'CN', 29.37, 113.13, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 2, false, [10, 15, 20, 20, 10], [], {}],
+    ['lang_son', '諒山（ランソン・仏印国境要塞）', '諒山', 'FR', 21.85, 106.76, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 20, 15, 5], [], {}],
+    ['savannakhet', 'サワンナケート（仏領ラオス中南部・メコン河港／国道9号）', 'サワンナケート', 'FR', 16.56, 104.75, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 1, false, [15, 20, 40, 40, 20], [], {}],
+    ['meiktila', 'メイッティーラ（中部ビルマ鉄道結節）', 'メイッティーラ', 'UK', 20.88, 95.86, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 0, false, [20, 25, 45, 40, 25], [], {}],
+    ['padang', 'パダン・エマハーフェン港（西スマトラ／オンビリン炭・インダルン・セメント）', 'パダン', 'NL', -0.95, 100.35, 'zone_indian_ocean', 3, 'major_island', 'airfield', 1, 3, false, [25, 15, 20, 20, 15], ['sabang', 'jakarta'], { cementPlant: 1 }],
+    ['labuan', 'ラブアン島・ヴィクトリア港（英領泊地）', 'ラブアン', 'UK', 5.28, 115.24, 'zone_south_china_sea', 3, 'small_island', 'airfield', 1, 2, false, [15, 15, 25, 25, 15], ['miri', 'jesselton'], {}],
+    ['jesselton', 'ジェッセルトン（英領北ボルネオ西岸港・鉄道起点）', 'ジェッセルトン', 'UK', 5.98, 116.07, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [20, 20, 40, 40, 20], ['labuan', 'sandakan'], {}],
+    ['santa_isabel', 'サンタイサベル島・レカタ湾（英領ソロモン）', 'サンタイサベル', 'UK', -7.58, 158.69, 'zone_solomons', 3, 'medium_island', 'seaplane', 1, 1, false, [5, 5, 10, 10, 5], ['buin', 'new_georgia', 'tulagi'], {}],
+    ['port_blair', 'ポートブレア（英領インド・アンダマン諸島）', 'ポートブレア', 'UK', 11.67, 92.75, 'zone_indian_ocean', 3, 'medium_island', 'airfield', 2, 2, false, [5, 5, 10, 10, 5], ['rangoon', 'calcutta', 'madras', 'sabang'], {}],
+    ['kokoda', 'ココダ（パプア・オーウェン・スタンレー山脈）', 'ココダ', 'AU', -8.88, 147.74, 'zone_coral_sea', 3, 'major_island', 'airfield', 1, 0, false, [5, 5, 10, 10, 5], [], {}]
   ];
 
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
@@ -516,11 +533,11 @@
     ['keijo', 'pyongyang', '京義線（京城—平壌）'], ['pyongyang', 'sinuiju', '京義線（平壌—新義州）'], ['sinuiju', 'andong', '鴨緑江橋梁連絡（新義州—安東）'], ['andong', 'benxi', '安奉線（安東—本渓湖）'], ['keijo', 'wonsan', '京元線（京城—元山）'], ['wonsan', 'hamhung', '咸鏡線（元山—咸興）'], ['hamhung', 'konan', '咸鏡線（咸興—興南）'],
     ['konan', 'seishin', '咸鏡線（興南—羅南—清津）'], ['seishin', 'yanji', '京図線（清津—図們—延吉）'], 
     
-     ['xuzhou', 'nanjing', '津浦線南段（徐州—浦口—南京）'],
+     ['xuzhou', 'bengbu', '津浦線（徐州—蚌埠）'], ['bengbu', 'nanjing', '津浦線南段（蚌埠—浦口—南京）'], ['hefei', 'bengbu', '淮南連絡路（合肥—淮南—蚌埠）'],
     ['mukden', 'jinzhou', '奉山線（奉天—錦州）'], ['jinzhou', 'shanhaiguan', '奉山線（錦州—山海関）'],
     ['shanhaiguan', 'tangshan', '北寧線（山海関—昌黎—灤県—唐山）'], ['tangshan', 'tianjin', '北寧線（唐山—蘆台—天津）'], ['tianjin', 'beiping', '北寧線（天津—北平）'], ['jinzhou', 'chengde', '錦承線（錦州—承徳、1936年開通）'],
     ['chengde', 'beiping', '熱河連絡路（承徳—古北口—北平）'], ['beiping', 'zhangjiakou', '平綏線（北平—張家口）'],
-    ['zhangjiakou', 'datong', '平綏線（張家口—大同）'], ['datong', 'baotou', '平綏線（大同—帰綏—包頭）'],
+    ['zhangjiakou', 'datong', '平綏線（張家口—大同）'], ['datong', 'guisui', '平綏線（大同—帰綏）'], ['guisui', 'baotou', '平綏線（帰綏—包頭）'],
     ['lianyungang', 'xuzhou', '隴海線東段（連雲港—海州—邳州—徐州）'], ['xuzhou', 'kaifeng', '隴海線（徐州—開封）'], ['kaifeng', 'zhengzhou', '隴海線（開封—鄭州）'],
     ['tianjin', 'jinan', '津浦線（天津—済南）'], ['jinan', 'xuzhou', '津浦線（済南—徐州）'], ['jinan', 'qingdao', '膠済線（済南—青島）'],
     ['beiping', 'shijiazhuang', '平漢線北段（北平—石家荘）'], ['shijiazhuang', 'taiyuan', '正太線（石家荘—太原）'], ['shijiazhuang', 'zhengzhou', '平漢線（石家荘—鄭州）'],
@@ -534,11 +551,11 @@
     ['yanan', 'taiyuan', '晋陝連絡路（延安—太原）'], ['shanghai', 'nanjing', '京滬鉄道（上海—南京）'],
     ['shanghai', 'hangzhou', '滬杭線（上海—杭州）'], ['hangzhou', 'nanchang', '浙贛線（杭州—南昌、1936年開通）'],
     ['nanchang', 'jiujiang', '南潯鉄道（南昌—永修—徳安—九江）'], ['jiujiang', 'wuhan', '長江水運（九江—黄石—武漢）'], ['jiujiang', 'nanjing', '長江水運（九江—安慶—蕪湖—南京）'], ['nanchang', 'changsha', '浙贛西線（南昌—株洲—長沙、1937年開通）'],
-     ['wuhan', 'changsha', '粤漢線北段（武漢—岳陽—長沙）'],
+     ['wuhan', 'yueyang', '粤漢線北段（武漢—岳陽）'], ['yueyang', 'changsha', '粤漢線北段（岳陽—長沙）'], ['yueyang', 'wuhan', '長江水運（岳陽—武漢）'],
     ['changsha', 'hengyang', '粤漢線（長沙—衡陽、1936年開通）'], ['hengyang', 'shaoguan', '粤漢線南段（衡陽—韶関、1936年開通）'], ['shaoguan', 'guangzhou', '粤漢線（韶関—広州）'], ['guangzhou', 'hong_kong', '広九鉄道（広州—九龍・香港）'],
-     ['nanning', 'hanoi', '鎮南関公路（南寧—諒山—ハノイ）'],
+     ['nanning', 'lang_son', '鎮南関公路（南寧—諒山）'], ['lang_son', 'hanoi', 'ハノイ—ランソン鉄道（仏印北部メートル軌）'],
     ['hanoi', 'kunming', '滇越鉄道（ハノイ—老街—昆明）'], ['nanning', 'kunming', '桂滇公路（南寧—百色—昆明）'],
-    ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'toungoo', 'ビルマ鉄道（ラングーン—タウングー）'], ['toungoo', 'mandalay', 'ビルマ鉄道（タウングー—マンダレー）'], ['mandalay', 'lashio', 'ビルマ鉄道（マンダレー—ラシオ）'], ['mandalay', 'myitkyina', 'ビルマ鉄道北線（マンダレー—ミートキーナ）'], ['rangoon', 'moulmein', 'ビルマ鉄道テナセリム線（ラングーン—モールメイン）'], ['rangoon', 'yenangyaung', 'イラワジ川水運（ラングーン—プローム—イェナンジャウン）'], ['yenangyaung', 'mandalay', 'イラワジ川水運（イェナンジャウン—マンダレー）'], ['yenangyaung', 'toungoo', 'チャウパダウン連絡路（ピンマナ支線接続）'], ['imphal', 'kalewa', 'カボウ渓谷連絡路（インパール—タム—カレワ）'], ['kalewa', 'mandalay', 'チンドウィン川水運（カレワ—モンユワ—マンダレー）'], ['myitkyina', 'lashio', 'ビルマ北部連絡路（ミートキーナ—ラシオ）'],
+    ['kunming', 'chongqing', '川滇公路（昆明—貴陽—重慶）'], ['rangoon', 'toungoo', 'ビルマ鉄道（ラングーン—タウングー）'], ['toungoo', 'meiktila', 'ビルマ鉄道（タウングー—ピンマナ—タジー—メイッティーラ）'], ['meiktila', 'mandalay', 'ビルマ鉄道（メイッティーラ—タジー—マンダレー）'], ['mandalay', 'lashio', 'ビルマ鉄道（マンダレー—ラシオ）'], ['mandalay', 'myitkyina', 'ビルマ鉄道北線（マンダレー—ミートキーナ）'], ['rangoon', 'moulmein', 'ビルマ鉄道テナセリム線（ラングーン—モールメイン）'], ['rangoon', 'yenangyaung', 'イラワジ川水運（ラングーン—プローム—イェナンジャウン）'], ['yenangyaung', 'mandalay', 'イラワジ川水運（イェナンジャウン—マンダレー）'], ['yenangyaung', 'meiktila', 'チャウク連絡路（イェナンジャウン—チャウク—ミンジャン—メイッティーラ）'], ['imphal', 'kalewa', 'カボウ渓谷連絡路（インパール—タム—カレワ）'], ['kalewa', 'mandalay', 'チンドウィン川水運（カレワ—モンユワ—マンダレー）'], ['myitkyina', 'lashio', 'ビルマ北部連絡路（ミートキーナ—ラシオ）'],
     ['lashio', 'baoshan', '滇緬公路・ビルマルート（ラシオ—畹町—龍陵—保山、1938年開通）'], ['baoshan', 'dali', '滇緬公路（保山—永平—大理、1938年開通）'], ['dali', 'kunming', '滇緬公路（大理—昆明、1938年開通）'],
     ['ube', 'kure', '山陽本線（宇部—呉）'],
     ['osaka', 'kyoto', '東海道本線（大阪—京都）'], ['kyoto', 'nagoya', '東海道本線（京都—中京）'],
@@ -550,9 +567,9 @@
     ['bangkok', 'prachuap', 'シャム南線鉄道（バンコク—プラチュアップ）'], ['prachuap', 'chumphon', 'シャム南線鉄道（プラチュアップ—チュンポン）'], ['chumphon', 'hat_yai', 'シャム南線鉄道（チュンポン—ハジャイ）'], ['hat_yai', 'songkhla', 'シャム南線ソンクラー支線鉄道（ハジャイ—ソンクラー）'], ['kota_bharu', 'kuala_lumpur', 'マレー半島東岸線鉄道（トゥンパット—グマス—クアラルンプール）'], ['hat_yai', 'alor_setar', 'マレー縦貫鉄道（ハジャイ—パダンブサール—アロースター）'], ['alor_setar', 'ipoh', 'マレー縦貫鉄道（アロースター—バターワース—イポー）'], ['ipoh', 'kuala_lumpur', 'マレー縦貫鉄道（イポー—クアラルンプール）'], ['kuala_lumpur', 'singapore', 'マレー縦貫鉄道（クアラルンプール—シンガポール）'], ['ipoh', 'penang', 'マレー鉄道ペナン渡船連絡船（イポー—バターワース—ペナン）'],
     ['bangkok', 'chiang_mai', 'シャム北線鉄道（バンコク—チェンマイ）'], ['bangkok', 'khorat', 'シャム東北線鉄道（バンコク—コラート）'], ['bangkok', 'kanchanaburi', '泰緬国境連絡路（バンコク—カンチャナブリ）'], ['khorat', 'vientiane', 'メコン連絡路（コラート—ノンカーイ—ヴィエンチャン）'], ['bangkok', 'phnom_penh', 'カンボジア連絡路（バンコク—アランヤプラテート—バッタンバン—プノンペン）'], ['phnom_penh', 'saigon', 'カンボジア連絡路（プノンペン—サイゴン）'], ['chiang_mai', 'lashio', 'シャン連絡路（チェンマイ—チェンライ—ケントゥン—ラシオ）'],
     ['hanoi', 'haiphong', '滇越鉄道東端（ハノイ—ハイフォン）'], ['hanoi', 'da_nang', '仏印縦貫鉄道北半分（ハノイ—ヴィン—ドンハ—フエ—トゥーラン、1927年開通）'], ['da_nang', 'qui_nhon', '仏印縦貫鉄道南半分（トゥーラン—クイニョン、1936年開通）'], ['qui_nhon', 'cam_ranh', '仏印縦貫鉄道南半分（クイニョン—ニャチャン—カムラン湾、1936年開通）'], ['cam_ranh', 'saigon', '仏印縦貫鉄道南端（カムラン湾—タップチャム—ファンティエット—サイゴン、1913年開通）'],
-    ['hanoi', 'vientiane', 'ラオス連絡路（ハノイ—ヴィエンチャン）'], ['vientiane', 'luang_prabang', 'メコン上流連絡路（ヴィエンチャン—ルアンプラバン）'],
+    ['hanoi', 'vientiane', 'ラオス連絡路（ハノイ—ヴィエンチャン）'], ['vientiane', 'luang_prabang', 'メコン上流連絡路（ヴィエンチャン—ルアンプラバン）'], ['vientiane', 'savannakhet', 'メコン連絡路（ヴィエンチャン—タケーク—サワンナケート）'], ['savannakhet', 'da_nang', '国道9号連絡路（サワンナケート—ラオバオ—ドンハ—トゥーラン）'], ['savannakhet', 'khorat', 'メコン渡船・東北シャム連絡路（サワンナケート—ムクダーハーン—コンケン—コラート）'],
     ['jakarta', 'bandung', 'ジャワ縦貫鉄道（バタビア—バンドン）'], ['bandung', 'semarang', '南ジャワ線鉄道（バンドン—タシクマラヤ—クロヤ—ジョグジャカルタ—スマラン）'], ['taipei', 'takao_tw', '台湾縦貫鉄道（基隆—台北—台中—高雄）'], ['haikou', 'sanya', '海南島連絡路（海口—三亜）'], ['jakarta', 'semarang', 'ジャワ縦貫鉄道（バタビア—スマラン）'], ['semarang', 'soerabaja', 'ジャワ縦貫鉄道（スマラン—スラバヤ）'], ['jakarta', 'batavia', 'スンダ海峡連絡船（バタビア—パレンバン）'], ['medan', 'pekanbaru', 'スマトラ縦貫連絡路（メダン—ペカンバル）'], ['pekanbaru', 'batavia', 'スマトラ縦貫連絡路（ペカンバル—パレンバン）'], ['kuala_lumpur', 'kuantan', 'マレー東海岸連絡路（ベントン—ベンタ経由）'], ['hat_yai', 'pattani', '南シャム連絡路（ハジャイ—パッタニー）'], ['pattani', 'kota_bharu', '南シャム・マレー連絡路（スンガイコロク—ランタウパンジャン経由）'], ['moulmein', 'tavoy', 'テナセリム連絡路（モールメイン—イェー—タボイ）'], ['aparri', 'lingayen', 'ルソン北岸連絡路（ラオアグ—ビガン経由）'],
-    ['balikpapan', 'banjarmasin', 'ボルネオ東岸連絡路（バリクパパン—バンジャルマシン）'], ['kuching', 'miri', 'サラワク沿岸連絡路（クチン—ミリ）'], ['miri', 'sandakan', '北ボルネオ連絡路（ミリ—サンダカン）'],
+    ['balikpapan', 'banjarmasin', 'ボルネオ東岸連絡路（バリクパパン—バンジャルマシン）'], ['kuching', 'miri', 'サラワク沿岸連絡路（クチン—ミリ）'], ['miri', 'jesselton', '北ボルネオ連絡路（ミリ—ブルネイ—ボーフォート—ジェッセルトン）'], ['jesselton', 'sandakan', '北ボルネオ連絡路（ジェッセルトン—ラナウ—サンダカン）'],
     ['makassar', 'menado', 'セレベス縦貫連絡路（マカッサル—メナド）'], ['makassar', 'kendari', 'セレベス南東連絡路（マカッサル—コラカ—ケンダリ）'],
     ['manila', 'clark', 'ルソン北線鉄道（マニラ—クラーク）'], ['clark', 'lingayen', 'ルソン北線鉄道（クラーク—ダグパン—リンガエン）'], ['lingayen', 'baguio', 'ルソン山地連絡路（リンガエン—バギオ）'], ['buin', 'bougainville', 'ブーゲンビル島沿岸連絡路（ブイン—キエタ）'], ['cape_gloucester', 'rabaul', 'ニューブリテン北岸連絡路（ケープグロスター—ラバウル）'], ['manila', 'legazpi', 'ルソン南線鉄道（マニラ—レガスピ、1938年開通）'], ['zamboanga', 'davao', 'ミンダナオ連絡路（サンボアンガ—ダバオ）'],
     ['sapporo', 'muroran', '室蘭本線（札幌—室蘭）'], ['sendai', 'tokyo', '東北本線（仙台—京浜）'],
@@ -562,9 +579,9 @@
     ['vladivostok', 'ussuriysk', 'ウスリー線（ウラジオストク—ヴォロシーロフ）'], ['ussuriysk', 'khabarovsk', 'ウスリー線（ヴォロシーロフ—ハバロフスク）'], ['khabarovsk', 'svobodny', 'シベリア鉄道アムール線（ハバロフスク—スヴォボードヌイ）'], ['svobodny', 'chita', 'シベリア鉄道（スヴォボードヌイ—チタ）'], ['chita', 'ulan_ude', 'シベリア鉄道（チタ—ウラン・ウデ）'], ['ulan_ude', 'irkutsk', 'シベリア鉄道（ウラン・ウデ—イルクーツク）'],
     ['chita', 'manzhouli', '外満州線（チタ—満洲里）'], ['manzhouli', 'hailar', '浜洲線西端（満洲里—ハイラル）'], ['hailar', 'tsitsihar', '浜洲線西段（ハイラル—チチハル）'], ['suifenhe', 'botanko', '浜綏線（綏芬河—牡丹江）'],
     ['vladivostok', 'seishin', '沿岸連絡路（ウラジオストク—ハサン—清津、1941年開通）'],
-    ['nanjing', 'hefei', '寧合公路（南京—合肥）'], ['hefei', 'xuzhou', '津浦線連絡路（合肥—蚌埠—徐州）'], ['hefei', 'wuhan', '合漢公路（合肥—武漢）'],
+    ['nanjing', 'hefei', '寧合公路（南京—合肥）'], ['hefei', 'wuhan', '合漢公路（合肥—武漢）'],
     ['zhengzhou', 'xiangyang', '平漢線連絡路（鄭州—信陽—襄陽）'], ['xiangyang', 'wuhan', '漢襄公路（襄陽—武漢）'], ['xiangyang', 'yichang', '襄宜公路（襄陽—宜昌）'],
-    ['yichang', 'wuhan', '長江水運（宜昌—武漢）'], ['yichang', 'chongqing', '長江水運・三峡航路（宜昌—重慶）'],
+    ['yichang', 'yueyang', '長江水運（宜昌—岳陽）'], ['yichang', 'chongqing', '長江水運・三峡航路（宜昌—重慶）'],
     ['hengyang', 'guilin', '湘桂線（衡陽—桂林、1938年開通）'], ['nanchang', 'ganzhou', '贛江連絡路（南昌—贛州）'],
     ['ganzhou', 'shaoguan', '贛粤連絡路（贛州—韶関）'], ['hangzhou', 'wenzhou', '浙東沿岸連絡路（杭州—温州）'], ['wenzhou', 'fuzhou', '閩浙沿岸連絡路（温州—福州）'], ['fuzhou', 'xiamen', '福厦公路（福州—莆田—泉州—厦門）'],
     ['xian', 'baoji', '隴海線西段（西安—宝鶏、1936年開通）'], ['baoji', 'lanzhou', '西蘭公路西段（宝鶏—蘭州）'], ['baoji', 'hanzhong', '川陝公路・宝漢段（宝鶏—鳳県—留壩—漢中、1936年開通）'],
@@ -610,7 +627,7 @@
     ['sydney', 'melbourne', '豪州南東鉄道（シドニー—オールバリー—メルボルン）'], ['melbourne', 'adelaide', 'ヴィクトリア鉄道（メルボルン—アデレード）'],
     ['adelaide', 'perth', '大陸横断鉄道（アデレード—カルグーリー—パース）'], ['adelaide', 'alice_springs', '中央豪州鉄道（アデレード—ポートオーガスタ—マリー—アリススプリングス）'], ['alice_springs', 'darwin', 'スチュアート・ハイウェイ連絡路（アリススプリングス—テナントクリーク—キャサリン—ダーウィン、1940年開通）'], ['perth', 'fremantle', '西オーストラリア鉄道（パース—フリーマントル）'],
     ['perth', 'port_hedland', '西豪州連絡路（パース—ジェラルトン—ポートヘッドランド）'], ['port_hedland', 'broome', 'ピルバラ連絡路（ポートヘッドランド—ブルーム）'],
-    ['auckland', 'wellington', 'ニュージーランド鉄道（オークランド—ウェリントン）'], ['wellington', 'christchurch', 'クック海峡連絡船（ウェリントン—リトルトン—クライストチャーチ）'],
+    ['auckland', 'wellington', 'ニュージーランド鉄道（オークランド—ウェリントン）'], ['wellington', 'christchurch', 'クック海峡連絡船（ウェリントン—リトルトン—クライストチャーチ）'], ['buna', 'kokoda', 'ココダ道連絡路（ブナ—ココダ）'], ['kokoda', 'port_moresby', 'ココダ道連絡路（ココダ—ポートモレスビー）'],
   ];
   const RAIL_VIA = {
     'mukden|jinzhou':[[41.5,122.6],[41.2,121.9]],
@@ -620,7 +637,7 @@
     'chengde|beiping':[[40.7,117.5],[40.4,117.1],[40.1,116.8]],
     'beiping|zhangjiakou':[[40.2,115.9],[40.6,115.3]],
     'zhangjiakou|datong':[[40.6,114.2],[40.3,113.7]],
-    'datong|baotou':[[40.4,112.2],[40.8,111.7],[40.7,110.8]],
+    'datong|guisui':[[40.4,112.2]], 'guisui|baotou':[[40.7,110.8]],
     'konan|seishin':[[40.2,128.2],[41.0,129.0],[41.6,129.6]],
     'keijo|pyongyang':[[37.9,126.7],[38.5,125.8]],
     'ube|kure':[[34.12,131.45],[34.15,132],[34.39,132.46]],
@@ -631,10 +648,10 @@
     'tokyo|kamaishi':[[36.56,139.88],[37.76,140.47],[38.27,141.02],[38.93,141.13],[39.39,141.12],[39.33,141.53]],
     'kamaishi|ominato':[[39.39,141.12],[39.7,141.15],[40.4,141.1],[40.85,141.3],[41.05,141.35],[41.18,141.28]],
     'bangkok|prachuap':[[13.82,100.06],[13.53,99.81],[13.11,99.94],[12.57,99.96]], 'prachuap|chumphon':[[11,99.35]], 'chumphon|hat_yai':[[9.8,98.95],[9.14,99.3],[8.17,99.68],[7.62,100.07]], 'hat_yai|songkhla':[[7.1,100.55]], 'kota_bharu|kuala_lumpur':[[5.6,102.0],[4.9,102.0],[4.2,101.9],[3.6,101.8]], 'ipoh|kuala_lumpur':[[3.8,101.4]], 'kuala_lumpur|singapore':[[2.2,102.3],[1.8,103.4]],
-    'bangkok|chiang_mai':[[15.7,100.1],[17.0,99.8]], 'bangkok|phnom_penh':[[13.7,101.4],[13.1,102.6],[13.1,103.2],[12.2,104.0]], 'phnom_penh|saigon':[[11.2,105.6],[11.0,106.7]], 'chiang_mai|lashio':[[19.9,99.8],[20.45,99.9],[21.3,99.6],[22.0,98.2]], 'bangkok|khorat':[[14.3,101.2]], 'rangoon|toungoo':[[17.8,96.2]], 'toungoo|mandalay':[[20.1,96.0]], 'mandalay|lashio':[[21.9,96.6],[22.6,97.2]], 'mandalay|myitkyina':[[23.6,96.2],[24.8,97.0]],
-    'hanoi|da_nang':[[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|qui_nhon':[[15.12,108.8],[14.3,109.0]], 'qui_nhon|cam_ranh':[[12.24,109.19]], 'cam_ranh|saigon':[[11.56,108.98],[10.93,108.10],[10.95,106.82]], 'hanoi|haiphong':[[20.94,106.3]], 'jakarta|semarang':[[-6.75,108.3],[-7.05,109.6]], 'semarang|soerabaja':[[-7.1,110.9],[-7.25,111.9]], 'medan|pekanbaru':[[1.8,100.2]], 'pekanbaru|batavia':[[-1.6,103.6]], 'kuala_lumpur|kuantan':[[3.5,102.0],[3.94,102.36]], 'pattani|kota_bharu':[[6.02,102.0]], 'moulmein|tavoy':[[15.25,97.85]], 'hat_yai|pattani':[[6.9,100.9]], 'aparri|lingayen':[[18.5,121.1],[18.55,120.85],[18.3,120.68],[17.65,120.48],[16.7,120.42],[16.45,120.46],[16.22,120.44]], 'imphal|kalewa':[[24.4,94.3],[24.0,94.3]], 'kalewa|mandalay':[[22.4,94.7],[22.1,95.4]], 'yenangyaung|toungoo':[[20.84,95.13],[20.0,95.53],[19.74,96.21]],
+    'bangkok|chiang_mai':[[15.7,100.1],[17.0,99.8]], 'bangkok|phnom_penh':[[13.7,101.4],[13.1,102.6],[13.1,103.2],[12.2,104.0]], 'phnom_penh|saigon':[[11.2,105.6],[11.0,106.7]], 'chiang_mai|lashio':[[19.9,99.8],[20.45,99.9],[21.3,99.6],[22.0,98.2]], 'bangkok|khorat':[[14.3,101.2]], 'rangoon|toungoo':[[17.8,96.2]], 'toungoo|meiktila':[[19.74,96.21],[20.85,96.03]], 'meiktila|mandalay':[[21.61,96.13]], 'mandalay|lashio':[[21.9,96.6],[22.6,97.2]], 'mandalay|myitkyina':[[23.6,96.2],[24.8,97.0]],
+    'hanoi|da_nang':[[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|qui_nhon':[[15.12,108.8],[14.3,109.0]], 'qui_nhon|cam_ranh':[[12.24,109.19]], 'cam_ranh|saigon':[[11.56,108.98],[10.93,108.10],[10.95,106.82]], 'hanoi|haiphong':[[20.94,106.3]], 'jakarta|semarang':[[-6.75,108.3],[-7.05,109.6]], 'semarang|soerabaja':[[-7.1,110.9],[-7.25,111.9]], 'medan|pekanbaru':[[1.8,100.2]], 'pekanbaru|batavia':[[-1.6,103.6]], 'kuala_lumpur|kuantan':[[3.5,102.0],[3.94,102.36]], 'pattani|kota_bharu':[[6.02,102.0]], 'moulmein|tavoy':[[15.25,97.85]], 'hat_yai|pattani':[[6.9,100.9]], 'aparri|lingayen':[[18.5,121.1],[18.55,120.85],[18.3,120.68],[17.65,120.48],[16.7,120.42],[16.45,120.46],[16.22,120.44]], 'imphal|kalewa':[[24.4,94.3],[24.0,94.3]], 'kalewa|mandalay':[[22.4,94.7],[22.1,95.4]], 'yenangyaung|meiktila':[[20.88,94.82],[21.46,95.39]],
     'guangzhou|shantou':[[23.4,114.5],[23.2,115.6]],
-    'nanning|hanoi':[[21.9,107.0],[21.5,106.8]],
+    'nanning|lang_son':[[22.10,106.75]], 'lang_son|hanoi':[[21.27,106.20]],
     'hanoi|kunming':[[21.8,105.8],[22.5,104.2],[23.4,103.2],[24.2,102.7]],
     'vladivostok|seishin':[[43.18,131.55],[42.9,131.15],[42.55,130.55],[42.3,130.15],[42,129.95]],
     'changsha|hengyang':[[27.2,112.8]], 'hengyang|shaoguan':[[26.3,113.0],[25.2,113.3]], 'shaoguan|guangzhou':[[24.3,113.4]],
@@ -646,9 +663,9 @@
     'yingkou|jinzhou':[[41.05,122],[40.95,121.55]], 'zhanjiang|guangzhou':[[21.9,111.8],[22.6,112.6]],
     'urumqi|yumen':[[42.95,89.19],[42.82,93.51]], 'yumen|lanzhou':[[39.77,98.29],[39.73,98.49],[38.93,100.45],[37.93,102.63]], 'toyohara|ominato':[[45.4,141.8],[45.4,141.7],[44.0,141.7]],
     'ipoh|penang':[[5.0,100.6],[5.4,100.4]], 'aomori|hakodate':[[41.3,140.9]], 'okayama|takamatsu':[[34.5,134.0]], 'ube|moji':[[34.0,131.0]], 'nagasaki|kumamoto':[[32.7,130.2]], 'wonsan|hamhung':[[39.5,127.5]], 'seishin|rajin':[[42.0,130.0]], 'kyoto|nagoya':[[35.3,136.3]], 'kanazawa|niigata':[[36.72,137.25],[37.02,137.95],[37.22,138.48],[37.42,138.72],[37.62,138.95]], 'akita|aomori':[[40.3,140.3]], 'kuching|miri':[[1.42,110.9],[1.38,111.15],[1.6,111.45],[2.6,112.3],[3.3,113.2],[3.9,113.9]],
-    'miri|sandakan':[[4.8,114.7],[4.92,115.4],[5.05,115.75],[5.4,115.85],[5.7,116.3],[5.9,117],[5.85,117.7]], 'balikpapan|banjarmasin':[[-1.45,116.45],[-1.9,116.19],[-2.5,115.7],[-3,115.2]],
+    'miri|jesselton':[[4.50,114.30],[4.60,114.70],[4.75,115.00],[4.85,115.40],[5.08,115.55],[5.35,115.75],[5.60,115.88]], 'jesselton|sandakan':[[5.97,116.67],[5.63,117.08]], 'balikpapan|banjarmasin':[[-1.45,116.45],[-1.9,116.19],[-2.5,115.7],[-3,115.2]],
     'makassar|menado':[[-4.6,119.85],[-4,119.85],[-3.2,120],[-2.4,120.2],[-1.6,120.5],[-1,120.2],[-0.4,119.92],[0.3,120.0],[0.75,120.8],[0.75,122],[0.8,123.6],[0.85,124.35],[1.35,124.7]], 'zamboanga|davao':[[7.3,122.15],[7.55,122.25],[7.8,122.55],[7.85,123.4],[8.15,123.84],[8.02,124],[8.23,124.24],[8.48,124.64],[8.16,125.13]],
-    'khorat|vientiane':[[16.4,102.8],[17.8,102.7]], 'hanoi|vientiane':[[19.8,105.0],[18.7,103.8]],
+    'khorat|vientiane':[[16.4,102.8],[17.8,102.7]], 'hanoi|vientiane':[[19.8,105.0],[18.7,103.8]], 'vientiane|savannakhet':[[18.38,103.65],[17.40,104.80]], 'savannakhet|da_nang':[[16.62,106.60],[16.82,107.10]], 'savannakhet|khorat':[[16.43,103.51],[16.43,102.83]],
     'vientiane|luang_prabang':[[18.9,102.0],[19.4,101.9]], 'bangkok|kanchanaburi':[[13.8,100.0]],
     'manila|clark':[[14.9,120.75]], 'clark|lingayen':[[15.6,120.45]], 'lingayen|baguio':[[16.3,120.42]], 'buin|bougainville':[[-6.6,155.85],[-6.4,155.75]], 'cape_gloucester|rabaul':[[-5.6,148.8],[-5.75,149.5],[-5.75,150.5],[-5.6,151.2],[-5.3,151.6],[-4.9,151.9],[-4.5,152.05]], 'makassar|kendari':[[-4.5,119.7],[-3.8,120.0],[-3.0,120.2],[-2.6,120.6],[-2.6,121.3],[-3.0,121.6],[-3.5,121.9],[-3.9,122.2]], 'myitkyina|lashio':[[24.2,97.8],[23.4,97.9]],
     'rangoon|moulmein':[[17.33,96.48],[17.2,97.1],[16.92,97.37]], 'rangoon|yenangyaung':[[17.9,95.6],[18.8,95.2],[19.8,94.9]], 'yenangyaung|mandalay':[[21.2,94.9]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]],
@@ -680,12 +697,12 @@
     'jiujiang|wuhan':[[30.20,115.04],[30.39,114.88]], 'jiujiang|nanjing':[[30.53,117.06],[31.35,118.43]],
     'lianyungang|xuzhou':[[34.60,119.22],[34.32,117.95]], 'baoji|hanzhong':[[33.91,106.52],[33.62,106.93]], 'hanzhong|chengdu':[[32.44,105.84],[31.47,104.68]],
     'hanzhong|chongqing':[[32.07,107.47],[31.21,107.47]], 'gwangju|mokpo':[[35.03,126.71]],
-    'adelaide|alice_springs':[[-34.5,138.7],[-33.8,138.6],[-33.2,138.2],[-32.49,137.77],[-31.5,137.9],[-30.5,137.8],[-29.65,138.06],[-28.5,136.8],[-27.55,135.45],[-26.5,135.0],[-25.58,134.58],[-24.7,134.2]], 'alice_springs|darwin':[[-19.65,134.19],[-14.46,132.26]]
+    'xuzhou|bengbu':[[33.65,116.96]], 'bengbu|nanjing':[[32.78,117.99],[32.30,118.32]], 'hefei|bengbu':[[32.63,117.02]], 'wuhan|yueyang':[[29.84,114.32]], 'yueyang|changsha':[[28.80,113.08]], 'yichang|yueyang':[[30.35,112.25],[29.85,112.85]], 'buna|kokoda':[[-8.95,148.05],[-9.05,147.85]], 'kokoda|port_moresby':[[-9.05,147.55],[-9.30,147.30]], 'adelaide|alice_springs':[[-34.5,138.7],[-33.8,138.6],[-33.2,138.2],[-32.49,137.77],[-31.5,137.9],[-30.5,137.8],[-29.65,138.06],[-28.5,136.8],[-27.55,135.45],[-26.5,135.0],[-25.58,134.58],[-24.7,134.2]], 'alice_springs|darwin':[[-19.65,134.19],[-14.46,132.26]]
   };
   const RAIL_CHOKEPOINTS = {
     'tianjin|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
-    'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'xuzhou|nanjing':'ferry', 'fuzhou|xiamen':'ferry',
-    'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass',
+    'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'fuzhou|xiamen':'ferry',
+    'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass', 'bengbu|nanjing':'ferry', 'savannakhet|da_nang':'pass', 'savannakhet|khorat':'ferry', 'buna|kokoda':'pass', 'kokoda|port_moresby':'pass',
     'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'calcutta|chittagong':'ferry', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dimapur|imphal':'pass', 'calcutta|dimapur':'ferry', 'imphal|kalewa':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
   // 軌間係数: 広軌が大容量、メートル軌・狭軌は小容量（改軌で標準軌容量へ寄る）
@@ -694,7 +711,7 @@
     const gauge = /同蒲/.test(name) ? 'light' // 同蒲線は762mm軽便級（1067mm狭軌ではない。2026-12-22監査）
       : /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
       : /台湾縦貫|東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|長崎|佐世保線|横須賀線|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道|中央豪州鉄道|ジャワ縦貫|南ジャワ線|ルソン|スマトラ縦貫/.test(name) ? 'narrow' // スマトラの鉄道も1067mm（鉄道化時にメートル軌で完成しないよう是正） // ジャワ・ルソンは1067mm狭軌（2026-12-22軌間監査でメートル軌から是正）
-      : /マレー|滇越|仏印縦貫|正太|ビルマ鉄道|シャム|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
+      : /マレー|滇越|仏印縦貫|ランソン|正太|ビルマ鉄道|シャム|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
     const kind = /公路|連絡路|水運|連絡船/.test(name) ? 'road' : 'railway';
     const chokepoint = RAIL_CHOKEPOINTS[`${from}|${to}`] || RAIL_CHOKEPOINTS[`${to}|${from}`] || null;
     const baseCapacity = /南潯鉄道/.test(name) ? 280 // 南潯は短距離支線で幹線並み495は過大（監査是正）
@@ -705,11 +722,12 @@
       : /スチュアート・ハイウェイ連絡路/.test(name) ? 70 // 未舗装の長距離連絡路。ダーウィン陸上補給は中継容量に限定
       : /大陸横断鉄道/.test(name) ? 330
       : /スマトラ縦貫連絡路/.test(name) ? 20
+      : /ココダ道連絡路/.test(name) ? 35 // オーウェン・スタンレー峠越えの隘路（要衝passと合わせて実効21）
       : /海南島連絡路/.test(name) ? 35
       : /アッサム連絡路/.test(name) ? 85
       : /チンドウィン川水運/.test(name) ? 85
       : /カボウ渓谷連絡路/.test(name) ? 60
-      : /ボルネオ東岸連絡路|サラワク沿岸連絡路|北ボルネオ連絡路|セレベス縦貫連絡路|セレベス南東連絡路|ミンダナオ連絡路|ラオス連絡路|メコン上流連絡路|ビルマ北部連絡路|ブーゲンビル島沿岸連絡路|ニューブリテン北岸連絡路|ルソン山地連絡路|ルソン北岸連絡路|マレー東海岸連絡路|チャウパダウン連絡路|テナセリム連絡路/.test(name) ? 70
+      : /ボルネオ東岸連絡路|サラワク沿岸連絡路|北ボルネオ連絡路|セレベス縦貫連絡路|セレベス南東連絡路|ミンダナオ連絡路|ラオス連絡路|メコン上流連絡路|ビルマ北部連絡路|ブーゲンビル島沿岸連絡路|ニューブリテン北岸連絡路|ルソン山地連絡路|ルソン北岸連絡路|マレー東海岸連絡路|チャウパダウン連絡路|テナセリム連絡路|国道9号連絡路|メコン渡船・東北シャム連絡路|チャウク連絡路/.test(name) ? 70
       : kind === 'road' ? 160 : 550;
     return { from, to, name,
       id: `${from}|${to}`,
@@ -746,11 +764,15 @@
     ['shanghai', 'nanjing', [[31.55, 121.55], [31.98, 120.86], [32.05, 120.30], [32.20, 119.43]], 'lower'],
     ['nanjing', 'jiujiang', [[31.35, 118.43], [30.53, 117.06], [29.72, 116.22]], 'middle'],
     ['jiujiang', 'wuhan', [[30.22, 115.05]], 'middle'],
-    ['wuhan', 'yichang', [[30.05, 113.75], [29.37, 113.13], [29.85, 112.85], [30.35, 112.25]], 'upper'],
+    ['wuhan', 'yueyang', [[30.05, 113.75]], 'upper'],
+    ['yueyang', 'yichang', [[29.85, 112.85], [30.35, 112.25]], 'upper'],
+    // 淮河—洪沢湖—運河（蚌埠は淮河河川港。上流区分）
+    ['bengbu', 'nanjing', [[32.95, 118.20], [33.35, 118.95], [32.40, 119.42]], 'upper'],
     ['yichang', 'chongqing', [[30.95, 109.9], [30.82, 108.42], [30.05, 107.6], [29.72, 107.39]], 'upper'],
     ['xiangyang', 'wuhan', [[31.35, 113.15], [30.85, 113.85]], 'upper'],
     // メコン川
     ['saigon', 'phnom_penh', [[10.35, 105.85], [11.56, 104.93]], 'upper'],
+    ['savannakhet', 'phnom_penh', [[15.12, 105.80], [13.52, 105.97], [12.49, 106.02]], 'upper'],
     // イラワジ川・チンドウィン川
     ['rangoon', 'yenangyaung', [[17.15, 95.95], [17.64, 95.46], [18.82, 95.22], [20.15, 94.92]], 'middle'],
     ['yenangyaung', 'mandalay', [[21.33, 95.08]], 'upper'],
@@ -828,9 +850,9 @@
       endYear: 1942, endMonth: 5,
       initiallyKnown: false,
       autoRevealYear: 1939, autoRevealMonth: 6,
-      chokepointIds: ['rangoon', 'toungoo', 'mandalay', 'lashio', 'baoshan', 'dali', 'kunming'],
+      chokepointIds: ['rangoon', 'toungoo', 'meiktila', 'mandalay', 'lashio', 'baoshan', 'dali', 'kunming'],
       destBaseId: 'kunming',
-      pathNodeIds: ['rangoon', 'toungoo', 'mandalay', 'lashio', 'baoshan', 'dali', 'kunming', 'chongqing'],
+      pathNodeIds: ['rangoon', 'toungoo', 'meiktila', 'mandalay', 'lashio', 'baoshan', 'dali', 'kunming', 'chongqing'],
       supplyPerTurn: { ammo: 135, heavyOil: 65, diesel: 45, avgas: 40, iron: 60 },
       airSupportChance: 0.16, // 供与機種は procurement 定義（routes）から自動生成
       desc: '英領ビルマのラングーン〜ラシオから険峻な雲南山岳地帯を越えて昆明へ至る大動脈。ラングーン・ラシオ占領で遮断。'
@@ -882,7 +904,7 @@
   }
 
   const JP_HOMELAND_BASE_IDS = new Set([
-    'tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'toyohara', 'sapporo', 'sendai', 'hiroshima', 'kagoshima', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto'
+    'tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'toyohara', 'sapporo', 'sendai', 'hiroshima', 'kagoshima', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'etorofu', 'amami_oshima'
   ]);
   function isHomelandBase(base, side = 'JP') {
     if (!base || base.owner !== side) return false;
@@ -1590,19 +1612,19 @@
   // 都市人口（万人）。糧食・真水の都市消費に使う概数
   const POPULATION_1935 = {
     tokyo: 600, osaka: 320, nagoya: 110, yokosuka: 20, kure: 20, kitakyushu: 60, sasebo: 20,
-    sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 15, niigata: 15, muroran: 10, naha: 7, ube: 10, maizuru: 8, kamaishi: 5, ominato: 3, chichijima: 0,
+    sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 12, niigata: 15, muroran: 10, naha: 7, ube: 10, maizuru: 8, kamaishi: 5, ominato: 3, chichijima: 0,
     busan: 20, keijo: 45, pyongyang: 18, dalian: 40, takao_tw: 8, taipei: 35, konan: 10, seishin: 8, miyako: 6, ishigaki: 3, mokpo: 6,
     mukden: 50, hsinking: 30, harbin: 45, anzan: 15, fushun: 15, botanko: 15, tsitsihar: 15, vladivostok: 20, khabarovsk: 18, chita: 10, petropavlovsk: 3,
-    beiping: 110, tianjin: 120, tangshan: 11, lianyungang: 2, jiujiang: 7, xiamen: 15, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 10, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
-    wuhan: 120, changsha: 40, chongqing: 60, xian: 25, hanzhong: 5, lanzhou: 15, yumen: 1, fuzhou: 30, guangzhou: 115, haikou: 4, sanya: 1, kunming: 15, nanning: 12, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 45, guiyang: 12, guilin: 15, liuzhou: 15, shantou: 20,
-    hanoi: 15, haiphong: 7, saigon: 25, cam_ranh: 0, bangkok: 57, singapore: 55, rangoon: 35, calcutta: 139, chittagong: 6, dimapur: 0, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 26, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
+    beiping: 110, tianjin: 120, tangshan: 11, lianyungang: 2, jiujiang: 7, xiamen: 15, jinzhou: 12, chengde: 8, shanhaiguan: 10, zhangjiakou: 12, baotou: 4, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
+    wuhan: 120, changsha: 35, chongqing: 60, xian: 25, hanzhong: 5, lanzhou: 15, yumen: 1, fuzhou: 30, guangzhou: 115, haikou: 4, sanya: 1, kunming: 15, nanning: 12, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 45, guiyang: 12, guilin: 15, liuzhou: 15, shantou: 20,
+    hanoi: 14, haiphong: 7, saigon: 25, cam_ranh: 0, bangkok: 57, singapore: 55, rangoon: 34, calcutta: 139, chittagong: 6, dimapur: 0, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 26, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
     manila: 56, davao: 10, batavia: 9, bintan: 2, soerabaja: 33, balikpapan: 5, brisbane: 35, darwin: 0, port_moresby: 0,
-    jakarta: 44, bandung: 17, medan: 6, sabang: 1, tarakan: 1, banjarmasin: 4, makassar: 9, menado: 4, kupang: 2, ambon: 1, sorong: 0, ternate: 2,
-    kuala_lumpur: 9, ipoh: 8, penang: 13, alor_setar: 2, kuching: 4, miri: 1, sandakan: 3,
-    mandalay: 15, myitkyina: 2, toungoo: 4, moulmein: 6,
-    vientiane: 3, luang_prabang: 2, da_nang: 2, qui_nhon: 2, chiang_mai: 5, khorat: 6, hat_yai: 1, kanchanaburi: 3,
+    jakarta: 44, bandung: 17, medan: 4, sabang: 1, tarakan: 1, banjarmasin: 4, makassar: 9, menado: 4, kupang: 2, ambon: 1, sorong: 0, ternate: 2,
+    kuala_lumpur: 9, ipoh: 8, penang: 13, alor_setar: 2, kuching: 4, miri: 1, sandakan: 2,
+    mandalay: 15, myitkyina: 2, toungoo: 3, moulmein: 6,
+    vientiane: 2, luang_prabang: 2, da_nang: 2, qui_nhon: 2, chiang_mai: 5, khorat: 6, hat_yai: 1, kanchanaburi: 3,
     baguio: 3, legazpi: 4, cebu: 12, iloilo: 10, zamboanga: 4, jolo: 1, puerto_princesa: 1,
-    hefei: 15, xiangyang: 10, yichang: 10, hengyang: 15, shaoguan: 6, ganzhou: 10, wenzhou: 15, baoji: 6, yinchuan: 5, urumqi: 8, dali: 5, baoshan: 3, zhanjiang: 12,
+    hefei: 7, xiangyang: 10, yichang: 10, hengyang: 15, shaoguan: 6, ganzhou: 10, wenzhou: 15, baoji: 6, yinchuan: 5, urumqi: 8, dali: 5, baoshan: 3, zhanjiang: 12,
     jilin: 20, jiamusi: 4, yanji: 6, tonghua: 8, chifeng: 8, hailar: 6, andong: 15, yingkou: 15,
     ussuriysk: 7, blagoveshchensk: 6, svobodny: 4, ulan_ude: 8, irkutsk: 20, komsomolsk: 4, nikolaevsk: 1, okha: 1, toyohara: 6,
     pearl_harbor: 15, seattle: 35, san_francisco: 65, san_diego: 15, saipan: 2,
@@ -1618,7 +1640,10 @@
     buin: 0, biak: 0, morotai: 0, efate: 0, dili: 0, pago_pago: 0, nauru: 0, majuro: 0, roi_namur: 0, cape_gloucester: 0, woleai: 0,
     phnom_penh: 10, kota_bharu: 2, songkhla: 2, prachuap: 1, chumphon: 1, akyab: 3, clark: 1, lingayen: 1, kendari: 1, pontianak: 4,
     sarmi_wakde: 0, aitape: 0, finschhafen: 0, kiriwina: 1, merauke: 0, green_island: 0, emirau: 0, vella_lavella: 0, abemama: 0, peleliu: 0, kolombangara: 0,
-    yenangyaung: 2, pekanbaru: 1, kalewa: 0, kuantan: 1, pattani: 1, tavoy: 2, aparri: 2, tacloban: 3, semarang: 20, bali: 2
+    yenangyaung: 2, pekanbaru: 1, kalewa: 0, kuantan: 1, pattani: 1, tavoy: 2, aparri: 2, tacloban: 3, semarang: 20, bali: 2,
+    // 拠点拡充第4段階A（集約側から分割。人口0も明示）
+    etorofu: 0, amami_oshima: 3, guisui: 6, bengbu: 8, yueyang: 5, lang_son: 1, savannakhet: 1,
+    meiktila: 1, padang: 2, labuan: 0, jesselton: 1, santa_isabel: 0, port_blair: 1, kokoda: 0
   };
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
@@ -1707,7 +1732,7 @@
         else if (id === 'jakarta') { name = 'バタビア（蘭印総督府・タンジュンプリオク港）'; airLv = 2; } // アンディール飛行場分はバンドンへ分割
         else if (['palau'].includes(id)) { airLv = Math.max(0, airLv - 2); portLv = Math.max(1, portLv - 1); }
         // 太平洋島嶼1935年: 大規模要塞化・飛行場整備は1930年代後半以降のため小規模に抑える
-        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang','adak','kiska','manokwari','qui_nhon','ternate','kolombangara'].includes(id)) { airLv = 0; } // 第3段階: 1935年に飛行場・水上機基地なし（行定義は潜在値） // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
+        else if (['tinian','rota','ulithi','kusaie','eniwetok','wotje','maloelap','mili','bougainville','new_georgia','santa_cruz','tarawa','makin','funafuti','tongatapu','wewak','hollandia','milne_bay','buna','palmyra','canton','yap','ponape','jaluit','tulagi','admiralty','kavieng','suva','apia','noumea','buin','biak','morotai','efate','pago_pago','nauru','majuro','roi_namur','cape_gloucester','woleai','kendari','kota_bharu','lingayen','chumphon','sarmi_wakde','aitape','finschhafen','kiriwina','merauke','green_island','emirau','vella_lavella','abemama','peleliu','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','sanya','haikou','taipei','bintan','sabang','jolo','chittagong','dimapur','tianjin','penang','tangshan','yumen','mokpo','miyako','jiujiang','adak','kiska','manokwari','qui_nhon','ternate','kolombangara','etorofu','amami_oshima','guisui','yueyang','lang_son','savannakhet','meiktila','labuan','jesselton','santa_isabel','port_blair'].includes(id)) { airLv = 0; } // 第4段階A: 1935年に飛行場・水上機基地なし（蚌埠・パダン・ココダは1935年実在のため除く） // 第3段階: 1935年に飛行場・水上機基地なし（行定義は潜在値） // 唐山・玉門・木浦・宮古島・九江は1935年に本格飛行場なし（九江の本格飛行場は戦後） // 天津は1935年11月に競馬場整地開始・張貴荘は1939年、ペナン（バヤン・レパス）は1935年9月開港 // 水上機・滑走路施設の整備は1930年代末〜1941年（1935年1月は未設営）
         else if (id === 'lianyungang') { airLv = 0; portLv = 1; } // 連雲港築港は1933年着工・1号碼頭完成1936年1月。1935年は旧港のみ
         else if (['lashio', 'myitkyina', 'mandalay'].includes(id)) { airLv = 1; if (id === 'lashio') name = 'ラシオ（ビルマ鉄道終点）'; } // 本格飛行場網は1940〜41年建設。滇緬公路起点の呼称は1938年以降
         else if (id === 'toungoo') { airLv = 1; }
@@ -1717,13 +1742,16 @@
         if (id === 'guadalcanal') { owner = 'NEUTRAL'; name = 'ガダルカナル・ツラギ（未設営）'; airLv = 0; portLv = 1; }
         else if (id === 'dili') { owner = 'NEUTRAL'; airLv = 1; portLv = 1; } // 1941年は飛行場Lv1既設。12月17日の連合軍進駐は占拠のみ
         else if (['kolombangara', 'new_georgia', 'vella_lavella'].includes(id)) { airLv = 0; portLv = 1; } // ヴィラ・ムンダ飛行場は1942年12月に日本軍が着工、バラコマは1943年に米軍が建設。1941年は未設営・無守備
+        // 第4段階A: 1941年12月時点でも飛行場・水上機基地が無い件は潜在値を出さない
+        // （メイッティーラ・ポートブレア・ラブアン・ジェッセルトン・サワンナケート・サンタイサベル・奄美・択捉）
+        else if (['meiktila', 'port_blair', 'labuan', 'jesselton', 'savannakhet', 'santa_isabel', 'amami_oshima', 'etorofu'].includes(id)) { airLv = 0; }
         else if (id === 'rabaul') { owner = 'AU'; name = 'ラバウル（豪州軍守備隊）'; airLv = 2; portLv = 3; }
       }
 
       const buildInitialGround = () => {
         if (owner === 'NEUTRAL') return [];
-        if (scenarioId === 'long_1941_12_07' && ['kolombangara', 'new_georgia', 'vella_lavella'].includes(id)) return []; // 1941年12月の英領ソロモン中部に守備隊なし（沿岸監視哨程度）
-        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton', 'tongatapu','cape_gloucester','sarmi_wakde','kiriwina','green_island','emirau','vella_lavella','abemama','adak','kiska','kodiak','alice_springs','kolombangara'].includes(id)) return []; // 第3段階の無守備4件
+        if (scenarioId === 'long_1941_12_07' && ['kolombangara', 'new_georgia', 'vella_lavella', 'santa_isabel', 'kokoda', 'etorofu'].includes(id)) return []; // 1941年12月の英領ソロモン中部に守備隊なし（沿岸監視哨程度）。第4段階Aのサンタイサベル・ココダ・択捉も常駐守備なし
+        if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton', 'tongatapu','cape_gloucester','sarmi_wakde','kiriwina','green_island','emirau','vella_lavella','abemama','adak','kiska','kodiak','alice_springs','kolombangara','etorofu','santa_isabel','kokoda'].includes(id)) return []; // 第3段階の無守備4件＋第4段階Aの無守備3件（択捉・サンタイサベル・ココダ）
         if (is1935 && ['dutch_harbor', 'darwin'].includes(id)) {
           return [{ id: `${id}_garrison`, name: `${short}警備隊`, owner, category: 'infantry', manpower: 200, orgPct: 100, equipment: {} }];
         }
@@ -1751,7 +1779,8 @@
           jiujiang: [{ id: 'jiujiang_guard', name: '九江警備隊（長江要塞・鄱陽湖口）', owner: 'CN', category: 'infantry', manpower: 1200, orgPct: 85, equipment: { cn_82mm_mortar: 6, cn_type24_hmg: 2, horse: 10 } }],
           fuzhou: [{ id: 'fuzhou_guard', name: '福建保安隊（福州）', owner: 'CN', category: 'infantry', manpower: 2400, orgPct: 82, equipment: { cn_82mm_mortar: 8, cn_type24_hmg: 2, horse: 10 } }],
           xiamen: [{ id: 'xiamen_naval_guard', name: '海軍要港司令部・海軍陸戦隊（厦門）', owner: 'CN', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { cn_82mm_mortar: 6, cn_type24_hmg: 4, cn_152mm_coastal: 2 } }],
-          changsha: [{ id: 'he_jian_changsha', name: '何鍵 湖南軍（長沙）', owner: 'CN', category: 'infantry', manpower: 6000, orgPct: 85, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 8, horse: 30 } }],
+          changsha: [{ id: 'he_jian_changsha', name: '何鍵 湖南軍（長沙）', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_82mm_mortar: 15, cn_type24_hmg: 7, horse: 25 } }],
+          yueyang: [{ id: 'he_jian_yueyang', name: '何鍵 湖南軍 岳陽守備隊', owner: 'CN', category: 'infantry', manpower: 1000, orgPct: 85, equipment: { cn_82mm_mortar: 3, cn_type24_hmg: 1, horse: 5 } }],
           chongqing: [{ id: 'liu_xiang_chongqing', name: '劉湘 川軍（重慶）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 82, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
           guilin: [{ id: 'guangxi_guilin', name: '広西軍（桂林）', owner: 'CN', category: 'infantry', manpower: 5500, orgPct: 92, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 10, cn_75mm_mountain: 6, horse: 20 } }],
           liuzhou: [{ id: 'guangxi_liuzhou', name: '広西軍（柳州）', owner: 'CN', category: 'infantry', manpower: 4500, orgPct: 90, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 8, horse: 20 } }],
@@ -1772,7 +1801,8 @@
           chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 30, jp_cavalry: 4 } }],
           shanhaiguan: [{ id: 'shanhaiguan_guard', name: '山海関保安隊（塘沽協定・非武装地帯）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }, { id: 'china_garrison_shanhaiguan', name: '支那駐屯軍 山海関分遣隊', owner: 'JP', category: 'infantry', manpower: 300, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 4, horse: 10 } }],
           zhangjiakou: [{ id: 'song_zheyuan_chahar', name: '宋哲元 第29軍（張家口・察哈爾）', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 88, equipment: { cn_82mm_mortar: 30, cn_type24_hmg: 12, horse: 40 } }],
-          baotou: [{ id: 'fu_zuoyi', name: '傅作義 第35軍（帰綏・包頭）', owner: 'CN', category: 'infantry', manpower: 7000, orgPct: 90, equipment: { cn_75mm_mountain: 6, cn_82mm_mortar: 24, horse: 60, cn_cavalry: 6 } }],
+          baotou: [{ id: 'fu_zuoyi', name: '傅作義 第35軍（包頭）', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 90, equipment: { cn_75mm_mountain: 4, cn_82mm_mortar: 16, horse: 40, cn_cavalry: 4 } }],
+          guisui: [{ id: 'fu_zuoyi_guisui', name: '傅作義軍 帰綏守備隊', owner: 'CN', category: 'infantry', manpower: 2000, orgPct: 90, equipment: { cn_75mm_mountain: 2, cn_82mm_mortar: 8, horse: 20, cn_cavalry: 2 } }],
           kaifeng: [{ id: 'kaifeng_guard', name: '開封守備隊', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 85, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 6, horse: 20 } }],
           keijo: [{ id: 'korea_20div', name: '朝鮮軍 第20師団（龍山）', owner: 'JP', category: 'infantry', manpower: 11000, orgPct: 100, equipment: { type92_hmg: 24, type91_10cm: 24, type38_75mm: 36, horse: 60 } }],
           konan: [{ id: 'korea_19div', name: '朝鮮軍 第19師団（羅南・興南集約）', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 18, type91_10cm: 18, type38_75mm: 27, horse: 50 } }],
@@ -1798,7 +1828,8 @@
           soerabaja: [{ id: 'knil_east_java', name: 'KNIL 東ジャワ軍管区（スラバヤ海軍基地守備含む）', owner: 'NL', category: 'infantry', manpower: 7800, orgPct: 92, equipment: { mannlicher_m95_set: 24, madsen_lmg: 18, vickers_m23_hmg: 12, stokes_brandt_81: 12, krupp_75_vd: 10, kust_150: 4, horse: 30, chevrolet_15t_truck: 16 } }],
           batavia: [{ id: 'knil_palembang', name: 'KNIL パレンバン石油・飛行場守備隊', owner: 'NL', category: 'infantry', manpower: 1100, orgPct: 90, equipment: { mannlicher_m95_set: 4, madsen_lmg: 5, vickers_m23_hmg: 3, kust_75: 2, chevrolet_15t_truck: 8 } }],
           bintan: [{ id: 'knil_bintan_guard', name: 'KNIL ビンタン島守備隊', owner: 'NL', category: 'infantry', manpower: 100, orgPct: 88, equipment: { mannlicher_m95_set: 2, madsen_lmg: 1, vickers_m23_hmg: 1 } }],
-          medan: [{ id: 'knil_north_sumatra', name: 'KNIL 北スマトラ管区（メダン）', owner: 'NL', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { mannlicher_m95_set: 4, madsen_lmg: 5, schwarzlose_m12: 3, bofors_75_m21_mountain: 4, horse: 20 } }],
+          medan: [{ id: 'knil_north_sumatra', name: 'KNIL 北スマトラ管区（メダン）', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 88, equipment: { mannlicher_m95_set: 3, madsen_lmg: 4, schwarzlose_m12: 2, bofors_75_m21_mountain: 3, horse: 15 } }],
+          padang: [{ id: 'knil_padang', name: 'KNIL パダン守備隊（西スマトラ）', owner: 'NL', category: 'infantry', manpower: 300, orgPct: 88, equipment: { mannlicher_m95_set: 1, madsen_lmg: 1, schwarzlose_m12: 1, bofors_75_m21_mountain: 1, horse: 5 } }],
           sabang: [{ id: 'knil_sabang_guard', name: 'KNIL サバン給炭港守備隊', owner: 'NL', category: 'infantry', manpower: 200, orgPct: 88, equipment: { mannlicher_m95_set: 2, madsen_lmg: 1, schwarzlose_m12: 1 } }],
           balikpapan: [{ id: 'knil_balikpapan', name: 'KNIL バリクパパン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: { mannlicher_m95_set: 5, madsen_lmg: 5, vickers_m23_hmg: 3, kust_120: 3 } }],
           tarakan: [{ id: 'knil_tarakan', name: 'KNIL タラカン石油守備大隊', owner: 'NL', category: 'infantry', manpower: 900, orgPct: 90, equipment: { mannlicher_m95_set: 5, madsen_lmg: 5, vickers_m23_hmg: 3, kust_120: 4 } }],
@@ -1811,14 +1842,16 @@
           manokwari: [{ id: 'knil_manokwari', name: 'KNIL マノクワリ小守備隊', owner: 'NL', category: 'infantry', manpower: 50, orgPct: 85, equipment: {} }],
           ternate: [{ id: 'knil_ternate', name: 'KNIL テルナテ小守備隊', owner: 'NL', category: 'infantry', manpower: 100, orgPct: 85, equipment: { mannlicher_m95_set: 1, madsen_lmg: 1 } }],
           // 仏印軍は1939年初頭約30,000（歩兵29個大隊）。地図拠点へ25,000を集約し、トンキン・コーチシナへ重心を置く
-          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハノイ司令部・ランソン国境集約）', owner: 'FR', category: 'infantry', manpower: 8000, orgPct: 92, equipment: { fr_rifle_set: 22, fr_fm2429: 17, fr_hotchkiss_m1914: 10, fr_81_mortar: 12, fr_75_mountain: 10, fr_105_mountain: 6, fr_renault_ft: 6, fr_white_laffly: 4, horse: 30, fr_renault_truck: 12 } }],
+          hanoi: [{ id: 'fr_tonkin_div', name: '仏印軍 トンキン師団（ハノイ司令部）', owner: 'FR', category: 'infantry', manpower: 6500, orgPct: 92, equipment: { fr_rifle_set: 18, fr_fm2429: 14, fr_hotchkiss_m1914: 8, fr_81_mortar: 10, fr_75_mountain: 8, fr_105_mountain: 5, fr_renault_ft: 6, fr_white_laffly: 4, horse: 25, fr_renault_truck: 10 } }],
+          lang_son: [{ id: 'fr_lang_son', name: '仏印軍 諒山国境守備隊', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 92, equipment: { fr_rifle_set: 4, fr_fm2429: 3, fr_hotchkiss_m1914: 2, fr_81_mortar: 2, fr_75_mountain: 2, fr_105_mountain: 1, horse: 5, fr_renault_truck: 2 } }],
           haiphong: [{ id: 'fr_haiphong_garrison', name: '仏印軍 ハイフォン要港守備隊（沿岸砲群含む）', owner: 'FR', category: 'infantry', manpower: 3000, orgPct: 92, equipment: { fr_rifle_set: 8, fr_fm2429: 7, fr_hotchkiss_m1914: 4, fr_81_mortar: 4, fr_75_mountain: 4, fr_105_mountain: 2, fr_138_coastal: 2, horse: 10, fr_renault_truck: 4 } }],
           saigon: [{ id: 'fr_cochinchina_div', name: '仏印軍 コーチシナ師団（サイゴン司令部）', owner: 'FR', category: 'infantry', manpower: 6400, orgPct: 92, equipment: { fr_rifle_set: 21, fr_fm2429: 16, fr_hotchkiss_m1914: 10, fr_81_mortar: 10, fr_75_mountain: 8, fr_75_m1897: 7, fr_240_coastal: 3, fr_renault_ft: 6, fr_white_laffly: 4, horse: 26, fr_renault_truck: 14 } }],
           cam_ranh: [{ id: 'fr_cam_ranh_garrison', name: '仏印軍 カムラン湾泊地守備隊', owner: 'FR', category: 'infantry', manpower: 400, orgPct: 90, equipment: { fr_rifle_set: 3, fr_fm2429: 2, fr_hotchkiss_m1914: 2, fr_81_mortar: 2, fr_75_mountain: 2, fr_75_m1897: 1, fr_138_coastal: 2, horse: 4, fr_renault_truck: 2 } }],
           phnom_penh: [{ id: 'fr_cambodia_bde', name: '仏印軍 カンボジア守備隊（プノンペン）', owner: 'FR', category: 'infantry', manpower: 1200, orgPct: 88, equipment: { fr_rifle_set: 8, fr_fm2429: 6, fr_hotchkiss_m1914: 4, fr_65_mountain: 4, horse: 20 } }],
           da_nang: [{ id: 'fr_annam_bde', name: '仏印軍 アンナム旅団（フエ・トゥーラン集約）', owner: 'FR', category: 'infantry', manpower: 3000, orgPct: 90, equipment: { fr_rifle_set: 10, fr_fm2429: 8, fr_hotchkiss_m1914: 6, fr_65_mountain: 6, horse: 17 } }],
           qui_nhon: [{ id: 'fr_qui_nhon', name: '仏印軍 クイニョン守備隊', owner: 'FR', category: 'infantry', manpower: 500, orgPct: 90, equipment: { fr_rifle_set: 2, fr_fm2429: 2, horse: 3 } }],
-          vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1500, orgPct: 85, equipment: { fr_rifle_set: 6, fr_fm2429: 5, fr_65_mountain: 4, horse: 20 } }],
+          vientiane: [{ id: 'fr_laos_south', name: '仏印軍 ラオス守備隊（ヴィエンチャン）', owner: 'FR', category: 'infantry', manpower: 1100, orgPct: 85, equipment: { fr_rifle_set: 4, fr_fm2429: 4, fr_65_mountain: 3, horse: 14 } }],
+          savannakhet: [{ id: 'fr_laos_central', name: '仏印軍 サワンナケート守備隊（ラオス中南部）', owner: 'FR', category: 'infantry', manpower: 400, orgPct: 85, equipment: { fr_rifle_set: 2, fr_fm2429: 1, fr_65_mountain: 1, horse: 6 } }],
           luang_prabang: [{ id: 'fr_laos_north', name: '仏印軍 北ラオス小守備隊', owner: 'FR', category: 'infantry', manpower: 700, orgPct: 82, equipment: {} }],
           zhanjiang: [{ id: 'fr_guangzhouwan', name: '仏印軍 広州湾租借地守備隊', owner: 'FR', category: 'infantry', manpower: 300, orgPct: 88, equipment: {} }],
           // タイ陸軍は1935年平時推定25,000〜30,000（再建・増強中）。地図拠点へ18,200を集約。南部ハジャイは1939〜40年まで薄手
@@ -1849,7 +1882,10 @@
           nagasaki: [{ id: 'nagasaki_guard', name: '長崎要塞警備隊', owner: 'JP', category: 'infantry', manpower: 800, orgPct: 100, equipment: { type92_hmg: 6, type91_10cm: 4 } }],
           sapporo: [{ id: 'sapporo_guard', name: '札幌警備隊', owner: 'JP', category: 'infantry', manpower: 600, orgPct: 100, equipment: { type92_hmg: 4 } }],
           kure: [{ id: 'kure_guard', name: '呉鎮守府警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 8, type91_10cm: 4 } }],
-          kagoshima: [{ id: 'kagoshima_guard', name: '鹿児島警備隊', owner: 'JP', category: 'infantry', manpower: 500, orgPct: 100, equipment: { type92_hmg: 4 } }],
+          hefei: [{ id: 'cn_hefei_guard', name: '国民革命軍 合肥警備隊', owner: 'CN', category: 'infantry', manpower: 1400, orgPct: 84, equipment: { cn_82mm_mortar: 8, cn_type24_hmg: 4 } }],
+          bengbu: [{ id: 'cn_bengbu_guard', name: '国民革命軍 蚌埠警備隊', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 84, equipment: { cn_82mm_mortar: 4, cn_type24_hmg: 2 } }],
+          kagoshima: [{ id: 'kagoshima_guard', name: '鹿児島警備隊', owner: 'JP', category: 'infantry', manpower: 300, orgPct: 100, equipment: { type92_hmg: 2 } }],
+          amami_oshima: [{ id: 'amami_guard', name: '奄美大島要塞警備隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 2 } }],
           niigata: [{ id: 'niigata_guard', name: '新潟警備隊', owner: 'JP', category: 'infantry', manpower: 500, orgPct: 100, equipment: { type92_hmg: 4 } }],
           busan: [{ id: 'busan_fortress', name: '鎮海湾要塞・馬山重砲兵大隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 8, type91_10cm: 8 } }],
           pyongyang: [{ id: 'korea_77reg', name: '歩兵第77連隊・第39旅団（平壌）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 10, type91_10cm: 8, type38_75mm: 12, horse: 20 } }],
@@ -1883,7 +1919,7 @@
           lahore: [{ id: 'uk_lahore_dist', name: '英印軍 ラホール地区（パンジャーブ）', owner: 'UK', category: 'infantry', manpower: 8000, orgPct: 94, equipment: { uk_lee_enfield_set: 24, uk_vickers_berthier: 18, uk_vickers_mmg: 12, uk_3in_mortar: 12, uk_37in_mountain: 12, horse: 80, uk_morris_truck: 16 } }],
           singapore: [{ id: 'uk_malaya_cmd', name: '英軍 マレー司令部（シンガポール要塞）', owner: 'UK', category: 'infantry', manpower: 3500, orgPct: 92, equipment: { uk_lee_enfield_set: 14, uk_vickers_mmg: 8, uk_lewis_lmg: 10, uk_15in_coastal: 2, uk_92in_coastal: 3, uk_6in_coastal: 4 } }],
           hong_kong: [{ id: 'uk_hongkong_cmd', name: '英軍 香港守備隊（要塞砲兵含む）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { uk_lee_enfield_set: 10, uk_vickers_mmg: 6, uk_lewis_lmg: 8, uk_92in_coastal: 2, uk_6in_coastal: 4 } }],
-          rangoon: [{ id: 'uk_burma_cmd', name: '英印軍 ビルマ地区（ラングーン）', owner: 'UK', category: 'infantry', manpower: 2600, orgPct: 90, equipment: { uk_lee_enfield_set: 12, uk_vickers_berthier: 10, uk_vickers_mmg: 6, uk_37in_mountain: 6, horse: 20 } }],
+          rangoon: [{ id: 'uk_burma_cmd', name: '英印軍 ビルマ地区（ラングーン）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 90, equipment: { uk_lee_enfield_set: 12, uk_vickers_berthier: 10, uk_vickers_mmg: 6, uk_37in_mountain: 6, horse: 20 } }],
           colombo: [{ id: 'uk_ceylon_cmd', name: '英軍 セイロン司令部（コロンボ）', owner: 'UK', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { uk_lee_enfield_set: 10, uk_vickers_mmg: 6, uk_92in_coastal: 3, uk_6in_coastal: 4 } }],
           trincomalee: [{ id: 'uk_trinco_guard', name: '英軍 トリンコマリー要塞守備隊', owner: 'UK', category: 'infantry', manpower: 1500, orgPct: 92, equipment: { uk_lee_enfield_set: 6, uk_vickers_mmg: 4, uk_6in_coastal: 4 } }],
           // 豪州軍（1935年は市民軍中心・常備は小規模。大都市集約は市民軍を含む）
@@ -1903,6 +1939,7 @@
             return [{ id: `${id}_garrison`, name: `${short}南洋庁警察・行政警備`, owner: 'JP', category: 'infantry', manpower: mp, orgPct: 70, equipment: {} }];
           }
           if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 12, type91_10cm: 8, type94_truck: 6 } }];
+          if (id === 'amami_oshima') return [{ id: `${id}_garrison`, name: '奄美大島要塞警備隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 2 } }]; // 1941年も小守備（1935年はHIST1935）
           return is1935 && ['busan', 'keijo'].includes(id)
             ? [{ id: `${id}_garrison`, name: id === 'busan' ? '釜山・鎮海要塞警備隊' : `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, type94_truck: 8 } }]
             : [{ id: `${id}_garrison`, name: `${short}守備・設営隊`, owner: 'JP', category: 'infantry', manpower: portLv >= 4 ? 2400 : 900, orgPct: 100, equipment: is1935 ? { type92_hmg: 10, type91_10cm: 4, type94_truck: 6 } : { type92_hmg: 10, type96_25mm: 8, daihatsu_lc: 6 } }];
@@ -1916,11 +1953,11 @@
           MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
           SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
-        const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 100, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 300, sandakan: 300, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 900, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 50, madang: 50, guam: 250, townsville: 250, rabaul: 50, port_moresby: 150, ahmedabad: 800, nagpur: 1200, hyderabad: 1500, bangalore: 1200, dibrugarh: 600, imphal: 400, adelaide: 1800, canberra: 400, hobart: 600, cairns: 250, thursday_island: 50, rockhampton: 600, newcastle_au: 1200, fremantle: 800, broome: 200, port_hedland: 200, christchurch: 1200, buin: 50, nauru: 50, biak: 50, morotai: 50, pago_pago: 100, kota_bharu: 100, songkhla: 100, prachuap: 200, chumphon: 100, akyab: 300, clark: 800, lingayen: 100, kendari: 100, pontianak: 300, kuala_lumpur: 600, manila: 1200, aitape: 50, finschhafen: 50, merauke: 100, yenangyaung: 100, pekanbaru: 100, kalewa: 50, kuantan: 100, pattani: 200, tavoy: 200, aparri: 100, tacloban: 100, semarang: 600, bali: 200, mandalay: 950, moulmein: 800, cebu: 700 };
+        const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 100, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 200, sandakan: 200, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 900, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 50, madang: 50, guam: 250, townsville: 250, rabaul: 50, port_moresby: 150, ahmedabad: 800, nagpur: 1200, hyderabad: 1500, bangalore: 1200, dibrugarh: 600, imphal: 400, adelaide: 1800, canberra: 400, hobart: 600, cairns: 250, thursday_island: 50, rockhampton: 600, newcastle_au: 1200, fremantle: 800, broome: 200, port_hedland: 200, christchurch: 1200, buin: 50, nauru: 50, biak: 50, morotai: 50, pago_pago: 100, kota_bharu: 100, songkhla: 100, prachuap: 200, chumphon: 100, akyab: 300, clark: 800, lingayen: 100, kendari: 100, pontianak: 300, kuala_lumpur: 600, manila: 1200, aitape: 50, finschhafen: 50, merauke: 100, yenangyaung: 100, pekanbaru: 100, kalewa: 50, kuantan: 100, pattani: 200, tavoy: 200, aparri: 100, tacloban: 100, semarang: 600, bali: 200, mandalay: 950, moulmein: 800, cebu: 700, toungoo: 700, meiktila: 300, labuan: 100, jesselton: 100, port_blair: 100 };
         const [gName0, presetMp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? (owner === 'US' && portLv >= 4 ? { us_5in51_coastal: 2 } : {}) : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
         const isSmallMan = is1935 && owner === 'MAN' && SMALL_GARRISON_1935[id];
         const gName = id === 'noumea' ? '仏領ニューカレドニア植民地歩兵大隊' : isSmallMan ? gName0.replace('警備旅団', '警備隊') : gName0;
-        const NEW20_SMALL = ['buin','biak','morotai','pago_pago','nauru','kota_bharu','songkhla','prachuap','chumphon','akyab','clark','lingayen','kendari','pontianak','aitape','finschhafen','merauke','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','semarang','bali','thursday_island'].includes(id);
+        const NEW20_SMALL = ['buin','biak','morotai','pago_pago','nauru','kota_bharu','songkhla','prachuap','chumphon','akyab','clark','lingayen','kendari','pontianak','aitape','finschhafen','merauke','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','semarang','bali','thursday_island','toungoo','meiktila','labuan','jesselton','port_blair','miri','sandakan'].includes(id); // 第4段階Aの小守備も1941年シナリオでプリセットへ戻さない
         const mp = (is1935 || NEW20_SMALL) && SMALL_GARRISON_1935[id] ? SMALL_GARRISON_1935[id] : presetMp;
         return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: (is1935 && SMALL_GARRISON_1935[id] && (owner === 'UK' || owner === 'AU')) ? (owner === 'AU' ? 88 : 92) : org, equipment: isSmallMan ? { type92_hmg: 6, type38_75mm: 4 } : eq }];
       };
@@ -1979,8 +2016,8 @@
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
-        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
+        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa','bengbu','yueyang','savannakhet'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
+        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0 }[id]; return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
         groundUnits: (()=>{ const us=buildInitialGround(); const tmp={owner,groundUnits:us}; us.slice().forEach(u=>global.SolomonGround?.splitUnitByBranch?.(tmp,u.id)); tmp.groundUnits.forEach(u=>{u.initialGarrison=true;}); if(is1935&&['tokyo','mukden','keijo','kure'].includes(id))tmp.groundUnits.push({id:`rail_eng_${id}`,owner:id==='mukden'?'JP':owner,name:'鉄道工兵隊',category:'engineer',manpower:800,orgPct:90,equipment:{},initialGarrison:true,operationOrder:owner==='JP'?'defense':'defense'}); return tmp.groundUnits; })(), knownBy: { JP: true, US: true, CN: true },

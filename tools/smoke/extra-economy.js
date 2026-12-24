@@ -11,8 +11,8 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが670KB未満で元状態を変更しない（331拠点。実保存はgzip圧縮）',
-    rawS.length < 670000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
+  check('セーブ差分保存: 初期セーブが690KB未満で元状態を変更しない（345拠点。実保存はgzip圧縮）',
+    rawS.length < 690000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
   const shipB = backS.fleets.find((f) => f.id === fleetS.id).ships[0];
@@ -482,11 +482,11 @@ try {
     });
     return mismatches;
   };
-  // 初期状態: 全331拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
+  // 初期状態: 全345拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
   {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const mismatches = compareBreakdownToProcess(st);
-    check('収支単一化: 初期状態の全331拠点・全15物資で表示net＝実処理増減',
+    check('収支単一化: 初期状態の全345拠点・全15物資で表示net＝実処理増減',
       st.bases.length === EXPECTED_BASE_COUNT && resKeys.length === 15 && mismatches.length === 0,
       mismatches.slice(0, 8).join(' / '));
   }
@@ -637,7 +637,7 @@ try {
       return Object.entries(prim).every(([k, v]) => (b.prodPerTurn?.[k] || 0) === v)
         && JSON.stringify(b.maxStock) === JSON.stringify(world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard));
     });
-    check('収支監査: 全331拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
+    check('収支監査: 全345拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
     const b = st.bases.find((x) => x.id === 'kitakyushu');
     const before = JSON.stringify([b.prodPerTurn, b.maxStock]);
     api.recalculateBaseIndustrialCapacity(b);

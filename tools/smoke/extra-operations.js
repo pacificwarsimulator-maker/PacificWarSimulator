@@ -354,7 +354,7 @@ try {
     JSON.stringify({ raw: enc.rawChars, stored: enc.storedChars, header }));
   const dec = await cui.decodeStoredPayload(enc.text);
   const restored = api.importStrategicSaveData(dec.text);
-  check('圧縮保存: 往復で拠点331件・外交状態・スコアが一致する',
+  check('圧縮保存: 往復で拠点345件・外交状態・スコアが一致する',
     dec.ok && restored.bases.length === EXPECTED_BASE_COUNT
     && hist.isWarPair('JP', 'US', restored)
     && hist.strategicScore(restored, 'JP').total === scoreBefore,

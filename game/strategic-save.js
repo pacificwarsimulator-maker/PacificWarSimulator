@@ -193,7 +193,14 @@
       'shanhaiguan|tianjin': ['shanhaiguan|tangshan','tangshan|tianjin'],
       'nanchang|wuhan': ['nanchang|jiujiang','jiujiang|wuhan'], 'nanjing|wuhan': ['jiujiang|nanjing','jiujiang|wuhan'],
       'urumqi|lanzhou': ['urumqi|yumen','yumen|lanzhou'],
-      'xian|chongqing': ['xian|baoji','baoji|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'] };
+      'xian|chongqing': ['xian|baoji','baoji|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'],
+      // 拠点拡充第4段階A（331→345）の路線分割引き継ぎ
+      'datong|baotou': ['datong|guisui','guisui|baotou'],
+      'xuzhou|nanjing': ['xuzhou|bengbu','bengbu|nanjing'], 'hefei|xuzhou': ['hefei|bengbu','xuzhou|bengbu'],
+      'wuhan|changsha': ['wuhan|yueyang','yueyang|changsha'], 'yichang|wuhan': ['yichang|yueyang','yueyang|wuhan'],
+      'nanning|hanoi': ['nanning|lang_son','lang_son|hanoi'],
+      'toungoo|mandalay': ['toungoo|meiktila','meiktila|mandalay'], 'yenangyaung|toungoo': ['yenangyaung|meiktila','toungoo|meiktila'],
+      'miri|sandakan': ['miri|jesselton','jesselton|sandakan'] };
     if (!st.historical || typeof st.historical !== 'object') st.historical = {};
     if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
     Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
@@ -284,6 +291,19 @@
       // 完了済みの港湾拡張（旧ハノイ港Lv4以上）はハイフォンへ引き継ぐ
       const hpFresh = freshMap.get('haiphong');
       if (hpFresh && oldHanoiPortLv > (hpFresh.portLv || 0)) hpFresh.portLv = oldHanoiPortLv;
+    }
+    // 拠点拡充第4段階A: パダンのセメント工場はメダン集約から実地へ移転（総量不変、投資超過分はメダンに残る）
+    if (!existingIds.has('padang')) {
+      const md = st.bases.find((x) => x.id === 'medan');
+      if (md?.industry && (md.industry.cementPlant || 0) > 0) {
+        md.industry.cementPlant -= 1;
+        const dmg = md.industryDamage?.cementPlant || 0;
+        if (dmg > 0) { const move = Math.min(dmg, 1); md.industryDamage.cementPlant = dmg - move; const pd = freshMap.get('padang'); if (pd) { pd.industryDamage = pd.industryDamage || {}; pd.industryDamage.cementPlant = (pd.industryDamage.cementPlant || 0) + move; } }
+        if (md.resourceCaps?.cementPlant) md.resourceCaps.cementPlant = md.industry.cementPlant;
+        recalculateBaseIndustrialCapacity(md);
+      }
+      // セメント工場の建設工事も実地パダンへ移す
+      (st.facilityQueue || []).forEach((q) => { if (q.kind === 'facility' && q.facilityKey === 'cementPlant' && q.baseId === 'medan') { q.baseId = 'padang'; q.baseShort = 'パダン'; const pdLv = (freshMap.get('padang')?.industry?.cementPlant || 0) + 1; if (q.label) q.label = q.label.replace(/Lv\.\d+/, `Lv.${pdLv}`); } });
     }
     // 仏印分割: 旧サイゴン飛行場Lv3はサイゴン2+カムラン湾1へ分割し純増を防ぐ。港湾拡張工事はカムラン湾へ移す
     if (!existingIds.has('cam_ranh')) {
@@ -422,7 +442,15 @@
       // ディリ後追い（329→330、集約側クパンNLと所有NEUTRALが異なる。クパン占領済みなら追随）
       ['dili', 'kupang', true],
       // コロンバンガラ後追い（330→331、集約側ニュージョージア、工業なし・工業は保持）
-      ['kolombangara', 'new_georgia', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['kolombangara', 'new_georgia', true],
+      // 拠点拡充第4段階A14件（331→345、パダンのセメント工場移転は上の移行で総量を合わせ、工業は保持）
+      ['etorofu', 'paramushiro', true], ['amami_oshima', 'kagoshima', true],
+      ['guisui', 'baotou', true], ['bengbu', 'hefei', true], ['yueyang', 'changsha', true],
+      ['lang_son', 'hanoi', true], ['savannakhet', 'vientiane', true],
+      ['meiktila', 'toungoo', true], ['padang', 'medan', true],
+      ['labuan', 'miri', true], ['jesselton', 'sandakan', true],
+      ['santa_isabel', 'tulagi', true], ['port_blair', 'rangoon', true],
+      ['kokoda', 'buna', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -603,7 +631,7 @@
     {
       const byId = new Map(st.bases.map((b) => [b.id, b]));
       const flags = st.historical?.flags || {};
-      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina], ['qui_nhon', 'da_nang', flags.southernIndochina]].forEach(([newId, aggId, progressed]) => {
+      [['haiphong', 'hanoi', flags.northernIndochina || flags.southernIndochina], ['cam_ranh', 'saigon', flags.southernIndochina], ['qui_nhon', 'da_nang', flags.southernIndochina], ['lang_son', 'hanoi', flags.northernIndochina]].forEach(([newId, aggId, progressed]) => {
         if (existingIds.has(newId)) return; // 現行セーブで消した使用権を復活させない
         const nb = byId.get(newId), agg = byId.get(aggId);
         if (progressed && nb && agg && nb.owner === 'FR' && agg.accessOwner === 'JP') nb.accessOwner = 'JP'; // 進駐フラグと集約側使用権の両方が残る場合のみ継承
