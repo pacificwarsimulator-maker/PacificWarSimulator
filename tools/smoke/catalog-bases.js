@@ -1147,6 +1147,33 @@ try {
     });
   check('陸海整合: 鉄道・公路が海を横切らない（例外除く全路線）', railViol.length === 0,
     railViol.map((r) => r.name).join(','));
+  // 地形残り2026-12-24: 非渡船の海上連続区間は端点0.2度除外で6nm（0.1度）以下
+  // （沿岸鉄道が湾を切る13辺の via 是正。渡船・連絡船・水運は対象外）
+  const maxSeaRunExcl = (pts) => {
+    const lens = pts.slice(1).map((b, i) => Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1]));
+    const total = lens.reduce((a, b) => a + b, 0);
+    let run = 0, mx = 0, travelled = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]], seg = lens[i - 1];
+      const steps = Math.max(2, Math.ceil(seg / 0.01));
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps, d = travelled + seg * t;
+        if (d < 0.2 || total - d < 0.2) { run = 0; continue; }
+        if (!sr.isLand(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) { run += seg / steps; mx = Math.max(mx, run); }
+        else run = 0;
+      }
+      travelled += seg;
+    }
+    return mx;
+  };
+  const railSeaViol = world2.STRATEGIC_RAILWAYS
+    .filter((rw) => rw.chokepoint !== 'ferry' && !/連絡船|渡船|水運/.test(rw.name))
+    .filter((rw) => {
+      const f = rows2.get(rw.from), t = rows2.get(rw.to);
+      return f && t && maxSeaRunExcl([[f[4], f[5]], ...(rw.via || []), [t[4], t[5]]]) > 0.1;
+    });
+  check('陸海整合: 非渡船陸路の海上連続区間が6nm以下（端点0.2度除外）', railSeaViol.length === 0,
+    railSeaViol.map((r) => r.name).join(','));
   // 海路が陸地を横切らない（代表港ペア、端点0.4度以内除外、陸上区間0.3度以下）
   const maxLandRun = (pts, exclA = 0.4, exclB = 0.4) => {
     let run = 0, mx = 0, travelled = 0;

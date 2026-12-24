@@ -1759,8 +1759,8 @@ try {
   // NZ南島・タスマニアの手書き粗リングは実データへ置換され、オークランド拠点座標は
   // 実地形では陸判定になる（港湾座標として正しく、座標は動かさない）。
   check('海岸線第2段階: ハウラキ湾・ウェリントン港が海判定で北島/南島/タスマニア内陸は陸判定',
-    globalThis.SolomonCoastline.length === 1424
-    && globalThis.SolomonCoastline.reduce((acc, r) => acc + r.length / 2, 0) === 34045
+    globalThis.SolomonCoastline.length === 1433 // 全球1424＋環礁・小島手書き補完9件（2026-12-24）
+    && globalThis.SolomonCoastline.reduce((acc, r) => acc + r.length / 2, 0) === 34117
     && [[-36.84, 174.78], [-36.65, 174.95], [-36.78, 174.92], [-41.35, 174.85]]
       .every(([la, lo]) => !sr.isLand(la, lo))
     && [[-37.8, 175.3], [-43.6, 171.2], [-42.0, 146.6]].every(([la, lo]) => sr.isLand(la, lo))

@@ -506,8 +506,8 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 103 // 地形・地理データ細部2026-12-22（plateau/forest追加・中国山脈・砂漠平野是正）
-    && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest'].includes(r.kind)
+    smap.TERRAIN_REGIONS.length === 112 // 地形・地理データ細部2026-12-22＋残り2026-12-24（steppe/savanna/tundra追加）
+    && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest', 'steppe', 'savanna', 'tundra'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === 16.0 && r.lon === 98.5)
@@ -545,6 +545,44 @@ try {
       const seaPts = typeof isLand === 'function' && trenches.slice(-6)
         .every((f) => f.coords.every(([la, lo]) => !isLand(la, lo > 180 ? lo - 360 : lo)));
       return selfFree && seaPts; })());
+  check('地形残り: 環礁9件陸判定・海底地形自己交差なし・新種別・国境年代切替（2026-12-24）',
+    (() => { const gd = globalThis.SolomonGeoData; const sr = globalThis.SolomonSeaRoute;
+      const rows = globalThis.SolomonStrategicWorld.STRATEGIC_BASE_ROWS;
+      const atolls = ['iwo_jima', 'wake', 'midway', 'johnston', 'palmyra', 'eniwetok', 'wotje', 'roi_namur', 'woleai'];
+      const atollLand = atolls.every((id) => { const r = rows.find((x) => x[0] === id); return r && sr.isLand(r[4], r[5]); });
+      const norm = (lon) => (lon < -30 ? lon + 360 : lon);
+      const segX = (a, b, c, d) => { const r = [b[0] - a[0], b[1] - a[1]], t = [d[0] - c[0], d[1] - c[1]];
+        const den = r[0] * t[1] - r[1] * t[0]; if (!den) return false;
+        const u = ((c[0] - a[0]) * t[1] - (c[1] - a[1]) * t[0]) / den;
+        const v = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+        return u > 0.001 && u < 0.999 && v > 0.001 && v < 0.999; };
+      const bathyFree = gd.BATHYMETRY.every((f) => { const pts = f.coords.map(([la, lo]) => [la, norm(lo)]);
+        for (let i = 0; i < pts.length; i++) for (let j = i + 2; j < pts.length; j++) {
+          if (i === 0 && j === pts.length - 1) continue;
+          if (segX(pts[i], pts[(i + 1) % pts.length], pts[j], pts[(j + 1) % pts.length])) return false;
+        } return true; });
+      const count = (k) => smap.TERRAIN_REGIONS.filter((r) => r.kind === k).length;
+      const bordersAt = (y) => gd.POLITICAL_BORDERS
+        .filter((b) => (b.fromYear == null || y >= b.fromYear) && (b.toYear == null || y <= b.toYear)).length;
+      return atollLand && bathyFree
+        && count('steppe') === 5 && count('savanna') === 5 && count('tundra') === 3 && count('plain') === 16
+        && gd.POLITICAL_BORDERS.length === 26 // 監査2026-12-24: 東パキスタン2線追加・満州北境全期間化・タイ仏印返還1947年化・陝甘寧存続
+        && bordersAt(1935) === 15 && bordersAt(1941) === 18 && bordersAt(1945) === 19
+        && bordersAt(1946) === 16 && bordersAt(1947) === 19; })());
+  check('地形残り監査: 非渡船via全点陸上・補完リング生成物一致（2026-12-24）',
+    (() => { const sr = globalThis.SolomonSeaRoute;
+      const rail = globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS;
+      const viaLand = rail.filter((r) => r.chokepoint !== 'ferry')
+        .every((r) => (r.via || []).every(([la, lo]) => sr.isLand(la, lo)));
+      // 補完表（tools/build-coastline.js）と生成物末尾9リングの一致をオフラインで固定する
+      const fs2 = require('fs'); const path2 = require('path');
+      const toolSrc = fs2.readFileSync(path2.join(__dirname, '..', 'build-coastline.js'), 'utf8');
+      const m = toolSrc.match(/const SUPPLEMENT_RINGS = (\[[\s\S]*?\n\]);/);
+      const supplement = m ? JSON.parse(m[1].replace(/\/\/[^\n]*/g, '').replace(/,\s*\]/g, ']')) : null;
+      const coast = globalThis.SolomonCoastline;
+      const tail = coast.slice(-9).map((flat) => { const pts = [];
+        for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]); return pts; });
+      return viaLand && supplement && JSON.stringify(supplement) === JSON.stringify(tail); })());
   // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
