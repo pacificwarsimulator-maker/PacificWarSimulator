@@ -217,7 +217,9 @@
   const AA_REFIT_DELTA_BY_ROLE = {
     aa_1943: { BB: 6, CV: 6, CA: 6, CL: 6, CVL: 4, CVE: 4, CS: 4, AV: 4, AS: 3, AR: 3, AO: 3, AF: 3, LSV: 4, AMC: 4, APD: 3, DD: 4, DE: 3, PB: 2, TP: 2, SS: 0 },
     aa_1944: { BB: 10, CV: 10, CA: 10, CL: 10, CVL: 7, CVE: 7, CS: 7, AV: 6, AS: 5, AR: 5, AO: 5, AF: 5, LSV: 7, AMC: 7, APD: 5, DD: 6, DE: 5, PB: 4, TP: 4, SS: 0 },
-    aa_defense: { TP: 3, AO: 3, AS: 3, AR: 3, AF: 3, AMC: 3, AV: 3 }
+    // PB・LSVは2026-12-24日本補助艦切り分けで追加（特設砲艦・神州丸）。
+    // 表に無い艦種へ付けると既定値+4になるため、候補を持つ艦種は必ず載せる。
+    aa_defense: { TP: 3, AO: 3, AS: 3, AR: 3, AF: 3, AMC: 3, AV: 3, PB: 2, LSV: 3 }
   };
   // 汎用対潜改装の整合（2026-12-23）: 対空改装と同じく艦種別に逓減する。
   // 一律+8では爆雷36個の第十三号型駆潜艇が27となり、爆雷120個の日振型
@@ -263,9 +265,11 @@
     matsu_dd: { aa: 14, armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数' } },
     ise_hybrid_bb: { refitOptions: [] },
     mogami_aviation_ca: { refitOptions: [] },
-    chitose_cs: { aa: 10 }, mizuho_cs: { aa: 10 }, nisshin_cs: { aa: 10 },
+    // 瑞穂型・日進型は2026-12-24日本補助艦切り分けで竣工時兵装を
+    // 派生上書きへ移し、一律10の上書きから外した（瑞穂12・日進11）。
+    chitose_cs: { aa: 10 },
     lsv_akitsumaru: { aa: 10 }, lsv_nigitsumaru: { aa: 10, airCap: 0 },
-    akitsushima_av: { weaponLabels: { sec_p: '12.7cm連装高角砲・40mm機銃', sec_s: '12.7cm連装高角砲・40mm機銃' } },
+    akitsushima_av: { weaponLabels: { mg1: '前部12.7cm連装高角砲', mg2: '後部12.7cm連装高角砲', sec_p: '12.7cm連装高角砲・25mm機銃', sec_s: '12.7cm連装高角砲・25mm機銃' } },
     hayasui_ao: { refitOptions: [] },
     // 米国主力艦・空母・巡洋艦: 基礎を就役時へ戻し、改装で後期値へ到達させる
     lexington_cv: { aa: 16, maxKt: 33, refitOptions: ['aa_1943', 'aa_1944'],
@@ -586,8 +590,10 @@
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
     return null;
   }
-  function aaModLabel(owner, presetKey) {
+  function aaModLabel(owner, presetKey, classKey) {
     if (presetKey === 'aa_defense') {
+      // 神州丸の増備は海軍の25mmでなく陸軍の九八式20mm高射機関砲
+      if (classKey === 'lsv_shinshumaru') return '九八式20mm高射機関砲増設';
       if (owner === 'JP') return '25mm連装機銃増設';
       if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃増設';
       return '20mm機銃増設';
@@ -597,13 +603,13 @@
     if (owner === 'FR' || owner === 'NL') return 'ボフォース40mm・20mm機銃増設';
     return '40mm・20mm機銃増設';
   }
-  function secGunLabelForClass(base, mods, originalLabel) {
+  function secGunLabelForClass(base, mods, originalLabel, classKey) {
     const applied = modArray(mods);
     const conversion = applied.find((mk) => REFIT_PRESETS[mk]?.convertMap && REFIT_PRESETS[mk]?.secGunLabel);
     if (conversion) return REFIT_PRESETS[conversion].secGunLabel;
     const generic = ['aa_1944', 'aa_1943', 'aa_defense'].find((mk) => applied.includes(mk));
     if (!generic) return originalLabel;
-    const label = aaModLabel(base?.owner, generic);
+    const label = aaModLabel(base?.owner, generic, classKey);
     return originalLabel.includes(label) ? originalLabel : `${originalLabel}＋${label}`;
   }
 
@@ -640,7 +646,7 @@
     const armorScale = CLASS_ARMOR_SCALE[classKey] || 1.0;
     return tpl.map(([id, fallback, type, pos, side, armor]) => {
       const originalLabel = wLabels[id] || fallback;
-      return { id, label: type === 'secGun' ? secGunLabelForClass(base, mods, originalLabel) : originalLabel,
+      return { id, label: type === 'secGun' ? secGunLabelForClass(base, mods, originalLabel, classKey) : originalLabel,
         type, pos, side, armor: Math.max(1, Math.round(armor * armorScale)), hp: 100, fire: 0, flood: 0, submerged: false };
     });
   }
@@ -1203,7 +1209,7 @@
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
     const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasAaDefense ? 'aa_defense' : undefined;
     const mgWithRefit = genericAaMod && !String(baseArm.mg || '').includes('機銃増設')
-      ? `${baseArm.mg}＋${aaModLabel(base.owner, genericAaMod)}` : baseArm.mg;
+      ? `${baseArm.mg}＋${aaModLabel(base.owner, genericAaMod, ship.classKey)}` : baseArm.mg;
     const armament = {
       ...baseArm,
       mg: mgWithRefit,

@@ -2330,7 +2330,7 @@
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
     createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
     isProductionOpen, getProductionWindow, procurementProductionOpen,
-    LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap, seedLimitedUnitLedger,
+    LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap, seedLimitedUnitLedger, limitedKeysOf,
     STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState
   };
 })(window);

@@ -519,7 +519,7 @@
       return fail(`「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。`, quote);
     }
     // 後期艦級は対空・対潜兵装が諸元へ焼き付け済みのため、同年代改装の二重計上を防ぐ
-    if (['aa_1943', 'aa_1944', 'asw_upgrade'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
+    if (['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
       return fail(`${ship.name}（${sc.name}）は就役時から同水準の兵装を備えています。`, quote);
     }
     if (reqTechs.length) {
@@ -549,7 +549,12 @@
     // ある場合、新造・改装の二重出現を防ぐ。工事中の変換・建造キューも
     // 上限カウントに含まれる（countLimitedHoldings が cappedTarget も数える）。
     if ((preset.uniqueTarget || preset.cappedTarget) && targetKey && strategicState) {
-      const room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, ownerSide, 'ship', targetKey);
+      let room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, ownerSide, 'ship', targetKey);
+      // 変換元が変換先の別名合算対象（千歳型水母→軽空母）の場合、自艦は
+      // 既に上限カウントへ入っているため、枠を1つ戻して判定する。
+      // 戻さないと千歳・千代田の2隻保有で軽空母化が恒常的に施工不能になる
+      // （2026-12-24補助艦監査）。
+      if (room != null && global.SolomonStrategicWorld?.limitedKeysOf?.('ship', targetKey)?.includes(ship.classKey)) room += 1;
       if (room != null && room < 1) {
         const targetName = shipApi.SHIP_CLASSES[targetKey]?.name || targetKey;
         const capTotal = global.SolomonStrategicWorld?.limitedCapOf?.('ship', targetKey)?.total || 1;
@@ -1709,6 +1714,8 @@
             sh.refitJob = null;
             if (targetKey && (preset.uniqueTarget || preset.cappedTarget)) {
               let room = global.SolomonStrategicWorld?.limitedCapRoom?.(strategicState, f.owner, 'ship', targetKey)?? 1;
+              // 見積りと同じく、別名合算では自艦分を戻す（千歳型軽空母化）
+              if (global.SolomonStrategicWorld?.limitedKeysOf?.('ship', targetKey)?.includes(sh.classKey)) room += 1;
               if (room <= 0) {
                 (strategicState.fleets || []).forEach((of) => (of.ships || []).forEach((osh) => {
                       if (osh === sh || osh.sunk ||!osh.refitJob) return;
@@ -1740,7 +1747,12 @@
               // 上限台帳への加算は艦級変更前に行う（変更後だと台帳種付けが
               // 変換済みの自艦を保有として数え、加算と二重計上になって
               // 生涯2隻の2隻目が完了できなくなる。2026-12-23改装第1段階）
-              if (preset.uniqueTarget || preset.cappedTarget) global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', effectiveTargetKey, 1);
+              // 別名合算の変換（千歳型水母→軽空母）は台帳へ既に入っているため
+              // 加算しない（加算すると生涯枠を二重に消費する）
+              if ((preset.uniqueTarget || preset.cappedTarget)
+                && !global.SolomonStrategicWorld?.limitedKeysOf?.('ship', effectiveTargetKey)?.includes(sh.classKey)) {
+                global.SolomonStrategicWorld?.commitLimitedCap?.(strategicState, f.owner, 'ship', effectiveTargetKey, 1);
+              }
               sh.classKey = effectiveTargetKey;
               // 変換プリセット自体と、変換先諸元に吸収される汎用改装は残さない
               // （残るとdeltaが変換先諸元へ二重計上される）
@@ -1756,7 +1768,14 @@
                 // 北上型重雷装は対空12・対潜を諸元へ吸収済み。汎用改装を残すと二重計上になる。
                 : effectiveTargetKey === 'kitakami_torpedo_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade']
                 // 多摩・木曾型防空軽巡は対空20・対潜14を諸元へ吸収済み。
-                : effectiveTargetKey === 'tama_aa_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
+                : effectiveTargetKey === 'tama_aa_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade']
+                // 千歳型軽空母・最上型航空巡・摩耶型防空重巡は対空を諸元へ
+                // 吸収済み。五十鈴型防空軽巡は対潜も吸収済み。汎用改装を
+                // 残すと施工順序で到達値が変わり二重計上になる
+                // （2026-12-24補助艦監査）。
+                : ['chitose_cvl', 'mogami_aviation_ca', 'maya_aa_ca'].includes(effectiveTargetKey)
+                  ? [pk, 'aa_1943', 'aa_1944']
+                : effectiveTargetKey === 'isuzu_aa_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });

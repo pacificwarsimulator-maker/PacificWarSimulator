@@ -102,8 +102,127 @@ try {
     && ships.SHIP_CLASSES.minelayer_okijima.note.includes('25mm機銃は未装備')
     && aaWithMods('minelayer_okijima', []) === 7
     && aaWithMods('minelayer_okijima', ['aa_defense']) === 10
-    && ships.SHIP_CLASSES.aux_cruiser.aa === 10
-    && ships.SHIP_CLASSES.minelayer_tsugaru.aa === 14);
+    && ships.SHIP_CLASSES.minelayer_tsugaru.aa === 10);
+  // 1939年以前解禁の日本補助艦 竣工時兵装切り分け（2026-12-24）:
+  // 竣工時姿と一致する千歳型・伏見型・明石は文面の年代明記のみ。
+  // 瑞穂型・日進型は派生上書きで竣工時兵装へ。特設砲艦・神州丸・
+  // 神川丸級・特設巡洋艦は基礎対空を下げ汎用改装で戦時姿へ到達。
+  // 鴻型は竣工時40mm機銃へ是正し aa_1944 を到達手段に加える。
+  // 派生漏れ（秋津洲型・沖島型・津軽型・一等／二等輸送艦）も固定する。
+  check('歴史考証: 日本補助艦の竣工時兵装切り分けと段階改装の到達値',
+    ships.SHIP_CLASSES.chitose_cs.aa === 10
+    && ships.SHIP_CLASSES.chitose_cs.armament.mg.includes('1938年竣工時')
+    && ships.SHIP_CLASSES.mizuho_cs.aa === 12
+    && ships.SHIP_CLASSES.mizuho_cs.armament.main.includes('12.7cm連装高角砲×3基')
+    && ships.SHIP_CLASSES.mizuho_cs.armament.mg.includes('25mm連装機銃×10基(20挺)（1939年竣工時）')
+    && aaWithMods('mizuho_cs', ['aa_1944']) === 19
+    && ships.SHIP_CLASSES.nisshin_cs.aa === 11
+    && ships.SHIP_CLASSES.nisshin_cs.armament.main.includes('14cm連装砲×3基')
+    && ships.SHIP_CLASSES.nisshin_cs.armament.mg.includes('25mm三連装機銃×8基(24挺)（1942年竣工時）')
+    && aaWithMods('nisshin_cs', ['aa_1944']) === 18
+    && ships.SHIP_CLASSES.aux_gunboat.aa === 3
+    && JSON.stringify(ships.SHIP_CLASSES.aux_gunboat.refitOptions) === '["aa_defense","asw_upgrade"]'
+    && ships.SHIP_CLASSES.aux_gunboat.armament.mg.startsWith('13mm機銃')
+    && aaWithMods('aux_gunboat', ['aa_defense']) === 5
+    && ships.SHIP_CLASSES.fushimi_gunboat.aa === 5
+    && ships.SHIP_CLASSES.fushimi_gunboat.armament.mg.includes('25mm連装機銃×1基(2挺)（1939年竣工時）')
+    && ships.SHIP_CLASSES.lsv_shinshumaru.aa === 7
+    && JSON.stringify(ships.SHIP_CLASSES.lsv_shinshumaru.refitOptions) === '["aa_defense","aa_1944"]'
+    && ships.SHIP_CLASSES.lsv_shinshumaru.armament.mg.includes('1939年制式後に装備')
+    && aaWithMods('lsv_shinshumaru', ['aa_defense']) === 10
+    && aaWithMods('lsv_shinshumaru', ['aa_defense', 'aa_1944']) === 17
+    && ships.SHIP_CLASSES.av_kamikawa.aa === 7
+    && JSON.stringify(ships.SHIP_CLASSES.av_kamikawa.refitOptions) === '["aa_defense","aa_1944"]'
+    && ships.SHIP_CLASSES.av_kamikawa.armament.mg.startsWith('九二式7.7mm機銃')
+    && aaWithMods('av_kamikawa', ['aa_defense']) === 10
+    && aaWithMods('av_kamikawa', ['aa_defense', 'aa_1944']) === 16
+    && ships.SHIP_CLASSES.aux_cruiser.aa === 6
+    && JSON.stringify(ships.SHIP_CLASSES.aux_cruiser.refitOptions) === '["aa_1943","asw_upgrade"]'
+    && ships.SHIP_CLASSES.aux_cruiser.armament.main.includes('安式15cm単装砲×8門')
+    && ships.SHIP_CLASSES.aux_cruiser.armament.aaGun === 'なし'
+    && ships.SHIP_CLASSES.aux_cruiser.armament.mg.startsWith('13mm連装機銃×2基')
+    && aaWithMods('aux_cruiser', ['aa_1943']) === 10
+    && ships.SHIP_CLASSES.akashi_ar.aa === 10
+    && ships.SHIP_CLASSES.akashi_ar.armament.mg.includes('1939年竣工時')
+    && ships.SHIP_CLASSES.otori_tb.aa === 6
+    && JSON.stringify(ships.SHIP_CLASSES.otori_tb.refitOptions) === '["aa_1944","asw_upgrade"]'
+    && ships.SHIP_CLASSES.otori_tb.armament.mg.startsWith('毘式40mm単装機銃×1挺')
+    && aaWithMods('otori_tb', ['aa_1944']) === 10
+    && ships.SHIP_CLASSES.akitsushima_av.aa === 10
+    && JSON.stringify(ships.SHIP_CLASSES.akitsushima_av.refitOptions) === '["aa_1944"]'
+    && JSON.stringify(ships.SHIP_CLASSES.minelayer_okijima.refitOptions) === '["aa_defense","asw_upgrade"]'
+    && JSON.stringify(ships.SHIP_CLASSES.minelayer_tsugaru.refitOptions) === '["aa_1944","asw_upgrade"]'
+    && aaWithMods('minelayer_tsugaru', ['aa_1944']) === 17
+    && ships.SHIP_CLASSES.minelayer_tsugaru.armament.mg.includes('25mm連装機銃×2基(4挺)（1941年竣工時')
+    && ships.SHIP_CLASSES.akitsushima_av.armament.mg.includes('25mm連装機銃×2基(4挺)（1942年竣工時')
+    && ships.SHIP_CLASSES.transport_no1.aa === 10
+    && ships.SHIP_CLASSES.transport_no1.armament.main.includes('12.7cm連装高角砲×1基')
+    && ships.SHIP_CLASSES.transport_no2.aa === 8
+    && ships.SHIP_CLASSES.transport_no2.armament.main.includes('8cm単装高角砲×1門')
+    // 同種検索の固定: 1939年以前解禁の日本補助艦で基礎機銃文面に
+    // 25mm／20mmを含む艦級は、全て年代明記（竣工時・戦時増備・
+    // 制式後・改装時・換装）を持つこと。
+    && Object.values(ships.SHIP_CLASSES).every((cls) => {
+      const auxRoles = ['CS', 'AV', 'AMC', 'AR', 'AS', 'AO', 'AF', 'LSV', 'PB', 'TP', 'APD'];
+      if (cls.owner !== 'JP' || !auxRoles.includes(cls.role)) return true;
+      if (!(cls.build?.minYear <= 1939)) return true;
+      const mg = cls.armament?.mg || '';
+      if (!/25mm|20mm/.test(mg)) return true;
+      return /竣工時|戦時増備|制式後|改装時|換装/.test(mg);
+    }));
+  // 補助艦切り分け監査（2026-12-24）: 区画ラベルが基礎姿とずれていた
+  // 3件（特設砲艦・神川丸級・鴻型）と秋津洲型の主砲ラベルを是正。
+  // 神州丸の aa_defense 実効機銃文面は九八式20mmで表示する。
+  check('バグチェック: 補助艦の区画ラベルは基礎姿と一致し神州丸は20mm表示',
+    ships.SHIP_CLASSES.aux_gunboat.weaponLabels.sec_m === '艦首12cm単装砲・13mm機銃'
+    && ships.SHIP_CLASSES.av_kamikawa.weaponLabels.sec_p === '12cm高角砲・7.7mm機銃'
+    && ships.SHIP_CLASSES.otori_tb.weaponLabels.sec_m === '毘式40mm単装機銃'
+    && ships.SHIP_CLASSES.akitsushima_av.weaponLabels.mg1 === '前部12.7cm連装高角砲'
+    && ships.SHIP_CLASSES.akitsushima_av.weaponLabels.sec_p.includes('25mm機銃')
+    && ships.getShipEffectiveStats(ships.ensureShipState(
+      { name: '検証艦', classKey: 'lsv_shinshumaru', mods: ['aa_defense'] }))
+      .armament.mg.includes('九八式20mm高射機関砲増設')
+    && !ships.getShipEffectiveStats(ships.ensureShipState(
+      { name: '検証艦', classKey: 'lsv_shinshumaru', mods: ['aa_defense'] }))
+      .armament.mg.includes('25mm連装機銃増設'));
+  // 千歳型軽空母化の到達可能性（2026-12-24補助艦監査）: 変換元が変換先の
+  // 別名合算対象のため、千歳・千代田2隻保有（建造キュー含む）でも自艦分を
+  // 戻して見積りが通ること。変換先4型の汎用改装吸収は実経路で固定する。
+  {
+    const econ = globalThis.SolomonStrategicEconomy;
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    st.eraYear = 1944;
+    st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_25mm_aa_net'];
+    const kure = st.bases.find((b) => b.id === 'kure');
+    Object.assign(kure, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
+    const mk = (name, classKey, mods = []) => ({ name, classKey, sunk: false, mods, refits: [...mods], airUnits: {} });
+    const chitose = mk('千歳', 'chitose_cs', ['aa_1944']);
+    const maya = mk('摩耶', 'takao_ca', ['aa_1944']);
+    const isuzu = mk('五十鈴', 'nagara_cl', ['aa_1944', 'asw_upgrade']);
+    st.fleets.push({ id: 'aux_audit_f', name: '監査検証隊', short: '監査検証', owner: 'JP', type: 'CV',
+      dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon, ships: [chitose, maya, isuzu] });
+    const qChitose = econ.quoteShipRefit(chitose, 'chitose_carrier_refit', kure, st, { ownerSide: 'JP' });
+    const rChitose = econ.startShipRefit(chitose, 'chitose_carrier_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (chitose.refitJob) chitose.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    st.eraYear = 1944;
+    const rMaya = econ.startShipRefit(maya, 'maya_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (maya.refitJob) maya.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    st.eraYear = 1944;
+    const rIsuzu = econ.startShipRefit(isuzu, 'isuzu_aa_refit', kure, st, { waiveCost: true, ownerSide: 'JP' });
+    if (isuzu.refitJob) isuzu.refitJob.daysLeft = 1;
+    api.processStrategicTurn(st);
+    check('バグチェック: 千歳型軽空母化は2隻保有でも施工でき変換先で汎用改装を吸収',
+      qChitose.ok && rChitose.ok && rMaya.ok && rIsuzu.ok
+      && chitose.classKey === 'chitose_cvl'
+      && ships.getShipEffectiveStats(chitose).aa === 16
+      && !(chitose.mods || []).includes('aa_1944')
+      && maya.classKey === 'maya_aa_ca' && ships.getShipEffectiveStats(maya).aa === 30
+      && isuzu.classKey === 'isuzu_aa_cl' && ships.getShipEffectiveStats(isuzu).aa === 28
+      && !(isuzu.mods || []).includes('asw_upgrade'),
+      JSON.stringify([qChitose, rChitose, rMaya, rIsuzu, chitose.classKey, maya.classKey, isuzu.classKey]));
+  }
   // 変換型改装の候補漏れ（2026-12-24 間宮対空是正のバグチェック）:
   // 派生艦級が土台の変換候補を継承すると、艦級が変わらないまま
   // deltaだけ付く工事になる。登録時正規化で変換元以外の候補を落とし、
