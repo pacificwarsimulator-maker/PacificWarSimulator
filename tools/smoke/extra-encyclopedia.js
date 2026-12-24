@@ -1775,6 +1775,78 @@ try {
       && episodes.jp_cavalry.includes('騎兵3個中隊と機関銃中隊')
       && episodes.jp_cavalry.includes('1941年に騎兵科は戦車兵と統合')
       && !episodes.jp_cavalry.includes('役割は次第に縮小した'));
+    // 九二式重機関銃登録（2026-12-24）: 図鑑は通常絵のみ、
+    // 火災絵・潜行絵なし、マキシム重機関銃・二四式重機関銃・
+    // M1917A1重機関銃へ漏れない
+    const type92HmgEntry = all.find((e) => e.kind === 'ground' && e.key === 'type92_hmg');
+    const type92HmgHtml = enc.detailHtml(type92HmgEntry);
+    check('兵器イラスト: 九二式重機関銃は図鑑で通常絵のみ・隣接装備へ漏れない',
+      all.filter((e) => e.key === 'type92_hmg').length === 1
+      && enc.filterEntries({ query: '九二式重機関銃' })
+        .some((e) => e.key === 'type92_hmg')
+      && enc.filterEntries({ query: '重機関銃' })
+        .some((e) => e.key === 'type92_hmg')
+      && type92HmgHtml.includes('src="assets/weapon-art/ground/type92_hmg.svg?v=')
+      && !type92HmgHtml.includes('type92_hmg_fire.svg')
+      && !type92HmgHtml.includes('type92_hmg_submerged.svg')
+      && !type92HmgHtml.includes('jp_cavalry.svg')
+      && type92HmgHtml.includes('九二式重機関銃')
+      && type92HmgHtml.includes('7.7mm空冷式・30発保弾板給弾')
+      && type92HmgHtml.includes('width="1280" height="720"')
+      && type92HmgHtml.includes('class="enc-art enc-art-ground"')
+      && type92HmgHtml.includes('alt="九二式重機関銃のイラスト"')
+      && !type92HmgHtml.includes('イラストは姿の一例です')
+      && type92HmgHtml.includes('onerror=')
+      && (type92HmgHtml.match(/<img/g) || []).length === 1
+      && manifest.path('ground', 'type92_hmg', false)
+        === `assets/weapon-art/ground/type92_hmg.svg?v=${manifest.ground.type92_hmg[2]}`
+      && /^[0-9a-f]{8}$/.test(manifest.ground.type92_hmg[2])
+      && manifest.path('ground', 'type92_hmg', true) === null
+      && manifest.path('ground', 'type92_hmg', 'submerged') === null
+      && JSON.stringify(manifest.size('ground', 'type92_hmg', false)) === '[1280,720]'
+      && manifest.ground.type92_hmg[2] !== manifest.ground.jp_cavalry[2]
+      && manifest.path('ground', 'su_maxim_hmg', false) === null
+      && manifest.path('ground', 'cn_type24_hmg', false) === null
+      && manifest.path('ground', 'm1917a1_hmg', false) === null
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'su_maxim_hmg'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'cn_type24_hmg'))
+        .includes('<img')
+      && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'm1917a1_hmg'))
+        .includes('<img'));
+    const groundTypes92 = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    check('九二式重機関銃: 武装表記・エピソード採用年と口径を明記',
+      groundTypes92.type92_hmg.note.includes('7.7mm空冷式・30発保弾板給弾')
+      && type92HmgHtml.includes('7.7mm空冷式・30発保弾板給弾')
+      && groundTypes92.type92_hmg.softAttack === groundTypes92.su_maxim_hmg.softAttack
+      && groundTypes92.type92_hmg.defense === groundTypes92.cn_type24_hmg.defense
+      && episodes.type92_hmg.includes('1932年に制式採用された7.7mm重機関銃')
+      && episodes.type92_hmg.includes('30発保弾板で給弾')
+      && episodes.type92_hmg.includes('毎分約450発'));
+    // 九二式重機関銃監査（2026-12-24）: 他の重機関銃全件へ
+    // イラストが漏れず、隣接3件の口径表記欠落を是正
+    const otherHmgKeys = ['su_maxim_hmg', 'cn_type24_hmg', 'm1917a1_hmg',
+      'm2hb_hmg', 'cn_maxim_hmg', 'ccp_hmg', 'uk_vickers_mmg',
+      'vickers_m23_hmg', 'schwarzlose_m12', 'colt_browning_m30_127',
+      'fr_hotchkiss_m1914', 'au_vickers_mmg', 'th_vickers_hmg'];
+    check('九二式重機関銃監査: 他重機関銃へ漏れず隣接口径表記を是正',
+      otherHmgKeys.every((k) => groundTypes92[k]
+        && manifest.path('ground', k, false) === null
+        && !enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === k))
+          .includes('<img'))
+      && groundTypes92.su_maxim_hmg.note.includes('7.62mm水冷式・ベルト給弾')
+      && groundTypes92.cn_type24_hmg.note.includes('7.92mm水冷式・ベルト給弾')
+      && groundTypes92.m1917a1_hmg.note.includes('7.62mm（.30-06）水冷式・ベルト給弾')
+      && episodes.su_maxim_hmg.includes('7.62mmのM1910')
+      && episodes.cn_type24_hmg.includes('7.92mm二四式水冷重機関銃')
+      && episodes.m1917a1_hmg.includes('7.62mm（.30-06）水冷式')
+      && Object.keys(manifest.ship).length === 29
+      && Object.keys(manifest.shipFire).length === 26
+      && Object.keys(manifest.shipSubmerged).length === 3
+      && Object.keys(manifest.shipRefit).length === 1
+      && Object.keys(manifest.shipRefitFire).length === 1
+      && Object.keys(manifest.air).length === 6
+      && Object.keys(manifest.ground).length === 9);
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
       airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
@@ -2004,7 +2076,7 @@ try {
       && Object.keys(manifest.shipRefit).length === 1
       && Object.keys(manifest.shipRefitFire).length === 1
       && Object.keys(manifest.air).length === 6
-      && Object.keys(manifest.ground).length === 8
+      && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
