@@ -118,7 +118,7 @@
     aa_1943: { label: '対空兵装強化（第一段階）', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
     aa_1944: { label: '対空機銃増設（第二段階）', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
     asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0 }, // deltaAswは艦種別表 ASW_REFIT_DELTA_BY_ROLE が正本
-    aa_defense: { label: '自衛用対空機銃装備', kind: 'fieldMod', minYear: 1938, deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' },
+    aa_defense: { label: '対空機銃換装・増設（中間増備）', kind: 'fieldMod', minYear: 1938, deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: -1, secGunLabel: '25mm連装機銃' },
     // 年代別艦級（改装前仕様）から改装後仕様への大改装
     ise_modernize: { label: '近代化大改装（機関換装・対空兵装増備）', kind: 'refit', minYear: 1935, days: 540, deltaCruiseKt: 1, deltaMaxKt: 2, deltaAa: 7, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '14cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { ise_1935_bb: 'ise_bb' } },
     fuso_aa_refit: { label: '対空兵装増備改装', kind: 'refit', minYear: 1936, days: 270, deltaCruiseKt: 1, deltaMaxKt: 1, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, secGunLabel: '15cm単装副砲・12.7cm高角砲・25mm機銃', convertMap: { fuso_1935_bb: 'fuso_bb' } },
@@ -219,7 +219,11 @@
     aa_1944: { BB: 10, CV: 10, CA: 10, CL: 10, CVL: 7, CVE: 7, CS: 7, AV: 6, AS: 5, AR: 5, AO: 5, AF: 5, LSV: 7, AMC: 7, APD: 5, DD: 6, DE: 5, PB: 4, TP: 4, SS: 0 },
     // PB・LSVは2026-12-24日本補助艦切り分けで追加（特設砲艦・神州丸）。
     // 表に無い艦種へ付けると既定値+4になるため、候補を持つ艦種は必ず載せる。
-    aa_defense: { TP: 3, AO: 3, AS: 3, AR: 3, AF: 3, AMC: 3, AV: 3, PB: 2, LSV: 3 }
+    aa_defense: { TP: 3, AO: 3, AS: 3, AR: 3, AF: 3, AMC: 3, AV: 3, PB: 2, LSV: 3,
+      // 日本戦闘艦の年代粒度（2026-12-24）: 1938〜42年の13mm→25mm換装・増設。
+      // BB/CV・CA/CL +3、CVL/CVE・DD +2、SS +1。表に無い艦種は既定値+4へ
+      // 落ちるため、候補を持つ艦種は必ず載せる。
+      BB: 3, CV: 3, CA: 3, CL: 3, CVL: 2, CVE: 2, DD: 2, SS: 1 }
   };
   // 汎用対潜改装の整合（2026-12-23）: 対空改装と同じく艦種別に逓減する。
   // 一律+8では爆雷36個の第十三号型駆潜艇が27となり、爆雷120個の日振型
@@ -253,16 +257,16 @@
   const AA_CONSISTENCY_OVERRIDES = {
     // 日本: 両方累積の解消、後期姿の分離艦級、護衛空母・水母・特殊船の基礎是正
     hiyo_cv: { aa: 14 },
-    taiyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
-    kaiyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
-    shinyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
-    unyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
-    chuyo_cve: { aa: 10, armament: { aaGun: '高角砲', mg: '25mm機銃' } },
-    tachibana_dd: { armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数' } },
-    agano_cl: { aa: 14, refitOptions: ['aa_1943', 'asw_upgrade'] },
-    oyodo_cl: { aa: 18, refitOptions: ['aa_1943', 'asw_upgrade'] },
-    shimakaze_dd: { aa: 12, armament: { main: '12.7cm連装砲×3基(6門)', aaGun: '主砲兼対空（限定的）', mg: '25mm連装機銃×2基(4挺)・13mm機銃' } },
-    matsu_dd: { aa: 14, armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数' } },
+    taiyo_cve: { aa: 8, armament: { aaGun: '高角砲', mg: '12cm単装高角砲×4門・25mm連装機銃×2基・13mm四連装2基（竣工時）' } },
+    kaiyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '高角砲', mg: '12.7cm連装高角砲×4基・25mm三連装機銃×8基（竣工時）' } },
+    shinyo_cve: { aa: 12, refitOptions: [], armament: { aaGun: '高角砲', mg: '12.7cm連装高角砲×4基・25mm三連装機銃×10基（竣工時）' } },
+    unyo_cve: { aa: 9, armament: { aaGun: '高角砲', mg: '12cm単装高角砲×4門・25mm連装機銃×4基（竣工時）' } },
+    chuyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '高角砲', mg: '12.7cm連装高角砲×4基・25mm三連装機銃×10基（竣工時）' } },
+    tachibana_dd: { armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数（竣工時）' } },
+    agano_cl: { aa: 13, refitOptions: ['aa_1943', 'asw_upgrade'] },
+    oyodo_cl: { aa: 17, refitOptions: ['aa_1943', 'asw_upgrade'] },
+    shimakaze_dd: { aa: 11, armament: { main: '12.7cm連装砲×3基(6門)', aaGun: '主砲兼対空（限定的）', mg: '25mm連装機銃×2基(4挺)・13mm機銃（竣工時）' } },
+    matsu_dd: { aa: 12, armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数（竣工時）' } },
     ise_hybrid_bb: { refitOptions: [] },
     mogami_aviation_ca: { refitOptions: [] },
     // 瑞穂型・日進型は2026-12-24日本補助艦切り分けで竣工時兵装を
@@ -375,9 +379,9 @@
     elan_aviso: { aa: 7 },
     // 監査是正（2026-12-20）: 1943年解禁艦の後期姿への上積み・序列逆転・文面追随
     taiho_cv: { aa: 26 },
-    unryu_cv: { aa: 24, armament: { mg: '25mm三連装機銃多数' } },
-    fuyutsuki_dd: { aa: 27, armament: { mg: '25mm三連装・連装機銃多数' } },
-    tenryu_cl: { refitOptions: ['aa_1944', 'asw_upgrade'] },
+    unryu_cv: { aa: 24, armament: { mg: '25mm三連装機銃×13基・単装24挺級（雲龍竣工時。天城以降は三連装21基級）' } },
+    fuyutsuki_dd: { aa: 27, armament: { mg: '25mm三連装機銃×5基級（竣工時）' } },
+    tenryu_cl: { refitOptions: ['aa_defense', 'aa_1944', 'asw_upgrade'] },
     allen_sumner_dd: { aa: 20, refitOptions: [], armament: { main: '12.7cm連装両用砲×3基(6門)', aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
     gearing_dd: { refitOptions: [], armament: { main: '12.7cm連装両用砲×3基(6門)', aaGun: '主砲兼対空両用', mg: '40mm連装・20mm機銃' } },
     cannon_de: { role: 'DE', refitOptions: ['asw_upgrade'], armament: { aaGun: '主砲兼対空両用', mg: '40mm連装×1・20mm×8' } },
@@ -451,6 +455,11 @@
     });
     // 両方累積は許可艦級だけ。それ以外は1944年型だけを残す。
     if (refs.includes('aa_1943') && refs.includes('aa_1944') && !AA_BOTH_ALLOWED.has(key)) {
+      refs = refs.filter((rk) => rk !== 'aa_1943');
+    }
+    // 中間増備（aa_defense）＋1943＋1944の三重累積はさせない
+    // （2026-12-24 日本戦闘艦の年代粒度。中間＋1944の2段まで）。
+    if (refs.includes('aa_defense') && refs.includes('aa_1943') && refs.includes('aa_1944')) {
       refs = refs.filter((rk) => rk !== 'aa_1943');
     }
     cls.refitOptions = [...new Set(refs)];
@@ -586,7 +595,12 @@
         : '対空+11（対空20）・対潜+8（対潜14）・搭載機なし';
     }
     if (presetKey === 'aoba_modernize' || presetKey === 'furutaka_modernize') return '20.3cm連装砲6門・四連装魚雷8門・水上機2機搭載可';
-    if (presetKey === 'aa_defense') return `対空+${delta}・積載-1`;
+    if (presetKey === 'aa_defense') {
+      // 戦闘艦は積載-1を付けない（積載0〜1の艦級で負数になるため）
+      const role = (typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass)?.role;
+      return ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'SS'].includes(role)
+        ? `対空+${delta}` : `対空+${delta}・積載-1`;
+    }
     if (presetKey === 'apd_transport') return '対空+2・積載+4・揚陸艇+3';
     return null;
   }
@@ -714,7 +728,7 @@
     fDef('jp_ryujo_det', '機動部隊支隊（龍驤分派隊）', '龍驤分派隊', 'JP', 'CV', 'double_column', -6.15, 159.35, 'cruise', true, 1100, 1300, 9, 1.8,
       [s('龍驤', 'ryujo_cv', [], { airUnits: { zero_21: 24, kate_12: 9 } }), s('利根', 'tone_ca', [], { airUnits: { jake_0: 3, f1m2_pete: 2 } }), s('天津風', 'kagero_dd'), s('時津風', 'kagero_dd')]),
     fDef('jp_2nd_fleet', '第二艦隊（前進部隊）', '前進部隊', 'JP', 'CA', 'line_ahead', -5.55, 157.85, 'cruise', true, 2500, 2950, 18, 1.8,
-      [s('愛宕', 'takao_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('高雄', 'takao_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('妙高', 'myoko_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('羽黒', 'myoko_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('摩耶', 'takao_early_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('由良', 'nagara_cl', [], { airUnits: { f1m2_pete: 1 } }), s('千歳', 'chitose_cs', [], { airUnits: { jake_0: 8, f1m2_pete: 8 } }), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峯雲', 'asashio_dd'), s('夏雲', 'asashio_dd'), s('朝雲', 'asashio_dd'), s('村雨', 'shiratsuyu_dd'), s('五月雨', 'shiratsuyu_dd'), s('春雨', 'shiratsuyu_dd')]),
+      [s('愛宕', 'takao_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('高雄', 'takao_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('妙高', 'myoko_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('羽黒', 'myoko_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('摩耶', 'takao_early_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('由良', 'nagara_cl', [], { airUnits: { f1m2_pete: 1 } }), s('千歳', 'chitose_cs', [], { airUnits: { jake_0: 8, f1m2_pete: 8 } }), s('黒潮', 'kagero_dd'), s('親潮', 'kagero_dd'), s('早潮', 'kagero_dd'), s('峯雲', 'asashio_dd', ['aa_defense']), s('夏雲', 'asashio_dd', ['aa_defense']), s('朝雲', 'asashio_dd', ['aa_defense']), s('村雨', 'shiratsuyu_dd'), s('五月雨', 'shiratsuyu_dd'), s('春雨', 'shiratsuyu_dd')]),
     fDef('jp_mutsu_support', '支援隊（戦艦陸奥隊）', '陸奥支援隊', 'JP', 'BB', 'double_column', -4.45, 157.60, 'eco', true, 900, 1300, 9, 1.8,
       [s('陸奥', 'nagato_bb', [], { airUnits: { jake_0: 1, f1m2_pete: 2 } }), s('嵐', 'kagero_dd'), s('萩風', 'kagero_dd')], { waterPct: 92 }),
     fDef('jp_reinforce', 'ガダルカナル増援船団', '増援船団', 'JP', 'TP', 'double_column', -6.40, 157.20, 'cruise', true, 1650, 1900, 12, 1.7,
@@ -1099,7 +1113,9 @@
       const m = REFIT_PRESETS[mk]; if (!m) continue;
       const dKt = m.deltaCruiseKt || 0;
       dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
-      aa += getRefitAaDelta(mk, base); asw += getRefitAswDelta(mk, base); cargo += m.deltaCargo || 0; landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
+      aa += getRefitAaDelta(mk, base); asw += getRefitAswDelta(mk, base);
+      // aa_defense の積載-1は補助艦のみ（戦闘艦は2026-12-24年代粒度で対象外）
+      cargo += (mk === 'aa_defense' && ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'SS'].includes(base.role)) ? 0 : (m.deltaCargo || 0); landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
       dGunPower += m.deltaGunPower || 0; dGunPen += m.deltaGunPen || 0;
     }
     landingCraftCap = Math.max(0, landingCraftCap - (ship.landingCraftLost || 0));

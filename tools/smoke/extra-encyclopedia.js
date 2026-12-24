@@ -1890,9 +1890,9 @@ try {
     // L型episodeの図鑑絵注記削除（本人指示）
     const sc = globalThis.SolomonShips.SHIP_CLASSES;
     check('球磨監査: 対空年代・射出機注記・軽巡同種是正・L型注記削除',
-      sc.kuma_cl.armament.mg === '13mm連装機銃×2基(4挺)'
+      sc.kuma_cl.armament.mg.includes('13mm連装機銃×2基(4挺)（1930年代改装後')
       && !sc.kuma_cl.armament.aaGun.includes('8cm単装高角砲×2')
-      && sc.nagara_cl.armament.mg === sc.kuma_cl.armament.mg
+      && sc.nagara_cl.armament.mg.includes('1930年代改装後')
       && sc.sendai_cl.weaponLabels.sec_p === '13mm連装機銃'
       && sc.kuma_cl.note.includes('射出機を装備したのは球磨・多摩のみ')
       && sc.yubari_cl.armament.main.includes('単装砲×2基(6門)')
@@ -2100,7 +2100,7 @@ try {
       && shipClasses.zuiho_cvl.airRadarNm === 0
       && shipClasses.taiyo_cve.airRadarNm === 0
       && shipClasses.chitose_cvl.airRadarNm === 35
-      && shipClasses.hiyo_cv.armament.mg.includes('25mm連装機銃×8基'));
+      && shipClasses.hiyo_cv.armament.mg.includes('25mm三連装機銃×8基'));
 
     // 生成ツール異常系CI回帰: 一時複製で実行し、異常登録を弾いて
     // manifest・SVGを書き換えないことを確認する（CIは生成ツールを直接走らせない）。

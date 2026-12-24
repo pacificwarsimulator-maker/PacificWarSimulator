@@ -2307,6 +2307,11 @@
       // deltaだけ付くため取消して返還する。
       const convertPresets = Object.entries(presets)
         .filter(([, pr]) => pr?.convertMap).map(([rk]) => rk);
+      // 中間増備＋1943＋1944の三重累積が旧セーブに残っていれば
+      // 1943分を外す（2026-12-24 日本戦闘艦の年代粒度）。
+      const shipMods = ['mods', 'refits', 'fieldMods'].flatMap((k) => migModArray(sh[k]));
+      if (shipMods.includes('aa_defense') && shipMods.includes('aa_1943')
+        && shipMods.includes('aa_1944') && !strip.includes('aa_1943')) strip.push('aa_1943');
       const allStrip = [...new Set([...strip, ...convertPresets])];
       if (allStrip.length) migStripMods(sh, allStrip);
       const jobKey = migObject(sh.refitJob)?.presetKey;

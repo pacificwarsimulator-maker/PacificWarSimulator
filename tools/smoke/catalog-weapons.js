@@ -254,11 +254,71 @@ try {
       aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 15
       && aaOf('pt_boat', ['aa_1944']) === 10
       && aaOf('lst_2', ['aa_1944']) === 12
-      && aaOf('taiyo_cve', ['aa_1944']) === 17
+      && aaOf('taiyo_cve', ['aa_1944']) === 15
       && aaOf('soryu_cv', ['aa_1944']) === 24
-      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 21
-      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 25
+      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 20
+      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 24
       && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 21);
+    // 日本戦闘艦全体の年代粒度（2026-12-24）: 全105艦級の機銃文面に
+    // 年代明記があり、解禁1939年以前で25mm文面に年代明記なしは0件。
+    const jpCombat = Object.entries(classes).filter(([, c]) => c.owner === 'JP'
+      && ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'SS'].includes(c.role));
+    const eraMarker = /竣工時|改装完了時|改装前の姿|戦時増備|年時点|年以降|年改装時|後に.*換装|新造時/;
+    check('年代粒度: 日本戦闘艦105艦級の機銃文面に年代明記がある',
+      jpCombat.length === 105
+      && jpCombat.every(([, c]) => eraMarker.test(c.armament?.mg || ''))
+      && jpCombat.filter(([, c]) => c.build && c.build.minYear <= 1939
+        && /25mm/.test(c.armament?.mg || '') && !eraMarker.test(c.armament.mg)).length === 0,
+      JSON.stringify(jpCombat.filter(([, c]) => !eraMarker.test(c.armament?.mg || '')).map(([k]) => k)));
+    check('年代粒度: 朝潮型は13mm姿・夕張型ラベル・潜水艦文面が竣工時へ寄る',
+      classes.asashio_dd.aa === 7
+      && classes.asashio_dd.armament.mg.includes('13mm連装機銃×2基')
+      && classes.asashio_dd.weaponLabels.sec_f.includes('13mm')
+      && classes.yubari_cl.weaponLabels.sec_f === '前部13mm連装機銃'
+      && classes.yubari_cl.armament.mg.includes('1934年改装後')
+      && classes.kuma_cl.armament.mg.includes('1930年代改装後')
+      && classes.nagato_bb.armament.mg.includes('開戦前増備')
+      && classes.mutsuki_dd.armament.mg.includes('7.7mm単装機銃')
+      && classes.junseisen1_ss.armament.mg.includes('竣工時')
+      && classes.junseisen1_ss.aa === 4 && classes.ro_boat_ss.aa === 3);
+    check('年代粒度: aa_defenseは戦闘艦へ拡張し積載-1なし・三重累積なし・死んだ候補なし',
+      ships.getRefitAaDelta('aa_defense', 'kuma_cl') === 3
+      && ships.getRefitAaDelta('aa_defense', 'asashio_dd') === 2
+      && ships.getRefitAaDelta('aa_defense', 'junseisen1_ss') === 1
+      && aaOf('asashio_dd', ['aa_defense']) === 9
+      && ships.getShipEffectiveStats({ name: '球磨', classKey: 'kuma_cl', mods: ['aa_defense'] }).cargo === classes.kuma_cl.cargo
+      && ships.getRefitEffectText('aa_defense', 'kuma_cl', []) === '対空+3'
+      && Object.values(classes).every((c) => !(['aa_defense', 'aa_1943', 'aa_1944']
+        .every((rk) => (c.refitOptions || []).includes(rk))))
+      && Object.values(classes).every((c) => !(c.refitOptions || []).includes('aa_defense')
+        || !c.build || c.build.minYear < 1938));
+    check('年代粒度: 後期竣工艦の上積みは同世代最終形を超えない',
+      aaOf('akizuki_dd', ['aa_1944', 'asw_upgrade']) === 27
+      && classes.fuyutsuki_dd.aa === 27
+      && aaOf('matsu_dd', ['aa_1944']) === 18 && classes.tachibana_dd.aa === 18
+      && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 24
+      && aaOf('hiyo_cv', ['aa_1944']) === 24 && classes.unryu_cv.aa === 24
+      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 20
+      && aaOf('zuiho_cvl', ['aa_1944']) === 17 && aaOf('ryuho_cvl', ['aa_1944']) === 19 && classes.ryuho_cvl.aa === 12
+      && aaOf('taiyo_cve', ['aa_1944']) === 15 && classes.unyo_cve.aa === 9
+      && classes.chuyo_cve.aa === 11 && classes.shinyo_cve.aa === 12
+      && !(classes.shinyo_cve.refitOptions || []).includes('aa_1944')
+      && aaOf('shimakaze_dd', ['aa_1944', 'asw_upgrade']) === 18);
+    check('年代粒度: 1935年は日本戦闘艦全艦級で電探なし',
+      jpCombat.every(([k]) => !ships.radarActiveInEra(k, [], 1935)));
+    // 監査2026-12-24: ソロモン日本戦闘艦61隻の実効対空合計601と、
+    // 旧式駆逐艦の到達値（aa_defense+apd_transport+対潜改装=11）。
+    const solomonJp = (ships.INITIAL_FLEET_DEFS || [])
+      .filter((f) => f.owner === 'JP').flatMap((f) => f.ships || [])
+      .filter((sh) => ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'SS']
+        .includes(classes[sh.classKey]?.role));
+    check('年代粒度監査: ソロモン合計601・旧式駆逐艦到達11・護衛空母差別化',
+      solomonJp.length === 61
+      && solomonJp.reduce((sum, sh) => sum
+        + ships.getShipEffectiveStats(sh).aa, 0) === 601
+      && aaOf('mutsuki_dd', ['aa_defense', 'apd_transport', 'asw_upgrade']) === 11
+      && ships.getRefitAaDelta('apd_transport', 'mutsuki_dd') === 2,
+      JSON.stringify({ n: solomonJp.length }));
     const fletcher = { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'] };
     const fletcherStats = ships.getShipEffectiveStats(fletcher);
     const kgvParts = ships.createShipParts('uk_king_george_v_bb', ['aa_1944']);
@@ -561,7 +621,7 @@ try {
       && enc.detailHtml(entry1944).includes('生涯上限') && enc.detailHtml(entry1944).includes('1隻')
       && enc.detailHtml(entry1944).includes('搭載定数は1942年8月以降0')
       && classes.hosho_cv.armament.mg.includes('1936年以降13mm連装機銃×6基')
-      && classes.hosho_1944_cv.armament.aaGun.includes('1930年代半ばに撤去'),
+      && classes.hosho_1944_cv.armament.aaGun.includes('1940年に撤去'),
       JSON.stringify([qAa.effectText, classes.hosho_cv.armament, classes.hosho_1944_cv.armament]));
     // 監査2026-12-23: 別名台帳の片側だけが残っても枠が復活しないこと、
     // 改装候補に無い apd_transport 残存が移行で除去されること、

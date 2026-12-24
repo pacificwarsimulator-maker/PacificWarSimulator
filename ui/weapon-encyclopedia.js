@@ -252,7 +252,7 @@
         add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
       }
       const aaRefitDelta = (s.refitOptions || [])
-        .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk))
+        .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].includes(rk))
         .reduce((sum, rk) => sum + (window.SolomonShips?.getRefitAaDelta?.(rk, s) || 0), 0);
       const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '0（自衛機銃なし）';
       const aswRefitDelta = (s.refitOptions || []).includes('asw_upgrade')

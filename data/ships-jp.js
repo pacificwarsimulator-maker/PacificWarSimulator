@@ -17,8 +17,8 @@
 
   const JP_SHIP_CLASSES = {
     // === 空母・水母 ===
-    hosho_cv: mkClass('JP', '鳳翔型軽空母', 'CV', 'cvl', [14, 18, 23], [6, 1, 0, 0], [48, 1, 21], [0, 0], [8, 3, 0], ['aa_1943', 'hosho_deck_extension_1944'], '世界で初めて最初から航空母艦として設計・竣工した日本海軍最初の空母。低速ながら艦上機運用とパイロット育成の中核を担う。1944年に飛行甲板を180.8mへ延長する改装ができる。', { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×2基(2門、1930年代半ばに撤去)', mg: '7.7mm機銃×2挺（1936年以降13mm連装機銃×6基）', torp: 'なし', depthCharge: 'なし' }, { sec_p: '14cm単装砲・8cm高角砲', sec_s: '14cm単装砲・8cm高角砲' }, { build: mkBuild(1935, 140, [300, 220, 420], '新造軽空母') }),
-    hosho_1944_cv: mkClass('JP', '鳳翔型軽空母（1944年飛行甲板延長後）', 'CV', 'cvl', [14, 18, 23], [12, 1, 0, 0], [48, 1, 21], [8, 25], [0, 0, 0], [], '1944年春に飛行甲板を前後へ延長して180.8mとし、昇降機・着艦制動装置・滑走制止装置を更新した鳳翔。新型艦上機への対応を図ったが運用にはなお難があり、上部重量で復元性と前方視界も悪化したため、史実では瀬戸内海の練習空母として運用され、搭載定数は1942年8月以降0だった。ゲームでは実戦投入を選べる抽象化として搭載上限21機を維持する。14cm砲と8cm高角砲は既に撤去され、対空兵装は25mm機銃群のみ。', { main: 'なし（14cm単装砲は1942年頃に撤去）', aaGun: 'なし（8cm単装高角砲は1930年代半ばに撤去、1940年説もあり）', mg: '25mm連装機銃8基を中心とする機銃群', torp: 'なし', depthCharge: 'なし' }, { sec_p: '25mm機銃群', sec_s: '25mm機銃群' }, { catalogYear: 1944 }),
+    hosho_cv: mkClass('JP', '鳳翔型軽空母', 'CV', 'cvl', [14, 18, 23], [6, 1, 0, 0], [48, 1, 21], [0, 0], [8, 3, 0], ['aa_1943', 'hosho_deck_extension_1944'], '世界で初めて最初から航空母艦として設計・竣工した日本海軍最初の空母。低速ながら艦上機運用とパイロット育成の中核を担う。1944年に飛行甲板を180.8mへ延長する改装ができる。', { main: '14cm単装砲×4基(4門)', aaGun: '8cm単装高角砲×2基(2門、1940年に撤去)', mg: '7.7mm機銃×2挺（1936年以降13mm連装機銃×6基）', torp: 'なし', depthCharge: 'なし' }, { sec_p: '14cm単装砲・8cm高角砲', sec_s: '14cm単装砲・8cm高角砲' }, { build: mkBuild(1935, 140, [300, 220, 420], '新造軽空母') }),
+    hosho_1944_cv: mkClass('JP', '鳳翔型軽空母（1944年飛行甲板延長後）', 'CV', 'cvl', [14, 18, 23], [12, 1, 0, 0], [48, 1, 21], [8, 25], [0, 0, 0], [], '1944年春に飛行甲板を前後へ延長して180.8mとし、昇降機・着艦制動装置・滑走制止装置を更新した鳳翔。新型艦上機への対応を図ったが運用にはなお難があり、上部重量で復元性と前方視界も悪化したため、史実では瀬戸内海の練習空母として運用され、搭載定数は1942年8月以降0だった。ゲームでは実戦投入を選べる抽象化として搭載上限21機を維持する。14cm砲と8cm高角砲は既に撤去され、対空兵装は25mm機銃群のみ。', { main: 'なし（14cm単装砲は1942年頃に撤去）', aaGun: 'なし（8cm単装高角砲は1940年に撤去）', mg: '25mm連装機銃8基を中心とする機銃群', torp: 'なし', depthCharge: 'なし' }, { sec_p: '25mm機銃群', sec_s: '25mm機銃群' }, { catalogYear: 1944 }),
     akagi_3deck_cv: mkClass('JP', '赤城型空母（三段甲板時代）', 'CV', 'cv', [15, 20, 31], [10, 1, 0, 0], [104, 2, 60], [0, 0], [22, 8, 0], ['cv_flush_deck', 'aa_1944'], '巡洋戦艦から改装された三段飛行甲板時代の大型空母（単艦）。中段甲板に20cm連装砲塔を備えるが、1935〜38年に一段全通甲板への近代化大改装が予定される。', { main: '20cm連装砲×2基・単装×6基(10門)', aaGun: '12cm連装高角砲×6基(12門)', mg: '留式7.7mm機銃×2挺（1931年時点）', torp: 'なし', depthCharge: 'なし' }, { sec_fp: '20cm砲・12cm高角砲', sec_fs: '20cm砲・12cm高角砲', sec_ap: '12cm連装高角砲', sec_as: '12cm連装高角砲' }),
     kaga_3deck_cv: mkClass('JP', '加賀型空母（三段甲板時代）', 'CV', 'cv', [14, 18, 27], [10, 1, 0, 0], [108, 2, 60], [0, 0], [22, 8, 0], ['cv_flush_deck', 'aa_1944'], '戦艦から改装された三段飛行甲板時代の大型空母（単艦）。排煙は両舷の長い排煙路で艦尾へ導かれた。1934年6月〜1935年6月に一段全通甲板化の大改装を実施。', { main: '20cm連装砲×2基・単装×6基(10門)', aaGun: '12cm連装高角砲×6基(12門)', mg: '13mm連装機銃×4基(8挺)・留式7.7mm機銃×2挺（1931年時点）', torp: 'なし', depthCharge: 'なし' }, { sec_fp: '20cm砲・12cm高角砲', sec_fs: '20cm砲・12cm高角砲', sec_ap: '12cm連装高角砲', sec_as: '12cm連装高角砲' }),
     akagi_cv: mkClass('JP', '赤城型正規空母（近代化改装後）', 'CV', 'cv', [16, 21, 31], [15, 2, 0, 0], [110, 3, 66], [0, 0], [14, 6, 0], ['aa_1944'], '一段全通甲板への近代化大改装を完了した第一航空戦隊旗艦。高速力と精鋭艦上機隊を擁する機動部隊の象徴（単艦）。', { main: '20cm単装副砲×6門', aaGun: '12cm連装高角砲×6基(12門)', mg: '25mm連装機銃×14基(28挺)', torp: 'なし', depthCharge: 'なし' }, { sec_fp: '12cm連装高角砲・25mm機銃', sec_fs: '12cm連装高角砲・25mm機銃', sec_ap: '20cm副砲・25mm機銃', sec_as: '20cm副砲・25mm機銃' }, { catalogYear: 1938 }),
@@ -333,6 +333,124 @@
     type1_torpedo_boat: deriveShipVariant('pb_patrol',"一号型魚雷艇","高速魚雷艇",{"role":"PB","maxKt":38,"gunPower":4,"torpPower":38,"buoyancy":7,"aa":4,"asw":0,"cargo":0,"buildCostScale":0.25,"buildDays":35,"landingCraftCap":0,"refitOptions":[],"weaponLabels":{"mg1":"45cm魚雷発射管","mg2":"45cm魚雷発射管","sec_m":"25mm連装機銃"},"armament":{"main":"なし","aaGun":"なし","mg":"25mm連装機銃×1基(2挺)","torp":"45cm魚雷発射管×2門","depthCharge":"なし"}},{"seq":467,"minYear":1941,"designYear":1940,"devDays":240,"tier":2,"col":3,"prereq":"jp_nav_torp_reload","reqTech":"jp_wpn_type1_torpedo_boat"}),
     shinyo_boat: deriveShipVariant('pb_patrol',"震洋（特攻艇）","爆薬搭載の小型特攻艇",{"maxKt":28,"gunPower":2,"torpPower":34,"buoyancy":5,"buildCostScale":0.18,"buildDays":15,"aa":2,"asw":0,"cargo":0,"landingCraftCap":0,"ecoKt":10,"cruiseKt":14,"armament":{"main":"なし","aaGun":"なし","mg":"13mm機銃×1挺","torp":"艦首250kg炸薬（特攻艇）","depthCharge":"なし"}},{"seq":468,"minYear":1944,"designYear":1944,"devDays":180,"tier":4,"col":4,"prereq":"jp_midget_sub","reqTech":"jp_wpn_shinyo_boat"})
   });
+
+
+  // === 日本戦闘艦全体の年代粒度（2026-12-24、試作
+  // ~/workspace/prototypes/jp-combat-era-granularity/design.md の推し案） ===
+  // 原則は間宮・日本補助艦と同じ「基礎は竣工時／初期姿、戦時増備は
+  // 汎用改装で到達」。第1段階は全戦闘艦105艦級の機銃文面への年代明記と
+  // 朝潮型・潜水艦1930年代型・夕張型ラベルの是正、第2段階は
+  // aa_defense（1938年〜中間増備）を13mm姿の艦級へ拡張、第3段階は
+  // 後期竣工艦の上積み整理（同世代最終形を超えない）。
+  // 潜水艦は文面のみ竣工時へ寄せ基礎対空は下げない（到達手段は
+  // aa_defense SS+1）。対潜値の年代粒度は今回は広げない。
+  const JP_COMBAT_ERA_MG = {
+    // 朝潮型: 陽炎型（1939年〜25mm連装2基で竣工・aa8）と同値だった
+    // 先取りを戻す。朝潮自体は竣工直後から25mmだった可能性があり、
+    // 他艦の換装時期は艦により不明（監査2026-12-24）。
+    asashio_dd: '13mm連装機銃×2基(4挺)（竣工時。朝潮のみ25mm連装2基の可能性。25mm化の時期は艦により不明）',
+    // 5500トン型・天龍・夕張: 13mm姿は1930年代改装後で竣工時ではない。
+    kuma_cl: '13mm連装機銃×2基(4挺)（1930年代改装後。竣工時は8cm高角砲2門・6.5mm機砲2挺。25mm化は1937〜41年頃）',
+    nagara_cl: '13mm連装機銃×2基(4挺)（1930年代改装後。竣工時は8cm高角砲2門・6.5mm機砲2挺。25mm化は1937〜41年頃）',
+    sendai_cl: '13mm連装機銃×2基(4挺)（1930年代改装後。竣工時は8cm高角砲2門・6.5mm機砲2挺。25mm化は1937〜38年頃）',
+    tenryu_cl: '6.5mm機砲×2挺（竣工時。1930年代に13mm単装2挺を増備。25mm連装化は1942年）',
+    yubari_cl: '13mm連装機銃×1基(2挺)（1934年改装後。竣工時は8cm高角砲1門。1942年に25mm連装2基級へ増備）',
+    // 戦艦②: 長門・扶桑の25mm連装は大改装完了時ではなく開戦前増備。
+    nagato_bb: '25mm連装機銃×10基(20挺)（開戦前増備。1936年改装完了時は40mm連装2基）',
+    fuso_bb: '25mm連装機銃×8基(16挺)（1937〜38年対空増備後。1935年改装後は13mm四連装2基）',
+    // 後期空母・軽巡の竣工時基数（監査2026-12-24）。
+    zuiho_cvl: '25mm連装機銃×4基(8挺)（竣工時。祥鳳は三連装4基）',
+    ryuho_cvl: '25mm三連装機銃×10基(30挺)（空母改装完了時）',
+    hiyo_cv: '25mm三連装機銃×8基(24挺)（竣工時）',
+    shokaku_cv: '25mm三連装機銃×12基(36挺)（竣工時）',
+    oyodo_cl: '25mm連装機銃×6基(12挺)（竣工時。三連装6基説あり）',
+    mogami_aviation_ca: '25mm三連装機銃×10基(30挺)（改装完了時）',
+    ryujo_cv: '25mm連装機銃×2基(4挺)・13mm四連装機銃×6基（1934年改装後）',
+    ryujo_1935_cv: '25mm連装機銃×2基(4挺)・13mm四連装機銃×6基（1934年以降・1936年補強前の姿）',
+    // 旧式駆逐艦の竣工時機銃は6.5mm／7.7mm級で13mmは後年の増備。
+    mutsuki_dd: '7.7mm単装機銃×2挺（竣工時。13mm・25mmは戦時増備）',
+    kamikaze_dd: '6.5mm機砲×2挺（竣工時。後年7.7mm・13mmへ換装）',
+    minekaze_dd: '6.5mm機砲×2挺（竣工時。後年7.7mm・13mmへ換装）',
+    wakatake_dd: '6.5mm機砲×2挺（竣工時。13mmは戦時増備）',
+    momi_dd: '6.5mm機砲×2挺（竣工時。13mmは戦時増備）',
+    fubuki_dd: '7.7mm単装機銃×2挺（竣工時。II/III型は12.7mm単装2挺。13mm・25mmは戦時増備）',
+    akatsuki_dd: '7.7mm単装機銃×2挺（竣工時。13mm・25mmは戦時増備）',
+    hatsuharu_dd: '40mm単装機銃×2挺（竣工時。13mm・25mmは戦時増備）',
+    shiratsuyu_dd: '13mm連装機銃×2基(4挺)（竣工時。40mm単装2挺説あり）',
+    // 潜水艦1930年代型: 竣工時機銃へ寄せ、25mmは戦時増備。
+    junseisen1_ss: '7.7mm機銃×1挺（竣工時。25mm連装機銃は一部艦の戦時増備）',
+    junseisen2_ss: '13mm機銃×1挺（竣工時。25mm連装機銃は戦時増備）',
+    kaichu3_ss: '7.7mm機銃×1挺（竣工時）',
+    ro_boat_ss: '13mm機銃×1挺（竣工時。代表型は海中6型。25mm単装機銃は戦時増備）',
+    kaidai_ss: '7.7mm機銃×1挺（竣工時。初期型の姿。13mm・25mmは後年の増備）',
+    i121_ss: '7.7mm機銃×1挺（竣工時。13mm・25mmは戦時増備）'
+  };
+  // 基礎対空の是正（第1段階の朝潮型＋第3段階の後期竣工艦）。
+  // 秋月20+aa_1944(6)+対潜改装(1)=27は冬月27以下、松12+6=18は橘18以下、
+  // 大淀17+aa_1943(6)+対潜改装(1)=24は雲龍24以下、阿賀野13+6+1=20、
+  // 瑞鳳10+aa_1944(7)=17、龍鳳12（三連装10基）+aa_1944(7)=19、
+  // 護衛空母は竣工時姿で差別化（大鷹8・雲鷹9・沖鷹/海鷹11・神鷹12、
+  // 後期3型はaa_1944候補なし）、島風11+6+1=18。
+  // 飛鷹14+aa_1944(10)=24は雲龍24以下で据え置き。
+  const JP_COMBAT_ERA_AA = {
+    asashio_dd: 7, akizuki_dd: 20, matsu_dd: 12, oyodo_cl: 17, agano_cl: 13,
+    zuiho_cvl: 10, ryuho_cvl: 12, shimakaze_dd: 11,
+    taiyo_cve: 8, kaiyo_cve: 11, shinyo_cve: 12, unyo_cve: 9, chuyo_cve: 11
+  };
+  // aa_defense（1938年〜）の受け皿を付ける13mm姿の艦級。
+  // 建造解禁1938年以降の艦級（陽炎型・香取型等）は死んだ候補になるため
+  // 付けない（登録時正規化でも除去される）。aa_1943との三重累積は
+  // 正規化側で落とす（中間＋1944の2段まで）。
+  const JP_COMBAT_ERA_DEFENSE = [
+    'kuma_cl', 'nagara_cl', 'sendai_cl', 'tenryu_cl', 'yubari_cl',
+    'fubuki_dd', 'akatsuki_dd', 'hatsuharu_dd', 'shiratsuyu_dd', 'asashio_dd',
+    'mutsuki_dd', 'kamikaze_dd', 'minekaze_dd', 'wakatake_dd', 'momi_dd',
+    'kaidai_ss', 'kaidai6_ss', 'i121_ss', 'l_type_ss',
+    'junseisen1_ss', 'junseisen2_ss', 'kaichu3_ss', 'ro_boat_ss'
+  ];
+  // 改装完了時の姿を基礎とする変換先艦級と、改装前の姿の艦級。
+  // それ以外の戦闘艦は竣工時の姿として年代明記する。
+  const JP_COMBAT_ERA_REFIT_FORM = [
+    'hosho_1944_cv', 'akagi_cv', 'kaga_cv', 'ryujo_cv', 'chitose_cvl',
+    'fuso_bb', 'fuso_1944_bb', 'ise_bb', 'ise_hybrid_bb', 'kongo_bb',
+    'nagato_bb', 'nagato_1944_bb', 'kongo_1944_bb',
+    'yamato_1944_bb', 'yamato_1945_bb',
+    'takao_ca', 'myoko_ca', 'mogami_ca', 'aoba_ca', 'furutaka_ca',
+    'mogami_aviation_ca', 'maya_aa_ca',
+    'katori_asw_cl', 'kitakami_torpedo_cl', 'tama_aa_cl', 'isuzu_aa_cl'
+  ];
+  const JP_COMBAT_ERA_EARLY_FORM = [
+    'akagi_3deck_cv', 'kaga_3deck_cv', 'ryujo_1935_cv',
+    'fuso_1935_bb', 'ise_1935_bb', 'kongo_1935_bb', 'nagato_1935_bb',
+    'takao_early_ca', 'myoko_1935_ca', 'aoba_early_ca', 'furutaka_early_ca'
+  ];
+  const JP_COMBAT_ERA_MARKER = /竣工時|改装完了時|改装前の姿|戦時増備|年時点|年以降|年改装時|後に.*換装|新造時/;
+  Object.entries(JP_SHIP_CLASSES).forEach(([key, cls]) => {
+    if (!['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'SS'].includes(cls.role)) return;
+    cls.armament = { ...(cls.armament || {}) };
+    if (JP_COMBAT_ERA_MG[key]) cls.armament.mg = JP_COMBAT_ERA_MG[key];
+    if (!JP_COMBAT_ERA_MARKER.test(cls.armament.mg || '')) {
+      const era = JP_COMBAT_ERA_REFIT_FORM.includes(key) ? '改装完了時'
+        : JP_COMBAT_ERA_EARLY_FORM.includes(key) ? '改装前の姿' : '竣工時';
+      cls.armament.mg = `${cls.armament.mg || 'なし'}（${era}）`;
+    }
+    if (JP_COMBAT_ERA_AA[key] != null) cls.aa = JP_COMBAT_ERA_AA[key];
+    if (JP_COMBAT_ERA_DEFENSE.includes(key)
+      && !(cls.refitOptions || []).includes('aa_defense')) {
+      cls.refitOptions = ['aa_defense', ...(cls.refitOptions || [])];
+    }
+  });
+  // 朝潮型・夕張型の区画ラベルを基礎兵装へ合わせる
+  // （夕張型は12cm単装高角砲・25mm連装機銃のラベルが文面と食い違っていた）。
+  JP_SHIP_CLASSES.asashio_dd.weaponLabels = {
+    ...JP_SHIP_CLASSES.asashio_dd.weaponLabels,
+    sec_f: '前部13mm連装機銃', sec_a: '後部13mm連装機銃'
+  };
+  JP_SHIP_CLASSES.yubari_cl.armament.aaGun = 'なし（8cm高角砲は1934年までに撤去し13mm連装機銃へ換装）';
+  JP_SHIP_CLASSES.yubari_cl.weaponLabels = {
+    ...JP_SHIP_CLASSES.yubari_cl.weaponLabels,
+    sec_f: '前部13mm連装機銃', sec_a: '後部13mm連装機銃'
+  };
 
   registerShipClasses(JP_SHIP_CLASSES);
 })(window);

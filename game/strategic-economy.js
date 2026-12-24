@@ -1806,6 +1806,10 @@
                 : ['chitose_cvl', 'mogami_aviation_ca', 'maya_aa_ca'].includes(effectiveTargetKey)
                   ? [pk, 'aa_1943', 'aa_1944']
                 : effectiveTargetKey === 'isuzu_aa_cl' ? [pk, 'aa_1943', 'aa_1944', 'asw_upgrade'] : [pk];
+              // 中間増備（aa_defense）は変換先の改装完了時諸元へ吸収される
+              // （2026-12-24 日本戦闘艦の年代粒度。球磨型→北上型・多摩型、
+              // 長良型→五十鈴型等で残ると二重計上になる）。
+              absorbed.push('aa_defense');
               ['mods', 'refits', 'fieldMods'].forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });

@@ -215,3 +215,5 @@
 - [yamato-armament-stages-2026-12-20.md](yamato-armament-stages-2026-12-20.md)
 
 最新の全体チェックは `overall-slim-perf-bug-maintainability-2026-12-24.md`。記録文書本文の「未push」は当時の記録として残し、冒頭の状態行だけをpush時に更新する。
+- [jp-combat-era-granularity-2026-12-24.md](jp-combat-era-granularity-2026-12-24.md)
+- [jp-combat-era-granularity-audit-2026-12-24.md](jp-combat-era-granularity-audit-2026-12-24.md)
