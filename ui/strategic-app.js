@@ -871,7 +871,10 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ($('btn-base-pool')) $('btn-base-pool').onclick = () => { if (encounterLockBlocks('備蓄配備', [], [b.id])) return; ui.renderFactoryAndPoolModal(getUiCtx(), b.id, 'pool'); };
       bindAll(det, 'data-select-docked-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; lastFleetId = fid; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); });
       if ($('btn-sail-to-base') && sailFleet) $('btn-sail-to-base').onclick = () => {
-        if (encounterLockBlocks('航行命令', [sailFleet.id], [b.id])) return;
+        // 海戦判断ロックは出港を伴う場合だけ（監査2026-12-24: 航路見直しは可能という
+        // 設計と、海図タップ側の判定に揃える。入港は到着後の別操作でロックされる）
+        if (sailFleet.dockedBaseId && encounterLockBlocks('出港', [sailFleet.id])) return;
+        routeAssignMode = false;
         const plan = api.planFleetRouteToBase(strategicState, sailFleet, b);
         if (!plan.ok) { addStratLog(`航行不可: ${plan.reason}`, 'combat'); return; }
         if (sailFleet.dockedBaseId) setFleetDockState(sailFleet, null);
@@ -1036,7 +1039,10 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         const btns = [
           dockedBase ? '<button type="button" class="chip" id="btn-strat-undock">出港（外洋へ）</button>' : '',
           entryBase ? `<button type="button" class="chip ok" id="btn-strat-dock">${entryBase.short}へ${treatyEntry ? '条約港停泊' : '入港'}</button>` : '',
-          `<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中(海図・拠点タップ)' : '広域航路を指定'}</button>`,
+          // 鼠輸送・定期航路の担当中は航路指定でwaypointを上書きできないよう無効化（監査2026-12-24）
+          (ratOp || assignedConvoy)
+            ? `<button type="button" class="chip" disabled title="${ratOp ? '鼠輸送中' : '定期航路担当中'}は航路指定できません（中止・解除後に指定してください）">広域航路を指定（${ratOp ? '鼠輸送中' : '定期航路担当中'}は不可）</button>`
+            : `<button type="button" class="chip ${routeAssignMode ? 'active' : ''}" id="btn-strat-route">${routeAssignMode ? '航路指定中（目標をタップ／再押下で取消）' : '広域航路を指定'}</button>`,
           f.waypoints?.length ? '<button type="button" class="chip warn" id="btn-strat-clear-route">航路消去</button>' : '',
           `<button type="button" class="chip drill" id="btn-fleet-drill" ${trainSt.canTrain ? '' : 'disabled'}>${trainSt.btnLabel}</button>`,
           alive.length >= 2 && !ratOp ? '<button type="button" class="chip" id="btn-strat-split">艦隊分離</button>' : '',
@@ -1077,19 +1083,22 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         addStratLog(r.summary, 'tech'); updateAll();
       });
       if ($('btn-fleet-drill')) $('btn-fleet-drill').onclick = () => { if (encounterLockBlocks('演習', [f.id])) return; const r = api.executeUnitTraining(strategicState, 'fleet', f.id); if (!r.ok) return addStratLog(`演習不可: ${r.reason}`); addStratLog(r.summary, 'tech'); updateAll(); };
-      if ($('btn-fleet-autoconvoy')) $('btn-fleet-autoconvoy').onclick = () => ui.renderAutoConvoyModal(getUiCtx());
+      if ($('btn-fleet-autoconvoy')) $('btn-fleet-autoconvoy').onclick = () => { routeAssignMode = false; ui.renderAutoConvoyModal(getUiCtx()); };
       if ($('btn-strat-undock')) $('btn-strat-undock').onclick = () => { if (encounterLockBlocks('出港', [f.id])) return; const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}から出港し、外洋へ展開しました。`); updateAll(); };
       if ($('btn-strat-dock') && entryBase) $('btn-strat-dock').onclick = () => { if (encounterLockBlocks('入港', [f.id], [entryBase.id])) return; setFleetDockState(f, entryBase); routeAssignMode = false; addStratLog(treatyEntry ? `【条約港停泊】${f.short}が${entryBase.short}へ停泊しました（平時の停泊と最低限の補給のみ。修理・改装・積載・揚陸は不可）。` : `【入港】${f.short}が${entryBase.short}へ入港しました。`); selectedType = 'base'; selectedId = entryBase.id; airOrderMode = null; soEditing = false; updateAll(); };
       if ($('btn-toggle-convoy-flag')) $('btn-toggle-convoy-flag').onclick = () => { const r = api.setConvoyTacticalFlag(f, !f.tacticalCommand); if (!r.ok) return addStratLog(r.reason); addStratLog(`${f.short}: 戦術指揮を${r.tacticalCommand ? '有効' : '無効'}にしました。`); updateAll(); };
-      if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { if (!routeAssignMode && f.dockedBaseId && encounterLockBlocks('出港', [f.id])) return; if (!routeAssignMode && f.dockedBaseId) { const bName = dockedBase?.short || '泊地'; setFleetDockState(f, null); addStratLog(`${f.short}が${bName}を出港しました。海図上で目標地点をタップしてください。`); } routeAssignMode = !routeAssignMode; updateAll(); };
+      // 航路指定の入口では出港しない（2026-12-24）: 出港・ログ・海戦判断ロックは
+      // 最初の有効な目標指定時。取消・他選択への切替では停泊状態は不変。
+      if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { routeAssignMode = !routeAssignMode; updateAll(); };
       if ($('btn-strat-clear-route')) $('btn-strat-clear-route').onclick = () => { f.waypoints = []; routeAssignMode = false; updateAll(); };
       if ($('btn-strat-split')) $('btn-strat-split').onclick = () => { if (encounterLockBlocks('艦隊分離', [f.id])) return; ui.openStratSplitModal(f, getUiCtx()); };
-      if ($('btn-fleet-disband')) $('btn-fleet-disband').onclick = async () => { if (!await window.confirmDialog(`${f.name}（${alive.length}隻）を解散し、各艦を${dockedBase?.short || '港'}の単艦待機へ分けますか？燃料は隻数で按分されます。積載物資・部隊がある場合や修理・改装中の艦がいる場合は解散できません。`)) return; const r = api.disbandFleet(strategicState, f.id, playerSide); if (!r.ok) return addStratLog(`艦隊解散不可: ${r.reason}`); addStratLog(`【艦隊解散】${r.summary}`); selectedType = 'base'; selectedId = r.baseId; updateAll(); };
+      if ($('btn-fleet-disband')) $('btn-fleet-disband').onclick = async () => { if (!await window.confirmDialog(`${f.name}（${alive.length}隻）を解散し、各艦を${dockedBase?.short || '港'}の単艦待機へ分けますか？燃料は隻数で按分されます。積載物資・部隊がある場合や修理・改装中の艦がいる場合は解散できません。`)) return; const r = api.disbandFleet(strategicState, f.id, playerSide); if (!r.ok) return addStratLog(`艦隊解散不可: ${r.reason}`); addStratLog(`【艦隊解散】${r.summary}`); selectedType = 'base'; selectedId = r.baseId; routeAssignMode = false; updateAll(); };
       if ($('btn-open-load') && dockedBase) $('btn-open-load').onclick = () => { if (encounterLockBlocks('積載', [f.id], [dockedBase.id])) return; ui.openLoadingModal(f, dockedBase, getUiCtx()); };
       bindAll(det, 'data-rat-target', (targetId) => {
         if (encounterLockBlocks('鼠輸送', [f.id], [targetId])) return;
         const r = api.startRatTransport(strategicState, f, targetId);
         if (!r.ok) return addStratLog(`鼠輸送不可: ${r.reason}`);
+        routeAssignMode = false;
         addStratLog(r.summary, 'tech'); updateAll();
       });
       if ($('btn-rat-cancel')) $('btn-rat-cancel').onclick = () => { if (encounterLockBlocks('鼠輸送中止', [f.id])) return; const r = api.cancelRatTransport(f); if (!r.ok) return addStratLog(r.reason); addStratLog(r.summary, 'tech'); updateAll(); };
@@ -1149,6 +1158,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const f = strategicState.fleets.find((x) => x.id === selectedId);
       if (f) { renderFleetDetail(f, playerSide, dInfo, curTurn, det); return; }
       const home = strategicState.bases.find((x) => x.owner === playerSide) || strategicState.bases[0];
+      // 選択艦隊が消滅して拠点へフォールバックしたら航路指定モードも解除する
+      // （不可視のまま残り、再選択で復活する経路を塞ぐ。監査2026-12-24）
+      routeAssignMode = false;
       if (home) { selectedType = 'base'; selectedId = home.id; renderBaseDetail(home, playerSide, dInfo, curTurn, det); }
     }
 
@@ -1409,13 +1421,21 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             // 拠点タップは目的地指定（河川辺viaを含む経路探索。遡航区分・河川艦艇の外洋航行不可を判定）
             const dInfoR = world.getStrategicDateInfo(strategicState.currentTurn, 3);
             const hitR = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfoR.year, dInfoR.month, { selectedType, selectedId, anim: window.__stratAnim || null });
-            if (hitR?.type === 'base' && (hitR.item.portLv || 0) > 0 && hitR.item.isPort !== false) {
-              if (encounterLockBlocks('航行命令', [f.id], [hitR.item.id])) return;
+            if (hitR?.type === 'base') {
+              // 自港・港なし拠点は無効目標（監査2026-12-24: 自港タップで0nm出港したり、
+              // 内陸拠点タップが海図処理へ落ちて最寄り海面への出港になっていた）。
+              // 停泊・モードは維持し、理由だけ知らせる。
+              if (f.dockedBaseId === hitR.item.id) { addStratLog(`${f.short}: ${hitR.item.short}は現在停泊中の港です（別の目標をタップ／再押下で取消）。`, 'combat'); return; }
+              if (!((hitR.item.portLv || 0) > 0 && hitR.item.isPort !== false)) { addStratLog(`航行不可: ${hitR.item.short}は港のない拠点のため艦隊は入港できません（海面か港をタップしてください）。`, 'combat'); return; }
               const plan = api.planFleetRouteToBase(strategicState, f, hitR.item);
               if (!plan.ok) { addStratLog(`航行不可: ${plan.reason}`, 'combat'); return; }
+              // ロック判定は有効な目標指定が確定した時点（2026-12-24）。対象は出港を伴う
+              // 場合だけ（航行中の航路見直しは可能という設計・海図タップ側と揃える）
+              if (f.dockedBaseId && encounterLockBlocks('出港', [f.id])) return;
+              const departBase = f.dockedBaseId ? strategicState.bases.find((x) => x.id === f.dockedBaseId) : null;
               if (f.dockedBaseId) setFleetDockState(f, null);
               f.waypoints = plan.waypoints;
-              addStratLog(`【航行命令】${f.short}は${hitR.item.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short || id).join('→')}` : ''}）。`);
+              addStratLog(`【航行命令】${departBase ? `${f.short}が${departBase.short}を出港し、` : `${f.short}は`}${hitR.item.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short || id).join('→')}` : ''}）。`);
               routeAssignMode = false; updateAll(); return;
             }
             const g = smap.pixelToGeo(sx, sy, viewW, viewH);
@@ -1437,9 +1457,12 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             if (riverineShips.length && !tapCheck.ok) {
               addStratLog(`${f.short}: ${riverineShips.map((sh) => sh.name).join('・')}は河川艦艇のため外洋航行ができません。沿岸の短い区間（目標は港から${coastalMax}nm以内）か拠点指定で航路を設定してください。`, 'combat'); return;
             }
+            // 出港は最初の有効な目標指定時（2026-12-24）: ロック判定もここで行う
+            if (f.dockedBaseId && encounterLockBlocks('出港', [f.id])) return;
+            const departBase2 = f.dockedBaseId ? strategicState.bases.find((x) => x.id === f.dockedBaseId) : null;
             if (f.dockedBaseId) setFleetDockState(f, null); // 検証を通ってから出港状態へ落とす
             (f.waypoints=f.waypoints||[]).push(...(window.SolomonSeaRoute?.buildSeaWaypoints(from,dest)||[dest]));
-            addStratLog(`${f.short}: 戦略目標地点を追加設定しました${snapped ? '（陸上タップのため最寄り海面へ調整）' : ''}。`);
+            addStratLog(`${departBase2 ? `${f.short}が${departBase2.short}を出港し、` : `${f.short}: `}戦略目標地点を追加設定しました${snapped ? '（陸上タップのため最寄り海面へ調整）' : ''}。`);
             updateAll();
             return;
           }

@@ -4,8 +4,12 @@ body { background: #06101a; color: #d8e8f5; font-family: -apple-system, BlinkMac
 /* === 共通ヘッダー === */
 header { background: #0b1d2f; border-bottom: 1px solid #1d4263; padding: 4px calc(6px + env(safe-area-inset-right)) 4px calc(6px + env(safe-area-inset-left)); display: flex; justify-content: space-between; align-items: center; gap: 5px; font-size: 11px; flex-shrink: 0; }
 .header-left { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-.header-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 6px 14px 2px 2px; mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+.header-nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 6px 14px 2px 2px; }
 .header-nav::-webkit-scrollbar { display: none; }
+/* 横スクロール列フェード動的化（2026-12-24）: 溢れなし／末尾=なし、先頭=右のみ、途中=左右。クラスは ui/common.js が付与 */
+.scroll-fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+.scroll-fade-l { mask-image: linear-gradient(to right, transparent, #000 18px); -webkit-mask-image: linear-gradient(to right, transparent, #000 18px); }
+.scroll-fade-lr { mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
 .header-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .title { font-weight: bold; color: #5cc8ff; letter-spacing: 0.3px; white-space: nowrap; }
 
@@ -320,7 +324,7 @@ canvas:active { cursor: grabbing; }
 .close-btn,.close-modal-btn { white-space: nowrap; min-height: 28px;}
 .panel-title > span,.panel-heading > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
 .quick-jump-select { flex: 1; min-width: 0;}
-.hoi-tabs { padding-right: 14px; mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);}
+.hoi-tabs { padding-right: 14px; }
 .report-table-wrap { overflow-x: auto; overscroll-behavior: contain;}
 .report-table { min-width: 560px;}
 .report-table th,.report-table td { padding: 2px 4px; white-space: nowrap;}
@@ -456,8 +460,8 @@ canvas:active { cursor: grabbing; }
 .wiki-chip { min-height: 30px; }
 .enc-select { min-height: 32px; }
 .hoi-tab { min-height: 30px; }
-/* 横画面総点検: 横スクロール列の右端フェード（続きがあることを示す） */
-.hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips { padding-right: 18px; mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
+/* 横画面・ラベル配置残課題 2026-12-24: 横スクロール列フェードは溢れと位置で動的化（ui/common.js がクラス付与） */
+.hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips { padding-right: 18px; }
 
 /* 横画面監査 2026-12-19: 残っていた小さいタップ対象を底上げする */
 .ship-chip, .route-chip { min-height: 30px; padding: 5px 7px; }

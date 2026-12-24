@@ -120,6 +120,62 @@ module.exports = async (ctx) => {
       && !allSrc.includes(`mkSelect('${id}'`) && !allSrc.includes(`selectHtml('${id}'`));
     check('UI対応: $()/getElementById/querySelector参照idはHTML・描画・idヘルパーのいずれかに存在する',
       missingIds.length === 0, missingIds.join(','));
+    // 横画面・ラベル配置残課題 2026-12-24 単位1: 外交前倒し・戦術1時間右固定・フェード動的化
+    const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+    const tacHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const navOrder = ['btn-open-tech', 'btn-open-factions', 'btn-open-logistics-sum', 'btn-open-facility',
+      'btn-open-dock', 'btn-open-factory', 'btn-open-convoy', 'btn-open-catalog',
+      'btn-open-encyclopedia', 'btn-open-wiki', 'btn-open-start']
+      .map((id) => stratHtml.indexOf(`id="${id}"`));
+    check('上部メニュー: 戦略ナビは技術戦訓・外交を先頭側、参照系を末尾に置く',
+      navOrder.every((v, i) => v >= 0 && (i === 0 || v > navOrder[i - 1])), navOrder.join(','));
+    const tacNavEnd = tacHtml.indexOf('</nav>');
+    const tacNext = tacHtml.indexOf('id="next-turn-btn"');
+    check('上部メニュー: 戦術「1時間進める」はナビ外の右固定領域にある',
+      tacNext > tacNavEnd && tacHtml.slice(tacNavEnd, tacNext).includes('header-right'),
+      `navEnd=${tacNavEnd} next=${tacNext}`);
+    const cssSrc = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    check('横スクロール列フェード: 常時マスクを廃止し動的クラス3種を持つ',
+      !/\.header-nav \{[^}]*mask-image/.test(cssSrc)
+      && cssSrc.includes('.scroll-fade-r') && cssSrc.includes('.scroll-fade-l ')
+      && cssSrc.includes('.scroll-fade-lr'));
+    const fadeEl = document.createElement('div');
+    const fadeState = () => ['scroll-fade-r', 'scroll-fade-l', 'scroll-fade-lr']
+      .filter((c) => fadeEl.classList.contains(c)).join('+') || 'none';
+    const setFade = (scrollWidth, clientWidth, scrollLeft) => {
+      fadeEl.scrollWidth = scrollWidth; fadeEl.clientWidth = clientWidth; fadeEl.scrollLeft = scrollLeft;
+      globalThis.SolomonCommonUI.updateScrollFade(fadeEl);
+      return fadeState();
+    };
+    check('横スクロール列フェード: 溢れなし/先頭/途中/末尾で切り替わる',
+      setFade(300, 300, 0) === 'none' && setFade(500, 300, 0) === 'scroll-fade-r'
+      && setFade(500, 300, 100) === 'scroll-fade-lr' && setFade(500, 300, 200) === 'none' // 末尾到達=フェードなし（承認仕様。監査2026-12-24）
+      && setFade(300, 300, 0) === 'none');
+    // 単位3: 航路指定の入口では出港せず、最初の有効な目標指定時に出港する
+    const stratAppSrc = src['strategic-app.js'] || '';
+    check('航路指定: 入口はモード切替のみで出港・ロック判定は目標指定時',
+      stratAppSrc.includes("if ($('btn-strat-route')) $('btn-strat-route').onclick = () => { routeAssignMode = !routeAssignMode; updateAll(); };")
+      && stratAppSrc.includes('航路指定中（目標をタップ／再押下で取消）')
+      && stratAppSrc.includes("if (f.dockedBaseId && encounterLockBlocks('出港', [f.id])) return;"));
+    // 単位2: 端拠点の内寄せ候補とオーバーレイ占有の実寸化
+    const stratMapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+    // 監査2026-12-24: 航路指定の無効目標・ロック非対称・モード残留、フェード対象漏れ
+    const commonSrc = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
+    check('横画面監査: 自港・港なし拠点タップは無効で停泊・モード維持、ロックは出港時のみ',
+      stratAppSrc.includes('は現在停泊中の港です') && stratAppSrc.includes('は港のない拠点のため艦隊は入港できません')
+      && !stratAppSrc.includes("encounterLockBlocks('航行命令', [f.id], [hitR.item.id])")
+      && stratAppSrc.includes("if (sailFleet.dockedBaseId && encounterLockBlocks('出港', [sailFleet.id])) return;"));
+    check('横画面監査: 鼠輸送・定期航路中は航路指定不可、開始・フォールバックでモード解除',
+      stratAppSrc.includes('は航路指定できません') && stratAppSrc.includes('選択艦隊が消滅して拠点へフォールバックしたら航路指定モードも解除する'));
+    check('横画面監査: フェード対象に技術モーダルのボーナス帯を含む',
+      commonSrc.includes('.hoi-bonus-strip') && !commonSrc.includes("want = 'scroll-fade-l';"));
+    const solomonSrc2 = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
+    check('横画面監査: 離脱海域ラベルは艦隊・拠点の後段、スケールバー占有は文字まで覆う',
+      solomonSrc2.includes("drawWithdrawalZones(ctx, w, h, pxPerNm, state?.withdrawalZones, playerSide, occupied, 'label')")
+      && solomonSrc2.includes('{ x: 20, y: h - 48, w: bar.sw + 20, h: 24 }'));
+    check('初期端ラベル: 内寄せ候補2段とオーバーレイ占有64x39がある',
+      stratMapSrc.includes('端拠点専用の内寄せ候補2段')
+      && stratMapSrc.includes('w: 64 + sa.left, h: 39') && stratMapSrc.includes('Math.min(231, Math.max(0, w - 124))')); // 監査2026-12-24: レイヤーバー実幅231px・セーフエリア加算
   } catch (e) { check('UI静的対応チェック', false, e.stack); }
 
   console.log('[ui] DOMスタブ・rAF（セレクタ／親子／イベント）');

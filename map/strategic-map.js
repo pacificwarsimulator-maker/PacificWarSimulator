@@ -226,7 +226,7 @@
     return { rq, courseKnown: true, heading: Math.atan2(wp.y - baseY, wp.x - baseX), wake: true };
   }
 
-  function computeFleetScreenNodes(fleets, w, h, posFn) {
+  function computeFleetScreenNodes(fleets, w, h, posFn, opts = {}) {
     const nodes = fleets.map((f) => { const fp = posFn ? posFn(f) : f; const p = geoToPixel(fp.lat, fp.lon, w, h); return { fleet: f, baseX: p.x, baseY: p.y, x: p.x, y: p.y }; });
     const used = new Array(nodes.length).fill(false);
     for (let i = 0; i < nodes.length; i++) {
@@ -240,9 +240,19 @@
         if (Math.abs(dx) < 26.000000001 && Math.abs(dy) < 26.000000001 && Math.hypot(dx, dy) < 26) { group.push(nodes[j]); used[j] = true; }
       }
       if (group.length === 1) { group[0].x += 12; group[0].y += 10; }
-      else {
+      else if (group.length <= 8) {
         const radius = Math.min(34, 17 + group.length * 2.5);
         group.forEach((nd, k) => { const a = -Math.PI * 0.25 + (k * Math.PI * 2) / group.length; nd.x = nd.baseX + Math.cos(a) * radius; nd.y = nd.baseY + Math.sin(a) * radius; });
+      } else {
+        // 二重円化（2026-12-24）: 9部隊以上は内円8（半径20px）＋外円残り（半径38px）。
+        // 選択中・自軍を内円優先（安定ソートで同順位は入力順を保ち、占有登録・描画・
+        // 当たり判定の3呼び出しで同一配置になる）。「他N部隊」集約はしない。
+        const prio = (nd) => (opts.selType === 'fleet' && opts.selId === nd.fleet.id) ? 0
+          : (opts.playerSide && nd.fleet.owner === opts.playerSide) ? 1 : 2;
+        const ordered = group.slice().sort((a, b) => prio(a) - prio(b));
+        const inner = ordered.slice(0, 8), outer = ordered.slice(8);
+        inner.forEach((nd, k) => { const a = -Math.PI * 0.25 + (k * Math.PI * 2) / inner.length; nd.x = nd.baseX + Math.cos(a) * 20; nd.y = nd.baseY + Math.sin(a) * 20; });
+        outer.forEach((nd, k) => { const a = -Math.PI * 0.25 + Math.PI / outer.length + (k * Math.PI * 2) / outer.length; nd.x = nd.baseX + Math.cos(a) * 38; nd.y = nd.baseY + Math.sin(a) * 38; });
       }
     }
     return nodes;
@@ -252,17 +262,23 @@
   // occupied へ登録して避ける（上端44pxを全幅で空けると画面端拠点のラベルが脱落する）。
   const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
   function registerMapOverlayOccupied(occupied, w, h, s) {
-    const layerW = Math.min(212, Math.max(0, w - 156));
+    // レイヤーバー実幅は6ボタンで約231px（監査2026-12-24: 旧212px登録では両端約9px不足し
+    // ラベルがボタン下へ入った）。max-width: calc(100% - 124px) とも揃える。
+    const layerW = Math.min(231, Math.max(0, w - 124));
+    // 実寸化（2026-12-24）: 情報／報告ボタンは top7px・高さ32px・実幅約62px、
+    // レイヤーバーも top7px・高さ32px。旧登録（78x42）は広すぎて端ラベルを脱落させた。
+    // セーフエリア分だけボタンが内側へ寄るため、占有もその分広げる（監査2026-12-24）。
+    const sa = window.SolomonMapHelpers.safeAreaInsets ? window.SolomonMapHelpers.safeAreaInsets() : { left: 0, right: 0, bottom: 0 };
     occupied.push(
-      { x: 0, y: 0, w: 78, h: 42, ownerTag: 'mapOverlay' },
-      { x: w - 78, y: 0, w: 78, h: 42, ownerTag: 'mapOverlay' },
-      { x: (w - layerW) / 2, y: 0, w: layerW, h: 42, ownerTag: 'mapOverlay' },
+      { x: 0, y: 0, w: 64 + sa.left, h: 39, ownerTag: 'mapOverlay' },
+      { x: w - 64 - sa.right, y: 0, w: 64 + sa.right, h: 39, ownerTag: 'mapOverlay' },
+      { x: (w - layerW) / 2, y: 0, w: layerW, h: 39, ownerTag: 'mapOverlay' },
       { x: 14, y: h - 68, w: 44, h: 44, ownerTag: 'mapOverlay' } // コンパス（左下）
     );
     // 地形凡例は2段の小型表示（コンパスの右へ置き、コンパスを塗り潰さない）
     if (lodAlpha(s, DETAIL_SCALE) > 0.01 && w >= 360) occupied.push({ x: 58, y: h - 40, w: 124, h: 34, ownerTag: 'mapOverlay' });
     // スケールバー・倍率表示（右下、ズームボタンの左）も後段描画でラベルを覆うため先行登録する
-    occupied.push({ x: Math.max(0, w - 208), y: h - 44, w: 152, h: 42, ownerTag: 'mapOverlay' });
+    occupied.push({ x: Math.max(0, w - 208 - sa.right), y: h - 44 - sa.bottom, w: 152 + sa.right, h: 42 + sa.bottom, ownerTag: 'mapOverlay' }); // ズームはセーフエリアで内側へ寄る
   }
   const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null, spacing = 0, preWidth = null) =>
     window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag, spacing, preWidth);
@@ -1092,19 +1108,25 @@
     if (idx < 0) idx = tiers.length - 1;
     return [{ latStep: tiers[idx][0], lonStep: tiers[idx][1], alpha: 1 }];
   }
+  // 格子目盛りは拠点・艦隊・遅延ラベルの後に描き、占有と重なる目盛りだけ省略する
+  // （2026-12-24。登録はしない: LODクロスフェードの2組が自分の登録に当たるため判定のみ）
   function drawGridLabels(env) {
-    const { ctx, w, h, s } = env;
+    const { ctx, w, h, s, occupied } = env;
+    const blocked = (x, y, tw) => (occupied || []).some((e) =>
+      !(x + tw + 2 < e.x || e.x + e.w + 2 < x || y + 2 < e.y || e.y + e.h + 2 < y - 9));
     ctx.save(); ctx.font = '9px monospace';
     gridLodSets(s).forEach(({ latStep, lonStep, alpha }) => {
       if (alpha <= 0.01) return;
       ctx.fillStyle = `rgba(130,182,224,${(0.58 * alpha).toFixed(3)})`;
       for (let lat = -36; lat <= 56; lat += latStep) {
         const pL = geoToPixel(lat, 66, w, h);
-        if (pL.y > 16 && pL.y < h - 18) ctx.fillText(lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`, 5, pL.y - 2);
+        const text = lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`;
+        if (pL.y > 16 && pL.y < h - 18 && !blocked(5, pL.y - 2, ctx.measureText(text).width)) ctx.fillText(text, 5, pL.y - 2);
       }
       for (let nLon = 70; nLon <= 245; nLon += lonStep) {
         const disp = nLon > 180 ? nLon - 360 : nLon, pB = geoToPixel(-38, disp, w, h);
-        if (pB.x > 24 && pB.x < w - 55) ctx.fillText(disp === 180 ? '180°' : disp > 0 ? `${disp}°E` : `${Math.abs(disp)}°W`, pB.x - 14, h - 8);
+        const text = disp === 180 ? '180°' : disp > 0 ? `${disp}°E` : `${Math.abs(disp)}°W`;
+        if (pB.x > 24 && pB.x < w - 55 && !blocked(pB.x - 14, h - 8, ctx.measureText(text).width)) ctx.fillText(text, pB.x - 14, h - 8);
       }
     });
     ctx.restore();
@@ -1979,7 +2001,7 @@
   }
 
   function drawLayerInfoAndRecon(env) {
-    const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer, occupied } = env;
+    const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer, occupied, deferredLabels } = env;
     // 3.5 情報レイヤー（勢力圏・航空行動半径・制海権・索敵圏）
     // B案質感刷新第4段階（4a）: 円の重ね塗りを場の統合＋等値線へ置き換えた。
     // 核の半径は表示半径の1.08〜1.15倍、閾値は単独源の輪郭が表示半径に一致するよう校正
@@ -2237,10 +2259,16 @@
         const rgb = infoUnknown ? DIPLOMATIC_PALETTE.neutral
           : ratio >= 0.65 ? DIPLOMATIC_PALETTE.self : ratio <= 0.35 ? DIPLOMATIC_PALETTE.enemy : DIPLOMATIC_PALETTE.neutral;
         ctx.font = 'bold 8.5px sans-serif';
-        const lx = p.x - ctx.measureText(label).width / 2;
-        if (tryPlaceLabel(ctx, label, lx, p.y - r + 12, ctx.font, w, h, occupied, 11, 2, 8)) {
-          fillHaloText(ctx, label, lx, p.y - r + 12, `rgba(${rgb.join(',')},${(0.95 * lodAlpha(s, 4) * Math.max(0.45, confidence ?? 1)).toFixed(3)})`);
-        }
+        const lx = p.x - ctx.measureText(label).width / 2, ly = p.y - r + 12;
+        const color = `rgba(${rgb.join(',')},${(0.95 * lodAlpha(s, 4) * Math.max(0.45, confidence ?? 1)).toFixed(3)})`;
+        // 制海ラベルは遅延配置（2026-12-24）: 拠点名・艦隊名を先取りしない。置けなければ消える
+        const placeSeaLabel = () => {
+          if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+            fillHaloText(ctx, label, lx, ly, color);
+          }
+        };
+        placeSeaLabel.prio = 2;
+        deferredLabels.push(placeSeaLabel);
       });
     }
 
@@ -2301,7 +2329,7 @@
         const dLon = rangeNm / 60 * Math.sin(rad) / Math.max(0.35, Math.cos(lat * Math.PI / 180));
         return { lat: lat + dLat, lon: lon + dLon };
       };
-      const drawSectorFan = (lat, lon, bearingDeg, spreadDeg, rangeNm, rgb, strength, label) => {
+      const drawSectorFan = (lat, lon, bearingDeg, spreadDeg, rangeNm, rgb, strength, label, deferLabel = false) => {
         if (!Number.isFinite(bearingDeg) || !(rangeNm > 0)) return;
         const spread = Math.max(0, Math.min(180, Number.isFinite(spreadDeg) ? spreadDeg : 60)); // 0°は単線として描く
         const origin = geoToPixel(lat, lon, w, h);
@@ -2335,9 +2363,14 @@
         if (label && strength > 0) {
           ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
           const mx = origin.x + (cp.x - origin.x) * 0.62, my = origin.y + (cp.y - origin.y) * 0.62;
-          ctx.fillStyle = `rgba(${rgb},0.95)`;
-          const lx = mx - ctx.measureText(label).width / 2;
-          if (tryPlaceLabel(ctx, label, lx, my - 4, ctx.font, w, h, occupied, 11, 2, 8)) fillHaloText(ctx, label, lx, my - 4, ctx.fillStyle);
+          const color = `rgba(${rgb},0.95)`;
+          const lx = mx - ctx.measureText(label).width / 2, ly = my - 4;
+          const placeFanLabel = () => {
+            if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) fillHaloText(ctx, label, lx, ly, color);
+          };
+          // 常設命令の扇形ラベルは遅延配置、設定中プレビューだけ即時で優先残留（2026-12-24）
+          if (deferLabel) { placeFanLabel.prio = 2; deferredLabels.push(placeFanLabel); }
+          else placeFanLabel();
         }
         ctx.restore();
       };
@@ -2351,7 +2384,7 @@
         if (o.mission === 'recon' || o.mission === 'asw') {
           const rgb = o.mission === 'recon' ? '149,222,100' : '45,212,191';
           drawSectorFan(u.lat, u.lon, o.bearingDeg, o.spreadDeg, o.rangeNm, rgb, strength,
-            `${o.mission === 'recon' ? '索敵' : '対潜'} ${String(Math.round(o.bearingDeg)).padStart(3, '0')}°/${o.rangeNm}nm`);
+            `${o.mission === 'recon' ? '索敵' : '対潜'} ${String(Math.round(o.bearingDeg)).padStart(3, '0')}°/${o.rangeNm}nm`, true);
         } else if (o.mission === 'baseStrike' && (isSel || layerBoost)) {
           const t = bases.find((b) => b.id === o.targetBaseId);
           if (t) {
@@ -2802,7 +2835,7 @@
     });
     // 艦隊マーカー・航跡も拠点ラベル配置前に占有登録する（艦隊は後段描画のため、
     // 登録しないと船体・航跡が拠点名を覆う。監査2026-12-21）
-    computeFleetScreenNodes(seaFleets || [], w, h, animPos).forEach(({ fleet: f, baseX, baseY, x, y }) => {
+    computeFleetScreenNodes(seaFleets || [], w, h, animPos, { playerSide, selType, selId }).forEach(({ fleet: f, baseX, baseY, x, y }) => {
       if (x < -60 || x > w + 60 || y < -60 || y > h + 60) return;
       occupied.push({ x: x - 15, y: y - 15, w: 30, h: 30, ownerTag: `fleetMarker:${f.id}` });
       const course = fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets);
@@ -2980,11 +3013,36 @@
         }
         // 画面端の拠点は、中心を画面内へ寄せた候補と端寄せ候補を最後に試す
         // （マーカーが端にあると通常候補が全て画面外・上部ボタン下へ出て脱落するため）
+        const farCandEnd = labelCands.length; // 第3候補列の終端（並べ替え範囲を固定する）
         const clampX = Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5));
         labelCands.push([clampX, pos.y + radius + 12], [clampX, pos.y - radius - 5],
           [6, pos.y + 3.5], [w - tw - 6, pos.y + 3.5], [clampX, 54], [clampX, h - 34],
           [6, pos.y + radius + 12], [w - tw - 6, pos.y + radius + 12],
           [6, pos.y - radius - 5], [w - tw - 6, pos.y - radius - 5]);
+        // 端拠点専用の内寄せ候補2段（2026-12-24）: 画面端64px以内のtier2/3は
+        // 中心を画面内へ16px・32px寄せた候補を、遠方候補列（第3候補列）より前に試す
+        // （監査2026-12-24: 最後尾では初期表示の救済にも配置の近さにも寄与しなかった。
+        // 閾値64pxは優先度の端加点と統一、tier2の端脱落も対象に含めた）。
+        // 優先度（端+14）は据え置き、離れた候補には引き出し線が付く（ci>=8）。
+        const innerCands = [];
+        if (bTier >= 2 && (pos.x < 64 || pos.x > w - 64 || pos.y < 64 || pos.y > h - 64)) {
+          const inDx = pos.x < 64 ? 1 : pos.x > w - 64 ? -1 : 0;
+          const inDy = pos.y < 64 ? 1 : pos.y > h - 64 ? -1 : 0;
+          for (const step of [16, 32]) {
+            const cx = pos.x + inDx * step, cy = pos.y + inDy * step;
+            const ix = Math.max(6, Math.min(w - tw - 6, cx - tw * 0.5));
+            innerCands.push(
+              [ix, cy + radius + 12], [ix, cy - radius - 5],
+              [Math.max(6, Math.min(w - tw - 6, cx + radius + 5)), cy + 3.5],
+              [Math.max(6, Math.min(w - tw - 6, cx - tw - radius - 5)), cy + 3.5],
+              [ix, cy + radius + 26], [ix, cy - radius - 19],
+              [Math.max(6, Math.min(w - tw - 6, cx + radius + 5)), cy + radius + 12],
+              [Math.max(6, Math.min(w - tw - 6, cx - tw - radius - 5)), cy + radius + 12],
+              [Math.max(6, Math.min(w - tw - 6, cx + radius + 5)), cy - radius - 5],
+              [Math.max(6, Math.min(w - tw - 6, cx - tw - radius - 5)), cy - radius - 5]);
+          }
+        }
+        if (innerCands.length) labelCands.splice(18, 0, ...innerCands); // 第2候補列の後・遠方列の前
         // 散らした拠点はグループ重心から外向き、海判定拠点は陸側の候補を優先し、
         // 左寄せ積層と海上へのラベルはみ出しを避ける
         const prefAngle = typeof node.labelAngle === 'number' ? node.labelAngle : landwardLabelAngle(b);
@@ -2992,7 +3050,7 @@
           const ox = Math.cos(prefAngle), oy = Math.sin(prefAngle);
           const outward = (a, b2) => ((b2[0] + tw / 2 - pos.x) * ox + (b2[1] - pos.y) * oy) - ((a[0] + tw / 2 - pos.x) * ox + (a[1] - pos.y) * oy);
           // 候補列の順序（近い列優先）は保ち、各列内だけ外向き方位で並べ替える
-          for (const [from, to] of [[0, 8], [8, 18], [18, labelCands.length - 10]]) {
+          for (const [from, to] of [[0, 8], [8, 18], [18 + innerCands.length, farCandEnd + innerCands.length]]) {
             labelCands.splice(from, to - from, ...labelCands.slice(from, to).sort(outward));
           }
         }
@@ -3155,9 +3213,10 @@
       ctx.restore();
     });
 
-    const fleetNodes = computeFleetScreenNodes(seaFleets, w, h, animPos);
+    const fleetNodes = computeFleetScreenNodes(seaFleets, w, h, animPos, { playerSide, selType, selId });
     // 艦隊マーカー・航跡の占有は拠点ラベル配置前（drawLayerBases）に登録済み
-    fleetNodes.sort((a, b2) => ((selType === 'fleet' && selId === b2.fleet.id) ? 1 : 0) - ((selType === 'fleet' && selId === a.fleet.id) ? 1 : 0));
+    const fleetLabelPrio = (nd) => (selType === 'fleet' && selId === nd.fleet.id) ? 0 : (nd.fleet.owner === playerSide) ? 1 : 2;
+    fleetNodes.sort((a, b2) => fleetLabelPrio(a) - fleetLabelPrio(b2));
     fleetNodes.forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
       if (ox < -30 || ox > w + 30 || oy < -30 || oy > h + 30) return;
       const alive = (f.ships || []).filter((sh) => !sh.sunk), isSel = selType === 'fleet' && selId === f.id, col = resolveDiplomaticColor(f.owner, playerSide, eraYear, eraMonth);
@@ -3209,6 +3268,7 @@
           [ox + 11 + d * 0.8, oy - 13 - d * 0.7], [ox - tw - 11 - d * 0.8, oy - 13 - d * 0.7],
           [ox + 11 + d * 0.8, oy + 18 + d * 0.7], [ox - tw - 11 - d * 0.8, oy + 18 + d * 0.7]);
       }
+      let fPlaced = false;
       for (let ci = 0; ci < fCands.length; ci++) {
         const [lx, ly] = fCands[ci];
         if (drawHaloLabel(ctx, fLabel, lx, ly, fFont, isSel ? '#ffffff' : '#e2e8f0', isSel ? '#ffffff' : col, w, h, occupied, 12, { type: 'fleet', item: f }, { tag: `fleetLabel:${f.id}`, exempt: [`fleetMarker:${f.id}`] })) {
@@ -3217,7 +3277,27 @@
             ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
             ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
           }
+          fPlaced = true;
           break;
+        }
+      }
+      if (!fPlaced) {
+        // 小文字再試行（2026-12-24）: 脱落より読める小さいラベルを優先する
+        const smallFont = '8.5px sans-serif';
+        ctx.font = smallFont; const stw = ctx.measureText(fLabel).width;
+        const sCands = [];
+        for (const d of [0, 14, 28, 44, 62]) {
+          sCands.push([ox + 11 + d, oy + 3.5], [ox - stw * 0.5, oy + 17 + d], [ox - stw - 11 - d, oy + 3.5], [ox - stw * 0.5, oy - 12 - d],
+            [ox + 10 + d * 0.8, oy - 11 - d * 0.7], [ox - stw - 10 - d * 0.8, oy - 11 - d * 0.7],
+            [ox + 10 + d * 0.8, oy + 16 + d * 0.7], [ox - stw - 10 - d * 0.8, oy + 16 + d * 0.7]);
+        }
+        for (const [lx, ly] of sCands) {
+          if (drawHaloLabel(ctx, fLabel, lx, ly, smallFont, isSel ? '#ffffff' : '#e2e8f0', isSel ? '#ffffff' : col, w, h, occupied, 11, { type: 'fleet', item: f }, { tag: `fleetLabel:${f.id}`, exempt: [`fleetMarker:${f.id}`] })) {
+            const tx = Math.max(lx, Math.min(lx + stw, ox)), ty = Math.max(ly - 8, Math.min(ly + 3, oy));
+            ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.38)'; ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+            break;
+          }
         }
       }
       if (f.owner === playerSide && f.waypoints?.length && lodAlpha(s, LOD_BOUNDARIES[1]) > 0.01 && !routeEtaShown.has(f.id) && logi?.calcFleetRouteStats) {
@@ -3285,6 +3365,7 @@
 
     // 7.6 天候・援蒋・海域名ラベル（拠点/艦隊ラベルの後に配置）
     ctx.save(); deferredLabels.sort((a, b2) => (a.prio ?? 1) - (b2.prio ?? 1)).forEach((fn) => fn()); ctx.restore();
+    drawGridLabels(env); // 格子目盛りは最後（占有と重なれば目盛り側が消える）
 
     // 8. 地理ラベル・コンパスローズ・海里スケールバー＆倍率・LOD階層表示
     ctx.save();
@@ -3538,7 +3619,6 @@
       ].map((x) => ({ lat: x.lat, lon: x.lon })) };
     Object.assign(env, makeLinkHelpers(env));
     drawBackground(env);
-    drawGridLabels(env);
     drawLayerWeather(env);
     drawLayerInfoAndRecon(env);
     drawLayerSupplyRailAid(env);
@@ -3557,7 +3637,7 @@
     const seaFleets = (allFleets || []).filter((f) => !f.dockedBaseId && isStrategicFleetVisible(f, bases, allFleets, playerSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
     let best = null, bestScore = Infinity;
     const consider = (score, hit) => { if (score < bestScore) { bestScore = score; best = hit; } };
-    computeFleetScreenNodes(seaFleets, w, h, animPos).forEach(({ fleet, x, y }) => {
+    computeFleetScreenNodes(seaFleets, w, h, animPos, { playerSide, selType, selId }).forEach(({ fleet, x, y }) => {
       const d = Math.hypot(x - cx, y - cy); if (d < 24) consider(d, { type: 'fleet', item: fleet });
     });
     const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
@@ -3594,7 +3674,7 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, computeFleetScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
     lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints,
     // 監査用: 海判定拠点のラベル陸側方位（スモークで方位が陸側を向くことを機械検証する）
     _auditLandwardLabelAngle: landwardLabelAngle };

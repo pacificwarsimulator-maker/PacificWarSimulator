@@ -667,6 +667,52 @@
   const openCatalogLazy = (getState) => openLazyModal('catalog', 'catalog-modal', 'catalog-body', '識別図譜',
     () => global.SolomonTacticalUI?.renderCatalogModal(typeof getState === 'function' ? getState() : getState));
 
+  // 横スクロール列フェード動的化（2026-12-24）: 溢れなし／末尾到達=フェードなし、
+  // 先頭=右フェードのみ、途中=左右フェード。対象はヘッダーナビとモーダル内横スクロール列。
+  const SCROLL_FADE_SELECTOR = '.header-nav, .hoi-tabs, .hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips, .hoi-bonus-strip';
+  function updateScrollFade(el) {
+    if (!el || !el.classList) return;
+    const max = (el.scrollWidth || 0) - (el.clientWidth || 0);
+    const left = el.scrollLeft || 0;
+    let want = '';
+    if (max > 1) {
+      if (left <= 1) want = 'scroll-fade-r';
+      else if (left < max - 1) want = 'scroll-fade-lr';
+      // 末尾到達はフェードなし（承認済み推し案。監査2026-12-24で実装を仕様へ是正）
+    }
+    ['scroll-fade-r', 'scroll-fade-l', 'scroll-fade-lr'].forEach((cls) => {
+      const has = el.classList.contains(cls);
+      if (cls === want && !has) el.classList.add(cls);
+      else if (cls !== want && has) el.classList.remove(cls);
+    });
+  }
+  function updateAllScrollFades() {
+    if (!document.querySelectorAll) return;
+    document.querySelectorAll(SCROLL_FADE_SELECTOR).forEach(updateScrollFade);
+  }
+  let scrollFadeQueued = false;
+  function queueScrollFadeUpdate() {
+    if (scrollFadeQueued) return;
+    scrollFadeQueued = true;
+    const run = () => { scrollFadeQueued = false; updateAllScrollFades(); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  }
+  if (document.addEventListener) {
+    // scroll はバブルしないためキャプチャで拾う
+    document.addEventListener('scroll', (e) => {
+      const el = e && e.target;
+      if (el && el.classList && el.matches && el.matches(SCROLL_FADE_SELECTOR)) updateScrollFade(el);
+    }, true);
+  }
+  if (typeof addEventListener === 'function') addEventListener('resize', queueScrollFadeUpdate);
+  // モーダル内列は後から生成・表示切替されるため DOM 変化でも追随する
+  if (global.MutationObserver && document.body) {
+    new global.MutationObserver(queueScrollFadeUpdate)
+      .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  }
+  queueScrollFadeUpdate();
+
   global.SolomonCommonUI = {
     maybeShowFailureToast,
     LAZY_BUNDLES,
@@ -699,6 +745,8 @@
     mkSelect,
     mkFilterBar,
     attachPanZoom,
-    createCanvasResizer
+    createCanvasResizer,
+    updateScrollFade,
+    updateAllScrollFades
   };
 })(window);

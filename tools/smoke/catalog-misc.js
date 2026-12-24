@@ -115,9 +115,12 @@ module.exports = async function run(ctx) {
         .filter((n) => !n.cluster && n.x >= 0 && n.x <= w && n.y >= 0 && n.y <= h);
       return vis.filter((n) => !texts.includes(n.base.short)).map((n) => n.base.id);
     };
+    // 文字幅キャッシュ汚染の排除（監査2026-12-24）: 先行チェックのモック（1文字8px固定）で
+    // 温まったキャッシュを使うと実フォント相当モックの計測にならず、脱落が実態より少なく見える
+    globalThis.SolomonMapHelpers.clearTextWidthCache();
     const home441 = drawHome(441, 359), home392 = drawHome(392, 319);
-    check('横画面残課題: 初期表示ラベル脱落が441幅2件以内・392幅4件以内へ減る',
-      home441.length <= 2 && home392.length <= 4, `441=${home441.join(',')} 392=${home392.join(',')}`);
+    check('横画面残課題: 初期表示ラベル脱落が441幅0件・392幅6件以内（実フォント相当計測）',
+      home441.length === 0 && home392.length <= 6, `441=${home441.join(',')} 392=${home392.join(',')}`);
     const clusterAt = (scale, w, h) => {
       smap.focusGeo(20, 135, scale, w, h);
       const ns = smap.computeBaseScreenNodes(st.bases, w, h, { playerSide: 'JP' });

@@ -77,6 +77,57 @@ try {
   check('マップ回帰: 情報レイヤー5種個別＋全ONで描画例外なし（補給TDZ）',
     ['control', 'airRange', 'seaControl', 'recon', 'supply'].every((k) => drawLayers({ [k]: true }).length > 0)
     && drawLayers({ control: true, airRange: true, seaControl: true, recon: true, supply: true }).length > 0);
+  // 横画面・ラベル配置残課題 2026-12-24 単位4: 制海・索敵・格子目盛りは拠点名の後
+  // （遅延配置）。索敵設定中プレビューだけ優先残留する。
+  const drawOrder = (layers, extra = {}) => {
+    texts.length = 0;
+    smap.focusGeo(35.5, 138, 9, 900, 400);
+    smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+      autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+      eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+      mapLayers: layers, currentTurn: 1, tradeContracts: st.tradeContracts, historical: st.historical,
+      airFlights: [], combatMarkers: [], ...extra });
+    return [...texts];
+  };
+  const tokyoBase = st.bases.find((b) => b.id === 'tokyo');
+  const prevOrder = tokyoBase.airStandingOrder;
+  tokyoBase.airStandingOrder = { mission: 'recon', bearingDeg: 90, spreadDeg: 60, rangeNm: 300 };
+  const orderTexts = drawOrder({ seaControl: true, recon: true });
+  tokyoBase.airStandingOrder = prevOrder;
+  const idxBase = orderTexts.indexOf('京浜');
+  const idxSea = orderTexts.findIndex((t) => /^(制海優勢|敵優勢|拮抗|優勢|情報不足)/.test(t));
+  const idxFan = orderTexts.indexOf('索敵 090°/300nm');
+  const idxGrid = orderTexts.findIndex((t) => /°[NSEW]$/.test(t));
+  check('ラベル優先順位: 制海・索敵扇形・格子目盛りは拠点名より後に描かれる',
+    idxBase >= 0 && idxSea > idxBase && idxFan > idxBase && idxGrid > idxBase,
+    `base=${idxBase} sea=${idxSea} fan=${idxFan} grid=${idxGrid}`);
+  const pvTexts = drawOrder({ recon: true }, { reconPreview: { lat: tokyoBase.lat, lon: tokyoBase.lon,
+    mission: 'recon', bearingDeg: 90, spreadDeg: 60, rangeNm: 300, lineCount: 3 } });
+  const idxPv = pvTexts.findIndex((t) => t.startsWith('設定中 索敵'));
+  check('ラベル優先順位: 索敵設定中プレビューだけ拠点名より前に残る',
+    idxPv >= 0 && idxPv < pvTexts.indexOf('京浜'), `pv=${idxPv} base=${pvTexts.indexOf('京浜')}`);
+  // 単位3: 艦隊散らし二重円化（内8・外残り、選択中・自軍を内円優先）
+  smap.focusGeo(35.5, 138, 10.5, 900, 400);
+  const fakeFleets = Array.from({ length: 20 }, (_, i) => ({
+    id: `ff${i}`, owner: i === 19 ? 'JP' : 'US', lat: 35.5, lon: 138, ships: [] }));
+  const fleetNodes = smap.computeFleetScreenNodes(fakeFleets, 900, 400, null,
+    { playerSide: 'JP', selType: 'fleet', selId: 'ff18' });
+  const radii = fleetNodes.map((n) => Math.hypot(n.x - n.baseX, n.y - n.baseY));
+  const innerIds = fleetNodes.filter((n, i) => radii[i] < 30).map((n) => n.fleet.id);
+  let minGap = Infinity;
+  fleetNodes.forEach((a, i) => fleetNodes.forEach((b, j) => {
+    if (j > i) minGap = Math.min(minGap, Math.hypot(a.x - b.x, a.y - b.y));
+  }));
+  check('艦隊散らし: 20部隊は内円8・外円12で選択中と自軍が内円、間隔が確保される',
+    fleetNodes.length === 20 && innerIds.length === 8
+    && innerIds.includes('ff18') && innerIds.includes('ff19') && minGap >= 14,
+    `inner=${innerIds.join(',')} minGap=${minGap.toFixed(1)}`);
+  // 単位4: 戦術境界は戦略側作法（実占有登録）へ統一されている
+  const solomonSrc = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
+  check('戦術境界: LABEL_BOUNDS統一と実占有登録（ボタン・ズーム・スケールバー・目盛り）がある',
+    solomonSrc.includes('const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 0, cornerBottom: 0 }')
+    && solomonSrc.includes('registerTacticalOverlayOccupied(occupied, w, h)')
+    && solomonSrc.includes('gridLabelRects(w, h)'));
   // 選択中 tier超過拠点も描画位置でタップできる
   const sapporo = st.bases.find((b) => b.id === 'sapporo');
   smap.focusGeo(sapporo.lat, sapporo.lon, 2, 900, 400);

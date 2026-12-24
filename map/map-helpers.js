@@ -9,6 +9,32 @@
   // bounds: { left, right, top, bottom, cornerRight, cornerBottom }（画面端からの余白px）
   // 文字幅キャッシュ: 候補ごとに同じ文字列を再計測しない（初期倍率のパン/ピンチ負荷対策）
   const textWidthCache = new Map();
+  const clearTextWidthCache = () => textWidthCache.clear();
+  // セーフエリア実測（監査2026-12-24）: env(safe-area-inset-*) はJSから直接読めないため
+  // プローブ要素のpaddingで測る。回転で変わるため短時間だけキャッシュする。
+  // 非ブラウザ環境（スモーク）では全て0で、描画結果は従来と同一。
+  let safeAreaCache = null, safeAreaCacheAt = 0;
+  function safeAreaInsets() {
+    const zero = { left: 0, right: 0, top: 0, bottom: 0 };
+    if (typeof document === 'undefined' || !document.body || !document.createElement
+      || typeof getComputedStyle !== 'function'
+      || !(global.CSS && global.CSS.supports && global.CSS.supports('padding-left', 'env(safe-area-inset-left)'))) return zero;
+    const now = Date.now();
+    if (safeAreaCache && now - safeAreaCacheAt < 1000) return safeAreaCache;
+    try {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;'
+        + 'padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);'
+        + 'padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);';
+      document.body.appendChild(probe);
+      const cs = getComputedStyle(probe);
+      safeAreaCache = { left: parseFloat(cs.paddingLeft) || 0, right: parseFloat(cs.paddingRight) || 0,
+        top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+      probe.remove();
+    } catch (e) { safeAreaCache = zero; }
+    safeAreaCacheAt = now;
+    return safeAreaCache;
+  }
   function measureTextCached(ctx, text, font) {
     const key = font + '\u0000' + text;
     let width = textWidthCache.get(key);
@@ -223,5 +249,5 @@
     return { getPpd, geoToWorld, worldToGeo, clampView, setView, focusGeo, getView, worldToScreen, screenToWorld, geoToPixel, pixelToGeo };
   }
 
-  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, spacedWidth, effectiveSpacing, expandCoastPolygon, createProjection };
+  global.SolomonMapHelpers = { tryPlaceLabel, drawPillBadge, drawHaloLabel, fillHaloText, spacedWidth, effectiveSpacing, expandCoastPolygon, createProjection, clearTextWidthCache, safeAreaInsets };
 })(window);

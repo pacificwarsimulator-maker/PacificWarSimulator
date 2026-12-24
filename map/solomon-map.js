@@ -230,7 +230,59 @@
 
   const tracePoly = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); };
 
-  const LABEL_BOUNDS = { left: 28, right: 10, top: 36, bottom: 22, cornerRight: 54, cornerBottom: 128 };
+  // 戦略側作法へ統一（2026-12-24）: 境界は画面端近くまで使い、ボタン・ズーム・
+  // スケールバー・倍率表示・経緯度目盛りの実占有だけを登録して避ける
+  const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 0, cornerBottom: 0 };
+  // スケールバー仕様（描画と占有登録で共用し、登録漏れ・ずれを防ぐ）
+  function scaleBarSpec(w, h) {
+    const pxPerNm = (getPpd(w, h) / 60) * view.scale;
+    const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 100;
+    return { chosenNm, sx: 24, sy: h - 34, sw: Math.max(28, Math.min(w * 0.35, chosenNm * pxPerNm)) };
+  }
+  function drawScaleBar(ctx, w, h) {
+    const { chosenNm, sx, sy, sw } = scaleBarSpec(w, h);
+    ctx.strokeStyle = 'rgba(155, 214, 255, 0.78)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx, sy + 2); ctx.moveTo(sx + sw, sy - 4); ctx.lineTo(sx + sw, sy + 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(155, 214, 255, 0.85)';
+    ctx.fillText('0', sx - 2, sy - 6); ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6); ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
+  }
+  // 経緯度目盛りの実占有矩形（描画条件と同一に計算する。9px等幅で1文字約5.4px）
+  function gridLabelRects(w, h) {
+    const rects = [];
+    const latStep = view.scale >= 2.2 ? 1 : 2, lonStep = view.scale >= 2.2 ? 2 : 4;
+    const latRect = (lat, pL, text) => { if (pL.y >= 38 && pL.y <= h - 20) rects.push({ x: 3, y: pL.y - 6, w: text.length * 5.4 + 4, h: 12 }); };
+    const lonRect = (pB, text) => { if (pB.x >= 26 && pB.x <= w - 56) rects.push({ x: pB.x - 16, y: h - 20, w: text.length * 5.4 + 4, h: 12 }); };
+    if (dynamicArea) {
+      for (let lat = Math.ceil(BOUNDS.minLat / latStep) * latStep; lat <= BOUNDS.maxLat; lat += latStep) {
+        latRect(lat, geoToPixel(lat, BOUNDS.minLon, w, h), lat === 0 ? '0°' : `${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`);
+      }
+      for (let lon = Math.ceil(BOUNDS.minLon / lonStep) * lonStep; lon <= BOUNDS.maxLon; lon += lonStep) {
+        const nl = Math.round(normalizeLon(lon));
+        lonRect(geoToPixel(BOUNDS.minLat, lon, w, h), nl === 0 ? '0°' : `${Math.abs(nl)}°${nl > 0 ? 'E' : 'W'}`);
+      }
+    } else {
+      for (let lat = 0; lat >= -20; lat -= latStep) {
+        latRect(lat, geoToPixel(lat, 142, w, h), lat === 0 ? '0°' : `${Math.abs(lat)}°S`);
+      }
+      for (let lon = 144; lon <= 174; lon += lonStep) {
+        lonRect(geoToPixel(-21, lon, w, h), `${lon}°E`);
+      }
+    }
+    return rects;
+  }
+  function registerTacticalOverlayOccupied(occupied, w, h) {
+    const bar = scaleBarSpec(w, h);
+    // セーフエリア分だけボタン・ズームが内側へ寄るため占有も広げる（監査2026-12-24）
+    const sa = window.SolomonMapHelpers.safeAreaInsets ? window.SolomonMapHelpers.safeAreaInsets() : { left: 0, right: 0, bottom: 0 };
+    occupied.push(
+      { x: 0, y: 0, w: 64 + sa.left, h: 39 }, // 情報ボタン（top7px・高さ32px・実幅約62px）
+      { x: w - 64 - sa.right, y: 0, w: 64 + sa.right, h: 39 }, // 戦況ボタン
+      { x: w - 48, y: 38, w: 48, h: 12 }, // 倍率表示 x1.0（右上ボタンの直下）
+      { x: w - 50 - sa.right, y: h - 140 - sa.bottom, w: 50 + sa.right, h: 140 + sa.bottom }, // ズーム（40pxボタン3個＋gap）
+      { x: 20, y: h - 48, w: bar.sw + 20, h: 24 }, // スケールバー（文字「100nm」の右端・上端まで覆う。監査2026-12-24）
+      ...gridLabelRects(w, h)
+    );
+  }
   const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) =>
     window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS);
   const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13) =>
@@ -251,13 +303,7 @@
       ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
       if (pB.x >= 26 && pB.x <= w - 56) { const nl = Math.round(normalizeLon(lon)); ctx.fillText(nl === 0 ? '0°' : `${Math.abs(nl)}°${nl > 0 ? 'E' : 'W'}`, pB.x - 14, h - 10); }
     }
-    const pxPerNm = (getPpd(w, h) / 60) * view.scale;
-    const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 100;
-    const sx = 24, sy = h - 34, sw = Math.max(28, Math.min(w * 0.35, chosenNm * pxPerNm));
-    ctx.strokeStyle = 'rgba(155, 214, 255, 0.78)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx, sy + 2); ctx.moveTo(sx + sw, sy - 4); ctx.lineTo(sx + sw, sy + 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.85)';
-    ctx.fillText('0', sx - 2, sy - 6); ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6); ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
+    drawScaleBar(ctx, w, h);
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)'; ctx.lineWidth = 1; ctx.strokeRect(4, 4, w - 8, h - 8);
     const stride = view.scale >= 1.5 ? 1 : 2;
     // 沿岸グローは全陸地を塗る前に一括で引く。島ごとにグロー→塗りを繰り返すと、
@@ -330,13 +376,7 @@
       ctx.fillText('N', rose.x, rose.y - r * 1.3); ctx.restore();
     }
 
-    const pxPerNm = (getPpd(w, h) / 60) * view.scale;
-    const chosenNm = [10, 25, 50, 100, 150, 200, 300].find((nm) => nm * pxPerNm >= 54 && nm * pxPerNm <= 135) || 100;
-    const sx = 24, sy = h - 34, sw = Math.max(28, Math.min(w * 0.35, chosenNm * pxPerNm));
-    ctx.strokeStyle = 'rgba(155, 214, 255, 0.78)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sw, sy); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx, sy + 2); ctx.moveTo(sx + sw, sy - 4); ctx.lineTo(sx + sw, sy + 2); ctx.stroke();
-    ctx.fillStyle = 'rgba(155, 214, 255, 0.85)';
-    ctx.fillText('0', sx - 2, sy - 6); ctx.fillText(`${chosenNm}nm`, sx + sw - 14, sy - 6); ctx.fillText(`x${view.scale.toFixed(1)}`, w - 42, 46);
+    drawScaleBar(ctx, w, h);
     ctx.strokeStyle = 'rgba(72, 138, 196, 0.38)'; ctx.lineWidth = 1; ctx.strokeRect(4, 4, w - 8, h - 8);
 
     const stride = view.scale >= 1.5 ? 1 : 2;
@@ -412,7 +452,9 @@
     ctx.restore();
   }
 
-  function drawWithdrawalZones(ctx, w, h, pxPerNm, zones, playerSide, occupied) {
+  // 離脱海域: 円は地形直後、ラベルは艦隊・拠点ラベルの後段（監査2026-12-24:
+  // 情報ラベルが場所を先取りして単一候補の艦隊名・拠点名を消していた）
+  function drawWithdrawalZones(ctx, w, h, pxPerNm, zones, playerSide, occupied, mode = 'circle') {
     const zList = Array.isArray(zones) && zones.length ? zones : (global.SolomonLogistics?.DEFAULT_WITHDRAWAL_ZONES || []);
     if (!zList.length) return;
     ctx.save();
@@ -423,18 +465,20 @@
       const isOwn = z.owner === playerSide;
       const col = resolveOwnerColor(z.owner);
 
+      if (mode === 'circle') {
       ctx.strokeStyle = isOwn ? col : 'rgba(148, 163, 184, 0.45)';
       ctx.fillStyle = isOwn ? (z.owner === 'JP' ? 'rgba(255, 107, 107, 0.08)' : 'rgba(92, 168, 255, 0.08)') : 'rgba(148, 163, 184, 0.03)';
       ctx.lineWidth = isOwn ? 1.8 : 1.1;
       ctx.setLineDash([6, 4]);
       ctx.beginPath(); ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.setLineDash([]);
-
+      return;
+      }
       const label = `[離脱海域:${z.short}]`;
       ctx.font = 'bold 9.5px sans-serif';
       const tw = ctx.measureText(label).width;
-      const lx = Math.max(32, Math.min(w - tw - 16, pos.x - tw * 0.5));
-      const ly = Math.max(46, Math.min(h - 26, pos.y + 3));
+      const lx = Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5));
+      const ly = Math.max(14, Math.min(h - 14, pos.y + 3));
       drawPillBadge(ctx, label, lx, ly, 'bold 9.5px sans-serif',
         isOwn ? 'rgba(10, 24, 40, 0.90)' : 'rgba(12, 18, 28, 0.76)',
         isOwn ? '#fff3c4' : '#94a3b8',
@@ -540,6 +584,7 @@
     const airFlights = (state?.airFlights || []).filter((fl) => isFlightVisible(fl, allFleets, baseList, playerSide, phase));
     const combatMarkers = Array.isArray(state?.combatMarkers) ? state.combatMarkers : [];
     const pxPerNm = (getPpd(w, h) / 60) * view.scale, occupied = [], ringLabels = [];
+    registerTacticalOverlayOccupied(occupied, w, h);
 
     ctx.clearRect(0, 0, w, h);
     if (phase !== 'day') { ctx.fillStyle = phase === 'night' ? 'rgba(1, 4, 11, 0.42)' : 'rgba(24, 12, 36, 0.20)'; ctx.fillRect(0, 0, w, h); }
@@ -547,7 +592,7 @@
     drawBackgroundAndTerrain(ctx, w, h);
     drawLandRoutes(ctx, w, h, baseList, playerSide);
     drawFogOfWarOverlay(ctx, w, h, pxPerNm, friendlyFleets, friendlyBases, friendlyFlights, phase);
-    drawWithdrawalZones(ctx, w, h, pxPerNm, state?.withdrawalZones, playerSide, occupied);
+    drawWithdrawalZones(ctx, w, h, pxPerNm, state?.withdrawalZones, playerSide, occupied, 'circle');
 
     const selFleetObj = selType === 'fleet' ? allFleets.find((f) => f.id === selId) : null;
     const selFleetDisp = selFleetObj ? getFleetDisplayInfo(selFleetObj, playerSide) : null;
@@ -671,6 +716,7 @@
       ctx.restore();
     });
 
+    drawWithdrawalZones(ctx, w, h, pxPerNm, state?.withdrawalZones, playerSide, occupied, 'label');
     friendlyFleets.forEach((f) => {
       if (!f.waypoints?.length) return;
       const isSel = f.id === selFleetId, isBad = Boolean(f.collisionIsland), sPts = [[f.lat, f.lon], ...f.waypoints].map((gp) => geoToPixel(gp[0], gp[1], w, h));
@@ -687,7 +733,7 @@
         const st = logistics.calcFleetRouteStats(f, undefined, factionState), last = sPts[sPts.length - 1], alert = isBad || st.outOfFuel;
         const text = isBad ? `警告:陸地接触(${f.collisionIsland})` : `${st.nm}nm / ${st.hours}h / 燃料-${st.fuelCost}${st.outOfFuel ? '(不足)' : ''}`;
         ctx.font = 'bold 10px sans-serif';
-        const tw = ctx.measureText(text).width, bx = Math.max(8, Math.min(w - tw - 16, last.x - tw * 0.5)), by = Math.max(38, Math.min(h - 24, last.y + 18));
+        const tw = ctx.measureText(text).width, bx = Math.max(8, Math.min(w - tw - 16, last.x - tw * 0.5)), by = Math.max(14, Math.min(h - 14, last.y + 18));
         occupied.push({ x: bx - 4, y: by - 10, w: tw + 8, h: 15 });
         ctx.fillStyle = alert ? 'rgba(68, 12, 16, 0.94)' : 'rgba(8, 26, 44, 0.92)'; ctx.fillRect(bx - 4, by - 10, tw + 8, 15);
         ctx.strokeStyle = alert ? '#ff4d4f' : '#64d2ff'; ctx.strokeRect(bx - 4, by - 10, tw + 8, 15);
