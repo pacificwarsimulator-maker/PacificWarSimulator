@@ -3,6 +3,11 @@
   const view = { scale: DETAIL_SCALE, offsetX: 0, offsetY: 0, initialized: false };
   let lastHitRects = [];
   const landClipCache = new Map(), seaClipCache = new Map(); // sig→Path2D（背景余白用と通常用を共存させる）
+  // キャッシュ上限では全消去せず古い順に間引く（正本: game/constants.js）
+  const trimCache = (cache, limit) => {
+    if (global.SolomonConstants?.trimCache) global.SolomonConstants.trimCache(cache, limit);
+    else if (cache.size > limit) cache.clear();
+  };
   const terrainShapeCache = new Map(); // 地形リージョン番号→不規則輪郭の調和波（決定的・毎回同じ形）
   const seaLinkCache = new Map(); // 拠点ペア→海路ウェイポイント列（描画用、生成はフレーム予算で漸進）
   let landLinkState = null; // 陸路リンクの辺マップ・経路キャッシュ（路線定義が変わるまで保持）
@@ -97,7 +102,7 @@
       }
       path.closePath();
     });
-    if (landClipCache.size > 4) landClipCache.clear();
+    trimCache(landClipCache, 4);
     const entry = { path, offsetX: view.offsetX, offsetY: view.offsetY };
     landClipCache.set(sig, entry);
     return entry;
@@ -123,7 +128,7 @@
       if (typeof path.addPath !== 'function') return false; // 海クリップが作れない環境では無効として扱う
       path.rect(-4000, -4000, w + 8000, h + 8000); // 平行移動しても画面を覆う大きさ
       path.addPath(land.path);
-      if (seaClipCache.size > 4) seaClipCache.clear();
+      trimCache(seaClipCache, 4);
       entry = { path, offsetX: land.offsetX, offsetY: land.offsetY, landOffsetX: land.offsetX, landOffsetY: land.offsetY };
       seaClipCache.set(sig, entry);
     }
@@ -987,7 +992,7 @@
       }
       const wp = global.SolomonSeaRoute?.buildSeaWaypoints?.([b1.lat, b1.lon], [b2.lat, b2.lon]);
       const pts = wp && wp.length ? [[b1.lat, b1.lon], ...wp] : [[b1.lat, b1.lon], [b2.lat, b2.lon]];
-      if (seaLinkCache.size > 1200) seaLinkCache.clear();
+      trimCache(seaLinkCache, 1200);
       seaLinkCache.set(key, { from: b1.id, pts, rev: pts.slice().reverse() });
       return pts;
     };
@@ -1062,7 +1067,7 @@
             pts.push(...(i === 0 ? [[a.lat, a.lon], [b.lat, b.lon]] : [[b.lat, b.lon]]));
           }
         }
-        if (landLinkState.routeCache.size > 400) landLinkState.routeCache.clear();
+        trimCache(landLinkState.routeCache, 400);
         landLinkState.routeCache.set(routeKey, pts);
       }
       return drawGeoPolyline(pts, strokeStyle, lineWidth, dash,
@@ -3066,7 +3071,7 @@
         }
       }
     }
-    if (landwardAngleCache.size > 600) landwardAngleCache.clear();
+    trimCache(landwardAngleCache, 600);
     landwardAngleCache.set(b.id, angle);
     return angle;
   }

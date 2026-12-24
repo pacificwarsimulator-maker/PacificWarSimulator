@@ -15,6 +15,12 @@
   const dLonOf=(a,b)=>{let d=normLon(b)-normLon(a);if(d>180)d-=360;if(d<-180)d+=360;return d;};
   const distOf=(a,b)=>Math.hypot(b[0]-a[0],dLonOf(a[1],b[1]));
   const routeCache=new Map();
+  // キャッシュ上限では全消去せず古い順に間引く（正本: game/constants.js。
+  // 単体読込時は全消去へフォールバック）
+  const trimCache=(cache,limit)=>{
+    if(global.SolomonConstants?.trimCache)global.SolomonConstants.trimCache(cache,limit);
+    else if(cache.size>limit)cache.clear();
+  };
 
   // --- 陸地判定: 全リング走査は重い（ユーラシア大陸リングだけで約4,000辺）ため、
   // 辺を緯度帯（1/32度）へ登録し、判定点の帯にある辺だけ偶奇判定する。
@@ -54,6 +60,17 @@
         band.ring[k]=ring;
       }
     });
+    // 帯内を xmax 降順に並べ替える。判定点より西で終わる辺は交点も西で
+    // 数えられないため、その位置で走査を打ち切れる（偶奇は順序不問で結果不変。
+    // 2026-12-25 軽量化: 経度バケットの代わりに帯内ソートで西側辺を一括除外）
+    bands.forEach((band)=>{
+      if(band.n<2)return;
+      const order=Array.from({length:band.n},(_,k)=>k)
+        .sort((a,b)=>band.d[b*6+5]-band.d[a*6+5]);
+      const d2=new Float64Array(band.d.length),ring2=new Int32Array(band.n);
+      order.forEach((k,i)=>{d2.set(band.d.subarray(k*6,k*6+6),i*6);ring2[i]=band.ring[k];});
+      band.d=d2;band.ring=ring2;
+    });
     parity=new Uint8Array(allRings.length);stamp=new Int32Array(allRings.length);
     touchedBuf=new Int32Array(allRings.length); holeStart=coast.length;
     return bands;
@@ -68,8 +85,9 @@
     for(let k=0;k<n;k++){
       const o=k*6;
       // 辺全体が判定点より西（交点も西）なら数えられない。1e-9 の余裕は交点計算の
-      // 丸め誤差（最大でも1e-12程度）より大きく、境界付近の辺は従来どおり計算する
-      if(d[o+5]<lonWest)continue;
+      // 丸め誤差（最大でも1e-12程度）より大きく、境界付近の辺は従来どおり計算する。
+      // 帯内は xmax 降順のため、ここで以降全て西側と分かり打ち切れる
+      if(d[o+5]<lonWest)break;
       if(((d[o+1]>lat)!==(d[o+2]>lat))&&(lon<d[o+3]*(lat-d[o+1])/d[o+4]+d[o])){
         const ring=ringOf[k];
         if(stamp[ring]!==curStamp){stamp[ring]=curStamp;parity[ring]=0;touchedBuf[touched++]=ring;}
@@ -148,7 +166,7 @@
         }
       }
     }
-    if(exclCache.size>4000)exclCache.clear();
+    trimCache(exclCache,4000);
     exclCache.set(key,excl);
     return excl;
   }
@@ -285,7 +303,7 @@
       const near=gs.map((g,i)=>[dists[i],i]).sort((x,y)=>x[0]-y[0]).slice(0,3);
       for(const [d,i] of near)if(lens[i]<0)lens[i]=d+3*segmentLand(p,gs[i]).landLen;
     }
-    if(endpointGateCache.size>2000)endpointGateCache.clear();
+    trimCache(endpointGateCache,2000);
     endpointGateCache.set(key,lens);
     return lens;
   }
@@ -631,7 +649,7 @@
     const finish=(pts)=>{
       const out=pts.slice(1).map(([lat,lon])=>[Number(lat.toFixed(4)),Number((lon>180?lon-360:lon).toFixed(4))]);
       out[out.length-1]=[end[0],end[1]]; // 到着点は入力座標そのまま
-      if(routeCache.size>4000)routeCache.clear();
+      trimCache(routeCache,4000);
       routeCache.set(cacheKey,out.map(p=>p.slice()));
       return out;
     };
@@ -700,7 +718,7 @@
       pts.forEach((q)=>{const info=segmentLand(prev,q,0.4,0.4);len+=info.len;land+=info.landLen;prev=q;});
       return len+land*10;};
     const chosen=score(rev)<score(fwd)-0.01?rev:fwd;
-    if(routePairCache.size>4000)routePairCache.clear();
+    trimCache(routePairCache,4000);
     routePairCache.set(key,chosen.map(p=>p.slice()));
     return chosen;
   }

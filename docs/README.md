@@ -219,3 +219,5 @@
 - [jp-combat-era-granularity-audit-2026-12-24.md](jp-combat-era-granularity-audit-2026-12-24.md)
 - [information-layers-2026-12-25.md](information-layers-2026-12-25.md)
 - [information-layers-audit-2026-12-25.md](information-layers-audit-2026-12-25.md)
+- [maintainability-perf-next-2026-12-25.md](maintainability-perf-next-2026-12-25.md)
+- [maintainability-perf-next-audit-2026-12-25.md](maintainability-perf-next-audit-2026-12-25.md)

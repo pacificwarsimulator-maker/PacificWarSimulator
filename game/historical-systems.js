@@ -2,6 +2,7 @@
 (function(global) {
 const rngRandom = global.SolomonRng.randomOrFallback;
 const FACTIONS = global.SolomonConstants.ALL_FACTIONS; // 正本: game/constants.js
+const FUEL_KEYS = global.SolomonConstants.FUEL_KEYS; // 原油・重油・軽油・航燃（正本: game/constants.js）
 const FACTION_INDEX = Object.fromEntries(FACTIONS.map((f,i)=>[f,i]));
 const PAIR_KEYS = FACTIONS.map((a)=>FACTIONS.map((b)=>(a<b?a+'-'+b:b+'-'+a)));
 const pairKey = (a,b) => { const ia=FACTION_INDEX[a], ib=FACTION_INDEX[b]; return ia!==undefined&&ib!==undefined? PAIR_KEYS[ia][ib]: (a < b? a + '-' + b: b + '-' + a);};
@@ -1474,7 +1475,7 @@ return Math.min(levelMul,flagMul);
 function shippingMultiplier(state,owner,resourceKey) {
 const h=state?.historical?.shipping ? state.historical : ensureHistoricalSystems(state), ship=h.shipping[owner];
 if (!ship) return 1;
-const tanker=['crudeOil','heavyOil','diesel','avgas'].includes(resourceKey);
+const tanker=FUEL_KEYS.includes(resourceKey);
 const base=tanker?SHIPPING_BASE[owner]?.tanker:SHIPPING_BASE[owner]?.cargo;
 if (!base) return 0.25;
 const occupied=tanker?0:Math.max(0,ship.conditionOccupiedTonnage||0);
@@ -2283,7 +2284,7 @@ const edgeNm=blockadeDistNm(a.lat,a.lon,b.lat,b.lon);
 const lenK=clamp(edgeNm/700,0.25,1);
 wxFactor=1-(1-wxMul)*lenK;
 if(typeof global.SolomonWeather?.getWeatherAt==='function'){
-if(seaBlockadeEdgeWxCache.size>20000)seaBlockadeEdgeWxCache.clear();
+global.SolomonConstants.trimCache(seaBlockadeEdgeWxCache,20000); // 上限では全消去せず間引く
 seaBlockadeEdgeWxCache.set(wxKey,wxFactor);}}}
 const passBeforeWx=e.pass;
 if(wxFactor<1)e.pass=clamp(e.pass*wxFactor,bal.floor,1);

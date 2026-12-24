@@ -901,8 +901,11 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
       ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b>${side === 'UK' ? '<div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">英国の東洋造船所では小艦艇（哨戒艦・護衛艦・現地輸送艦）だけを建造できます。Empire型標準貨物船・グレン級・デール級・LST（2）・LCI（L）などは英国本土枠で建造・供与され、船腹を使って東洋へ回航されます（自動で進みます）。</div>' : ''}${mkFilterBar(shipRoleTabs, activeDockShipFilter, 'data-dock-filter')}<div class="chip-row" style="max-height:140px;overflow-y:auto;">${filteredShips.map((c) => {
           const shipRole = shipApi.SHIP_CLASSES[c.classKey]?.role;
           const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
-          const effDays = Math.max(15, Math.round(c.buildDays / (buildSpeedMul * (api.getMachineToolFactor ? api.getMachineToolFactor(targetBase) : 1) * (window.SolomonHistorical?.productionMultiplier?.(strategicState, side, allocKind) || 1))));
           const rc = c.resourceCost || { iron: c.cost.cement, heavyOil: c.cost.fuel, ammo: c.cost.ammo, cement: 100 };
+          // 表示日数は起工側と共有する見積もり（工作機械控除後の係数）で出す
+          const effDays = api.quoteShipConstructionDays
+            ? api.quoteShipConstructionDays(strategicState, targetBase, c, rc.iron)
+            : Math.max(15, Math.round(c.buildDays / (buildSpeedMul * (api.getMachineToolFactor ? api.getMachineToolFactor(targetBase) : 1) * (window.SolomonHistorical?.productionMultiplier?.(strategicState, side, allocKind) || 1))));
           const eraYear = strategicState.eraYear || 1935;
           const successorName = c.successorKey ? shipApi.SHIP_CLASSES[c.successorKey]?.name : null;
           const windowText = Number.isFinite(c.maxYear) && c.maxYear < 1949
@@ -921,10 +924,16 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
               if (!cands.some((x) => x.baseId === sel)) sel = cands[0]?.baseId || '';
             } else if (sel !== 'yard' && !cands.some((x) => x.baseId === sel)) sel = 'yard';
             riverDeploySel[c.classKey] = sel;
-            const deploy = sel && sel !== 'yard';
-            const days = effDays + (deploy ? (quote?.extraDays || 0) : 0);
+            // 配備先＝工廠自身は起工側で組立・回航なし（yard扱い）のため、
+            // 表示の費用倍率・組立日数も上乗せしない（実工期・実費用と一致させる）
+            const deploy = sel && sel !== 'yard' && sel !== targetBase.id;
             const cost = deploy && quote
               ? Object.fromEntries(Object.entries(rc).map(([k, v]) => [k, Math.ceil((v || 0) * quote.costMul)])) : rc;
+            // 配備時は費用倍率適用後の鉄鋼で工作機械控除量も増えるため、
+            // 見積もりも倍率適用後の鉄鋼で引き直す（実工期と一致させる）
+            const days = (deploy && quote && api.quoteShipConstructionDays
+              ? api.quoteShipConstructionDays(strategicState, targetBase, c, cost.iron)
+              : effDays) + (deploy ? (quote?.extraDays || 0) : 0);
             const opts = [
               ...(quote?.requiresDeploy ? [] : [`<option value="yard" ${sel === 'yard' ? 'selected' : ''}>工廠で就役（沿岸自力回航）</option>`]),
               ...cands.map((x) => `<option value="${x.baseId}" ${sel === x.baseId ? 'selected' : ''}>${x.label}へ配備${x.nmFromYard != null ? `（工廠から約${x.nmFromYard}海里）` : ''}</option>`)

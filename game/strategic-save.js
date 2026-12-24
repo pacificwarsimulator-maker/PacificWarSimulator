@@ -1068,7 +1068,7 @@
         // （改竄セーブで取消返還が増殖しないようにする）
         const clampCost = (obj) => {
           if (!obj || typeof obj !== 'object') return;
-          const RES_KEYS = new Set(['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water','materialEquivalent','manpower','skilled']);
+          const RES_KEYS = new Set([...global.SolomonConstants.RESOURCE_KEYS, 'materialEquivalent', 'manpower', 'skilled']);
           Object.keys(obj).forEach((k) => {
             if (!RES_KEYS.has(k)) { delete obj[k]; return; }
             const v = Number(obj[k]);
@@ -1331,7 +1331,7 @@
           job.daysLeft = Number.isFinite(job.daysLeft) ? Math.max(0, job.daysLeft) : 0;
           if (job.totalDays !== undefined) job.totalDays = Number.isFinite(job.totalDays) ? Math.max(job.daysLeft, job.totalDays) : job.daysLeft;
           if (job.paidCost && typeof job.paidCost === 'object') Object.keys(job.paidCost).forEach((k) => {
-            const RES_KEYS = new Set(['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water']);
+            const RES_KEYS = new Set(global.SolomonConstants.RESOURCE_KEYS);
             if (!RES_KEYS.has(k)) { delete job.paidCost[k]; return; }
             const v = Number(job.paidCost[k]);
             job.paidCost[k] = Number.isFinite(v) ? Math.max(0, Math.min(10000, v)) : 0;

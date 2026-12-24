@@ -41,7 +41,9 @@
     if (width === undefined) {
       ctx.font = font;
       width = ctx.measureText(text).width;
-      if (textWidthCache.size > 6000) textWidthCache.clear();
+      // 上限では全消去せず古い順に間引く（単体読込時は全消去へフォールバック）
+      if (global.SolomonConstants?.trimCache) global.SolomonConstants.trimCache(textWidthCache, 6000);
+      else if (textWidthCache.size > 6000) textWidthCache.clear();
       textWidthCache.set(key, width);
     }
     return width;

@@ -2054,8 +2054,7 @@
     // 資源キー白名单と上限（手動取消側 refundPaidCost と同じ考え方。
     // 移行は読込時クランプより前に走るため、改竄セーブの任意キー・
     // 巨大値で拠点フィールドや在庫を書き換えさせない）。
-    const REFUND_KEYS = ['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'scrapIron',
-      'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'machineTools', 'ammo', 'food', 'water'];
+    const REFUND_KEYS = global.SolomonConstants.RESOURCE_KEYS;
     if (base && migObject(job.paidCost)) {
       Object.entries(job.paidCost).forEach(([k, v]) => {
         if (REFUND_KEYS.includes(k) && Number.isFinite(v) && v > 0 && typeof base[k] === 'number') {
@@ -2704,7 +2703,20 @@
       weatherSeed: global.SolomonWeather?.normalizeSeed?.(options.weatherSeed) ?? 20261223,
       // 乱数内部状態（戦術途中状態の保存・再開で結果を引き直せないように。
       // 旧ハンドオフには無いため undefined のまま＝従来動作。2026-12-20）
-      rngState: (() => { const n = typeof options.rngState === 'string' && options.rngState.trim() !== '' ? Number(options.rngState) : options.rngState; return Number.isFinite(n) ? Math.floor(n) >>> 0 : undefined; })()
+      rngState: (() => { const n = typeof options.rngState === 'string' && options.rngState.trim() !== '' ? Number(options.rngState) : options.rngState; return Number.isFinite(n) ? Math.floor(n) >>> 0 : undefined; })(),
+      // 戦術画面の選択部隊・操作モード（2026-12-25 保守性: 再開時に戻す）。
+      // 戦略セーブ形式v3とは別形式の戦術ハンドオフ内の任意項目で、欠落・不正は
+      // null（従来の初期選択）。旧版が読んでも未知項目として落ちる。
+      tacticalUi: (() => {
+        const u = options.tacticalUi;
+        if (!u || typeof u !== 'object' || Array.isArray(u)) return null;
+        const type = ['fleet', 'base', 'none'].includes(u.selectedType) ? u.selectedType : null;
+        const id = typeof u.selectedId === 'string' && u.selectedId ? u.selectedId : null;
+        if (!type || (type !== 'none' && !id)) return null;
+        const mode = ['inspect', 'waypoint', 'air_recon', 'air_strike'].includes(u.activeMode)
+          ? u.activeMode : 'inspect';
+        return { selectedType: type, selectedId: type === 'none' ? null : id, activeMode: mode };
+      })()
     };
     // 旧形式の戦術セーブ（declaredWars/diplomacy のみ）は正本へ取り込んで削除する
     if (Array.isArray(options.declaredWars) || options.diplomacy) {

@@ -376,6 +376,21 @@ try {
     consts.ALL_FACTIONS.length === 13 && api.ALL_FACTIONS === consts.ALL_FACTIONS
     && consts.STOCK_CAP_FALLBACK === 99999 && api.capOf({}, 'iron') === consts.STOCK_CAP_FALLBACK
     && api.capOf({ iron: 0 }, 'iron') === 0);
+  // 保守性・軽量化（2026-12-25）: 物資キー正本の順序一致とキャッシュ間引き
+  const trimProbe = new Map(Array.from({ length: 101 }, (_, i) => [i, i]));
+  consts.trimCache(trimProbe, 100);
+  const trimHuge = new Map(Array.from({ length: 10000 }, (_, i) => [i, i]));
+  consts.trimCache(trimHuge, 4);
+  const trimInvalid = new Map([[1, 1], [2, 2]]);
+  consts.trimCache(trimInvalid, NaN);
+  consts.trimCache(null, 4);
+  check('保守性: 物資15種キーの正本が RESOURCE_TYPES と同順で燃料4種が先頭',
+    consts.RESOURCE_KEYS.join() === world.RESOURCE_TYPES.map((r) => r.key).join()
+    && consts.FUEL_KEYS.join() === 'crudeOil,heavyOil,diesel,avgas'
+    && Object.isFrozen(consts.RESOURCE_KEYS) && Object.isFrozen(consts.FUEL_KEYS)
+    && Object.isFrozen(consts.ALL_FACTIONS)
+    && trimProbe.size === 76 && !trimProbe.has(0) && trimProbe.has(100)
+    && trimHuge.size <= 4 && trimInvalid.size === 2);
   check('保守性: 分割モジュール（参謀TODO・セーブ・英米オフマップ）が公開APIを維持',
     typeof globalThis.SolomonStrategicStaffTodo.buildStaffTodoItems === 'function'
     && typeof globalThis.SolomonStrategicUI.buildStaffTodoItems === 'function'

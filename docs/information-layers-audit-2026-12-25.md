@@ -1,6 +1,6 @@
 # 情報レイヤー追加 バグチェック・歴史考証 2026-12-25
 
-状態: 監査・修正済み（実装分と合わせて未push、push承認待ち）。基準 main `bd69baa`、実装記録 `docs/information-layers-2026-12-25.md`。
+状態: push済み（コミット `67562b5`）。基準 main `bd69baa`、実装記録 `docs/information-layers-2026-12-25.md`。
 
 ## 問題なしと確認したもの
 

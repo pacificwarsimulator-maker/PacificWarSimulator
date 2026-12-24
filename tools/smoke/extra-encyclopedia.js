@@ -1839,14 +1839,7 @@ try {
       && groundTypes92.m1917a1_hmg.note.includes('7.62mm（.30-06）水冷式・ベルト給弾')
       && episodes.su_maxim_hmg.includes('7.62mmのM1910')
       && episodes.cn_type24_hmg.includes('7.92mm二四式水冷重機関銃')
-      && episodes.m1917a1_hmg.includes('7.62mm（.30-06）水冷式')
-      && Object.keys(manifest.ship).length === 29
-      && Object.keys(manifest.shipFire).length === 26
-      && Object.keys(manifest.shipSubmerged).length === 3
-      && Object.keys(manifest.shipRefit).length === 1
-      && Object.keys(manifest.shipRefitFire).length === 1
-      && Object.keys(manifest.air).length === 6
-      && Object.keys(manifest.ground).length === 9);
+      && episodes.m1917a1_hmg.includes('7.62mm（.30-06）水冷式'));
     const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
     check('九三式単軽監査: 特性武装表記・エピソード採用年と生産数を是正',
       airTypes.ki3_93_light.traitLabel.includes('7.7mm機銃2挺')
@@ -2069,6 +2062,8 @@ try {
           || !size || !html.includes(`width="${size[0]}" height="${size[1]}"`)
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
+    // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
+    // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
       Object.keys(manifest.ship).length === 29
       && Object.keys(manifest.shipFire).length === 26

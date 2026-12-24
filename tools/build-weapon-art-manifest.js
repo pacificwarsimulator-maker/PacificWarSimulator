@@ -13,8 +13,12 @@
 //   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（1280x720）
 //   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（1280x720）
 // ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
-// → ブラウザで図鑑詳細・艦艇詳細の表示を目視確認する（ヘッダが正常で本体が
-// 破損したWebPはこのツールでも表示側フォールバックでも検知できないため）。
+// → ブラウザで図鑑詳細・艦艇詳細の表示を目視確認する。
+// 本体破損（ヘッダ正常・画素データ破損）は表示側フォールバックでは検知
+// できないため、このツールが外部デコーダ（dwebp / python3+Pillow）で
+// 全件デコード検証する（2026-12-25）。デコーダが無い環境では警告を出して
+// 従来動作になり、その場合は目視確認が唯一の担保になる。
+// 環境変数 WEAPON_ART_WEBP_DECODER=dwebp|pillow|none で明示指定できる。
 // （コード編集は不要）。削除する場合は .webp と .svg の両方を消してから実行する
 // （.svg が残ると登録は解除されない）。検証に落ちた場合は SVG・manifest とも
 // 一切書き換えずに終了する（全件検証後にまとめて書く二相方式）。
@@ -28,6 +32,8 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
+const os = require('os');
+const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const ART_ROOT = path.join(root, 'assets', 'weapon-art');
@@ -114,6 +120,77 @@ function artSizeError(kind, size) {
   return `${label}イラストは${width}x${height}にしてください（現在 ${size.width}x${size.height}）`;
 }
 
+// WebP本体のデコード検証（2026-12-25 保守性）。
+// ヘッダ・チャンク整合だけでは画素データ破損を検知できないため、
+// 外部デコーダで全件実際にデコードする。新規npm依存は入れない。
+// 戻り値: { decoder: 'dwebp'|'pillow'|null, failures: [rel, ...] }
+function decodeCheckWebps(targets) {
+  if (!targets.length) return { decoder: null, failures: [] };
+  const forced = (process.env.WEAPON_ART_WEBP_DECODER || '').trim().toLowerCase();
+  if (forced === 'none') return { decoder: null, failures: [], disabled: true };
+  if (forced && !['dwebp', 'pillow'].includes(forced)) {
+    return { decoder: null, failures: [],
+      decoderError: `WEAPON_ART_WEBP_DECODER「${forced}」は未対応です（dwebp / pillow / none）` };
+  }
+  const probe = (cmd, args) => {
+    const r = spawnSync(cmd, args, { encoding: 'utf8' });
+    return !r.error && r.status === 0;
+  };
+  const available = {
+    dwebp: () => probe('dwebp', ['-version']),
+    pillow: () => probe('python3', ['-c', 'import PIL.Image'])
+  };
+  if (forced && !available[forced]()) {
+    return { decoder: forced, failures: [],
+      decoderError: `指定されたデコーダ（${forced}）が使えません` };
+  }
+  let decoder = null;
+  if (forced === 'dwebp' || (!forced && available.dwebp())) decoder = 'dwebp';
+  else if (forced === 'pillow' || (!forced && available.pillow())) decoder = 'pillow';
+  if (!decoder) return { decoder: null, failures: [] };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'weapon-art-decode-'));
+  try {
+    const files = targets.map((t, i) => {
+      const file = path.join(tmp, `${i}.webp`);
+      fs.writeFileSync(file, t.buf);
+      return file;
+    });
+    if (decoder === 'pillow') {
+      const script = [
+        'import sys',
+        'from PIL import Image',
+        'bad = []',
+        'for f in sys.argv[1:]:',
+        '    try:',
+        '        with Image.open(f) as im:',
+        '            if im.format != "WEBP": raise ValueError(im.format)',
+        '            im.load()',
+        '    except Exception:',
+        '        bad.append(f)',
+        'for f in bad: print(f)',
+      ].join('\n');
+      const r = spawnSync('python3', ['-c', script, ...files], { encoding: 'utf8' });
+      if (r.error || r.status !== 0) {
+        return { decoder, failures: [], decoderError: String(r.stderr || r.error || `exit ${r.status}`).trim() };
+      }
+      const bad = new Set(r.stdout.split('\n').map((x) => x.trim()).filter(Boolean));
+      return { decoder, failures: targets.filter((t, i) => bad.has(files[i])).map((t) => t.rel) };
+    }
+    const failures = [];
+    for (let i = 0; i < files.length; i++) {
+      const out = path.join(tmp, `${i}.ppm`);
+      const r = spawnSync('dwebp', [files[i], '-o', out], { encoding: 'utf8' });
+      if (r.error) {
+        return { decoder, failures: [], decoderError: String(r.error.message || r.error) };
+      }
+      if (r.status !== 0) failures.push(targets[i].rel);
+    }
+    return { decoder, failures };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const catalogs = loadCatalogKeys();
   const errors = [];
@@ -123,6 +200,7 @@ function main() {
   const shortHash = (buf) => artHash(buf).slice(0, 8);
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
   const hashOwners = []; // 同一画像を別キーへ誤登録する事故を検出する
+  const decodeTargets = []; // デコード検証対象（WebP原本と、原本なしSVGの内包WebP）
   ['ship', 'air', 'ground'].forEach((kind) => {
     const dir = path.join(ART_ROOT, kind);
     if (!fs.existsSync(dir)) return;
@@ -186,6 +264,7 @@ function main() {
           found[bucket].push(key);
           sizes[bucket][key] = [size.width, size.height, shortHash(buf)];
           hashOwners.push([artHash(buf), rel]);
+          decodeTargets.push({ rel, buf });
         }
         return;
       }
@@ -198,6 +277,7 @@ function main() {
       if (!size) { errors.push(`${rel}: WebPとして読めません`); return; }
       sizes[bucket][key] = [size.width, size.height, shortHash(buf)];
       hashOwners.push([artHash(buf), rel]);
+      decodeTargets.push({ rel, buf });
       const sizeError = artSizeError(kind, size);
       if (sizeError) errors.push(`${rel}: ${sizeError}`);
       // push可能なテキスト形式（base64埋め込みSVG）を生成する
@@ -250,6 +330,24 @@ function main() {
     console.error('兵器イラストの検証に失敗しました。SVG・manifestとも書き換えていません。');
     errors.forEach((e) => console.error(`  NG  ${e}`));
     process.exit(1);
+  }
+  const decode = decodeCheckWebps(decodeTargets);
+  if (decode.decoderError) {
+    console.error('兵器イラストのデコード検証を実行できませんでした。SVG・manifestとも書き換えていません。');
+    console.error(`  NG  デコーダ${decode.decoder ? `（${decode.decoder}）` : ''}: ${decode.decoderError}`);
+    process.exit(1);
+  }
+  if (decode.failures.length) {
+    console.error('兵器イラストのデコード検証に失敗しました。SVG・manifestとも書き換えていません。');
+    decode.failures.forEach((rel) => console.error(`  NG  ${rel}: WebP本体をデコードできません（破損の疑い）`));
+    process.exit(1);
+  }
+  if (!decode.decoder && decodeTargets.length) {
+    console.warn(decode.disabled
+      ? '警告: WEAPON_ART_WEBP_DECODER=none のため、本体破損のデコード検証は未実施です。'
+        + 'ブラウザでの目視確認を必ず行ってください。'
+      : '警告: WebPデコーダ（dwebp / python3+Pillow）が無いため、'
+        + '本体破損のデコード検証は未実施です。ブラウザでの目視確認を必ず行ってください。');
   }
   pendingSvg.forEach(([file, svg]) => fs.writeFileSync(file, svg));
   const table = (bucket) => `{${[...found[bucket]].sort().map((k) => `'${k}':[${sizes[bucket][k][0]},${sizes[bucket][k][1]},'${sizes[bucket][k][2]}']`).join(',')}}`;

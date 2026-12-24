@@ -657,6 +657,45 @@
     return { ok: true, days, assistedByRepairShip: arBonus.hasRepairShip };
   }
 
+  // 艦艇建造の実工期見積もり（副作用なし。2026-12-25 保守性）。
+  // 実工期は工作機械を控除した後の在庫で係数を評価するため、表示側が
+  // 控除前の係数で計算すると中間在庫帯で表示より長くかかるずれが出ていた。
+  // 起工側と表示側でこの関数を共有し、控除の順序・量・係数式は従来どおり
+  // （実工期・資源消費は不変で、表示だけが実工期に一致する）。
+  // ironCost は河川配備の費用倍率適用後の鉄鋼（未指定時は entry の費用）。
+  // 熟練工配属による生産係数の低下も見積もりへ含める（実工期は不変）。
+  function quoteShipConstructionDays(strategicState, base, entry, ironCost, options = {}) {
+    if (!base || !entry) return null;
+    const buildSpeedMul = strategicState?.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
+    const iron = ironCost != null ? ironCost : (entry.resourceCost?.iron ?? entry.cost?.cement);
+    const machineNeed = Math.round((iron || 200) / 25);
+    const stockAfter = Math.max(0, (base.machineTools || 0) - Math.min(base.machineTools || 0, machineNeed));
+    const shipRole = global.SolomonShips?.SHIP_CLASSES?.[entry.classKey]?.role;
+    const allocKind = ['DD', 'PB', 'DE', 'APD'].includes(shipRole) ? 'escort' : 'naval';
+    // 起工時は造船熟練工を配属してから生産係数を評価するため、表示側の
+    // 見積もりでも同じ配属分を一時的に差し引いて評価し、必ず元へ戻す
+    // （差し引かないと係数の丸めで表示が1日短く出る場合がある）。
+    // 起工側は配属済みの状態で呼ぶため options.skilledConsumed で二重に引かない。
+    const hist = global.SolomonHistorical;
+    const mob = strategicState?.historical?.mobilization?.[base.owner];
+    let prodMul = 1;
+    if (hist?.productionMultiplier) {
+      if (mob && !options.skilledConsumed && hist.shipCrewNeed) {
+        const skilledBefore = mob.skilled || 0;
+        mob.skilled = Math.max(0, skilledBefore - Math.round(hist.shipCrewNeed(entry.classKey) * 1.6));
+        try {
+          prodMul = hist.productionMultiplier(strategicState, base.owner, allocKind) || 1;
+        } finally {
+          mob.skilled = skilledBefore;
+        }
+      } else {
+        prodMul = hist.productionMultiplier(strategicState, base.owner, allocKind) || 1;
+      }
+    }
+    return Math.max(15, Math.round(entry.buildDays
+      / (buildSpeedMul * machineToolFactorFor(stockAfter, getMachineToolNeed(base)) * prodMul)));
+  }
+
   function startShipConstruction(strategicState, base, classKey, customName = '', actorSide = null, options = {}) {
     // 同盟国資産方針: actorSide指定時は自国工廠のみ起工可（省略時は所有国AIの自国運用）
     if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の工廠です。新造艦の起工は同盟国が担当します（自軍艦の入港・補給・修理は可能です）。` };
@@ -778,13 +817,12 @@
     base.iron -= rc.iron || 0; base.heavyOil -= rc.heavyOil || 0; base.ammo -= rc.ammo || 0; base.cement -= rc.cement || 0;
     syncBaseFuelTotal(base);
 
-    const buildSpeedMul = strategicState.factions?.[base.owner]?.techBonuses?.buildSpeedMul || 1.0;
     const machineNeed = Math.round((rc.iron || 200) / 25);
     const paidMachineTools = Math.min(base.machineTools || 0, machineNeed);
+    // 実工期は表示側と共有する見積もりで決める（控除前在庫から控除後係数を評価）
+    const quotedDays = quoteShipConstructionDays(strategicState, base, entry, rc.iron, { skilledConsumed: true });
     base.machineTools = Math.max(0, (base.machineTools || 0) - paidMachineTools);
-    const shipRole = global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role;
-    const allocKind = ['DD','PB','DE','APD'].includes(shipRole) ? 'escort' : 'naval';
-    const effectiveDays = Math.max(15, Math.round(entry.buildDays / (buildSpeedMul * getMachineToolFactor(base) * (global.SolomonHistorical?.productionMultiplier?.(strategicState,base.owner,allocKind)||1))))
+    const effectiveDays = quotedDays
       + (riverDeployBaseId && riverQuote ? riverQuote.extraDays : 0);
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     // 大和型の1・2番艦は「大和」「武蔵」と命名する（歴史改装判断が
@@ -2196,7 +2234,7 @@
     const progress = Math.max(0, Math.min(1, 1 - Math.max(0, job?.daysLeft || 0) / total));
     return { progress, resRate: 0.9 - 0.5 * progress, laborRate: 0.9 - 0.4 * progress };
   }
-  const REFUND_RESOURCE_KEYS = new Set(['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water']);
+  const REFUND_RESOURCE_KEYS = new Set(global.SolomonConstants.RESOURCE_KEYS);
   function refundPaidCost(base, paidCost, resRate) {
     const refunded = {};
     if (!base || !paidCost) return refunded;
@@ -2580,7 +2618,7 @@
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, simulateBaseIndustry, occupationProductionMul, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
-    quoteShipRefit, startShipRefit, startShipRepair, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
+    quoteShipRefit, startShipRefit, startShipRepair, quoteShipConstructionDays, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     requisitionedTransportQuote, startRequisitionedTransport, cancelRequisitionedTransport, ensureUsedShipNames, nextPooledShipName,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
     facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet, disbandFleetQuote,

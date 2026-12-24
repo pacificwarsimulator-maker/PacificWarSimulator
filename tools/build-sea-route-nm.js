@@ -1,6 +1,6 @@
 // 海路辺の保存nm（実経路長）焼き込み表 data/sea-route-nm.js の生成ツール。
 // 実行: node tools/build-sea-route-nm.js（--check で書き込まず照合のみ）
-// ゲート・アプローチ・コリドー（map/sea-route.js）や辺定義（data/strategic-world.js の
+// ゲート・アプローチ・コリドー（map/sea-route.js）、海岸線（map/coastline-data.js）や辺定義（data/strategic-world.js の
 // routes / RIVER_ROUTE_EDGES / SEA_ROUTE_FERRY / SEA_ROUTE_DELETED）を変えたら再生成すること。
 // sea/ferry: buildSeaWaypoints の経路長（描画・艦隊移動と同じ形）/ river: 河川ポリライン長。
 'use strict';
@@ -11,7 +11,7 @@ const vm = require('vm');
 global.window = globalThis;
 const root = path.join(__dirname, '..');
 const loadOrder = [
-  'game/weather.js', 'game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js',
+  'game/weather.js', 'game/rng.js', 'game/constants.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js',
   'data/aircraft.js', 'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js',
   'game/logistics.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js'
 ];
@@ -61,7 +61,7 @@ for (let i = 0; i < keys.length; i += 4) {
   lines.push('    ' + keys.slice(i, i + 4).map((k) => `'${k}': ${table[k]}`).join(', '));
 }
 const out = `// 海路辺の保存nm（実経路長）焼き込み表。tools/build-sea-route-nm.js で生成する。
-// 手で編集しない。ゲート・アプローチ・辺定義を変えたら再生成すること。
+// 手で編集しない。ゲート・アプローチ・コリドー・海岸線・辺定義を変えたら再生成すること。
 // sea/ferry=ウェイポイント経路長 / river=河川ポリライン長。
 // キーは拠点IDを辞書順に並べた 'a|b'。全${keys.length}辺（sea ${kinds.sea}・river ${kinds.river}・ferry ${kinds.ferry}）。
 (function (global) {

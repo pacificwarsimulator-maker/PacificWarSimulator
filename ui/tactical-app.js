@@ -126,7 +126,12 @@
     if (battleClosed || finishInProgress || !battleState) return;
     if (window.__pwsTacticalSaveToken !== battleSaveToken) return;
     let text;
-    try { text = JSON.stringify(api.exportBattleState(battleState)); } catch (e) {
+    try {
+      const exported = api.exportBattleState(battleState);
+      // 選択部隊・操作モードも途中保存へ含め、再開時に戻す（任意項目・互換維持）
+      exported.tacticalUi = { selectedType, selectedId, activeMode };
+      text = JSON.stringify(exported);
+    } catch (e) {
       if (!battleSaveWarned) { battleSaveWarned = true; addLog('【警告】戦闘の途中経過を保存できませんでした。画面を再読み込みすると途中経過が失われます。'); }
       return;
     }
@@ -823,8 +828,22 @@
   // 再読み込みのたびに進み、途中保存の意味が壊れる（2026-12-20監査）
   if (!resumedMidBattle) runReconCheck(api.getTurnInfo(battleState.currentTurn, battleState.maxTurn, battleState).phase, battleState.currentTurn);
   resizeCanvas();
-  if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
+  // 途中保存に選択部隊・操作モードがあれば復元する（対象が消えていれば
+  // 従来の初期選択。モードは選択の後に戻し、可否は setMode/updateUI の
+  // ガードで安全に inspect へ降格させる）
+  const savedUi = battleState.tacticalUi;
+  const savedFleet = savedUi?.selectedType === 'fleet'
+    ? battleState.fleets.find((f) => f.id === savedUi.selectedId) : null;
+  const savedBase = savedUi?.selectedType === 'base'
+    ? api.getBaseById(savedUi.selectedId, battleState.bases) : null;
+  const savedSelectionRestored = Boolean(savedFleet || savedBase || savedUi?.selectedType === 'none');
+  if (savedFleet) selectFleet(savedFleet);
+  else if (savedBase) selectBase(savedBase);
+  else if (savedUi?.selectedType === 'none') { selectedType = 'none'; selectedId = null; updateUI(); }
+  else if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
   else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
+  // 保存選択が消えていた場合は代替の初期選択へモードを適用しない
+  if (savedSelectionRestored && savedUi?.activeMode && savedUi.activeMode !== 'inspect') { setMode(savedUi.activeMode); updateUI(); }
   if (isBattleOver()) ui.openOutcomeModal(battleState, true, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic);
   saveBattleProgress(); // 開始直後の状態（乱数内部状態込み）も保存しておく
 })().catch((e) => {

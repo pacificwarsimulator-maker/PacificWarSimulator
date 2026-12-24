@@ -452,7 +452,7 @@
       const b = (strategicState.bases || []).find((x) => x.id === baseId);
       if (!b || !isFriendly(b.owner, owner)) return;
       Object.entries(costs || {}).forEach(([k, v]) => {
-        if (!['crudeOil','heavyOil','diesel','avgas','ironOre','scrapIron','iron','bauxite','aluminum','cement','coal','machineTools','ammo','food','water'].includes(k)) return;
+        if (!global.SolomonConstants.RESOURCE_KEYS.includes(k)) return;
         const amt = Math.floor((Number.isFinite(v) ? Math.max(0, v) : 0) * resRate);
         if (amt > 0) { const added = addToBaseMax(b, k, amt) || 0; if (added > 0) refunded[k] = (refunded[k] || 0) + added; }
       });

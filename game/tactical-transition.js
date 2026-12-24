@@ -582,7 +582,7 @@ if (c.intel) sb.intel = c.intel;
 'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => { if (c[k] !== undefined) sb[k] = c[k]; });
 delete sb.landingThroughputWindowEndTurn;
 // 弾薬・航燃等の消費と集積所炎上を反映（燃料合計は再計算）
-['ammo', 'avgas', 'heavyOil', 'diesel', 'coal', 'food', 'water', 'cement', 'scrapIron', 'machineTools', 'crudeOil', 'ironOre', 'bauxite', 'aluminum', 'iron'].forEach((k) => {
+global.SolomonConstants.RESOURCE_KEYS.forEach((k) => { // 物資15種（正本: game/constants.js）
 if (typeof c[k] === 'number') sb[k] = Math.max(0, c[k]);
 });
 if (typeof sb.heavyOil === 'number' || typeof sb.diesel === 'number' || typeof sb.avgas === 'number') {

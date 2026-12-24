@@ -649,6 +649,32 @@ try {
       && !st.buildQueue.some((q) => q.id === r.job.id), JSON.stringify(c));
   }
 
+  // 建造UI表示日数と実工期の一致（2026-12-25 保守性）:
+  // 工作機械を控除した後の係数で評価する見積もりを起工側と共有する。
+  // 中間在庫帯・潤沢・ゼロのいずれでも表示見積もり＝起工後の実工期で、
+  // 控除量は従来どおり round(鉄鋼/25) を在庫上限で切った量。
+  {
+    const cases = [];
+    [0, 40, 120, 99999].forEach((stockMt) => {
+      const st = mk();
+      const yard = st.bases.find((b) => b.owner === 'JP' && b.isDockyard && (b.portLv || 0) >= 4
+        && !(st.buildQueue || []).some((q) => q.baseId === b.id && q.historicalInit));
+      const entry = world.getAvailableBuildCatalog(st, 'JP')
+        .find((c) => (globalThis.SolomonShips.SHIP_CLASSES[c.classKey]?.role === 'DD'));
+      yard.iron = 3000; yard.heavyOil = 3000; yard.ammo = 3000; yard.cement = 3000;
+      yard.machineTools = stockMt;
+      const rc = entry.resourceCost || { iron: entry.cost.cement };
+      const quoted = econ.quoteShipConstructionDays(st, yard, entry, rc.iron);
+      const r = econ.startShipConstruction(st, yard, entry.classKey, '見積もり試験艦', 'JP');
+      const paidMt = Math.min(stockMt, Math.round((rc.iron || 200) / 25));
+      cases.push({ stockMt, quoted, ok: r.ok, days: r.job?.daysLeft,
+        stockAfter: yard.machineTools, expectedAfter: stockMt - paidMt });
+    });
+    check('建造見積もり: 表示日数が実工期と一致し工作機械控除量は不変',
+      cases.every((c) => c.ok && c.quoted === c.days && c.stockAfter === c.expectedAfter),
+      JSON.stringify(cases));
+  }
+
   // 修理・改装取消: 損傷不変・返還・無償改装は返還なし
   {
     const st = mk();
@@ -1977,6 +2003,29 @@ try {
   const legacyBsRestored = api.importBattleState(JSON.stringify(legacyBs));
   check('戦術途中保存: 旧ハンドオフ（内部状態なし）が読める',
     legacyBsRestored.currentTurn === 12 && legacyBsRestored.fleets.length === bs.fleets.length);
+
+  // 戦術再開時の選択部隊・操作モード保存（2026-12-25 保守性）:
+  // 任意項目 tacticalUi の往復・欠落（旧形式）・不正値の正規化
+  const uiBs = JSON.parse(JSON.stringify(bsExported));
+  uiBs.tacticalUi = { selectedType: 'fleet', selectedId: bsFleet.id, activeMode: 'waypoint' };
+  const uiRestored = api.importBattleState(JSON.stringify(uiBs));
+  const uiBadBs = JSON.parse(JSON.stringify(bsExported));
+  uiBadBs.tacticalUi = { selectedType: 'fleet', selectedId: 42, activeMode: 'bogus' };
+  const uiBadRestored = api.importBattleState(JSON.stringify(uiBadBs));
+  const uiModeBadBs = JSON.parse(JSON.stringify(bsExported));
+  uiModeBadBs.tacticalUi = { selectedType: 'base', selectedId: 'kure', activeMode: 'bogus' };
+  const uiModeBadRestored = api.importBattleState(JSON.stringify(uiModeBadBs));
+  const uiNoneBs = JSON.parse(JSON.stringify(bsExported));
+  uiNoneBs.tacticalUi = { selectedType: 'none', selectedId: 'kure', activeMode: 'air_recon' };
+  const uiNoneRestored = api.importBattleState(JSON.stringify(uiNoneBs));
+  check('戦術再開保存: 選択部隊・操作モードが往復し欠落・不正値は従来初期値へ落ちる',
+    uiRestored.tacticalUi.selectedType === 'fleet'
+    && uiRestored.tacticalUi.selectedId === bsFleet.id
+    && uiRestored.tacticalUi.activeMode === 'waypoint'
+    && legacyBsRestored.tacticalUi === null
+    && uiBadRestored.tacticalUi === null
+    && uiModeBadRestored.tacticalUi.activeMode === 'inspect'
+    && uiNoneRestored.tacticalUi.selectedId === null);
 
   // 配線の静的確認（実クリックは ui.js 側）
   const stratAppSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
