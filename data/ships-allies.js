@@ -126,6 +126,8 @@
     // （伊勢型航空戦艦 2026-12-24指摘）。明示上書きが無く解禁年より
     // 前の掲載年は落とし、図鑑・識別図譜では解禁年を使う。
     if (rest.catalogYear == null && out.catalogYear && out.catalogYear < buildSpec.minYear) delete out.catalogYear;
+    // 改装後イラストの切替条件も土台から継承しない（明示上書き時のみ有効）。
+    if (rest.artRefitMod == null) delete out.artRefitMod;
     const bb = base.build || {};
     out.build = mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
       (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,

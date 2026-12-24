@@ -2,18 +2,23 @@
 // 再生成: node tools/build-weapon-art-manifest.js
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
 // （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg、
-// 潜水艦の潜行絵は <艦級キー>_submerged.svg）。登録がない兵器は現行表示に
+// 潜水艦の潜行絵は <艦級キー>_submerged.svg、改装後絵は
+// <艦級キー>_refit.svg / <艦級キー>_refit_fire.svg）。
+// 登録がない兵器は現行表示に
 // フォールバックします。
 (function(global) {
   const manifest = {
-    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'akagi_cv':[1280,480,'e9e82b9b'],'ao_high_speed':[1280,480,'b764c624'],'asahi_ar':[1280,480,'d61bf633'],'ataka_gunboat':[1280,480,'bca98c1d'],'aux_gunboat':[1280,480,'c25e4373'],'aux_subchaser':[1280,480,'d5009c06'],'av_kamikawa':[1280,480,'4b2f70f1'],'fuso_1935_bb':[1280,480,'b0de53d0'],'fuso_1944_bb':[1280,480,'f707bd41'],'fuso_bb':[1280,480,'694c9383'],'i121_ss':[1280,480,'cf4a516c'],'ise_1935_bb':[1280,480,'b64889e4'],'ise_bb':[1280,480,'2bf3ed86'],'ise_hybrid_bb':[1280,480,'d88ce187'],'kaga_3deck_cv':[1280,480,'43317a38'],'kaga_cv':[1280,480,'1dc62f69'],'kaidai6_ss':[1280,480,'5a6890ac'],'kuma_cl':[1280,480,'faa5be1d'],'l_type_ss':[1280,480,'6c1ff92c'],'lsv_shinshumaru':[1280,480,'681d1030'],'portland_ca':[1280,480,'c404a1fc'],'ryujo_1935_cv':[1280,480,'02dc7b9f'],'ryujo_cv':[1280,480,'b5ad0067'],'sendai_cl':[1280,480,'eec4d1ea'],'takao_early_ca':[1280,480,'12dd6b4f'],'tp_aa_escort_ship':[1280,480,'30133309'],'wakatake_dd':[1280,480,'0ee1cee9']},
-    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'4537386e'],'ao_high_speed':[1280,480,'148fad07'],'asahi_ar':[1280,480,'b98a0c37'],'ataka_gunboat':[1280,480,'e9dd856e'],'aux_gunboat':[1280,480,'a1f925b2'],'aux_subchaser':[1280,480,'b1fa3fa1'],'av_kamikawa':[1280,480,'86e3683c'],'fuso_1935_bb':[1280,480,'c9c55058'],'fuso_1944_bb':[1280,480,'c9d8bd8c'],'fuso_bb':[1280,480,'ffcb124b'],'ise_1935_bb':[1280,480,'d17bcce9'],'ise_bb':[1280,480,'0fda5954'],'ise_hybrid_bb':[1280,480,'7e0455d8'],'kaga_3deck_cv':[1280,480,'f0eed0ef'],'kaga_cv':[1280,480,'0c87df95'],'kuma_cl':[1280,480,'a784a098'],'lsv_shinshumaru':[1280,480,'4a635648'],'portland_ca':[1280,480,'1ab70a3d'],'ryujo_1935_cv':[1280,480,'bf5a0795'],'ryujo_cv':[1280,480,'b6647b1d'],'sendai_cl':[1280,480,'b2f9672d'],'takao_early_ca':[1280,480,'109998fa'],'tp_aa_escort_ship':[1280,480,'2601f9d0'],'wakatake_dd':[1280,480,'a948d5a1']},
+    ship: {'akagi_3deck_cv':[1280,480,'9dadeddc'],'akagi_cv':[1280,480,'e9e82b9b'],'ao_high_speed':[1280,480,'b764c624'],'asahi_ar':[1280,480,'d61bf633'],'ataka_gunboat':[1280,480,'bca98c1d'],'aux_gunboat':[1280,480,'c25e4373'],'aux_subchaser':[1280,480,'d5009c06'],'av_kamikawa':[1280,480,'4b2f70f1'],'fuso_1935_bb':[1280,480,'b0de53d0'],'fuso_1944_bb':[1280,480,'f707bd41'],'fuso_bb':[1280,480,'694c9383'],'i121_ss':[1280,480,'cf4a516c'],'ise_1935_bb':[1280,480,'b64889e4'],'ise_bb':[1280,480,'2bf3ed86'],'ise_hybrid_bb':[1280,480,'d88ce187'],'kaga_3deck_cv':[1280,480,'43317a38'],'kaga_cv':[1280,480,'1dc62f69'],'kaidai6_ss':[1280,480,'5a6890ac'],'kuma_cl':[1280,480,'faa5be1d'],'l_type_ss':[1280,480,'6c1ff92c'],'lsv_shinshumaru':[1280,480,'681d1030'],'mamiya_af':[1280,480,'0fd0facb'],'portland_ca':[1280,480,'c404a1fc'],'ryujo_1935_cv':[1280,480,'02dc7b9f'],'ryujo_cv':[1280,480,'b5ad0067'],'sendai_cl':[1280,480,'eec4d1ea'],'takao_early_ca':[1280,480,'12dd6b4f'],'tp_aa_escort_ship':[1280,480,'30133309'],'wakatake_dd':[1280,480,'0ee1cee9']},
+    shipFire: {'akagi_3deck_cv':[1280,480,'2625c7df'],'akagi_cv':[1280,480,'4537386e'],'ao_high_speed':[1280,480,'148fad07'],'asahi_ar':[1280,480,'b98a0c37'],'ataka_gunboat':[1280,480,'e9dd856e'],'aux_gunboat':[1280,480,'a1f925b2'],'aux_subchaser':[1280,480,'b1fa3fa1'],'av_kamikawa':[1280,480,'86e3683c'],'fuso_1935_bb':[1280,480,'c9c55058'],'fuso_1944_bb':[1280,480,'c9d8bd8c'],'fuso_bb':[1280,480,'ffcb124b'],'ise_1935_bb':[1280,480,'d17bcce9'],'ise_bb':[1280,480,'0fda5954'],'ise_hybrid_bb':[1280,480,'7e0455d8'],'kaga_3deck_cv':[1280,480,'f0eed0ef'],'kaga_cv':[1280,480,'0c87df95'],'kuma_cl':[1280,480,'a784a098'],'lsv_shinshumaru':[1280,480,'4a635648'],'mamiya_af':[1280,480,'f74ad0a4'],'portland_ca':[1280,480,'1ab70a3d'],'ryujo_1935_cv':[1280,480,'bf5a0795'],'ryujo_cv':[1280,480,'b6647b1d'],'sendai_cl':[1280,480,'b2f9672d'],'takao_early_ca':[1280,480,'109998fa'],'tp_aa_escort_ship':[1280,480,'2601f9d0'],'wakatake_dd':[1280,480,'a948d5a1']},
     shipSubmerged: {'i121_ss':[1280,480,'f6ae00d0'],'kaidai6_ss':[1280,480,'009dfb15'],'l_type_ss':[1280,480,'32030950']},
+    shipRefit: {'mamiya_af':[1280,480,'e350fbb4']},
+    shipRefitFire: {'mamiya_af':[1280,480,'db99c898']},
     air: {'a2n_90':[1280,720,'e3309c8c'],'b2m_89':[1280,720,'4659cbda'],'h4h_91':[1280,720,'51cb51e5'],'ki3_93_light':[1280,720,'1b1de64c'],'type91_fighter':[1280,720,'74a22b48'],'type92_fighter':[1280,720,'8a0e8d96']},
     ground: {'cn_152mm_coastal':[1280,720,'b5bcad4c'],'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0'],'jp_cavalry':[1280,720,'21fb762c'],'type90_field_gun':[1280,720,'71ed8fa7'],'type93_armored_car':[1280,720,'69108ac9'],'type95_hago':[1280,720,'50c1a518']}
   };
   // kind は 'ship' | 'air' | 'ground'。第3引数は variant:
-  // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）。
+  // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）|
+  // 'refit'（改装後通常絵）| 'refit_fire'（改装後火災絵）。
   // 旧形式の boolean（true=火災絵 / false=通常絵）も後方互換で受ける。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   // URLには画像内容のハッシュを付け、同名差し替えや配信前の404を
@@ -26,6 +31,8 @@
     if (kind !== 'ship') return null;
     if (variant === 'fire') return manifest.shipFire;
     if (variant === 'submerged') return manifest.shipSubmerged;
+    if (variant === 'refit') return manifest.shipRefit;
+    if (variant === 'refit_fire') return manifest.shipRefitFire;
     return null;
   };
   manifest.path = function(kind, key, variant) {
@@ -34,7 +41,8 @@
     const table2 = tableOf(kind, v2);
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     if (!v) return null;
-    const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged' : '';
+    const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged'
+      : v2 === 'refit' ? '_refit' : v2 === 'refit_fire' ? '_refit_fire' : '';
     return `assets/weapon-art/${kind}/${key}${suffix}.svg?v=${v[2]}`;
   };
   // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の

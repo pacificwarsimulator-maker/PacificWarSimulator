@@ -581,44 +581,57 @@
       year: opts.year, refits, radarFitted, detail: 'full'
     });
     // 登録済みイラストがあれば側面図を差し替える。表示優先順位は
-    // 火災絵（あれば）＞潜行絵＞通常絵。火災絵は区画火災ありまたは
-    // 大破（stage 2）のときだけ。潜水艦は火災絵を持たず、潜航中
+    // 潜行絵（潜航中）＞火災絵（あれば）＞改装後絵＞通常絵。
+    // 火災絵は区画火災あり
+    // または大破（stage 2）のときだけ。潜水艦は火災絵を持たず、潜航中
     // （潜望鏡深度／深々度かつ港外）は潜行絵のまま火災・大破を
     // 区画バッジ・傾斜図で読む。被弾のみは状態の絵のまま。
+    // 改装後絵は艦級定義 artRefitMod の改装が施工済みの艦だけ
+    // （間宮は aa_1944。図鑑は単艦状態を持たないため改装前通常絵のみ）。
     // 深度は艦隊単位（opts.subDepth / opts.dockedBaseId）で受け取る。
-    // 読み込み失敗時は隠してある現行SVGへ戻す。
+    // 読み込み失敗時は候補を順に落とし、最後は隠してある現行SVGへ戻す。
     const artManifest = global.SolomonWeaponArtManifest;
     const spec = global.SolomonShips?.SHIP_CLASSES?.[classKey] || null;
     const isSub = stats?.isSub ?? (spec?.role === 'SS');
     const isSubmerged = isSub && !opts.dockedBaseId
       && (opts.subDepth === 'periscope' || opts.subDepth === 'deep');
     const useFire = isShipOnFire(ship) || dmg.stage === 2;
-    const firePath = useFire ? artManifest?.path?.('ship', classKey, 'fire') : null;
-    const submergedPath = !firePath && isSubmerged
-      ? artManifest?.path?.('ship', classKey, 'submerged') : null;
-    const artVariant = firePath ? 'fire' : submergedPath ? 'submerged' : 'normal';
-    const artPath = firePath || submergedPath
-      || artManifest?.path?.('ship', classKey, 'normal') || null;
-    if (!artPath) return svg;
+    const isRefitArt = Boolean(spec?.artRefitMod && refits.includes(spec.artRefitMod));
+    // 潜航中は火災・大破でも改装後でも潜行絵を最優先する
+    // （火災・大破は区画バッジ・傾斜図で読む。2026-12-24監査で
+    // 火災時の候補順が潜行絵より火災絵・改装後火災絵を先にしていた
+    // 潜在欠陥を是正。読み込み失敗時の落とし先には残す）。
+    const artCandidates = (useFire
+      ? (isSubmerged
+        ? (isRefitArt ? ['submerged', 'refit_fire', 'fire', 'refit', 'normal']
+          : ['submerged', 'fire', 'normal'])
+        : isRefitArt ? ['refit_fire', 'fire', 'refit', 'normal'] : ['fire', 'normal'])
+      : isSubmerged ? (isRefitArt ? ['submerged', 'refit', 'normal'] : ['submerged', 'normal'])
+        : isRefitArt ? ['refit', 'normal'] : ['normal'])
+      .map((variant) => [variant, artManifest?.path?.('ship', classKey, variant) || null])
+      .filter(([, path]) => path);
+    if (!artCandidates.length) return svg;
+    const [artVariant, artPath] = artCandidates[0];
     const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    // altは実際に表示する絵（火災絵・潜行絵・通常絵）に合わせる。読み込み失敗時は
-    // まず通常絵へ落とし（火災絵・潜行絵だけが欠けた場合に絵ごと消えないように）、
-    // 通常絵も失敗したら隠してある現行SVGへ戻す（図鑑側と揃える）。
+    const altSuffix = { fire: '（火災・大破）', refit_fire: '（改装後・火災・大破）',
+      submerged: '（潜航中）', refit: '（改装後）', normal: '' };
+    // altは実際に表示する絵に合わせる。読み込み失敗時は候補を順に落とし
+    // （火災絵・潜行絵・改装後絵だけが欠けた場合に絵ごと消えないように）、
+    // 最後も失敗したら隠してある現行SVGへ戻す（図鑑側と揃える）。
     // なお内包WebPだけの破損は外側SVGの固有幅が
     // naturalWidth になるためここでは検知できない。内包データの整合は
     // 生成ツールの検証で担保する。
-    const normalPath = artVariant === 'normal' ? null
-      : artManifest?.path?.('ship', classKey, 'normal') || null;
-    const fail = (normalPath
-      ? `if(!this.dataset.artFallback){this.dataset.artFallback='1';`
-        + `this.alt=this.alt.replace(/（[^）]*）$/,'');this.src='${normalPath}';}else{`
-      : '')
-      + `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`
-      + (normalPath ? '}' : '');
+    let fail = `this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='block';`;
+    for (let i = artCandidates.length - 1; i >= 1; i--) {
+      const [variant, path] = artCandidates[i];
+      const flag = i === 1 ? 'artFallback' : `artFallback${i}`;
+      fail = `if(!this.dataset.${flag}){this.dataset.${flag}='1';`
+        + `this.alt='${alt.replace(/'/g, "\\'")}のイラスト${altSuffix[variant] || ''}';this.src='${path}';}else{${fail}}`;
+    }
     const artSize = artManifest?.size?.('ship', classKey, artVariant);
     const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
     return `<span class="ship-detail-art-wrap"><img class="ship-detail-art-img" src="${artPath}"${sizeAttrs}`
-      + ` alt="${alt}のイラスト${firePath ? '（火災・大破）' : submergedPath ? '（潜航中）' : ''}" loading="lazy" decoding="async"`
+      + ` alt="${alt}のイラスト${altSuffix[artVariant] || ''}" loading="lazy" decoding="async"`
       + ` onerror="${fail}" onload="if(!this.naturalWidth)this.onerror();">`
       + `<span class="ship-detail-art-fallback" style="display:none">${svg}</span></span>`;
   }

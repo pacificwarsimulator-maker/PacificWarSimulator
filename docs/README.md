@@ -174,6 +174,8 @@
 - [ise-hybrid-catalog-year-2026-12-24.md](ise-hybrid-catalog-year-2026-12-24.md)
 - [i121-art-2026-12-24.md](i121-art-2026-12-24.md)
 - [portland-art-2026-12-24.md](portland-art-2026-12-24.md)
+- [mamiya-art-2026-12-24.md](mamiya-art-2026-12-24.md)
+- [mamiya-art-audit-2026-12-24.md](mamiya-art-audit-2026-12-24.md)
 
 - [aa-refit-consistency-2026-12-20.md](aa-refit-consistency-2026-12-20.md)
 - [build-days-redesign-2026-12-20.md](build-days-redesign-2026-12-20.md)

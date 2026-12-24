@@ -5,6 +5,11 @@
 //   assets/weapon-art/ship/<艦級キー>_fire.webp  艦艇の火災絵（1280x480）
 //   assets/weapon-art/ship/<艦級キー>_submerged.webp
 //                                                潜水艦の潜行絵（1280x480、艦種SSのみ）
+//   assets/weapon-art/ship/<艦級キー>_refit.webp
+//                                                改装後通常絵（1280x480、艦艇のみ。
+//                                                艦級定義 artRefitMod の施工済みで切替）
+//   assets/weapon-art/ship/<艦級キー>_refit_fire.webp
+//                                                改装後火災絵（1280x480、艦艇のみ）
 //   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（1280x720）
 //   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（1280x720）
 // ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
@@ -39,6 +44,7 @@ function loadCatalogKeys() {
   return {
     ship: new Set(Object.keys(globalThis.SolomonShips.SHIP_CLASSES)),
     shipClasses: globalThis.SolomonShips.SHIP_CLASSES,
+    refitPresets: globalThis.SolomonShips.REFIT_PRESETS || {},
     air: new Set(Object.keys(globalThis.SolomonAircraft.AIRCRAFT_TYPES)),
     ground: new Set(Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES))
   };
@@ -111,8 +117,8 @@ function artSizeError(kind, size) {
 function main() {
   const catalogs = loadCatalogKeys();
   const errors = [];
-  const found = { ship: [], shipFire: [], shipSubmerged: [], air: [], ground: [] };
-  const sizes = { ship: {}, shipFire: {}, shipSubmerged: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
+  const found = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], air: [], ground: [] };
+  const sizes = { ship: {}, shipFire: {}, shipSubmerged: {}, shipRefit: {}, shipRefitFire: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
   const artHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
   const shortHash = (buf) => artHash(buf).slice(0, 8);
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
@@ -135,9 +141,18 @@ function main() {
       if (!m) { errors.push(`${rel}: ファイル名は <カタログキー>.webp（小文字英数字と _）にしてください`); return; }
       let key = m[1];
       let bucket = kind;
-      // カタログキー自体が _fire / _submerged で終わる将来の兵器でも
+      // カタログキー自体が _fire / _submerged / _refit で終わる将来の兵器でも
       // 通常絵を登録できるよう、完全一致キーを接尾辞判定より先に見る。
-      if (!catalogs[kind].has(key) && key.endsWith('_submerged')) {
+      // _refit_fire は _fire より先に判定する。
+      if (!catalogs[kind].has(key) && key.endsWith('_refit_fire')) {
+        if (kind !== 'ship') { errors.push(`${rel}: 改装後火災絵は艦艇のみです`); return; }
+        key = key.slice(0, -'_refit_fire'.length);
+        bucket = 'shipRefitFire';
+      } else if (!catalogs[kind].has(key) && key.endsWith('_refit')) {
+        if (kind !== 'ship') { errors.push(`${rel}: 改装後絵は艦艇のみです`); return; }
+        key = key.slice(0, -'_refit'.length);
+        bucket = 'shipRefit';
+      } else if (!catalogs[kind].has(key) && key.endsWith('_submerged')) {
         if (kind !== 'ship') { errors.push(`${rel}: 潜行絵は艦艇のみです`); return; }
         key = key.slice(0, -'_submerged'.length);
         bucket = 'shipSubmerged';
@@ -209,6 +224,28 @@ function main() {
       errors.push(`assets/weapon-art/ship/${key}_submerged: 通常絵 ${key} がありません（潜行絵だけの登録は不可）`);
     }
   });
+  found.shipRefit.forEach((key) => {
+    if (!found.ship.includes(key)) {
+      errors.push(`assets/weapon-art/ship/${key}_refit: 通常絵 ${key} がありません（改装後絵だけの登録は不可）`);
+    }
+    const artRefitMod = catalogs.shipClasses[key]?.artRefitMod;
+    if (!artRefitMod) {
+      errors.push(`assets/weapon-art/ship/${key}_refit: 艦級定義に artRefitMod（切替条件の改装キー）がありません`);
+    } else if (!catalogs.refitPresets[artRefitMod]) {
+      // 切替条件が実在しない改装キーだと、登録できても改装後絵へ
+      // 永遠に切り替わらない（2026-12-24監査で検証不足を是正）。
+      errors.push(`assets/weapon-art/ship/${key}_refit: artRefitMod「${artRefitMod}」は実在しない改装キーです`);
+    } else if (!(catalogs.shipClasses[key].refitOptions || []).includes(artRefitMod)) {
+      // 変換型プリセットは完了時に mods へ残らないため切替条件に
+      // できない。同一艦級で施工できる改装だけを条件にする。
+      errors.push(`assets/weapon-art/ship/${key}_refit: artRefitMod「${artRefitMod}」はこの艦級の改装候補（refitOptions）にありません`);
+    }
+  });
+  found.shipRefitFire.forEach((key) => {
+    if (!found.shipRefit.includes(key)) {
+      errors.push(`assets/weapon-art/ship/${key}_refit_fire: 改装後絵 ${key}_refit がありません（改装後火災絵だけの登録は不可）`);
+    }
+  });
   if (errors.length) {
     console.error('兵器イラストの検証に失敗しました。SVG・manifestとも書き換えていません。');
     errors.forEach((e) => console.error(`  NG  ${e}`));
@@ -220,18 +257,23 @@ function main() {
 // 再生成: node tools/build-weapon-art-manifest.js
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
 // （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg、
-// 潜水艦の潜行絵は <艦級キー>_submerged.svg）。登録がない兵器は現行表示に
+// 潜水艦の潜行絵は <艦級キー>_submerged.svg、改装後絵は
+// <艦級キー>_refit.svg / <艦級キー>_refit_fire.svg）。
+// 登録がない兵器は現行表示に
 // フォールバックします。
 (function(global) {
   const manifest = {
     ship: ${table('ship')},
     shipFire: ${table('shipFire')},
     shipSubmerged: ${table('shipSubmerged')},
+    shipRefit: ${table('shipRefit')},
+    shipRefitFire: ${table('shipRefitFire')},
     air: ${table('air')},
     ground: ${table('ground')}
   };
   // kind は 'ship' | 'air' | 'ground'。第3引数は variant:
-  // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）。
+  // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）|
+  // 'refit'（改装後通常絵）| 'refit_fire'（改装後火災絵）。
   // 旧形式の boolean（true=火災絵 / false=通常絵）も後方互換で受ける。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   // URLには画像内容のハッシュを付け、同名差し替えや配信前の404を
@@ -244,6 +286,8 @@ function main() {
     if (kind !== 'ship') return null;
     if (variant === 'fire') return manifest.shipFire;
     if (variant === 'submerged') return manifest.shipSubmerged;
+    if (variant === 'refit') return manifest.shipRefit;
+    if (variant === 'refit_fire') return manifest.shipRefitFire;
     return null;
   };
   manifest.path = function(kind, key, variant) {
@@ -252,7 +296,8 @@ function main() {
     const table2 = tableOf(kind, v2);
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     if (!v) return null;
-    const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged' : '';
+    const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged'
+      : v2 === 'refit' ? '_refit' : v2 === 'refit_fire' ? '_refit_fire' : '';
     return \`assets/weapon-art/\${kind}/\${key}\${suffix}.svg?v=\${v[2]}\`;
   };
   // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の
@@ -269,6 +314,7 @@ function main() {
   fs.writeFileSync(OUT, body);
   console.log(`ui/weapon-art-manifest.js を生成しました`
     + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}・潜行絵 ${found.shipSubmerged.length}`
+    + `・改装後絵 ${found.shipRefit.length}・改装後火災絵 ${found.shipRefitFire.length}`
     + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}）`);
 }
 

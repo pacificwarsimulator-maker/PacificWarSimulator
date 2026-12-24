@@ -295,13 +295,15 @@ try {
       && manifest.size('air', 'jp_14cm_coastal', false) === null
       && manifest.size('ground', '__proto__', false) === null
       && manifest.size('shipFire', 'lsv_shinshumaru', false) === null);
-    const diskKeys = { ship: [], shipFire: [], shipSubmerged: [], air: [], ground: [] };
+    const diskKeys = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], air: [], ground: [] };
     ['ship', 'air', 'ground'].forEach((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
       (fs.existsSync(dir) ? fs.readdirSync(dir) : []).forEach((name) => {
         if (!name.endsWith('.svg')) return;
         const key = name.slice(0, -4);
-        if (key.endsWith('_submerged')) diskKeys.shipSubmerged.push(key.slice(0, -'_submerged'.length));
+        if (key.endsWith('_refit_fire')) diskKeys.shipRefitFire.push(key.slice(0, -'_refit_fire'.length));
+        else if (key.endsWith('_refit')) diskKeys.shipRefit.push(key.slice(0, -'_refit'.length));
+        else if (key.endsWith('_submerged')) diskKeys.shipSubmerged.push(key.slice(0, -'_submerged'.length));
         else if (key.endsWith('_fire')) diskKeys.shipFire.push(key.slice(0, -5));
         else diskKeys[kind].push(key);
       });
@@ -320,11 +322,16 @@ try {
       && sameSet(diskKeys.ship, Object.keys(manifest.ship))
       && sameSet(diskKeys.shipFire, Object.keys(manifest.shipFire))
       && sameSet(diskKeys.shipSubmerged, Object.keys(manifest.shipSubmerged))
+      && sameSet(diskKeys.shipRefit, Object.keys(manifest.shipRefit))
+      && sameSet(diskKeys.shipRefitFire, Object.keys(manifest.shipRefitFire))
       && sameSet(diskKeys.air, Object.keys(manifest.air))
       && sameSet(diskKeys.ground, Object.keys(manifest.ground))
       && diskKeys.shipFire.every((k) => diskKeys.ship.includes(k))
       && diskKeys.shipSubmerged.every((k) => diskKeys.ship.includes(k)
         && catalogOf.ship[k]?.role === 'SS')
+      && diskKeys.shipRefit.every((k) => diskKeys.ship.includes(k)
+        && catalogOf.ship[k]?.artRefitMod)
+      && diskKeys.shipRefitFire.every((k) => diskKeys.shipRefit.includes(k))
       && ['ship', 'air', 'ground'].every((kind) => diskKeys[kind].every((k) => catalogOf[kind][k]))
       // manifestの寸法・内容ハッシュと実ファイル（内包WebP）の一致まで見る
       // （manifest手編集・再生成漏れでキャッシュバスティングが静かに
@@ -358,7 +365,17 @@ try {
         const hash = require('crypto').createHash('sha256')
           .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
         return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
-      }));
+      })
+      && [['shipRefit', '_refit'], ['shipRefitFire', '_refit_fire']].every(([bucket, suffix]) =>
+        diskKeys[bucket].every((k) => {
+          const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', 'ship', `${k}${suffix}.svg`), 'utf8');
+          const m = svg.match(/base64,([A-Za-z0-9+/=]+)"/);
+          if (!m || !svg.includes('width="1280" height="480"')) return false;
+          const entry = manifest[bucket][k];
+          const hash = require('crypto').createHash('sha256')
+            .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
+          return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
+        })));
     // 扶桑型（改装前）登録: 図鑑は通常絵のみ（改装後は別キーで登録済み）
     const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
     const iseHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ise_1935_bb'));
@@ -1156,6 +1173,115 @@ try {
       && portlandBurning.includes('ship-detail-art-fallback')
       && !portlandCatalog.includes('<img') && portlandCatalog.includes('<svg'));
 
+    // 給糧艦間宮登録（2026-12-24）: 図鑑は改装前通常絵のみ、艦艇詳細は
+    // aa_1944施工済みで改装後絵へ切替（aa_defenseのみでは改装前）、
+    // 火災・大破で各火災絵、伊良湖・迅鯨型等へ漏れない
+    const mamiyaEntry = all.find((e) => e.kind === 'ship' && e.key === 'mamiya_af');
+    const mamiyaHtml = enc.detailHtml(mamiyaEntry);
+    const irakoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'irako_af'));
+    const jingeiHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'jingei_as'));
+    const mkMamiya = (hp, fire = 0, mods = []) => ({ classKey: 'mamiya_af', mods,
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const mamiyaLayout = mamiyaEntry.spec.layout || 'aux';
+    const mamiyaCalm = ryujoUi.buildShipDetailArt(mamiyaLayout, mkMamiya(100), '給糧艦 間宮');
+    const mamiyaDefense = ryujoUi.buildShipDetailArt(
+      mamiyaLayout, mkMamiya(100, 0, ['aa_defense']), '給糧艦 間宮');
+    const mamiyaBurning = ryujoUi.buildShipDetailArt(mamiyaLayout, mkMamiya(100, 1), '給糧艦 間宮');
+    const mamiyaRefit = ryujoUi.buildShipDetailArt(
+      mamiyaLayout, mkMamiya(100, 0, ['aa_defense', 'aa_1944']), '給糧艦 間宮');
+    const mamiyaRefitBurning = ryujoUi.buildShipDetailArt(
+      mamiyaLayout, mkMamiya(100, 1, ['aa_1944']), '給糧艦 間宮');
+    const mamiyaRefitHeavy = ryujoUi.buildShipDetailArt(
+      mamiyaLayout, mkMamiya(40, 0, ['aa_1944']), '給糧艦 間宮');
+    const mamiyaCatalog = ryujoUi.buildShipCatalogArt(mamiyaLayout, 'mamiya_af', '給糧艦 間宮');
+    check('兵器イラスト: 給糧艦間宮は図鑑で改装前通常絵のみ・aa_1944で改装後絵へ切替',
+      all.filter((e) => e.key === 'mamiya_af').length === 1
+      && mamiyaHtml.includes('src="assets/weapon-art/ship/mamiya_af.svg?v=')
+      && !mamiyaHtml.includes('mamiya_af_fire.svg')
+      && !mamiyaHtml.includes('mamiya_af_refit')
+      && mamiyaHtml.includes('給糧艦 間宮')
+      && mamiyaHtml.includes('14cm単装砲×2門')
+      && mamiyaHtml.includes('8cm単装高角砲×2門')
+      && globalThis.SolomonShips.SHIP_CLASSES.mamiya_af.aa === 3
+      && globalThis.SolomonShips.SHIP_CLASSES.mamiya_af.artRefitMod === 'aa_1944'
+      && !globalThis.SolomonShips.SHIP_CLASSES.jingei_as.artRefitMod
+      && !globalThis.SolomonShips.SHIP_CLASSES.taigei_as.artRefitMod
+      && !globalThis.SolomonShips.SHIP_CLASSES.kashino_af.artRefitMod
+      && mamiyaHtml.includes('width="1280" height="480"')
+      && mamiyaHtml.includes('alt="給糧艦 間宮のイラスト"')
+      && (mamiyaHtml.match(/<img/g) || []).length === 1
+      && !irakoHtml.includes('<img') && !jingeiHtml.includes('<img')
+      && manifest.path('ship', 'mamiya_af', 'normal')
+        === `assets/weapon-art/ship/mamiya_af.svg?v=${manifest.ship.mamiya_af[2]}`
+      && manifest.path('ship', 'mamiya_af', 'fire')
+        === `assets/weapon-art/ship/mamiya_af_fire.svg?v=${manifest.shipFire.mamiya_af[2]}`
+      && manifest.path('ship', 'mamiya_af', 'refit')
+        === `assets/weapon-art/ship/mamiya_af_refit.svg?v=${manifest.shipRefit.mamiya_af[2]}`
+      && manifest.path('ship', 'mamiya_af', 'refit_fire')
+        === `assets/weapon-art/ship/mamiya_af_refit_fire.svg?v=${manifest.shipRefitFire.mamiya_af[2]}`
+      && manifest.path('ship', 'irako_af', 'refit') === null
+      && manifest.path('ship', 'jingei_as', 'refit') === null
+      && JSON.stringify(manifest.size('ship', 'mamiya_af', 'refit')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'mamiya_af', 'refit_fire')) === '[1280,480]'
+      && new Set([manifest.ship.mamiya_af[2], manifest.shipFire.mamiya_af[2],
+        manifest.shipRefit.mamiya_af[2], manifest.shipRefitFire.mamiya_af[2]]).size === 4
+      && mamiyaCalm.includes('src="assets/weapon-art/ship/mamiya_af.svg?v=')
+      && mamiyaDefense.includes('src="assets/weapon-art/ship/mamiya_af.svg?v=')
+      && !mamiyaDefense.includes('mamiya_af_refit')
+      && mamiyaBurning.includes('src="assets/weapon-art/ship/mamiya_af_fire.svg?v=')
+      && mamiyaBurning.includes('alt="給糧艦 間宮のイラスト（火災・大破）"')
+      && mamiyaRefit.includes('src="assets/weapon-art/ship/mamiya_af_refit.svg?v=')
+      && mamiyaRefit.includes('alt="給糧艦 間宮のイラスト（改装後）"')
+      && mamiyaRefitBurning.includes('src="assets/weapon-art/ship/mamiya_af_refit_fire.svg?v=')
+      && mamiyaRefitBurning.includes('alt="給糧艦 間宮のイラスト（改装後・火災・大破）"')
+      && mamiyaRefitBurning.includes('dataset.artFallback')
+      && mamiyaRefitBurning.includes("this.src='assets/weapon-art/ship/mamiya_af_fire.svg?v=")
+      && mamiyaRefitBurning.includes("this.src='assets/weapon-art/ship/mamiya_af_refit.svg?v=")
+      && mamiyaRefitBurning.includes("this.src='assets/weapon-art/ship/mamiya_af.svg?v=")
+      && mamiyaRefitHeavy.includes('src="assets/weapon-art/ship/mamiya_af_refit_fire.svg?v=')
+      && !mamiyaCatalog.includes('<img') && mamiyaCatalog.includes('<svg'));
+    // 間宮監査回帰（2026-12-24）: 潜航中は火災・改装後でも潜行絵が最優先
+    // （将来の潜水艦改装後絵でも壊れないよう、伊121へ切替条件と
+    // 全 variant の登録を一時的に偽装して候補順を実測する）。
+    // あわせて artRefitMod を持つ全艦級で、切替条件が実在する改装で
+    // その艦級の改装候補に含まれることを固定する（生成ツールも検証する）。
+    {
+      const i121Spec = globalThis.SolomonShips.SHIP_CLASSES.i121_ss;
+      const origPath = manifest.path;
+      let subRefitFire = ''; let subRefitCalm = '';
+      try {
+        i121Spec.artRefitMod = 'aa_1944';
+        manifest.path = (kind, key, variant) => (kind === 'ship' && key === 'i121_ss'
+          ? `assets/weapon-art/ship/i121_ss${variant === 'normal' ? '' : `_${variant}`}.svg?v=stub`
+          : origPath(kind, key, variant));
+        const mkI121 = (fire) => ({ classKey: 'i121_ss', mods: ['aa_1944'],
+          parts: Array.from({ length: 10 }, () => ({ hp: 100, fire, flood: 0 })) });
+        subRefitFire = ryujoUi.buildShipDetailArt(
+          'ss', mkI121(1), '伊121型', null, { subDepth: 'deep' });
+        subRefitCalm = ryujoUi.buildShipDetailArt(
+          'ss', mkI121(0), '伊121型', null, { subDepth: 'periscope' });
+      } finally {
+        delete i121Spec.artRefitMod;
+        manifest.path = origPath;
+      }
+      const chainOf = (html) => [...html.matchAll(/this\.src='([^']+)'/g)].map((m) => m[1]);
+      check('間宮監査: 潜航中は火災・改装後でも潜行絵が最優先・切替条件は実在改装',
+        subRefitFire.includes('src="assets/weapon-art/ship/i121_ss_submerged.svg?v=stub"')
+        && JSON.stringify(chainOf(subRefitFire)) === JSON.stringify([
+          'assets/weapon-art/ship/i121_ss_refit_fire.svg?v=stub',
+          'assets/weapon-art/ship/i121_ss_fire.svg?v=stub',
+          'assets/weapon-art/ship/i121_ss_refit.svg?v=stub',
+          'assets/weapon-art/ship/i121_ss.svg?v=stub'])
+        && subRefitCalm.includes('src="assets/weapon-art/ship/i121_ss_submerged.svg?v=stub"')
+        && JSON.stringify(chainOf(subRefitCalm)) === JSON.stringify([
+          'assets/weapon-art/ship/i121_ss_refit.svg?v=stub',
+          'assets/weapon-art/ship/i121_ss.svg?v=stub'])
+        && Object.values(globalThis.SolomonShips.SHIP_CLASSES)
+          .filter((sc) => sc.artRefitMod)
+          .every((sc) => globalThis.SolomonShips.REFIT_PRESETS[sc.artRefitMod]
+            && (sc.refitOptions || []).includes(sc.artRefitMod)));
+    }
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
@@ -1833,7 +1959,7 @@ try {
         .includes('駆逐艦萩風の魚雷で処分'));
     // 加賀監査回帰: 龍驤の時期表記・掲載年1936、蒼龍は電探なし（飛鷹は明示）、
     // 加賀改装後は常用72機基準、manifest全ハッシュ相異なる・WebP原本一致
-    const allHashes = ['ship', 'shipFire', 'shipSubmerged', 'air', 'ground']
+    const allHashes = ['ship', 'shipFire', 'shipSubmerged', 'shipRefit', 'shipRefitFire', 'air', 'ground']
       .flatMap((kind) => Object.values(manifest[kind]).map((e) => e[2]));
     const webpMatches = ['ship', 'air', 'ground'].every((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
@@ -1864,15 +1990,19 @@ try {
           || !html.includes(`src="${manifest.path(kind, key, false)}"`)
           || html.includes(`${key}_fire.svg`)
           || html.includes(`${key}_submerged.svg`)
+          || html.includes(`${key}_refit.svg`)
+          || html.includes(`${key}_refit_fire.svg`)
           || (html.match(/<img/g) || []).length !== 1
           || !html.includes(`alt="${entry.name}のイラスト"`)
           || !size || !html.includes(`width="${size[0]}" height="${size[1]}"`)
           || html.includes('イラストは姿の一例です');
       }).map(([kind, key]) => `${kind}:${key}`);
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 28
-      && Object.keys(manifest.shipFire).length === 25
+      Object.keys(manifest.ship).length === 29
+      && Object.keys(manifest.shipFire).length === 26
       && Object.keys(manifest.shipSubmerged).length === 3
+      && Object.keys(manifest.shipRefit).length === 1
+      && Object.keys(manifest.shipRefitFire).length === 1
       && Object.keys(manifest.air).length === 6
       && Object.keys(manifest.ground).length === 8
       && encGenericFailures.length === 0, encGenericFailures.join(','));
@@ -1983,6 +2113,23 @@ try {
             else if (svgFile) fs.rmSync(svgFile, { force: true });
           }
         });
+        // 間宮監査（2026-12-24）: artRefitMod が実在しない改装キー／
+        // その艦級の改装候補にない改装だと、改装後絵へ永遠に
+        // 切り替わらないため生成ツールが弾くこと。
+        const jpFile = path.join(tmp, 'data/ships-jp.js');
+        const jpBefore = fs.readFileSync(jpFile, 'utf8');
+        for (const [name, bogus] of [['artRefitMod実在しない改装', 'aa_9999'],
+          ['artRefitMod改装候補外', 'aa_1943']]) {
+          try {
+            fs.writeFileSync(jpFile,
+              jpBefore.replace("artRefitMod: 'aa_1944'", `artRefitMod: '${bogus}'`));
+            const result = runTool();
+            if (result.status === 0
+              || !fs.readFileSync(manifestFile).equals(manifestBefore)) failures.push(name);
+          } finally {
+            fs.writeFileSync(jpFile, jpBefore);
+          }
+        }
         generatorOk = failures.length === 0;
         generatorDetail = failures.join(',');
       } catch (e) {
