@@ -1141,7 +1141,7 @@ try {
   const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
   check('封鎖第2段階: 中国輸入は推定帯のみ・自軍貿易は到着推定と主因・wiki説明あり',
     cnSummary.importText.includes('模様') && !/\d+%/.test(cnSummary.importText)
-    && modalSrc.includes('tradeImportBlockadeInfo') && modalSrc.includes('港湾封鎖・荒天で到着推定')
+    && modalSrc.includes('tradeBlockadeInfo') && modalSrc.includes('港湾封鎖・荒天で到着推定')
     && wikiSrc.includes('港湾封鎖') && wikiSrc.includes('港ごとの沿岸封鎖'),
     cnSummary.importText);
   // 監査（2026-12-24）: 受け入れ港が無い石炭輸入は鉄道備蓄へ直接届かない
@@ -1176,6 +1176,216 @@ try {
   }
   check('封鎖第2段階監査: 接近率は0.05〜1.00で敵圧の正確値を返さない', approachOk);
 } catch (e) { check('封鎖第2段階回帰', false, e.stack); }
+
+// 輸出側封鎖・輸入供与／英国オフマップへの港接近率接続（2026-12-24）
+try {
+  const hist = globalThis.SolomonHistorical;
+  const trade = globalThis.SolomonStrategicTrade;
+  const ai = globalThis.SolomonStrategicAI;
+  const offmap = globalThis.SolomonStrategicOffmap;
+  const byId = (st, id) => st.bases.find((b) => b.id === id);
+  const setWar = (st, a, b) => {
+    const pair = st.historical.diplomacyPairs[[a, b].sort().join('-')];
+    if (pair) { pair.war = true; pair.alignment = 'hostile'; }
+  };
+  const mk = (year, month) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = year; st.eraMonth = month;
+    return st;
+  };
+  const patrolFleet = (id, owner, base, n = 12) => ({
+    id, name: id, short: id, owner, type: 'DD', formation: 'double_column',
+    lat: base.lat + 0.4, lon: base.lon + 0.4, dockedBaseId: null, mission: 'patrol',
+    speedMode: 'cruise', fuel: 1000, maxFuel: 1200, waypoints: [], cargoLoad: {}, troopLoad: [],
+    ships: Array.from({ length: n }, (_, i) => ({ name: `${id}${i}`, classKey: 'kagero_dd', mods: [], airUnits: {} }))
+  });
+  // 平時は輸出側も満額、地図外供給国（独）は積出港なしで満額
+  const stPeace = mk(1935, 1);
+  check('輸出側封鎖: 平時は輸出係数・合算係数とも満額で独は地図外で不変',
+    trade.tradeExportBlockadeInfo(stPeace, 'JP', 'NL', 'crudeOil').factor === 1
+    && trade.tradeBlockadeInfo(stPeace, 'JP', 'NL', 'crudeOil').factor === 1
+    && trade.tradeExportBlockadeInfo(stPeace, 'JP', 'DE', 'iron').factor === 1);
+  // 輸入国の敵（米）が積出港（蘭印）近海を封鎖すると輸出係数が細る
+  const mkExport = (withEnemy) => {
+    const st = mk(1943, 8);
+    setWar(st, 'JP', 'US');
+    if (withEnemy) {
+      st.bases.filter((b) => b.owner === 'NL' && !b.riverPort && (b.portLv || 0) >= 3)
+        .forEach((b, i) => st.fleets.push(patrolFleet(`us_patrol_nl${i}`, 'US', b)));
+    }
+    return st;
+  };
+  const expSafe = trade.tradeBlockadeInfo(mkExport(false), 'JP', 'NL', 'crudeOil');
+  const expBlocked = trade.tradeBlockadeInfo(mkExport(true), 'JP', 'NL', 'crudeOil');
+  check('輸出側封鎖: 積出港近海の敵圧で輸出係数が細り合算へ効く',
+    expBlocked.exportFactor < expSafe.exportFactor - 0.03
+    && expBlocked.factor < expSafe.factor
+    && Math.abs(expBlocked.factor - expBlocked.importFactor * expBlocked.exportFactor) < 1e-9,
+    JSON.stringify({ safe: expSafe.exportFactor, blocked: expBlocked.exportFactor,
+      importF: expBlocked.importFactor, worstSide: expBlocked.worstSide }));
+  // 配送: 積出側封鎖で到着が減り、未達分は輸出枠在庫を消費しない
+  const mkDelivery = (withEnemy) => {
+    const st = mkExport(withEnemy);
+    st.bases.forEach((b) => { if (b.owner === 'JP') b.crudeOil = 0; });
+    st.tradeContracts = [{ id: 't_nl_crude', owner: 'JP', partner: 'NL', resourceKey: 'crudeOil', amountPerTurn: 500, status: 'active' }];
+    trade.ensureTradePools(st);
+    st.tradePools.NL.crudeOil.stock = 2000;
+    st.tradePoolTurn = st.currentTurn;
+    trade.processTradeContracts(st, []);
+    return { delivered: st.tradePools.NL.crudeOil.lastDelivered,
+      poolStock: st.tradePools.NL.crudeOil.stock,
+      exportFactor: st.tradePools.NL.crudeOil.lastExportFactor };
+  };
+  const delSafe = mkDelivery(false);
+  const delBlocked = mkDelivery(true);
+  check('輸出側封鎖: 積出側封鎖で配送が減り未達分はプールを消費しない',
+    delSafe.delivered > 0 && delBlocked.delivered < delSafe.delivered
+    && delBlocked.poolStock > delSafe.poolStock && delBlocked.exportFactor < 1,
+    JSON.stringify({ delSafe, delBlocked }));
+  // 輸入・供与補充: 受入港（蘭印）近海の敵圧で補充係数が細る
+  const mkImport = (withEnemy) => {
+    const st = mk(1942, 1);
+    setWar(st, 'JP', 'NL'); setWar(st, 'JP', 'US'); setWar(st, 'JP', 'UK');
+    if (withEnemy) {
+      st.bases.filter((b) => b.owner === 'NL' && !b.riverPort && (b.portLv || 0) >= 2)
+        .forEach((b, i) => st.fleets.push(patrolFleet(`jp_patrol_nl${i}`, 'JP', b)));
+    }
+    return ai.importBlockadeInfo(st, 'NL', 'US');
+  };
+  const impSafe = mkImport(false);
+  const impBlocked = mkImport(true);
+  check('輸入供与封鎖: 受入港近海の敵圧で補充係数が細る',
+    impBlocked.recipientFactor < impSafe.recipientFactor - 0.03
+    && impBlocked.factor < impSafe.factor,
+    JSON.stringify({ safe: impSafe.factor, blocked: impBlocked.factor,
+      recipientSafe: impSafe.recipientFactor, recipientBlocked: impBlocked.recipientFactor }));
+  // 英国オフマップ: 正面港（シンガポール・香港）が封鎖圧を受けると到着港が振り替わり、
+  // 全到着港が封鎖圧を受けると輸送進捗が細る
+  const mkUk = (patrolIds) => {
+    const st = mk(1941, 6);
+    setWar(st, 'JP', 'UK');
+    // 1艦隊の圧力には上限があるため、封鎖は複数哨戒艦隊で置く
+    patrolIds.forEach((id, i) => {
+      for (let k = 0; k < 4; k++) st.fleets.push(patrolFleet(`jp_patrol_uk${i}_${k}`, 'JP', byId(st, id), 16));
+    });
+    return st;
+  };
+  const ukSafe = offmap.ukOffmapArrivalInfo(mkUk([]));
+  const ukFrontBlocked = offmap.ukOffmapArrivalInfo(mkUk(['singapore', 'hong_kong']));
+  const mkUkTransit = (patrolIds) => {
+    const st = mkUk(patrolIds);
+    ai.ensureUkOffmap(st);
+    st.ukOffmap.queue.push({ id: 'ukoff_blockade_test', kind: 'aircraft', itemKey: 'uk_buffalo_1',
+      itemName: 'バッファロー', lotSize: 6, phase: 'transit', daysLeft: 45, totalDays: 45 });
+    ai.processUkOffmap(st, [], 3);
+    return st.ukOffmap.queue[0]?.daysLeft;
+  };
+  const ukTransitSafe = mkUkTransit([]);
+  const ukTransitBlocked = mkUkTransit(offmap.UK_OFFMAP.arrivalPortsEarly);
+  check('英国オフマップ封鎖: 正面港封鎖で到着港が振り替わり全港封鎖で輸送が細る',
+    ukSafe.port?.id === 'singapore'
+    && ukFrontBlocked.port && !['singapore', 'hong_kong'].includes(ukFrontBlocked.port.id)
+    && ukTransitBlocked > ukTransitSafe,
+    JSON.stringify({ safePort: ukSafe.port?.id, blockedPort: ukFrontBlocked.port?.id,
+      ukTransitSafe, ukTransitBlocked }));
+} catch (e) { check('輸出側封鎖回帰', false, e.stack); }
+
+// 輸出側封鎖監査（2026-12-24）: 港が無い場合の満額戻り・満州Lv2積出港・
+// タイ同盟条件・英国到着港なしとETA
+try {
+  const hist = globalThis.SolomonHistorical;
+  const trade = globalThis.SolomonStrategicTrade;
+  const ai = globalThis.SolomonStrategicAI;
+  const offmap = globalThis.SolomonStrategicOffmap;
+  const byId = (st, id) => st.bases.find((b) => b.id === id);
+  const setWar = (st, a, b) => {
+    const pair = st.historical.diplomacyPairs[[a, b].sort().join('-')];
+    if (pair) { pair.war = true; pair.alignment = 'hostile'; }
+  };
+  const mk = (year, month) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = year; st.eraMonth = month;
+    return st;
+  };
+  const patrolFleet = (id, owner, base, n = 16) => ({
+    id, name: id, short: id, owner, type: 'DD', formation: 'double_column',
+    lat: base.lat + 0.4, lon: base.lon + 0.4, dockedBaseId: null, mission: 'patrol',
+    speedMode: 'cruise', fuel: 1000, maxFuel: 1200, waypoints: [], cargoLoad: {}, troopLoad: [],
+    ships: Array.from({ length: n }, (_, i) => ({ name: `${id}${i}`, classKey: 'kagero_dd', mods: [], airUnits: {} }))
+  });
+  // 満州の積出港はLv2（安東・営口）のみ。Lv2港を含めないと常時満額になる
+  const stMan = mk(1944, 6); setWar(stMan, 'JP', 'US');
+  stMan.bases.filter((b) => b.owner === 'MAN' && !b.riverPort && (b.portLv || 0) >= 2)
+    .forEach((b, i) => stMan.fleets.push(patrolFleet(`us_patrol_man${i}`, 'US', b)));
+  check('輸出側封鎖監査: 満州Lv2積出港の封鎖で輸出係数が細る',
+    trade.tradeExportBlockadeInfo(stMan, 'JP', 'MAN', 'coal').factor < 0.95,
+    JSON.stringify(trade.tradeExportBlockadeInfo(stMan, 'JP', 'MAN', 'coal').factor));
+  // 積出港・受入港が無い場合は満額に戻らない
+  const stNoPort = mk(1943, 8); setWar(stNoPort, 'JP', 'US');
+  stNoPort.bases.forEach((b) => {
+    if (b.owner === 'NL' && !b.riverPort && (b.portLv || 0) >= 2) b.owner = 'NEUTRAL';
+  });
+  const noExport = trade.tradeExportBlockadeInfo(stNoPort, 'JP', 'NL', 'crudeOil');
+  const noRecipient = ai.importBlockadeInfo(stNoPort, 'NL', 'US');
+  check('輸出側封鎖監査: 積出港・受入港なしで係数が満額に戻らない',
+    Math.abs(noExport.factor - 0.625) < 1e-9 && noRecipient.recipientFactor === 0.5,
+    JSON.stringify({ exportFactor: noExport.factor, recipientFactor: noRecipient.recipientFactor }));
+  // タイ同盟条件（日タイ同盟・両国とも米英と交戦）で受入港封鎖が効く
+  const mkThai = (withEnemy) => {
+    const st = mk(1942, 1);
+    const pair = st.historical.diplomacyPairs[['JP', 'TH'].sort().join('-')];
+    if (pair) { pair.war = false; pair.alignment = 'ally'; }
+    setWar(st, 'JP', 'US'); setWar(st, 'JP', 'UK'); setWar(st, 'TH', 'US'); setWar(st, 'TH', 'UK');
+    if (withEnemy) {
+      st.bases.filter((b) => b.owner === 'TH' && !b.riverPort && (b.portLv || 0) >= 2)
+        .forEach((b, i) => st.fleets.push(patrolFleet(`us_patrol_th${i}`, 'US', b)));
+    }
+    return ai.importBlockadeInfo(st, 'TH', 'JP');
+  };
+  const thaiSafe = mkThai(false), thaiBlocked = mkThai(true);
+  check('輸入供与封鎖監査: タイ同盟条件で受入港封鎖が効く',
+    thaiSafe.factor > 0.9 && thaiBlocked.factor < thaiSafe.factor - 0.03,
+    JSON.stringify({ safe: thaiSafe.factor, blocked: thaiBlocked.factor }));
+  // 英国到着港なし: 下限係数・帯「到着港なし」・ETAなし
+  const stUkNone = mk(1941, 6); setWar(stUkNone, 'JP', 'UK');
+  offmap.UK_OFFMAP.arrivalPortsEarly.forEach((id) => { const b = byId(stUkNone, id); if (b) b.owner = 'JP'; });
+  ai.ensureUkOffmap(stUkNone);
+  stUkNone.ukOffmap.queue.push({ id: 'ukoff_none_test', kind: 'aircraft', itemKey: 'uk_buffalo_1',
+    itemName: 'バッファロー', lotSize: 6, phase: 'transit', daysLeft: 45, totalDays: 45, tonnage: 5400, attrition: 0 });
+  const ukNone = offmap.ukOffmapArrivalInfo(stUkNone);
+  const ukNoneSummary = ai.ukOffmapSummary(stUkNone);
+  check('英国オフマップ監査: 到着港なしで下限係数・帯表示・ETAなし',
+    ukNone.port === null && ukNone.factor === 0.5
+    && ukNoneSummary.arrivalApproach.band === '到着港なし'
+    && ukNoneSummary.queue[0]?.etaDays === null,
+    JSON.stringify({ factor: ukNone.factor, band: ukNoneSummary.arrivalApproach.band,
+      eta: ukNoneSummary.queue[0]?.etaDays }));
+  // 英国ETA: 建造中も封鎖で伸び、複数輸送ジョブは容量配分で後続が遅れる
+  const mkUkEta = (blocked) => {
+    const st = mk(1941, 6); setWar(st, 'JP', 'UK');
+    if (blocked) {
+      offmap.UK_OFFMAP.arrivalPortsEarly.forEach((id, i) => {
+        for (let k = 0; k < 4; k++) st.fleets.push(patrolFleet(`jp_patrol_eta${i}_${k}`, 'JP', byId(st, id)));
+      });
+    }
+    ai.ensureUkOffmap(st);
+    st.ukOffmap.queue.push(
+      { id: 'ukoff_eta_build', kind: 'aircraft', itemKey: 'uk_buffalo_1', itemName: 'バッファロー',
+        lotSize: 6, phase: 'building', daysLeft: 60, totalDays: 60, tonnage: 5400, attrition: 0 },
+      { id: 'ukoff_eta_t1', kind: 'aircraft', itemKey: 'uk_buffalo_1', itemName: 'バッファロー',
+        lotSize: 20, phase: 'transit', daysLeft: 45, totalDays: 45, tonnage: 18000, attrition: 0 },
+      { id: 'ukoff_eta_t2', kind: 'aircraft', itemKey: 'uk_buffalo_1', itemName: 'バッファロー',
+        lotSize: 20, phase: 'transit', daysLeft: 45, totalDays: 45, tonnage: 18000, attrition: 0 });
+    return ai.ukOffmapSummary(st).queue.map((q) => q.etaDays);
+  };
+  const etaSafe = mkUkEta(false), etaBlocked = mkUkEta(true);
+  check('英国オフマップ監査: 建造中ETAも封鎖で伸び後続ジョブが遅れる',
+    etaBlocked[0] > etaSafe[0] && etaSafe[2] > etaSafe[1],
+    JSON.stringify({ etaSafe, etaBlocked }));
+} catch (e) { check('輸出側封鎖監査回帰', false, e.stack); }
+
 
 
 // 封鎖第3段階（2026-12-24）: 補給遮断加算・孤立撤収・敵孤立放置・鼠輸送

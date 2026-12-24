@@ -341,15 +341,33 @@
   function ukOffmapBuildingCount(st, kind) {
     return (ensureUkOffmap(st)?.queue || []).filter((j) => j.kind === kind && j.phase === 'building').length;
   }
-  function ukOffmapArrivalPort(st) {
+  // 到着港への港接近率接続（2026-12-24 輸出側封鎖）: 優先順候補のうち
+  // 接近率0.75以上の最初の港を選び、全て下回れば最も接近しやすい港へ
+  // 振り替える（封鎖された正面港を避けてセイロン・インド側へ回る）。
+  // 輸送進捗へは係数 0.5＋0.5×接近率 を掛ける（船腹係数とは別要因で
+  // 感応度は半分。通商破壊減衰は従来どおり船腹係数側だけに置く）。
+  function ukOffmapArrivalInfo(st) {
     const bases = st?.bases || [];
     const order = ukYm(st) < 1942 * 12 + 4 ? UK_OFFMAP.arrivalPortsEarly : UK_OFFMAP.arrivalPorts;
-    for (const id of order) {
+    const arrival = global.SolomonHistorical?.seaSupplyArrival
+      ? global.SolomonHistorical.seaSupplyArrival(st, 'UK') : null;
+    const candidates = order.map((id, idx) => {
       const b = bases.find((x) => x.id === id);
-      if (b && b.owner === 'UK' && b.isPort !== false && (b.portLv || 0) >= 2
-        && !global.SolomonHistorical?.hostilePresentAt?.(st, b, 'UK')) return b;
-    }
-    return null;
+      if (!b || b.owner !== 'UK' || b.isPort === false || (b.portLv || 0) < 2
+        || global.SolomonHistorical?.hostilePresentAt?.(st, b, 'UK')) return null;
+      const info = arrival?.byBase?.[b.id];
+      return { base: b, idx, approachRate: info?.approachRate ?? 1, cause: info?.approachCause || '' };
+    }).filter(Boolean);
+    // 到着候補が無い場合は満速・「通常」に戻さず下限係数とする
+    // （沖合待機へ向けて輸送が細る形。2026-12-24監査）
+    if (!candidates.length) return { port: null, approachRate: 0, factor: 0.5, cause: '到着港なし' };
+    const chosen = candidates.find((c) => c.approachRate >= 0.75)
+      || candidates.slice().sort((a, b) => b.approachRate - a.approachRate || a.idx - b.idx)[0];
+    const factor = 0.5 + 0.5 * Math.max(0, Math.min(1, chosen.approachRate));
+    return { port: chosen.base, approachRate: chosen.approachRate, factor, cause: chosen.cause };
+  }
+  function ukOffmapArrivalPort(st) {
+    return ukOffmapArrivalInfo(st).port;
   }
   function ukOffmapShipping(st) {
     global.SolomonHistorical?.ensureHistoricalSystems?.(st);
@@ -530,6 +548,7 @@
     if (!o.queue.length) return o;
     const era = ukOffmapEra(st);
     const shipInfo = ukOffmapShipping(st);
+    const arrivalInfo = ukOffmapArrivalInfo(st);
     let capacityLeft = shipInfo.capacity;
     const remaining = [];
     // 輸送中を先に進め（船腹容量は到着順＝キュー順で占有）、次に建造を進める。
@@ -554,7 +573,7 @@
         const share = Math.sqrt(Math.min(1, capacityLeft / Math.max(1, job.tonnage)));
         capacityLeft -= Math.min(job.tonnage, capacityLeft);
         job.waitingShipping = share < 1;
-        job.daysLeft = Math.max(0, job.daysLeft - days * shipInfo.factor * share);
+        job.daysLeft = Math.max(0, job.daysLeft - days * shipInfo.factor * share * arrivalInfo.factor);
         // 通商破壊が深刻な時期は貨物ロットが減衰する（艦艇は遅延のみ）。
         if (job.kind !== 'ship' && shipInfo.factor < 0.45) {
           job.attrition += (0.45 - shipInfo.factor) * job.lotSize * 0.008 * share;
@@ -586,16 +605,32 @@
   }
   function ukOffmapSummary(st) {
     const o = ensureUkOffmap(st), era = ukOffmapEra(st), shipInfo = ukOffmapShipping(st);
-    const port = ukOffmapArrivalPort(st);
+    const arrivalInfo = ukOffmapArrivalInfo(st);
+    const port = arrivalInfo.port;
+    // ETAは実進捗と同じ係数で見積もる。輸送中ジョブはキュー順の
+    // 船腹容量配分（processUkOffmapと同じ按分）で share を決め、
+    // 建造中ジョブの輸送区間にも船腹・到着係数を掛ける。
+    // 船腹ゼロ・到着港なし・港待ちでは到着目安を出さない（2026-12-24監査）。
+    const transitShare = new Map();
+    {
+      let capacityLeft = shipInfo.capacity;
+      (o?.queue || []).filter((j) => j.phase === 'transit').forEach((j) => {
+        const share = capacityLeft > 0
+          ? Math.sqrt(Math.min(1, capacityLeft / Math.max(1, j.tonnage))) : 0;
+        transitShare.set(j.id, share);
+        capacityLeft -= Math.min(j.tonnage || 0, capacityLeft);
+      });
+    }
     const etaDays = (j) => {
+      if (shipInfo.factor <= 0 || shipInfo.capacity <= 0 || !port || j.waitingPort) return null;
       if (j.phase === 'transit') {
-        // 船腹ゼロ・港待ちでは到着目安を出さない（900日等の誤表示防止）。
-        if (shipInfo.factor <= 0 || shipInfo.capacity <= 0 || j.waitingPort) return null;
-        const share = Math.sqrt(Math.min(1, shipInfo.capacity / Math.max(1, j.tonnage)));
-        return Math.ceil(j.daysLeft / (shipInfo.factor * share));
+        const share = transitShare.get(j.id) || 0;
+        if (share <= 0) return null;
+        return Math.ceil(j.daysLeft / (shipInfo.factor * share * arrivalInfo.factor));
       }
+      const share = Math.sqrt(Math.min(1, shipInfo.capacity / Math.max(1, j.tonnage)));
       return Math.ceil(j.daysLeft / Math.max(0.05, era.alloc * (j.kind === 'ship' ? UK_OFFMAP.shipProgressMul : 1)))
-        + ukOffmapTransitDays(st, port);
+        + Math.ceil(ukOffmapTransitDays(st, port) / (shipInfo.factor * share * arrivalInfo.factor));
     };
     const yearNow = st?.eraYear || 1935;
     const replaceAge = global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5;
@@ -611,6 +646,12 @@
         ground: [ukOffmapBuildingCount(st, 'ground'), era.heavySlots] },
       queue: (o?.queue || []).map((j) => ({ ...j, etaDays: etaDays(j) })),
       arrivalPort: port ? { id: port.id, short: port.short } : null,
+      // 到着港の封鎖具合。正確な接近率は英国担当時だけ画面に出し、他国は帯のみ。
+      arrivalApproach: {
+        rate: arrivalInfo.approachRate, factor: arrivalInfo.factor,
+        band: !port ? '到着港なし'
+          : arrivalInfo.factor >= 0.97 ? '通常' : arrivalInfo.factor >= 0.85 ? 'やや細っている' : '大きく細っている'
+      },
       shipping: shipInfo, totals: { ...(o?.totals || {}) }, lastArrival: o?.lastArrival || null,
       // 東洋配分原資: 正確な在庫は英国担当時だけ画面に出し、他国からは帯表示に留める。
       resourceStock: Object.fromEntries(UK_OFFMAP.resourceKeys.map((k) => [k, Math.floor(o?.stock?.[k] || 0)])),
@@ -875,5 +916,5 @@
 
   // 1. AIの産業施設建設・大鉱床試掘
 
-  global.SolomonStrategicOffmap = { UK_OFFMAP, ukYm, ukOffmapEra, ukOffmapOrderCost, ukOffmapAffordable, ukOffmapMerchantIron, ensureUkOffmap, ukOffmapSlotCap, ukOffmapBuildingCount, ukOffmapArrivalPort, ukOffmapShipping, startUkOffmapJob, processUkOffmap, ukOffmapSummary, isUkLocalShipClass, isUkHeavyGroundCategory, ensureUsEmergency, usEmergencyBuildingCount, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding, usEmergencySummary };
+  global.SolomonStrategicOffmap = { UK_OFFMAP, ukYm, ukOffmapEra, ukOffmapOrderCost, ukOffmapAffordable, ukOffmapMerchantIron, ensureUkOffmap, ukOffmapSlotCap, ukOffmapBuildingCount, ukOffmapArrivalPort, ukOffmapArrivalInfo, ukOffmapShipping, startUkOffmapJob, processUkOffmap, ukOffmapSummary, isUkLocalShipClass, isUkHeavyGroundCategory, ensureUsEmergency, usEmergencyBuildingCount, startUsEmergencyMerchantJob, processUsEmergencyShipbuilding, usEmergencySummary };
 })(window);

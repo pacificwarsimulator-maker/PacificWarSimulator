@@ -966,6 +966,37 @@
       });
   }
   const IMPORT_POOL_COST = 30; // 1回（航空機最大4機＋装備）の供与に要する工作機械原資
+  // 輸入・供与補充への港接近率接続（2026-12-24 輸出側封鎖）:
+  // 受入国の港（港Lv2以上・非河川港、港Lv加重）の接近率から係数
+  // 0.5＋0.5×接近率を作り、供給国の積出側係数（貿易の輸出側封鎖と共通）と
+  // 合わせてクレジット蓄積へ掛ける。船腹係数とは別要因のため感応度は半分。
+  // 原資消費量は変えず、届く頻度だけが細る。
+  function importBlockadeInfo(strategicState, side, supplier) {
+    const hist = global.SolomonHistorical;
+    const arrival = hist?.seaSupplyArrival ? hist.seaSupplyArrival(strategicState, side) : null;
+    const approachById = new Map();
+    let wTotal = 0, wRate = 0;
+    (strategicState.bases || []).forEach((b) => {
+      const rate = arrival?.byBase?.[b.id]?.approachRate ?? 1;
+      approachById.set(b.id, rate);
+      if (b.owner === side && !b.riverPort && (b.portLv || 0) >= 2) {
+        wTotal += b.portLv; wRate += b.portLv * rate;
+      }
+    });
+    // 受入港が無い場合は満額に戻さず接近率0（下限係数0.5）とする。
+    // 内陸飛行場など港でない拠点の接近率は受入港平均で代表させ、
+    // 接近率1として沿岸拠点より優先されないようにする（2026-12-24監査）
+    const recipientApproach = wTotal > 0 ? wRate / wTotal : 0;
+    (strategicState.bases || []).forEach((b) => {
+      if (!(b.owner === side && !b.riverPort && (b.portLv || 0) >= 2)) {
+        approachById.set(b.id, recipientApproach);
+      }
+    });
+    const recipientFactor = 0.5 + 0.5 * Math.max(0, Math.min(1, recipientApproach));
+    const exportFactor = global.SolomonStrategicTrade?.tradeExportBlockadeInfo
+      ? global.SolomonStrategicTrade.tradeExportBlockadeInfo(strategicState, side, supplier, 'machineTools').factor : 1;
+    return { factor: recipientFactor * exportFactor, recipientFactor, exportFactor, recipientApproach, approachById };
+  }
   function runImportedReplenishment(strategicState, side) {
     const suppliers = IMPORT_SUPPLIERS[side];
     if (!suppliers || side === (strategicState.playerSide || 'JP')) return null;
@@ -1000,8 +1031,11 @@
     })).filter((x) => x.factor > 0 && x.stock >= IMPORT_POOL_COST && x.aidRemaining >= IMPORT_POOL_COST
       // 英国供与は東洋配分原資の工作機械も同じ勘定から引くため、枯渇時は供与元になれない
       && (x.supplier !== 'UK'
-        || (ensureUkOffmap(strategicState)?.stock?.machineTools || 0) >= UK_OFFMAP.supplyAidMachineTools))
-      .sort((a, b) => b.factor - a.factor);
+        || (ensureUkOffmap(strategicState)?.stock?.machineTools || 0) >= UK_OFFMAP.supplyAidMachineTools));
+    // 供給国選択にも封鎖係数を効かせる（積出港が封鎖された供給国より
+    // 安全な供給国を優先する。2026-12-24監査）
+    scored.forEach((x) => { x.blockade = importBlockadeInfo(strategicState, side, x.supplier); });
+    scored.sort((a, b) => b.factor * b.blockade.factor - a.factor * a.blockade.factor);
     if (!scored.length) {
       const aidBlocked = suppliers.includes(playerSide)
         && global.SolomonHistorical?.isAlliedPair?.(side, playerSide, strategicState)
@@ -1013,8 +1047,10 @@
     const { supplier, factor } = scored[0];
     // 原資が薄いほど減衰（30で0.5倍、60以上で等倍）
     const poolMul = Math.min(1, 0.5 + scored[0].stock / 120);
-    rec.credit = Math.min(1.5, rec.credit + (IMPORT_BASE_RATE[side] || 0.25) * factor * shippingMul * poolMul);
-    if (rec.credit < 1) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    // 受入港・積出港の封鎖圧で補充の届く頻度が細る（原資消費量は不変）
+    const blockade = scored[0].blockade;
+    rec.credit = Math.min(1.5, rec.credit + (IMPORT_BASE_RATE[side] || 0.25) * factor * shippingMul * poolMul * blockade.factor);
+    if (rec.credit < 1) return { side, supplier, factor, credit: rec.credit, delivered: 0, blockadeFactor: blockade.factor };
 
     const airCat = world.getAvailableAircraftCatalog?.(strategicState, side) || [];
     if (!airCat.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
@@ -1029,14 +1065,20 @@
       + poolAir + queuedAir;
     const sideAtWar = (getLogi().ALL_FACTIONS || []).some((o) => o !== side && global.SolomonHistorical?.isWarPair?.(side, o, strategicState));
     if (totalAir >= totalCap * (sideAtWar ? 0.85 : 0.65)) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    // 満杯拠点は到着先から外す（接近率優先で満杯の安全拠点が選ばれ
+    // 配送が止まり続ける経路の封鎖。2026-12-24監査）
     const compatibleBases = ownBases.filter((b) => (b.iron || 0) > 0 && (b.ammo || 0) > 0
+      && capOf(b) - Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) > 0
       && !b.groundBattle?.active && !global.SolomonHistorical?.hostilePresentAt?.(strategicState, b, side)
       && airCat.some((c) => b.airType !== 'seaplane' || airApi?.AIRCRAFT_TYPES?.[c.airKey]?.isSeaplane));
     if (!compatibleBases.length) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
+    // 到着拠点は空き割合を主とし、封鎖圧の弱い（接近率の高い）拠点を優先する
     const target = compatibleBases.slice().sort((a, b) => {
       const ra = Object.values(a.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(a));
       const rb = Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0) / Math.max(1, capOf(b));
-      return ra - rb;
+      const scoreA = ra - 0.25 * (blockade.approachById.get(a.id) ?? 1);
+      const scoreB = rb - 0.25 * (blockade.approachById.get(b.id) ?? 1);
+      return scoreA - scoreB;
     })[0];
     const room = capOf(target) - Object.values(target.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0);
     if (room <= 0) return { side, supplier, factor, credit: rec.credit, delivered: 0 };
@@ -3674,6 +3716,7 @@
     runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed,
     runImportedReplenishment,
     importSupplyFactor,
+    importBlockadeInfo,
     runAiInvasion, invasionSupplyCutInfo, runAiIsolatedEvacuation, runAiRatTransport,
     runAiFleetOperations, fleetHasRiverineShips, runAiRiverineFleetSeparation,
     runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding, runAiShipRefits,

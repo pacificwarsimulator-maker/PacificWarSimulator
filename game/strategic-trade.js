@@ -58,7 +58,7 @@
   // 供給力は相手国拠点の産出（占領で減少）と地図外供給（米本土・独伊等）の合成から、
   // 相手国の国内消費（基準構造を上回る増加分。動員・交戦・工場増設で膨らむ）を差し引く。
   // 禁輸・交戦は配送側（getTradeCap/契約停止）で効く。
-  const OFFMAP_SHARE = { US: 0.72, UK: 0.55, DE: 1, IT: 1, FR: 0.5, SU: 0.6, NL: 0.25, AU: 0.3, CN: 0.2, MAN: 0.1, TH: 0.2 };
+  const OFFMAP_SHARE = { JP: 0, US: 0.72, UK: 0.55, DE: 1, IT: 1, FR: 0.5, SU: 0.6, NL: 0.25, AU: 0.3, CN: 0.2, MAN: 0.1, TH: 0.2 };
   // 産出推定は設備能力（名目産出）であり、原料不足・備蓄上限で止まる分は差し引かない
   function partnerOutputEstimate(strategicState, partner, resourceKey) {
     const recipes = global.SolomonStrategicWorld?.REFINING_RECIPES || {};
@@ -225,6 +225,8 @@
           rec.lastDelivered = Number.isFinite(rec.lastDelivered) ? Math.max(0, rec.lastDelivered) : 0;
           rec.lastImportFactor = Number.isFinite(rec.lastImportFactor)
             ? Math.max(0, Math.min(1, rec.lastImportFactor)) : null;
+          rec.lastExportFactor = Number.isFinite(rec.lastExportFactor)
+            ? Math.max(0, Math.min(1, rec.lastExportFactor)) : null;
         }
       });
     });
@@ -361,6 +363,60 @@
     const worst = ports.slice().sort((a, b) => b.effWeight * (1 - b.factor) - a.effWeight * (1 - a.factor))[0];
     return { factor, ports, worst: worst && worst.factor < 0.99 ? worst : null };
   }
+  // === 輸出側（積出港）の封鎖減衰（2026-12-24 輸出側封鎖） ===
+  // 相手国港近海の敵圧で積み出し自体が細る。接近率は「輸入国の敵」と
+  // 「相手国の敵」の両視点で読み、港ごとに小さい方を取る（積にすると
+  // 共通の敵・荒天を二重に数えるため）。地図外供給分（米本土・独伊等）は
+  // 地図内積出港を通らないため、地図外比率の分だけ効きを弱める。
+  // 感応度は受け入れ側と同じ半分（船腹係数で商船損耗を既に数える）。
+  // 輸出枠在庫の補充側へは重ねて効かせない（二重計上回避）。
+  function tradeExportBlockadeInfo(strategicState, owner, partner, resourceKey) {
+    const hist = global.SolomonHistorical;
+    const offmap = OFFMAP_SHARE[partner] ?? 0.3;
+    if (offmap >= 1 || !hist?.seaSupplyArrival) return { factor: 1, ports: [], worst: null, approachRate: 1 };
+    const ownerArrival = hist.seaSupplyArrival(strategicState, owner);
+    const partnerArrival = partner === owner ? ownerArrival : hist.seaSupplyArrival(strategicState, partner);
+    // 積出港はLv2以上（タラカン等の油田港・満州の安東／営口はLv2で、
+    // Lv3条件では積出港が無い相手国が常時満額になる。2026-12-24監査）
+    const ports = (strategicState.bases || [])
+      .filter((b) => b.owner === partner && !b.riverPort && (b.portLv || 0) >= 2)
+      .map((b) => {
+        const weight = importPortWeight(resourceKey, b);
+        const own = ownerArrival?.byBase?.[b.id];
+        const par = partnerArrival?.byBase?.[b.id];
+        const ownRate = own?.approachRate ?? 1;
+        const parRate = par?.approachRate ?? 1;
+        const rate = Math.min(ownRate, parRate);
+        const cause = rate >= 0.99 ? '' : (ownRate <= parRate ? (own?.approachCause || '') : (par?.approachCause || ''));
+        return { base: b, weight, approachRate: rate, cause };
+      })
+      .filter((x) => x.weight > 0);
+    const wTotal = ports.reduce((a, x) => a + x.weight, 0);
+    // 積出港が無い場合は満額に戻さず、地図内分は積み出せないものとして
+    // 接近率0で数える（地図外比率分だけが残る。2026-12-24監査）
+    const approachRate = wTotal > 0
+      ? ports.reduce((a, x) => a + x.weight * x.approachRate, 0) / wTotal : 0;
+    const portFactor = TRADE_BLOCKADE_FLOOR + (1 - TRADE_BLOCKADE_FLOOR) * Math.max(0, Math.min(1, approachRate));
+    const factor = 1 - (1 - offmap) * (1 - portFactor);
+    const worst = ports.slice().sort((a, b) => b.weight * (1 - b.approachRate) - a.weight * (1 - a.approachRate))[0];
+    return { factor, ports, worst: worst && worst.approachRate < 0.99 ? worst : null, approachRate };
+  }
+  // 受け入れ側×積出側の合算（配送・表示の正本）。主因は効きの大きい側。
+  function tradeBlockadeInfo(strategicState, owner, partner, resourceKey, gross = 0, importInfoOverride = null) {
+    const importInfo = importInfoOverride || tradeImportBlockadeInfo(strategicState, owner, resourceKey, gross);
+    const exportInfo = tradeExportBlockadeInfo(strategicState, owner, partner, resourceKey);
+    const factor = importInfo.factor * exportInfo.factor;
+    const exportWorse = (1 - exportInfo.factor) > (1 - importInfo.factor);
+    return {
+      factor,
+      importFactor: importInfo.factor,
+      exportFactor: exportInfo.factor,
+      ports: importInfo.ports,
+      exportPorts: exportInfo.ports,
+      worst: exportWorse ? exportInfo.worst : importInfo.worst,
+      worstSide: exportWorse ? 'export' : 'import'
+    };
+  }
   function processTradeContracts(strategicState, logs = []) {
     const logi = getLogi();
     // 旧セーブの重複契約（同一 owner/partner/resource）は統合し、交渉上限の迂回を防ぐ
@@ -409,18 +465,21 @@
     plans.forEach(({ c, desired }) => {
       const pool = pools?.[c.partner]?.[c.resourceKey];
       const gross = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
-      // 港ごと封鎖減衰: 届かなかった分は輸出枠在庫を消費せずプールへ残す
-      const blockade = tradeImportBlockadeInfo(strategicState, c.owner, c.resourceKey, gross);
+      // 港ごと封鎖減衰（受け入れ側×積出側）: 届かなかった分は輸出枠在庫を
+      // 消費せずプールへ残す
+      const blockade = tradeBlockadeInfo(strategicState, c.owner, c.partner, c.resourceKey, gross);
       const delivered = Math.round(gross * blockade.factor);
       const blocked = Math.max(0, gross - delivered);
       if (pool) {
         pool.stock = Math.max(0, pool.stock - delivered);
-        pool.lastImportFactor = blockade.factor;
+        pool.lastImportFactor = blockade.importFactor;
+        pool.lastExportFactor = blockade.exportFactor;
       }
       if (blocked >= 20 && blockade.factor < 0.92
         && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 5 === 0) {
         const worst = blockade.worst;
-        logs.push(`【港湾封鎖】${logi.ownerLabel?.(c.partner) || c.partner}からの${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入は、受け入れ港への敵圧・荒天で到着が約${Math.round(blockade.factor * 100)}%に細っています（${blocked}未達${worst ? `、${worst.base.short || worst.base.id}方面${worst.cause ? `・主因: ${worst.cause}` : ''}` : ''}）。護衛艦隊・航空優勢・安全な受け入れ港の確保で改善できます。`);
+        const sideLabel = blockade.worstSide === 'export' ? '積出港' : '受け入れ港';
+        logs.push(`【港湾封鎖】${logi.ownerLabel?.(c.partner) || c.partner}からの${logi.getResourceLabel?.(c.resourceKey) || c.resourceKey}輸入は、${sideLabel}への敵圧・荒天で到着が約${Math.round(blockade.factor * 100)}%に細っています（${blocked}未達${worst ? `、${worst.base.short || worst.base.id}方面${worst.cause ? `・主因: ${worst.cause}` : ''}` : ''}）。護衛艦隊・航空優勢・安全な港の確保で改善できます。`);
       }
       if (delivered <= 0) {
         if (desired > 0 && gross <= 0 && c.owner === (strategicState.playerSide || 'JP') && (strategicState.currentTurn || 1) % 10 === 0) {
@@ -515,7 +574,7 @@
     });
   }
 
-  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, tradeImportBlockadeInfo, TRADE_BLOCKADE_FLOOR, partnerOutputEstimate, partnerDomesticDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
+  const tradeExports = { getExportCapacity, getTradeContractCost, getTradeCap, setTradeContract, processTradeContracts, isAtWar, declareWar, makePeace, ensureTradePools, getTradePoolInfo, getTradeSupplyPerTurn, getTradeSupplyDetail, tradeImportBlockadeInfo, tradeExportBlockadeInfo, tradeBlockadeInfo, TRADE_BLOCKADE_FLOOR, partnerOutputEstimate, partnerDomesticDemand, DOMESTIC_DEMAND_REFERENCE, INITIAL_OUTPUT_RATIO, INITIAL_BASE_COUNT };
   global.SolomonStrategicTrade = tradeExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, tradeExports);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, tradeExports);
