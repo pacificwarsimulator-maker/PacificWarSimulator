@@ -547,24 +547,24 @@ const DECISIONS = {
 wang_regime:{year:1940,month:3,title:'汪兆銘政権の樹立',body:'南京に汪兆銘政権を樹立しますか？占領地の治安と資源徴収は改善しますが、重慶との和平は遠のき、米英関係が悪化します。'},
 northern_indochina:{year:1940,month:9,title:'北部仏印進駐',body:'北部仏印へ進駐しますか？ハノイ周辺の基地使用権を得て仏印援蒋ルートを遮断できますが、米英蘭の部分禁輸を招きます。'},
 tripartite:{year:1940,month:9,title:'日独伊三国同盟',body:'三国同盟を締結しますか？独伊との連携（同盟化による貿易優遇）は強まりますが、米英関係が悪化し禁輸が進みます。'},
-soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。（この条約自体では援助量は変わりません）'},
+soviet_neutrality:{year:1941,month:4,title:'日ソ中立条約',body:'日ソ中立条約を締結しますか？北方の安全が高まり南進しやすくなります。'},
 southern_indochina:{year:1941,month:7,title:'南部仏印進駐',body:'南部仏印へ進駐しますか？サイゴン・カムラン湾の使用権を得てマレー方面へ進出できますが、米英蘭豪の資産凍結と石油禁輸を招きます。'},
 thai_access:{year:1941,month:12,title:'タイ通行要求',body:'タイへ通行と基地使用を要求しますか？承諾すれば日泰同盟が成立し、タイ領内の通行・基地使用権を得てマレー作戦が容易になります。（史実では1941年12月21日に同盟条約が締結されました）'},
 thai_burma_railway:{year:1942,month:6,title:'泰緬鉄道の建設',body:'カンチャナブリとモールメイン（タンビュザヤ接続）を結ぶ泰緬鉄道を建設しますか？前提：両拠点が自軍・同盟・使用権下にあること。カンチャナブリのセメント・鉄鋼を消費し、工期は約420日です。条件未達・見送りの場合は約4か月後に再提示されます。'},
 // 改装判断（史実の近代化改装時期。見送りは約1年後に再提示、改装前仕様のままでは対空等が劣る）
-refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_ise_1935:{year:1935,month:12,category:'改装判断',shipName:'伊勢',fromClass:'ise_1935_bb',presetKey:'ise_modernize',title:'伊勢 近代化大改装',body:'伊勢を近代化大改装（約540日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_ryujo_1936:{year:1936,month:6,category:'改装判断',shipName:'龍驤',fromClass:'ryujo_1935_cv',presetKey:'ryujo_reinforce',title:'龍驤 船体補強改装',body:'龍驤を船体補強改装（約180日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_myoko_1937:{year:1935,month:6,category:'改装判断',shipName:'妙高',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'妙高 第一次改装',body:'妙高を20.3cm砲・四連装魚雷換装の第一次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_nachi_1937:{year:1936,month:1,category:'改装判断',shipName:'那智',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'那智 第一次改装',body:'那智を20.3cm砲・四連装魚雷換装の第一次改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'扶桑 対空兵装増備改装',body:'扶桑を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_yamashiro_1938:{year:1938,month:2,category:'改装判断',shipName:'山城',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'山城 対空兵装増備改装',body:'山城を対空兵装増備改装（約270日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_takao_1938:{year:1938,month:5,category:'改装判断',shipName:'高雄',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'高雄 近代化改装',body:'高雄を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_atago_1938:{year:1938,month:11,category:'改装判断',shipName:'愛宕',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'愛宕 近代化改装',body:'愛宕を近代化改装（約360日）に入れますか？工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_yamato_1944:{year:1944,month:2,category:'改装判断',shipName:'大和',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'大和 対空兵装大改装',body:'大和を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、13号電探も追加します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_musashi_1944:{year:1944,month:4,category:'改装判断',shipName:'武蔵',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'武蔵 対空兵装大改装',body:'武蔵を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して25mm機銃を増備し、13号電探も追加します。工事中は出撃できません。見送った場合は約1年後に再検討します。'},
-refit_yamato_1945:{year:1944,month:11,category:'改装判断',shipName:'大和',fromClass:'yamato_1944_bb',presetKey:'yamato_final_refit_1945',title:'大和 最終対空増備',body:'呉へ帰投した大和に最終対空増備（約45日、着工は1945年以降）を行いますか？25mm機銃をさらに増設し、水上偵察機はほぼ降ろされます。1944年中に承認した場合は1945年1月に着工を再提示します。工事中は出撃できません。見送った場合は約1年後に再検討します。'}
+refit_kongo_1935:{year:1935,month:8,category:'改装判断',shipName:'金剛',fromClass:'kongo_1935_bb',presetKey:'bb_fast_refit',title:'金剛 第二次近代化改装',body:'金剛を機関換装・高速戦艦化の大改装（約450日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_akagi_1935:{year:1935,month:11,category:'改装判断',shipName:'赤城',fromClass:'akagi_3deck_cv',presetKey:'cv_flush_deck',title:'赤城 一段全通甲板化大改装',body:'赤城を一段全通甲板化の大改装（約540日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_ise_1935:{year:1935,month:12,category:'改装判断',shipName:'伊勢',fromClass:'ise_1935_bb',presetKey:'ise_modernize',title:'伊勢 近代化大改装',body:'伊勢を近代化大改装（約540日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_ryujo_1936:{year:1936,month:6,category:'改装判断',shipName:'龍驤',fromClass:'ryujo_1935_cv',presetKey:'ryujo_reinforce',title:'龍驤 船体補強改装',body:'龍驤を船体補強改装（約180日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_myoko_1937:{year:1935,month:6,category:'改装判断',shipName:'妙高',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'妙高 第一次改装',body:'妙高を20.3cm砲・四連装魚雷換装の第一次改装（約360日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_nachi_1937:{year:1936,month:1,category:'改装判断',shipName:'那智',fromClass:'myoko_1935_ca',presetKey:'myoko_2nd_refit',title:'那智 第一次改装',body:'那智を20.3cm砲・四連装魚雷換装の第一次改装（約360日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_fuso_1937:{year:1937,month:6,category:'改装判断',shipName:'扶桑',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'扶桑 対空兵装増備改装',body:'扶桑を対空兵装増備改装（約270日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_yamashiro_1938:{year:1938,month:2,category:'改装判断',shipName:'山城',fromClass:'fuso_1935_bb',presetKey:'fuso_aa_refit',title:'山城 対空兵装増備改装',body:'山城を対空兵装増備改装（約270日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_takao_1938:{year:1938,month:5,category:'改装判断',shipName:'高雄',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'高雄 近代化改装',body:'高雄を近代化改装（約360日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_atago_1938:{year:1938,month:11,category:'改装判断',shipName:'愛宕',fromClass:'takao_early_ca',presetKey:'takao_modernize',title:'愛宕 近代化改装',body:'愛宕を近代化改装（約360日）に入れますか？工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_yamato_1944:{year:1944,month:2,category:'改装判断',shipName:'大和',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'大和 対空兵装大改装',body:'大和を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して高角砲と25mm機銃を増備し、13号電探も追加します。工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_musashi_1944:{year:1944,month:4,category:'改装判断',shipName:'武蔵',fromClass:'yamato_bb',presetKey:'yamato_aa_refit_1944',title:'武蔵 対空兵装大改装',body:'武蔵を対空兵装大改装（約90日）に入れますか？両舷の副砲を撤去して25mm機銃を増備し、13号電探も追加します。工事中は出撃不可。見送りは約1年後に再提示します。'},
+refit_yamato_1945:{year:1944,month:11,category:'改装判断',shipName:'大和',fromClass:'yamato_1944_bb',presetKey:'yamato_final_refit_1945',title:'大和 最終対空増備',body:'呉へ帰投した大和に最終対空増備（約45日、着工は1945年以降）を行いますか？25mm機銃をさらに増設し、水上偵察機はほぼ降ろされます。1944年中に承認した場合は1945年1月に着工を再提示します。工事中は出撃不可。見送りは約1年後に再提示します。'}
 };
 const REFIT_DECISION_IDS = Object.keys(DECISIONS).filter((id) => DECISIONS[id].category === '改装判断');
 
@@ -1934,7 +1934,7 @@ if (at(1940,9)) once('us_scrap_embargo1940',()=>{ h.flags.usScrapEmbargo1940=tru
 if (at(1943,9)) once('italy1943',()=>{setPair(state,'JP','IT',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'IT',p,{alignment:'neutral',war:false}));logs.push('イタリアが連合国と休戦しました（1943年9月）。三国同盟は事実上崩壊しました。');});
 if (at(1945,5)) once('germany1945',()=>{setPair(state,'JP','DE',{alignment:'neutral'});['US','UK','AU','SU','FR','NL'].forEach(p=>setPair(state,'DE',p,{alignment:'neutral',war:false}));logs.push('ドイツが無条件降伏しました（1945年5月）。欧州の戦争は終わりました。');});
 // ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
-if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
+if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。全面戦争には至っていません。'); });
 if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!isWarPair('JP','SU',state)){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); changeRelation(state,'SU',10); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
 // 判断5 モンゴル: 陣営追加なし・NEUTRAL拠点のまま、1936年相互援助議定書でソ連の
 // 使用権（accessOwner）と駐留増強、1939年ノモンハンで守備増強、1945年ソ連対日参戦時に
@@ -1946,14 +1946,14 @@ const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
 if(gs.length&&cur<6000){const add=6000-cur;gs[0].manpower=(gs[0].manpower||0)+add;gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル軍・ソ連軍 ウランバートル駐留部隊';}
 h.flags.mongoliaSovietAccess=true;
-logs.push('モンゴル人民共和国とソ連が相互援助議定書を結び、ソ連軍がモンゴルへ駐留を開始しました（1936年3月）。ウランバートルはソ連の使用権下に入ります（守備は首都守備に東部国境方面の抽象を含みます）。');}});
+logs.push('モンゴル人民共和国とソ連が相互援助議定書を結び、ソ連軍がモンゴルへ駐留を開始しました（1936年3月）。ウランバートルはソ連の使用権下に入ります。');}});
 if (at(1939,5)) once('mongolia_nomonhan1939',()=>{
 const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
 if(ub&&ub.owner==='NEUTRAL'){ if(!ub.accessOwner)ub.accessOwner='SU';
 const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
 if(gs.length&&cur<12000){gs[0].manpower=(gs[0].manpower||0)+(12000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);}
-logs.push('ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました（守備は首都守備に東部国境方面の抽象を含みます）。');}});
+logs.push('ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました。');}});
 if (at(1945,8)&&!h.timelineDone.mongolia_entry1945) {
 const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
 if(isWarPair('JP','SU',state)){ h.timelineDone.mongolia_entry1945=true;
@@ -1961,7 +1961,7 @@ if(ub&&ub.owner==='NEUTRAL'){ ub.accessOwner='SU';
 const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
 if(gs.length&&cur<20000){gs[0].manpower=(gs[0].manpower||0)+(20000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル人民軍・ソ連軍 ウランバートル駐留部隊';}
-logs.push('モンゴル人民共和国が対日参戦を宣言し、モンゴル軍がソ連軍とともに満州方面へ進攻を開始しました（1945年8月。守備は首都守備に東部国境方面の抽象を含みます）。');}}
+logs.push('モンゴル人民共和国が対日参戦を宣言し、モンゴル軍がソ連軍とともに満州方面へ進攻を開始しました（1945年8月）。');}}
 else if (at(1946,1)) h.timelineDone.mongolia_entry1945=true; }
 // 判断7 独モンスーン戦隊（監査修正2026-12-25で史実是正）: 三国同盟成立＋
 // ペナンが枢軸側保持で、ドイツUボートが段階到着する。U-178（1943年8月）、
@@ -2017,7 +2017,7 @@ logs.push('ドイツ降伏を受け、ペナンのモンスーン戦隊は解散
 // 輸送として、ソ連の補充供給係数へ小幅に反映する（offmapNorthSupplyFactor）。
 // 判断4のシベリア鉄道鉄鋼流入とは別系統で、鉄鋼量そのものは二重計上しない。
 if (at(1936,1)) once('dalstroy_gold1936',()=>{ h.flags.dalstroyGold=true;
-logs.push('ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています（マガダンは拠点としては置かずオフマップ節点として集約）。');});
+logs.push('ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています。');});
 histSpawn('alsib_route1942',ym(1942,9),ym(1946,1),()=>{
 if(y>=1946)return true; // 失効後は開始しない（旧セーブ・年代ジャンプで開始ログを出さない）
 const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co_belligerent'||pair(state,'US','SU').alignment==='ally'||isWarPair('SU','DE',state));
@@ -2027,7 +2027,7 @@ const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co
 const fairbanksHeld=(state.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
 if(!usSuOk||!fairbanksHeld)return false;
 h.flags.alsibRoute=true;
-logs.push('ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡されます（ヤクーツク等はオフマップ節点として集約）。');
+logs.push('ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡されます。');
 return true;});
 // アメリカ本土追加（2026-12-25）アラスカ防衛強化: エルメンドルフ飛行場・
 // フォート・リチャードソン（1940年）とラッド飛行場（1940年）の開設を、
@@ -2042,7 +2042,7 @@ const b=(state.bases||[]).find(x=>x.id==='fairbanks');
 if(!b||b.owner!=='US')return false;
 b.airbaseLv=Math.max(b.airbaseLv||0,2);
 return spawnHistUnit('us_alaska_fairbanks1940',['fairbanks'],'US','米陸軍 アラスカ防衛隊（フェアバンクス）',800,{});});
-if (at(1937,8)) once('su_china_aid1937',()=>{ changeRelation(state,'SU',5); logs.push('ソ連が国民政府と不可侵条約を結び、軍事援助を開始しました（共同交戦ではありません。援助は新疆ルートで届きます）。'); });
+if (at(1937,8)) once('su_china_aid1937',()=>{ changeRelation(state,'SU',5); logs.push('ソ連が国民政府と不可侵条約を結び、軍事援助を開始しました（援助は新疆ルートで届きます）。'); });
 if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); setPair(state,'SU','UK',{alignment:'co_belligerent'}); logs.push('【独ソ戦勃発】ドイツ軍がソ連へ侵攻しました。英ソは共同交戦関係となります。'); });
 if (at(1941,12)) once('su_us_cobelligerent1941',()=>{ setPair(state,'SU','US',{alignment:'co_belligerent'}); });
 // ソ連参戦は太平洋戦争（対米英蘭豪開戦）の帰結としてのみ発生する。平和回避時は
@@ -3516,7 +3516,7 @@ if(side===playerSide){
 // プレイヤー陣営は自動で人的資源を消費せず、通知のみ（編成は手動判断）
 if(!h.garrisonDispatchNotified[key]){
 h.garrisonDispatchNotified[key]=true;
-logs.push(`${base.short}へ${tplDef?.label||tpl}級の増強派遣が史実時期を迎えました。自動編成はしません。自軍拠点から手動で編成してください（期限は約18か月）。`);}
+logs.push(`${base.short}へ${tplDef?.label||tpl}級の増強派遣が史実時期を迎えました。自軍拠点から編成してください（期限は約18か月）。`);}
 return;}
 const load=aiFormationLoad(state,side);
 if(load.total+load.queued+(tplDef?.manpower||0)>load.cap)return; // 総兵力上限判定

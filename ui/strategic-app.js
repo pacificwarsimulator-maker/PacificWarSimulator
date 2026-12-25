@@ -412,7 +412,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
             cui.decodeStoredPayload(rawBackup, ['strategic-backup']),
             cui.decodeStoredPayload(rawTacResult, ['tactical-result'])
           ]);
-          if (!backupDecoded.ok) throw new Error(backupDecoded.reason || 'バックアップを読み込めません');
+          if (!backupDecoded.ok) throw new Error(backupDecoded.reason || '控えデータを読み込めません');
           if (!resultDecoded.ok) throw new Error(resultDecoded.reason || '戦術結果を読み込めません');
           strategicState = deserializeSave(backupDecoded.text);
           hydrateStrategicState(strategicState, true);
@@ -451,7 +451,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
             // 破損等で適用できない保持データを、理由を示したうえで
             // 削除するか確認する（残すと次回起動時にも再適用を試みる）
             const shouldDelete = await window.confirmDialog(
-              `戦術戦闘結果を適用できませんでした。理由: ${reason}\n保持している戦術結果と戦略バックアップの削除を実行しますか？削除しない場合、次回起動時にも適用を試みます。`);
+              `戦術戦闘結果を適用できませんでした。理由: ${reason}\n保持中の戦術結果と戦略側の控えを削除しますか？削除しない場合、次回起動時にも適用を試みます。`);
             if (shouldDelete) {
               await Promise.all([
                 cui.removeStoredPayload('pacificwar_tactical_result'),
@@ -494,7 +494,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         const atomicHtml = airApi.ATOMIC_BOMB_SEALED
           ? (strategicState.factions?.[unit.owner]?.techBonuses?.nukeSealed ? '<div style="color:#fca5a5;"><b>決戦兵器:</b> 原子爆弾は封印中です（研究のみ可能で、生産・配備・実戦使用はできません）</div>' : '')
           : ((sourceType === 'base' && airApi.isAtomicStrikeAvailable?.(strategicState.factions, unit.owner) && Object.entries(readyMap).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k)))
-          ? `<div style="color:#fca5a5;"><b>決戦兵器:</b> <button type="button" class="chip warn ${strikeOrdnance.useAtomicBomb ? 'active' : ''}" data-atomic-toggle="1">${strikeOrdnance.useAtomicBomb ? '原子爆弾使用命令：ON（敵拠点をタップで発進）' : '原子爆弾使用命令を出す（同盟で1回のみ）'}</button></div>` : '');
+          ? `<div style="color:#fca5a5;"><b>決戦兵器:</b> <button type="button" class="chip warn ${strikeOrdnance.useAtomicBomb ? 'active' : ''}" data-atomic-toggle="1">${strikeOrdnance.useAtomicBomb ? '原子爆弾使用命令：有効（敵拠点をタップで発進）' : '原子爆弾使用命令を出す（同盟で1回のみ）'}</button></div>` : '');
         html += airPanel.buildStrikeHtml({ api, airApi, sourceType, unit, strikeOrdnance, factions: strategicState.factions, variant: 'strategic', extraHtml: atomicHtml }).html;
       }
       html += buildStandingOrderHtml(sourceType, unit);
@@ -509,7 +509,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       }
       let h = `<div style="margin-top:5px;border-top:1px dashed rgba(250,204,21,0.45);padding-top:4px;"><b style="color:#fde68a;">常設命令</b>`;
       if (unit.airStandingOrder) h += ` <span style="color:#fef9c3;">現在: ${so.describeOrder(unit, strategicState)}</span> <button type="button" class="chip warn" data-so-clear="1">解除</button>`;
-      else h += ` <span style="color:#94a3b8;">未設定（解除または損耗上限まで毎日継続する反復命令）</span>`;
+      else h += ` <span style="color:#94a3b8;">未設定（解除・損耗上限まで毎日継続）</span>`;
       h += `<div class="chip-row">${Object.entries(so.MISSIONS).map(([k, m]) => `<button type="button" class="chip ${soDraft.mission === k ? 'active' : ''}" data-so-mission="${k}">${m.label}</button>`).join('')}</div>`;
       h += `<div style="color:#cbd5e1;">${so.MISSIONS[soDraft.mission].desc}</div>`;
       if (soDraft.mission === 'recon' || soDraft.mission === 'asw') {
@@ -530,7 +530,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         h += `<div>目標基地:</div><div class="chip-row">${targets.length ? targets.map(({ b, d }) => `<button type="button" class="chip ${soDraft.targetBaseId === b.id ? 'active' : ''}" data-so-target="${b.id}">${b.short}(${Math.round(d)}nm)</button>`).join('') : '<span style="color:#ffa39e;">900nm以内に敵基地なし</span>'}</div>`
           + `<div class="chip-row"><button type="button" class="chip ${soDraft.baseTargetMode === 'airfield' ? 'active' : ''}" data-so-mode="airfield">飛行場・駐機集中</button><button type="button" class="chip ${soDraft.baseTargetMode === 'troops' ? 'active' : ''}" data-so-mode="troops">港湾・守備陣地制圧</button></div>`;
       }
-      if (soDraft.mission === 'airDefense') h += `<div style="color:#cbd5e1;">護衛配分側の戦闘機が緊急発進します（直掩100%では発進機なし）。探知は防空電探＋見張りで決まります。</div>`;
+      if (soDraft.mission === 'airDefense') h += `<div style="color:#cbd5e1;">護衛配分の戦闘機が緊急発進します（直掩100%では発進機なし）。探知は防空電探＋見張り次第です。</div>`;
       h += `<div class="chip-row">${[0, 20, 30, 50].map((v) => `<button type="button" class="chip ${soDraft.maxLossPct === v ? 'active' : ''}" data-so-loss="${v}">${v === 0 ? '損耗中止なし' : `累計喪失${v}%で中止`}</button>`).join('')}</div>`;
       h += `<div class="chip-row"><button type="button" class="chip ok" data-so-set="1">常設命令を設定</button></div></div>`;
       return h;
@@ -641,7 +641,7 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
         // 敵守備の正確な数値は出さない（自軍艦隊の状態だけを表示）。
         const landingGuideHtml = (() => {
           if (b.canLand === false && !b.riverPort) {
-            return '<div style="margin-top:4px;font-size:9.5px;color:#9bc5e8;">[上陸] 内陸拠点のため艦隊からの直接上陸はできません。沿岸拠点を確保して陸路で進撃してください。</div>';
+            return '<div style="margin-top:4px;font-size:9.5px;color:#9bc5e8;">[上陸] 内陸拠点のため直接上陸はできません。沿岸拠点を確保して陸路で進撃してください。</div>';
           }
           const ownFleets = (strategicState.fleets || []).filter((fl) => fl.owner === playerSide
             && (fl.ships || []).some((sh) => !sh.sunk));
@@ -651,14 +651,14 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
             .map((fl) => ({ fl, nm: api.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon) }))
             .sort((a, c) => a.nm - c.nm)[0] || null;
           const riverNote = b.riverPort
-            ? '河川港のため、遡航区分を全艦が満たし下流河川港を全て確保した場合だけ揚陸できます（受入量は小さい）。'
+            ? '河川港のため、全艦が遡航区分を満たし下流河川港を全て確保した場合だけ揚陸できます（受入量は小さい）。'
             : '';
           if (ready.length) {
             return `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(127,29,29,0.55);border:1px solid #ef4444;font-size:9.5px;color:#fecaca;"><b>[上陸可能]</b> 部隊・物資を積んだ自軍艦隊が45nm以内にいます。艦隊詳細の「強襲上陸」ボタンから実行できます。${riverNote}<div class="chip-row">${ready.map((fl) => `<button type="button" class="chip warn" data-select-landing-fleet="${fl.id}">${fl.short}を選択</button>`).join('')}</div></div>`;
           }
           const nearNote = loaded
             ? `積載済みの最寄り自軍艦隊は${loaded.fl.short}（約${Math.round(loaded.nm)}nm${loaded.fl.dockedBaseId ? '・入港中。出港が必要です' : loaded.nm > 45 ? `。あと約${Math.ceil(loaded.nm - 45)}nm近づいてください` : ''}）。`
-            : '部隊・物資を積んだ自軍艦隊がまだありません。まず自軍港で艦隊詳細の「積載」から部隊を乗せてください。';
+            : '部隊・物資を積んだ自軍艦隊がありません。自軍港で艦隊詳細の「積載」から部隊を乗せてください。';
           return `<div style="margin-top:4px;font-size:9.5px;color:#9bc5e8;">[上陸の進め方] 部隊を積んだ艦隊を出港させ、この拠点の45nm以内へ近づけると、艦隊詳細に「強襲上陸」ボタンが出ます。${riverNote}${nearNote}</div>`;
         })();
         det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${relLabel}]</span></div>`
@@ -672,12 +672,12 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
           + (b.landRoutes || []).map((lr) => ({ lr, intel: window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId) }))
             .filter((x) => x.intel && x.intel.conditionBand !== '良好' || x.intel?.congested)
             .map(({ lr, intel }) => `<div style="font-size:9.5px;color:#fbbf24;">[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}${intel.congested ? '・混雑' : ''}（${intel.age}ターン前の${intel.source}）</div>`).join('')
-          + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時で河川艦艇を含む艦隊は、停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）だけが認められます。修理・改装・積載・揚陸・定期輸送の宛先には使えません。交戦が始まると停泊は失効します。</div>` : '')
+          + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時は停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）のみ。修理・改装・積載・揚陸・定期輸送の宛先には使えず、交戦が始まると失効します。</div>` : '')
           + (() => { const ownTreaty = (strategicState.fleets || []).filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && api.canFleetTreatyDock?.(strategicState, f, b)); return ownTreaty.length ? `<div style="margin-top:4px;font-size:9.5px;color:#bfdbfe;">自軍艦隊が条約港停泊中: ${ownTreaty.map((f) => f.short).join('・')}（艦隊詳細から出港できます）</div>` : ''; })()
           + enemyWeatherHtml(b, playerSide, dInfo, curTurn)
           + landingGuideHtml
-          + `<div class="base-fog-note">物資備蓄・産業施設・駐留部隊・在泊艦艇・未判明の造船工廠は偵察しないと分かりません。</div>`
-          + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません（自軍拠点でのみ可能）。</div>': ''}${ownMarchingHtml}</div>`;
+          + `<div class="base-fog-note">備蓄・産業施設・駐留部隊・在泊艦艇・未判明の造船工廠は、偵察しないと分かりません。</div>`
+          + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません。</div>': ''}${ownMarchingHtml}</div>`;
          if ($('btn-operation-orders')) $('btn-operation-orders').onclick = () => openOperationOrders(b);
 bindAll(det, 'data-select-landing-fleet', (fid) => { selectedType = 'fleet'; selectedId = fid; lastFleetId = fid; routeAssignMode = false; airOrderMode = null; soEditing = false; updateAll(); });
 bindAll(det, 'data-cancel-march-fallen', async (uid) => {
@@ -697,14 +697,14 @@ return;
           const isStop = st.ratio <= 0;
           styleAttr = isStop ? ' style="background:rgba(127,29,29,0.85);border-color:#ef4444;color:#fecaca;"' : ' style="background:rgba(120,53,15,0.85);border-color:#f59e0b;color:#fde68a;"';
           suffix = isStop ? ' [停止]' : ` [低下${Math.round(st.ratio * 100)}%]`;
-          shortageAlerts.push(`${facDefs[fk]?.short || fk}: ${st.shortageLabel}（${isStop ? '停止中' : `稼働${Math.round(st.ratio * 100)}%`}）`);
+          shortageAlerts.push(`${facDefs[fk]?.short || '施設'}: ${st.shortageLabel}（${isStop ? '停止中' : `稼働${Math.round(st.ratio * 100)}%`}）`);
         } else if (st?.capped) {
           styleAttr = ' style="background:rgba(120,53,15,0.85);border-color:#f59e0b;color:#fde68a;"';
           suffix = ` [上限] (${st.outputText || ''})`;
         } else if (st?.outputText) {
           suffix = ` (${st.outputText})`;
         }
-        return `<span class="ind-badge"${styleAttr}>${facDefs[fk]?.short || fk} Lv${lv}${suffix}</span>`;
+        return `<span class="ind-badge"${styleAttr}>${facDefs[fk]?.short || '施設'} Lv${lv}${suffix}</span>`;
       }).join('') || '<span style="color:#8fb7d9;font-size:9.5px;">重工業施設なし</span>';
 
       const arInfo = api.getDockedRepairShipBonus ? api.getDockedRepairShipBonus(strategicState, b) : { hasRepairShip: false, shipNames: [] };
@@ -762,13 +762,13 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const arrivalInfo = isFriendlyOwner(b.owner, playerSide)
         ? window.SolomonHistorical?.seaSupplyArrival?.(strategicState, playerSide)?.byBase?.[b.id] : null;
       const arrivalHtml = arrivalInfo && arrivalInfo.rate < 0.98
-        ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}${/荒天/.test(arrivalInfo.bottleneck?.cause || '') ? '台風・サイクロンが過ぎるまで待つか、荒天を避ける中継経路で改善できます。' : arrivalInfo.bottleneck?.kind === 'river' || /結氷期/.test(arrivalInfo.bottleneck?.cause || '') ? '河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。' : '護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}（補給レイヤーで補給経路の色を確認）。</div>` : '';
+        ? `<div style="margin-top:3px;padding:4px 6px;border-radius:4px;background:${arrivalInfo.rate < 0.35 ? 'rgba(127,29,29,0.72)' : 'rgba(120,53,15,0.72)'};border:1px solid ${arrivalInfo.rate < 0.35 ? '#ef4444' : '#f59e0b'};font-size:9.5px;color:#fecaca;"><b>[補給到達率 ${Math.round(arrivalInfo.rate * 100)}%${arrivalInfo.rate < 0.35 ? '・孤立' : ''}]</b> 前線補給と補充が細っています。${arrivalInfo.bottleneck?.cause ? `主因: ${arrivalInfo.bottleneck.cause}。` : ''}${/荒天/.test(arrivalInfo.bottleneck?.cause || '') ? '台風・サイクロンが過ぎるまで待つか、荒天を避ける中継経路で改善できます。' : arrivalInfo.bottleneck?.kind === 'river' || /結氷期/.test(arrivalInfo.bottleneck?.cause || '') ? '河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。' : '護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}（補給表示で経路を確認）。</div>` : '';
       const resCats = world.RESOURCE_CATEGORIES || [];
       const curCat = resCats.find((c) => c.key === activeResTab) || resCats[0], allRes = api.getAllResourceTypes();
       const baseDelta = api.getBaseResourceNetDelta ? api.getBaseResourceNetDelta(b, strategicState.factions) : {};
       const resTabsHtml = `<div class="res-tabs">${resCats.map((c) => `<button type="button" class="res-tab ${activeResTab === c.key ? 'active' : ''}" data-res-tab="${c.key}">${c.label}</button>`).join('')}</div>`;
       const resGridHtml = `<div class="res-grid">${curCat.keys.map((rk) => {
-        const m = allRes.find((r) => r.key === rk) || { icon: '■', short: rk };
+        const m = allRes.find((r) => r.key === rk) || { icon: '■', short: '資源' };
         const d = baseDelta[rk] || 0;
         const dTag = d > 0 ? `<span style="color:#4ade80;font-size:10px;font-weight:bold;margin-left:3px;">+${d}/ターン</span>` : d < 0 ? `<span style="color:#f87171;font-size:10px;font-weight:bold;margin-left:3px;">${d}/ターン</span>` : `<span style="color:#64748b;font-size:10px;margin-left:3px;">±0/ターン</span>`;
         return `<div class="res-cell"><span>${m.icon}${m.short}</span><span><b>${Math.round(b[rk] || 0)}</b>${dTag}</span></div>`;
@@ -796,7 +796,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         +Object.entries(window.SolomonHistorical?.SUPPORT_TEMPLATES||{}).map(([cat,t])=>formBtn(cat,t,t.note||'')).join('')
         +((b.minefields||0)>0&&engineerMen>=(window.SolomonHistorical?.SUPPORT_BALANCE?.engineer?.requiredMen??500)?'<button type="button" class="chip ok" id="btn-clear-mine">地雷除去（工兵）</button>':''):'';
       const expBtn=(kind,idAttr,label,cur,target)=>{const q=api.baseExpansionQuote?.(strategicState,b,kind);const lack=q&&!q.ok?q.blockers[0]:'';const costText=q?`セメント${q.cost.cement}・鉄鋼${q.cost.iron}・資材換算${q.cost.materialEquivalent}・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名・工期${q.days}日`:'';return `<button type="button" class="chip" ${idAttr} ${lack?'disabled':''} title="${lack||costText}">${lack?'拡張不可: ':''}${label} Lv${cur}→${target}（${costText}）${lack?` ${lack}`:''}</button>`;};const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[b.terrainSize]||5;const airMax=Math.max(b.airbaseLv||0,Math.min(b.maxAirbaseLv||terrainCap,terrainCap));const portMax=isRiverPort?3:Math.max(b.portLv||0,Math.min(b.maxPortLv||terrainCap,terrainCap));const airConvert=b.airType!=='airfield';const expansionBtns=ownBase?(((isInland||(b.portLv||0)>=portMax)?'':expBtn('port','id="btn-expand-port"',isRiverPort?'河川港':'港湾',b.portLv||0,(b.portLv||0)+1))+((b.maxAirType&&b.maxAirType!=='airfield')?'<span style="font-size:10px;color:#94a3b8;">水上機専用泊地（滑走路建設不可）</span>':(!airConvert&&(b.airbaseLv||0)>=airMax)?'':expBtn('airfield','id="btn-expand-air"',airConvert?'飛行場新設（転換）':'飛行場拡張',b.airbaseLv||0,airConvert?Math.max(1,b.airbaseLv||0):(b.airbaseLv||0)+1))):'';
-      const allyNoteHtml = ownBase ? '' : `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟国の拠点です。産業建設・訓練・同盟部隊／同盟機の運用は同盟国が担当します。自軍部隊の入港・補給・駐留・空輸受入は可能です（情報は同盟国と共有）。</div>`;
+      const allyNoteHtml = ownBase ? '' : `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟国の拠点です。産業建設・訓練・同盟部隊／同盟機の運用は同盟国が担当します。自軍部隊の入港・補給・駐留・空輸受入は可能です。</div>`;
       // 行軍見積もりで地形のため置いていかれる部隊（blockedWeapons）があれば事前に警告する。
       // 行軍モーダルの初期選択（自軍全部隊）で見積もる表示のみの警告。
       const marchBlockedHtml = (() => {
@@ -806,7 +806,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           const q = groundApi.landMarchQuote(b, lr.to, ownIds, strategicState, playerSide);
           if (!q?.ok || !q.blockedWeapons?.length) return '';
           const dst = (strategicState.bases || []).find((x) => x.id === lr.to);
-          return `${dst?.short || lr.to}方面へは${q.blockedWeapons.join('・')}装備の部隊が地形のため置いていかれます`;
+          return `${dst?.short || '進出先'}方面へは${q.blockedWeapons.join('・')}装備の部隊が地形のため置いていかれます`;
         }).filter(Boolean);
         return warns.length ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(120,53,15,0.72);border:1px solid #f59e0b;font-size:9.5px;color:#fde68a;"><b>[警告] 行軍で置いていかれる部隊:</b> ${warns.join(' ／ ')}</div>` : '';
       })();
@@ -824,7 +824,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const dockedHtml = (isRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港（${api.RIVER_CLASS_LABELS?.[b.riverClass] || '遡航制限あり'}まで遡航・入港可）。敵河川港への揚陸は遡航区分内＋下流河川港の確保が前提で受入量は港Lv×150名/ターン、自軍・同盟は荷下ろし可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>` : '')
         + sailBtnHtml
         + (isInland
-        ? '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※内陸拠点のため艦隊入港不可（鉄道網で接続された港湾と自動連携）。</div>'
+        ? '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※内陸拠点のため艦隊は入港できません。</div>'
         : dockedFleets.length
           ? dockedFleets.map((df) => {
               const alive = (df.ships || []).filter((s) => !s.sunk);
@@ -933,7 +933,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         if (!plan.ok) { addStratLog(`航行不可: ${plan.reason}`, 'combat'); return; }
         if (sailFleet.dockedBaseId) setFleetDockState(sailFleet, null);
         sailFleet.waypoints = plan.waypoints;
-        addStratLog(`【航行命令】${sailFleet.short}は${b.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short || id).join('→')}` : ''}）。到着後は入港ボタンで入港してください。`);
+        addStratLog(`【航行命令】${sailFleet.short}は${b.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short).filter(Boolean).join('→')}` : ''}）。到着後は入港ボタンで入港してください。`);
         selectedType = 'fleet'; selectedId = sailFleet.id; updateAll();
       };
     }
@@ -1095,7 +1095,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const missionHtml = isOwn ? `<div style="margin-top:4px;font-size:10px;"><b>作戦任務:</b><div class="chip-row">${missions.map(([mk,lbl])=>`<button type="button" class="chip ${(f.mission||'patrol')===mk?'active':''}" data-fleet-mission="${mk}">${lbl}</button>`).join('')}</div><b>交戦姿勢:</b><div class="chip-row">${stances.map(([mk,lbl])=>`<button type="button" class="chip ${(f.stance||'cautious')===mk?'active':''}" data-fleet-stance="${mk}">${lbl}</button>`).join('')}</div><span style="color:#9bc5e8;">任務: 決戦=交戦距離拡大／哨戒=索敵強化＋交戦距離やや拡大／護衛=対潜強化／通商破壊=潜水艦の雷撃機会増／回避=交戦回避率上昇。姿勢: 積極=交戦距離拡大／慎重=回避率25%／回避優先=回避率60%</span></div>` : '';
 
       const rendezvousHtml = isOwn && nearbyOilers.length
-        ? `<div class="box" style="border-color:#2dd4bf;"><b>洋上ランデブー給油（45nm以内の友軍油槽船団）:</b><div class="chip-row">${nearbyOilers.map((o) => `<button type="button" class="chip ok" data-rendezvous-refuel="${o.fleet.id}">給油受領: ${o.fleet.short}（供給余力 ${o.avail.total} / ${Math.round(o.nm)}nm）</button>`).join('')}</div></div>`
+        ? `<div class="box" style="border-color:#2dd4bf;"><b>洋上給油（45nm以内の友軍油槽船団）:</b><div class="chip-row">${nearbyOilers.map((o) => `<button type="button" class="chip ok" data-rendezvous-refuel="${o.fleet.id}">給油受領: ${o.fleet.short}（供給余力 ${o.avail.total} / ${Math.round(o.nm)}nm）</button>`).join('')}</div></div>`
         : '';
 
       let convoyFlagHtml = '';
@@ -1110,7 +1110,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         alive.forEach((sh) => Object.entries(sh.airUnits || {}).forEach(([ak, c]) => { if (c > 0) fleetAirMap[ak] = (fleetAirMap[ak] || 0) + c; }));
         const airKeys = Object.keys(fleetAirMap);
         if (airKeys.length) {
-          carrierTransferHtml = `<div class="box" style="border-color:#52c41a;"><b>艦載機を${nearAirBase.short}へ空輸補充（片道発進）:</b><div class="chip-row">${airKeys.map((ak) => `<button type="button" class="chip ok" data-cv-transfer="${ak}:${Math.min(6, fleetAirMap[ak])}">${airApi?.AIRCRAFT_TYPES?.[ak]?.short || ak}(${fleetAirMap[ak]}機) → 6機発進補充</button>`).join('')}</div></div>`;
+          carrierTransferHtml = `<div class="box" style="border-color:#52c41a;"><b>艦載機を${nearAirBase.short}へ空輸補充（片道発進）:</b><div class="chip-row">${airKeys.map((ak) => `<button type="button" class="chip ok" data-cv-transfer="${ak}:${Math.min(6, fleetAirMap[ak])}">${airApi?.AIRCRAFT_TYPES?.[ak]?.short || '航空機'}(${fleetAirMap[ak]}機) → 6機発進補充</button>`).join('')}</div></div>`;
         }
       }
 
@@ -1149,7 +1149,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       };
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:9.5px;margin-top:3px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}</div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]${landingBadgeHtml}<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${landingGuideHtml}${oilerBadge}${convoyRouteBadge}${ratBadge}${f.aiEvacuation ? `<br><span style="color:#fda4af;">[孤立拠点撤収] ${strategicState.bases.find((b) => b.id === f.aiEvacuation.toId)?.short || '撤収先'}へ引き揚げ中</span>` : ''}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です（情報は同盟国と共有）。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${ratHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]${landingBadgeHtml}<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${landingGuideHtml}${oilerBadge}${convoyRouteBadge}${ratBadge}${f.aiEvacuation ? `<br><span style="color:#fda4af;">[孤立拠点撤収] ${strategicState.bases.find((b) => b.id === f.aiEvacuation.toId)?.short || '撤収先'}へ引き揚げ中</span>` : ''}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${ratHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
       bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });
@@ -1277,7 +1277,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if (tacLabel) tacLabel.textContent = pendingCount > 0 ? '海戦判断' : '海戦判断なし'; // 数えているのは指揮方針待ちの海戦のみ（地上戦は含まない）
       if (tacBadge) { tacBadge.textContent = pendingCount > 0 ? String(pendingCount) : ''; tacBadge.hidden = !pendingCount; }
       tacBtn.classList.toggle('combat-alert', pendingCount > 0);
-      tacBtn.title = pendingCount > 0 ? `指揮方針を選ぶ海戦が${pendingCount}件あります` : '指揮方針を選ぶ海戦はありません（地上戦の有無とは別です）';
+      tacBtn.title = pendingCount > 0 ? `指揮方針を選ぶ海戦が${pendingCount}件あります` : '指揮方針を選ぶ海戦はありません';
       // 海戦判断待ちの間は戦略時間を止める（設計仕様「止まるのは指揮/委任
       // 選択の瞬間だけ」。後回しして増援・索敵・離脱で戦況を変えてから
       // 判断できると公平でなく、時刻もねじれるため。2026-12-20）
@@ -1314,7 +1314,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         reconBtn.style.background = mlNow.recon === 'freshness' ? 'rgba(13,148,136,0.85)'
           : mlNow.recon === 'range' ? 'rgba(37,99,235,0.75)' : '';
         reconBtn.setAttribute('aria-pressed', String(mlNow.recon !== 'off'));
-        reconBtn.title = `索敵表示: ${mlNow.recon === 'freshness' ? '情報鮮度（敵・中立拠点と海域の確認からの経過）' : mlNow.recon === 'off' ? '非表示' : '索敵圏'}。押すと索敵→鮮度→非表示と切り替わります`;
+        reconBtn.title = `索敵表示: ${mlNow.recon === 'freshness' ? '情報鮮度（敵拠点と海域の確認からの経過）' : mlNow.recon === 'off' ? '非表示' : '索敵圏'}。押すと索敵→鮮度→非表示と切り替わります`;
       }
       const wxBtn = $('layer-weather-anim');
       if (wxBtn) {
@@ -1554,7 +1554,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
               const departBase = f.dockedBaseId ? strategicState.bases.find((x) => x.id === f.dockedBaseId) : null;
               if (f.dockedBaseId) setFleetDockState(f, null);
               f.waypoints = plan.waypoints;
-              addStratLog(`【航行命令】${departBase ? `${f.short}が${departBase.short}を出港し、` : `${f.short}は`}${hitR.item.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short || id).join('→')}` : ''}）。`);
+              addStratLog(`【航行命令】${departBase ? `${f.short}が${departBase.short}を出港し、` : `${f.short}は`}${hitR.item.short}へ向かいます（約${plan.nm}nm${plan.path.length > 1 ? `・${plan.path.map((id) => strategicState.bases.find((x) => x.id === id)?.short).filter(Boolean).join('→')}` : ''}）。`);
               routeAssignMode = false; updateAll(); return;
             }
             const g = smap.pixelToGeo(sx, sy, viewW, viewH);

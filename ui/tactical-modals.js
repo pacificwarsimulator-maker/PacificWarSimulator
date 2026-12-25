@@ -804,8 +804,8 @@
       `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
       `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（上限${airBd.cap}）` : 'なし'}</div></div>` +
       (isOwn
-        ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`
-        : `<div style="margin-top:6px;font-size:10px;color:#8fb7d9;">同盟艦のため、損害管制（ダメコン）は同盟国が運用します。詳細表示のみ可能です。</div>`);
+        ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。</div></div>`
+        : `<div style="margin-top:6px;font-size:10px;color:#8fb7d9;">同盟艦のため、損害管制（ダメコン）は同盟国が運用します。</div>`);
     if (isOwn) document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { if ((battleState.currentTurn || 1) >= (battleState.maxTurn || 72)) return; ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
     $('ship-modal').classList.add('open');
   }
@@ -918,12 +918,12 @@
     }
 
     const emptyMsg = isFr
-      ? '該当カテゴリーの開発済み・配備済み兵器はありません（技術・戦訓ツリーでの開発完了後に掲載されます）。'
-      : '該当カテゴリーで識別済みの敵兵器はありません（偵察・交戦での識別後に掲載されます）。';
+      ? 'この分類で開発済み・配備済みの兵器はありません（開発完了後に掲載されます）。'
+      : 'この分類で識別済みの敵兵器はありません（偵察・交戦での識別後に掲載されます）。';
 
     body.innerHTML = `<div class="cat-sticky-nav"><div style="padding:4px 2px;"><input id="cat-search" type="search" placeholder="名称で検索（例: 大和、零戦）" value="${q.replace(/"/g, '&quot;')}" style="width:100%;background:#0f263d;border:1px solid #356d9c;color:#e2f2ff;border-radius:4px;padding:6px 8px;font-size:12px;"></div>` + `<div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍（識別済）</button></div>` +
       (catalogState.category === 'ships'
-        ? `<div style="font-size:10px;color:#8fb7d9;padding:0 2px 4px;">艦影は表示年代（${gameState?.eraYear || 1935}年）の姿です。電探などの装備は年代で変わります。</div>` : '')
+        ? `<div style="font-size:10px;color:#8fb7d9;padding:0 2px 4px;">艦影は${gameState?.eraYear || 1935}年時点の姿です（電探などの装備は年代で変わります）。</div>` : '')
       + `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上兵器</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
     const searchEl = $('cat-search');
     if (searchEl) { let composing = false; searchEl.addEventListener('compositionstart', () => { composing = true; }); searchEl.addEventListener('compositionend', () => { composing = false; searchEl.dispatchEvent(new Event('input')); }); searchEl.oninput = () => { if (composing) return; catalogState.query = searchEl.value; const pos = searchEl.selectionStart; renderCatalogModal(gameState); const el2 = $('cat-search'); if (el2) { el2.focus(); el2.setSelectionRange(pos, pos); } }; }
@@ -944,7 +944,7 @@
       return out;
     };
     const axis = mergeStats(res.sideAOwners, res.stats.AXIS || res.stats.JP), allies = mergeStats(res.sideBOwners, res.stats.ALLIES || res.stats.US);
-    const sideName = (owners, fb) => owners?.length ? owners.map((o) => api.ownerLabel?.(o) || o).join('・') : fb;
+    const sideName = (owners, fb) => owners?.length ? owners.map((o) => api.ownerLabel?.(o) || '他国').join('・') : fb;
     const netA = res.sideAOwners?.length ? res.sideANet : res.axisNet, netB = res.sideBOwners?.length ? res.sideBNet : res.alliesNet;
     const fmt = (arr) => arr.length ? arr.join('・') : 'なし';
     $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
@@ -956,7 +956,7 @@
         const ps = battleState.playerSide || 'JP';
         const isOwnSide = !owners?.length ? ps === 'JP' && cls === 'owner-jp' : owners.includes(ps) || owners.some((o) => api.isAlliedFaction?.(o, ps));
         if (!isFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl}</b><span>作戦中は推定のみ</span></div><div class="spec-grid"><div class="spec-full">敵の正確な損耗・稼働隻数は作戦終了後に判明します。</div></div></div>`;
-        return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>${isFinal ? `戦果指数 ${net}pt` : '作戦中は推定のみ'}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div><div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>${isFinal ? `戦果指数 ${net}pt` : '自軍の実績'}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div><div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`;
       }).join('');
     if ($('btn-outcome-return-strat') && onReturnStrategic) $('btn-outcome-return-strat').onclick = onReturnStrategic;
     $('outcome-modal').classList.add('open');

@@ -977,7 +977,7 @@ module.exports = async (ctx) => {
       runApp('ui/tactical-app.js');
       for (let i = 0; i < 200 && !$('log-box').innerHTML.includes('続きから再開'); i++) await new Promise((r) => setTimeout(r, 5));
       check('UI戦術途中保存: 再読み込みで続きから再開しログが戻る',
-        $('log-box').innerHTML.includes('保存されていた戦闘の続きから再開しました'),
+        $('log-box').innerHTML.includes('戦闘の続きから再開しました'),
         $('log-box').innerHTML.slice(0, 200));
       // 再開のたびに索敵再実行で乱数列・ログが進まない（2026-12-20監査）
       const readHandoff = async () => {

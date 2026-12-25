@@ -49,7 +49,7 @@
         }));
         const usableFree = Math.min(maxSlots - active, candidates);
         if (usableFree > 0) push('research-free', 1, `研究枠が${usableFree}枠空いています（使用中${active}/${maxSlots}枠）`,
-          '空き枠は研究進捗を生みません。技術・戦訓画面で研究を指定してください。', 'tech', '技術・戦訓へ');
+          '技術・戦訓画面で研究を指定してください（空き枠は進捗を生みません）。', 'tech', '技術・戦訓へ');
       }
     }
 
@@ -62,7 +62,7 @@
     if (embargoed.length) {
       const worst = embargoed[0].lv;
       push('embargo', worst >= 3 ? 1 : 2,
-        `禁輸を受けています（${embargoed.map((x) => `${global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[x.p]?.name || api.ownerLabel?.(x.p) || x.p} Lv${x.lv}`).join('・')}）`,
+        `禁輸を受けています（${embargoed.map((x) => `${global.SolomonStrategicWorld?.STRATEGIC_FACTION_PROFILES?.[x.p]?.name || api.ownerLabel?.(x.p) || '他国'} Lv${x.lv}`).join('・')}）`,
         worst >= 4 ? '全面禁輸で輸入が停止しています。備蓄の切り崩しと南方の資源確保が急務です。'
           : '輸入量が制限されています。代替供給先と備蓄の持ちを確認してください。',
         'factions', '外交画面へ');
@@ -90,8 +90,8 @@
       if (tight.length) {
         const worst = tight[0];
         push('trade-balance', worst.runway < 15 ? 1 : 2,
-          `輸入込みでも不足する物資があります（${tight.map((x) => `${api.getResourceLabel?.(x.k) || x.k} 約${Math.max(0, Math.floor(x.runway))}ターン分`).join('・')}）`,
-          '現在の消費と輸入契約のままでは在庫が尽きます（同盟国を含む全国収支の概算）。輸入増量・消費抑制・代替供給先を検討してください（船腹や禁輸で実到着はさらに細ります）。',
+          `輸入込みでも不足する物資があります（${tight.map((x) => `${api.getResourceLabel?.(x.k) || '物資'} 約${Math.max(0, Math.floor(x.runway))}ターン分`).join('・')}）`,
+          'このままでは在庫が尽きます（同盟国を含む全国収支の概算）。輸入増量・消費抑制・代替供給先を検討してください。',
           'factions', '外交画面へ');
       }
       // 原料不足で止まっている工業拠点（国家兵站の既存警告への導線）
@@ -119,8 +119,8 @@
           shortRunway.sort((a, b) => a.runway - b.runway);
           const top = shortRunway[0];
           push('industry-distribution', 3,
-            `工業拠点の原料在庫が短い拠点があります（${shortRunway.length}件・最短 ${top.b.short} ${api.getResourceLabel?.(top.k) || top.k} 約${Math.floor(top.runway)}ターン分）`,
-            '全国収支が足りていても、輸送が届く前に原料切れで止まる拠点があります。定期輸送と輸送配分を確認してください（輸送・生産消費を含まない概算）。',
+            `工業拠点の原料在庫が短い拠点があります（${shortRunway.length}件・最短 ${top.b.short} ${api.getResourceLabel?.(top.k) || '物資'} 約${Math.floor(top.runway)}ターン分）`,
+            '輸送が届く前に原料切れで止まる拠点があります。定期輸送と輸送配分を確認してください（概算）。',
             'logistics', '国家兵站へ');
         }
       }
@@ -185,7 +185,7 @@
 
     // 開始直後の案内（数ターンで消える）
     if (turn <= 2) push('start-guide', 3, '開始直後の確認順序',
-      '外交（貿易・目標）→技術・戦訓（研究枠）→国家兵站（不足物資）の順に確認すると迷いません。詳しくはwikiのチュートリアル1へ。',
+      '外交→技術・戦訓→国家兵站の順に確認してください。詳しくはwikiのチュートリアル1へ。',
       'wiki', 'wikiへ');
 
     return items.sort((a, b) => a.priority - b.priority);
@@ -218,7 +218,7 @@
         ? `外交判断が未判断${pendingCount}件・保留中${heldCount}件あります（保留も期限を過ぎると時機を逸します）` : '';
     }
     if (!items.length) {
-      box.innerHTML = '<div style="padding:4px 6px;font-size:10px;color:#4ade80;border-bottom:1px solid #1d4263;">今やるべきこと: なし（参謀報告を確認してください）</div>';
+      box.innerHTML = '<div style="padding:4px 6px;font-size:10px;color:#4ade80;border-bottom:1px solid #1d4263;">今やるべきこと: なし</div>';
       return items;
     }
     const shown = items; // 上下分割スクロールで到達できるため表示上限は設けない

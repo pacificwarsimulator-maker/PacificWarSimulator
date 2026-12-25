@@ -402,7 +402,7 @@ try {
   const decNoApi = await cui.decodeStoredPayload(enc.text);
   globalThis.DecompressionStream = savedDS;
   check('圧縮保存: 解凍APIが無い環境では理由付きで読み込み失敗になる',
-    !decNoApi.ok && /対応していません/.test(decNoApi.reason));
+    !decNoApi.ok && /読み込めません/.test(decNoApi.reason));
   // 破損ペイロード
   const corrupt = enc.text.replace(/"payload":"[^"]+"/, '"payload":"!!!not-base64!!!"');
   const decCorrupt = await cui.decodeStoredPayload(corrupt);
@@ -1435,7 +1435,7 @@ try {
     check('監査23: wikiが実態（同盟前は資源交渉のみ・負担残留・支援上限はタイのみ等）に合う',
       wikiText.includes('同盟前は資源の交渉のみ')
       && wikiText.includes('出す前に')
-      && wikiText.includes('負担は要請の期間が終わっても')
+      && wikiText.includes('負担は期間終了後も')
       && wikiText.includes('支援の上限はタイだけ')
       && wikiText.includes('条件付き止まり'));
   }
@@ -2040,7 +2040,7 @@ try {
     tacAppSrc.includes('function saveBattleProgress()')
     && tacAppSrc.includes("saveStoredPayload('pacificwar_tactical_handoff', 'tactical-handoff'")
     && tacAppSrc.includes("window.addEventListener('pagehide', saveBattleProgress)")
-    && tacAppSrc.includes('保存されていた戦闘の続きから再開しました'));
+    && tacAppSrc.includes('戦闘の続きから再開しました'));
 
   // --- 2026-12-20監査の回帰 ---
   // 読込が途中で例外になっても現行ゲームの乱数列が壊れない

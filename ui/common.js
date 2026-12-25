@@ -269,14 +269,14 @@
       return { ok: true, text: String(raw), legacy: true };
     }
     if (parsed.version !== STORAGE_ENVELOPE_VERSION) {
-      return { ok: false, reason: `保存形式 v${parsed.version} はこのバージョンでは読み込めません。` };
+      return { ok: false, reason: 'このセーブデータは現在の版では読み込めません。' };
     }
     if (parsed.compression === 'none') {
       if (typeof parsed.payload !== 'string') return { ok: false, reason: '保存データが破損しています。' };
       return { ok: true, text: parsed.payload, legacy: false, header: parseStoredHeader(raw) };
     }
     if (parsed.compression === 'gzip') return { ok: false, needsAsync: true, header: parseStoredHeader(raw) };
-    return { ok: false, reason: '保存データの圧縮方式が不明です。' };
+    return { ok: false, reason: 'セーブデータの形式が不明です。' };
   }
 
   async function decodeStoredPayload(raw, expectedKinds) {
@@ -294,11 +294,11 @@
     }
     try {
       const text = await gunzipToText(base64ToBytes(parsed.payload));
-      if (text === null) return { ok: false, reason: 'このブラウザは圧縮セーブの読み込みに対応していません。' };
+      if (text === null) return { ok: false, reason: 'このブラウザではこのセーブデータを読み込めません。' };
       if (text.length > STORAGE_MAX_RAW_BYTES) return { ok: false, reason: '保存データが大きすぎるため読み込めません。' };
       return { ok: true, text, legacy: false, header: sync.header };
     } catch {
-      return { ok: false, reason: '保存データを解凍できませんでした（破損している可能性があります）。' };
+      return { ok: false, reason: 'セーブデータを読み込めませんでした（破損している可能性があります）。' };
     }
   }
 
@@ -605,17 +605,17 @@
       const el = document.createElement('script');
       const timer = setTimeout(() => {
         el.remove();
-        reject(new Error(`${src} の読み込みが時間切れになりました`));
+        reject(new Error('読み込みが時間切れになりました'));
       }, 30000);
       el.onload = () => {
         clearTimeout(timer);
         if (global[globalName]) resolve();
-        else reject(new Error(`${src} を読み込みましたが ${globalName} が定義されませんでした`));
+        else reject(new Error('読み込みに失敗しました'));
       };
       el.onerror = () => {
         clearTimeout(timer);
         el.remove();
-        reject(new Error(`${src} を読み込めませんでした`));
+        reject(new Error('読み込めませんでした'));
       };
       el.src = `./${src}${lazyVersionQuery()}`;
       (document.head || document.body).appendChild(el);

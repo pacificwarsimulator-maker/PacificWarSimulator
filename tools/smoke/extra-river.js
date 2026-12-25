@@ -1243,7 +1243,7 @@ try {
     const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
     const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
     check('河川港3a: 分離モーダルに河川艦艇・沿岸上限、合流に混成警告がある',
-      modalSrc.includes('河川艦艇・沿岸') && modalSrc.includes('混成艦隊です')
+      modalSrc.includes('河川艦艇・沿岸') && modalSrc.includes('河川艦艇と海洋艦の混成です')
       && tacModalSrc.includes('河川艦艇・沿岸')
       && appSrc.includes('河川艦艇混成') && appSrc.includes('混成艦隊になります')
       && wikiSrc.includes('AI陣営では自動で河川部隊と海洋艦に分けられ'));
@@ -2344,7 +2344,7 @@ try {
     const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
     const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
     check('河川港3判断待ち: wikiにプノンペン抽象化・結氷期・使用権港の明示がある',
-      wikiSrc.includes('プノンペンの下流をサイゴンとする連鎖')
+      wikiSrc.includes('プノンペンの下流は、仏印の入口としてサイゴンに結んでいます')
       && wikiSrc.includes('江陰のような河口閉塞線')
       && wikiSrc.includes('結氷期（11月〜4月）には河川が凍結')
       && wikiSrc.includes('使用権のある港では停泊の維持')

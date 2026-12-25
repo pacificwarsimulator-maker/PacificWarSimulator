@@ -1618,7 +1618,7 @@
               strategicZoneId: yokosuka.zoneId || 'zone_home_islands', dockedBaseId: yokosuka.id, speedMode: 'cruise', radioSilence: true,
               fuel: 1200, maxFuel: 1200, baseFuelPerHour: 8, maxFuelMultiplier: 1.5, ships: [asahiShip]
             }, logi.getEraMaxShips(dateInfo.year, false, strategicState.factions?.JP)));
-            logs.push(`【特別艦編入】日中戦争勃発に伴い、呉海軍工廠で工作艦への改装を終えた旧式戦艦「朝日」が${yokosuka.short}で編入されました（前部には木製のダミー砲を載せ、工作艦であることを伏せています。前線泊地での修理・改装支援が可能）。`);
+            logs.push(`【特別艦編入】日中戦争勃発に伴い、呉海軍工廠で工作艦への改装を終えた旧式戦艦「朝日」が${yokosuka.short}で編入されました（木製のダミー砲で工作艦であることを伏せている）。`);
           }
         }
         logs.push(`【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}${rewardPts > 0 ? `（戦訓ポイント +${rewardPts}pt 獲得）` : ''}`);
@@ -1911,8 +1911,8 @@
       }, logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner])));
       if (job.owner === playerSide) {
         logs.push(job.kind === 'requisition'
-          ? `【徴用輸送船就役】${homeBase.short}で艤装を終えた「${job.shipName}」が輸送船として就役しました（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）。`
-          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `${job.riverDeployMode === 'rail' ? '鉄道輸送・現地組立' : '分解輸送・現地組立'}を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? (Object.keys(arrivalAir).length ? '（艦載機搭載済み）' : '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）') : ''}${isTransportShip ? '（港で待機中。定期輸送画面から定期航路・都度輸送へ配備できます）' : ''}！`);
+          ? `【徴用輸送船就役】${homeBase.short}で艤装を終えた「${job.shipName}」が輸送船として就役しました（港で待機中）。`
+          : `【新造艦竣工】${homeBase.short}工廠にて「${job.shipName}」が竣工し、${deliverBase.id !== homeBase.id ? `${job.riverDeployMode === 'rail' ? '鉄道輸送・現地組立' : '分解輸送・現地組立'}を経て${deliverBase.short}へ配備され` : '入港'}就役しました${(sc?.airCap || 0) > 0 ? (Object.keys(arrivalAir).length ? '（艦載機搭載済み）' : '（艦載機未搭載・本土泊地にて備蓄在庫から配備可）') : ''}${isTransportShip ? '（港で待機中）' : ''}！`);
       }
     });
   }

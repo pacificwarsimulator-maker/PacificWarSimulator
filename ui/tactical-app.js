@@ -77,7 +77,7 @@
     try {
       if (!cui.storageGet('pacificwar_strategic_backup')) {
         battleClosed = false; setBattleLock(false);
-        await window.noticeDialog?.('戦略側の控えデータが見つからないため、戦果を戦略司令部へ戻せません。この画面に留まります。');
+        await window.noticeDialog?.('戦略側の控えが見つからないため、戦果を戦略司令部へ戻せません。この画面に留まります。');
         return;
       }
       const resultText = JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() });
@@ -390,7 +390,7 @@
     }
     let h = `<div style="margin-top:5px;border-top:1px dashed rgba(250,204,21,0.45);padding-top:4px;"><b style="color:#fde68a;">常設命令</b>`;
     if (unit.airStandingOrder) h += ` <span style="color:#fef9c3;">現在: ${so.describeOrder(unit, battleState)}</span> <button type="button" class="route-chip" data-so-clear="1">解除</button>`;
-    else h += ` <span style="color:#94a3b8;">未設定（解除または損耗上限まで継続する反復命令）</span>`;
+    else h += ` <span style="color:#94a3b8;">未設定（解除・損耗上限まで継続）</span>`;
     h += `<div class="route-chip-list">${Object.entries(so.MISSIONS).map(([k, m]) => `<button type="button" class="route-chip ${soDraftTac.mission === k ? 'active' : ''}" data-so-mission="${k}">${m.label}</button>`).join('')}</div>`;
     h += `<div style="color:#cbd5e1;font-size:10px;">${so.MISSIONS[soDraftTac.mission].desc}${soDraftTac.mission === 'recon' || soDraftTac.mission === 'asw' ? `（方位${String(Math.round(reconParams.bearingDeg) % 360).padStart(3, '0')}°・${reconParams.rangeNm}nm・開き角${reconParams.spreadDeg}°・${reconParams.lineCount}線。諸元は扇形索敵パネルで調整）` : ''}</div>`;
     if (soDraftTac.mission === 'baseStrike') {
@@ -835,7 +835,7 @@
     renderBattleLogs();
   }
   addLog(resumedMidBattle
-    ? '保存されていた戦闘の続きから再開しました。'
+    ? '戦闘の続きから再開しました。'
     : (isStrategicCampaignBattle ? '戦略司令部より戦域作戦指揮を受領しました。' : 'ショートシナリオ（1942年8月24日・第二次ソロモン海戦）を開始しました。'),
   resumedMidBattle ? { persist: false } : null); // 再開のたびにログが積み上がらないように
   // 初期索敵は初回開始時だけ。再開時に再実行すると乱数列と接触状態が

@@ -2230,7 +2230,7 @@ try {
   // wiki明示
   const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
   check('判断1・4: wikiに西海岸集約と鉄鋼流入の遮断条件が明記される',
-    wikiSrc.includes('東海岸・中西部の工業力も西海岸へ集約')
+    wikiSrc.includes('東海岸・中西部の工業力も集約')
     && wikiSrc.includes('シベリア鉄道（イルクーツクを失うとほぼ止まります）')
     && wikiSrc.includes('鉄鋼70→弾薬70'));
 } catch (e) { check('全拠点点検 判断1〜4・10回帰', false, e.stack); }

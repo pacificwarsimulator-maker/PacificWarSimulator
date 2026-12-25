@@ -605,7 +605,7 @@ try {
         .reduce((a, pt) => a + pt.armor, 0);
       check('判断6・8・10・11・12: 工期抽象・英派遣範囲・装甲全体防御・ネルソン魚雷文面のみ・レキシントン巡戦形態なし',
         classes.nc_bb.build.minYear === 1939 && classes.iowa_bb.build.minYear === 1940
-        && wikiCatalog.includes('実運用数') && wikiCatalog.includes('1年ほど早く完成')
+        && wikiCatalog.includes('実運用数') && wikiCatalog.includes('史実就役より早く完成')
         && wikiCatalog.includes('太平洋・東洋派遣範囲')
         && wikiCatalog.includes('舷側・甲板全体の防御')
         && !Object.keys(classes).some((k) => /^uk_(ark_royal|courageous|furious|argus|hood|vanguard)/.test(k))
