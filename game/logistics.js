@@ -1792,6 +1792,7 @@
   }
 
   function captureBase(base, winnerSide, battleState = null, logs = []) {
+    if (!winnerSide || winnerSide === 'NEUTRAL') return; // 判断5: NEUTRAL守備隊が自拠点を「占領」しない
     const prevOwner = base.owner, airApi = global.SolomonAircraft, baseList = battleState?.bases || bases;
     // 占領は交戦中（または無主拠点）のみ。敵対・平時進駐では所有権は移らない
     if (prevOwner !== 'NEUTRAL' && prevOwner !== winnerSide
@@ -1951,6 +1952,28 @@
     base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;
     Object.assign(base, { owner: winnerSide, knownBy: { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) }, groundUnits: keptUnits, groundBattle: null, operationResolvedTurn: 0, operationExecutedTurn: 0, lastOperationReport: null, prepSuppressTurns: 0, prepSuppressPower: 0, ordnanceState: { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: getAllianceKey(winnerSide) === 'ALLIES' ? 0.6 : 0.5 } });
     if (base.id === 'dili' && !['AU', 'NL', 'UK', 'US'].includes(winnerSide)) base.name = 'ディリ（ポルトガル領ティモール）';
+    // 判断5: モンゴル・チベット中立侵犯。ウランバートル占領はソ連（1936年相互援助
+    // 議定書以降は特に）との関係を大きく悪化させ、ラサ占領は中英の抗議を招く。
+    // 占領者自身がソ連・中国等の場合は当該国の悪化を除く。単発のみ。
+    if (['ulaanbaatar', 'lhasa'].includes(base.id) && prevOwner === 'NEUTRAL' && battleState) {
+      battleState.historical = battleState.historical || {};
+      battleState.historical.flags = battleState.historical.flags || {};
+      const flagKey = base.id === 'ulaanbaatar' ? 'mongoliaNeutralViolation' : 'tibetNeutralViolation';
+      if (!battleState.historical.flags[flagKey]) {
+        battleState.historical.flags[flagKey] = true;
+        const pairs = battleState.historical.diplomacyPairs || {};
+        const pairKeyOf = (a, b) => [a, b].sort().join('-');
+        const affected = base.id === 'ulaanbaatar' ? [['SU', 40], ['CN', 15]] : [['CN', 20], ['UK', 15]];
+        affected.forEach(([x, drop]) => {
+          if (x === winnerSide) return;
+          const rec = pairs[pairKeyOf(winnerSide, x)];
+          if (rec && Number.isFinite(rec.relation)) rec.relation = Math.max(-100, rec.relation - drop);
+        });
+        logs.push(base.id === 'ulaanbaatar'
+          ? '【中立侵犯】モンゴル人民共和国政府がウランバートル占領に抗議しました。ソ連との関係が大きく悪化します。'
+          : '【中立侵犯】チベット政府がラサ占領に抗議しました。中国・英国との関係が悪化します。');
+      }
+    }
     if (battleState?.factions?.[winnerSide]) battleState.factions[winnerSide].doctrinePoints = (battleState.factions[winnerSide].doctrinePoints || 0) + 18;
     logs.push(`【拠点占領】${ownerLabel(winnerSide)}部隊が${base.name}を完全に占領しました！`);
   }

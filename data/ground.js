@@ -1265,13 +1265,20 @@
     if (!units.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
 
     if (base.owner === 'NEUTRAL') {
-      const winnerSide = units[0].owner;
-      const occupiers = units.filter((u) => isAllied(u.owner, winnerSide));
-      const others = units.filter((u) => !isAllied(u.owner, winnerSide));
+      // 判断5: NEUTRAL守備隊（モンゴル軍・チベット軍）は守備側として扱う。
+      // 守備隊だけなら戦闘も占領も起きず、侵入部隊が来れば中立侵犯として
+      // 交戦状態でなくても双方に損害が出る。守備隊が壊滅して初めて占領できる。
+      const neutralDefenders = units.filter((u) => u.owner === 'NEUTRAL');
+      const invaders = units.filter((u) => u.owner !== 'NEUTRAL');
+      if (!invaders.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
+      const winnerSide = invaders[0].owner;
+      const occupiers = invaders.filter((u) => isAllied(u.owner, winnerSide));
+      const others = units.filter((u) => !occupiers.includes(u));
       if (others.length) {
         // 敵対部隊同居中は先頭陣営が即占領しない。交戦中なら双方に損害を与え contested とする
         const otherSide = others[0].owner;
-        const atWar = logistics?.areFactionsAtWar?.(winnerSide, otherSide, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
+        const atWar = neutralDefenders.length > 0
+          || logistics?.areFactionsAtWar?.(winnerSide, otherSide, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
         if (atWar) {
           const lossRate = 0.03 * scale;
           [[occupiers, others], [others, occupiers]].forEach(([mine, enemy]) => {
@@ -1292,7 +1299,9 @@
         const defMen = others.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
         const frontPct = attMen + defMen > 0 ? Math.round(attMen / (attMen + defMen) * 100) : 50;
         base.groundBattle = { active: true, contested: true, attackerSide: winnerSide, defenderSide: otherSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen, breakthrough: Math.round(breakthrough), phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: terrain.key };
-        if (isAllied(winnerSide, playerSide) || isAllied(otherSide, playerSide)) logs.push(`【中立拠点対峙】${base.short}では敵対部隊が同居しているため占領できず、${atWar ? '交戦が続いています' : '対峙状態です'}。`);
+        if (isAllied(winnerSide, playerSide) || isAllied(otherSide, playerSide)) logs.push(neutralDefenders.length
+          ? `【中立侵犯・守備隊抵抗】${base.short}の現地守備隊が抵抗しており、占領は完了していません。`
+          : `【中立拠点対峙】${base.short}では敵対部隊が同居しているため占領できず、${atWar ? '交戦が続いています' : '対峙状態です'}。`);
         return { logs, combatMarkers, report };
       }
       const occupationMen = occupiers.reduce((a, u) => a + (getUnitBranchProfile(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(getEffectiveOperationOrder(u, false, playerSide)) ? Math.max(0, u.manpower || 0) : 0), 0);

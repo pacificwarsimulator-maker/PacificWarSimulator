@@ -58,6 +58,9 @@
   // 供給力は相手国拠点の産出（占領で減少）と地図外供給（米本土・独伊等）の合成から、
   // 相手国の国内消費（基準構造を上回る増加分。動員・交戦・工場増設で膨らむ）を差し引く。
   // 禁輸・交戦は配送側（getTradeCap/契約停止）で効く。
+  // UKの0.55は貿易輸出枠側の地図外供給シェア（本土・帝国総量が母集団）。
+  // 英国東洋補充の原資（東洋配分のみ、game/strategic-offmap.js）とは別勘定で、
+  // 全面統一はしない（2026-12-25判断8。UI・wikiで前提差を明示）。
   const OFFMAP_SHARE = { JP: 0, US: 0.72, UK: 0.55, DE: 1, IT: 1, FR: 0.5, SU: 0.6, NL: 0.25, AU: 0.3, CN: 0.2, MAN: 0.1, TH: 0.2 };
   // 産出推定は設備能力（名目産出）であり、原料不足・備蓄上限で止まる分は差し引かない
   function partnerOutputEstimate(strategicState, partner, resourceKey) {
@@ -83,36 +86,41 @@
   // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
   // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
   // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
+  // 2026-12-25判断1〜4・10で再校正: 米国西海岸の鉱山・製鉄削減（ボーキサイト・
+  // 石炭は輸出枠側へ移転）、中国炭鉱14Lv・弾薬10Lv、ソ連炭鉱5Lv・弾薬3Lv・民需12Lv、
+  // 弾薬レシピ鉄鋼70→70。国内消費基準・初期産出比を初期実測へ合わせ初期補充量を保つ
+  // （docs/all-bases-decisions-2026-12-25.md）。
+  // 2026-12-25全拠点規模点検で355拠点初期状態の実測へ再校正（docs/all-bases-scale-audit-2026-12-25.md）。
   // 2026-12-25ロサンゼルスtier2化で355拠点初期状態の実測へ再校正（US国内消費基準を引き上げ初期補充量を保つ。docs/los-angeles-tier2-2026-12-25.md）。
   // 2026-12-25拠点拡充第4段階Aで345拠点初期状態の実測へ再校正（tier3自給下限の糧食純増分を産出比へ反映し初期補充量を保つ）。
   // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
-    US: { crudeOil: 900, ironOre: 600, iron: 836, bauxite: 400, coal: 780, scrapIron: 500, machineTools: 141 },
-    NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 253, scrapIron: 100, machineTools: 85, coal: 150 },
-    AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
-    FR: { ironOre: 0, food: 62, machineTools: 12 },
-    MAN: { ironOre: 300, food: 167, iron: 220, coal: 480, scrapIron: 250, machineTools: 61 },
-    TH: { food: 44 },
-    CN: { ironOre: 60, food: 780, coal: 90, scrapIron: 50 },
+    US: { crudeOil: 720, ironOre: 360, iron: 1050, /* 判断14: 東海岸建造6隻を回航方式化しジョブ需要11を除外 */ bauxite: 320, coal: 500, scrapIron: 300, machineTools: 143 },
+    NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 22 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 252, scrapIron: 100, machineTools: 81, coal: 150 },
+    AU: { ironOre: 120, bauxite: 0, food: 121, scrapIron: 100 },
+    FR: { ironOre: 0, food: 62, machineTools: 14 },
+    MAN: { ironOre: 300, food: 163, iron: 280, coal: 480, scrapIron: 250, machineTools: 61 },
+    TH: { food: 45 },
+    CN: { ironOre: 60, food: 763, coal: 90, scrapIron: 50 },
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { crudeOil: 0, ironOre: 0, iron: 220, coal: 10, food: 265, scrapIron: 0, machineTools: 56 }
+    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 10, food: 257, scrapIron: 0, machineTools: 49 }
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
   // 初期補充量を従来値のまま保ちながら、工場・鉱山増設で輸出余力が増える余地を残す
   // （初期比そのものを1.2まで数えると初期補充が一斉に増えてしまうため）。
   const INITIAL_OUTPUT_RATIO = {
-    US: { ironOre: 2.4, iron: 2.88, bauxite: 5.25 },
-    NL: { crudeOil: 2.889, scrapIron: 1.067 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.96, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
-    AU: { food: 13.135, scrapIron: 3.12 },
-    FR: { food: 1.555 },
-    MAN: { food: 5.214, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
-    CN: { ironOre: 5.6, food: 20.945, coal: 10.667, scrapIron: 4.740 },
-    SU: { crudeOil: 1.3, coal: 3.2, food: 4.08, scrapIron: 1.6, machineTools: 1.2 }
+    US: { ironOre: 1.2, iron: 1.728 }, // ボーキサイトは地図内産出ゼロ（地図外流入・輸出枠側）
+    NL: { crudeOil: 2.889, scrapIron: 1.2 },
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 19.8, scrapIron: 1.488, machineTools: 2.75, coal: 4.0 },
+    AU: { food: 11.04, scrapIron: 3.08 },
+    FR: { food: 2.495 },
+    MAN: { food: 5.171, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
+    CN: { ironOre: 2.4, food: 20.24, coal: 7.467, scrapIron: 3.86 },
+    SU: { crudeOil: 1.3, coal: 4.0, food: 4.335, scrapIron: 1.38, machineTools: 1.033 }
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に

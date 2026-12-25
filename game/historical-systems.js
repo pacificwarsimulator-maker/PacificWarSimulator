@@ -65,6 +65,16 @@ if(!ship||!back)return 0;
 const before=ship[key]||0;
 ship[key]=Math.max(before,Math.min(abstractProductionHardCap(side,key==='tanker'?'merchantTanker':'merchantCargo'),before+back));
 return ship[key]-before;}
+// 人的資源プールの母集団（判断9、2026-12-25記録）: manpowerは「動員可能な総枠」で
+// 人口そのものではない。取り方は陣営ごとに異なる抽象であり、初期プールは総枠の
+// 10%、動員Lv上限は14/22/30/38%（MOB_INIT_FRAC/MOB_CAP_FRAC）。
+// JP420万=内地中心（朝鮮・台湾は含めない）、US1,200万=本土、UK650万=本土のみ
+// （インド除外。英印軍は別途増勢イベント）、NL90万=本土基準（蘭印現地兵は含めない）、
+// AU110万=本土、IT380万=本土、DE800万=本土（占領地含めない）、CN900万=支配地域の
+// 徴兵可能枠（人口比では低率）、CCP250万=将来上限（1935年時点の実勢ではなく
+// 根拠地拡大後の上限。初期プール25万・Lv0上限35万に抑えられる）、MAN120万=満州国、
+// TH90万=シャム本土、FR350万=本土込み（仏印現地兵は含めない）、SU900万=連邦全体の
+// うち極東へ回せる枠の抽象。詳細表は docs/all-bases-decisions-2026-12-25.md。
 const MOBILIZATION_BASE = {
 JP:{manpower:4200000,skilled:900000,aircrew:6000,aircrewQuality:82,navalCrew:180000,seamen:90000},
 US:{manpower:12000000,skilled:3500000,aircrew:18000,aircrewQuality:72,navalCrew:300000,seamen:180000},
@@ -1645,7 +1655,7 @@ h.flags.northernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',acces
 ['hanoi','haiphong','lang_son'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 所有者が仏でない拠点（占領済み等）には使用権を付けない。諒山は北部仏印進駐の国境門戸
 logs.push('ハノイ周辺の基地使用権を獲得し、仏印援蒋ルートを遮断しました。米英蘭は部分禁輸を強化しました。');
 } else if (id==='tripartite') {
-setPair(state,'JP','DE',{alignment:'ally'});
+h.flags.tripartite=true; setPair(state,'JP','DE',{alignment:'ally'});
 // 伊休戦後に判断を実行しても、休戦したイタリア王国政府は同盟へ戻らない
 const itArmistice=(state.eraYear||1935)>1943||((state.eraYear||1935)===1943&&(state.eraMonth||1)>=9);
 if(!itArmistice)setPair(state,'JP','IT',{alignment:'ally'});
@@ -1921,6 +1931,65 @@ if (at(1945,5)) once('germany1945',()=>{setPair(state,'JP','DE',{alignment:'neut
 // ノモンハン限定紛争: 1939年5〜9月は敵対・関係悪化のみで全面戦争にしない（停戦で中立へ戻る）
 if (at(1939,5)) once('nomonhan1939',()=>{ setPair(state,'JP','SU',{alignment:'hostile'}); setPair(state,'MAN','SU',{alignment:'hostile'}); changeRelation(state,'SU',-25); logs.push('ノモンハン事件: 満蒙国境で日ソ両軍が衝突しました。限定紛争として扱われ、全面戦争には至っていません。'); });
 if (at(1939,10)) once('nomonhan_ceasefire',()=>{ if(!isWarPair('JP','SU',state)){ setPair(state,'JP','SU',{alignment:'neutral'}); setPair(state,'MAN','SU',{alignment:'neutral'}); changeRelation(state,'SU',10); logs.push('ノモンハン停戦協定が成立し、日ソ関係は中立へ戻りました。'); } });
+// 判断5 モンゴル: 陣営追加なし・NEUTRAL拠点のまま、1936年相互援助議定書でソ連の
+// 使用権（accessOwner）と駐留増強、1939年ノモンハンで守備増強、1945年ソ連対日参戦時に
+// モンゴル軍参加として使用権維持＋守備増強を表す。占領済みなら発火しない。
+if (at(1936,3)) once('mongolia_soviet_access1936',()=>{
+const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
+if(ub&&ub.owner==='NEUTRAL'){ ub.accessOwner='SU'; ub.airbaseLv=Math.max(ub.airbaseLv||0,1);
+const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
+const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
+if(gs.length&&cur<4500){const add=4500-cur;gs[0].manpower=(gs[0].manpower||0)+add;gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル軍・ソ連軍 ウランバートル駐留部隊';}
+h.flags.mongoliaSovietAccess=true;
+logs.push('モンゴル人民共和国とソ連が相互援助議定書を結び、ソ連軍がモンゴルへ駐留を開始しました（1936年3月）。ウランバートルはソ連の使用権下に入ります。');}});
+if (at(1939,5)) once('mongolia_nomonhan1939',()=>{
+const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
+if(ub&&ub.owner==='NEUTRAL'){ if(!ub.accessOwner)ub.accessOwner='SU';
+const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
+const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
+if(gs.length&&cur<6000){gs[0].manpower=(gs[0].manpower||0)+(6000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);}
+logs.push('ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました。');}});
+if (at(1945,8)&&!h.timelineDone.mongolia_entry1945) {
+const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
+if(isWarPair('JP','SU',state)){ h.timelineDone.mongolia_entry1945=true;
+if(ub&&ub.owner==='NEUTRAL'){ ub.accessOwner='SU';
+const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
+const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
+if(gs.length&&cur<8000){gs[0].manpower=(gs[0].manpower||0)+(8000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル人民軍・ソ連軍 ウランバートル駐留部隊';}
+logs.push('モンゴル人民共和国が対日参戦を宣言し、モンゴル軍がソ連軍とともに満州方面へ進攻を開始しました（1945年8月）。');}}
+else if (at(1946,1)) h.timelineDone.mongolia_entry1945=true; }
+// 判断7 独モンスーン戦隊: 三国同盟成立＋1943年7月以降＋ペナンが枢軸側保持で、
+// 独Uボート3隻（既存の呂号中型潜水艦級を性能代理として流用、カタログ追加なし）が
+// ペナンへ到着する。条件未達は1945年4月まで保留し、独降伏後は派遣しない。
+// 旧セーブで既に到着済み（艦名存在）なら二重派遣しない。
+histSpawn('german_monsun1943',ym(1943,7),ym(1945,5),()=>{
+const tripartiteDone=h.flags.tripartite||h.decisionsDone?.tripartite==='accepted';
+if(!tripartiteDone||pair(state,'JP','DE').alignment!=='ally'||isWarPair('JP','DE',state))return false;
+const penang=(state.bases||[]).find(b=>b.id==='penang');
+const axisHeld=penang&&(['JP','MAN','TH'].includes(penang.owner)||['JP','MAN','TH'].includes(penang.accessOwner));
+if(!axisHeld)return false;
+const names=['U-511','U-183','U-188'];
+if((state.fleets||[]).some(f=>(f.ships||[]).some(sh=>names.includes(sh.name)))){h.flags.germanMonsun=true;return true;}
+const fleet={id:'de_monsun_squadron',name:'ドイツ海軍 モンスーン戦隊',short:'モンスーン戦隊',owner:'DE',type:'SS',formation:'double_column',lat:penang.lat,lon:penang.lon,strategicZoneId:penang.zoneId,dockedBaseId:'penang',speedMode:'cruise',radioSilence:true,fuel:1200,maxFuel:1200,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null,subDepth:'surface'};
+names.forEach(name=>{const sh=global.SolomonShips?.ensureShipState?.({name,classKey:'ro_boat_ss',mods:[]});if(sh)fleet.ships.push(sh);});
+if(!fleet.ships.length)return false;
+state.fleets=(state.fleets||[]).concat([fleet]); h.flags.germanMonsun=true;
+logs.push('ドイツ海軍モンスーン戦隊のUボート3隻がペナンへ到着しました（インド洋作戦のため派遣。1943年夏以降の史実派遣を小規模に再現）。');
+return true;});
+// 判断13 マガダン・ヤクーツク: 北限58°Nは拡張せずオフマップ節点として集約する。
+// ダリストロイ（コリマ金鉱、1931年設立）の金産出は外貨獲得として、ALSIB空路
+// （アラスカ—シベリア航空路、1942年9月輸送開始）は米ソ共同交戦下の航空機・物資
+// 輸送として、ソ連の補充供給係数へ小幅に反映する（offmapNorthSupplyFactor）。
+// 判断4のシベリア鉄道鉄鋼流入とは別系統で、鉄鋼量そのものは二重計上しない。
+if (at(1936,1)) once('dalstroy_gold1936',()=>{ h.flags.dalstroyGold=true;
+logs.push('ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています（マガダンは地図北限の外のためオフマップ節点として集約）。');});
+histSpawn('alsib_route1942',ym(1942,9),ym(1946,1),()=>{
+const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co_belligerent'||pair(state,'US','SU').alignment==='ally'||isWarPair('SU','DE',state));
+const alaskaHeld=(state.bases||[]).some(b=>['cold_bay','dutch_harbor','kodiak','sitka'].includes(b.id)&&b.owner==='US');
+if(!usSuOk||!alaskaHeld)return false;
+h.flags.alsibRoute=true;
+logs.push('ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。米国からシベリア経由で航空機・物資がソ連へ届きます（ヤクーツク等はオフマップ節点として集約）。');
+return true;});
 if (at(1937,8)) once('su_china_aid1937',()=>{ changeRelation(state,'SU',5); logs.push('ソ連が国民政府と不可侵条約を結び、軍事援助を開始しました（共同交戦ではありません。援助は新疆ルートで届きます）。'); });
 if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); setPair(state,'SU','UK',{alignment:'co_belligerent'}); logs.push('【独ソ戦勃発】ドイツ軍がソ連へ侵攻しました。英ソは共同交戦関係となります。'); });
 if (at(1941,12)) once('su_us_cobelligerent1941',()=>{ setPair(state,'SU','US',{alignment:'co_belligerent'}); });
@@ -3249,6 +3318,15 @@ if(unit.equipmentCreditByCat[cat]<=0.01)delete unit.equipmentCreditByCat[cat];})
 return computeEquipmentFill(unit);}
 // 補充供給係数: 後方再編成・船腹・護衛・前線配分・定期輸送・供与ルート・鉄道で決まる。
 // 投資すれば国別難度を克服できる（係数上限は1.5）。
+// 判断13: オフマップ北方節点（マガダン=ダリストロイ金、ヤクーツク=ALSIB空路）の
+// ソ連補充供給係数。金は外貨→輸入装備、ALSIBは米ソ共同交戦下の空輸として効く。
+// ALSIBは米ソ交戦・共同交戦解消で止まる。合計上限は約1.10。
+function offmapNorthSupplyFactor(state,owner){
+if(owner!=='SU')return 1;
+const h=state?.historical||{}; let f=1;
+if(h.flags?.dalstroyGold)f*=1.03;
+if(h.flags?.alsibRoute&&!isWarPair('US','SU',state))f*=1.06;
+return Math.min(1.10,f);}
 function replenishmentSupplyFactor(state,base,unit){
 const owner=unit?.owner||base?.owner;
 const prof=EQUIPMENT_FILL_BALANCE.replenishment[owner]||{shippingSensitivity:0.6};
@@ -3289,6 +3367,7 @@ factor*=CONDITION_LINKAGE.fr.isolatedSupplyMul
 +(CONDITION_LINKAGE.fr.linkedSupplyMul-CONDITION_LINKAGE.fr.isolatedSupplyMul)*quality;}
 else factor*=CONDITION_LINKAGE.fr.isolatedSupplyMul;}
 if(owner==='NL'&&((state?.eraYear||1935)>1940||((state?.eraYear||1935)===1940&&(state?.eraMonth||1)>=5)))factor*=0.65; // 本国占領・現地自給
+factor*=offmapNorthSupplyFactor(state,owner); // 判断13: ダリストロイ金・ALSIB空路（SUのみ）
 const order=unit?.operationOrder||'defense';
 factor*=EQUIPMENT_FILL_BALANCE.frontlineOrderMul[order]??1;
 // 封鎖: 拠点の補給到達率を感応度付きで掛ける（孤立拠点は補充も細る）
@@ -3541,6 +3620,9 @@ const OBJECTIVES=[
 {id:'homeland_1945',year:1945,month:12,fromYear:1945,fromMonth:1,mode:'hold',gate:'pacificWarAndSouthern',title:'本土防衛',desc:'京浜・大阪・呉・横須賀をすべて1945年末まで保持する',ids:['tokyo','osaka','kure','yokosuka'],need:4,bonus:130}];
 // 最終判定のスコア閾値。無操作（承認・見送りとも）は届かず、
 // 史実に沿った積極策（南方確保＋防衛圏＋戦力保持）で届く水準に置く。
+// 2026-12-25判断15: 日本初期スコア638（拠点343・軍事199・備蓄51・外交20・
+// 船腹25、判断1〜14実施後も不変を実測）に対し勝利1,000・大勝利1,180は据え置き。
+// 閾値調整は実プレイ確認待ちとし、ここでは変更しない。
 const VICTORY_SCORE=1000, GREAT_VICTORY_SCORE=1180;
 function pacificWarStarted(state){
 const h=state.historical||{};
@@ -4464,6 +4546,8 @@ frontlineSupplyPlan,
 FRONTLINE_SUPPLY_BALANCE,
 seaSupplyArrival,
 supplyArrivalRate,
+offmapNorthSupplyFactor,
+replenishmentSupplyFactor,
 portApproachInfo,
 portApproachRate,
 SEA_BLOCKADE_BALANCE,

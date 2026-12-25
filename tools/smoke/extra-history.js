@@ -1855,4 +1855,79 @@ try {
 // 河川港第2段階2a AI素通り封鎖（2026-12-23）回帰:
 // 河川艦艇を含む艦隊（純河川・混成とも）は通常出撃・護衛・迎撃・哨戒・
 // 侵攻に出ず帰投のみ。帰投は候補港を距離順に全件試し計画経由必須、
+
+// 全拠点点検 判断7・13（2026-12-25）回帰: 独モンスーン戦隊の条件連動派遣と
+// ダリストロイ金・ALSIB空路のオフマップ係数。
+try {
+  const hist = globalThis.SolomonHistorical;
+  const mkState = (year, month) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(st);
+    st.eraYear = year; st.eraMonth = month;
+    return st;
+  };
+  const monsunShips = (st) => (st.fleets || []).filter((f) => f.id === 'de_monsun_squadron')
+    .reduce((a, f) => a + (f.ships || []).length, 0);
+  // 条件成立: 三国同盟＋1943年7月＋ペナン日本保持
+  {
+    const st = mkState(1943, 7);
+    st.historical.flags.tripartite = true;
+    hist.setPair(st, 'JP', 'DE', { alignment: 'ally' });
+    st.bases.find((b) => b.id === 'penang').owner = 'JP';
+    hist.processHistoricalSystems(st, { year: 1943, month: 7 }, []);
+    const fleet = st.fleets.find((f) => f.id === 'de_monsun_squadron');
+    check('判断7: 三国同盟＋1943年＋ペナン保持でモンスーン戦隊Uボート3隻がペナンへ到着',
+      monsunShips(st) === 3 && fleet.owner === 'DE' && fleet.dockedBaseId === 'penang'
+      && fleet.ships.map((sh) => sh.name).join(',') === 'U-511,U-183,U-188');
+    hist.processHistoricalSystems(st, { year: 1943, month: 8 }, []);
+    check('判断7: モンスーン戦隊は二重派遣しない', monsunShips(st) === 3);
+  }
+  // 条件未達: 三国同盟なし／ペナン未保持では派遣されず保留、成立後に派遣
+  {
+    const st = mkState(1943, 7);
+    st.bases.find((b) => b.id === 'penang').owner = 'JP';
+    hist.processHistoricalSystems(st, { year: 1943, month: 7 }, []);
+    const noTripartite = monsunShips(st) === 0;
+    st.historical.flags.tripartite = true;
+    hist.setPair(st, 'JP', 'DE', { alignment: 'ally' });
+    st.bases.find((b) => b.id === 'penang').owner = 'UK';
+    hist.processHistoricalSystems(st, { year: 1943, month: 8 }, []);
+    const noPenang = monsunShips(st) === 0;
+    st.bases.find((b) => b.id === 'penang').owner = 'JP';
+    hist.processHistoricalSystems(st, { year: 1944, month: 1 }, []);
+    check('判断7: 三国同盟なし・ペナン未保持では派遣されず、条件成立後に保留分が派遣される',
+      noTripartite && noPenang && monsunShips(st) === 3);
+  }
+  // 独降伏後は派遣しない（1945年5月で失効）
+  {
+    const st = mkState(1945, 6);
+    st.historical.flags.tripartite = true;
+    hist.setPair(st, 'JP', 'DE', { alignment: 'ally' });
+    st.bases.find((b) => b.id === 'penang').owner = 'JP';
+    hist.processHistoricalSystems(st, { year: 1945, month: 6 }, []);
+    check('判断7: 独降伏後（1945年5月以降）はモンスーン戦隊を派遣しない', monsunShips(st) === 0);
+  }
+  // 判断13: ダリストロイ1936年・ALSIB1942年9月の係数
+  {
+    const st = mkState(1935, 1);
+    const f0 = hist.offmapNorthSupplyFactor(st, 'SU');
+    st.eraYear = 1936; st.eraMonth = 1;
+    hist.processHistoricalSystems(st, { year: 1936, month: 1 }, []);
+    const f1 = hist.offmapNorthSupplyFactor(st, 'SU');
+    st.eraYear = 1942; st.eraMonth = 9;
+    hist.setPair(st, 'SU', 'DE', { alignment: 'hostile', war: true });
+    hist.setPair(st, 'US', 'SU', { alignment: 'co_belligerent' });
+    hist.processHistoricalSystems(st, { year: 1942, month: 9 }, []);
+    const f2 = hist.offmapNorthSupplyFactor(st, 'SU');
+    check('判断13: ダリストロイ金（1936年〜×1.03）とALSIB空路（1942年9月〜×1.06）がSU係数に効く',
+      f0 === 1 && Math.abs(f1 - 1.03) < 1e-9 && Math.abs(f2 - 1.03 * 1.06) < 1e-9
+      && hist.offmapNorthSupplyFactor(st, 'JP') === 1,
+      `f=${f0},${f1},${f2}`);
+    // 米ソ交戦ではALSIB分が止まる
+    hist.setPair(st, 'US', 'SU', { alignment: 'hostile', war: true });
+    check('判断13: 米ソ交戦ではALSIB係数が止まりダリストロイ分のみ残る',
+      Math.abs(hist.offmapNorthSupplyFactor(st, 'SU') - 1.03) < 1e-9);
+  }
+} catch (e) { check('判断7・13回帰(extra)', false, e.stack); }
+
 };

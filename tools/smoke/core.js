@@ -92,8 +92,8 @@ for (const id of ['rabaul', 'guadalcanal']) {
     && freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('オーガスタ')
     && !freshA.fleets.flatMap((f) => f.ships.map((sh) => sh.name)).includes('平海'));
   check('1935監査: 宋哲元第29軍は平津・張家口、山海関は保安隊＋支那駐屯軍分遣隊',
-    freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN' && u.name.includes('第37師'))
-    && freshA.bases.find((x) => x.id === 'tianjin').groundUnits.some((u) => u.owner === 'CN' && u.name.includes('第38師'))
+    freshA.bases.find((x) => x.id === 'beiping').groundUnits.some((u) => u.owner === 'CN' && u.name.includes('第29軍'))
+    && freshA.bases.find((x) => x.id === 'tianjin').groundUnits.some((u) => u.owner === 'CN' && u.name.includes('第29軍'))
     && freshA.bases.find((x) => x.id === 'zhangjiakou').groundUnits.some((u) => u.name.includes('第29軍'))
     && freshA.bases.find((x) => x.id === 'shanhaiguan').groundUnits.every((u) => u.manpower <= 1000));
   check('1935監査: 錦承線は1936年開通、仏印縦貫は北半分既開通・南半分1936年全通',

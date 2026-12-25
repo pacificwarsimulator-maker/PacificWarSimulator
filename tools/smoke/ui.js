@@ -467,6 +467,46 @@ module.exports = async (ctx) => {
       && $('faction-modal-body').innerHTML.includes('data-ally-option="MAN|military|soviet_defense"')
       && $('faction-modal-body').innerHTML.includes('data-ally-request="FR|base"')
       && !$('faction-modal-body').innerHTML.includes('data-ally-request="US|'));
+    // 判断8・12: 外交画面に国家人口の別掲（全13陣営）と英国勘定の前提差が出る
+    {
+      const factionHtml = $('faction-modal-body').innerHTML;
+      const natPop = globalThis.SolomonStrategicUI.NATIONAL_POPULATION_1935 || {};
+      check('判断12: 国家人口1935年概数が全13陣営分あり外交画面に別掲される',
+        Object.keys(world.STRATEGIC_FACTION_PROFILES).length === 13
+        && Object.keys(world.STRATEGIC_FACTION_PROFILES).every((c) => natPop[c]?.label && natPop[c]?.note)
+        && factionHtml.includes('国家人口（1935年・史実概数・表示用）')
+        && factionHtml.includes('本土約6,900万人') && factionHtml.includes('インド約3億6,000万人')
+        && factionHtml.includes('約4億8,000万人') && factionHtml.includes('中国人口の内数')
+        && factionHtml.includes('生産や人的資源の数値には接続していません')
+        && factionHtml.includes('拠点の人口は都市人口'));
+      check('判断8: 英国貿易枠（本土・帝国総量）と東洋原資（東洋配分）の前提差が外交画面に出る',
+        factionHtml.includes('英国の勘定は二つあります')
+        && factionHtml.includes('英国本土と帝国全体の輸出余力')
+        && factionHtml.includes('東洋へ回す配分だけを切り取った別勘定')
+        && factionHtml.includes('母集団が違います'));
+      const tokyoPopHtml = selectStrat('base', 'tokyo');
+      const manilaPopHtml = selectStrat('base', 'manila');
+      check('判断11・12: 自軍拠点詳細に開始時規模と都市人口注記が出て、敵拠点に真値は出ない',
+        tokyoPopHtml.includes('規模: 主要拠点（1935〜37年の開始時規模で、戦時潜在力ではありません')
+        && tokyoPopHtml.includes('都市人口: 約660万人')
+        && tokyoPopHtml.includes('国家人口ではありません')
+        && !manilaPopHtml.includes('都市人口: 約')
+        && !manilaPopHtml.includes('規模:'));
+      const wiki = globalThis.SolomonWiki;
+      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア638が明記される',
+        wiki.searchEntries('昆明').some((e) => e.id === 'base-tier')
+        && wiki.ENTRIES.find((e) => e.id === 'base-tier').body.join('').includes('延安は小拠点')
+        && wiki.ENTRIES.find((e) => e.id === 'trade').body.join('').includes('英国本土と帝国全体の輸出余力')
+        && wiki.ENTRIES.find((e) => e.id === 'uk-offmap').body.join('').includes('東洋配分だけの勘定')
+        && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
+        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは638')
+        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
+      const score0 = globalThis.SolomonHistorical.strategicScore(newState(), 'JP');
+      check('判断15: 日本初期スコア638・勝利1000・大勝利1180が据え置き',
+        score0.total === 638 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
+        && score0.parts.bases === 343 && score0.parts.military === 199,
+        JSON.stringify(score0));
+    }
     $('btn-open-tech').click();
     collect($('tech-modal-body').innerHTML);
     check('UI技術画面: ヘッダーから開いて技術ツリーが描画される',

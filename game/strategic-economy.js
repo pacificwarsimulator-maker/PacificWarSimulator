@@ -393,6 +393,102 @@
     return { baseCount: friendlyBases.length, totals, netDelta, shortageBases };
   }
 
+  // 地図外・後方からの資源流入（2026-12-25 判断1・4）。定義は
+  // data/strategic-world.js OFFMAP_RESOURCE_INFLOW が正本。需要施設の投入量から
+  // 地図内供給施設の名目産出を差し引いた不足分だけを補うため、旧セーブに残る
+  // 旧施設Lv（削減前の弾薬工場・鉱山等）とは二重計上しない。援蒋ルートの
+  // 鉄鋼供給分は中国分から差し引く。1ターンに1回だけ（再呼び出しで二重化しない）。
+  // 収支表示（simulateBaseIndustry）には含めない（貿易輸入と同じ扱い）。
+  function offmapInflowFactor(strategicState, side) {
+    const bases = strategicState.bases || [];
+    const byId = (id) => bases.find((b) => b.id === id);
+    const atWar = (a, b) => Boolean(global.SolomonStrategicTrade?.isAtWar?.(strategicState, a, b)
+      ?? getLogi().areFactionsAtWar?.(a, b, strategicState.eraYear || 1935, strategicState.eraMonth || 1));
+    if (side === 'SU') {
+      // シベリア鉄道の西側入口（イルクーツク）を失うと流入はほぼ止まる。
+      // 海上封鎖・対日開戦では止まらない（鉄道輸送のため）。
+      const entry = byId('irkutsk');
+      return entry && isFriendly(entry.owner, 'SU') ? 1 : 0.15;
+    }
+    if (side === 'CN') {
+      if (!atWar('CN', 'JP')) return 1; // 平時は沿岸輸入
+      const portsHeld = ['shanghai', 'guangzhou', 'tianjin', 'qingdao']
+        .filter((id) => byId(id)?.owner === 'CN').length;
+      const aidActive = Object.values(strategicState.aidRoutes || {})
+        .some((r) => r?.active && !r?.blocked);
+      const portFactor = portsHeld >= 2 ? 0.7 : portsHeld === 1 ? 0.5 : 0.25;
+      return Math.max(portFactor, aidActive ? 0.8 : 0.25);
+    }
+    if (side === 'TH') {
+      if (byId('bangkok')?.owner !== 'TH') return 0;
+      if (atWar('TH', 'JP')) return 0.6; // 連合国側からの輸入に切替
+      if (atWar('TH', 'US') || atWar('TH', 'UK')) return 0.7; // 日本経由のみ
+      return 1;
+    }
+    if (side === 'AU') return atWar('AU', 'JP') ? 0.85 : 1; // 船団護衛下の英米輸入
+    return 1; // US: 東海岸・中西部からの国内輸送は開戦・封鎖で止まらない
+  }
+  function processOffmapResourceInflow(strategicState) {
+    const world = global.SolomonStrategicWorld;
+    const defs = world?.OFFMAP_RESOURCE_INFLOW;
+    if (!strategicState || !defs) return null;
+    const turn = strategicState.currentTurn || 1;
+    if (strategicState.offmapInflowTurn === turn) return strategicState.lastOffmapInflow || null;
+    strategicState.offmapInflowTurn = turn;
+    const recipes = world.REFINING_RECIPES || {};
+    const primaryRates = world.PRIMARY_PRODUCTION_RATES || {};
+    // 援蒋ルートの鉄鋼供給（稼働中ルート分）は中国流入から差し引く
+    const aidIron = (world.AID_CHIANG_ROUTES || []).reduce((a, def) => {
+      const st = strategicState.aidRoutes?.[def.id];
+      return a + (st?.active && !st?.blocked ? (def.supplyPerTurn?.iron || 0) : 0);
+    }, 0);
+    const record = { turn, byFaction: {} };
+    Object.entries(defs).forEach(([side, entries]) => {
+      const ownBases = (strategicState.bases || []).filter((b) => b.owner === side);
+      if (!ownBases.length) return;
+      const factor = offmapInflowFactor(strategicState, side);
+      record.byFaction[side] = entries.map((entry) => {
+        const needPerLv = recipes[entry.needFacility]?.inputPerLv || 0;
+        const supplyPerLv = recipes[entry.supplyFacility]?.outputsPerLv?.[entry.resourceKey]
+          ?? primaryRates[entry.resourceKey]?.perLv ?? 0;
+        const need = ownBases.reduce((a, b) => a + effectiveIndustryLv(b, entry.needFacility) * needPerLv, 0);
+        const domesticSupply = ownBases.reduce((a, b) => a + effectiveIndustryLv(b, entry.supplyFacility) * supplyPerLv, 0);
+        const deficit = Math.max(0, need - domesticSupply);
+        const aidOffset = side === 'CN' && entry.resourceKey === 'iron' ? aidIron : 0;
+        const inflow = Math.max(0, Math.round(deficit * (entry.coverage ?? 1) * factor) - aidOffset);
+        // 配分は需要拠点の地元不足（需要−地元供給）に比例させ、備蓄上限で
+        // 入り切らない分は他の需要拠点へ振り替える
+        const weights = ownBases.map((b) => ({
+          base: b,
+          weight: Math.max(0, effectiveIndustryLv(b, entry.needFacility) * needPerLv
+            - effectiveIndustryLv(b, entry.supplyFacility) * supplyPerLv)
+        })).filter((x) => x.weight > 0);
+        let stored = 0, remaining = inflow;
+        const wTotal = weights.reduce((a, x) => a + x.weight, 0);
+        if (wTotal > 0) {
+          // 端数は最大の需要拠点へ寄せ、合計が流入量と一致するようにする。
+          // 備蓄上限で入り切らない分は、空きのある需要拠点へ順に振り替える。
+          const sorted = weights.slice().sort((a, b) => b.weight - a.weight);
+          const shares = sorted.map((x) => Math.floor(inflow * x.weight / wTotal));
+          shares[0] += inflow - shares.reduce((a, v) => a + v, 0);
+          sorted.forEach((x, i) => { if (shares[i] > 0) stored += addToBaseMax(x.base, entry.resourceKey, shares[i]); });
+          remaining = inflow - stored;
+          for (const x of sorted) {
+            if (remaining <= 0) break;
+            const got = addToBaseMax(x.base, entry.resourceKey, remaining);
+            stored += got; remaining -= got;
+          }
+        }
+        return {
+          resourceKey: entry.resourceKey, label: entry.label, need, domesticSupply, deficit,
+          coverage: entry.coverage ?? 1, factor, aidOffset, inflow, stored
+        };
+      });
+    });
+    strategicState.lastOffmapInflow = record;
+    return record;
+  }
+
   function processBaseIndustryAndRefining(strategicState) {
     const world = global.SolomonStrategicWorld;
     if (!strategicState || !world) return;
@@ -2020,6 +2116,7 @@
     turnPhaseAirHourly(ctx);
     turnPhaseShipDamage(ctx);
     turnPhaseTimelineEvents(ctx);
+    processOffmapResourceInflow(strategicState); // 地図外流入は産業処理の前に届く（判断1・4）
     processBaseIndustryAndRefining(strategicState);
     processFleetUpkeep(strategicState);
     global.SolomonStrategicTrade?.processTradeContracts(strategicState, logs);
@@ -2616,7 +2713,7 @@
     syncBaseFuelTotal, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
-    processBaseIndustryAndRefining, simulateBaseIndustry, occupationProductionMul, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
+    processBaseIndustryAndRefining, processOffmapResourceInflow, simulateBaseIndustry, occupationProductionMul, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
     quoteShipRefit, startShipRefit, startShipRepair, quoteShipConstructionDays, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
     requisitionedTransportQuote, startRequisitionedTransport, cancelRequisitionedTransport, ensureUsedShipNames, nextPooledShipName,

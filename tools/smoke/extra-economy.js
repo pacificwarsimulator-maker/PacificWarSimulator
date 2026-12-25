@@ -156,7 +156,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === '79a35d7eeff5b61d51d59f2db53a3217e9adeed8dad359886a587aba7e3343eb', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化。地形・地理データ細部2026-12-22で海溝6件追加・plateau/forest新種別・チベット置換・中国山脈リージョン・砂漠平野是正により描画変化。同日監査でトンガ海溝帯の自己交差是正・スンダ/マニラ海溝東縁の海側寄せにより描画変化。海岸線第2段階2026-12-22でNatural Earth 50m再生成（tol0.01・660リング）により海岸線描画が変化。同日夜の切り出し全球化（1424リング・カスピ海の穴・ラベル陸側方位の円環中央値）により海岸線描画が変化）情報公開範囲第1段階2026-12-22で未判明敵工廠の港扱い・敵鉄道の初期軌間表示により描画変化。横画面・ラベル配置残課題2026-12-24で格子目盛りの後段化（占有と重なれば省略）・端拠点内寄せ候補・オーバーレイ占有実寸化により描画変化（艦隊散らし二重円化と制海・索敵遅延配置はこのビューでは不発。監査2026-12-24で帰属を是正。同監査で内寄せ候補を遠方列の前へ・tier2/64pxへ拡大、レイヤーバー占有231px実寸化によりラベル配置が変化）。地形・地理データ細部の残り2026-12-24で環礁9件島影・陸棚2件是正・steppe/savanna/tundra新種別とリージョン追加・国境年代切替・陸路via是正により描画変化（このビューに写るのは陸路via是正のみ）。同日監査で大湊手前viaの陸上化により描画変化（国境・リージョン是正はこのビュー外）。拠点拡充第4段階B2026-12-25でポシェット・イマン・ビロビジャン等のマーカー・ラベル・陸路がこのビューへ入り描画変化。・数値0.001px丸め後の基準
+      hash === 'f6e5d552fdb633431bdaa7fe86c526d3554e6081e6e84a6f47fafacd93b41073', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化。地形・地理データ細部2026-12-22で海溝6件追加・plateau/forest新種別・チベット置換・中国山脈リージョン・砂漠平野是正により描画変化。同日監査でトンガ海溝帯の自己交差是正・スンダ/マニラ海溝東縁の海側寄せにより描画変化。海岸線第2段階2026-12-22でNatural Earth 50m再生成（tol0.01・660リング）により海岸線描画が変化。同日夜の切り出し全球化（1424リング・カスピ海の穴・ラベル陸側方位の円環中央値）により海岸線描画が変化）情報公開範囲第1段階2026-12-22で未判明敵工廠の港扱い・敵鉄道の初期軌間表示により描画変化。横画面・ラベル配置残課題2026-12-24で格子目盛りの後段化（占有と重なれば省略）・端拠点内寄せ候補・オーバーレイ占有実寸化により描画変化（艦隊散らし二重円化と制海・索敵遅延配置はこのビューでは不発。監査2026-12-24で帰属を是正。同監査で内寄せ候補を遠方列の前へ・tier2/64pxへ拡大、レイヤーバー占有231px実寸化によりラベル配置が変化）。地形・地理データ細部の残り2026-12-24で環礁9件島影・陸棚2件是正・steppe/savanna/tundra新種別とリージョン追加・国境年代切替・陸路via是正により描画変化（このビューに写るのは陸路via是正のみ）。同日監査で大湊手前viaの陸上化により描画変化（国境・リージョン是正はこのビュー外）。拠点拡充第4段階B2026-12-25でポシェット・イマン・ビロビジャン等のマーカー・ラベル・陸路がこのビューへ入り描画変化。全拠点規模点検2026-12-25でtier格付け・上限・名称是正によりマーカー意匠とラベル配置が変化。・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -582,7 +582,7 @@ try {
   const mk = () => world.createStrategicScenarioState('long_1935_01_01', 'JP');
   { // 石炭不足警告と人造石油×製鉄の競合
     const st = mk(); const b = st.bases.find((x) => x.id === 'kitakyushu');
-    b.coal = 0; b.ironOre = 9999; b.scrapIron = 9999;
+    b.coal = 0; b.industry = { ...b.industry, coalMine: 0 }; b.prodPerTurn = { ...b.prodPerTurn, coal: 0 }; // 自家炭鉱（筑豊集約）の産出で不足が埋まらないよう止める b.ironOre = 9999; b.scrapIron = 9999;
     const sim = api.simulateBaseIndustry(b, st.factions);
     check('収支監査: 石炭0で製鉄所に石炭不足警告が出る',
       sim.industryStatus.steelWorks.shortageKey === 'coal' && sim.industryStatus.steelWorks.ratio < 1,
@@ -647,7 +647,7 @@ try {
     const st = mk();
     st.bases.forEach((b) => { delete b.industryStatus; });
     const b = st.bases.find((x) => x.id === 'kitakyushu');
-    b.coal = 0; b.ironOre = 9999; b.scrapIron = 9999;
+    b.coal = 0; b.ironOre = 9999; b.scrapIron = 9999; b.industry = { ...b.industry, coalMine: 0 }; b.prodPerTurn = { ...b.prodPerTurn, coal: 0 };
     const summary = api.getNationalLogisticsSummary(st);
     check('収支監査: 全国集計の不足警告は前ターン値でなく現在状態',
       summary.shortageBases.some((sb) => sb.baseId === 'kitakyushu'
@@ -692,7 +692,7 @@ try {
     });
     check('収支監査: 貿易校正表が初期実測と一致する', ok, detail.join(' / '));
     check('収支監査: 初期貿易補充スナップショット（TH糧食・AU鉄鉱・SU原油）',
-      trade.getTradeSupplyPerTurn(st, 'TH', 'food') === 213
+      trade.getTradeSupplyPerTurn(st, 'TH', 'food') === 229
       && trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre') === 174
       && trade.getTradeSupplyPerTurn(st, 'SU', 'crudeOil') === 100,
       `TH=${trade.getTradeSupplyPerTurn(st, 'TH', 'food')} AU=${trade.getTradeSupplyPerTurn(st, 'AU', 'ironOre')} SU=${trade.getTradeSupplyPerTurn(st, 'SU', 'crudeOil')}`);
@@ -950,7 +950,7 @@ try {
     check('守備倍率: 1941年12月定員が設計目標帯に入る',
       estBy.NL >= 45000 && estBy.NL <= 55000 && estBy.FR >= 38000 && estBy.FR <= 45000
       && estBy.TH >= 30000 && estBy.TH <= 36000 && estBy.UK >= 150000 && estBy.UK <= 175000
-      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 45000,
+      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 56000,
       JSON.stringify(estBy));
     check('守備配分: 首都集中を緩め油田・前線へ寄せる',
       baseEst('jakarta') <= 15000 && baseEst('batavia') + baseEst('bintan') >= 2500 && baseEst('bangkok') <= 14000
@@ -1763,7 +1763,7 @@ try {
   const detail35 = trade.getTradeSupplyDetail(st, 'US', 'crudeOil');
   check('輸出国内消費: 1935年基準では補充量が従来値と一致する',
     detail35.supplyPerTurn === 794 && detail35.domesticDemand === detail35.referenceDemand
-    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 450,
+    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 449,
     JSON.stringify(detail35));
   // 動員で国内消費が膨らむと輸出余力が細る（米国鉄鋼・屑鉄は緊急造船と競合しても下限以上）
   const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -1986,7 +1986,7 @@ try {
   check('経済残提案: レシピ歩留まりが100%を超えずセメント窯は石炭を消費する',
     Object.values(rec.refinery.outputsPerLv).reduce((a, v) => a + v, 0) < rec.refinery.inputPerLv
     && rec.aluminumSmelter.outputsPerLv.aluminum < rec.aluminumSmelter.inputPerLv
-    && rec.ammoFactory.outputsPerLv.ammo <= rec.ammoFactory.inputPerLv * 1.3
+    && rec.ammoFactory.inputPerLv === 70 && rec.ammoFactory.outputsPerLv.ammo === 70
     && rec.cementPlant.outputsPerLv.cement === 40 && rec.cementPlant.coalPerLv === 10);
   // 占領後生産逓減（表示・実処理共通コア）
   const stOcc = mk();
@@ -2123,5 +2123,99 @@ try {
     && Boolean(off.ensureShippingTransfers(backCn)));
 } catch (e) { check('経済・調達残提案回帰', false, e.stack); }
 
+
+
+console.log('[全拠点点検 判断1〜4・10] 経済・資源の推し案実装回帰');
+try {
+  const hist = globalThis.SolomonHistorical, econ = globalThis.SolomonStrategicEconomy,
+    trade = globalThis.SolomonStrategicTrade;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(st);
+  const B = (id) => st.bases.find((b) => b.id === id);
+  const sumInd = (owner, key) => st.bases.filter((b) => b.owner === owner)
+    .reduce((a, b) => a + (b.industry?.[key] || 0), 0);
+  const sumProd = (owner, key) => st.bases.filter((b) => b.owner === owner)
+    .reduce((a, b) => a + (b.prodPerTurn?.[key] || 0), 0);
+  // 判断1: 米国西海岸集約の明示と産地是正（鉱山→地図外流入・貿易枠）
+  check('判断1: 西海岸4拠点に集約明示があり、ボーキサイト鉱山ゼロ・鉄鉱3Lv・製鉄6Lv・炭鉱1Lv',
+    ['seattle', 'san_francisco', 'san_diego', 'los_angeles'].every((id) => B(id).name.includes('集約'))
+    && sumInd('US', 'bauxiteMine') === 0 && sumInd('US', 'ironMine') === 3
+    && sumInd('US', 'steelWorks') === 6 && sumInd('US', 'coalMine') === 1
+    && sumInd('US', 'aluminumSmelter') === 4 && sumInd('US', 'refinery') === 8
+    && st.bases.filter((b) => b.owner === 'US')
+      .reduce((a, b) => a + Object.values(b.industry).reduce((x, v) => x + v, 0), 0) === 100);
+  check('判断1・10: 貿易校正後の米国初期補充が従来級を保つ（鉄鋼250・鉄鉱300・ボ鉱101・石炭188・屑鉄449）',
+    trade.getTradeSupplyPerTurn(st, 'US', 'iron') === 250
+    && trade.getTradeSupplyPerTurn(st, 'US', 'ironOre') === 300
+    && trade.getTradeSupplyPerTurn(st, 'US', 'bauxite') === 101
+    && trade.getTradeSupplyPerTurn(st, 'US', 'coal') === 188
+    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 449);
+  // 判断2: 中国・ソ連の段階削減（実在兵工廠8拠点は残す）
+  check('判断2: 中国炭鉱14Lv・弾薬10Lv（漢陽・太原・南京・鞏県・済南・西安・成都・広州を残置）、ソ連炭鉱5Lv・弾薬3Lv・民需12Lv',
+    sumInd('CN', 'coalMine') === 14 && sumInd('CN', 'ammoFactory') === 10
+    && ['wuhan', 'taiyuan', 'nanjing', 'zhengzhou', 'jinan', 'xian', 'chengdu', 'guangzhou']
+      .every((id) => (B(id).industry.ammoFactory || 0) >= 1)
+    && sumInd('SU', 'coalMine') === 5 && sumInd('SU', 'ammoFactory') === 3
+    && sumInd('SU', 'civilianFactory') === 12
+    && sumProd('CN', 'coal') === 1120 && sumProd('SU', 'coal') === 400);
+  // 判断3: 日本セメント800級（固有87＋工場720）
+  check('判断3: 日本セメント807/T（固有87＋工場720）で固有係数は0.02',
+    sumProd('JP', 'cement') === 807
+    && st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.innateCementProd || 0), 0) === 87
+    && sumInd('JP', 'cementPlant') * 40 === 720
+    && world.BASE_PRODUCTION_BALANCE.cementInnateRate === 0.02);
+  // 判断4・1: 地図外流入は不足分だけを補い、同ターン再呼び出しで二重化しない
+  const inflow = econ.processOffmapResourceInflow(st);
+  const ironOf = (side) => inflow.byFaction[side].find((e) => e.resourceKey === 'iron');
+  const stockSum = () => st.bases.reduce((a, b) => a + (b.iron || 0) + (b.bauxite || 0), 0);
+  const beforeSecond = stockSum();
+  econ.processOffmapResourceInflow(st);
+  check('判断4: 鉄鋼流入は不足分×充足率（SU210・CN408・TH60・AU66・US556、米ボ鉱320）で二重化しない',
+    ironOf('SU').inflow === 210 && ironOf('CN').inflow === 408 && ironOf('TH').inflow === 60
+    && ironOf('AU').inflow === 66 && ironOf('US').inflow === 556
+    && inflow.byFaction.US.find((e) => e.resourceKey === 'bauxite').inflow === 320
+    && stockSum() === beforeSecond,
+    JSON.stringify(inflow.byFaction));
+  // 援蒋ルート鉄鋼との二重計上防止・遮断条件
+  const stAid = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stAid);
+  stAid.aidRoutes.aid_hk_canton.active = true; stAid.aidRoutes.aid_indochina.active = true;
+  const cnAid = econ.processOffmapResourceInflow(stAid).byFaction.CN[0];
+  const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stBlock);
+  stBlock.bases.find((b) => b.id === 'irkutsk').owner = 'JP';
+  hist.setPair(stBlock, 'JP', 'CN', { alignment: 'hostile', war: true });
+  const blocked = econ.processOffmapResourceInflow(stBlock).byFaction;
+  check('判断4: 援蒋鉄鋼100/Tを差し引き、イルクーツク喪失でソ連流入が細り、開戦で中国流入が港係数になる',
+    cnAid.aidOffset === 100 && cnAid.inflow === 308
+    && blocked.SU[0].factor === 0.15 && blocked.SU[0].need === 140 && blocked.SU[0].inflow === 21 /* イルクーツク弾薬分も需要から外れる */
+    && blocked.CN[0].factor === 0.7 && blocked.CN[0].inflow === 286,
+    JSON.stringify({ cnAid, su: blocked.SU[0], cn: blocked.CN[0] }));
+  // 旧セーブ: 旧施設Lvが残っても流入は需要不足分までで、セメント固有は現行へ同期、v3不変
+  const rawOld = JSON.parse(api.exportStrategicSaveData(st));
+  rawOld.offmapInflowTurn = 9999;
+  const setInd = (id, key, v) => { const b = rawOld.bases.find((x) => x.id === id); b.industry = { ...(b.industry || {}), [key]: v }; };
+  setInd('san_francisco', 'bauxiteMine', 3); setInd('tangshan', 'coalMine', 4);
+  ['shanghai', 'changsha', 'chongqing', 'kunming'].forEach((id) => setInd(id, 'ammoFactory', 1));
+  const backOld = api.importStrategicSaveData(JSON.stringify(rawOld));
+  const cnAmmoOld = backOld.bases.filter((b) => b.owner === 'CN')
+    .reduce((a, b) => a + (b.industry?.ammoFactory || 0), 0);
+  backOld.currentTurn = (backOld.currentTurn || 1) + 1;
+  const cnInflowOld = econ.processOffmapResourceInflow(backOld).byFaction.CN[0];
+  check('判断1〜4・10: 旧セーブ移行で二重化・負値がなく、流入は旧需要の不足分まで（v3不変）',
+    backOld.saveFormatVersion === 3 && backOld.offmapInflowTurn <= backOld.currentTurn
+    && backOld.bases.find((b) => b.id === 'san_francisco').industry.bauxiteMine <= 1
+    && cnAmmoOld === 14 && cnInflowOld.need === 980 && cnInflowOld.inflow === 590
+    && backOld.bases.filter((b) => b.owner === 'JP')
+      .reduce((a, b) => a + (b.prodPerTurn?.cement || 0), 0) === 807
+    && backOld.bases.every((b) => Object.values(b.industry || {}).every((v) => v >= 0)),
+    JSON.stringify({ cnAmmoOld, cnInflowOld }));
+  // wiki明示
+  const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('判断1・4: wikiに西海岸集約と鉄鋼流入の遮断条件が明記される',
+    wikiSrc.includes('東海岸・中西部の工業力も西海岸へ集約')
+    && wikiSrc.includes('シベリア鉄道（イルクーツクを失うとほぼ止まります）')
+    && wikiSrc.includes('鉄鋼70→弾薬70'));
+} catch (e) { check('全拠点点検 判断1〜4・10回帰', false, e.stack); }
 
 };

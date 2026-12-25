@@ -90,6 +90,13 @@
       // ロサンゼルスtier2化（2026-12-25）: tier3時代のセーブでも初期施設・港Lvを
       // 現行定義の下限まで引き上げる（投資超過分は保持し二重化しない）。
       // tier・人口・上限は上の正規化で同期済み。産出・備蓄上限は後段の再計算で追随する
+      // 全拠点規模点検（2026-12-25）: 史実施設の追加・格上げ分を旧セーブへ下限として反映
+      // （投資超過分は保持。削減分は既存投資を消さないため遡及しない）
+      const AUDIT_FLOOR_20261225 = { taipei: ['coalMine'], takao_tw: ['civilianFactory'], tokyo: ['aluminumSmelter'], sydney: ['steelWorks', 'civilianFactory'], calcutta: ['coalMine'], padang: ['coalMine'], kuala_lumpur: ['coalMine'], liaoyang: ['coalMine'], semarang: ['civilianFactory'], phnom_penh: ['civilianFactory'], jinan: ['ammoFactory'], zhengzhou: ['ammoFactory'], xian: ['ammoFactory'], chengdu: ['ammoFactory'], fuzhou: ['civilianFactory'], hangzhou: ['militaryFactory'], qingdao: ['civilianFactory'], tianjin: ['civilianFactory'], beiping: ['civilianFactory'], wuhan: ['civilianFactory'], portland: ['civilianFactory'] };
+      if (ref && AUDIT_FLOOR_20261225[b.id]) {
+        b.industry = { ...(b.industry || {}) };
+        AUDIT_FLOOR_20261225[b.id].forEach((k) => { if ((b.industry[k] || 0) < (ref.industry?.[k] || 0)) b.industry[k] = ref.industry[k]; });
+      }
       if (b.id === 'los_angeles' && ref) {
         b.industry = { ...(b.industry || {}) };
         Object.entries(ref.industry || {}).forEach(([k, v]) => { if ((b.industry[k] || 0) < v) b.industry[k] = v; });
@@ -608,6 +615,14 @@
       });
     } else {
       missingBases.forEach((fb) => st.bases.push(fb));
+    // 全拠点規模点検（2026-12-25）: パレンバン油田5→4・タラカン1→2の再配分を旧セーブへ反映（総量不変）
+    {
+      const pal = st.bases.find((x) => x.id === 'batavia'), tar = st.bases.find((x) => x.id === 'tarakan');
+      if (pal?.industry && tar?.industry && (pal.industry.oilField || 0) >= 5) {
+        pal.industry.oilField -= 1; if ((tar.industry.oilField || 0) <= 1) tar.industry.oilField = (tar.industry.oilField || 0) + 1;
+        recalculateBaseIndustrialCapacity(pal); recalculateBaseIndustrialCapacity(tar);
+      }
+    }
     }
     // 周辺追随で反転した新拠点は守備が消えるため、集約側から差し引いた分を返す（消失防止）
     resyncDeductions.forEach((rec, newId) => {
@@ -679,7 +694,7 @@
         if (!pekFound) pek.discoveredDepositIds = [...(pek.discoveredDepositIds || []), 'sumatra_minas_oil'];
         const palLv = pal.industry?.oilField || 0;
         // 発見済み移転でペカンバルが油田Lv0に固定されないよう最低1Lvを移す（Lv0時は総量+1を許容）
-        const excess = palLv > 0 ? Math.min(palLv, Math.max(1, palLv - 5)) : 0;
+        const excess = palLv > 0 ? Math.min(palLv, Math.max(1, palLv - 4)) : 0; // パレンバン基礎油田は全拠点点検で4Lv
         if (excess > 0) pal.industry.oilField -= excess;
         pek.industry = pek.industry || {};
         pek.industry.oilField = (pek.industry.oilField || 0) + Math.max(excess, pekFound ? 0 : 1);
@@ -967,6 +982,12 @@
     if (!Number.isFinite(parsed.rngSeed)) parsed.rngSeed = 20261216;
     // 天候第1段階: 旧セーブは既定seedで補完（形式v3不変・個体は保存しない）
     parsed.weatherSeed = global.SolomonWeather?.normalizeSeed?.(parsed.weatherSeed) ?? 20261223;
+    // 地図外流入（2026-12-25判断1・4）: 旧セーブには無い追加項目（形式v3不変）。
+    // 異常値で流入が二重化・永久停止しないよう、ターン記録は現在ターン以下へ寄せる
+    parsed.offmapInflowTurn = Number.isFinite(parsed.offmapInflowTurn)
+      ? Math.max(0, Math.min(parsed.currentTurn, Math.round(parsed.offmapInflowTurn))) : 0;
+    if (!parsed.lastOffmapInflow || typeof parsed.lastOffmapInflow !== 'object'
+      || Array.isArray(parsed.lastOffmapInflow)) delete parsed.lastOffmapInflow;
     if (!parsed.mapLayers || typeof parsed.mapLayers !== 'object' || Array.isArray(parsed.mapLayers)) parsed.mapLayers = {};
     if (!['normal', 'forecast', 'off'].includes(parsed.mapLayers.weatherMode)) parsed.mapLayers.weatherMode = 'normal';
     parsed.mapLayers.weatherAnim = parsed.mapLayers.weatherAnim !== false;
@@ -1247,9 +1268,20 @@
       const factions = new Set(getLogi().ALL_FACTIONS || []);
       const baseIds = new Set((parsed.bases || []).map((b) => b.id));
       // レンジャー初期到着ジョブの旧セーブ補完（編入先・艦載機）
+      // 判断14: 東海岸建造6隻の進行中ジョブも回航方式へ読み替える（残日数は保持し、
+      // 建造消費・船台占有から外す。就役済みでジョブが無いセーブには再出現させない）。
+      const HISTORICAL_ARRIVAL_INIT = {
+        build_init_ranger: { preferredFleetId: 'us_1935_pacific', airUnits: { f4b_4: 18, sbu_1: 18 } },
+        build_init_phelps: { fromShipyard: 'ベスレヘム（フォアリバー）' },
+        build_init_quincy: { fromShipyard: 'ベスレヘム（クインシー）' },
+        build_init_porter: { fromShipyard: 'ニューヨーク・シップビルディング（カムデン）' },
+        build_init_vincennes: { fromShipyard: 'ベスレヘム（クインシー）' },
+        build_init_yorktown: { fromShipyard: 'ニューポート・ニューズ', airUnits: { f3f: 18, sb2u: 18 } },
+        build_init_enterprise: { fromShipyard: 'ニューポート・ニューズ', airUnits: { f3f: 18, sb2u: 18 } }
+      };
       (parsed.buildQueue || []).forEach((q) => {
-        if (q && q.id === 'build_init_ranger' && !q.historicalArrival) {
-          q.historicalArrival = { preferredFleetId: 'us_1935_pacific', airUnits: { f4b_4: 18, sbu_1: 18 } };
+        if (q && HISTORICAL_ARRIVAL_INIT[q.id] && !q.historicalArrival) {
+          q.historicalArrival = { ...HISTORICAL_ARRIVAL_INIT[q.id] };
         }
       });
       parsed.buildQueue = (parsed.buildQueue || []).filter((q) => {

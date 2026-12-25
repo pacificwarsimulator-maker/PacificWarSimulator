@@ -8,7 +8,8 @@
   [base-expansion-candidates-2026-12-25.md](base-expansion-candidates-2026-12-25.md)、
   前段階の正本は
   [base-expansion-stage4a-2026-12-25.md](base-expansion-stage4a-2026-12-25.md)。
-- 実装中。pushは後回し（未push・push承認待ち）。
+- 実装・監査・ロサンゼルスtier2化まで完了。push済み（コミット `fc6d5a8`）。
+  公開配信・CI緑化・実機目視は未確認。
 
 ## 原則
 

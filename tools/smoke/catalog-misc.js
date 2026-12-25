@@ -10,9 +10,9 @@ module.exports = async function run(ctx) {
     const bal = world.BASE_PRODUCTION_BALANCE;
     const foodCap = (b) => (b.waterSource === 'none' ? bal.tier3AtollFoodBase : bal.tier3FoodWaterBase) + Math.round((b.population || 0) * bal.tier3FoodWaterPer10k);
     const urbanInnate = (b) => ((b.population || 0) >= bal.urbanTier3PopThreshold && !(b.industry.cementPlant > 0)
-      ? Math.min(bal.urbanTier3CementCap, Math.round((b.population || 0) / 3)) : 0);
+      ? Math.min(bal.urbanTier3CementCap, Math.round((b.population || 0) * bal.urbanTier3CementPer10k)) /* 判断3 */ : 0);
     check('tier3生産ゼロ化: 固有セメントは都市型地方建材のみ、燃料ゼロ、糧食真水は人口連動、施設産出は残る',
-      t3.length === 248 && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
+      t3.length === 251 /* 判断5でtier3 NEUTRAL2件追加 */ && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
         && b.prodPerTurn.cement === b.innateCementProd + (b.industry.cementPlant || 0) * 40
         && b.prodPerTurn.food <= foodCap(b)
         && b.prodPerTurn.water <= (b.waterSource === 'none' ? bal.tier3NoWaterProd : foodCap(b)))
@@ -137,7 +137,7 @@ module.exports = async function run(ctx) {
     };
     const cl16 = clusterAt(1.6, 441, 359), cl10 = clusterAt(1.0, 441, 359);
     check('横画面残課題: 広域クラスタは統合で数が減り、構成員28件以内・画面内ラベルがほぼ出る',
-      cl16.clusters.length <= 24 && cl16.labelled >= cl16.onScreen - 4 && cl10.labelled >= cl10.onScreen - 4
+      cl16.clusters.length <= 24 && cl16.labelled >= cl16.onScreen - 5 /* 全拠点点検2026-12-25のtier分布変更で1件増 */ && cl10.labelled >= cl10.onScreen - 4
       && [...cl16.clusters, ...cl10.clusters].every((n) => n.cluster.length <= 28),
       `1.6=${cl16.clusters.length} labelled=${cl16.labelled}/${cl16.onScreen} 1.0=${cl10.clusters.length} labelled=${cl10.labelled}/${cl10.onScreen}`);
     drawHome(441, 359); // industryStatus が残る実経路でも署名キャッシュで判定する（監査回帰）
@@ -420,5 +420,41 @@ try {
   const r3 = await p3;
   check('保守性: 集約後も別文面の確認は直列に表示され結果が返る', r1 === false && r3 === true);
 } catch (e) { check('保守性回帰', false, e.stack); }
+
+
+  // 全拠点規模点検・歴史考証（2026-12-25）回帰: 格付け逆転・年代先取り・資源産地・内陸港上限
+  try {
+    const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const B = (id) => stA.bases.find((b) => b.id === id);
+    const sumInd = (owner, key) => stA.bases.filter((b) => b.owner === owner).reduce((a, b) => a + (b.industry?.[key] || 0), 0);
+    check('全拠点点検: tier格付け逆転の是正（台北/高雄・天津/昆明・重慶/武漢・ラシオ・フリーマントル・カルカッタ/コロンボ・ハノイ・チタ）',
+      B('taipei').tier === 2 && B('takao_tw').tier === 2 && B('tianjin').tier === 1 && B('kunming').tier === 2
+      && B('chongqing').tier === 2 && B('wuhan').tier === 1 && B('lashio').tier === 3 && B('fremantle').tier === 3
+      && B('calcutta').tier === 1 && B('colombo').tier === 2 && B('hanoi').tier === 2 && B('chita').tier === 2
+      && B('guadalcanal').tier === 3 && B('yanan').tier === 3 && B('urumqi').tier === 3);
+    check('全拠点点検: 1935年に無い大規模飛行場の先取り是正',
+      B('singapore').airbaseLv === 2 && B('colombo').airbaseLv === 0 && B('batavia').airbaseLv === 1
+      && B('san_francisco').airbaseLv === 4 && B('san_diego').airbaseLv === 4 && B('san_diego').portLv === 4
+      && B('seattle').airbaseLv === 3 && B('johnston').airbaseLv === 0
+      && ['iman', 'borzya', 'birobidzhan'].every((id) => B(id).airbaseLv === 1 && B(id).maxAirbaseLv === 2));
+    check('全拠点点検: 資源産地の是正（石炭・鉄鉱・油田・アルミの順位逆転解消）',
+      sumInd('CN', 'coalMine') === 14 && sumInd('JP', 'coalMine') === 13 && sumInd('SU', 'coalMine') === 5 /* 判断2 */
+      && sumInd('CN', 'ironMine') === 3 && sumInd('NL', 'oilField') === 10
+      && B('batavia').industry.oilField === 4 && B('tarakan').industry.oilField === 2
+      && B('tokyo').industry.aluminumSmelter === 1 && !B('nagoya').industry.aluminumSmelter
+      && sumInd('CN', 'civilianFactory') === 41 && sumInd('CN', 'ammoFactory') === 10 /* 判断2 */);
+    check('全拠点点検: 内陸拠点に港上限がなく、チタ糧食が自給域にある',
+      stA.bases.filter((b) => b.portLv === 0).every((b) => b.maxPortLv === 0)
+      && B('chita').prodPerTurn.food >= 60);
+    check('全拠点点検: 旧セーブへ史実施設下限と油田再配分が反映され総量が膨らまない',
+      (() => { const raw = JSON.parse(api.exportStrategicSaveData(stA));
+        const pal = raw.bases.find((b) => b.id === 'batavia'); pal.industry.oilField = 5;
+        const tar = raw.bases.find((b) => b.id === 'tarakan'); tar.industry.oilField = 1;
+        const syd = raw.bases.find((b) => b.id === 'sydney'); syd.industry.steelWorks = 0;
+        const back = api.importStrategicSaveData(JSON.stringify(raw));
+        const nlOil = back.bases.filter((b) => b.owner === 'NL').reduce((a, b) => a + (b.industry?.oilField || 0), 0);
+        return nlOil === 10 && back.bases.find((b) => b.id === 'sydney').industry.steelWorks === 1
+          && back.saveFormatVersion === 3; })());
+  } catch (e) { check('全拠点点検回帰', false, e.stack); }
 
 };

@@ -32,6 +32,27 @@
     ].join('・') || '';
   }
 
+  // 国家人口（1935年・史実概数、判断12）。表示専用で生産・人的資源には接続しない。
+  // 拠点人口は都市人口であり、その合計は国家人口ではない（拠点の選定と密度の結果）。
+  // 概数は国際連盟統計年鑑・Mitchell等の一般的系列に基づく桁と順位の確認用。
+  // 母集団は判断9の人的資源プールの取り方と整合させる（例: UKは本土のみでインド
+  // 除外、JPは内地中心で朝鮮・台湾は別掲、CCPは中国人口の内数で二重に数えない）。
+  const NATIONAL_POPULATION_1935 = {
+    JP: { label: '本土約6,900万人', note: '朝鮮約2,200万人・台湾約550万人は別掲。人的資源は内地中心' },
+    US: { label: '本土約1億2,700万人', note: '人的資源も本土基準' },
+    UK: { label: '本土約4,700万人', note: 'インド約3億6,000万人は別掲。人的資源は本土のみで、英印軍は増勢イベント別枠' },
+    NL: { label: '本土約850万人', note: '蘭印約6,000万人は別掲。人的資源は本土基準で蘭印現地兵は含めない' },
+    AU: { label: '本土約670万人', note: 'ニュージーランド約160万人は別掲。人的資源は豪州本土基準' },
+    IT: { label: '本土約4,300万人', note: '人的資源も本土基準' },
+    DE: { label: '本土約6,700万人', note: '人的資源も本土基準で占領地は含めない' },
+    CN: { label: '約4億8,000万人', note: '人的資源は支配地域の徴兵可能枠で、人口比では低率' },
+    CCP: { label: '根拠地は数百万人級', note: '中国人口の内数で別に足さない。人的資源は1935年実勢ではなく根拠地拡大後の将来上限' },
+    MAN: { label: '約3,200万人', note: '満州国全体の推計。人的資源も満州国基準' },
+    TH: { label: 'シャム本土約1,400万人', note: '人的資源もシャム本土基準' },
+    FR: { label: '本土約4,200万人', note: '仏印約2,100万人は別掲。人的資源は本土込みで仏印現地兵は含めない' },
+    SU: { label: '連邦全体約1億6,500万人', note: '地図内は極東のみ。人的資源は連邦全体のうち極東へ回せる枠の抽象' }
+  };
+
   // 拠点詳細に「1ターン（3日）の資源収支」を産出・消費・純増減・備蓄上限つきで表示する
   function formatBaseProductionSummary(base, factions) {
     const api = global.SolomonLogistics;
@@ -42,8 +63,14 @@
     const rows = api.getAllResourceTypes()
       .map((r) => ({ meta: r, ...(breakdown[r.key] || { produced: 0, consumed: 0, net: 0 }) }))
       .filter((row) => row.produced > 0 || row.consumed > 0 || base.maxStock?.[row.meta.key] === 0);
-    const tierNote0 = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：工業系の固有産出はありません（糧食・真水は人口に応じた少量、人口の多い都市型では地方建材＝セメントも少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
-    if (!rows.length) return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div>${tierNote0}<div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>`;
+    // 判断11・12: tierは1935〜37年の開始時規模（戦時潜在力ではない）、
+    // 拠点人口は都市人口（国家人口ではない）。自軍・同盟拠点の詳細でのみ
+    // この欄が出るため、敵拠点の真値は出さない既存の推定表示は壊れない。
+    const tierLabel = (base.tier || 2) <= 1 ? '主要拠点' : (base.tier || 2) === 2 ? '中規模拠点' : '小拠点';
+    const popMan = Math.max(0, Math.round(base.population || 0));
+    const popNote = `<div style="color:#9bc5e8;font-size:11px;">規模: ${tierLabel}（1935〜37年の開始時規模で、戦時潜在力ではありません。戦時の増強はイベントと建設で表します）／都市人口: ${popMan > 0 ? `約${popMan.toLocaleString()}万人` : 'ほぼなし（前進基地など）'}（この拠点の都市人口で、国家人口ではありません。糧食・真水の都市消費と地方建材の目安です。国家人口は外交画面の各国カードに1935年の概数を別掲します）</div>`;
+    const tierNote0 = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：工業系の固有産出はありません（糧食・真水は都市人口に応じた少量、人口の多い都市型では地方建材＝セメントも少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
+    if (!rows.length) return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div>${popNote}${tierNote0}<div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>`;
 
     const fmt = (n) => Math.round(n).toLocaleString();
     const rowHtml = rows.map((row) => {
@@ -62,7 +89,7 @@
     }).join('');
     const repairNote = (base.industry?.civilianFactory || 0) > 0 && Object.values(base.industryDamage || {}).some((d) => d > 0)
       ? `<div style="color:#94a3b8;font-size:11px;">民需工場の自動復旧が起きたターンはセメントを${api.AUTO_REPAIR_CEMENT_COST ?? 0}消費します（確率事象のため収支には含みません）。</div>` : '';
-    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${tierNote0}${rowHtml}${repairNote}</div>`;
+    return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）<span class="prod-summary-note">輸送・作戦消費、工場・造船の生産消費は含みません（部隊・航空隊の維持消費は含みます）</span></div>${popNote}${tierNote0}${rowHtml}${repairNote}</div>`;
   }
 
   // === 情報設計「今やるべきこと」 ===
@@ -1209,7 +1236,12 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
           + (fp.code === 'TH' ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:5px;font-size:10px;"><span>支援の上限（工作機械/月） <b>${summary.aidCapMonthly}</b>（今月の供与 ${summary.aidUsed}）<br><span style="color:#9bc5e8;">タイへの航空機・装備供与で消費される工作機械は、この上限の範囲内だけです</span></span><span><button type="button" class="chip" data-ally-aidcap="${fp.code}|-30" ${summary.aidCapMonthly <= 0 ? 'disabled' : ''}>−30</button> <button type="button" class="chip" data-ally-aidcap="${fp.code}|30" ${summary.aidCapMonthly >= 300 ? 'disabled' : ''}>＋30</button></span></div>` : '')
           + `</div>`;
       }
-      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">初期工業力: <b>${fp.baseIndustry}</b> / 初期造船枠: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div><div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}${allyRows}</div>`;
+      const natPop = NATIONAL_POPULATION_1935[fp.code];
+      const natPopHtml = natPop ? `<div style="font-size:10px;color:#cbd5e1;margin:2px 0;">国家人口（1935年・史実概数・表示用）: <b>${natPop.label}</b> <span style="color:#9bc5e8;">（${natPop.note}）</span></div>` : '';
+      // 判断8: 英国の貿易輸出枠（本土・帝国総量）と東洋補充の原資（東洋配分）は
+      // 母集団の違う別勘定。全面統一はせず、前提差をここで明示する。
+      const ukAccountHtml = fp.code === 'UK' ? '<div style="font-size:9.5px;color:#fde68a;margin:2px 0;">英国の勘定は二つあります。下の貿易の輸出枠は英国本土と帝国全体の輸出余力（日本が買える上限）で、「英国の東洋補充」欄の本土原資は、そのうち東洋へ回す配分だけを切り取った別勘定です。同じ工作機械でも数え方が違うため、枠の大きさと原資の潤沢さを直接比べないでください。</div>' : '';
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">国力指標（地図外本土含む・表示用）: <b>${fp.baseIndustry}</b> / 造船枠指標: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への感情: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div>${natPopHtml}${ukAccountHtml}<div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}${allyRows}</div>`;
     }).join('');
     // 再描画（配分・貿易・鉄道優先の操作）でスクロール位置が先頭へ戻らないよう保持する。
     // スクロール容器は body 自身ではなく親の .modal-card。初回表示（未open）は先頭から。
@@ -1222,7 +1254,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     const ukOff=global.SolomonStrategicAI?.ukOffmapSummary?.(strategicState);
     const ukResText=ukOff?.resourceBand?Object.entries(ukOff.resourceBand).map(([k,band])=>`${ukOff.resourceLabels?.[k]||k} <b>${playerSide==='UK'?`${ukOff.resourceStock?.[k]??0}`:band}</b>`).join('／'):'';
     const ukArrivalText=ukOff?.arrivalApproach&&ukOff.arrivalApproach.band!=='通常'?`<br>到着港方面の封鎖: <b>${playerSide==='UK'?`到着推定約${Math.round(ukOff.arrivalApproach.factor*100)}%`:ukOff.arrivalApproach.band}</b>（封鎖の弱い港へ振り替えられます）`:'';
-    const ukOffHtml=ukOff?`<div class="box"><b>英国の東洋補充（推定）</b><div style="font-size:10px;color:#9bc5e8;">主力艦・航空機・重装備は英国本土で生産され、船腹を使って東洋へ輸送されます。シンガポール・香港を落としても止まりませんが、欧州情勢と船腹と到着港方面の封鎖で細ります。生産には本土の鉄鋼・アルミ・弾薬・工作機械の原資が要り、商船建造や同盟国供与とも同じ勘定を奪い合います。正確な生産・輸送状況は不明です。</div><div style="font-size:11px;margin-top:4px;">情勢: <b>${ukOff.eraLabel}</b>／東洋への配分: <b>${ukOff.alloc>=0.6?'厚い':ukOff.alloc>=0.4?'通常':'薄い'}</b>${ukResText?`<br>本土原資: ${ukResText}`:''}${ukArrivalText}</div></div>`:'';
+    const ukOffHtml=ukOff?`<div class="box"><b>英国の東洋補充（推定）</b><div style="font-size:10px;color:#9bc5e8;">主力艦・航空機・重装備は英国本土で生産され、船腹を使って東洋へ輸送されます。シンガポール・香港を落としても止まりませんが、欧州情勢と船腹と到着港方面の封鎖で細ります。生産には本土の鉄鋼・アルミ・弾薬・工作機械の原資が要り、商船建造や同盟国供与とも同じ勘定を奪い合います。なお、ここの原資は東洋へ回す配分だけの勘定で、下の各国カードにある英国の貿易輸出枠（本土と帝国全体の輸出余力）とは母集団が違います。正確な生産・輸送状況は不明です。</div><div style="font-size:11px;margin-top:4px;">情勢: <b>${ukOff.eraLabel}</b>／東洋への配分: <b>${ukOff.alloc>=0.6?'厚い':ukOff.alloc>=0.4?'通常':'薄い'}</b>${ukResText?`<br>本土原資: ${ukResText}`:''}${ukArrivalText}</div></div>`:'';
     const usEmg=global.SolomonStrategicAI?.usEmergencySummary?.(strategicState);
     const usEmgHtml=usEmg?`<div class="box"><b>米国の緊急造船（推定）</b><div style="font-size:10px;color:#9bc5e8;">大西洋岸・メキシコ湾岸の新規造船所でリバティ船・ヴィクトリー船・タンカーが量産され、パナマ運河経由で太平洋側へ回航されます。西海岸の造船所を叩いても止まりません。正確な建造量は不明です。</div><div style="font-size:11px;margin-top:4px;">情勢: <b>${usEmg.eraLabel}</b>／造船枠: <b>${usEmg.ways>=12?'最大規模':usEmg.ways>=6?'大規模':usEmg.ways>=2?'拡大中':'小規模'}</b></div></div>`:'';
     const cond=global.SolomonHistorical?.conditionLinkageSummary?.(strategicState);
@@ -1233,7 +1265,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const btn=d.canReconsider?` <button type="button" class="chip ok" data-decision-reopen="${d.id}">${d.status==='pending'?'判断する':'再検討する'}</button>`:'';
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:11px;"><span>${d.category}：${d.title} <span style="color:#9bc5e8;">${label}</span></span><span>${btn}</span></div>`;
     }).join('')}</div>`:'';
-    factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${Math.round(hist.mobilization.aircrew)}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人／艦艇乗員${Math.round((hist.mobilization.navalCrew||0)/10000)}万人／船員${Math.round((hist.mobilization.seamen||0)/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${condHtml}${chinaProcHtml}${ukOffHtml}${usEmgHtml}${decisionHtml}${allocationHtml}<div class="grid-2">${cards}</div>`;
+    factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${Math.round(hist.mobilization.aircrew)}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人／艦艇乗員${Math.round((hist.mobilization.navalCrew||0)/10000)}万人／船員${Math.round((hist.mobilization.seamen||0)/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${condHtml}${chinaProcHtml}${ukOffHtml}${usEmgHtml}${decisionHtml}${allocationHtml}<div class="box" style="font-size:10px;color:#9bc5e8;">各国カードの国家人口は1935年の史実概数（国際連盟統計年鑑・Mitchell等の一般的系列に基づく、桁と順位の確認用）で、表示だけに使います。生産や人的資源の数値には接続していません。拠点の人口は都市人口であり、その合計は国家人口ではありません（どの都市を拠点にしたかで変わります）。人的資源の母集団は国ごとに取り方が違うため、カードの注記に併記しています。</div><div class="grid-2">${cards}</div>`;
     bindAll($('faction-modal-body'), 'data-decision-reopen', (id) => {
       const logs=[]; const r=global.SolomonHistorical.reopenDecision(strategicState,id,logs);
       logs.forEach((x)=>addStratLog&&addStratLog(x,'diplomacy'));
@@ -1462,6 +1494,7 @@ function renderBattleReportHtml(report) {
   global.SolomonStrategicUI = {
     formatEquipmentSummary,
     formatBaseProductionSummary,
+    NATIONAL_POPULATION_1935,
     buildStaffTodoItems,
     renderStaffTodo,
     resetTreeNotice: () => { treeNotice = ''; },
