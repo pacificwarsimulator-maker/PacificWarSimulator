@@ -77,13 +77,14 @@
 
   // ownerTag は文字列、または { tag, exempt: [衝突判定を免除するタグ] }。
   // 拠点ラベルは自マーカーだけ免除し、詳細文・兵科アイコンとは衝突させるために使う。
-  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null, spacing = 0, preWidth = null) {
+  function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null, spacing = 0, preWidth = null, gapX = 3, gapY = 2) {
     const tag = ownerTag && typeof ownerTag === 'object' ? ownerTag.tag : ownerTag;
     const exempt = new Set(ownerTag && typeof ownerTag === 'object' ? (ownerTag.exempt || []) : (ownerTag ? [ownerTag] : []));
     const rect = { x: x - padX, y: y - topOff, w: (preWidth === null ? spacedWidth(ctx, text, font, spacing) : preWidth) + padX * 2, h: boxH };
     if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
     if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
-    if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + 3 < e.x || e.x + e.w + 3 < rect.x || rect.y + rect.h + 2 < e.y || e.y + e.h + 2 < rect.y))) return null;
+    // 隙間は既定で横3px・縦2px。最終フォールバックだけ1pxへ緩める（横画面残り2026-12-26）
+    if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + gapX < e.x || e.x + e.w + gapX < rect.x || rect.y + rect.h + gapY < e.y || e.y + e.h + gapY < rect.y))) return null;
     if (tag) rect.ownerTag = tag;
     occupied.push(rect);
     return rect;
@@ -121,7 +122,7 @@
   // （選択中・原料不足・交戦発生など、旧ピルの枠色が担っていた区別を残すため）。
   function drawHaloLabel(ctx, text, x, y, font, textColor, accentColor, w, h, occupied, boxH = 13, bounds, onPlaced = null, ownerTag = null, opts = null) {
     const spacing = opts?.spacing || 0, accentWidth = opts?.accentWidth ?? 1.6;
-    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag, spacing);
+    const rect = tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, 3, 9, bounds, ownerTag, spacing, null, opts?.gapX ?? 3, opts?.gapY ?? 2);
     if (!rect) return false;
     const prevFont = ctx.font;
     ctx.font = font;

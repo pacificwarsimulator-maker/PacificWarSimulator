@@ -51,9 +51,11 @@ canvas:active { cursor: grabbing; }
 #toggle-right { right: calc(7px + env(safe-area-inset-right));}
 
 
-/* レイヤーバー（2026-12-25）: 狭いマップ幅では6ボタンがパネル開閉ボタンへ
-   重ならないよう、バー内だけ横スクロールさせる（実表示は実機確認待ち）。 */
-.layer-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 124px); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; padding-bottom: 2px; }
+/* レイヤーバー（2026-12-25、確保幅は2026-12-26に拡大）: 狭いマップ幅では6ボタンが
+   パネル開閉ボタンへ重ならないよう、バー内だけ横スクロールさせる。開閉ボタン実幅の
+   記録（約62px）と算術（約50px）のどちらでも重ならないよう片側73pxを確保し、
+   セーフエリア分も引く（中央配置のため大きい側に合わせる）。 */
+.layer-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 146px); max-width: calc(100% - 146px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; padding-bottom: 2px; }
 .layer-bar::-webkit-scrollbar { display: none; }
 .layer-btn { height: 32px; padding: 0 7px; border-radius: 4px; font-size: 10.5px; white-space: nowrap; flex: 0 0 auto; }
 .zoom-controls { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 5px; z-index: 5; }

@@ -283,10 +283,12 @@
       ...gridLabelRects(w, h)
     );
   }
-  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9) =>
-    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS);
-  const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13) =>
-    window.SolomonMapHelpers.drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH, LABEL_BOUNDS);
+  // ownerTag/exempt配線（横画面残り2026-12-26）: アイコン占有を登録しても自ラベルが
+  // 自アイコンに当たって消えないよう、戦略側と同じ免除を渡せるようにする。
+  const tryPlaceLabel = (ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, ownerTag = null) =>
+    window.SolomonMapHelpers.tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH, padX, topOff, LABEL_BOUNDS, ownerTag);
+  const drawPillBadge = (ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH = 13, ownerTag = null) =>
+    window.SolomonMapHelpers.drawPillBadge(ctx, text, x, y, font, bg, textColor, borderColor, w, h, occupied, boxH, LABEL_BOUNDS, null, ownerTag);
 
   function drawDynamicTerrain(ctx, w, h) {
     // 実海岸線（Natural Earth 50m）を接触点中心で切り出して描く
@@ -478,11 +480,13 @@
       ctx.font = 'bold 9.5px sans-serif';
       const tw = ctx.measureText(label).width;
       const lx = Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5));
-      const ly = Math.max(14, Math.min(h - 14, pos.y + 3));
-      drawPillBadge(ctx, label, lx, ly, 'bold 9.5px sans-serif',
-        isOwn ? 'rgba(10, 24, 40, 0.90)' : 'rgba(12, 18, 28, 0.76)',
-        isOwn ? '#fff3c4' : '#94a3b8',
-        isOwn ? col : 'rgba(148, 163, 184, 0.5)', w, h, occupied, 13);
+      // 候補探索（監査2026-12-26）: 中心固定だと同位置のアイコン占有で消えた
+      for (const ly of [pos.y + 3, pos.y + r + 14, pos.y - r - 6, pos.y + 20, pos.y - 14]) {
+        if (drawPillBadge(ctx, label, lx, Math.max(14, Math.min(h - 14, ly)), 'bold 9.5px sans-serif',
+          isOwn ? 'rgba(10, 24, 40, 0.90)' : 'rgba(12, 18, 28, 0.76)',
+          isOwn ? '#fff3c4' : '#94a3b8',
+          isOwn ? col : 'rgba(148, 163, 184, 0.5)', w, h, occupied, 13)) break;
+      }
     });
     ctx.restore();
   }
@@ -525,7 +529,7 @@
     ctx.drawImage(fogCanvas, 0, 0, w, h);
   }
 
-  function drawReconSectorPreview(ctx, w, h, pxPerNm, sourceUnit, preview, reconWidthNm) {
+  function drawReconSectorPreview(ctx, w, h, pxPerNm, sourceUnit, preview, reconWidthNm, occupied = null) {
     const logistics = global.SolomonLogistics, airApi = global.SolomonAircraft;
     if (!logistics || !airApi || !sourceUnit || !preview) return;
     const lines = airApi.computeReconSectorLines(sourceUnit.lat, sourceUnit.lon, preview.bearingDeg, preview.rangeNm, preview.spreadDeg, preview.lineCount);
@@ -553,7 +557,14 @@
       ctx.strokeStyle = 'rgba(149, 222, 100, 0.90)'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
       ctx.beginPath(); ctx.moveTo(originPt.x, originPt.y); ctx.lineTo(tPx.x, tPx.y); ctx.lineTo(cPx.x, cPx.y); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#b7eb8f'; ctx.beginPath(); ctx.arc(tPx.x, tPx.y, 3.2, 0, Math.PI * 2); ctx.fill();
-      ctx.font = 'bold 9px monospace'; ctx.fillStyle = '#d9f7be'; ctx.fillText(`#${ln.lineIndex}(${String(ln.bearingDeg).padStart(3, '0')}°)`, tPx.x + 5, tPx.y - 3);
+      ctx.font = 'bold 9px monospace'; ctx.fillStyle = '#d9f7be';
+      const lineLabel = `#${ln.lineIndex}(${String(ln.bearingDeg).padStart(3, '0')}°)`;
+      ctx.fillText(lineLabel, tPx.x + 5, tPx.y - 3);
+      // 転回点と線番号を占有登録し、後段の艦隊・拠点ラベルが上に乗らないようにする
+      // （横画面残り2026-12-26。帯・線自体は登録しない）
+      if (occupied) occupied.push(
+        { x: tPx.x - 4, y: tPx.y - 4, w: 8, h: 8, ownerTag: 'reconPreview' },
+        { x: tPx.x + 4, y: tPx.y - 12, w: ctx.measureText(lineLabel).width + 2, h: 12, ownerTag: 'reconPreview' });
     });
     ctx.restore();
   }
@@ -633,9 +644,45 @@
       drawRangeRing(ctx, geoToPixel(state.strikeSource.lat, state.strikeSource.lon, w, h), state.strikePreview.maxRangeNm * pxPerNm, 'rgba(255, 120, 117, 0.62)', 'rgba(255, 120, 117, 0.06)', [6, 4], `攻撃行動半径(${state.strikePreview.maxRangeNm}nm)`, 'rgba(255, 163, 158, 0.92)', ringLabels);
       ctx.restore();
     }
-    if (state?.reconPreview && state?.reconSource) drawReconSectorPreview(ctx, w, h, pxPerNm, state.reconSource, state.reconPreview, state.reconWidthNm || 24);
+    if (state?.reconPreview && state?.reconSource) drawReconSectorPreview(ctx, w, h, pxPerNm, state.reconSource, state.reconPreview, state.reconWidthNm || 24, occupied);
 
     const selFleetId = selType === 'fleet' ? selId : null;
+    // アイコン占有の事前登録（横画面残り2026-12-26）: 後段描画のアイコン・番号が
+    // 先行ラベルを塗り潰さないよう、艦隊・拠点アイコンと選択中waypoint点・番号を
+    // ラベル配置前に登録する。自ラベルは ownerTag 免除で自アイコンを避けなくてよい。
+    allFleets.forEach((f) => {
+      const disp = getFleetDisplayInfo(f, playerSide);
+      if (!disp) return;
+      const pos = geoToPixel(disp.lat, disp.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
+      const isSelF = f.id === selFleetId;
+      const half = isSelF ? 16 : 10;
+      occupied.push({ x: pos.x - half, y: pos.y - half, w: half * 2, h: half * 2, ownerTag: `fleetMarker:${f.id}` });
+    });
+    baseList.forEach((b) => {
+      if (logistics?.isBaseKnownTo && !logistics.isBaseKnownTo(b, playerSide)) return;
+      const pos = geoToPixel(b.lat, b.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
+      const isSelB = selType === 'base' && b.id === selId;
+      const half = isSelB ? 16 : b.groundBattle?.active ? 13 : 8;
+      occupied.push({ x: pos.x - half, y: pos.y - half, w: half * 2, h: half * 2, ownerTag: `baseMarker:${b.id}` });
+      if (view.scale >= 1.6 && b.owner === playerSide) {
+        const airSpec = logistics?.getBaseAirSpec(b);
+        ctx.font = 'bold 8.5px sans-serif';
+        if (airSpec?.lv > 0) occupied.push({ x: pos.x - 23, y: pos.y - 19, w: ctx.measureText(`${airSpec.shortIcon}${airSpec.lv}`).width + 2, h: 11, ownerTag: `baseDecor:${b.id}` });
+        if (b.portLv > 0) occupied.push({ x: pos.x + 5, y: pos.y + 6, w: ctx.measureText(`[泊${b.portLv}]`).width + 2, h: 11, ownerTag: `baseDecor:${b.id}` });
+      }
+    });
+    friendlyFleets.forEach((f) => {
+      if (!f.waypoints?.length || f.id !== selFleetId) return;
+      f.waypoints.forEach((gp, i) => {
+        const sp = geoToPixel(gp[0], gp[1], w, h);
+        ctx.font = 'bold 8.5px sans-serif';
+        occupied.push(
+          { x: sp.x - 5, y: sp.y - 5, w: 10, h: 10, ownerTag: 'waypoint' },
+          { x: sp.x + 5, y: sp.y - 13, w: ctx.measureText(String(i + 1)).width + 2, h: 11, ownerTag: 'waypoint' });
+      });
+    });
     allFleets.forEach((f) => {
       const disp = getFleetDisplayInfo(f, playerSide);
       if (!disp) return;
@@ -669,9 +716,26 @@
       const baseLabel = f.owner === playerSide ? `${statusTags}${f.short}` : (disp.detailLevel >= 2 ? f.short : (isSub ? '敵潜反応' : '敵艦影'));
       const badgeLabel = isGhost ? `※${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
-      drawPillBadge(ctx, badgeLabel, pos.x - ctx.measureText(badgeLabel).width * 0.5, pos.y - 14 - (isSel ? 4 : 0), font,
-        isSel ? 'rgba(32, 24, 6, 0.92)' : isGhost ? 'rgba(18, 22, 32, 0.84)' : 'rgba(6, 18, 30, 0.86)',
-        isSel ? '#fff3c4' : isGhost ? '#ffd599' : '#eef7ff', isSel ? '#ffd166' : col, w, h, occupied);
+      // 候補探索（横画面残り2026-12-26）: アイコン占有登録で単一候補が塞がれても
+      // 脱落に変換しないよう上下左右を試す。自アイコンは免除。
+      const btw = ctx.measureText(badgeLabel).width;
+      const fleetCands = [
+        [pos.x - btw * 0.5, pos.y - 14 - (isSel ? 4 : 0)],
+        [pos.x - btw * 0.5, pos.y + 22 + (isSel ? 4 : 0)],
+        [pos.x + 13 + (isSel ? 5 : 0), pos.y + 3.5],
+        [pos.x - btw - 13 - (isSel ? 5 : 0), pos.y + 3.5],
+        [pos.x + 13 + (isSel ? 5 : 0), pos.y - 14 - (isSel ? 4 : 0)],
+        [pos.x - btw - 13 - (isSel ? 5 : 0), pos.y - 14 - (isSel ? 4 : 0)],
+        [pos.x + 13 + (isSel ? 5 : 0), pos.y + 22 + (isSel ? 4 : 0)],
+        [pos.x - btw - 13 - (isSel ? 5 : 0), pos.y + 22 + (isSel ? 4 : 0)],
+        [Math.max(6, Math.min(w - btw - 6, pos.x - btw * 0.5)), Math.max(14, Math.min(h - 8, pos.y + 22 + (isSel ? 4 : 0)))],
+        [Math.max(6, Math.min(w - btw - 6, pos.x - btw * 0.5)), Math.max(14, Math.min(h - 8, pos.y - 14 - (isSel ? 4 : 0)))]];
+      for (const [lx, ly] of fleetCands) {
+        if (drawPillBadge(ctx, badgeLabel, lx, ly, font,
+          isSel ? 'rgba(32, 24, 6, 0.92)' : isGhost ? 'rgba(18, 22, 32, 0.84)' : 'rgba(6, 18, 30, 0.86)',
+          isSel ? '#fff3c4' : isGhost ? '#ffd599' : '#eef7ff', isSel ? '#ffd166' : col, w, h, occupied, 13,
+          { tag: `fleetLabel:${f.id}`, exempt: [`fleetMarker:${f.id}`] })) break;
+      }
       ctx.restore();
     });
 
@@ -708,11 +772,27 @@
       const font = isSel ? 'bold 11px sans-serif' : '10.5px sans-serif';
       ctx.font = font;
       const tw = ctx.measureText(labelText).width, pad = Math.min(8, Math.max(0, (view.scale - 1.0) * 1.2));
-      drawPillBadge(ctx, labelText, isSel ? pos.x - tw * 0.5 : (b.labelSide === 'left' ? pos.x - tw - 11 - pad : pos.x + 11 + pad),
-        isSel ? pos.y - 21 - pad * 0.5 : pos.y + 4, font,
-        isGroundBattle ? 'rgba(62, 24, 10, 0.92)' : isSel ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.80)',
-        isGroundBattle ? '#ffd591' : isSel ? '#fff3c4' : '#d6e9fa',
-        isGroundBattle ? '#ff9f43' : isSel ? 'rgba(255, 209, 102, 0.75)' : null, w, h, occupied);
+      // 候補探索（横画面残り2026-12-26）: 従来位置を先頭に、反対側・上下を試す。
+      // 自アイコン・自装飾は免除（装飾は自ラベルで覆ってもよい従来の見え方を保つ）。
+      const primaryX = isSel ? pos.x - tw * 0.5 : (b.labelSide === 'left' ? pos.x - tw - 11 - pad : pos.x + 11 + pad);
+      const primaryY = isSel ? pos.y - 21 - pad * 0.5 : pos.y + 4;
+      const baseCands = [
+        [primaryX, primaryY],
+        [b.labelSide === 'left' ? pos.x + 11 + pad : pos.x - tw - 11 - pad, pos.y + 4],
+        [pos.x - tw * 0.5, pos.y - 16 - pad * 0.5],
+        [pos.x - tw * 0.5, pos.y + 24 + pad * 0.5],
+        [pos.x + 11 + pad, pos.y - 16 - pad * 0.5],
+        [pos.x - tw - 11 - pad, pos.y - 16 - pad * 0.5],
+        [pos.x + 11 + pad, pos.y + 24 + pad * 0.5],
+        [pos.x - tw - 11 - pad, pos.y + 24 + pad * 0.5],
+        [Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5)), Math.max(14, Math.min(h - 8, pos.y + 24 + pad * 0.5))]];
+      for (const [lx, ly] of baseCands) {
+        if (drawPillBadge(ctx, labelText, lx, ly, font,
+          isGroundBattle ? 'rgba(62, 24, 10, 0.92)' : isSel ? 'rgba(24, 20, 8, 0.92)' : 'rgba(4, 12, 20, 0.80)',
+          isGroundBattle ? '#ffd591' : isSel ? '#fff3c4' : '#d6e9fa',
+          isGroundBattle ? '#ff9f43' : isSel ? 'rgba(255, 209, 102, 0.75)' : null, w, h, occupied, 13,
+          { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`, `baseDecor:${b.id}`] })) break;
+      }
       ctx.restore();
     });
 
@@ -752,10 +832,17 @@
       ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
-      drawPillBadge(ctx, `※${cm.label || '交戦発生'}`, pos.x + 12, pos.y + 12, 'bold 9.5px sans-serif',
-        isAsw ? 'rgba(10, 34, 58, 0.94)' : isGround ? 'rgba(58, 28, 10, 0.94)' : 'rgba(68, 12, 16, 0.94)',
-        isAsw ? '#bae7ff' : isGround ? '#ffd591' : '#ffd6d6',
-        isAsw ? '#40a9ff' : isGround ? '#ff9f43' : '#ff4d4f', w, h, occupied, 13);
+      // 候補探索（監査2026-12-26）: 同位置アイコン占有で単一候補が消えた退行の修正
+      ctx.font = 'bold 9.5px sans-serif';
+      const cmLabel = `※${cm.label || '交戦発生'}`, cmTw = ctx.measureText(cmLabel).width;
+      const cmCands = [[pos.x + 12, pos.y + 12], [pos.x + 12, pos.y + 26], [pos.x - cmTw - 12, pos.y + 12],
+        [pos.x - cmTw * 0.5, pos.y + 30], [pos.x - cmTw * 0.5, pos.y - 22], [pos.x + 12, pos.y - 12], [pos.x - cmTw - 12, pos.y - 12]];
+      for (const [lx, ly] of cmCands) {
+        if (drawPillBadge(ctx, cmLabel, lx, ly, 'bold 9.5px sans-serif',
+          isAsw ? 'rgba(10, 34, 58, 0.94)' : isGround ? 'rgba(58, 28, 10, 0.94)' : 'rgba(68, 12, 16, 0.94)',
+          isAsw ? '#bae7ff' : isGround ? '#ffd591' : '#ffd6d6',
+          isAsw ? '#40a9ff' : isGround ? '#ff9f43' : '#ff4d4f', w, h, occupied, 13)) break;
+      }
       ctx.restore();
     });
 
@@ -771,7 +858,12 @@
       ctx.fillStyle = col; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.moveTo(pos.x, pos.y - 6.5); ctx.lineTo(pos.x + 5.5, pos.y + 4.5); ctx.lineTo(pos.x, pos.y + 2); ctx.lineTo(pos.x - 5.5, pos.y + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
       const targetTag = fl.owner === playerSide && fl.mission === 'strike' && fl.status === 'outbound' && fl.targetShort ? `→${fl.targetShort}` : '';
-      drawPillBadge(ctx, `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '[触接]' : ''}(${totalPlanes})`, pos.x + 8, pos.y + 3, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12);
+      const flLabel = `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '[触接]' : ''}(${totalPlanes})`;
+      ctx.font = 'bold 9px sans-serif';
+      const flTw = ctx.measureText(flLabel).width;
+      for (const [lx, ly] of [[pos.x + 8, pos.y + 3], [pos.x + 8, pos.y + 17], [pos.x - flTw - 8, pos.y + 3], [pos.x - flTw * 0.5, pos.y + 20], [pos.x - flTw * 0.5, pos.y - 12]]) {
+        if (drawPillBadge(ctx, flLabel, lx, ly, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12)) break;
+      }
       ctx.restore();
     });
 

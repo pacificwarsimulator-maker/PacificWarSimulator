@@ -669,7 +669,7 @@
 
   // 横スクロール列フェード動的化（2026-12-24）: 溢れなし／末尾到達=フェードなし、
   // 先頭=右フェードのみ、途中=左右フェード。対象はヘッダーナビとモーダル内横スクロール列。
-  const SCROLL_FADE_SELECTOR = '.header-nav, .hoi-tabs, .hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips, .hoi-bonus-strip';
+  const SCROLL_FADE_SELECTOR = '.header-nav, .hoi-tabs, .hoi-head-bar, .hoi-extra-bar .chip-row, .wiki-chips, .hoi-bonus-strip, .layer-bar, .enc-filters';
   function updateScrollFade(el) {
     if (!el || !el.classList) return;
     const max = (el.scrollWidth || 0) - (el.clientWidth || 0);

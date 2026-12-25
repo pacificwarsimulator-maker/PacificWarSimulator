@@ -298,18 +298,34 @@
       }
       if (group.length === 1) { group[0].x += 12; group[0].y += 10; }
       else if (group.length <= 8) {
+        // リング中心はグループ重心に統一（監査2026-12-26: 各艦隊の真位置中心だと
+        // 真位置のずれがそのまま表示ずれになり、船体が完全一致し得た）
+        const cx = group.reduce((a, n) => a + n.baseX, 0) / group.length;
+        const cy = group.reduce((a, n) => a + n.baseY, 0) / group.length;
         const radius = Math.min(34, 17 + group.length * 2.5);
-        group.forEach((nd, k) => { const a = -Math.PI * 0.25 + (k * Math.PI * 2) / group.length; nd.x = nd.baseX + Math.cos(a) * radius; nd.y = nd.baseY + Math.sin(a) * radius; });
+        group.forEach((nd, k) => { const a = -Math.PI * 0.25 + (k * Math.PI * 2) / group.length; nd.x = cx + Math.cos(a) * radius; nd.y = cy + Math.sin(a) * radius; });
       } else {
         // 二重円化（2026-12-24）: 9部隊以上は内円8（半径20px）＋外円残り（半径38px）。
         // 選択中・自軍を内円優先（安定ソートで同順位は入力順を保ち、占有登録・描画・
         // 当たり判定の3呼び出しで同一配置になる）。「他N部隊」集約はしない。
         const prio = (nd) => (opts.selType === 'fleet' && opts.selId === nd.fleet.id) ? 0
           : (opts.playerSide && nd.fleet.owner === opts.playerSide) ? 1 : 2;
+        const cx = group.reduce((a, n) => a + n.baseX, 0) / group.length;
+        const cy = group.reduce((a, n) => a + n.baseY, 0) / group.length;
         const ordered = group.slice().sort((a, b) => prio(a) - prio(b));
-        const inner = ordered.slice(0, 8), outer = ordered.slice(8);
-        inner.forEach((nd, k) => { const a = -Math.PI * 0.25 + (k * Math.PI * 2) / inner.length; nd.x = nd.baseX + Math.cos(a) * 20; nd.y = nd.baseY + Math.sin(a) * 20; });
-        outer.forEach((nd, k) => { const a = -Math.PI * 0.25 + Math.PI / outer.length + (k * Math.PI * 2) / outer.length; nd.x = nd.baseX + Math.cos(a) * 38; nd.y = nd.baseY + Math.sin(a) * 38; });
+        const inner = ordered.slice(0, 8), rest = ordered.slice(8);
+        inner.forEach((nd, k) => { const a = -Math.PI * 0.25 + (k * Math.PI * 2) / inner.length; nd.x = cx + Math.cos(a) * 20; nd.y = cy + Math.sin(a) * 20; });
+        if (group.length < 24) {
+          rest.forEach((nd, k) => { const a = -Math.PI * 0.25 + Math.PI / rest.length + (k * Math.PI * 2) / rest.length; nd.x = cx + Math.cos(a) * 38; nd.y = cy + Math.sin(a) * 38; });
+        } else {
+          // 三重円化（横画面残り2026-12-26）: 24部隊以上は外円間隔が内円（15.3px）より
+          // 密になるため、残りを中円（半径38px）と外円（半径56px）へ二分する。
+          // 30部隊で内8・中11・外11、間隔15.3／21.5／31.7px。内円8の優先枠は維持。
+          const midCount = Math.ceil(rest.length / 2);
+          const mid = rest.slice(0, midCount), outer = rest.slice(midCount);
+          mid.forEach((nd, k) => { const a = -Math.PI * 0.25 + Math.PI / mid.length + (k * Math.PI * 2) / mid.length; nd.x = cx + Math.cos(a) * 38; nd.y = cy + Math.sin(a) * 38; });
+          outer.forEach((nd, k) => { const a = -Math.PI * 0.25 + Math.PI / Math.max(1, outer.length) + (k * Math.PI * 2) / Math.max(1, outer.length); nd.x = cx + Math.cos(a) * 56; nd.y = cy + Math.sin(a) * 56; });
+        }
       }
     }
     return nodes;
@@ -318,18 +334,28 @@
   // ラベル配置の外周は画面端近くまで使い、上部ボタン・凡例・ズーム等の実在する重なりだけを
   // occupied へ登録して避ける（上端44pxを全幅で空けると画面端拠点のラベルが脱落する）。
   const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
+  // 最終フォールバック走査オフセット（半径80px・4px刻み・近い順）は定数のため一度だけ構築
+  const FB_OFFSETS = (() => {
+    const arr = [];
+    for (let dx = -80; dx <= 80; dx += 4) for (let dy = -80; dy <= 80; dy += 4) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= 80 * 80) arr.push([d2, dx, dy]);
+    }
+    return arr.sort((a, b) => a[0] - b[0]);
+  })();
   function registerMapOverlayOccupied(occupied, w, h, s, layers) {
     // レイヤーバー実幅は6ボタンで約231px（監査2026-12-24: 旧212px登録では両端約9px不足し
     // ラベルがボタン下へ入った）。非表示状態は「補給×」等3文字で1ボタン約6px太るため
-    // 状態に応じて加算する（監査2026-12-25）。max-width: calc(100% - 124px) とも揃える。
+    // 状態に応じて加算する（監査2026-12-25）。CSSの max-width（片側73px確保＋
+    // セーフエリア、横画面残り2026-12-26）と揃える。
+    const sa = window.SolomonMapHelpers.safeAreaInsets ? window.SolomonMapHelpers.safeAreaInsets() : { left: 0, right: 0, bottom: 0 };
     const offCount = (supplyLayerMode(layers) === 'off' ? 1 : 0)
       + (reconLayerMode(layers) === 'off' ? 1 : 0)
       + (layers?.weatherMode === 'off' ? 1 : 0);
-    const layerW = Math.min(231 + offCount * 6, Math.max(0, w - 124));
+    const layerW = Math.min(231 + offCount * 6, Math.max(0, w - 146 - 2 * Math.max(sa.left, sa.right)));
     // 実寸化（2026-12-24）: 情報／報告ボタンは top7px・高さ32px・実幅約62px、
     // レイヤーバーも top7px・高さ32px。旧登録（78x42）は広すぎて端ラベルを脱落させた。
     // セーフエリア分だけボタンが内側へ寄るため、占有もその分広げる（監査2026-12-24）。
-    const sa = window.SolomonMapHelpers.safeAreaInsets ? window.SolomonMapHelpers.safeAreaInsets() : { left: 0, right: 0, bottom: 0 };
     occupied.push(
       { x: 0, y: 0, w: 64 + sa.left, h: 39, ownerTag: 'mapOverlay' },
       { x: w - 64 - sa.right, y: 0, w: 64 + sa.right, h: 39, ownerTag: 'mapOverlay' },
@@ -3312,8 +3338,11 @@
       const radius = (tier === 1 ? 6.4 : tier === 2 ? 5.2 : 4.3) + 0.5 * lodAlpha(s, LOD_BOUNDARIES[2]);
       const friendly = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide));
       const decor = (x, y, dw, dh) => occupied.push({ x, y, w: dw, h: dh, ownerTag: `baseDecor:${b.id}` });
+      // 刻み・地形点は最終フォールバックで自ラベル免除する小装飾として分ける（横画面残り2026-12-26。
+      // 不足バッジ・要塞・交戦バッジ等の意味ある装飾は免除しない）
+      const decorMinor = (x, y, dw, dh) => occupied.push({ x, y, w: dw, h: dh, ownerTag: `baseDecorMinor:${b.id}` });
       const ticksShown = friendly && lodAlpha(s, 5) > 0.01 && ((b.portLv || 0) > 0 || (b.airbaseLv || 0) > 0);
-      if (ticksShown) decor(node.x - 6.4, node.y + radius + 1.8, 12.8, 3.0);
+      if (ticksShown) decorMinor(node.x - 6.4, node.y + radius + 1.8, 12.8, 3.0);
       if (b.groundBattle?.active) {
         decor(node.x + radius + 1.5, node.y - 4.6, 9.2, 9.2); // ⚔バッジ（右中）
         const involved = friendly || (b.groundUnits || []).some((u) => !u.marching && (u.manpower || 0) > 0
@@ -3324,7 +3353,7 @@
       if (friendly && (dockedCountByBase.get(b.id) || 0) > 0) decor(node.x + radius - 2.5, node.y - radius - 7.5, 10, 10);
       if (friendly && shortageOf(b).length) decor(node.x - radius - 7.5, node.y - radius - 7.5, 10, 10);
       if (friendly && lodAlpha(s, DETAIL_SCALE) > 0.01 && (b.fortLevel || 0) > 0) decor(node.x - 11, node.y - radius - 8, 22, 4.5);
-      if (lodAlpha(s, DETAIL_SCALE) > 0.01 && TERRAIN_DOT[b.battleTerrain]) decor(node.x - radius - 8.5, node.y + radius - 2.5, 7, 7);
+      if (lodAlpha(s, DETAIL_SCALE) > 0.01 && TERRAIN_DOT[b.battleTerrain]) decorMinor(node.x - radius - 8.5, node.y + radius - 2.5, 7, 7);
     });
     // 艦隊マーカー・航跡も拠点ラベル配置前に占有登録する（艦隊は後段描画のため、
     // 登録しないと船体・航跡が拠点名を覆う。監査2026-12-21）
@@ -3571,11 +3600,43 @@
               [pos.x + radius + d * 0.8, pos.y - radius - d * 0.7], [pos.x - stw - radius - d * 0.8, pos.y - radius - d * 0.7],
               [pos.x + radius + d * 0.8, pos.y + radius + d * 0.7 + 7], [pos.x - stw - radius - d * 0.8, pos.y + radius + d * 0.7 + 7]);
           }
+          let smallPlaced = false;
           for (const [lx, ly] of smallCands) {
             if (drawHaloLabel(ctx, bLabel, lx, ly, smallFont, isSel ? '#ffffff' : hasShortage ? '#fde68a' : '#e2e8f0', bAccent, w, h, occupied, 11, labelAlpha * nodeAlphaOf(node) > 0.2 ? { type: 'base', item: b } : null, { tag: `baseLabel:${b.id}`, exempt: [`baseMarker:${b.id}`] }, { spacing: smallSpacing, accentWidth: 1.0 })) {
               const tx = Math.max(lx, Math.min(lx + stw, pos.x)), ty = Math.max(ly - 8, Math.min(ly + 3, pos.y));
               leaderLines.push([pos.x, pos.y, tx, ty, labelAlpha * nodeAlphaOf(node)]); // 引き出し線もラベルと同じ実効濃度（監査2026-12-21）
+              smallPlaced = true;
               break;
+            }
+          }
+          if (!smallPlaced) {
+            // 最終フォールバック（横画面残り2026-12-26）: 離散候補格子が空き矩形を拾えない
+            // 過密地（満州・北海道）の脱落救済。全候補失敗時のみ発動し既存配置は変えない。
+            // 8px文字（tier3は通常8.5pxで再試行が小さくなっていなかった）＋隙間1px＋
+            // 自小装飾（刻み・地形点）免除で、マーカー中心から半径80px以内を4px刻みで
+            // 近い順に走査する。占有は検索範囲で事前絞り込みし早期終了する。
+            const fbFont = (isSel || bTier === 1) ? 'bold 9px sans-serif' : '8px sans-serif';
+            const fbSpacing = bTier === 1 ? 0.8 : 0;
+            const ftw = spacedTextWidth(ctx, bLabel, fbFont, fbSpacing);
+            const nearOcc = occupied.filter((e) => e.x < pos.x + 88 + ftw * 0.5 && e.x + e.w > pos.x - 88 - ftw
+              && e.y < pos.y + 88 && e.y + e.h > pos.y - 88);
+            const fbExempt = new Set([`baseMarker:${b.id}`, `baseDecorMinor:${b.id}`]);
+            for (const [, dx, dy] of FB_OFFSETS) {
+              const lx = pos.x + dx - ftw * 0.5, ly = pos.y + dy + 3.5;
+              const rect = { x: lx - 3, y: ly - 9, w: ftw + 6, h: 10 };
+              // 自マーカーを覆う候補は除外（監査2026-12-26: 通化で中心一致しマーカーが消えた）
+              if (rect.x < pos.x && rect.x + rect.w > pos.x
+                && rect.y < pos.y && rect.y + rect.h > pos.y) continue;
+              if (rect.x < LABEL_BOUNDS.left || rect.x + rect.w > w - LABEL_BOUNDS.right
+                || rect.y < LABEL_BOUNDS.top || rect.y + rect.h > h - LABEL_BOUNDS.bottom) continue;
+              if (rect.x + rect.w > w - LABEL_BOUNDS.cornerRight && rect.y + rect.h > h - LABEL_BOUNDS.cornerBottom) continue;
+              if (nearOcc.some((e) => !fbExempt.has(e.ownerTag)
+                && !(rect.x + rect.w + 1 < e.x || e.x + e.w + 1 < rect.x || rect.y + rect.h + 1 < e.y || e.y + e.h + 1 < rect.y))) continue;
+              if (drawHaloLabel(ctx, bLabel, lx, ly, fbFont, isSel ? '#ffffff' : hasShortage ? '#fde68a' : '#e2e8f0', bAccent, w, h, occupied, 10, labelAlpha * nodeAlphaOf(node) > 0.2 ? { type: 'base', item: b } : null, { tag: `baseLabel:${b.id}`, exempt: [...fbExempt] }, { spacing: fbSpacing, accentWidth: 1.0, gapX: 1, gapY: 1 })) {
+                const tx = Math.max(lx, Math.min(lx + ftw, pos.x)), ty = Math.max(ly - 8, Math.min(ly + 3, pos.y));
+                if (Math.hypot(tx - pos.x, ty - pos.y) > 12) leaderLines.push([pos.x, pos.y, tx, ty, labelAlpha * nodeAlphaOf(node)]);
+                break;
+              }
             }
           }
         }

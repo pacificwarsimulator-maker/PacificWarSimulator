@@ -119,8 +119,8 @@ module.exports = async function run(ctx) {
     // 温まったキャッシュを使うと実フォント相当モックの計測にならず、脱落が実態より少なく見える
     globalThis.SolomonMapHelpers.clearTextWidthCache();
     const home441 = drawHome(441, 359), home392 = drawHome(392, 319);
-    check('横画面残課題: 初期表示ラベル脱落が441幅1件以内（四平街のみ）・392幅6件以内（実フォント相当計測）',
-      home441.length <= 1 && home392.length <= 6, `441=${home441.join(',')} 392=${home392.join(',')}`);
+    check('横画面残課題: 初期表示ラベル脱落が441幅・392幅とも0件（最終フォールバック走査、実フォント相当計測）',
+      home441.length === 0 && home392.length === 0, `441=${home441.join(',')} 392=${home392.join(',')}`);
     const clusterAt = (scale, w, h) => {
       smap.focusGeo(20, 135, scale, w, h);
       const ns = smap.computeBaseScreenNodes(st.bases, w, h, { playerSide: 'JP' });

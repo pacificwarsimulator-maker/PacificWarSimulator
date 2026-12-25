@@ -255,3 +255,5 @@
 - [model-code-notation-removal-2026-12-25.md](model-code-notation-removal-2026-12-25.md)
 - [base-expansion-stage4c-2026-12-26.md](base-expansion-stage4c-2026-12-26.md)
 - [base-expansion-stage4c-audit-2026-12-26.md](base-expansion-stage4c-audit-2026-12-26.md)
+- [landscape-remaining-2026-12-26.md](landscape-remaining-2026-12-26.md)
+- [landscape-remaining-audit-2026-12-26.md](landscape-remaining-audit-2026-12-26.md)

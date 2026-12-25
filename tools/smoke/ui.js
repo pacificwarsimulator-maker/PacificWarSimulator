@@ -179,7 +179,10 @@ module.exports = async (ctx) => {
       && solomonSrc2.includes('{ x: 20, y: h - 48, w: bar.sw + 20, h: 24 }'));
     check('初期端ラベル: 内寄せ候補2段とオーバーレイ占有64x39がある',
       stratMapSrc.includes('端拠点専用の内寄せ候補2段')
-      && stratMapSrc.includes('w: 64 + sa.left, h: 39') && stratMapSrc.includes('Math.min(231 + offCount * 6, Math.max(0, w - 124))')); // 監査2026-12-24/25: レイヤーバー実幅231px＋非表示3文字分・セーフエリア加算
+      && stratMapSrc.includes('w: 64 + sa.left, h: 39') && stratMapSrc.includes('Math.min(231 + offCount * 6, Math.max(0, w - 146 - 2 * Math.max(sa.left, sa.right)))')); // 監査2026-12-24/25＋横画面残り2026-12-26: レイヤーバー実幅231px＋非表示3文字分、片側73px確保＋セーフエリア
+    check('横画面残り: レイヤーバーは低幅でも開閉ボタンと重ならず横スクロールフェード対象',
+      cssSrc.includes('max-width: calc(100% - 146px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)))')
+      && commonSrc.includes('.layer-bar'));
   } catch (e) { check('UI静的対応チェック', false, e.stack); }
 
   console.log('[ui] DOMスタブ・rAF（セレクタ／親子／イベント）');

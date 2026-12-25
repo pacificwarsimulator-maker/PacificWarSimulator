@@ -328,12 +328,46 @@ try {
     fleetNodes.length === 20 && innerIds.length === 8
     && innerIds.includes('ff18') && innerIds.includes('ff19') && minGap >= 14,
     `inner=${innerIds.join(',')} minGap=${minGap.toFixed(1)}`);
+  // 横画面残り2026-12-26: 30部隊は三重円（内8・中11・外11）で最小間隔15px以上
+  const fake30 = Array.from({ length: 30 }, (_, i) => ({
+    id: `fg${i}`, owner: i === 29 ? 'JP' : 'US', lat: 35.5, lon: 138, ships: [] }));
+  const nodes30 = smap.computeFleetScreenNodes(fake30, 900, 400, null,
+    { playerSide: 'JP', selType: 'fleet', selId: 'fg28' });
+  const radii30 = nodes30.map((n) => Math.hypot(n.x - n.baseX, n.y - n.baseY));
+  const ringCount = (lo, hi) => radii30.filter((r) => r >= lo && r < hi).length;
+  let minGap30 = Infinity;
+  nodes30.forEach((a, i) => nodes30.forEach((b, j) => {
+    if (j > i) minGap30 = Math.min(minGap30, Math.hypot(a.x - b.x, a.y - b.y));
+  }));
+  const inner30 = nodes30.filter((n, i) => radii30[i] < 30).map((n) => n.fleet.id);
+  check('艦隊散らし: 30部隊は三重円（内8・中11・外11）で選択中と自軍が内円、最小間隔15px以上',
+    nodes30.length === 30 && ringCount(0, 30) === 8 && ringCount(30, 47) === 11 && ringCount(47, 70) === 11
+    && inner30.includes('fg28') && inner30.includes('fg29') && minGap30 >= 15,
+    `rings=${ringCount(0, 30)}/${ringCount(30, 47)}/${ringCount(47, 70)} minGap=${minGap30.toFixed(1)}`);
+  // 監査2026-12-26: 真位置がずれた30部隊でも重心中心で最小間隔が保たれる
+  const fake30off = fake30.map((f, i) => ({ ...f, lat: 35.5 + (i % 5) * 0.03, lon: 138 + (i % 3) * 0.03 }));
+  const nodes30off = smap.computeFleetScreenNodes(fake30off, 900, 400, null,
+    { playerSide: 'JP', selType: 'fleet', selId: 'fg28' });
+  let minGap30off = Infinity;
+  nodes30off.forEach((a, i) => nodes30off.forEach((b, j) => {
+    if (j > i) minGap30off = Math.min(minGap30off, Math.hypot(a.x - b.x, a.y - b.y));
+  }));
+  check('艦隊散らし: 真位置がずれた30部隊でも最小間隔15px以上（重心中心）',
+    minGap30off >= 15, `minGap=${minGap30off.toFixed(1)}`);
   // 単位4: 戦術境界は戦略側作法（実占有登録）へ統一されている
   const solomonSrc = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
   check('戦術境界: LABEL_BOUNDS統一と実占有登録（ボタン・ズーム・スケールバー・目盛り）がある',
     solomonSrc.includes('const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 0, cornerBottom: 0 }')
     && solomonSrc.includes('registerTacticalOverlayOccupied(occupied, w, h)')
     && solomonSrc.includes('gridLabelRects(w, h)'));
+  check('戦術アイコン占有: 艦隊・拠点アイコンとwaypoint・索敵線番号を事前登録し自ラベル免除がある',
+    solomonSrc.includes('ownerTag: `fleetMarker:${f.id}`')
+    && solomonSrc.includes('ownerTag: `baseMarker:${b.id}`')
+    && solomonSrc.includes("ownerTag: 'waypoint'")
+    && solomonSrc.includes("ownerTag: 'reconPreview'")
+    && solomonSrc.includes('exempt: [`fleetMarker:${f.id}`]')
+    && solomonSrc.includes('exempt: [`baseMarker:${b.id}`, `baseDecor:${b.id}`]')
+    && solomonSrc.includes('cmCands') && solomonSrc.includes('flLabel'));
   // 選択中 tier超過拠点も描画位置でタップできる
   const sapporo = st.bases.find((b) => b.id === 'sapporo');
   smap.focusGeo(sapporo.lat, sapporo.lon, 2, 900, 400);
