@@ -194,7 +194,7 @@
     });
 
     // 旧直通路線の状態を分割区間へ引き継ぐ
-    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|baoshan','baoshan|dali','dali|kunming'], 'lashio|dali': ['lashio|baoshan','baoshan|dali'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai','hat_yai|alor_setar','alor_setar|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|qui_nhon','qui_nhon|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|qui_nhon','qui_nhon|cam_ranh','cam_ranh|saigon'], 'da_nang|cam_ranh': ['da_nang|qui_nhon','qui_nhon|cam_ranh'],
+    const railSplitMap = { 'changsha|guangzhou': ['changsha|hengyang','hengyang|shaoguan','shaoguan|guangzhou'], 'pyongyang|mukden': ['pyongyang|sinuiju','sinuiju|andong','andong|benxi','benxi|mukden'], 'lashio|kunming': ['lashio|baoshan','baoshan|dali','dali|kunming'], 'lashio|dali': ['lashio|baoshan','baoshan|dali'], 'vladivostok|khabarovsk': ['vladivostok|ussuriysk','ussuriysk|khabarovsk'], 'khabarovsk|chita': ['khabarovsk|svobodny','svobodny|chita'], 'chita|irkutsk': ['chita|ulan_ude','ulan_ude|irkutsk'], 'chita|tsitsihar': ['chita|hailar','hailar|tsitsihar'], 'hsinking|botanko': ['hsinking|jilin','jilin|yanji','yanji|botanko'], 'changsha|guilin': ['hengyang|guilin'], 'bangkok|singapore': ['bangkok|prachuap','prachuap|chumphon','chumphon|nakhon_si_thammarat','nakhon_si_thammarat|hat_yai','hat_yai|alor_setar','alor_setar|ipoh','ipoh|kuala_lumpur','kuala_lumpur|singapore'], 'bangkok|hat_yai': ['bangkok|prachuap','prachuap|chumphon','chumphon|nakhon_si_thammarat','nakhon_si_thammarat|hat_yai'], 'bangkok|saigon': ['bangkok|phnom_penh','phnom_penh|saigon'], 'manila|baguio': ['manila|clark','clark|lingayen','lingayen|baguio'], 'rangoon|lashio': ['rangoon|toungoo','toungoo|mandalay','mandalay|lashio'], 'hanoi|saigon': ['hanoi|da_nang','da_nang|qui_nhon','qui_nhon|cam_ranh','cam_ranh|saigon'], 'da_nang|saigon': ['da_nang|qui_nhon','qui_nhon|cam_ranh','cam_ranh|saigon'], 'da_nang|cam_ranh': ['da_nang|qui_nhon','qui_nhon|cam_ranh'],
       'osaka|nagoya': ['osaka|kyoto','kyoto|nagoya'], 'maizuru|niigata': ['maizuru|kanazawa','kanazawa|niigata'],
       'niigata|ominato': ['niigata|akita','akita|aomori','aomori|ominato'], 'ominato|muroran': ['aomori|hakodate','hakodate|muroran'],
       'hiroshima|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'kagoshima|sasebo': ['kagoshima|kumamoto','kumamoto|kitakyushu'],
@@ -208,7 +208,7 @@
       // 拠点拡充第2段階（311→321）の路線分割引き継ぎ
       'shanhaiguan|tianjin': ['shanhaiguan|tangshan','tangshan|tianjin'],
       'nanchang|wuhan': ['nanchang|jiujiang','jiujiang|wuhan'], 'nanjing|wuhan': ['jiujiang|nanjing','jiujiang|wuhan'],
-      'urumqi|lanzhou': ['urumqi|yumen','yumen|lanzhou'],
+      'urumqi|lanzhou': ['urumqi|yumen','yumen|zhangye','zhangye|lanzhou'],
       'xian|chongqing': ['xian|baoji','baoji|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'],
       // 拠点拡充第4段階A（331→345）の路線分割引き継ぎ
       'datong|baotou': ['datong|guisui','guisui|baotou'],
@@ -223,7 +223,11 @@
       'chita|manzhouli': ['chita|borzya','borzya|manzhouli'],
       'vladivostok|seishin': ['vladivostok|posyet'],
       // アメリカ本土追加（357→367）の路線分割引き継ぎ
-      'portland|san_francisco': ['portland|sacramento','sacramento|san_francisco'] };
+      'portland|san_francisco': ['portland|sacramento','sacramento|san_francisco'],
+      // 拠点拡充第4段階C（367→374）の路線分割引き継ぎ
+      'yumen|lanzhou': ['yumen|zhangye','zhangye|lanzhou'],
+      'chumphon|hat_yai': ['chumphon|nakhon_si_thammarat','nakhon_si_thammarat|hat_yai'],
+      'zamboanga|davao': ['zamboanga|cagayan_de_oro','cagayan_de_oro|davao'] };
     if (!st.historical || typeof st.historical !== 'object') st.historical = {};
     if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
     Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
@@ -484,7 +488,12 @@
       ['sovetskaya_gavan', 'komsomolsk', true], ['posyet', 'vladivostok', true],
       ['iman', 'ussuriysk', true], ['borzya', 'chita', true],
       ['alexandrovsk_sakhalinsky', 'nikolaevsk', true],
-      ['birobidzhan', 'khabarovsk', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['birobidzhan', 'khabarovsk', true],
+      // 拠点拡充第4段階C7件（367→374、工業なし・工業は保持）
+      ['saiki', 'sasebo', true], ['zhangye', 'lanzhou', true],
+      ['nakhon_si_thammarat', 'bangkok', true], ['cagayan_de_oro', 'manila', true],
+      ['shemya', 'dutch_harbor', true], ['hilo', 'pearl_harbor', true],
+      ['howland_baker', 'canton', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -500,8 +509,10 @@
           const freshOwnerBefore = freshNew.owner;
           const era = st.eraYear || 1935, gScale = era >= 1937 ? 0.5 : 1, sScale = era >= 1937 ? 0.4 : 1;
           // 集約側が占領等で所有者を変えている場合は新拠点も追随させ、旧所有者の守備・使用権を復活させない
-          // （初期定義で所有者が異なる分割ペアは対象外）
-          if (agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
+          // （初期定義で所有者が異なる分割ペアは対象外）。ただしハウランド・ベーカー島は
+          // 集約側カントン（英領）から354nm離れた米領であり、カントン占領だけで
+          // 無血で占領側へ移らないよう追随させない（第4段階C監査2026-12-26）
+          if (newId !== 'howland_baker' && agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
             freshNew.owner = agg.owner; freshNew.groundUnits = []; freshNew.airUnits = {};
             resyncFollowedIds.add(newId);
             delete freshNew.airStandingOrder; delete freshNew.accessOwner;

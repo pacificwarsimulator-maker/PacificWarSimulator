@@ -170,6 +170,49 @@ try {
     && snap3.estDefenderMen !== exactMen3 && snap3.dockyardActivityLv === 3
     && api.dockyardActivityLabel(3) === '活発と推定',
     JSON.stringify({ exactMen3, snap3 }));
+  check('情報レイヤー第3段階: 敵補給帯は到達率の帯だけ記録し失効で不明に戻る',
+    snap3.estSupplyBand === 0 && api.supplyBandOfRate(0.85) === 0
+    && api.supplyBandOfRate(0.5) === 2 && api.supplyBandOfRate(0.2) === 3
+    && api.supplyBandOfRate(undefined) === null
+    && api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1).supplyBand === 0
+    && api.estimateBaseForObserver(sing3, 'JP', (st3.currentTurn || 1) + 6).supplyBand === null,
+    JSON.stringify({ snap3 }));
+  // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
+  // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
+  const turn3 = st3.currentTurn || 1;
+  const probe3 = { ...sing3, airbaseLv: 5, intel: { JP: { everInspected: true, lastTurn: turn3,
+    estAirCount: 0, estSupplyBand: 3 } } };
+  const probeAir3 = { ...sing3, intel: { JP: { everInspected: true, lastTurn: turn3,
+    estAirCount: 45, estSupplyBand: 99 } } };
+  const probeNeutral3 = { ...sing3, owner: 'NEUTRAL', intel: { JP: { everInspected: true,
+    lastTurn: turn3, estAirCount: 150, estSupplyBand: 3 } } };
+  const badBandBase3 = { ...sing3, intel: { JP: { everInspected: true, lastTurn: turn3,
+    estSupplyBand: '2' } } };
+  api.ensureBaseIntel(badBandBase3);
+  const sanitizedOnce3 = JSON.stringify(badBandBase3.intel.JP);
+  api.ensureBaseIntel(badBandBase3);
+  const capProbe3 = { ...sing3, owner: 'NEUTRAL', groundUnits: [], airUnits: {},
+    intel: { JP: { everInspected: true, lastTurn: turn3, estSupplyBand: 3, estAirCount: 90,
+      confirmedAirKeys: ['x'] },
+      US: { everInspected: true, lastTurn: turn3, estSupplyBand: 2, estAirCount: 45,
+        confirmedAirKeys: ['y'] } } };
+  api.captureBase(capProbe3, 'JP', { bases: [capProbe3], eraYear: 1942, eraMonth: 1, factions: {} }, []);
+  check('情報レイヤー第3段階監査: 航空脅威は帯だけ・中立/不正は不明・占領で旧推定消去',
+    api.estimateBaseForObserver(probe3, 'JP', turn3 + 5).airThreatLevel === null
+    && api.estimateBaseForObserver(probe3, 'JP', turn3 + 5).supplyBand === 3
+    && api.estimateBaseForObserver(probe3, 'JP', turn3 + 6).supplyBand === null
+    && api.estimateBaseForObserver(probeAir3, 'JP', turn3).airThreatLevel === 2
+    && api.estimateBaseForObserver(probeAir3, 'JP', turn3).supplyBand === null
+    && api.estimateBaseForObserver(probeAir3, 'JP', turn3 + 6).airThreatLevel === null
+    && api.estimateBaseForObserver(probeNeutral3, 'JP', turn3).supplyBand === null
+    && api.estimateBaseForObserver(probeNeutral3, 'JP', turn3).airThreatLevel === null
+    && badBandBase3.intel.JP.estSupplyBand === null
+    && JSON.stringify(badBandBase3.intel.JP) === sanitizedOnce3
+    && capProbe3.owner === 'JP'
+    && capProbe3.intel.JP.estSupplyBand === null && capProbe3.intel.JP.estAirCount === null
+    && capProbe3.intel.JP.confirmedAirKeys.length === 0
+    && capProbe3.intel.US.estSupplyBand === null && capProbe3.intel.US.estAirCount === null,
+    JSON.stringify({ probe: api.estimateBaseForObserver(probe3, 'JP', turn3 + 5), capProbe3: capProbe3.intel }));
   const estFresh = api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1);
   const estStale = api.estimateBaseForObserver(sing3, 'JP', (st3.currentTurn || 1) + 6);
   check('情報公開第3段階: 鮮度で不確実性が増し工廠稼働は期限切れで不明',

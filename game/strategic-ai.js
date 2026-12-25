@@ -1667,7 +1667,7 @@
     prepBonusPerTurn: 0.09, airSupportBonus: 0.12,
     homelandRatio: 1.7, homelandFirstWaveRatio: 0.55, homelandMinYear: 1944, homelandMaxStagingNm: 1000
   };
-  const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'toyohara', 'etorofu', 'amami_oshima']);
+  const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'toyohara', 'etorofu', 'amami_oshima', 'saiki']);
   function defenderMenOf(base, attackerSide = null, state = null) {
     const logi = getLogi(), hist = global.SolomonHistorical;
     return (base.groundUnits || [])

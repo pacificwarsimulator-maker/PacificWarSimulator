@@ -1641,9 +1641,9 @@ try {
   // アメリカ本土追加（2026-12-25）で辺469（sea439・river20）。統合で海路nm表を
   // 再生成済み（新規3辺 anchorage|kodiak=258・anchorage|sitka=721・
   // sacramento|san_francisco=69、既存466辺のnm変化0件を実測）。全辺の完全一致を固定する。
-  check('海路是正: 辺469（sea439・river20・ferry10）で全辺の保存nmが焼き込み表と完全一致',
-    edges.size === 469 && kindCount.sea === 439 && kindCount.river === 20 && kindCount.ferry === 10
-    && Object.keys(globalThis.SolomonSeaRouteNm).length === 469
+  check('海路是正: 辺476（sea446・river20・ferry10）で全辺の保存nmが焼き込み表と完全一致',
+    edges.size === 476 && kindCount.sea === 446 && kindCount.river === 20 && kindCount.ferry === 10
+    && Object.keys(globalThis.SolomonSeaRouteNm).length === 476
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',

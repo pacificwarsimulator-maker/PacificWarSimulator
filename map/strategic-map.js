@@ -216,6 +216,28 @@
     { maxAge: 0, rgb: [74, 222, 128] }, { maxAge: 2, rgb: [250, 204, 21] },
     { maxAge: 5, rgb: [251, 146, 60] }, { maxAge: Infinity, rgb: [148, 163, 184] }];
   const freshnessBandOf = (age) => FRESHNESS_BANDS.findIndex((b) => age <= b.maxAge);
+  // 情報レイヤー第3段階: 敵補給推定帯・敵航空脅威推定面。
+  // 入力は偵察スナップショットの帯・概算だけ（表示時に敵の正確値を読まない）。
+  // 経過3〜5ターンは隣接区分まで含めた範囲表示に広げ、5ターン超は失効で出さない。
+  const SUPPLY_EST_LABELS = ['充足', 'やや細い', '不足', '深刻な不足'];
+  const AIR_THREAT_LABELS = ['小', '中', '大', '特大'];
+  const airThreatLevelOf = (estAirCount) => !(Number.isFinite(estAirCount) && estAirCount > 0) ? -1
+    : estAirCount >= 90 ? 3 : estAirCount >= 45 ? 2 : estAirCount >= 15 ? 1 : 0;
+  const estimateRangeLabel = (labels, idx, age, worseFirst) => {
+    const widen = age >= 3 ? 1 : 0;
+    const lo = labels[Math.max(0, idx - widen)], hi = labels[Math.min(labels.length - 1, idx + widen)];
+    if (lo === hi) return lo;
+    return worseFirst ? `${hi}〜${lo}` : `${lo}〜${hi}`;
+  };
+  // 敵推定の共通ゲート: 非友好・非中立・偵察済み・鮮度内（5ターン以内）だけ
+  const enemyEstimateSnap = (logi, b, playerSide, curTurn, friendly) => {
+    if (friendly(b.owner) || b.owner === 'NEUTRAL') return null;
+    const snap = b.intel?.[playerSide];
+    if (!snap?.everInspected) return null;
+    const age = logi?.intelAgeTurns ? logi.intelAgeTurns(snap.lastTurn, curTurn)
+      : Math.max(0, curTurn - (snap.lastTurn || curTurn));
+    return age <= 5 ? { snap, age } : null; // 失効後は推定を出さない
+  };
   // 到達・鮮度リングは場ラスタ（accumulateField）と同じ東西伸縮で楕円にし、面と輪を一致させる（監査2026-12-25）
   const ringXScale = (lat) => (Number.isFinite(lat)
     ? Math.max(0.7, Math.min(1.7, COS_REF / Math.max(0.3, Math.cos(lat * Math.PI / 180)))) : 1);
@@ -2113,27 +2135,25 @@
   // 到達率帯リング＋淡い面（拠点中心の模式で連続量ではない）。敵・中立には
   // 面も数値も出さない。辺色分け（原因）と孤立バッジは従来どおり残る。
   function drawLayerSupplyArrival(env) {
-    const { ctx, w, h, logi, bases, playerSide, selType, selId, s, layers, pxPerNmLayer, occupied, deferredLabels, supplyArrival } = env;
+    const { ctx, w, h, state, logi, bases, playerSide, selType, selId, s, layers, pxPerNmLayer, occupied, deferredLabels, supplyArrival } = env;
     if (supplyLayerMode(layers) !== 'arrival') return;
-    const arrival = supplyArrival;
-    if (!arrival?.byBase) return;
+    const arrival = supplyArrival; // 敵推定帯は自軍到達率が無くても偵察記録だけで出せる
     const friendly = (owner) => owner === playerSide || Boolean(logi?.isAlliedFaction?.(owner, playerSide));
     const entries = [];
     bases.forEach((b) => {
       if (!friendly(b.owner)) return; // 敵・中立の到達率は出さない（情報公開）
-      const rate = arrival.byBase[b.id]?.rate;
+      const rate = arrival?.byBase?.[b.id]?.rate;
       if (!Number.isFinite(rate)) return;
       const p = geoToPixel(b.lat, b.lon, w, h);
       const rNm = b.tier === 1 ? 300 : b.tier === 2 ? 220 : 150;
       entries.push({ b, p, rate, band: arrivalBandOf(rate), rNm });
     });
-    if (!entries.length) return;
     const sources = entries.map(({ b, p, band, rNm }) => {
       const weight = [0, 0, 0, 0]; weight[band] = 1;
       return { x: p.x, y: p.y, lat: b.lat, r: rNm * pxPerNmLayer * 1.12, w: weight };
     });
     const sig = [playerSide, entries.map((e) => `${e.b.id}:${e.band}:${e.b.lat},${e.b.lon}`).join(',')].join('|');
-    drawFieldLayer(env, 'supplyArrival', sig, (gw, gh, cell) => {
+    if (entries.length) drawFieldLayer(env, 'supplyArrival', sig, (gw, gh, cell) => {
       const fields = accumulateField(sources, 4, gw, gh, cell);
       const THR = 0.041; // 単独源の輪郭が帯半径に一致する閾値（核半径1.12倍、勢力圏と同じ校正）
       const canvas = rasterizeField(gw, gh, (idx) => {
@@ -2190,9 +2210,54 @@
           }
         }
       };
-      place.prio = 2;
+      place.prio = isSel ? 1 : 2; // 選択中は地理ラベルより先に確保する
       deferredLabels.push(place);
     });
+    // 第3段階: 敵補給推定帯。偵察記録の帯だけを使い、破線リング＋帯ラベルで
+    // 自軍・同盟の実線＋到達率%と区別する。未索敵・中立・失効には出さない。
+    const curTurn = state?.currentTurn || 1;
+    ctx.save();
+    bases.forEach((b) => {
+      const est = enemyEstimateSnap(logi, b, playerSide, curTurn, friendly);
+      if (!est || !Number.isInteger(est.snap.estSupplyBand)
+        || est.snap.estSupplyBand < 0 || est.snap.estSupplyBand > 3) return;
+      const band = est.snap.estSupplyBand;
+      const p = geoToPixel(b.lat, b.lon, w, h);
+      const rNm = b.tier === 1 ? 170 : b.tier === 2 ? 130 : 90;
+      const r = Math.max(8, rNm * pxPerNmLayer);
+      if (p.x + r * 1.7 < -30 || p.x - r * 1.7 > w + 30 || p.y + r < -30 || p.y - r > h + 30) return;
+      const isSel = selType === 'base' && selId === b.id;
+      const alpha = ((b.tier || 2) >= 3 && !isSel ? tier3Alpha(s) : 1)
+        * (0.4 + 0.6 * (logi?.intelFreshnessWeight ? logi.intelFreshnessWeight(est.age) : 1));
+      if (alpha <= 0.05) return;
+      const rgb = ARRIVAL_BANDS[band].rgb;
+      traceRing(ctx, p, r, b.lat);
+      ctx.fillStyle = `rgba(${rgb.join(',')},${(0.05 * alpha).toFixed(3)})`; ctx.fill();
+      ctx.strokeStyle = `rgba(${rgb.join(',')},${(0.75 * alpha).toFixed(3)})`;
+      ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+      // ラベルは不足以下と選択中だけ。範囲表示（3〜5ターン）では悪い側の端が
+      // 不足へ届く場合（帯1の「充足〜不足」）も文字を出す（監査2026-12-25）
+      if (!(band + (est.age >= 3 ? 1 : 0) >= 2 || isSel)) return;
+      if ((b.tier || 2) >= 3 && !isSel && tier3Alpha(s) <= 0.2) return;
+      if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) return;
+      const label = `補給推定：${estimateRangeLabel(SUPPLY_EST_LABELS, band, est.age, false)}`;
+      const place = () => {
+        ctx.font = 'bold 8.5px sans-serif';
+        const tw = ctx.measureText(label).width;
+        const cands = [[p.x - tw / 2, p.y + 18], [p.x - tw / 2, p.y - 14],
+          [p.x + 12, p.y + 3], [p.x - tw - 12, p.y + 3],
+          [p.x - tw / 2, p.y + 30], [p.x - tw / 2, p.y - 26]];
+        for (const [lx, ly] of cands) {
+          if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+            fillHaloText(ctx, label, lx, ly, `rgba(${rgb.join(',')},0.97)`);
+            return;
+          }
+        }
+      };
+      place.prio = isSel ? 1 : 2;
+      deferredLabels.push(place);
+    });
+    ctx.restore();
   }
 
   // 情報レイヤー第2段階（2026-12-25）: 情報鮮度。敵・中立拠点と海域について
@@ -2272,7 +2337,7 @@
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(${rgb.join(',')},0.05)`; ctx.fill();
       ctx.strokeStyle = `rgba(${rgb.join(',')},0.5)`; ctx.lineWidth = 1.1; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-      if (band === 3) hatchCircles.push({ p, r, lat: z.lat, zone: true });
+      if (band === 3) hatchCircles.push({ p, r, lat: z.lat, zone: true, inland: INLAND_ZONE_IDS.has(z.id) });
       if (lodAlpha(s, 4) > 0.01) queueAgeLabel(p, age, r);
     });
     // 敵拠点: 偵察記録の鮮度リング（推定値そのものは出さない）。
@@ -2296,43 +2361,52 @@
       if (band === 3) hatchCircles.push({ p, r, lat: b.lat });
       if (alpha > 0.2) queueAgeLabel(p, age, r);
     });
-    // 斜線（制海「情報不足」と同じ作法）: 全円を1つのクリップにまとめ、画面内だけ引く
+    // 斜線（制海「情報不足」と同じ作法）: 円を1つのクリップにまとめ画面内だけ引く。
+    // 海域の斜線は海（内陸戦区は陸）クリップ内だけにし、陸地へはみ出させない
+    // （第3段階で既知残課題を是正。制海レイヤーと同じ作法）。
     if (hatchCircles.length) {
-      ctx.save();
-      if (typeof global.Path2D === 'function' && typeof ctx.clip === 'function') {
-        const clip = new global.Path2D();
-        hatchCircles.forEach(({ p, r, lat, zone }) => {
-          const rx = zone ? r : r * ringXScale(lat);
-          for (let i = 0; i <= 24; i++) {
-            const t = i / 24 * Math.PI * 2, cx = p.x + Math.cos(t) * rx, cy = p.y + Math.sin(t) * r;
-            if (i === 0) clip.moveTo(cx, cy); else clip.lineTo(cx, cy);
-          }
-          clip.closePath();
-        });
-        ctx.clip(clip);
-        ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let d = -h; d < w + h; d += 9) { ctx.moveTo(d, h); ctx.lineTo(d + h, 0); }
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
-        hatchCircles.forEach(({ p, r, lat, zone }) => {
-          ctx.save();
-          if (typeof ctx.clip === 'function') { if (zone) { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); } else traceRing(ctx, p, r, lat); ctx.clip(); }
+      const drawHatchGroup = (circles, clipFn) => {
+        if (!circles.length) return;
+        ctx.save();
+        if (clipFn) clipFn();
+        if (typeof global.Path2D === 'function' && typeof ctx.clip === 'function') {
+          const clip = new global.Path2D();
+          circles.forEach(({ p, r, lat, zone }) => {
+            const rx = zone ? r : r * ringXScale(lat);
+            for (let i = 0; i <= 24; i++) {
+              const t = i / 24 * Math.PI * 2, cx = p.x + Math.cos(t) * rx, cy = p.y + Math.sin(t) * r;
+              if (i === 0) clip.moveTo(cx, cy); else clip.lineTo(cx, cy);
+            }
+            clip.closePath();
+          });
+          ctx.clip(clip);
+          ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
           ctx.beginPath();
-          for (let d = -r * 2; d < r * 2; d += 9) { ctx.moveTo(p.x + d, p.y + r); ctx.lineTo(p.x + d + r, p.y - r); }
+          for (let d = -h; d < w + h; d += 9) { ctx.moveTo(d, h); ctx.lineTo(d + h, 0); }
           ctx.stroke();
-          ctx.restore();
-        });
-      }
-      ctx.restore();
+        } else {
+          ctx.strokeStyle = 'rgba(226,232,240,0.20)'; ctx.lineWidth = 1;
+          circles.forEach(({ p, r, lat, zone }) => {
+            ctx.save();
+            if (typeof ctx.clip === 'function') { if (zone) { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); } else traceRing(ctx, p, r, lat); ctx.clip(); }
+            ctx.beginPath();
+            for (let d = -r * 2; d < r * 2; d += 9) { ctx.moveTo(p.x + d, p.y + r); ctx.lineTo(p.x + d + r, p.y - r); }
+            ctx.stroke();
+            ctx.restore();
+          });
+        }
+        ctx.restore();
+      };
+      drawHatchGroup(hatchCircles.filter((c) => c.zone && !c.inland), () => clipToSea(ctx, w, h));
+      drawHatchGroup(hatchCircles.filter((c) => c.zone && c.inland), () => clipToLand(ctx, w, h));
+      drawHatchGroup(hatchCircles.filter((c) => !c.zone), null);
     }
     ctx.restore();
   }
 
 
   function drawLayerInfoAndRecon(env) {
-    const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selId, s, seaFleets, layers, pxPerNmLayer, occupied, deferredLabels } = env;
+    const { ctx, w, h, state, logi, bases, allFleets, zones, playerSide, eraYear, eraMonth, selType, selId, s, seaFleets, layers, pxPerNmLayer, occupied, deferredLabels } = env;
     // 3.5 情報レイヤー（勢力圏・航空行動半径・制海権・索敵圏）
     // B案質感刷新第4段階（4a）: 円の重ね塗りを場の統合＋等値線へ置き換えた。
     // 核の半径は表示半径の1.08〜1.15倍、閾値は単独源の輪郭が表示半径に一致するよう校正
@@ -2444,6 +2518,91 @@
         });
         ctx.restore();
       }, null);
+      // 第3段階: 敵航空脅威推定面。偵察記録の推定駐機数帯・飛行場規模概算・
+      // 確認済み機種だけを使い、朱色の破線輪郭＋淡い面で自軍の水色半径と区別する。
+      // 未索敵・中立・失効・推定駐機0には出さない。
+      const curTurnAir = state?.currentTurn || 1;
+      const friendlyAir = (owner) => owner === playerSide || Boolean(logi?.isAlliedFaction?.(owner, playerSide));
+      const threatEntries = [];
+      bases.forEach((b) => {
+        const est = enemyEstimateSnap(logi, b, playerSide, curTurnAir, friendlyAir);
+        if (!est) return;
+        const level = airThreatLevelOf(est.snap.estAirCount);
+        if (level < 0) return;
+        const estLv = Number.isFinite(est.snap.estAirbaseLv) ? est.snap.estAirbaseLv : 0;
+        let rNm = estLv >= 5 ? 340 : estLv >= 3.5 ? 260 : estLv >= 1.5 ? 190 : 140;
+        const knownRange = Math.max(0, ...(Array.isArray(est.snap.confirmedAirKeys)
+          ? est.snap.confirmedAirKeys : [])
+          .map((k) => (typeof k === 'string' && Number.isFinite(airTypes[k]?.rangeNm)
+            ? airTypes[k].rangeNm : 0)));
+        if (knownRange > 0) rNm = Math.max(120, Math.min(450, knownRange / 2));
+        threatEntries.push({ b, p: geoToPixel(b.lat, b.lon, w, h), level, age: est.age, rNm });
+      });
+      if (threatEntries.length) {
+        const tSources = threatEntries.map(({ b, p, level, age, rNm }) => {
+          const weight = [0, 0, 0, 0]; weight[level] = 0.45 + 0.55
+            * (logi?.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 1);
+          return { x: p.x, y: p.y, lat: b.lat, r: rNm * pxPerNmLayer * 1.08, w: weight };
+        });
+        const tSig = [playerSide, threatEntries
+          .map((e) => `${e.b.id}:${e.level}:${e.age}:${e.rNm}`).join(',')].join('|');
+        const THREAT_RGB = [[251, 191, 36], [251, 146, 60], [248, 113, 113], [220, 38, 38]];
+        drawFieldLayer(env, 'enemyAirThreat', tSig, (gw, gh, cell) => {
+          const fields = accumulateField(tSources, 4, gw, gh, cell);
+          const THR = 0.02;
+          const canvas = rasterizeField(gw, gh, (idx) => {
+            let best = -1, bestV = 0;
+            for (let c = 0; c < 4; c++) if (fields[c][idx] > bestV) { bestV = fields[c][idx]; best = c; }
+            if (best < 0 || bestV <= THR) return null;
+            const rgb = THREAT_RGB[best];
+            return [rgb[0], rgb[1], rgb[2], (0.05 + 0.16 * Math.min(1, fields[best][idx] / 1.2)) * 255];
+          });
+          if (!canvas) return null;
+          return { canvas, contours: [{ stroke: 'rgba(248,113,113,0.7)', dash: [6, 4], width: 1.2,
+            segments: contourSegments(
+              Float32Array.from({ length: gw * gh }, (_, idx) =>
+                Math.max(fields[0][idx], fields[1][idx], fields[2][idx], fields[3][idx])),
+              gw, gh, THR, null, 0, null, cell) }] };
+        }, () => {
+          ctx.save();
+          threatEntries.forEach(({ p, level, age, rNm }) => {
+            const r = rNm * pxPerNmLayer;
+            if (p.x + r < -20 || p.x - r > w + 20 || p.y + r < -20 || p.y - r > h + 20) return;
+            const rgb = THREAT_RGB[level];
+            const alpha = 0.4 + 0.6 * (logi?.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 1);
+            ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(${rgb.join(',')},${(0.07 * alpha).toFixed(3)})`; ctx.fill();
+            ctx.strokeStyle = `rgba(${rgb.join(',')},${(0.65 * alpha).toFixed(3)})`;
+            ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+          });
+          ctx.restore();
+        }, null);
+        threatEntries.forEach(({ b, p, level, age }) => {
+          const isSel = selType === 'base' && selId === b.id;
+          // ラベルは中以上と選択中だけ。範囲表示では悪い側の端が中へ届く場合
+          // （小の「小〜中」）も文字を出す（監査2026-12-25）
+          if (!(level + (age >= 3 ? 1 : 0) >= 1 || isSel)) return;
+          if ((b.tier || 2) >= 3 && !isSel && tier3Alpha(s) <= 0.2) return;
+          if (p.x < -30 || p.x > w + 30 || p.y < -30 || p.y > h + 30) return;
+          const label = `航空脅威推定：${estimateRangeLabel(AIR_THREAT_LABELS, level, age, false)}`;
+          const rgb = THREAT_RGB[level];
+          const place = () => {
+            ctx.font = 'bold 8.5px sans-serif';
+            const tw = ctx.measureText(label).width;
+            const cands = [[p.x - tw / 2, p.y - 16], [p.x - tw / 2, p.y + 22],
+              [p.x + 12, p.y - 8], [p.x - tw - 12, p.y - 8],
+              [p.x - tw / 2, p.y - 28], [p.x - tw / 2, p.y + 34]];
+            for (const [lx, ly] of cands) {
+              if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
+                fillHaloText(ctx, label, lx, ly, `rgba(${rgb.join(',')},0.97)`);
+                return;
+              }
+            }
+          };
+          place.prio = isSel ? 1 : 2;
+          deferredLabels.push(place);
+        });
+      }
     }
 
     if (layers.seaControl) {
@@ -2700,7 +2859,7 @@
             if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) fillHaloText(ctx, label, lx, ly, color);
           };
           // 常設命令の扇形ラベルは遅延配置、設定中プレビューだけ即時で優先残留（2026-12-24）
-          if (deferLabel) { placeFanLabel.prio = 2; deferredLabels.push(placeFanLabel); }
+          if (deferLabel) { placeFanLabel.prio = 1; deferredLabels.push(placeFanLabel); } // 常設命令は運用情報のため地理ラベルより先
           else placeFanLabel();
         }
         ctx.restore();
@@ -3697,8 +3856,10 @@
       ctx.restore();
     }
 
-    // 7.6 天候・援蒋・海域名ラベル（拠点/艦隊ラベルの後に配置）
-    ctx.save(); deferredLabels.sort((a, b2) => (a.prio ?? 1) - (b2.prio ?? 1)).forEach((fn) => fn()); ctx.restore();
+    // 7.6 天候・援蒋ラベル（拠点/艦隊ラベルの後に配置）。情報ラベル（prio2）は
+    // 地理ラベルより後に回し、海域名等の正式名を先に確保する（第3段階で順序是正）
+    const sortedDeferred = deferredLabels.sort((a, b2) => (a.prio ?? 1) - (b2.prio ?? 1));
+    ctx.save(); sortedDeferred.filter((fn) => (fn.prio ?? 1) < 2).forEach((fn) => fn()); ctx.restore();
     drawGridLabels(env); // 格子目盛りは最後（占有と重なれば目盛り側が消える）
 
     // 8. 地理ラベル・コンパスローズ・海里スケールバー＆倍率・LOD階層表示
@@ -3739,6 +3900,10 @@
       }
     });
     ctx.restore();
+
+    // 情報ラベル（到達率・鮮度・敵推定・制海等）は地理ラベルの後に配置し、
+    // 置けなければ消える（拠点名・艦隊名・地理名が先）
+    ctx.save(); sortedDeferred.filter((fn) => (fn.prio ?? 1) >= 2).forEach((fn) => fn()); ctx.restore();
 
     drawCompassRose(ctx, 36, h - 42, 16);
 
@@ -4022,5 +4187,6 @@
     // 監査用: 海判定拠点のラベル陸側方位（スモークで方位が陸側を向くことを機械検証する）
     _auditLandwardLabelAngle: landwardLabelAngle,
     // 情報レイヤー監査用: 3状態モード正規化と帯判定
-    supplyLayerMode, reconLayerMode, arrivalBandOf, freshnessBandOf };
+    supplyLayerMode, reconLayerMode, arrivalBandOf, freshnessBandOf,
+    airThreatLevelOf, estimateRangeLabel, SUPPLY_EST_LABELS, AIR_THREAT_LABELS };
 })(window);

@@ -167,6 +167,105 @@ try {
     return !enemyArrival.some((x) => /^到達率\d+%$/.test(x))
       && !ownFresh.some((x) => /^最終確認\d+ターン前$/.test(x) || /^失効/.test(x));
   })());
+  check('情報レイヤー第3段階: 敵補給推定帯は偵察記録の帯だけ・古いと幅が広がり失効で消える', (() => {
+    const sing = st.bases.find((b) => b.id === 'singapore');
+    const prevIntel = sing.intel;
+    const draw = (intel, turn) => {
+      sing.intel = { ...(prevIntel || {}), JP: intel };
+      texts.length = 0;
+      smap.focusGeo(sing.lat, sing.lon, 9, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+        mapLayers: { supply: 'arrival' }, currentTurn: turn, tradeContracts: st.tradeContracts,
+        historical: st.historical, airFlights: [], combatMarkers: [] });
+      return [...texts];
+    };
+    const fresh = draw({ everInspected: true, lastTurn: 8, estSupplyBand: 2 }, 10);
+    const old = draw({ everInspected: true, lastTurn: 6, estSupplyBand: 2 }, 10);
+    const expired = draw({ everInspected: true, lastTurn: 4, estSupplyBand: 2 }, 10);
+    const uninspected = draw({ everInspected: false, lastTurn: 10, estSupplyBand: 3 }, 10);
+    sing.intel = prevIntel;
+    return fresh.some((x) => x === '補給推定：不足')
+      && old.some((x) => x === '補給推定：やや細い〜深刻な不足')
+      && !expired.some((x) => x.startsWith('補給推定'))
+      && !uninspected.some((x) => x.startsWith('補給推定'))
+      && !fresh.some((x) => /^到達率\d+%$/.test(x) && x !== '到達率100%');
+  })());
+  check('情報レイヤー第3段階: 敵航空脅威推定面は推定駐機数帯だけ・失効と未索敵では出ない', (() => {
+    const sing = st.bases.find((b) => b.id === 'singapore');
+    const prevIntel = sing.intel;
+    const draw = (intel, turn) => {
+      sing.intel = { ...(prevIntel || {}), JP: intel };
+      texts.length = 0;
+      smap.focusGeo(sing.lat, sing.lon, 9, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+        mapLayers: { airRange: true }, currentTurn: turn, tradeContracts: st.tradeContracts,
+        historical: st.historical, airFlights: [], combatMarkers: [] });
+      return [...texts];
+    };
+    const fresh = draw({ everInspected: true, lastTurn: 8, estAirCount: 45, estAirbaseLv: 3.5 }, 10);
+    const old = draw({ everInspected: true, lastTurn: 6, estAirCount: 45, estAirbaseLv: 3.5 }, 10);
+    const expired = draw({ everInspected: true, lastTurn: 4, estAirCount: 150, estAirbaseLv: 5 }, 10);
+    const none = draw({ everInspected: true, lastTurn: 10, estAirCount: 0, estAirbaseLv: 3.5 }, 10);
+    sing.intel = prevIntel;
+    return fresh.some((x) => x === '航空脅威推定：大')
+      && old.some((x) => x === '航空脅威推定：中〜特大')
+      && !expired.some((x) => x.startsWith('航空脅威推定'))
+      && !none.some((x) => x.startsWith('航空脅威推定'))
+      && smap.airThreatLevelOf(0) === -1 && smap.airThreatLevelOf(45) === 2;
+  })());
+  check('情報レイヤー第3段階監査: 鮮度境界と範囲表示時のラベル条件・不正帯・中立', (() => {
+    const sing = st.bases.find((b) => b.id === 'singapore');
+    const prevIntel = sing.intel, prevOwner = sing.owner;
+    const draw = (intel, turn, layers) => {
+      sing.intel = { ...(prevIntel || {}), JP: intel };
+      texts.length = 0;
+      smap.focusGeo(sing.lat, sing.lon, 9, 900, 400);
+      smap.drawStrategicMap(mockCtx, 900, 400, { bases: st.bases, fleets: st.fleets, factions: st.factions,
+        autoConvoys: st.autoConvoys, landConvoys: st.landConvoys, aidRoutes: st.aidRoutes, playerSide: 'JP',
+        eraYear: 1935, eraMonth: 1, selectedType: 'base', selectedId: 'tokyo', pendingEncounters: [],
+        mapLayers: layers, currentTurn: turn, tradeContracts: st.tradeContracts,
+        historical: st.historical, airFlights: [], combatMarkers: [] });
+      return [...texts];
+    };
+    const sup = { supply: 'arrival' }, air = { airRange: true };
+    // 境界: age2は帯そのまま、age3とage5は範囲、age6は失効
+    const age2 = draw({ everInspected: true, lastTurn: 8, estSupplyBand: 2 }, 10, sup);
+    const age3 = draw({ everInspected: true, lastTurn: 7, estSupplyBand: 2 }, 10, sup);
+    const age5 = draw({ everInspected: true, lastTurn: 5, estSupplyBand: 2 }, 10, sup);
+    const age6 = draw({ everInspected: true, lastTurn: 4, estSupplyBand: 2 }, 10, sup);
+    // 帯1は新しい間は文字なし、範囲が不足へ届く古い記録では文字あり。帯0は古くても文字なし
+    const band1Fresh = draw({ everInspected: true, lastTurn: 8, estSupplyBand: 1 }, 10, sup);
+    const band1Old = draw({ everInspected: true, lastTurn: 7, estSupplyBand: 1 }, 10, sup);
+    const band0Old = draw({ everInspected: true, lastTurn: 5, estSupplyBand: 0 }, 10, sup);
+    // 航空脅威「小」は新しい間は文字なし、範囲が中へ届く古い記録では文字あり
+    const airFresh = draw({ everInspected: true, lastTurn: 8, estAirCount: 10, estAirbaseLv: 3.5 }, 10, air);
+    const airOld = draw({ everInspected: true, lastTurn: 7, estAirCount: 10, estAirbaseLv: 3.5 }, 10, air);
+    const airAge5 = draw({ everInspected: true, lastTurn: 5, estAirCount: 45, estAirbaseLv: 3.5 }, 10, air);
+    // 不正帯・文字列駐機・中立（旧記録残り）では出ず、描画も落ちない
+    const badBand = draw({ everInspected: true, lastTurn: 10, estSupplyBand: 99 }, 10, sup);
+    const badAir = draw({ everInspected: true, lastTurn: 10, estAirCount: '45', estAirbaseLv: '5', confirmedAirKeys: 7 }, 10, air);
+    sing.owner = 'NEUTRAL';
+    const neutral = draw({ everInspected: true, lastTurn: 10, estSupplyBand: 3, estAirCount: 150, estAirbaseLv: 5 }, 10, sup);
+    sing.owner = prevOwner;
+    sing.intel = prevIntel;
+    return age2.some((x) => x === '補給推定：不足')
+      && age3.some((x) => x === '補給推定：やや細い〜深刻な不足')
+      && age5.some((x) => x === '補給推定：やや細い〜深刻な不足')
+      && !age6.some((x) => x.startsWith('補給推定'))
+      && !band1Fresh.some((x) => x.startsWith('補給推定'))
+      && band1Old.some((x) => x === '補給推定：充足〜不足')
+      && !band0Old.some((x) => x.startsWith('補給推定'))
+      && !airFresh.some((x) => x.startsWith('航空脅威推定'))
+      && airOld.some((x) => x === '航空脅威推定：小〜中')
+      && airAge5.some((x) => x === '航空脅威推定：中〜特大')
+      && !badBand.some((x) => x.startsWith('補給推定'))
+      && !badAir.some((x) => x.startsWith('航空脅威推定'))
+      && !neutral.some((x) => x.startsWith('補給推定'));
+  })());
   check('情報レイヤー: 旧セーブ真偽値が3状態へ移行し異常値はoffになる', (() => {
     const legacy = JSON.parse(api.exportStrategicSaveData(st));
     legacy.mapLayers = { supply: true, recon: true, weatherMode: 'normal' };

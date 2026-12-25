@@ -1816,7 +1816,7 @@ h.timelineDone.red_army_shaanbei1935=true;
 const retreat=(state.bases||[]).find(b=>b.id==='xian'&&b.owner==='CN')||(state.bases||[]).find(b=>b.owner==='CN'&&b.id!=='yanan');
 const cnUnits=(yb.groundUnits||[]).filter(u=>u.owner==='CN');
 if (retreat && cnUnits.length) { retreat.groundUnits=(retreat.groundUnits||[]).concat(cnUnits); logs.push(`延安の国民党軍守備隊は${retreat.short}へ後退しました。`); }
-yb.owner='CCP'; yb.name='延安（陝北根拠地）'; yb.airUnits={};
+yb.owner='CCP'; yb.name='延安（陝北根拠地）'; yb.airUnits={}; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(yb);
 if(yb.industry){yb.industry.ammoFactory=Math.max(yb.industry.ammoFactory||0,1);yb.industry.militaryFactory=Math.max(yb.industry.militaryFactory||0,1);} // 根拠地の兵工廠
 yb.groundUnits=(yb.groundUnits||[]).filter(u=>u.owner!=='CN');
 yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（陝北集結）',owner:'CCP',category:'infantry',manpower:4500,orgPct:90,equipment:{ccp_rifle_set:30,ccp_lmg:8,ccp_hmg:2,ccp_82mm_mortar:6,ccp_pack_horse:24,ccp_cavalry:4},initialGarrison:false});
@@ -1895,7 +1895,7 @@ const dili=(state.bases||[]).find(b=>b.id==='dili');
 if(!dili||dili.owner!=='NEUTRAL'||at(1943,1)){h.timelineDone.dili_allied_occupation1941=true;}
 else{
 const atWarAuNl=['AU','NL'].every(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
-const southernIds=['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','jakarta','semarang','bali','bandung','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','kuching','miri','sandakan','singapore','kuala_lumpur','kota_bharu','penang','ipoh','alor_setar','saigon','cam_ranh','qui_nhon','da_nang','hanoi','haiphong','phnom_penh','vientiane','luang_prabang','bangkok','chiang_mai','khorat','hat_yai','kanchanaburi','songkhla','prachuap','chumphon','pattani','padang','labuan','jesselton','lang_son','savannakhet','meiktila'];
+const southernIds=['tarakan','balikpapan','menado','makassar','ambon','kupang','batavia','soerabaja','jakarta','semarang','bali','bandung','medan','sabang','bintan','pontianak','banjarmasin','kendari','sorong','manokwari','ternate','morotai','biak','kuching','miri','sandakan','singapore','kuala_lumpur','kota_bharu','penang','ipoh','alor_setar','saigon','cam_ranh','qui_nhon','da_nang','hanoi','haiphong','phnom_penh','vientiane','luang_prabang','bangkok','chiang_mai','khorat','hat_yai','kanchanaburi','songkhla','prachuap','chumphon','pattani','padang','labuan','jesselton','lang_son','savannakhet','meiktila','nakhon_si_thammarat'];
 const southernAdvance=Boolean(h.flags.southernIndochina)
 ||(state.bases||[]).some(b=>southernIds.includes(b.id)&&(['JP','MAN'].includes(b.owner)||b.accessOwner==='JP'||b.accessOwner==='MAN'));
 const staging=(state.bases||[]).some(b=>['kupang','darwin'].includes(b.id)&&['AU','NL','UK','US'].includes(b.owner));
@@ -1903,7 +1903,7 @@ const staging=(state.bases||[]).some(b=>['kupang','darwin'].includes(b.id)&&['AU
 const jpPresent=(dili.groundUnits||[]).some(u=>['JP','MAN'].includes(u.owner)&&(u.manpower||0)>0);
 if(atWarAuNl&&southernAdvance&&staging&&!jpPresent){
 h.timelineDone.dili_allied_occupation1941=true;h.flags.diliAlliedOccupation=true;
-dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）';
+dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）'; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(dili);
 // 1941年シナリオでは飛行場Lv1既設、1935年長期では進駐時にLv1化する（既設整備扱い）
 dili.airbaseLv=Math.max(dili.airbaseLv||0,1);dili.portLv=Math.max(dili.portLv||0,1);
 global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(dili);
@@ -3245,7 +3245,9 @@ thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,ad
 etorofu:1.0,amami_oshima:1.0,guisui:1.1,bengbu:1.1,yueyang:1.1,lang_son:0.8,savannakhet:1.15,meiktila:1.3,padang:1.2,labuan:1.2,jesselton:1.3,santa_isabel:1.0,port_blair:1.1,kokoda:1.0,
 // 拠点拡充第4段階B（集約側と同係数で定員総量を保存。無守備のコールドベイは将来用）
 los_angeles:0.95,portland:0.95,sitka:1.0,cold_bay:1.0,
-sovetskaya_gavan:1.0,posyet:1.2,iman:1.2,borzya:1.1,alexandrovsk_sakhalinsky:1.2,birobidzhan:1.15}};
+sovetskaya_gavan:1.0,posyet:1.2,iman:1.2,borzya:1.1,alexandrovsk_sakhalinsky:1.2,birobidzhan:1.15,
+// 拠点拡充第4段階C（集約側と同係数で定員総量を保存。無守備件は将来用）
+saiki:1.0,zhangye:1.0,nakhon_si_thammarat:1.2,cagayan_de_oro:0.85,shemya:1.0,hilo:1.1,howland_baker:1.0}};
 const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]
@@ -3308,8 +3310,8 @@ if(unit?.owner==='CN'){
 if(/第87師|第88師|教導|中央軍|装甲部隊/.test(name))fill=0.72;
 else if(/東北軍|張学良|広西/.test(name))fill=0.62;
 else if(/宋哲元|韓復榘|晋綏|広東|川軍|陝西|馬家|滇軍|何鍵|湖南軍|傅作義|盛世才|新疆軍|寧夏軍|劉湘|龍雲|楊虎城|陳済棠|閻錫山/.test(name))fill=0.48;}
-if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam','aparri','tacloban','jolo'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱
-if(unit?.owner==='US'&&base&&['pearl_harbor','dutch_harbor','midway','wake'].includes(base.id))fill=0.85;
+if(unit?.owner==='US'&&base&&['manila','davao','cebu','iloilo','zamboanga','baguio','legazpi','puerto_princesa','clark','lingayen','guam','aparri','tacloban','jolo','cagayan_de_oro'].includes(base.id))fill=0.62; // 比島軍・現地守備の装備劣弱（カガヤン・デ・オロは第4段階C監査2026-12-26で追加）
+if(unit?.owner==='US'&&base&&['pearl_harbor','dutch_harbor','midway','wake','hilo'].includes(base.id))fill=0.85; // ヒロもハワイ守備として同率（第4段階C監査2026-12-26）
 if(unit?.owner==='UK'&&/英印軍/.test(name))fill=0.82;
 if(unit?.owner==='AU'&&/市民軍|警備/.test(name))fill=0.72;
 if(unit?.owner==='NL'&&/民兵/.test(name))fill=0.62;
@@ -3695,6 +3697,8 @@ const OBJECTIVES=[
 // 史実に沿った積極策（南方確保＋防衛圏＋戦力保持）で届く水準に置く。
 // 2026-12-25判断15: 日本初期スコア638（拠点343・軍事199・備蓄51・外交20・
 // 船腹25、判断1〜14実施後も不変を実測）に対し勝利1,000・大勝利1,180は据え置き。
+// 2026-12-26拠点拡充第4段階C: 日本所有の佐伯（tier3）追加で初期スコア639
+// （拠点344、他内訳不変を実測）。+1のため勝利1,000・大勝利1,180は据え置き。
 // 閾値調整は実プレイ確認待ちとし、ここでは変更しない。
 const VICTORY_SCORE=1000, GREAT_VICTORY_SCORE=1180;
 function pacificWarStarted(state){

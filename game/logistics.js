@@ -218,7 +218,7 @@
     const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= 72) ? Math.floor(last / 72) : last;
     return Math.max(0, cur - lastStrategic);
   }
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
   // 情報公開範囲第3段階: 推定は正確値を残さず帯の中点だけを記録する。
   const intelBandMid = (value, bands) => {
     const v = Math.max(0, Number(value) || 0);
@@ -233,6 +233,11 @@
     berthed: [[1, 0], [4, 2], [9, 6], [18, 13], [Infinity, 24]]
   };
   const DOCKYARD_ACTIVITY_LABELS = ['停止中と推定', '低調と推定', '稼働中と推定', '活発と推定'];
+  // 情報レイヤー第3段階: 敵補給は偵察時点の到達率を4帯へ落としてだけ記録する
+  // （自軍到達帯と同じ閾値。正確な率・在庫は記録しない）。
+  const SUPPLY_BAND_LABELS = ['充足', 'やや細い', '不足', '深刻な不足'];
+  const supplyBandOfRate = (rate) => !Number.isFinite(rate) ? null
+    : rate >= 0.85 ? 0 : rate >= 0.6 ? 1 : rate >= 0.35 ? 2 : 3;
   // 読込・旧セーブのintel正規化（監査）: 観測者と項目を既知のものへ限定し、
   // 推定値は帯の中点へ寄せ、正確値・負数・巨大値・未知項目を残さない。
   const snapToBandMid = (value, bands) => {
@@ -262,6 +267,8 @@
     out.estCoastalDefense = snapToBandMid(raw.estCoastalDefense, INTEL_BANDS.coastal);
     out.estIndustryLv = snapToBandMid(raw.estIndustryLv, INTEL_BANDS.industry);
     out.estBerthedShips = snapToBandMid(raw.estBerthedShips, INTEL_BANDS.berthed);
+    out.estSupplyBand = Number.isInteger(raw.estSupplyBand)
+      && raw.estSupplyBand >= 0 && raw.estSupplyBand <= 3 ? raw.estSupplyBand : null;
     out.dockyardKnown = raw.dockyardKnown === true ? true : raw.dockyardKnown === false ? false : null;
     out.dockyardCheckedTurn = turnOf(raw.dockyardCheckedTurn);
     out.dockyardSource = cleanIntelText(raw.dockyardSource);
@@ -280,6 +287,16 @@
     const raw = (base.intel && typeof base.intel === 'object' && !Array.isArray(base.intel)) ? base.intel : {};
     base.intel = {};
     ALL_FACTIONS.forEach((side) => { base.intel[side] = sanitizeBaseIntelSnap(raw[side]); });
+  }
+  // 所有陣営が変わったら、旧所有者の補給網・駐機に基づく推定帯は
+  // 新所有者の推定として残さない（占領直後の誤表示防止。監査2026-12-25）。
+  // 施設規模・工廠所在など所有者に依らない記録は残す。
+  function clearBaseEstimateOnOwnerChange(base) {
+    if (!base?.intel || typeof base.intel !== 'object') return;
+    Object.values(base.intel).forEach((snap) => {
+      if (!snap || typeof snap !== 'object') return;
+      snap.estSupplyBand = null; snap.estAirCount = null; snap.confirmedAirKeys = [];
+    });
   }
   // 造船工廠の所在が観測者に判明しているか。自軍・同盟は正確、公知の有名軍港は初期判明、
   // それ以外は拠点偵察（detailLevel2）等の確認記録がある場合のみ。未判明でも「無い」とは言わない。
@@ -311,6 +328,9 @@
     snap.estCoastalDefense = intelBandMid(summarizeBaseDefense(base).coastalDefense || 0, INTEL_BANDS.coastal);
     snap.estIndustryLv = intelBandMid(Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0), INTEL_BANDS.industry);
     if (Number.isFinite(opts.berthedShipCount)) snap.estBerthedShips = intelBandMid(opts.berthedShipCount, INTEL_BANDS.berthed);
+    // 補給帯は偵察時点で渡された到達率から帯だけを記録する。渡されなければ
+    // 前回の帯を新しい確認として持ち越さない（鮮度の水増し防止）。
+    snap.estSupplyBand = supplyBandOfRate(opts.supplyRate);
     if (PUBLIC_DOCKYARD_IDS.has(base.id) && base.isDockyard) {
       snap.dockyardKnown = true; snap.dockyardCheckedTurn = turn; snap.dockyardSource = '公知の軍港・造船所';
     } else if (lv >= 2) {
@@ -375,7 +395,7 @@
         portLv: base.portLv || 0, airbaseLv: base.airbaseLv || 0,
         industrySum: Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0),
         airCount: Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0),
-        berthedShips: null, bunkerObserved: (base.facilities?.bunker?.lv || 0) >= 2,
+        berthedShips: null, supplyBand: null, airThreatLevel: null, bunkerObserved: (base.facilities?.bunker?.lv || 0) >= 2,
         dockyardKnown: Boolean(base.isDockyard), dockyardActivityLv: null
       };
     }
@@ -414,6 +434,18 @@
       industrySum: blend(snap?.estIndustryLv, prior.industrySum),
       airCount: Math.round(blend(snap?.estAirCount, prior.airCount)),
       berthedShips: Math.round(blend(snap?.estBerthedShips, prior.berthedShips)),
+      // 敵補給帯・航空脅威区分は鮮度が残る間だけ。失効後は事前推定へ寄せず
+      // 不明に戻す。中立は軍事偵察の対象外のため、旧所有者時代の記録が
+      // 残っていても出さない。航空脅威は推定駐機数の帯だけから決め、
+      // 事前推定（現在の飛行場規模）へ寄せたairCountでは決めない
+      // （推定駐機0でも古くなるほど脅威が湧く漏れの防止。監査2026-12-25）。
+      supplyBand: freshness > 0 && base.owner !== 'NEUTRAL'
+        && Number.isInteger(snap?.estSupplyBand)
+        && snap.estSupplyBand >= 0 && snap.estSupplyBand <= 3 ? snap.estSupplyBand : null,
+      airThreatLevel: freshness > 0 && base.owner !== 'NEUTRAL'
+        && Number.isFinite(snap?.estAirCount) && snap.estAirCount > 0
+        ? (snap.estAirCount >= 90 ? 3 : snap.estAirCount >= 45 ? 2 : snap.estAirCount >= 15 ? 1 : 0)
+        : null,
       bunkerObserved: freshness > 0 && Array.isArray(snap?.observedDefenses)
         ? snap.observedDefenses.includes('掩体壕・トーチカ群') : null,
       dockyardKnown: isDockyardKnownTo(base, observer),
@@ -460,6 +492,17 @@
       jobsByBase.set(q.baseId, (jobsByBase.get(q.baseId) || 0) + 1);
     });
     let recorded = 0;
+    // 敵補給帯の材料は所有陣営ごとの到達率（帯化して記録し正確値は残さない）。
+    // 索敵圏内の敵拠点がある陣営だけ遅延計算する（署名キャッシュ共用）。
+    const arrivalByOwner = new Map();
+    const supplyRateOf = (b) => {
+      if (!arrivalByOwner.has(b.owner)) {
+        arrivalByOwner.set(b.owner,
+          global.SolomonHistorical?.seaSupplyArrival?.(state, b.owner)?.byBase || null);
+      }
+      const rate = arrivalByOwner.get(b.owner)?.[b.id]?.rate;
+      return Number.isFinite(rate) ? rate : undefined;
+    };
     bases.forEach((b) => {
       if (friendly(b.owner) || b.owner === 'NEUTRAL') return;
       const war = areFactionsAtWar(b.owner, observer, eraYear, eraMonth);
@@ -476,7 +519,8 @@
       });
       if (best <= 1 && recordBaseIntelSnapshot(b, observer, {
         turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察', noRandomEstimate: true,
-        berthedShipCount: berthedByBase.get(b.id) || 0, dockyardJobCount: jobsByBase.get(b.id) || 0
+        berthedShipCount: berthedByBase.get(b.id) || 0, dockyardJobCount: jobsByBase.get(b.id) || 0,
+        supplyRate: supplyRateOf(b)
       })) recorded++;
     });
     return recorded;
@@ -1980,6 +2024,7 @@
     // 中立侵犯ペナルティは初回侵入時に発火済みのはずだが、地上戦を経ない
     // 占領経路（上陸等）でも漏れないよう、所有移転前にフォールバックで呼ぶ。
     if (prevOwner === 'NEUTRAL') applyNeutralViolationPenalty(base, winnerSide, battleState, logs);
+    if (prevOwner !== winnerSide) clearBaseEstimateOnOwnerChange(base);
     base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;
     Object.assign(base, { owner: winnerSide, knownBy: { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) }, groundUnits: keptUnits, groundBattle: null, operationResolvedTurn: 0, operationExecutedTurn: 0, lastOperationReport: null, prepSuppressTurns: 0, prepSuppressPower: 0, ordnanceState: { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: getAllianceKey(winnerSide) === 'ALLIES' ? 0.6 : 0.5 } });
     if (base.id === 'dili' && !['AU', 'NL', 'UK', 'US'].includes(winnerSide)) base.name = 'ディリ（ポルトガル領ティモール）';
@@ -3054,7 +3099,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, recordBaseIntelSnapshot, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,

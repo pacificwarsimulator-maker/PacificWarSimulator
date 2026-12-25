@@ -529,13 +529,13 @@ module.exports = async (ctx) => {
         && !manilaPopHtml.includes('都市人口: 約')
         && !manilaPopHtml.includes('規模:'));
       const wiki = globalThis.SolomonWiki;
-      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア638が明記される',
+      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア639が明記される',
         wiki.searchEntries('昆明').some((e) => e.id === 'base-tier')
         && wiki.ENTRIES.find((e) => e.id === 'base-tier').body.join('').includes('延安は小拠点')
         && wiki.ENTRIES.find((e) => e.id === 'trade').body.join('').includes('英国本土と帝国全体の輸出余力')
         && wiki.ENTRIES.find((e) => e.id === 'uk-offmap').body.join('').includes('東洋配分だけの勘定')
         && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
-        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは638')
+        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは639')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
       // 米本土追加監査（2026-12-25担当3）: wiki拠点数・ALSIB/オフマップ説明の追随と、
       // 新拠点（敵）の詳細で真値を出さないこと
@@ -543,8 +543,8 @@ module.exports = async (ctx) => {
         const wikiAll = wiki.ENTRIES.map((e) => `${e.title} ${e.keywords || ''} ${e.body.join('')}`).join('\n');
         const fairHtml = selectStrat('base', 'fairbanks');
         const anchHtml = selectStrat('base', 'anchorage');
-        check('米本土追加UI: wikiは367拠点・ALSIBフェアバンクス保持・マガダン/ヤクーツク集約を明記し旧文面が残らない',
-          wikiAll.includes('367拠点') && !wikiAll.includes('357拠点')
+        check('米本土追加UI: wikiは374拠点・ALSIBフェアバンクス保持・マガダン/ヤクーツク集約を明記し旧文面が残らない',
+          wikiAll.includes('374拠点') && !wikiAll.includes('367拠点')
           && wikiAll.includes('引渡し地点のフェアバンクス（ラッド飛行場）を米国が保持')
           && wikiAll.includes('マガダン（ダリストロイ金鉱）とヤクーツク（ALSIB空路）は拠点としては置かず')
           && !wikiAll.includes('地図北限の外')
@@ -562,9 +562,9 @@ module.exports = async (ctx) => {
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'NEUTRAL', accessOwner: 'SU' }).includes('使用権: ソ連')
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'JP', accessOwner: 'JP' }) === '');
       const score0 = globalThis.SolomonHistorical.strategicScore(newState(), 'JP');
-      check('判断15: 日本初期スコア638・勝利1000・大勝利1180が据え置き',
-        score0.total === 638 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
-        && score0.parts.bases === 343 && score0.parts.military === 199,
+      check('判断15: 日本初期スコア639・勝利1000・大勝利1180が据え置き',
+        score0.total === 639 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
+        && score0.parts.bases === 344 /* 第4段階C佐伯+1 */ && score0.parts.military === 199,
         JSON.stringify(score0));
     }
     $('btn-open-tech').click();

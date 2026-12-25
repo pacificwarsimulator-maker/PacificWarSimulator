@@ -675,6 +675,33 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
           + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時は停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）のみ。修理・改装・積載・揚陸・定期輸送の宛先には使えず、交戦が始まると失効します。</div>` : '')
           + (() => { const ownTreaty = (strategicState.fleets || []).filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && api.canFleetTreatyDock?.(strategicState, f, b)); return ownTreaty.length ? `<div style="margin-top:4px;font-size:9.5px;color:#bfdbfe;">自軍艦隊が条約港停泊中: ${ownTreaty.map((f) => f.short).join('・')}（艦隊詳細から出港できます）</div>` : ''; })()
           + enemyWeatherHtml(b, playerSide, dInfo, curTurn)
+          + (() => {
+            // 情報レイヤー第3段階: 敵補給・航空脅威は偵察記録の推定帯だけを出す
+            // （正確な在庫・到達率・駐機数は出さない。失効したら不明に戻る）
+            const est = api.estimateBaseForObserver?.(b, playerSide, curTurn);
+            if (!est || est.friendly || !est.inspected) return '';
+            const ageText = est.ageTurns === 0 ? '今ターン確認' : `${Math.round(est.ageTurns)}ターン前確認`;
+            const widen = est.ageTurns >= 3;
+            const parts = [];
+            if (est.supplyBand != null) {
+              const labels = api.SUPPLY_BAND_LABELS || ['充足', 'やや細い', '不足', '深刻な不足'];
+              const lo = labels[Math.max(0, est.supplyBand - (widen ? 1 : 0))];
+              const hi = labels[Math.min(3, est.supplyBand + (widen ? 1 : 0))];
+              parts.push(`補給推定: ${lo === hi ? lo : `${lo}〜${hi}`}`);
+            }
+            // 航空脅威は推定駐機数の帯だけから決める区分を使う（事前推定へ
+            // 寄せたairCountでは推定駐機0でも脅威が湧く。監査2026-12-25）
+            if (est.airThreatLevel != null) {
+              const lv = est.airThreatLevel;
+              const names = ['小', '中', '大', '特大'];
+              const lo = names[Math.max(0, lv - (widen ? 1 : 0))];
+              const hi = names[Math.min(3, lv + (widen ? 1 : 0))];
+              parts.push(`航空脅威推定: ${lo === hi ? lo : `${lo}〜${hi}`}`);
+            }
+            return parts.length
+              ? `<div style="margin-top:4px;font-size:9.5px;color:#fda4af;">[推定] ${parts.join('／')}（${ageText}${widen ? '・古いため幅を持たせています' : ''}）</div>`
+              : '';
+          })()
           + landingGuideHtml
           + `<div class="base-fog-note">備蓄・産業施設・駐留部隊・在泊艦艇・未判明の造船工廠は、偵察しないと分かりません。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません。</div>': ''}${ownMarchingHtml}</div>`;
@@ -1306,7 +1333,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         supplyBtn.style.background = mlNow.supply === 'arrival' ? 'rgba(13,148,136,0.85)'
           : mlNow.supply === 'routes' ? 'rgba(37,99,235,0.75)' : '';
         supplyBtn.setAttribute('aria-pressed', String(mlNow.supply !== 'off'));
-        supplyBtn.title = `補給表示: ${mlNow.supply === 'arrival' ? '到達範囲（自軍・同盟拠点の到達率帯）' : mlNow.supply === 'off' ? '非表示' : '補給線・貿易流量'}。押すと補給→到達→非表示と切り替わります`;
+        supplyBtn.title = `補給表示: ${mlNow.supply === 'arrival' ? '到達範囲（自軍・同盟の到達率帯＋敵補給の推定帯）' : mlNow.supply === 'off' ? '非表示' : '補給線・貿易流量'}。押すと補給→到達→非表示と切り替わります`;
       }
       const reconBtn = $('layer-recon');
       if (reconBtn) {
