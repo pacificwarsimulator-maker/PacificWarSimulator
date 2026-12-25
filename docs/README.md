@@ -236,3 +236,4 @@
 - [us-mainland-expansion-audit-2026-12-25.md](us-mainland-expansion-audit-2026-12-25.md)
 - [us-uk-capital-ships-audit-2026-12-25.md](us-uk-capital-ships-audit-2026-12-25.md)
 - [southern-landing-ui-check-2026-12-25.md](southern-landing-ui-check-2026-12-25.md)
+- [southern-landing-ui-fix-2026-12-25.md](southern-landing-ui-fix-2026-12-25.md)

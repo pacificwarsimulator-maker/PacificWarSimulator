@@ -632,14 +632,28 @@
     };
     if (canLanding && $('btn-amphib-landing')) $('btn-amphib-landing').onclick = async () => {
       if (isBattleOver()) return;
+      // 実行前確認（2026-12-25）: 戦略画面と揃え、誤タップ防止と揚陸見込み
+      // 要約を出す。中立侵犯の警告も同じ確認へ統合する。
+      const lift = shipApi.computeLandingLift?.(f, landingB, battleState.factions, battleState.currentTurn);
+      const troopsAboard = (f.troopLoad || []).filter((u) => (u.manpower || 0) > 0);
+      const troopsMen = troopsAboard.reduce((a, u) => a + (u.manpower || 0), 0);
+      const liftMen = lift ? Math.min(troopsMen, lift.maxLiftMen || 0) : 0;
+      const warnings = [];
       if (landingB.id === 'dili' && landingB.owner === 'NEUTRAL'
         && !battleState.historical?.flags?.diliAlliedOccupation
         && !battleState.historical?.flags?.diliNeutralViolation
         && !['UK', 'AU', 'NL'].every((x) => window.SolomonHistorical?.isWarPair
           ? window.SolomonHistorical.isWarPair('JP', x, battleState)
           : api.areFactionsAtWar?.('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1))) {
-        if (!await window.confirmDialog('ディリはポルトガル領ティモールの中立拠点です。\n英豪蘭の全てと交戦する前に占領すると中立侵犯となり、英米豪蘭との関係が悪化して禁輸が強まります。実行しますか？')) return;
+        warnings.push('ディリはポルトガル領ティモールの中立拠点です。英豪蘭の全てと交戦する前に占領すると中立侵犯となり、英米豪蘭との関係が悪化して禁輸が強まります。');
       }
+      const confirmMsg = [
+        `${landingB.short}へ${landingB.owner === 'NEUTRAL' ? '無血上陸' : !hasTroops ? '橋頭堡補給揚陸' : landingB.riverPort ? '河川揚陸' : '強襲上陸'}を実行しますか？`,
+        `積載部隊: ${troopsAboard.length ? troopsAboard.map((u) => `${u.name}（${u.manpower}名）`).join('・') : 'なし'}`,
+        `揚陸見込み: ${liftMen > 0 ? `約${Math.max(100, Math.round(liftMen / 100) * 100)}名` : 'なし（物資のみ）'}（受入上限・準備度${lift?.prepPoints ?? 0}/5・天候で変動）`,
+        ...warnings
+      ].join('\n');
+      if (window.confirmDialog && !await window.confirmDialog(confirmMsg)) return;
       const r = shipApi.executeAmphibiousLanding(f, landingB, api.getTurnInfo(battleState.currentTurn, battleState.maxTurn, battleState).phase, battleState.currentTurn, battleState.factions, battleState.intelCatalog, battleState);
       if (!r.ok) return addLog(`【警告】${r.reason}`);
       r.logs.forEach(addLog);

@@ -135,6 +135,10 @@ module.exports = async (ctx) => {
       tacNext > tacNavEnd && tacHtml.slice(tacNavEnd, tacNext).includes('header-right'),
       `navEnd=${tacNavEnd} next=${tacNext}`);
     const cssSrc = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    check('南方上陸導線: レイヤーバーはバー内横スクロール、低高さでは図鑑フィルタ1行化（2026-12-25）',
+      /\.layer-bar \{[^}]*overflow-x: auto/.test(cssSrc)
+      && /\.layer-btn \{[^}]*flex: 0 0 auto/.test(cssSrc)
+      && cssSrc.includes('.enc-filters { flex-wrap: nowrap; overflow-x: auto;'));
     check('横スクロール列フェード: 常時マスクを廃止し動的クラス3種を持つ',
       !/\.header-nav \{[^}]*mask-image/.test(cssSrc)
       && cssSrc.includes('.scroll-fade-r') && cssSrc.includes('.scroll-fade-l ')
@@ -308,12 +312,34 @@ module.exports = async (ctx) => {
     check('UI上陸: 敵拠点沖の積載艦隊に強襲上陸・準備砲撃・甲標的が出る（2026-12-17欠陥の回帰）',
       hasBtn(html, 'btn-amphib-landing') && hasBtn(html, 'btn-amphib-prep') && hasBtn(html, 'btn-midget-strike')
       && html.includes(manila.short), html.slice(0, 200));
+    check('UI上陸: 艦隊名直下に上陸可能バッジが出る（2026-12-25導線）',
+      hasBtn(html, 'btn-landing-jump') && html.includes('[上陸可能]'), html.slice(0, 200));
     check('UI入港: 敵港は入港先にならない', !hasBtn(html, 'btn-strat-dock'));
-    // 押下経路: 強襲上陸ボタンが実際に実行関数へ届く（宣戦済みのため確認なし）
-    $('btn-amphib-landing').click();
-    await tick();
-    check('UI上陸: ボタン押下が実行経路へ届きログに残る',
-      /上陸|橋頭堡|占領/.test($('strat-log').innerHTML), $('strat-log').innerHTML.slice(0, 200));
+    // 敵拠点詳細にも上陸案内と近傍艦隊への誘導が出る（敵守備の正確値は出さない）
+    const enemyHtml = selectStrat('base', manila.id);
+    check('UI上陸: 敵拠点詳細に上陸可能案内と艦隊選択誘導が出る（2026-12-25導線）',
+      enemyHtml.includes('[上陸可能]') && enemyHtml.includes(`data-select-landing-fleet="${f.id}"`),
+      enemyHtml.slice(0, 300));
+    html = selectStrat('fleet', f.id);
+    // 押下経路: 交戦中も確認ダイアログを挟み、取消では実行せず、承認で実行関数へ届く
+    const realConfirmLanding = globalThis.confirmDialog;
+    let landingConfirmMsg = '';
+    try {
+      globalThis.confirmDialog = async (msg) => { landingConfirmMsg = msg; return false; };
+      $('btn-amphib-landing').click();
+      await tick();
+      const cancelledLanding = landingConfirmMsg.includes('揚陸見込み')
+        && landingConfirmMsg.includes('積載部隊')
+        && !/上陸|橋頭堡|占領/.test($('strat-log').innerHTML);
+      globalThis.confirmDialog = async () => true;
+      $('btn-amphib-landing').click();
+      await tick();
+      check('UI上陸: 確認取消で実行せず、承認でボタン押下が実行経路へ届きログに残る',
+        cancelledLanding && /上陸|橋頭堡|占領/.test($('strat-log').innerHTML),
+        `${landingConfirmMsg} / ${$('strat-log').innerHTML.slice(0, 200)}`);
+    } finally {
+      if (realConfirmLanding) globalThis.confirmDialog = realConfirmLanding;
+    }
 
     // 部隊なし → 上陸は出ず甲標的は出る
     st = newState(); f = jpFleet(st);
@@ -322,6 +348,8 @@ module.exports = async (ctx) => {
     bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI上陸: 積載部隊がなければ上陸ボタンは出ず甲標的は出る',
       !hasBtn(html, 'btn-amphib-landing') && hasBtn(html, 'btn-midget-strike'));
+    check('UI上陸: ボタンが出ない理由（最寄り候補・未積載）が艦隊詳細に出る（2026-12-25導線）',
+      html.includes('[上陸条件]') && html.includes('未積載'), html.slice(0, 300));
 
     // 非交戦の敵国拠点 → 上陸は出る（宣戦確認つき）・甲標的は出ない（交戦が要求条件）
     st = newState(); f = jpFleet(st);
@@ -357,6 +385,14 @@ module.exports = async (ctx) => {
     bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI甲標的: 在泊中は再搭載が出て発進・上陸は出ない',
       hasBtn(html, 'btn-midget-replenish') && !hasBtn(html, 'btn-midget-strike') && !hasBtn(html, 'btn-amphib-landing'));
+    check('UI上陸: 入港中の積載艦隊には出港が必要な旨と最寄り候補が出る（2026-12-25導線）',
+      html.includes('[上陸条件]') && html.includes('入港中（出港が必要です）'), html.slice(0, 300));
+    // 積載モーダル: 次手順案内と閉じる導線
+    $('btn-open-load').click();
+    const loadHtml = $('load-modal-body').innerHTML;
+    check('UI積載: 積載モーダルに次手順案内と閉じて艦隊詳細への導線が出る（2026-12-25導線）',
+      loadHtml.includes('次手順') && loadHtml.includes('出港') && hasBtn(loadHtml, 'btn-load-next-close'),
+      loadHtml.slice(0, 300));
 
     // 空輸: 友好飛行場近傍の艦載機あり艦隊 → 空輸補充。遠方艦隊 → 出ない
     st = newState(); f = jpFleet(st);

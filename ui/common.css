@@ -51,8 +51,11 @@ canvas:active { cursor: grabbing; }
 #toggle-right { right: calc(7px + env(safe-area-inset-right));}
 
 
-.layer-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 124px); }
-.layer-btn { height: 32px; padding: 0 7px; border-radius: 4px; font-size: 10.5px; white-space: nowrap; }
+/* レイヤーバー（2026-12-25）: 狭いマップ幅では6ボタンがパネル開閉ボタンへ
+   重ならないよう、バー内だけ横スクロールさせる（実表示は実機確認待ち）。 */
+.layer-bar { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 3px; max-width: calc(100% - 124px); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; padding-bottom: 2px; }
+.layer-bar::-webkit-scrollbar { display: none; }
+.layer-btn { height: 32px; padding: 0 7px; border-radius: 4px; font-size: 10.5px; white-space: nowrap; flex: 0 0 auto; }
 .zoom-controls { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 5px; z-index: 5; }
 .zoom-btn { width: 40px; height: 40px; border-radius: 6px; font-size: 14px; }
 .zoom-btn.reset-btn { font-size: 10px; }
@@ -400,6 +403,15 @@ canvas:active { cursor: grabbing; }
   .wiki-entry { padding: 6px 8px; margin-bottom: 5px; }
   .wiki-entry p { font-size: 11px; line-height: 1.45; }
   .wiki-tools input { padding: 4px 7px; }
+  /* 低高さ（横画面スマホ）では検索・分類・図鑑フィルタで本文が潰れないよう
+     1行横スクロールへ寄せる（2026-12-25。実表示は実機確認待ち）。 */
+  .wiki-tools { margin-bottom: 3px; }
+  .wiki-chips { padding-bottom: 2px; }
+  .enc-filters { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding-bottom: 3px; }
+  .enc-filters::-webkit-scrollbar { display: none; }
+  .enc-select { flex: 0 0 auto; }
+  .enc-art img { max-height: 38dvh; }
+  .modal-head { padding: 2px 0 4px; margin-bottom: 4px; }
 }
 
 /* iOS Safariはフォント16px未満の入力欄フォーカスで自動ズームするため、タッチ端末では16pxにする */
