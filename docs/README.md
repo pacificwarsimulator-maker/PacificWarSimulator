@@ -243,3 +243,5 @@
 - [us-uk-capital-ships-decisions-audit-2026-12-25.md](us-uk-capital-ships-decisions-audit-2026-12-25.md)
 - [ki1-art-register-2026-12-25.md](ki1-art-register-2026-12-25.md)
 - [ki1-art-register-audit-2026-12-25.md](ki1-art-register-audit-2026-12-25.md)
+- [e8n-art-register-2026-12-25.md](e8n-art-register-2026-12-25.md)
+- [e8n-art-register-audit-2026-12-25.md](e8n-art-register-audit-2026-12-25.md)

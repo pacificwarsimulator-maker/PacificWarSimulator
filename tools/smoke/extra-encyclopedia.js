@@ -2132,7 +2132,7 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 2
       && Object.keys(manifest.shipRefitFire).length === 2
-      && Object.keys(manifest.air).length === 7
+      && Object.keys(manifest.air).length === 8
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
@@ -2151,6 +2151,23 @@ try {
         && manifest.path('air', 'ki1_93_heavy', true) === null
         && JSON.stringify(manifest.size('air', 'ki1_93_heavy', false)) === '[1280,720]'
         && !ki2Html.includes('<img'));
+    }
+    // 九五式水上偵察機イラスト登録（2026-12-25）: 通常絵のみ・単フロート文面・未登録機はフォールバック
+    {
+      const e8n = all.find((e) => e.kind === 'air' && e.key === 'e7k_95');
+      const e8nHtml = enc.detailHtml(e8n);
+      const alfHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'alf_94'));
+      check('兵器イラスト: 九五式水上偵察機は通常絵のみ・単フロート文面・未登録機はフォールバック',
+        e8nHtml.includes('src="assets/weapon-art/air/e7k_95.svg?v=')
+        && (e8nHtml.match(/<img/g) || []).length === 1
+        && e8nHtml.includes('width="1280" height="720"')
+        && e8nHtml.includes('複葉・単フロート水偵・戦艦/巡洋艦搭載')
+        && !e8nHtml.includes('E8N')
+        && e8nHtml.includes('双フロートの九四式水上偵察機とは姿が異なる')
+        && manifest.path('air', 'e7k_95', false).startsWith('assets/weapon-art/air/e7k_95.svg?v=')
+        && manifest.path('air', 'e7k_95', true) === null
+        && JSON.stringify(manifest.size('air', 'e7k_95', false)) === '[1280,720]'
+        && !alfHtml.includes('<img'));
     }
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
