@@ -122,3 +122,9 @@
 - push直前に `npm install` 後 `eslint data game map ui tools` とスモーク全件を再実行する。シード再現性の揺れが出た場合は再実行で切り分ける。
 - push形式は `/opt/hatch/bin/github push-files`（owner `pacificwarsimulator-maker`、repo `PacificWarSimulator`、branch `main`、NUL区切りpathsファイル）。
 - push後にmain先頭を読み戻し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-25 21:05 JST）
+- コミット `255970f96dba5e56ab212a6b662b920a5aaafb02`（main、承認カード承認済み、26ファイル）。
+- push直前にESLintクリーンとスモーク全件合格（実時間約2分18秒、シード再現性の揺れなし）を再確認した。
+- push後main先頭が `255970f` であることを読み戻して確認。新バージョンは `v=20261225-my2xnlbf`。
+- 公開ページへの新バージョン配信とCI緑化は未確認（取得コピーはpush前のもの、バージョン文字列は本文に含まれない）。

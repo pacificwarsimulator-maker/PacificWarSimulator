@@ -13,7 +13,7 @@
     shipSubmerged: {'i121_ss':[1280,480,'f6ae00d0'],'kaidai6_ss':[1280,480,'009dfb15'],'l_type_ss':[1280,480,'32030950']},
     shipRefit: {'lsv_shinshumaru':[1280,480,'9cc756ae'],'mamiya_af':[1280,480,'e350fbb4']},
     shipRefitFire: {'lsv_shinshumaru':[1280,480,'5c717bc4'],'mamiya_af':[1280,480,'db99c898']},
-    air: {'a2n_90':[1280,720,'e3309c8c'],'b2m_89':[1280,720,'4659cbda'],'h4h_91':[1280,720,'51cb51e5'],'ki3_93_light':[1280,720,'1b1de64c'],'type91_fighter':[1280,720,'74a22b48'],'type92_fighter':[1280,720,'8a0e8d96']},
+    air: {'a2n_90':[1280,720,'e3309c8c'],'b2m_89':[1280,720,'4659cbda'],'h4h_91':[1280,720,'51cb51e5'],'ki1_93_heavy':[1280,720,'2e61e8aa'],'ki3_93_light':[1280,720,'1b1de64c'],'type91_fighter':[1280,720,'74a22b48'],'type92_fighter':[1280,720,'8a0e8d96']},
     ground: {'cn_152mm_coastal':[1280,720,'b5bcad4c'],'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0'],'jp_cavalry':[1280,720,'21fb762c'],'type90_field_gun':[1280,720,'71ed8fa7'],'type92_hmg':[1280,720,'1672c619'],'type93_armored_car':[1280,720,'69108ac9'],'type95_hago':[1280,720,'50c1a518']}
   };
   // kind は 'ship' | 'air' | 'ground'。第3引数は variant:

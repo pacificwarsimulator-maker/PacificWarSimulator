@@ -2132,9 +2132,26 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 2
       && Object.keys(manifest.shipRefitFire).length === 2
-      && Object.keys(manifest.air).length === 6
+      && Object.keys(manifest.air).length === 7
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
+    // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
+    {
+      const ki1 = all.find((e) => e.kind === 'air' && e.key === 'ki1_93_heavy');
+      const ki1Html = enc.detailHtml(ki1);
+      const ki2Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki2_93_twinlight'));
+      check('兵器イラスト: 九三式重爆は二型の通常絵のみ・単葉文面・未登録機はフォールバック',
+        ki1Html.includes('src="assets/weapon-art/air/ki1_93_heavy.svg?v=')
+        && (ki1Html.match(/<img/g) || []).length === 1
+        && ki1Html.includes('width="1280" height="720"')
+        && ki1Html.includes('低速単葉双発')
+        && !ki1Html.includes('低速複葉双発')
+        && ki1Html.includes('図鑑の絵はその二型で、一型も複葉ではなく単葉')
+        && manifest.path('air', 'ki1_93_heavy', false).startsWith('assets/weapon-art/air/ki1_93_heavy.svg?v=')
+        && manifest.path('air', 'ki1_93_heavy', true) === null
+        && JSON.stringify(manifest.size('air', 'ki1_93_heavy', false)) === '[1280,720]'
+        && !ki2Html.includes('<img'));
+    }
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
       && shipClasses.ryujo_1935_cv.note.includes('1934年の復原性改善後')
