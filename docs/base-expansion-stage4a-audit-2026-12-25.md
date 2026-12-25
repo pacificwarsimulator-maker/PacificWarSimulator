@@ -6,7 +6,7 @@
   [base-expansion-stage4a-2026-12-25.md](base-expansion-stage4a-2026-12-25.md) と
   [base-expansion-candidates-2026-12-25.md](base-expansion-candidates-2026-12-25.md)。
 - ゲームマスター指示（2026-12-25）でバグチェックと歴史考証を実施し、
-  欠陥6件を修正した。**pushは未実施・push承認待ち**。
+  欠陥6件を修正した。push済み（コミット `204f54e`）。
   公開配信・CI緑化・実機目視は未確認。
 
 ## 歴史考証の結論
@@ -118,3 +118,4 @@
 - push対象は第4段階A実装＋監査修正の変更ファイル、拠点追加候補選定文書、および前回残っていた神州丸記録2件の状態表記更新。`package-lock.json` とWebP原本は対象外。内容不変のmanifest・SVGも対象外。
 - push直前にスモーク全件とESLint（`npm install` 後 `eslint data game map ui tools`）を再実行してから送る。
 - push後、main先頭を読み戻し、公開ページへの新バージョン `v=20261224-my26iwqu` 配信とCI緑化を確認する。確認できなければ未確認と報告する。
+- push完了（コミット `204f54e`、main先頭を読み戻して確認）。公開ページは応答しスタート画面が表示されるが、取得コピーはpushとほぼ同時刻でバージョン文字列も本文に含まれないため、新バージョン配信は未確認。CI緑化も読み取り手段がなく未確認。

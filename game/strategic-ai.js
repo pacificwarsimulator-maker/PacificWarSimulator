@@ -2189,7 +2189,7 @@
           // 攻勢要請は方面内の目標の優先順位だけを傾ける（実行可否の条件は緩めない）
           // 方面は史実の作戦範囲に限る: タイはシャン州方面（ラシオ）のみで海上侵攻
           // ボーナスは付けず、満州国は対ソ国境拠点のみ。
-          const sovietBorderIds = ['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok'];
+          const sovietBorderIds = ['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok', 'posyet', 'iman', 'borzya', 'birobidzhan']; // 第4段階Bの国境拠点
           const theaterBonus = allyMil.option === 'soviet_pressure' && sovietBorderIds.includes(b.id) ? 450 * allyMil.mag : 0;
           // 天候第2段階: 出発地・目標・中点の荒天で優先度を下げ、
           // 出発地または目標が暴風域中心級（航行×0.70以下）なら
@@ -2817,7 +2817,7 @@
     if (!strategicState.aiAllyOffensiveCooldown) strategicState.aiAllyOffensiveCooldown = {};
     if ((strategicState.aiAllyOffensiveCooldown[side] || 0) > turn) return 0;
     // シャン州方面（ラシオ）のみ。ラングーン等ビルマ中南部は日本軍の担当で対象外。
-    const sovietBorderIds = new Set(['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok']);
+    const sovietBorderIds = new Set(['chita', 'ulan_ude', 'blagoveshchensk', 'svobodny', 'khabarovsk', 'komsomolsk', 'nikolaevsk', 'ussuriysk', 'vladivostok', 'posyet', 'iman', 'borzya', 'birobidzhan']); // 第4段階Bの国境拠点
     const inTheater = (dst) => allyMil.option === 'burma_offensive'
       ? dst.id === 'lashio'
       : sovietBorderIds.has(dst.id);
@@ -2911,16 +2911,16 @@
     if (!strategicState.aiLandOffensiveCooldown) strategicState.aiLandOffensiveCooldown = {};
     if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return;
     let launched = 0;
-    const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk'].includes(b.id) ? 'amur' : 'primorye';
+    const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye'; // 第4段階B: ボルジャ=ザバイカル、ビロビジャン=アムール、イマン・ポシェット=沿海（既定）
     const usedFronts = new Set();
-    const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe']);
+    const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe', 'rajin', 'jixi', 'jiamusi', 'hailar']); // 第4段階B: ポシェット・イマン・ビロビジャン・ボルジャの国境目標
     const borderScore = (b) => (b.landRoutes || []).some((lr) => borderTargets.has(lr.to)) ? 1 : 0;
     const ownBases = (strategicState.bases || []).filter((b) => b.owner === side)
       .sort((a,b)=>{const order={zabaikal:0,amur:1,primorye:2};return (order[frontOf(a)]-order[frontOf(b)])||(borderScore(b)-borderScore(a))||((friendlyMenAt(b,side))-(friendlyMenAt(a,side)));}); // 国境駅へ接する拠点を正面の先鋒にする
     for (const base of ownBases) {
       if (launched >= 3) break;
       if (usedFronts.has(frontOf(base))) continue;
-      const borderPriority = { suifenhe: 0, manzhouli: 0, heihe: 0, hailar: 1, botanko: 1, tsitsihar: 1 };
+      const borderPriority = { suifenhe: 0, manzhouli: 0, heihe: 0, rajin: 1, jixi: 1, jiamusi: 1, hailar: 1, botanko: 1, tsitsihar: 1 };
       const routes = (base.landRoutes || []).filter((lr) => {
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side) && isWar(dst.owner);

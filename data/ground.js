@@ -678,7 +678,11 @@
     yenangyaung: 'river', pekanbaru: 'river', kalewa: 'river', kuantan: 'jungle', pattani: 'plain', tavoy: 'jungle', aparri: 'plain', tacloban: 'island', semarang: 'plain', bali: 'island',
     sanya: 'plain', haikou: 'plain', taipei: 'urban', tianjin: 'urban', okha: 'plain', bandung: 'mountain', bintan: 'jungle', alor_setar: 'plain', sabang: 'jungle', jolo: 'jungle', chittagong: 'river', dimapur: 'jungle',
     xiamen: 'island', jiujiang: 'river', lianyungang: 'plain', tangshan: 'plain', yumen: 'mountain', baoshan: 'mountain', hanzhong: 'mountain', miyako: 'island', ishigaki: 'island', mokpo: 'plain',
-    adak: 'island', kiska: 'island', kodiak: 'island', thursday_island: 'island', manokwari: 'jungle', alice_springs: 'plain', qui_nhon: 'plain', ternate: 'island', kolombangara: 'island'
+    adak: 'island', kiska: 'island', kodiak: 'island', thursday_island: 'island', manokwari: 'jungle', alice_springs: 'plain', qui_nhon: 'plain', ternate: 'island', kolombangara: 'island',
+    // 拠点拡充第4段階B
+    los_angeles: 'urban', portland: 'river', sitka: 'island', cold_bay: 'plain',
+    sovetskaya_gavan: 'mountain', posyet: 'mountain', iman: 'river', borzya: 'plain',
+    alexandrovsk_sakhalinsky: 'mountain', birobidzhan: 'plain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];

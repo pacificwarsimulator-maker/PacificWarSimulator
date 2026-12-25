@@ -200,10 +200,10 @@ function usTotalWar(state){return isWarPair('US','JP',state)||isWarPair('US','DE
 // 欧州向けの部分転換として絞る（条件連動の既存方針を維持）。
 const US_EMERGENCY_SHIPBUILDING={
 transitDays:30, // 大西洋岸・メキシコ湾岸→パナマ運河→太平洋側の回航（集結・艤装込み）
-arrivalPorts:['san_francisco','san_diego','seattle','pearl_harbor'],
+arrivalPorts:['san_francisco','san_diego','seattle','pearl_harbor','los_angeles','portland'], // 第4段階B: LA・ポートランドも到着港（枠は下の移転で総量不変）
 // 西海岸増設船台のホワイトリスト（拠点ID→増設上限/造船所）。マニラ等の前進・占領地は対象外で、
 // 年代別の増設数（westCoastBonusWays）をこの上限で頭打ちにする（1943年以降SF/SD/シアトル+4・真珠湾+1）。
-westCoastBonusCapByBase:{san_francisco:4,san_diego:4,seattle:4,pearl_harbor:1},
+westCoastBonusCapByBase:{san_francisco:4,san_diego:3,seattle:3,pearl_harbor:1,los_angeles:1,portland:1}, // 第4段階B: カイザー（ポートランド）・カルシップ（LA）分をシアトル・サンディエゴ枠から移転し合計13枠不変
 waitingPortCapTonnage:3000000, // 到着港を失った沖合待機の上限（これ以上は竣工船を船台側で止める）
 arrivalCapPerTurn:900000, // 到着編入は1ターンこのトン数まで（残りは翌ターンへ分散）
 transitAttritionByYear:[[1942,0.03],[1943,0.015],[1944,0.008],[1946,0.002]], // 回航損耗率（出航年。1942年が重く1943年以降軽く、独降伏後は残存脅威のみ）
@@ -234,8 +234,10 @@ if(!totalWar&&ways>0){let cap=2;US_EMERGENCY_SHIPBUILDING.peaceWaysCap.forEach((
 if(ways>cap){ways=cap;label+='（未開戦・部分転換）';}}
 return{ways,label,totalWar,transitDays:US_EMERGENCY_SHIPBUILDING.transitDays};}
 function usEmergencyWestCoastBonusWays(state,base){
-if(!base||base.owner!=='US'||!base.isDockyard||(base.portLv||0)<4)return 0;
-const cap=US_EMERGENCY_SHIPBUILDING.westCoastBonusCapByBase[base.id]||0; // ホワイトリスト外（マニラ・占領地等）は増設なし
+const cap=US_EMERGENCY_SHIPBUILDING.westCoastBonusCapByBase[base?.id]||0; // ホワイトリスト外（マニラ・占領地等）は増設なし
+// 第4段階B: LA・ポートランドは造船工廠フラグなしの商船専用ヤード（港Lv3以上で有効）。
+// 既存造船所は従来どおり工廠＋港Lv4以上を要求する
+if(!base||base.owner!=='US'||(base.portLv||0)<(base.isDockyard?4:2))return 0;
 if(cap<=0)return 0;
 const now=conditionYm(state);let bonus=0;
 US_EMERGENCY_SHIPBUILDING.westCoastBonusWays.forEach(([y,m,w])=>{if(now>=y*12+m)bonus=w;});
@@ -3101,7 +3103,10 @@ vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
-etorofu:1.0,amami_oshima:1.0,guisui:1.1,bengbu:1.1,yueyang:1.1,lang_son:0.8,savannakhet:1.15,meiktila:1.3,padang:1.2,labuan:1.2,jesselton:1.3,santa_isabel:1.0,port_blair:1.1,kokoda:1.0}};
+etorofu:1.0,amami_oshima:1.0,guisui:1.1,bengbu:1.1,yueyang:1.1,lang_son:0.8,savannakhet:1.15,meiktila:1.3,padang:1.2,labuan:1.2,jesselton:1.3,santa_isabel:1.0,port_blair:1.1,kokoda:1.0,
+// 拠点拡充第4段階B（集約側と同係数で定員総量を保存。無守備のコールドベイは将来用）
+los_angeles:0.95,portland:0.95,sitka:1.0,cold_bay:1.0,
+sovetskaya_gavan:1.0,posyet:1.2,iman:1.2,borzya:1.1,alexandrovsk_sakhalinsky:1.2,birobidzhan:1.15}};
 const GARRISON_GROWTH=GARRISON_BALANCE.growth;
 // 前進派遣: 編成ジョブ経由（訓練期間・人的資源消費）で前進拠点へ派遣する。
 // [年,月,陣営,拠点ID,テンプレート]

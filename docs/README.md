@@ -226,3 +226,6 @@
 - [base-expansion-candidates-2026-12-25.md](base-expansion-candidates-2026-12-25.md)
 - [base-expansion-stage4a-2026-12-25.md](base-expansion-stage4a-2026-12-25.md)
 - [base-expansion-stage4a-audit-2026-12-25.md](base-expansion-stage4a-audit-2026-12-25.md)
+- [base-expansion-stage4b-2026-12-25.md](base-expansion-stage4b-2026-12-25.md)
+- [base-expansion-stage4b-audit-2026-12-25.md](base-expansion-stage4b-audit-2026-12-25.md)
+- [los-angeles-tier2-2026-12-25.md](los-angeles-tier2-2026-12-25.md)

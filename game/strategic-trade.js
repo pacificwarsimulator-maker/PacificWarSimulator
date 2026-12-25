@@ -83,11 +83,12 @@
   // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
   // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
   // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
+  // 2026-12-25ロサンゼルスtier2化で355拠点初期状態の実測へ再校正（US国内消費基準を引き上げ初期補充量を保つ。docs/los-angeles-tier2-2026-12-25.md）。
   // 2026-12-25拠点拡充第4段階Aで345拠点初期状態の実測へ再校正（tier3自給下限の糧食純増分を産出比へ反映し初期補充量を保つ）。
   // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
-    US: { crudeOil: 720, ironOre: 540, iron: 726, bauxite: 400, coal: 700, scrapIron: 450, machineTools: 121 },
+    US: { crudeOil: 900, ironOre: 600, iron: 836, bauxite: 400, coal: 780, scrapIron: 500, machineTools: 141 },
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 20 },
     UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 253, scrapIron: 100, machineTools: 85, coal: 150 },
     AU: { ironOre: 60, bauxite: 0, food: 119, scrapIron: 50 },
@@ -104,7 +105,7 @@
   // 初期補充量を従来値のまま保ちながら、工場・鉱山増設で輸出余力が増える余地を残す
   // （初期比そのものを1.2まで数えると初期補充が一斉に増えてしまうため）。
   const INITIAL_OUTPUT_RATIO = {
-    US: { ironOre: 2.4, iron: 2.592, bauxite: 5.25 },
+    US: { ironOre: 2.4, iron: 2.88, bauxite: 5.25 },
     NL: { crudeOil: 2.889, scrapIron: 1.067 },
     UK: { crudeOil: 2.6, bauxite: 1.05, food: 21.96, scrapIron: 1.587, machineTools: 1.18, coal: 2.4 },
     AU: { food: 13.135, scrapIron: 3.12 },

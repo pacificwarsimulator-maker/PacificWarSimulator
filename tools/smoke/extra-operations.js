@@ -303,10 +303,11 @@ try {
   hist2.ensureHistoricalSystems(stW); stW.eraYear = 1943; stW.eraMonth = 6;
   hist2.setPair(stW, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
   const bonusAt = (id) => hist2.usEmergencyWestCoastBonusWays(stW, stW.bases.find((b) => b.id === id));
-  check('監査: 西海岸増設船台はSF/SD/シアトル+4・真珠湾+1・マニラ0',
-    bonusAt('san_francisco') === 4 && bonusAt('san_diego') === 4 && bonusAt('seattle') === 4
+  check('監査: 西海岸増設船台はSF+4・SD/シアトル+3・LA/ポートランド/真珠湾+1・マニラ0（合計13枠不変）',
+    bonusAt('san_francisco') === 4 && bonusAt('san_diego') === 3 && bonusAt('seattle') === 3
+    && bonusAt('los_angeles') === 1 && bonusAt('portland') === 1
     && bonusAt('pearl_harbor') === 1 && bonusAt('manila') === 0,
-    JSON.stringify(['san_francisco','san_diego','seattle','pearl_harbor','manila'].map(bonusAt)));
+    JSON.stringify(['san_francisco','san_diego','seattle','los_angeles','portland','pearl_harbor','manila'].map(bonusAt)));
   // 旧形式ミラー取込が isAlliedPair 経由でも走る
   const stL = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   hist2.ensureHistoricalSystems(stL);
@@ -354,7 +355,7 @@ try {
     JSON.stringify({ raw: enc.rawChars, stored: enc.storedChars, header }));
   const dec = await cui.decodeStoredPayload(enc.text);
   const restored = api.importStrategicSaveData(dec.text);
-  check('圧縮保存: 往復で拠点345件・外交状態・スコアが一致する',
+  check('圧縮保存: 往復で拠点355件・外交状態・スコアが一致する',
     dec.ok && restored.bases.length === EXPECTED_BASE_COUNT
     && hist.isWarPair('JP', 'US', restored)
     && hist.strategicScore(restored, 'JP').total === scoreBefore,

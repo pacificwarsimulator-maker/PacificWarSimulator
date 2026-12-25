@@ -87,6 +87,15 @@
         b.industry = { ...(b.industry || {}), cementPlant: ref.industry.cementPlant };
       }
       if (ref?.industry?.coalMine && !b.industry?.coalMine) { b.industry={...(b.industry||{}),coalMine:ref.industry.coalMine}; if(b.maxStock)b.maxStock.coal=Math.max(b.maxStock.coal||0,ref.maxStock?.coal||0); }
+      // ロサンゼルスtier2化（2026-12-25）: tier3時代のセーブでも初期施設・港Lvを
+      // 現行定義の下限まで引き上げる（投資超過分は保持し二重化しない）。
+      // tier・人口・上限は上の正規化で同期済み。産出・備蓄上限は後段の再計算で追随する
+      if (b.id === 'los_angeles' && ref) {
+        b.industry = { ...(b.industry || {}) };
+        Object.entries(ref.industry || {}).forEach(([k, v]) => { if ((b.industry[k] || 0) < v) b.industry[k] = v; });
+        if ((b.portLv || 0) < (ref.portLv || 0)) b.portLv = ref.portLv;
+        if ((b.airbaseLv || 0) < (ref.airbaseLv || 0)) b.airbaseLv = ref.airbaseLv;
+      }
       if (ref && !b.prodPerTurn) b.prodPerTurn = { ...ref.prodPerTurn };
       // 旧セーブの固有産出は現行定義へ寄せる（tier3ゼロ化・最低15/T廃止を遡及適用。
       // 固有産出はプレイヤー投資の対象ではないため、投資超過の保持は不要）
@@ -200,7 +209,12 @@
       'wuhan|changsha': ['wuhan|yueyang','yueyang|changsha'], 'yichang|wuhan': ['yichang|yueyang','yueyang|wuhan'],
       'nanning|hanoi': ['nanning|lang_son','lang_son|hanoi'],
       'toungoo|mandalay': ['toungoo|meiktila','meiktila|mandalay'], 'yenangyaung|toungoo': ['yenangyaung|meiktila','toungoo|meiktila'],
-      'miri|sandakan': ['miri|jesselton','jesselton|sandakan'] };
+      'miri|sandakan': ['miri|jesselton','jesselton|sandakan'],
+      // 拠点拡充第4段階B（345→355）の路線分割引き継ぎ（区間IDは実在キーと一致させる）
+      'ussuriysk|khabarovsk': ['ussuriysk|iman','iman|khabarovsk'],
+      'khabarovsk|svobodny': ['khabarovsk|birobidzhan','birobidzhan|svobodny'],
+      'chita|manzhouli': ['chita|borzya','borzya|manzhouli'],
+      'vladivostok|seishin': ['vladivostok|posyet'] };
     if (!st.historical || typeof st.historical !== 'object') st.historical = {};
     if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
     Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
@@ -450,7 +464,14 @@
       ['meiktila', 'toungoo', true], ['padang', 'medan', true],
       ['labuan', 'miri', true], ['jesselton', 'sandakan', true],
       ['santa_isabel', 'tulagi', true], ['port_blair', 'rangoon', true],
-      ['kokoda', 'buna', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['kokoda', 'buna', true],
+      // 拠点拡充第4段階B10件（345→355、工業移転なし・工業は保持）
+      ['los_angeles', 'san_diego', true], ['portland', 'seattle', true],
+      ['sitka', 'seattle', true], ['cold_bay', 'dutch_harbor', true],
+      ['sovetskaya_gavan', 'komsomolsk', true], ['posyet', 'vladivostok', true],
+      ['iman', 'ussuriysk', true], ['borzya', 'chita', true],
+      ['alexandrovsk_sakhalinsky', 'nikolaevsk', true],
+      ['birobidzhan', 'khabarovsk', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;

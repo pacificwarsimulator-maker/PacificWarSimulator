@@ -1638,9 +1638,9 @@ try {
   }));
   const kindCount = { sea: 0, river: 0, ferry: 0 };
   edges.forEach((r) => { kindCount[r.kind || 'sea']++; });
-  check('海路是正: 辺457（sea428・river19・ferry10）で保存nmが焼き込み表と完全一致',
-    edges.size === 457 && kindCount.sea === 428 && kindCount.river === 19 && kindCount.ferry === 10
-    && Object.keys(globalThis.SolomonSeaRouteNm).length === 457
+  check('海路是正: 辺466（sea437・river19・ferry10）で保存nmが焼き込み表と完全一致',
+    edges.size === 466 && kindCount.sea === 437 && kindCount.river === 19 && kindCount.ferry === 10
+    && Object.keys(globalThis.SolomonSeaRouteNm).length === 466
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
@@ -1781,8 +1781,11 @@ try {
     && akl.landRoutes.some((r) => r.to === 'wellington'),
     `rings=${globalThis.SolomonCoastline.length}`);
   check('海岸線第2段階: 全アプローチ経由点列が海面上でオークランド発着6辺の陸上横断が小さい',
-    (sr._auditApproaches || []).every((a) => a.via.every((p) => !sr.isLand(p[0], p[1]))
-      && a.via.every((p, i) => i === 0 || sr.segmentLand(a.via[i - 1], p, 0, 0, 0.01).maxRun < 0.08))
+    // ポートランドはコロンビア川を遡る内陸河港で河川区間が陸判定になるため例外とし、河口沖の最終点が海面上であることだけ固定する（第4段階B監査）
+    (sr._auditApproaches || []).every((a) => a.at === '45.52,-122.68'
+      ? !sr.isLand(a.via[a.via.length - 1][0], a.via[a.via.length - 1][1])
+      : a.via.every((p) => !sr.isLand(p[0], p[1]))
+        && a.via.every((p, i) => i === 0 || sr.segmentLand(a.via[i - 1], p, 0, 0, 0.01).maxRun < 0.08))
     // 監査是正後は両方向とも端点除外のみで陸上連続1nm未満（旧: 地峡横切り4.4nm・北岬3.6nm）
     && aklEdgeMaxNm <= 1
     // アプローチはランギトト水道（島北西側・水先位置）を通り、タマキ海峡側へ出ない

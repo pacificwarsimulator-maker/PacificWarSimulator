@@ -67,9 +67,10 @@ try {
     && suShips.filter((sh) => sh.classKey === 'shchuka_ss').length >= 3
     && !deployed.i16 && !deployed.hawker_demon && !deployed.seagull_v
     && (deployed.bristol_bulldog || 0) === 8);
-  check('ステップ1監査: 第10師団が配置されウラジオストク—清津は1941年開通',
+  check('ステップ1監査: 第10師団が配置されウラジオストク—ポシェット沿岸連絡路は1941年開通',
     st.bases.some((b) => (b.groundUnits || []).some((u) => u.id.startsWith('home_10div')))
-    && st.bases.find((b) => b.id === 'vladivostok').landRoutes.find((r) => r.to === 'seishin').openedYear === 1941);
+    && st.bases.find((b) => b.id === 'vladivostok').landRoutes.find((r) => r.to === 'posyet').openedYear === 1941
+    && !st.bases.find((b) => b.id === 'vladivostok').landRoutes.some((r) => r.to === 'seishin'));
   // 海戦検出: 非交戦の同盟・中立第三者は参加しない
   const stMix = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   hist.setPair(stMix, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
