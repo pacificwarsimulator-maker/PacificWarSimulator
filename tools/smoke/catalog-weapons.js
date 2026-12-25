@@ -250,6 +250,25 @@ try {
       && aaOf('uk_illustrious_cv', ['aa_1944']) === 34
       && aaOf('uk_dido_cl', ['aa_1944']) === 30
       && aaOf('uk_town_southampton_cl', ['aa_1944']) === 26);
+    // 米英主力艦の後期諸元と対空改装の史実照合（2026-12-25）
+    check('米英主力艦照合: 標準型電探・英主力艦電探統一・ネルソン魚雷文面・レキシントン1935年姿',
+      classes.pennsylvania_bb.surfaceRadarNm === 16 && classes.pennsylvania_bb.airRadarNm === 60
+      && classes.newyork_bb.airRadarNm === 60 && classes.wyoming_bb.airRadarNm === 60
+      && classes.uk_king_george_v_bb.surfaceRadarNm === 16 && classes.uk_king_george_v_bb.airRadarNm === 50
+      && classes.uk_nelson_bb.surfaceRadarNm === 16 && classes.uk_nelson_bb.aa === 26
+      && classes.uk_nelson_bb.armament.torp.includes('62.2cm水中魚雷発射管')
+      && classes.uk_revenge_bb.aa === 12 && aaOf('uk_revenge_bb', ['aa_1944']) === 22
+      && classes.uk_renown_bc.aa === 20 && aaOf('uk_renown_bc', ['aa_1944']) === 30
+      && classes.lexington_cv.armament.main.includes('20.3cm連装砲')
+      && !classes.lexington_cv.armament.mg.includes('28mm')
+      && classes.ranger_cv.airRadarNm === 65 && classes.wasp_cv.maxKt === 29
+      && classes.midway_cv.maxKt === 33 && classes.alaska_ca.buoyancy === 140
+      && classes.uk_hermes_cv.refitOptions.length === 0 && classes.uk_hermes_cv.torpedoDefense === 1
+      && classes.uk_attacker_cve.airCap === 24 && classes.uk_ruler_cve.aa === 16
+      && classes.uk_ruler_cve.note.includes('ボーグ級')
+      && classes.charger_cve.airCap === 21 && classes.charger_cve.refitOptions.length === 0
+      && classes.independence_cvl.airCap === 34,
+      JSON.stringify({ penn: classes.pennsylvania_bb.airRadarNm, nelson: classes.uk_nelson_bb.aa }));
     check('対空整合: 小型艦・護衛空母・日本艦の累積は艦種別に逓減する',
       aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 15
       && aaOf('pt_boat', ['aa_1944']) === 10
