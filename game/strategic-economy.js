@@ -399,7 +399,40 @@
   // 旧施設Lv（削減前の弾薬工場・鉱山等）とは二重計上しない。援蒋ルートの
   // 鉄鋼供給分は中国分から差し引く。1ターンに1回だけ（再呼び出しで二重化しない）。
   // 収支表示（simulateBaseIndustry）には含めない（貿易輸入と同じ扱い）。
-  function offmapInflowFactor(strategicState, side) {
+  // 絶対上限 capPerTurn（初期流入の約1.5倍）と在庫連動（需要拠点の在庫が
+  // stockTargetTurns 分を超えると逓減し2倍で停止）で、施設増設・転用による
+  // 無制限・無償の流入を防ぐ（2026-12-25監査修正E）。
+  // 援蒋ルートは流入処理の後に納入されるため、稼働フラグ（前ターンの値）では
+  // 開始ターンに差引が1ターン遅れて二重計上になる。今ターンの納入予定を
+  // processAidChiangRoutes と同じ条件で判定する（鉄鋼供給ルートのみ係数・差引対象）。
+  function aidChiangIronThisTurn(strategicState) {
+    const world = global.SolomonStrategicWorld, logi = getLogi();
+    const year = strategicState.eraYear || 1935, month = strategicState.eraMonth || 1;
+    const isPastDate = (y, m) => year > y || (year === y && month >= m);
+    const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+    if (baseMap.get('chongqing')?.owner !== 'CN') return 0;
+    let iron = 0, burmaActive = false;
+    (world?.AID_CHIANG_ROUTES || []).forEach((def) => {
+      const started = isPastDate(def.startYear, def.startMonth);
+      let ended = def.endYear && isPastDate(def.endYear, def.endMonth);
+      if (def.id === 'aid_burma_road' && year === 1940 && month >= 7 && month <= 10) ended = true;
+      if (def.id === 'aid_burma_road' && isPastDate(1945, 1)
+        && ['lashio', 'kunming'].every((id) => baseMap.get(id)?.owner === 'CN')) ended = false;
+      if (def.id === 'aid_indochina' && strategicState.historical?.flags?.northernIndochina) ended = true;
+      if (def.id === 'aid_northwest' && strategicState.historical?.europe?.barbarossa) ended = true;
+      if (!started || ended) return;
+      if (def.id === 'aid_hump_airlift' && burmaActive) return;
+      const blockedByAxis = (def.chokepointIds || []).some((bid) => {
+        const b = baseMap.get(bid);
+        return b && (logi.getAllianceKey?.(b.owner) === 'AXIS' || b.accessOwner === 'JP');
+      });
+      if (blockedByAxis) return;
+      if (def.id === 'aid_burma_road') burmaActive = true;
+      iron += def.supplyPerTurn?.iron || 0;
+    });
+    return iron;
+  }
+  function offmapInflowFactor(strategicState, side, aidIron = 0) {
     const bases = strategicState.bases || [];
     const byId = (id) => bases.find((b) => b.id === id);
     const atWar = (a, b) => Boolean(global.SolomonStrategicTrade?.isAtWar?.(strategicState, a, b)
@@ -414,10 +447,10 @@
       if (!atWar('CN', 'JP')) return 1; // 平時は沿岸輸入
       const portsHeld = ['shanghai', 'guangzhou', 'tianjin', 'qingdao']
         .filter((id) => byId(id)?.owner === 'CN').length;
-      const aidActive = Object.values(strategicState.aidRoutes || {})
-        .some((r) => r?.active && !r?.blocked);
       const portFactor = portsHeld >= 2 ? 0.7 : portsHeld === 1 ? 0.5 : 0.25;
-      return Math.max(portFactor, aidActive ? 0.8 : 0.25);
+      // 鉄鋼を運ぶ援蒋ルートが今ターン稼働するときだけ係数を上げる
+      // （西北ルートのみ稼働では鉄鋼は届かない）。
+      return Math.max(portFactor, aidIron > 0 ? 0.8 : 0.25);
     }
     if (side === 'TH') {
       if (byId('bangkok')?.owner !== 'TH') return 0;
@@ -426,6 +459,21 @@
       return 1;
     }
     if (side === 'AU') return atWar('AU', 'JP') ? 0.85 : 1; // 船団護衛下の英米輸入
+    if (side === 'UK') {
+      // 欧州交戦では本土優先・船団制約で細る。本土陥落相当は船腹崩壊
+      // （初期の35%未満）で代替判定し、帝国残存分だけに絞る。
+      const cargo = strategicState.historical?.shipping?.UK?.cargo;
+      const cargoBase = global.SolomonHistorical?.SHIPPING_BASE?.UK?.cargo || 0;
+      if (Number.isFinite(cargo) && cargoBase > 0 && cargo < cargoBase * 0.35) return 0.35;
+      return atWar('UK', 'DE') || atWar('UK', 'IT') ? 0.7 : 1;
+    }
+    if (side === 'NL') {
+      // 1940年5月の本国占領以降は亡命政府・連合国供与分だけに細る。
+      const ym = (strategicState.eraYear || 1935) * 12 + (strategicState.eraMonth || 1);
+      if (byId('jakarta')?.owner !== 'NL' && byId('soerabaja')?.owner !== 'NL') return 0.15;
+      if (ym >= 1940 * 12 + 5) return 0.35;
+      return atWar('NL', 'DE') ? 0.7 : 1;
+    }
     return 1; // US: 東海岸・中西部からの国内輸送は開戦・封鎖で止まらない
   }
   function processOffmapResourceInflow(strategicState) {
@@ -437,35 +485,56 @@
     strategicState.offmapInflowTurn = turn;
     const recipes = world.REFINING_RECIPES || {};
     const primaryRates = world.PRIMARY_PRODUCTION_RATES || {};
-    // 援蒋ルートの鉄鋼供給（稼働中ルート分）は中国流入から差し引く
-    const aidIron = (world.AID_CHIANG_ROUTES || []).reduce((a, def) => {
-      const st = strategicState.aidRoutes?.[def.id];
-      return a + (st?.active && !st?.blocked ? (def.supplyPerTurn?.iron || 0) : 0);
-    }, 0);
+    const aidIron = aidChiangIronThisTurn(strategicState);
     const record = { turn, byFaction: {} };
     Object.entries(defs).forEach(([side, entries]) => {
       const ownBases = (strategicState.bases || []).filter((b) => b.owner === side);
       if (!ownBases.length) return;
-      const factor = offmapInflowFactor(strategicState, side);
+      const factor = offmapInflowFactor(strategicState, side, aidIron);
       record.byFaction[side] = entries.map((entry) => {
-        const needPerLv = recipes[entry.needFacility]?.inputPerLv || 0;
-        const supplyPerLv = recipes[entry.supplyFacility]?.outputsPerLv?.[entry.resourceKey]
-          ?? primaryRates[entry.resourceKey]?.perLv ?? 0;
-        const need = ownBases.reduce((a, b) => a + effectiveIndustryLv(b, entry.needFacility) * needPerLv, 0);
-        const domesticSupply = ownBases.reduce((a, b) => a + effectiveIndustryLv(b, entry.supplyFacility) * supplyPerLv, 0);
-        const deficit = Math.max(0, need - domesticSupply);
-        const aidOffset = side === 'CN' && entry.resourceKey === 'iron' ? aidIron : 0;
-        const inflow = Math.max(0, Math.round(deficit * (entry.coverage ?? 1) * factor) - aidOffset);
-        // 配分は需要拠点の地元不足（需要−地元供給）に比例させ、備蓄上限で
-        // 入り切らない分は他の需要拠点へ振り替える
-        const weights = ownBases.map((b) => ({
+        const needs = entry.needs || [[entry.needFacility,
+          entry.needPerLv ?? recipes[entry.needFacility]?.inputPerLv ?? 0]];
+        const supplyPerLv = entry.supplyFacility
+          ? (recipes[entry.supplyFacility]?.outputsPerLv?.[entry.resourceKey]
+            ?? primaryRates[entry.resourceKey]?.perLv ?? 0)
+          : 0;
+        const needOf = (b) => needs.reduce((a, [fk, perLv]) => a + effectiveIndustryLv(b, fk) * perLv, 0);
+        const need = ownBases.reduce((a, b) => a + needOf(b), 0) + (entry.fixedNeedPerTurn || 0);
+        const domesticSupply = entry.supplyFacility
+          ? ownBases.reduce((a, b) => a + effectiveIndustryLv(b, entry.supplyFacility) * supplyPerLv, 0)
+          : 0;
+        const deficit = entry.fixedPerTurn != null
+          ? entry.fixedPerTurn
+          : Math.max(0, need - domesticSupply);
+        // 配分は需要拠点の地元不足（需要−地元供給）に比例させる。
+        // 固定量流入（セメント）は weightPerLv×施設Lvを配分重みに使う。
+        let weights = ownBases.map((b) => ({
           base: b,
-          weight: Math.max(0, effectiveIndustryLv(b, entry.needFacility) * needPerLv
-            - effectiveIndustryLv(b, entry.supplyFacility) * supplyPerLv)
+          weight: entry.weightPerLv != null
+            ? effectiveIndustryLv(b, entry.needFacility) * entry.weightPerLv
+            : Math.max(0, needOf(b)
+              - (entry.supplyFacility ? effectiveIndustryLv(b, entry.supplyFacility) * supplyPerLv : 0))
         })).filter((x) => x.weight > 0);
+        if (!weights.length && deficit > 0) {
+          // 需要施設を全て失っても固定需要分は港湾拠点へ届く（在庫上限で止まる）
+          weights = ownBases.map((b) => ({ base: b, weight: (b.portLv || 0) + 1 }));
+        }
+        // 在庫連動: 需要拠点の在庫が需要の stockTargetTurns 分を超えたら逓減
+        const demandProxy = entry.fixedPerTurn != null ? entry.fixedPerTurn : need;
+        const stockAtTargets = weights.reduce((a, x) => a + Math.max(0, x.base[entry.resourceKey] || 0), 0);
+        const stockTurns = demandProxy > 0 ? stockAtTargets / demandProxy : 0;
+        const stockTarget = entry.stockTargetTurns || 10;
+        const stockFactor = stockTurns <= stockTarget ? 1
+          : Math.max(0, 1 - (stockTurns - stockTarget) / stockTarget);
+        const aidOffset = side === 'CN' && entry.resourceKey === 'iron' ? aidIron : 0;
+        const capPerTurn = entry.capPerTurn != null ? entry.capPerTurn : Infinity;
+        // 上限は援蒋分を含む外部供給全体に掛け、二重計上と上限超過を同時に防ぐ
+        const inflow = Math.max(0,
+          Math.min(capPerTurn, Math.round(deficit * (entry.coverage ?? 1) * factor * stockFactor))
+          - aidOffset);
         let stored = 0, remaining = inflow;
         const wTotal = weights.reduce((a, x) => a + x.weight, 0);
-        if (wTotal > 0) {
+        if (wTotal > 0 && inflow > 0) {
           // 端数は最大の需要拠点へ寄せ、合計が流入量と一致するようにする。
           // 備蓄上限で入り切らない分は、空きのある需要拠点へ順に振り替える。
           const sorted = weights.slice().sort((a, b) => b.weight - a.weight);
@@ -481,7 +550,9 @@
         }
         return {
           resourceKey: entry.resourceKey, label: entry.label, need, domesticSupply, deficit,
-          coverage: entry.coverage ?? 1, factor, aidOffset, inflow, stored
+          coverage: entry.coverage ?? 1, factor, aidOffset, inflow, stored,
+          capPerTurn: entry.capPerTurn ?? null,
+          stockTurns: Math.round(stockTurns * 10) / 10, stockFactor
         };
       });
     });

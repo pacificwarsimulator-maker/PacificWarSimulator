@@ -92,7 +92,7 @@ module.exports = async function run(ctx) {
     }).map((b) => b.id);
     const miss441 = missingAt(441, 359);
     const miss392 = missingAt(392, 319);
-    check('横画面: 実地図幅441x359・392x319で全355拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
+    check('横画面: 実地図幅441x359・392x319で全357拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
       miss441.length === 0 && miss392.length === 0, `441=${miss441.join(',')} 392=${miss392.join(',')}`);
     // 初期表示（ホーム）でも主要拠点ラベルが残る
     texts.length = 0;
@@ -433,7 +433,7 @@ try {
       && B('calcutta').tier === 1 && B('colombo').tier === 2 && B('hanoi').tier === 2 && B('chita').tier === 2
       && B('guadalcanal').tier === 3 && B('yanan').tier === 3 && B('urumqi').tier === 3);
     check('全拠点点検: 1935年に無い大規模飛行場の先取り是正',
-      B('singapore').airbaseLv === 2 && B('colombo').airbaseLv === 0 && B('batavia').airbaseLv === 1
+      B('singapore').airbaseLv === 1 && B('colombo').airbaseLv === 0 && B('batavia').airbaseLv === 1
       && B('san_francisco').airbaseLv === 4 && B('san_diego').airbaseLv === 4 && B('san_diego').portLv === 4
       && B('seattle').airbaseLv === 3 && B('johnston').airbaseLv === 0
       && ['iman', 'borzya', 'birobidzhan'].every((id) => B(id).airbaseLv === 1 && B(id).maxAirbaseLv === 2));
@@ -443,6 +443,17 @@ try {
       && B('batavia').industry.oilField === 4 && B('tarakan').industry.oilField === 2
       && B('tokyo').industry.aluminumSmelter === 1 && !B('nagoya').industry.aluminumSmelter
       && sumInd('CN', 'civilianFactory') === 41 && sumInd('CN', 'ammoFactory') === 10 /* 判断2 */);
+    check('監査修正E: 年代先取り名称の是正（大理・チチハル・シャム湾岸・海域名・米国艦隊停泊）',
+      !B('dali').name.includes('滇緬公路') && !B('tsitsihar').name.includes('大慶油田')
+      && ['songkhla', 'prachuap', 'chumphon'].every((id) => B(id).name.includes('シャム湾岸'))
+      && world.STRATEGIC_SEA_ZONES.find((z) => z.id === 'zone_gulf_of_thailand').name.includes('シャム湾')
+      && stA.fleets.find((f) => f.id === 'us_1935_battle_force').dockedBaseId === 'los_angeles'
+      && stA.fleets.find((f) => f.id === 'us_1935_pacific').name.includes('サンディエゴ母港'));
+    check('監査修正E: 人口是正（ポートランド30万・ウランバートル4万・京浜集約660万）とチチハル糧食黒字',
+      B('portland').population === 30 && B('ulaanbaatar').population === 4
+      && B('tokyo').population === 660 && B('tokyo').name.includes('京浜工業地帯')
+      && B('tsitsihar').prodPerTurn.food > api.getBaseUpkeepConsumption(B('tsitsihar')).food
+      && B('keijo').groundUnits.reduce((a, u) => a + u.manpower, 0) === 8800);
     check('全拠点点検: 内陸拠点に港上限がなく、チタ糧食が自給域にある',
       stA.bases.filter((b) => b.portLv === 0).every((b) => b.maxPortLv === 0)
       && B('chita').prodPerTurn.food >= 60);

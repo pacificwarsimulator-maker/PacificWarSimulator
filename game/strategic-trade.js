@@ -86,6 +86,8 @@
   // 基準を上回る増加分を輸出余力から差し引く。動員・交戦で国内軍需が膨らむほど、
   // また相手国の工場・製鉄所が増えるほど、輸出余力は国内消費と競合して細る。
   // 独伊は地図外のため基準量をそのまま現在消費とし、動員倍率だけが効く。
+  // 2026-12-25監査修正E: 商船石炭の地図内分を国内需要へ接続（基準も同量
+  // 引き上げ初期補充量は不変。地図外本土分は需要に入れない）。
   // 2026-12-25判断1〜4・10で再校正: 米国西海岸の鉱山・製鉄削減（ボーキサイト・
   // 石炭は輸出枠側へ移転）、中国炭鉱14Lv・弾薬10Lv、ソ連炭鉱5Lv・弾薬3Lv・民需12Lv、
   // 弾薬レシピ鉄鋼70→70。国内消費基準・初期産出比を初期実測へ合わせ初期補充量を保つ
@@ -96,17 +98,17 @@
   // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
-    US: { crudeOil: 720, ironOre: 360, iron: 1050, /* 判断14: 東海岸建造6隻を回航方式化しジョブ需要11を除外 */ bauxite: 320, coal: 500, scrapIron: 300, machineTools: 143 },
+    US: { crudeOil: 720, ironOre: 360, iron: 1050, /* 判断14: 東海岸建造6隻を回航方式化しジョブ需要11を除外 */ bauxite: 320, coal: 534, scrapIron: 300, machineTools: 143 }, // 石炭=施設500+商船地図内分34
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 22 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 252, scrapIron: 100, machineTools: 81, coal: 150 },
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 252, scrapIron: 100, machineTools: 81, coal: 182 }, // 石炭=施設150+商船地図内分32
     AU: { ironOre: 120, bauxite: 0, food: 121, scrapIron: 100 },
     FR: { ironOre: 0, food: 62, machineTools: 14 },
-    MAN: { ironOre: 300, food: 163, iron: 280, coal: 480, scrapIron: 250, machineTools: 61 },
+    MAN: { ironOre: 300, food: 163, iron: 280, coal: 500, scrapIron: 250, machineTools: 61 }, // 石炭=施設480+商船地図内分20
     TH: { food: 45 },
-    CN: { ironOre: 60, food: 763, coal: 90, scrapIron: 50 },
+    CN: { ironOre: 60, food: 763, coal: 131, scrapIron: 50 }, // 石炭=施設90+商船地図内分41
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 10, food: 257, scrapIron: 0, machineTools: 49 }
+    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 257, scrapIron: 0, machineTools: 49 } // 石炭=施設10+商船地図内分6
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
@@ -143,7 +145,10 @@
     // 単価は REFINING_RECIPES が正本。鉄鉱石だけは屑鉄代替が満額効く前提の実効単価
     // （inputPerLv - scrapSubstitutePerLv）で数える推定であり、実消費ではない
     const recs = global.SolomonStrategicWorld?.REFINING_RECIPES || {};
-    return (strategicState.bases || []).filter((b) => b.owner === partner).reduce((a, b) => {
+    const merchantCoalMap = resourceKey === 'coal'
+      ? (global.SolomonHistorical?.merchantCoalNeed?.(strategicState, partner)?.mapNeed || 0)
+      : 0;
+    return merchantCoalMap + (strategicState.bases || []).filter((b) => b.owner === partner).reduce((a, b) => {
       let d = 0;
       if (resourceKey === 'coal') d = Object.values(recs).reduce((x, r) => x + effLv(b, r.facilityKey) * (r.coalPerLv || 0), 0);
       else if (resourceKey === 'machineTools') d = econ?.getMachineToolNeed ? econ.getMachineToolNeed(b) : 0;

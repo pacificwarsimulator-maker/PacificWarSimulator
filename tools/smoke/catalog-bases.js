@@ -319,7 +319,7 @@ try {
   const NEW_HKM = [...NEW_HOME, ...NEW_KOR, ...NEW_MAN];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（355拠点）',
+  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（357拠点）',
     NEW_HOME.every((id) => byId.get(id)?.owner === 'JP') && NEW_KOR.every((id) => byId.get(id)?.owner === 'JP')
     && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === EXPECTED_BASE_COUNT,
     `bases=${st.bases.length}`);
@@ -479,7 +479,7 @@ try {
   const NEW_IA = [...NEW_IND, ...NEW_AU2, ...NEW_NZ];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（355拠点）',
+  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（357拠点）',
     NEW_IND.every((id) => byId.get(id)?.owner === 'UK')
     && [...NEW_AU2, ...NEW_NZ].every((id) => byId.get(id)?.owner === 'AU')
     && st.bases.length === EXPECTED_BASE_COUNT, `bases=${st.bases.length}`);
@@ -566,7 +566,7 @@ try {
   const NEW20 = [...Object.keys(NEW_PAC), ...Object.keys(NEW_SEA)];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('拠点拡充1: 太平洋10・東南アジア10が実在し1935年所有者が正しい（355拠点）',
+  check('拠点拡充1: 太平洋10・東南アジア10が実在し1935年所有者が正しい（357拠点）',
     Object.entries({ ...NEW_PAC, ...NEW_SEA }).every(([id, o]) => byId.get(id)?.owner === o)
     && st.bases.length === EXPECTED_BASE_COUNT, `bases=${st.bases.length}`);
   check('拠点拡充1: 全新拠点tier3・工業ゼロ・地形明示・接続先実在・海路双方向',
@@ -629,7 +629,7 @@ try {
   savedOld.bases.find((b) => b.id === 'bangkok').industry.civilianFactory = 4; // プレイヤー投資は再同期で削らない
   const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（355拠点）',
+  check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（357拠点）',
     NEW20.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === EXPECTED_BASE_COUNT
     && rById.get('hat_yai').portLv === 0 && rById.get('saigon').population === 25
     && (rById.get('saigon').airUnits.potez_25 || 0) + (rById.get('phnom_penh').airUnits.potez_25 || 0) === 6
@@ -1473,7 +1473,7 @@ try {
   const NEW20B = [...Object.keys(NEW_PAC2), ...Object.keys(NEW_SEA2)];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('拠点拡充2: 太平洋10・東南アジア10が実在し1935年所有者が正しい（355拠点）',
+  check('拠点拡充2: 太平洋10・東南アジア10が実在し1935年所有者が正しい（357拠点）',
     Object.entries({ ...NEW_PAC2, ...NEW_SEA2 }).every(([id, o]) => byId.get(id)?.owner === o)
     && st.bases.length === EXPECTED_BASE_COUNT, `bases=${st.bases.length}`);
   check('拠点拡充2: 全新拠点tier3・地形明示・接続先実在・海路双方向（工業はイェナンジャウン油田のみ）',
@@ -1568,7 +1568,7 @@ try {
   savedOld.bases.find((b) => b.id === 'jakarta').industry.civilianFactory = 5; // プレイヤー投資は再同期で削らない
   const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充2: 旧セーブへ新20拠点が補完され集約側が再同期される（355拠点）',
+  check('拠点拡充2: 旧セーブへ新20拠点が補完され集約側が再同期される（357拠点）',
     NEW20B.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === EXPECTED_BASE_COUNT
     && rById.get('jakarta').population === 44 && rById.get('jakarta').industry.civilianFactory === 5 && rById.get('bandung').industry.civilianFactory === 1
     && rById.get('yenangyaung').riverPort === true && rById.get('kalewa').canLand === false,
@@ -1577,7 +1577,7 @@ try {
     rById.get('rangoon').industry.oilField === 1 && rById.get('yenangyaung').industry.oilField === 1
     && (rById.get('pekanbaru').discoveredDepositIds || []).includes('sumatra_minas_oil')
     && !(rById.get('batavia').discoveredDepositIds || []).includes('sumatra_minas_oil')
-    && rById.get('batavia').industry.oilField === 4 && rById.get('pekanbaru').industry.oilField === 2
+    && rById.get('batavia').industry.oilField === 4 && rById.get('pekanbaru').industry.oilField === 3
     && rById.get('pekanbaru').resourceCaps.oilField === 16 && rById.get('batavia').resourceCaps.oilField <= 16, JSON.stringify({rangoon:rById.get('rangoon').industry.oilField,yen:rById.get('yenangyaung').industry.oilField,pal:rById.get('batavia').industry.oilField,pek:rById.get('pekanbaru').industry.oilField,pekCap:rById.get('pekanbaru').resourceCaps.oilField,palCap:rById.get('batavia').resourceCaps.oilField}));
   check('拠点拡充2: 旧直通路線の損傷状態が分割区間へ引き継がれ孤児が残らない',
     restored.historical.railways['jakarta|semarang']?.condition === 44
@@ -1714,7 +1714,7 @@ try {
     bintan: 'NL', alor_setar: 'UK', sabang: 'NL', jolo: 'US', chittagong: 'UK', dimapur: 'UK' };
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
-  check('拠点拡充S1: 12件が実在し1935年所有・tier3・港/飛行場が設計どおり（355拠点）',
+  check('拠点拡充S1: 12件が実在し1935年所有・tier3・港/飛行場が設計どおり（357拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW12).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === (id === 'taipei' ? 2 : id === 'tianjin' ? 1 : 3))
     && byId.get('sanya').portLv === 1 && byId.get('sanya').airbaseLv === 0
     && byId.get('haikou').portLv === 2 && byId.get('haikou').airbaseLv === 0
@@ -1847,7 +1847,7 @@ try {
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const sumOwner = (owner, fn) => st.bases.filter((b) => b.owner === owner).reduce((a, b) => a + fn(b), 0);
-  check('拠点拡充S2: 10件が実在し1935年所有・tier3・港/飛行場が史実整合（355拠点）',
+  check('拠点拡充S2: 10件が実在し1935年所有・tier3・港/飛行場が史実整合（357拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW10).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3)
     && byId.get('xiamen').portLv === 3 && byId.get('xiamen').airbaseLv === 1 && byId.get('xiamen').canLand
     && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 0 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 2 && byId.get('jiujiang').routes.every((r) => r.kind === 'river')
@@ -2043,7 +2043,7 @@ try {
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const sumOwner = (owner, fn) => st.bases.filter((b) => b.owner === owner).reduce((a, b) => a + fn(b), 0);
   const ownerCount = (owner) => st.bases.filter((b) => b.owner === owner).length;
-  check('拠点拡充S3: 8件が実在し1935年所有・tier3・港/飛行場が史実整合（355拠点）',
+  check('拠点拡充S3: 8件が実在し1935年所有・tier3・港/飛行場が史実整合（357拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW8).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3
       && !Object.values(byId.get(id).industry).some((v) => v > 0))
     && ownerCount('US') === 32 && ownerCount('AU') === 40 && ownerCount('NL') === 28 && ownerCount('FR') === 13
@@ -2065,7 +2065,7 @@ try {
     && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 32950
     && sumOwner('NL', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 26400
     && sumOwner('FR', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 25600
-    && sumOwner('US', (b) => b.population) === 300 && sumOwner('AU', (b) => b.population) === 383
+    && sumOwner('US', (b) => b.population) === 310 && sumOwner('AU', (b) => b.population) === 383
     && sumOwner('NL', (b) => b.population) === 175 && sumOwner('FR', (b) => b.population) === 79
     && byId.get('da_nang').population + byId.get('qui_nhon').population === 4
     && byId.get('ambon').population + byId.get('ternate').population === 3
@@ -2687,7 +2687,7 @@ try {
     ['jesselton', 'UK', 2, 0, 100, 1, 3, 2], ['santa_isabel', 'UK', 1, 0, 0, 0, 1, 1],
     ['port_blair', 'UK', 2, 0, 100, 1, 2, 2], ['kokoda', 'AU', 0, 1, 0, 0, 0, 1],
   ];
-  check('拠点拡充S4A: 14件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（355拠点）',
+  check('拠点拡充S4A: 14件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（357拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
     && st.bases.filter((b) => b.tier === 2).length === 76
@@ -2879,13 +2879,13 @@ try {
   const ownerCount = (owner) => st.bases.filter((b) => b.owner === owner).length;
   // [id, owner, portLv1935, airLv1935, manpower, population, maxPort, maxAir]
   const NEW10 = [
-    ['los_angeles', 'US', 4, 2, 600, 70, 5, 4], ['portland', 'US', 2, 1, 400, 20, 3, 2],
+    ['los_angeles', 'US', 4, 2, 600, 70, 5, 4], ['portland', 'US', 2, 1, 400, 30, 3, 2],
     ['sitka', 'US', 1, 0, 100, 0, 2, 2], ['cold_bay', 'US', 1, 0, 0, 0, 2, 3],
     ['sovetskaya_gavan', 'SU', 1, 0, 350, 0, 3, 2], ['posyet', 'SU', 1, 0, 1500, 1, 2, 2],
     ['iman', 'SU', 0, 1, 2000, 1, 0, 2], ['borzya', 'SU', 0, 1, 2500, 1, 0, 2],
     ['alexandrovsk_sakhalinsky', 'SU', 2, 0, 400, 1, 3, 2], ['birobidzhan', 'SU', 0, 1, 2500, 1, 0, 2],
   ];
-  check('拠点拡充S4B: 10件が実在し1935年所有・tier（LAのみtier2）・港/飛行場/守備/人口/上限が設計どおり（355拠点）',
+  check('拠点拡充S4B: 10件が実在し1935年所有・tier（LAのみtier2）・港/飛行場/守備/人口/上限が設計どおり（357拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
     && st.bases.filter((b) => b.tier === 2).length === 76
@@ -2900,12 +2900,12 @@ try {
     && byId.get('sitka').maxAirType === 'seaplane'
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 638);
   check('拠点拡充S4B: SU総量は345拠点時点と不変、USはLA tier2化の純増分を明示固定（人口+50万・糧食+232・真水+212・セメント+47・軍需+4）',
-    sumOwner('US', (b) => b.population) === 300 && sumOwner('SU', (b) => b.population) === 100
+    sumOwner('US', (b) => b.population) === 310 && sumOwner('SU', (b) => b.population) === 100
     && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 16850
     && sumOwner('SU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 121200
     && sumOwner('US', (b) => b.prodPerTurn.food) === 2282 && sumOwner('US', (b) => b.prodPerTurn.water) === 2094
     && sumOwner('SU', (b) => b.prodPerTurn.food) === 867 && sumOwner('SU', (b) => b.prodPerTurn.water) === 797
-    && sumOwner('US', (b) => b.prodPerTurn.cement) === 359 && sumOwner('SU', (b) => b.prodPerTurn.cement) === 51 /* 判断3 */
+    && sumOwner('US', (b) => b.prodPerTurn.cement) === 361 && sumOwner('SU', (b) => b.prodPerTurn.cement) === 51 /* 判断3 */
     && sumOwner('US', (b) => b.industry.militaryFactory) === 23
     && sumOwner('SU', (b) => b.industry.militaryFactory) === 7
     && sumOwner('SU', (b) => b.industry.coalMine) === 5 /* 判断2 */
@@ -3084,11 +3084,11 @@ try {
       return b && b.owner === 'NEUTRAL' && b.tier === 3 && indTotal(b) === 0
         && b.portLv === 0 && b.maxPortLv === 0 && b.airbaseLv === 0; })
     && byId.get('ulaanbaatar').maxAirbaseLv === 2 && byId.get('lhasa').maxAirbaseLv === 1
-    && byId.get('ulaanbaatar').population === 8 && byId.get('lhasa').population === 3
+    && byId.get('ulaanbaatar').population === 4 && byId.get('lhasa').population === 3
     && hist.strategicScore(st, 'JP').total === 638,
     `bases=${st.bases.length} score=${hist.strategicScore(st, 'JP').total}`);
-  check('判断5: 現地守備（モンゴル3000・チベット1500）と陸路接続（ステップ70・高原35）',
-    menOf(byId.get('ulaanbaatar')) === 3000 && menOf(byId.get('lhasa')) === 1500
+  check('判断5: 現地守備（モンゴル3000・チベット1000）と陸路接続（ステップ70・高原35）',
+    menOf(byId.get('ulaanbaatar')) === 3000 && menOf(byId.get('lhasa')) === 1000
     && (byId.get('ulaanbaatar').groundUnits || []).every((u) => u.owner === 'NEUTRAL')
     && byId.get('ulaanbaatar').landRoutes.map((r) => r.to).sort().join(',') === 'borzya,ulan_ude,zhangjiakou'
     && byId.get('ulaanbaatar').landRoutes.every((r) => r.capacity === 70 && r.kind === 'road')
@@ -3105,20 +3105,25 @@ try {
     const ub = st2.bases.find((b) => b.id === 'ulaanbaatar');
     ground.resolveBaseGroundBattle(ub, st2, 'JP', 72);
     const aloneOk = ub.owner === 'NEUTRAL' && !ub.groundBattle && menOf(ub) === 3000;
+    hist.ensureHistoricalSystems(st2);
+    const relBefore = st2.historical.diplomacyPairs['JP-SU']?.relation;
     ub.groundUnits.push({ id: 'jp_inv', name: '日本歩兵', owner: 'JP', category: 'infantry', manpower: 5000, orgPct: 100, equipment: {}, operationOrder: 'attack' });
     ground.resolveBaseGroundBattle(ub, st2, 'JP', 72);
+    const relAtInvasion = st2.historical.diplomacyPairs['JP-SU']?.relation;
     check('判断5: NEUTRAL守備隊単独では無事、侵入時は抵抗して即占領できない',
       aloneOk && ub.owner === 'NEUTRAL' && ub.groundBattle?.contested === true && menOf(ub) < 8000,
       `owner=${ub.owner} men=${menOf(ub)}`);
-    // 守備壊滅後は占領でき、中立侵犯でソ連関係が悪化する
+    check('監査F3: 中立侵犯ペナルティは占領完了時でなく初回侵入（交戦開始）で発火する',
+      st2.historical.flags.mongoliaNeutralViolation === true && ub.owner === 'NEUTRAL'
+      && (relBefore == null || relAtInvasion == null || relAtInvasion <= relBefore - 40),
+      `rel=${relBefore}->${relAtInvasion} owner=${ub.owner}`);
+    // 守備壊滅後は占領でき、ペナルティは単発（占領時に二重に悪化しない）
     ub.groundUnits = ub.groundUnits.filter((u) => u.owner !== 'NEUTRAL');
-    hist.ensureHistoricalSystems(st2);
-    const relBefore = st2.historical.diplomacyPairs['JP-SU']?.relation;
     ground.resolveBaseGroundBattle(ub, st2, 'JP', 72);
     const relAfter = st2.historical.diplomacyPairs['JP-SU']?.relation;
-    check('判断5: 守備壊滅後に占領でき、モンゴル中立侵犯でソ連関係が悪化する',
-      ub.owner === 'JP' && (relBefore == null || relAfter == null || relAfter <= relBefore - 40),
-      `owner=${ub.owner} rel=${relBefore}->${relAfter}`);
+    check('判断5: 守備壊滅後に占領でき、モンゴル中立侵犯は単発で二重発火しない',
+      ub.owner === 'JP' && relAfter === relAtInvasion,
+      `owner=${ub.owner} rel=${relAtInvasion}->${relAfter}`);
   }
   // 1936年ソ連使用権・1939年増強（占領済みなら発火しない）
   {
@@ -3126,11 +3131,11 @@ try {
     st3.eraYear = 1936; st3.eraMonth = 3;
     hist.processHistoricalSystems(st3, { year: 1936, month: 3 }, []);
     const ub = st3.bases.find((b) => b.id === 'ulaanbaatar');
-    const ok36 = ub.owner === 'NEUTRAL' && ub.accessOwner === 'SU' && menOf(ub) >= 4500 && ub.airbaseLv >= 1;
+    const ok36 = ub.owner === 'NEUTRAL' && ub.accessOwner === 'SU' && menOf(ub) >= 6000 && ub.airbaseLv >= 1;
     st3.eraYear = 1939; st3.eraMonth = 5;
     hist.processHistoricalSystems(st3, { year: 1939, month: 5 }, []);
-    check('判断5: 1936年相互援助でソ連使用権＋駐留増強、1939年ノモンハンで再増強',
-      ok36 && menOf(ub) >= 6000, `access=${ub.accessOwner} men=${menOf(ub)}`);
+    check('判断5: 1936年相互援助でソ連使用権＋守備6000級、1939年ノモンハンで12000級へ増強（首都＋東部国境抽象）',
+      ok36 && menOf(ub) >= 12000, `access=${ub.accessOwner} men=${menOf(ub)}`);
   }
   // 旧セーブ補完: 357拠点化前のセーブへ2拠点がNEUTRALのまま補完される
   {
@@ -3142,7 +3147,7 @@ try {
     check('判断5: 旧セーブへウランバートル・ラサがNEUTRAL・守備圧縮で補完される（v3維持）',
       restored.saveFormatVersion === 3 && restored.bases.length === EXPECTED_BASE_COUNT
       && rById.get('ulaanbaatar').owner === 'NEUTRAL' && rById.get('lhasa').owner === 'NEUTRAL'
-      && menOf(rById.get('ulaanbaatar')) >= 1500 && menOf(rById.get('ulaanbaatar')) <= 1502 && menOf(rById.get('lhasa')) >= 750 && menOf(rById.get('lhasa')) <= 752,
+      && menOf(rById.get('ulaanbaatar')) >= 1500 && menOf(rById.get('ulaanbaatar')) <= 1502 && menOf(rById.get('lhasa')) >= 500 && menOf(rById.get('lhasa')) <= 502,
       `ub=${menOf(rById.get('ulaanbaatar'))} lhasa=${menOf(rById.get('lhasa'))}`);
   }
   // 判断9: 延安をプレイヤーが占領済みなら移管は保留され、強制移管しない
@@ -3180,6 +3185,83 @@ try {
     check('判断14: 旧セーブ進行中ジョブが回航方式へ読み替わり残日数を保持する',
       ids.every((id) => { const q = restored.buildQueue.find((x) => x.id === id);
         return q && q.historicalArrival && q.daysLeft === 100; }));
+  }
+  // 監査F1: ソ連使用権下ウランバートルでソ連実部隊とモンゴル守備隊は交戦しない
+  {
+    const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stA);
+    const ub = stA.bases.find((b) => b.id === 'ulaanbaatar');
+    ub.accessOwner = 'SU';
+    ub.groundUnits.push({ id: 'su_real', name: 'ソ連実部隊', owner: 'SU', category: 'infantry', manpower: 4000, orgPct: 90, equipment: {} });
+    const menBefore = menOf(ub);
+    ground.resolveBaseGroundBattle(ub, stA, 'JP', 72);
+    const noBattle = ub.owner === 'NEUTRAL' && !ub.groundBattle && menOf(ub) === menBefore
+      && !stA.historical.flags.mongoliaNeutralViolation;
+    // 第三国（日本）侵入時はモンゴル守備隊＋ソ連部隊が守備側として抵抗する
+    ub.groundUnits.push({ id: 'jp_inv2', name: '日本歩兵', owner: 'JP', category: 'infantry', manpower: 5000, orgPct: 100, equipment: {}, operationOrder: 'attack' });
+    ground.resolveBaseGroundBattle(ub, stA, 'JP', 72);
+    check('監査F1: 使用権側（ソ連）と現地守備隊は交戦せず、第三国侵入時は守備側として抵抗する',
+      noBattle && ub.owner === 'NEUTRAL' && ub.groundBattle?.contested === true
+      && ub.groundBattle.defenderSide === 'SU' && menOf(ub) < menBefore + 5000
+      && stA.historical.flags.mongoliaNeutralViolation === true,
+      `men=${menBefore}->${menOf(ub)} def=${ub.groundBattle?.defenderSide}`);
+  }
+  // 監査F2: 5,000名侵入で守備壊滅後に占領完了する（org下限デッドロックなし）
+  {
+    const stB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const ub = stB.bases.find((b) => b.id === 'ulaanbaatar');
+    ub.groundUnits.push({ id: 'jp_inv3', name: '日本歩兵', owner: 'JP', category: 'infantry', manpower: 5000, orgPct: 100, equipment: {}, operationOrder: 'attack' });
+    let turns = 0;
+    while (ub.owner === 'NEUTRAL' && turns < 60) { ground.resolveBaseGroundBattle(ub, stB, 'JP', 72); turns++; }
+    check('監査F2: NEUTRAL占領デッドロックなし（5,000名で60ターン以内に占領完了）',
+      ub.owner === 'JP' && turns < 60, `owner=${ub.owner} turns=${turns} men=${menOf(ub)}`);
+  }
+  // 監査F8・F10: 1945年モンゴル守備20000級、NEUTRAL首都の守備推定は帯へ寄る
+  {
+    const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const ub = stC.bases.find((b) => b.id === 'ulaanbaatar');
+    const lh = stC.bases.find((b) => b.id === 'lhasa');
+    const estUb = api.estimateBaseForObserver(ub, 'JP', 1);
+    const estLh = api.estimateBaseForObserver(lh, 'JP', 1);
+    stC.eraYear = 1945; stC.eraMonth = 8;
+    hist.ensureHistoricalSystems(stC);
+    hist.setPair(stC, 'JP', 'SU', { alignment: 'hostile', war: true });
+    hist.processHistoricalSystems(stC, { year: 1945, month: 8 }, []);
+    check('監査F8・F10: 1945年モンゴル守備20000級、NEUTRAL首都守備推定は1000〜3000級の帯（真値でない）',
+      menOf(ub) >= 20000 && estUb.defMen >= 1000 && estUb.defMen <= 3000 && estUb.defMen !== 3000
+      && estLh.defMen >= 1000 && estLh.defMen <= 3000 && !estUb.inspected,
+      `ubMen=${menOf(ub)} estUb=${estUb.defMen} estLh=${estLh.defMen}`);
+  }
+  // 監査F4: historicalInit欠落でもhistoricalArrivalジョブは船台を占有しない
+  {
+    const sf = byId.get('san_francisco');
+    const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stD.buildQueue = [{ id: 'arr_only', baseId: 'san_francisco', owner: 'US', classKey: 'yorktown_cv', shipName: '回航艦', daysLeft: 100, historicalArrival: { fromShipyard: 'east_coast' } }];
+    check('監査F4: historicalArrivalのみ（historicalInit欠落）でも船台を占有しない',
+      hist.shipyardUse(stD, sf, 'CV') === 0, `use=${hist.shipyardUse(stD, sf, 'CV')}`);
+  }
+  // 監査F11: 延安移管は日本部隊同居中で保留、1937年増強は期限付きで後年湧きしない
+  {
+    const stE = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const yb = stE.bases.find((b) => b.id === 'yanan');
+    yb.groundUnits.push({ id: 'jp_cohabit', name: '日本部隊', owner: 'JP', category: 'infantry', manpower: 2000, orgPct: 90, equipment: {} });
+    stE.eraYear = 1935; stE.eraMonth = 10;
+    hist.processHistoricalSystems(stE, { year: 1935, month: 10 }, []);
+    const held = yb.owner === 'CN' && !(yb.groundUnits || []).some((u) => u.id === 'ccp_red_army_core');
+    yb.groundUnits = yb.groundUnits.filter((u) => u.id !== 'jp_cohabit');
+    hist.processHistoricalSystems(stE, { year: 1935, month: 11 }, []);
+    const transferred = yb.owner === 'CCP' && (yb.groundUnits || []).some((u) => u.id === 'ccp_red_army_core');
+    // 後年（1939年）に初めて1937年増強を処理しても湧かない
+    const stF = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const ybF = stF.bases.find((b) => b.id === 'yanan');
+    ybF.owner = 'CCP';
+    ybF.groundUnits = (ybF.groundUnits || []).filter((u) => u.owner === 'CCP');
+    stF.eraYear = 1939; stF.eraMonth = 6;
+    hist.processHistoricalSystems(stF, { year: 1939, month: 6 }, []);
+    check('監査F11: 延安移管は日本部隊同居中で保留し解消後に発火、1937年増強は1939年に湧かない',
+      held && transferred && !(ybF.groundUnits || []).some((u) => u.id === 'ccp_red_army_core')
+      && stF.historical.timelineDone.ccp_yanan1937 === true,
+      `held=${held} transferred=${transferred} ybF=${(ybF.groundUnits || []).map((u) => u.id).join(',')}`);
   }
 } catch (e) { check('判断5〜7・9・13・14回帰(catalog)', false, e.stack); }
 

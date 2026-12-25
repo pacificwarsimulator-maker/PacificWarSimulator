@@ -11,7 +11,7 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが700KB未満で元状態を変更しない（355拠点。実保存はgzip圧縮）',
+  check('セーブ差分保存: 初期セーブが700KB未満で元状態を変更しない（357拠点。実保存はgzip圧縮）',
     rawS.length < 700000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
@@ -482,11 +482,11 @@ try {
     });
     return mismatches;
   };
-  // 初期状態: 全355拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
+  // 初期状態: 全357拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
   {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const mismatches = compareBreakdownToProcess(st);
-    check('収支単一化: 初期状態の全355拠点・全15物資で表示net＝実処理増減',
+    check('収支単一化: 初期状態の全357拠点・全15物資で表示net＝実処理増減',
       st.bases.length === EXPECTED_BASE_COUNT && resKeys.length === 15 && mismatches.length === 0,
       mismatches.slice(0, 8).join(' / '));
   }
@@ -637,7 +637,7 @@ try {
       return Object.entries(prim).every(([k, v]) => (b.prodPerTurn?.[k] || 0) === v)
         && JSON.stringify(b.maxStock) === JSON.stringify(world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard));
     });
-    check('収支監査: 全355拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
+    check('収支監査: 全357拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
     const b = st.bases.find((x) => x.id === 'kitakyushu');
     const before = JSON.stringify([b.prodPerTurn, b.maxStock]);
     api.recalculateBaseIndustrialCapacity(b);
@@ -2170,27 +2170,44 @@ try {
   const stockSum = () => st.bases.reduce((a, b) => a + (b.iron || 0) + (b.bauxite || 0), 0);
   const beforeSecond = stockSum();
   econ.processOffmapResourceInflow(st);
-  check('判断4: 鉄鋼流入は不足分×充足率（SU210・CN408・TH60・AU66・US556、米ボ鉱320）で二重化しない',
-    ironOf('SU').inflow === 210 && ironOf('CN').inflow === 408 && ironOf('TH').inflow === 60
-    && ironOf('AU').inflow === 66 && ironOf('US').inflow === 556
+  check('判断4: 鉄鋼流入は不足分×充足率（SU210・CN251・TH60・AU66・UK66・NL70・US556、米ボ鉱320・セメント300・石炭454）で二重化しない',
+    ironOf('SU').inflow === 210 && ironOf('CN').inflow === 251 && ironOf('TH').inflow === 60
+    && ironOf('AU').inflow === 66 && ironOf('UK').inflow === 66 && ironOf('NL').inflow === 70
+    && ironOf('US').inflow === 556
     && inflow.byFaction.US.find((e) => e.resourceKey === 'bauxite').inflow === 320
+    && inflow.byFaction.US.find((e) => e.resourceKey === 'cement').inflow === 300
+    && inflow.byFaction.US.find((e) => e.resourceKey === 'coal').inflow === 454
     && stockSum() === beforeSecond,
     JSON.stringify(inflow.byFaction));
-  // 援蒋ルート鉄鋼との二重計上防止・遮断条件
+  // 援蒋ルート鉄鋼との二重計上防止・遮断条件。今ターン納入予定で判定するため、
+  // 開始ターン（稼働フラグ未設定）でも差引が効く
   const stAid = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   hist.ensureHistoricalSystems(stAid);
-  stAid.aidRoutes.aid_hk_canton.active = true; stAid.aidRoutes.aid_indochina.active = true;
+  stAid.eraYear = 1937; stAid.eraMonth = 11; // 香港・仏印・西北ルート稼働期
   const cnAid = econ.processOffmapResourceInflow(stAid).byFaction.CN[0];
+  const stAidStart = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stAidStart);
+  stAidStart.eraYear = 1937; stAidStart.eraMonth = 7; // 香港ルート開始月・フラグ未設定
+  const cnAidStart = econ.processOffmapResourceInflow(stAidStart).byFaction.CN[0];
+  const stNorthwest = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stNorthwest);
+  stNorthwest.eraYear = 1937; stNorthwest.eraMonth = 11;
+  stNorthwest.bases.find((b) => b.id === 'guangzhou').owner = 'JP'; // 香港ルート遮断
+  stNorthwest.bases.find((b) => b.id === 'haiphong').owner = 'JP'; // 仏印ルート遮断
+  hist.setPair(stNorthwest, 'JP', 'CN', { alignment: 'hostile', war: true });
+  const cnNorthwest = econ.processOffmapResourceInflow(stNorthwest).byFaction.CN[0];
   const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   hist.ensureHistoricalSystems(stBlock);
   stBlock.bases.find((b) => b.id === 'irkutsk').owner = 'JP';
   hist.setPair(stBlock, 'JP', 'CN', { alignment: 'hostile', war: true });
   const blocked = econ.processOffmapResourceInflow(stBlock).byFaction;
-  check('判断4: 援蒋鉄鋼100/Tを差し引き、イルクーツク喪失でソ連流入が細り、開戦で中国流入が港係数になる',
-    cnAid.aidOffset === 100 && cnAid.inflow === 308
+  check('判断4: 援蒋鉄鋼100/Tを差し引き、開始ターンから差引が効き、西北のみでは係数0.8が付かず、イルクーツク喪失でソ連流入が細る',
+    cnAid.aidOffset === 100 && cnAid.inflow === 151
+    && cnAidStart.aidOffset === 55 && cnAidStart.inflow === 196
+    && cnNorthwest.aidOffset === 0 && cnNorthwest.factor === 0.7
     && blocked.SU[0].factor === 0.15 && blocked.SU[0].need === 140 && blocked.SU[0].inflow === 21 /* イルクーツク弾薬分も需要から外れる */
-    && blocked.CN[0].factor === 0.7 && blocked.CN[0].inflow === 286,
-    JSON.stringify({ cnAid, su: blocked.SU[0], cn: blocked.CN[0] }));
+    && blocked.CN[0].factor === 0.7 && blocked.CN[0].inflow === 176,
+    JSON.stringify({ cnAid, cnAidStart, cnNorthwest, su: blocked.SU[0], cn: blocked.CN[0] }));
   // 旧セーブ: 旧施設Lvが残っても流入は需要不足分までで、セメント固有は現行へ同期、v3不変
   const rawOld = JSON.parse(api.exportStrategicSaveData(st));
   rawOld.offmapInflowTurn = 9999;
@@ -2205,7 +2222,7 @@ try {
   check('判断1〜4・10: 旧セーブ移行で二重化・負値がなく、流入は旧需要の不足分まで（v3不変）',
     backOld.saveFormatVersion === 3 && backOld.offmapInflowTurn <= backOld.currentTurn
     && backOld.bases.find((b) => b.id === 'san_francisco').industry.bauxiteMine <= 1
-    && cnAmmoOld === 14 && cnInflowOld.need === 980 && cnInflowOld.inflow === 590
+    && cnAmmoOld === 14 && cnInflowOld.need === 980 && cnInflowOld.inflow === 363
     && backOld.bases.filter((b) => b.owner === 'JP')
       .reduce((a, b) => a + (b.prodPerTurn?.cement || 0), 0) === 807
     && backOld.bases.every((b) => Object.values(b.industry || {}).every((v) => v >= 0)),
@@ -2217,5 +2234,87 @@ try {
     && wikiSrc.includes('シベリア鉄道（イルクーツクを失うとほぼ止まります）')
     && wikiSrc.includes('鉄鋼70→弾薬70'));
 } catch (e) { check('全拠点点検 判断1〜4・10回帰', false, e.stack); }
+
+
+
+console.log('[監査修正E] 地図外流入上限・商船石炭・旧セーブ冪等回帰');
+try {
+  const hist = globalThis.SolomonHistorical, econ = globalThis.SolomonStrategicEconomy,
+    trade = globalThis.SolomonStrategicTrade;
+  // 上限: 全拠点弾薬工場Lv8でも流入は capPerTurn で止まる（転用二重取り防止）
+  const stCap = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stCap);
+  stCap.bases.filter((b) => b.owner === 'US').forEach((b) => { b.industry.ammoFactory = 8; });
+  const capIron = econ.processOffmapResourceInflow(stCap).byFaction.US
+    .find((e) => e.resourceKey === 'iron');
+  check('監査修正E: 弾薬工場Lv8全拠点でも鉄鋼流入は上限834/Tで止まる',
+    capIron.inflow === 834 && capIron.capPerTurn === 834, JSON.stringify(capIron));
+  // 在庫連動: 需要拠点の在庫が需要20ターン分を超えると流入は止まる
+  const stStock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stStock);
+  stStock.bases.filter((b) => b.owner === 'US' && (b.industry.ammoFactory || 0) > 0)
+    .forEach((b) => { b.iron = 99999; });
+  const stockIron = econ.processOffmapResourceInflow(stStock).byFaction.US
+    .find((e) => e.resourceKey === 'iron');
+  check('監査修正E: 在庫が需要の20ターン分を超えると鉄鋼流入が止まる',
+    stockIron.stockFactor === 0 && stockIron.inflow === 0, JSON.stringify(stockIron));
+  // 英蘭の減衰: 英国は欧州交戦で0.7、蘭は1940年5月以降0.35
+  const stUk = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stUk);
+  hist.setPair(stUk, 'UK', 'DE', { alignment: 'hostile', war: true });
+  const ukWar = econ.processOffmapResourceInflow(stUk).byFaction.UK[0];
+  const stNl = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stNl);
+  stNl.eraYear = 1940; stNl.eraMonth = 6;
+  const nlOcc = econ.processOffmapResourceInflow(stNl).byFaction.NL[0];
+  check('監査修正E: 英国流入は欧州交戦で減衰し、蘭流入は1940年5月以降に減衰する',
+    ukWar.factor === 0.7 && ukWar.inflow === 46 && nlOcc.factor === 0.35 && nlOcc.inflow === 25,
+    JSON.stringify({ ukWar, nlOcc }));
+  // 商船石炭: 地図外本土分を認め、地図内分だけが拠点在庫・貿易校正へ効く
+  const stCoal = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stCoal);
+  const usCoal = hist.merchantCoalNeed(stCoal, 'US');
+  const ukCoal = hist.merchantCoalNeed(stCoal, 'UK');
+  const jpCoal = hist.merchantCoalNeed(stCoal, 'JP');
+  check('監査修正E: 商船石炭は米英が本土分大半・日本は地図内中心で、貿易校正と整合する',
+    usCoal.total === 680 && usCoal.mapNeed === 34
+    && ukCoal.total === 1058 && ukCoal.mapNeed === 32
+    && jpCoal.mapNeed > jpCoal.offmapNeed
+    && trade.partnerDomesticDemand(stCoal, 'US', 'coal') === 534
+    && trade.partnerDomesticDemand(stCoal, 'UK', 'coal') === 182
+    && trade.getTradeSupplyPerTurn(stCoal, 'US', 'coal') === 188,
+    JSON.stringify({ usCoal, ukCoal, jpCoal }));
+  // 40ターン進行で米英石炭が枯渇せず製鉄が崩れない
+  stCoal.rngSeed = 424242; stCoal.weatherSeed = 777;
+  const coalOf = (side) => stCoal.bases.filter((b) => b.owner === side)
+    .reduce((a, b) => a + (b.coal || 0), 0);
+  const usCoalStart = coalOf('US'), ukCoalStart = coalOf('UK');
+  for (let i = 0; i < 40; i++) api.processStrategicTurn(stCoal);
+  const steelShortage = stCoal.bases
+    .filter((b) => ['US', 'UK'].includes(b.owner) && (b.industry.steelWorks || 0) > 0)
+    .some((b) => b.industryStatus?.steelWorks?.shortageKey === 'coal');
+  check('監査修正E: 40ターン進行で米英石炭が枯渇せず製鉄が石炭不足にならない',
+    coalOf('US') >= usCoalStart && coalOf('UK') >= ukCoalStart && !steelShortage,
+    `US ${Math.round(usCoalStart)}->${Math.round(coalOf('US'))} UK ${Math.round(ukCoalStart)}->${Math.round(coalOf('UK'))}`);
+  // 旧セーブ油田再配分: 1937年でも走り、投資済み6/1は往復2回でも消えない
+  const mkSave = (eraYear, palOil, tarOil) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const raw = JSON.parse(api.exportStrategicSaveData(st));
+    raw.eraYear = eraYear;
+    raw.bases.find((b) => b.id === 'batavia').industry.oilField = palOil;
+    raw.bases.find((b) => b.id === 'tarakan').industry.oilField = tarOil;
+    return JSON.stringify(raw);
+  };
+  const oilOf = (st, id) => st.bases.find((b) => b.id === id).industry.oilField;
+  const back1937 = api.importStrategicSaveData(mkSave(1937, 5, 1));
+  const backInvested1 = api.importStrategicSaveData(mkSave(1937, 6, 1));
+  const backInvested2 = api.importStrategicSaveData(api.exportStrategicSaveData(backInvested1));
+  const backMigrated2 = api.importStrategicSaveData(api.exportStrategicSaveData(back1937));
+  check('監査修正E: 油田再配分は1937年セーブでも走り、投資済み・往復2回で冪等',
+    oilOf(back1937, 'batavia') === 4 && oilOf(back1937, 'tarakan') === 2
+    && oilOf(backMigrated2, 'batavia') === 4 && oilOf(backMigrated2, 'tarakan') === 2
+    && oilOf(backInvested1, 'batavia') === 6 && oilOf(backInvested1, 'tarakan') === 1
+    && oilOf(backInvested2, 'batavia') === 6 && oilOf(backInvested2, 'tarakan') === 1);
+} catch (e) { check('監査修正E回帰', false, e.stack); }
 
 };

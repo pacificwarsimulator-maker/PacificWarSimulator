@@ -472,10 +472,15 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const run = () => {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     st.rngSeed = 125756789;
+    st.weatherSeed = 987654321; // 天候も固定し、生成時刻依存の差分を除く
     for (let i = 0; i < 30; i++) { api.processStrategicTurn(st); globalThis.SolomonStrategicAI.processStrategicAITurn(st, []); }
-    return JSON.stringify(st.bases.map((b) => [b.owner, Math.round(b.crudeOil || 0), Math.round(b.ammo || 0)]));
+    return st.bases.map((b) => [b.id, b.owner, Math.round(b.crudeOil || 0), Math.round(b.ammo || 0)]);
   };
-  check('同じシードで同じ結果になる', run() === run());
+  const runA = run(), runB = run();
+  const diffBases = runA.flatMap((row, i) => (JSON.stringify(row) === JSON.stringify(runB[i])
+    ? [] : [`${row[0]}: ${JSON.stringify(row)} != ${JSON.stringify(runB[i])}`]));
+  check('同じシードで同じ結果になる', diffBases.length === 0,
+    `差分拠点(${diffBases.length}件): ${diffBases.slice(0, 10).join(' / ')}`);
 }
 // B段階格下げ・都市拠点
 {

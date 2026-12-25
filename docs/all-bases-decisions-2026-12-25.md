@@ -142,3 +142,9 @@
 - push対象は26ファイル: `data/ground.js`、`data/strategic-world.js`、`game/historical-systems.js`、`game/logistics.js`、`game/strategic-economy.js`、`game/strategic-offmap.js`、`game/strategic-save.js`、`game/strategic-trade.js`、`map/strategic-map.js`、`ui/strategic-modals.js`、`ui/wiki.js`、スモーク7件（`tools/smoke/catalog-bases.js`、`catalog-misc.js`、`core.js`、`extra-economy.js`、`extra-history.js`、`harness.js`、`ui.js` のうち該当分）、`index.html`、`strategic.html`、`docs/all-bases-scale-audit-2026-12-25.md`、`docs/all-bases-decisions-2026-12-25.md`、`docs/README.md`、前回残っていた第4段階B記録・監査記録・ロサンゼルスtier2化記録の状態表記更新。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外。
 - 検証方針: push直前に `npm install` 後 `eslint data game map ui tools` とスモーク全件を再実行する。スモークのシード再現性の揺れが知られているため、失敗時は再実行で切り分ける。
 - push後、main先頭を読み戻し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-25）
+- コミット `d758a437b8dbfb92821f01b7539ee50d18dfce03`（main、承認カード承認済み、26ファイル）。
+- push直前にESLintクリーン、スモーク全件合格（全セクション「全て合格」、実時間約2分8秒）を再確認した。
+- push後、main先頭が `d758a43` になっていることを読み戻して確認した。新バージョンは `v=20261225-my2f3wo1`。
+- 公開ページは応答しスタート画面が表示されるが、取得コピーはpushとほぼ同時刻でバージョン文字列も本文に含まれないため、新バージョン配信そのものは未確認。CI緑化もActions結果の読み取り手段がこの経路にないため未確認。

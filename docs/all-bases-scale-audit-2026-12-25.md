@@ -132,3 +132,6 @@
 - `tools/smoke/core.js`、`tools/smoke/catalog-bases.js`、`tools/smoke/catalog-misc.js`、`tools/smoke/extra-economy.js`（期待値更新・回帰追加・描画ゴールデン更新）
 - `docs/all-bases-scale-audit-2026-12-25.md`（本書）、`docs/README.md`（索引）
 - bump-versionによるバージョン文字列更新（index.html等）
+
+## push結果（2026-12-25）
+- 判断待ち15件の推し案実装と合わせてコミット `d758a43` でpush済み。公開配信・CI緑化・実機目視は未確認。

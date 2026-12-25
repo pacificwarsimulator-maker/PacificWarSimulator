@@ -1805,12 +1805,13 @@ logs.push('タイが日泰同盟の無効と対英平和を宣言しました。
 return true;});
 // 紅軍陝北到達（1935年10月）: 延安がCCP根拠地化し紅軍主力が配置される。
 // 条件（延安がCN所有）を満たすまで保留し、一度きり消費でCCPが永久不在にならないようにする。
+// 日本軍など第三国部隊が同居中は所有移管を保留する（監査修正2026-12-25）。
 // 旧セーブで既にCCP化済み・紅軍配置済みの場合は二重配置しない。CN守備隊は近隣（西安）へ後退する。
 if (at(1935,10) && !h.timelineDone.red_army_shaanbei1935) {
 const yb=(state.bases||[]).find(b=>b.id==='yanan');
 const ccpCore=(state.bases||[]).flatMap(b=>b.groundUnits||[]).some(u=>u.id==='ccp_red_army_core');
 if (ccpCore || yb?.owner==='CCP') { h.timelineDone.red_army_shaanbei1935=true; }
-else if (yb && yb.owner==='CN') {
+else if (yb && yb.owner==='CN' && !(yb.groundUnits||[]).some(u=>!u.marching&&(u.manpower||0)>0&&!['CN','CCP'].includes(u.owner))) {
 h.timelineDone.red_army_shaanbei1935=true;
 const retreat=(state.bases||[]).find(b=>b.id==='xian'&&b.owner==='CN')||(state.bases||[]).find(b=>b.owner==='CN'&&b.id!=='yanan');
 const cnUnits=(yb.groundUnits||[]).filter(u=>u.owner==='CN');
@@ -1826,16 +1827,20 @@ logs.push('紅軍が長征を終え陝北へ到達しました。延安周辺が
 }
 if (at(1936,12)) once('xian_incident1936',()=>{ setPair(state,'CN','CCP',{alignment:'neutral'}); logs.push('西安事件: 張学良・楊虎城が蒋介石を拘束し、内戦停止と抗日統一戦線への転機となりました。'); });
 // 1937年1月は根拠地化ではなく増強（西安事件後の集結）として再定義。延安がCCPでない場合は保留する。
+// 増強は期限付き（1938年末まで）で、後年に紅軍が湧くことはない。第三国部隊
+// 同居中は期限内でも保留する（監査修正2026-12-25）。
 if (at(1937,1) && !h.timelineDone.ccp_yanan1937) {
 const yb=(state.bases||[]).find(b=>b.id==='yanan');
-const core=yb&&(yb.groundUnits||[]).find(u=>u.id==='ccp_red_army_core');
-if (yb && yb.owner==='CCP' && core) {
+const core=yb&&(yb.groundUnits||[]).find(u=>u.id==='ccp_red_army_core'&&(u.manpower||0)>0);
+const foreignPresent=Boolean(yb&&(yb.groundUnits||[]).some(u=>!u.marching&&(u.manpower||0)>0&&!['CN','CCP'].includes(u.owner)));
+if (y>1938) { h.timelineDone.ccp_yanan1937=true; }
+else if (!foreignPresent && yb && yb.owner==='CCP' && core) {
 h.timelineDone.ccp_yanan1937=true;
 core.manpower=Math.max(core.manpower||0,6000); core.name='紅軍主力（八路軍基幹）'; core.orgPct=Math.max(core.orgPct||0,92);
 core.equipment={...(core.equipment||{}),ccp_rifle_set:Math.max(core.equipment?.ccp_rifle_set||0,36),ccp_lmg:Math.max(core.equipment?.ccp_lmg||0,12),ccp_hmg:Math.max(core.equipment?.ccp_hmg||0,4),ccp_82mm_mortar:Math.max(core.equipment?.ccp_82mm_mortar||0,8),ccp_pack_horse:Math.max(core.equipment?.ccp_pack_horse||0,30)};
 yb.name='延安（陝甘寧辺区）';
 logs.push('西安事件を経て紅軍主力が延安へ入城し、陝甘寧辺区の防衛が増強されました。');
-} else if (yb && yb.owner==='CCP' && !(yb.groundUnits||[]).some(u=>u.owner==='CCP')) {
+} else if (!foreignPresent && yb && yb.owner==='CCP' && !(yb.groundUnits||[]).some(u=>u.owner==='CCP'&&(u.manpower||0)>0)) {
 h.timelineDone.ccp_yanan1937=true;
 yb.groundUnits=(yb.groundUnits||[]).concat([{id:'ccp_red_army_core',name:'紅軍主力（八路軍基幹）',owner:'CCP',category:'infantry',manpower:6000,orgPct:92,equipment:{ccp_rifle_set:36,ccp_lmg:12,ccp_hmg:4,ccp_82mm_mortar:8,ccp_pack_horse:30,ccp_cavalry:4}}]);
 assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb);
@@ -1939,43 +1944,72 @@ const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
 if(ub&&ub.owner==='NEUTRAL'){ ub.accessOwner='SU'; ub.airbaseLv=Math.max(ub.airbaseLv||0,1);
 const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
-if(gs.length&&cur<4500){const add=4500-cur;gs[0].manpower=(gs[0].manpower||0)+add;gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル軍・ソ連軍 ウランバートル駐留部隊';}
+if(gs.length&&cur<6000){const add=6000-cur;gs[0].manpower=(gs[0].manpower||0)+add;gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル軍・ソ連軍 ウランバートル駐留部隊';}
 h.flags.mongoliaSovietAccess=true;
-logs.push('モンゴル人民共和国とソ連が相互援助議定書を結び、ソ連軍がモンゴルへ駐留を開始しました（1936年3月）。ウランバートルはソ連の使用権下に入ります。');}});
+logs.push('モンゴル人民共和国とソ連が相互援助議定書を結び、ソ連軍がモンゴルへ駐留を開始しました（1936年3月）。ウランバートルはソ連の使用権下に入ります（守備は首都守備に東部国境方面の抽象を含みます）。');}});
 if (at(1939,5)) once('mongolia_nomonhan1939',()=>{
 const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
 if(ub&&ub.owner==='NEUTRAL'){ if(!ub.accessOwner)ub.accessOwner='SU';
 const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
-if(gs.length&&cur<6000){gs[0].manpower=(gs[0].manpower||0)+(6000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);}
-logs.push('ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました。');}});
+if(gs.length&&cur<12000){gs[0].manpower=(gs[0].manpower||0)+(12000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);}
+logs.push('ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました（守備は首都守備に東部国境方面の抽象を含みます）。');}});
 if (at(1945,8)&&!h.timelineDone.mongolia_entry1945) {
 const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
 if(isWarPair('JP','SU',state)){ h.timelineDone.mongolia_entry1945=true;
 if(ub&&ub.owner==='NEUTRAL'){ ub.accessOwner='SU';
 const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
-if(gs.length&&cur<8000){gs[0].manpower=(gs[0].manpower||0)+(8000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル人民軍・ソ連軍 ウランバートル駐留部隊';}
-logs.push('モンゴル人民共和国が対日参戦を宣言し、モンゴル軍がソ連軍とともに満州方面へ進攻を開始しました（1945年8月）。');}}
+if(gs.length&&cur<20000){gs[0].manpower=(gs[0].manpower||0)+(20000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);gs[0].name='モンゴル人民軍・ソ連軍 ウランバートル駐留部隊';}
+logs.push('モンゴル人民共和国が対日参戦を宣言し、モンゴル軍がソ連軍とともに満州方面へ進攻を開始しました（1945年8月。守備は首都守備に東部国境方面の抽象を含みます）。');}}
 else if (at(1946,1)) h.timelineDone.mongolia_entry1945=true; }
-// 判断7 独モンスーン戦隊: 三国同盟成立＋1943年7月以降＋ペナンが枢軸側保持で、
-// 独Uボート3隻（既存の呂号中型潜水艦級を性能代理として流用、カタログ追加なし）が
-// ペナンへ到着する。条件未達は1945年4月まで保留し、独降伏後は派遣しない。
-// 旧セーブで既に到着済み（艦名存在）なら二重派遣しない。
-histSpawn('german_monsun1943',ym(1943,7),ym(1945,5),()=>{
+// 判断7 独モンスーン戦隊（監査修正2026-12-25で史実是正）: 三国同盟成立＋
+// ペナンが枢軸側保持で、ドイツUボートが段階到着する。U-178（1943年8月）、
+// U-183・U-188・U-532（1943年10月末）、U-168（1943年11月）。性能代理は
+// 既存の呂号中型潜水艦級を流用しカタログ追加なし。条件未達は1945年4月まで
+// 保留し、独降伏後は派遣せず、残存艦隊は解散する。艦名の存在で二重派遣を
+// 防ぐため、旧セーブの旧編成（U-511等）とも重複しない。
+// U-511はドイツ艦隊に入れない。1943年7月ペナン寄港→8月呉到着で日本へ
+// 譲渡され呂500となった史実どおり、別イベントで日本艦として配置する。
+const monsunPenang=()=>{
 const tripartiteDone=h.flags.tripartite||h.decisionsDone?.tripartite==='accepted';
-if(!tripartiteDone||pair(state,'JP','DE').alignment!=='ally'||isWarPair('JP','DE',state))return false;
+if(!tripartiteDone||pair(state,'JP','DE').alignment!=='ally'||isWarPair('JP','DE',state))return null;
 const penang=(state.bases||[]).find(b=>b.id==='penang');
 const axisHeld=penang&&(['JP','MAN','TH'].includes(penang.owner)||['JP','MAN','TH'].includes(penang.accessOwner));
-if(!axisHeld)return false;
-const names=['U-511','U-183','U-188'];
-if((state.fleets||[]).some(f=>(f.ships||[]).some(sh=>names.includes(sh.name)))){h.flags.germanMonsun=true;return true;}
-const fleet={id:'de_monsun_squadron',name:'ドイツ海軍 モンスーン戦隊',short:'モンスーン戦隊',owner:'DE',type:'SS',formation:'double_column',lat:penang.lat,lon:penang.lon,strategicZoneId:penang.zoneId,dockedBaseId:'penang',speedMode:'cruise',radioSilence:true,fuel:1200,maxFuel:1200,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null,subDepth:'surface'};
-names.forEach(name=>{const sh=global.SolomonShips?.ensureShipState?.({name,classKey:'ro_boat_ss',mods:[]});if(sh)fleet.ships.push(sh);});
+return axisHeld?penang:null;};
+const monsunShipExists=(name)=>(state.fleets||[]).some(f=>(f.ships||[]).some(sh=>sh.name===name));
+const spawnMonsunWave=(names)=>{
+const penang=monsunPenang(); if(!penang)return false;
+const toAdd=names.filter(name=>!monsunShipExists(name));
+if(!toAdd.length){h.flags.germanMonsun=true;return true;}
+let fleet=(state.fleets||[]).find(f=>f.id==='de_monsun_squadron'&&f.owner==='DE');
+if(!fleet){
+fleet={id:'de_monsun_squadron',name:'ドイツ海軍 モンスーン戦隊',short:'モンスーン戦隊',owner:'DE',type:'SS',formation:'double_column',lat:penang.lat,lon:penang.lon,strategicZoneId:penang.zoneId,dockedBaseId:'penang',speedMode:'cruise',radioSilence:true,fuel:1200,maxFuel:1200,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null,subDepth:'surface'};
+state.fleets=(state.fleets||[]).concat([fleet]);}
+toAdd.forEach(name=>{const sh=global.SolomonShips?.ensureShipState?.({name,classKey:'ro_boat_ss',mods:[]});if(sh)fleet.ships.push(sh);});
 if(!fleet.ships.length)return false;
-state.fleets=(state.fleets||[]).concat([fleet]); h.flags.germanMonsun=true;
-logs.push('ドイツ海軍モンスーン戦隊のUボート3隻がペナンへ到着しました（インド洋作戦のため派遣。1943年夏以降の史実派遣を小規模に再現）。');
+h.flags.germanMonsun=true;
+logs.push(`ドイツ海軍モンスーン戦隊のUボート${toAdd.join('・')}がペナンへ到着しました（インド洋作戦のため段階派遣）。`);
+return true;};
+histSpawn('german_monsun_u178_1943',ym(1943,8),ym(1945,5),()=>spawnMonsunWave(['U-178']));
+histSpawn('german_monsun_u183_1943',ym(1943,10),ym(1945,5),()=>spawnMonsunWave(['U-183','U-188','U-532']));
+histSpawn('german_monsun_u168_1943',ym(1943,11),ym(1945,5),()=>spawnMonsunWave(['U-168']));
+histSpawn('u511_transfer_jp1943',ym(1943,8),ym(1944,8),()=>{
+if(monsunShipExists('呂500（旧U-511）')||monsunShipExists('U-511'))return true;
+if(!monsunPenang())return false;
+const kure=(state.bases||[]).find(b=>b.id==='kure');
+if(!kure||kure.owner!=='JP')return false;
+const sh=global.SolomonShips?.ensureShipState?.({name:'呂500（旧U-511）',classKey:'ro_boat_ss',mods:[]});
+if(!sh)return false;
+state.fleets=(state.fleets||[]).concat([{id:'jp_ro500_ex_u511',name:'日本海軍 呂500潜水艦（旧U-511）',short:'呂500',owner:'JP',type:'SS',formation:'double_column',lat:kure.lat,lon:kure.lon,strategicZoneId:kure.zoneId,dockedBaseId:'kure',speedMode:'cruise',radioSilence:true,fuel:1200,maxFuel:1200,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[sh],waypoints:[],collisionIsland:null,subDepth:'surface'}]);
+logs.push('ドイツから譲渡されたU-511がペナン寄港を経て呉へ到着し、日本海軍の呂500として就役しました（1943年8月到着）。');
 return true;});
+// ドイツ降伏（1945年5月）後はモンスーン戦隊を解散する（残存艦は武装解除）
+if(at(1945,5)&&!h.flags.germanMonsunDissolved){
+const before=(state.fleets||[]).length;
+state.fleets=(state.fleets||[]).filter(f=>f.id!=='de_monsun_squadron');
+if((state.fleets||[]).length<before){h.flags.germanMonsunDissolved=true;
+logs.push('ドイツ降伏を受け、ペナンのモンスーン戦隊は解散し、残存Uボートは武装解除されました。');}}
 // 判断13 マガダン・ヤクーツク: 北限58°Nは拡張せずオフマップ節点として集約する。
 // ダリストロイ（コリマ金鉱、1931年設立）の金産出は外貨獲得として、ALSIB空路
 // （アラスカ—シベリア航空路、1942年9月輸送開始）は米ソ共同交戦下の航空機・物資
@@ -2647,6 +2681,22 @@ arrivalRate:info.rate,blockedAmmo:c.ammo-ammo,blockedFood:c.food-food,
 bottleneck:info.bottleneck||null};})
 .filter(c=>c.ammo>0||c.food>0||c.blockedAmmo>0||c.blockedFood>0);
 }
+// 商船石炭の地図外本土分（2026-12-25監査修正E）。鉄道石炭
+// RAIL_COAL_OFFMAP_SHARE と同型で、全国規模の商船石炭需要のうち地図外本土・
+// 帝国で給炭される分を認める。旧式は全量を地図内拠点在庫から引いていたため、
+// 米国680/T・英国1058/T級の需要で石炭が枯渇し製鉄が崩れた。日中満は地図内
+// 中心、米英蘭仏ソは本土分が大半。地図内分だけが拠点在庫と貿易校正
+// （partnerDomesticDemand）へ効く。
+const MERCHANT_COAL_OFFMAP_SHARE={JP:0.2,US:0.95,UK:0.97,NL:0.95,AU:0.6,IT:1,DE:1,CN:0.1,CCP:0.9,MAN:0.15,TH:0.85,FR:0.98,SU:0.95};
+function merchantCoalNeed(state,side,cargo=null){
+const year=state?.eraYear||1935;
+const coalShipShare=clamp(0.42-(year-1935)*0.025,0.12,0.42);
+const cargoTonnage=Number.isFinite(cargo)?cargo:(state?.historical?.shipping?.[side]?.cargo??SHIPPING_BASE[side]?.cargo??0);
+const total=Math.round(Math.max(0,cargoTonnage)/100000*coalShipShare*18);
+const offmapShare=MERCHANT_COAL_OFFMAP_SHARE[side]??0.5;
+const mapNeed=Math.round(total*(1-offmapShare));
+return{total,mapNeed,offmapNeed:total-mapNeed,offmapShare,coalShipShare};
+}
 function processShipping(state,logs) {
 const h=ensureHistoricalSystems(state);
 FACTIONS.forEach((side)=>{
@@ -2687,8 +2737,9 @@ ship.losses=(ship.losses||0)+cargoLoss+tankerLoss;
 // 船員: 商船損失で船員も失われ、船員不足は輸送効率と新造船の就航を制限する
 const mobS=h.mobilization[side];
 if(mobS){const seamenLoss=Math.round((cargoLoss+tankerLoss)/120*0.55);mobS.seamen=Math.max(0,(mobS.seamen||0)-seamenLoss);}
-const year=state.eraYear||1935;const coalShipShare=clamp(0.42-(year-1935)*0.025,0.12,0.42);ship.coalShipShare=coalShipShare;
-const ownedBases=(state.bases||[]).filter(b=>b.owner===side);const coalNeed=Math.round(ship.cargo/100000*coalShipShare*18);let coalLeft=coalNeed;
+const merchantCoal=merchantCoalNeed(state,side,ship.cargo);ship.coalShipShare=merchantCoal.coalShipShare;
+ship.lastMerchantCoalNeed=merchantCoal.total;ship.lastMerchantCoalMapNeed=merchantCoal.mapNeed;ship.lastMerchantCoalOffmapNeed=merchantCoal.offmapNeed;
+const ownedBases=(state.bases||[]).filter(b=>b.owner===side);const coalNeed=merchantCoal.mapNeed;let coalLeft=coalNeed;
 ownedBases.filter(b=>(b.coal||0)>0).sort((a,b)=>(b.coal||0)-(a.coal||0)).forEach(b=>{if(coalLeft<=0)return;const take=Math.min(b.coal,coalLeft);b.coal-=take;coalLeft-=take;});
 const coalShortage=coalNeed>0?coalLeft/coalNeed:0;
 // 輸入石炭の到着量が石炭船の燃料需要を賄うほど商船効率が安定する
@@ -2978,9 +3029,10 @@ if (['BB','CV'].includes(r)===large) used+=1;
 return used;
 }
 // 船台の使用数（新造＋商船＋大改装）。新造・商船・大改装の開始判定で共通に使う。
+// 初期建造艦（historicalInit）と回航ジョブ（historicalArrival）は占有しない。
 function shipyardUse(state,base,role) {
 const large=['BB','CV'].includes(role);
-const buildUsed=(state?.buildQueue||[]).filter(q=>q.baseId===base.id&&!q.historicalInit&&!q.emergencyWay).filter(q=>{
+const buildUsed=(state?.buildQueue||[]).filter(q=>q.baseId===base.id&&!q.historicalInit&&!q.historicalArrival&&!q.emergencyWay).filter(q=>{
 const r=q.kind==='merchantCargo'||q.kind==='merchantTanker'?'TP':(global.SolomonShips?.SHIP_CLASSES?.[q.classKey]?.role||'DD');
 return ['BB','CV'].includes(r)===large;
 }).length;
@@ -3320,12 +3372,14 @@ return computeEquipmentFill(unit);}
 // 投資すれば国別難度を克服できる（係数上限は1.5）。
 // 判断13: オフマップ北方節点（マガダン=ダリストロイ金、ヤクーツク=ALSIB空路）の
 // ソ連補充供給係数。金は外貨→輸入装備、ALSIBは米ソ共同交戦下の空輸として効く。
-// ALSIBは米ソ交戦・共同交戦解消で止まる。合計上限は約1.10。
+// ALSIBは米ソ交戦・アラスカ喪失で止まり、1946年以降は失効する。合計上限は約1.10。
 function offmapNorthSupplyFactor(state,owner){
 if(owner!=='SU')return 1;
 const h=state?.historical||{}; let f=1;
 if(h.flags?.dalstroyGold)f*=1.03;
-if(h.flags?.alsibRoute&&!isWarPair('US','SU',state))f*=1.06;
+// ALSIBはアラスカ保持が継続条件で、1946年以降は失効する（ダリストロイ分は維持）
+const alaskaHeld=(state?.bases||[]).some(b=>['cold_bay','dutch_harbor','kodiak','sitka'].includes(b.id)&&b.owner==='US');
+if(h.flags?.alsibRoute&&alaskaHeld&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06;
 return Math.min(1.10,f);}
 function replenishmentSupplyFactor(state,base,unit){
 const owner=unit?.owner||base?.owner;
@@ -4586,7 +4640,7 @@ drawShippingTonnage,
 refundShippingTonnage,
 abstractProductionSpec,
 abstractProductionCap,
-SHIPPING_BASE,
+SHIPPING_BASE,MERCHANT_COAL_OFFMAP_SHARE,merchantCoalNeed,
 effectiveRailCapacity,
 reserveRailCapacity,
 railRemainingCapacity,

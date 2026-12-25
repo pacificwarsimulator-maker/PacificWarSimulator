@@ -1856,8 +1856,8 @@ try {
 // 河川艦艇を含む艦隊（純河川・混成とも）は通常出撃・護衛・迎撃・哨戒・
 // 侵攻に出ず帰投のみ。帰投は候補港を距離順に全件試し計画経由必須、
 
-// 全拠点点検 判断7・13（2026-12-25）回帰: 独モンスーン戦隊の条件連動派遣と
-// ダリストロイ金・ALSIB空路のオフマップ係数。
+// 全拠点点検 判断7・13（2026-12-25）回帰＋監査F5・F6是正: 独モンスーン戦隊の
+// 段階到着とU-511譲渡、ダリストロイ金・ALSIB空路のオフマップ係数。
 try {
   const hist = globalThis.SolomonHistorical;
   const mkState = (year, month) => {
@@ -1868,19 +1868,37 @@ try {
   };
   const monsunShips = (st) => (st.fleets || []).filter((f) => f.id === 'de_monsun_squadron')
     .reduce((a, f) => a + (f.ships || []).length, 0);
-  // 条件成立: 三国同盟＋1943年7月＋ペナン日本保持
-  {
-    const st = mkState(1943, 7);
+  const monsunNames = (st) => (st.fleets || []).filter((f) => f.id === 'de_monsun_squadron')
+    .flatMap((f) => (f.ships || []).map((sh) => sh.name)).join(',');
+  const setupAxis = (st) => {
     st.historical.flags.tripartite = true;
     hist.setPair(st, 'JP', 'DE', { alignment: 'ally' });
     st.bases.find((b) => b.id === 'penang').owner = 'JP';
+  };
+  // 段階到着: 1943年7月は未到着、8月U-178＋呂500譲渡、10月末3隻、11月U-168
+  {
+    const st = mkState(1943, 7);
+    setupAxis(st);
     hist.processHistoricalSystems(st, { year: 1943, month: 7 }, []);
-    const fleet = st.fleets.find((f) => f.id === 'de_monsun_squadron');
-    check('判断7: 三国同盟＋1943年＋ペナン保持でモンスーン戦隊Uボート3隻がペナンへ到着',
-      monsunShips(st) === 3 && fleet.owner === 'DE' && fleet.dockedBaseId === 'penang'
-      && fleet.ships.map((sh) => sh.name).join(',') === 'U-511,U-183,U-188');
+    const julyNone = monsunShips(st) === 0;
     hist.processHistoricalSystems(st, { year: 1943, month: 8 }, []);
-    check('判断7: モンスーン戦隊は二重派遣しない', monsunShips(st) === 3);
+    const augOk = monsunNames(st) === 'U-178'
+      && (st.fleets || []).some((f) => f.owner === 'JP' && f.dockedBaseId === 'kure'
+        && (f.ships || []).some((sh) => sh.name === '呂500（旧U-511）'));
+    hist.processHistoricalSystems(st, { year: 1943, month: 10 }, []);
+    const octOk = monsunNames(st) === 'U-178,U-183,U-188,U-532';
+    hist.processHistoricalSystems(st, { year: 1943, month: 11 }, []);
+    const fleet = st.fleets.find((f) => f.id === 'de_monsun_squadron');
+    check('監査F6: モンスーン戦隊は段階到着（8月U-178・10月末3隻・11月U-168）、U-511は呂500として日本へ譲渡',
+      julyNone && augOk && octOk && monsunShips(st) === 5 && fleet.owner === 'DE'
+      && fleet.dockedBaseId === 'penang' && !monsunNames(st).includes('U-511'),
+      `names=${monsunNames(st)}`);
+    hist.processHistoricalSystems(st, { year: 1943, month: 12 }, []);
+    check('判断7: モンスーン戦隊は二重派遣しない', monsunShips(st) === 5);
+    // ドイツ降伏後は解散する
+    hist.processHistoricalSystems(st, { year: 1945, month: 5 }, []);
+    check('監査F6: ドイツ降伏後（1945年5月）はモンスーン戦隊が解散する',
+      monsunShips(st) === 0 && !(st.fleets || []).some((f) => f.id === 'de_monsun_squadron'));
   }
   // 条件未達: 三国同盟なし／ペナン未保持では派遣されず保留、成立後に派遣
   {
@@ -1896,14 +1914,12 @@ try {
     st.bases.find((b) => b.id === 'penang').owner = 'JP';
     hist.processHistoricalSystems(st, { year: 1944, month: 1 }, []);
     check('判断7: 三国同盟なし・ペナン未保持では派遣されず、条件成立後に保留分が派遣される',
-      noTripartite && noPenang && monsunShips(st) === 3);
+      noTripartite && noPenang && monsunShips(st) === 5, `names=${monsunNames(st)}`);
   }
   // 独降伏後は派遣しない（1945年5月で失効）
   {
     const st = mkState(1945, 6);
-    st.historical.flags.tripartite = true;
-    hist.setPair(st, 'JP', 'DE', { alignment: 'ally' });
-    st.bases.find((b) => b.id === 'penang').owner = 'JP';
+    setupAxis(st);
     hist.processHistoricalSystems(st, { year: 1945, month: 6 }, []);
     check('判断7: 独降伏後（1945年5月以降）はモンスーン戦隊を派遣しない', monsunShips(st) === 0);
   }
@@ -1927,6 +1943,20 @@ try {
     hist.setPair(st, 'US', 'SU', { alignment: 'hostile', war: true });
     check('判断13: 米ソ交戦ではALSIB係数が止まりダリストロイ分のみ残る',
       Math.abs(hist.offmapNorthSupplyFactor(st, 'SU') - 1.03) < 1e-9);
+    // 監査F5: アラスカ喪失・1946年以降はALSIB失効（ダリストロイ分は維持）
+    hist.setPair(st, 'US', 'SU', { alignment: 'co_belligerent', war: false });
+    const fRestored = hist.offmapNorthSupplyFactor(st, 'SU');
+    ['cold_bay', 'dutch_harbor', 'kodiak', 'sitka'].forEach((id) => {
+      const b = st.bases.find((x) => x.id === id); if (b) b.owner = 'JP';
+    });
+    const fNoAlaska = hist.offmapNorthSupplyFactor(st, 'SU');
+    const kodiak = st.bases.find((x) => x.id === 'kodiak'); if (kodiak) kodiak.owner = 'US';
+    st.eraYear = 1946; st.eraMonth = 1;
+    const f1946 = hist.offmapNorthSupplyFactor(st, 'SU');
+    check('監査F5: ALSIBはアラスカ喪失で止まり1946年以降失効する（ダリストロイ分は維持）',
+      Math.abs(fRestored - 1.03 * 1.06) < 1e-9 && Math.abs(fNoAlaska - 1.03) < 1e-9
+      && Math.abs(f1946 - 1.03) < 1e-9,
+      `f=${fRestored},${fNoAlaska},${f1946}`);
   }
 } catch (e) { check('判断7・13回帰(extra)', false, e.stack); }
 

@@ -107,15 +107,32 @@
   // 需要に応じて流入も増える。処理は game/strategic-economy.js
   // processOffmapResourceInflow（ターン処理で産業処理の前に1回だけ）。
   // 援蒋ルートの鉄鋼供給分は中国分から差し引く（二重計上防止）。
+  // capPerTurn は絶対上限（初期流入の約1.5倍）。弾薬工場を全拠点Lv8化しても
+  // 流入は上限で止まり、施設転用による二重取りもできない。stockTargetTurns は
+  // 需要拠点の在庫が需要の何ターン分までなら満額かで、超えると逓減し
+  // 2倍で止まる（鉄鋼・石炭は10ターン、初期国家備蓄が大きい米ボーキサイト・
+  // セメントは備蓄を急に切り捨てないよう45〜50ターン）。
   const OFFMAP_RESOURCE_INFLOW = {
     US: [
-      { resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 0.9, label: '東海岸・中西部製鉄の鉄道／パナマ経由流入' },
-      { resourceKey: 'bauxite', needFacility: 'aluminumSmelter', supplyFacility: 'bauxiteMine', coverage: 1, label: 'アーカンソー等地図外ボーキサイト流入' }
+      { resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 0.9, capPerTurn: 834, stockTargetTurns: 10, label: '東海岸・中西部製鉄の鉄道／パナマ経由流入' },
+      { resourceKey: 'bauxite', needFacility: 'aluminumSmelter', supplyFacility: 'bauxiteMine', coverage: 1, capPerTurn: 480, stockTargetTurns: 45, label: 'アーカンソー等地図外ボーキサイト流入' },
+      // 米国セメントは世界最大級だが西海岸集約（359/T）に東部・中西部産が無い。
+      // 建設需要はレシピ投入量で表せないため固定量＋上限で補い、合計は日本807/Tに
+      // 近づく水準（361+300=661/T）に抑える。配分はセメント工場Lv比例。
+      { resourceKey: 'cement', fixedPerTurn: 300, needFacility: 'cementPlant', needPerLv: 0, weightPerLv: 40, coverage: 1, capPerTurn: 450, stockTargetTurns: 50, label: '東部・中西部セメントの鉄道／パナマ経由流入' },
+      // 米国石炭も世界最大級だが西海岸炭鉱は1Lvのみ。製鉄・セメント窯の石炭需要
+      // （540/T）と商船石炭の地図内分（34/T）から地図内炭鉱産出を差し引いた
+      // 不足分だけをアパラチア等から補う（初期454/T、常時流入・遮断なし）。
+      { resourceKey: 'coal', needs: [['steelWorks', 70], ['cementPlant', 10]], fixedNeedPerTurn: 34, supplyFacility: 'coalMine', coverage: 1, capPerTurn: 681, stockTargetTurns: 10, label: 'アパラチア等地図外石炭流入' }
     ],
-    SU: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 1, label: 'シベリア鉄道流入（ウラル・西シベリア製鉄）' }],
-    CN: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 0.65, label: '輸入・供与（沿岸輸入／援蒋ルート）' }],
-    TH: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 0.85, label: '鉄鋼輸入（日本・欧米）' }],
-    AU: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 1, label: '鉄鋼輸入（英米）' }]
+    SU: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 1, capPerTurn: 315, stockTargetTurns: 10, label: 'シベリア鉄道流入（ウラル・西シベリア製鉄）' }],
+    // 中国弾薬の名目700/Tは過大で、輸入・供与で賄える実効は250〜350級。
+    // 充足率0.40で初期流入251/T（援蒋鉄鋼分は差し引く）。
+    CN: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 0.4, capPerTurn: 377, stockTargetTurns: 10, label: '輸入・供与（沿岸輸入／援蒋ルート）' }],
+    TH: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 0.85, capPerTurn: 90, stockTargetTurns: 10, label: '鉄鋼輸入（日本・欧米）' }],
+    AU: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 1, capPerTurn: 99, stockTargetTurns: 10, label: '鉄鋼輸入（英米）' }],
+    UK: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 1, capPerTurn: 99, stockTargetTurns: 10, label: '英国本土・帝国からの鉄鋼流入' }],
+    NL: [{ resourceKey: 'iron', needFacility: 'ammoFactory', supplyFacility: 'steelWorks', coverage: 1, capPerTurn: 105, stockTargetTurns: 10, label: 'オランダ本国からの鉄鋼輸入' }]
   };
   // 1935年開始時点の既存契約（日本の輸入）と外交関係値（-100〜+100）
   const INITIAL_TRADE_CONTRACTS = [
@@ -154,7 +171,7 @@
     NL:  mkFp('NL',  'オランダ領東インド軍', '蘭軍', 'ALLIES', 1935, 35, 2, 1, [16000, 5000, 7000, 6000, 3500], 'パレンバン・バリクパパンの豊富な油田とジャワ島のABDA艦隊を擁する。', { warWithGermanyYear: 1940, warWithJapanYear: 1941 }),
     AU:  mkFp('AU',  'オーストラリア連邦軍', '豪軍', 'ALLIES', 1935, 55, 3, 1, [11000, 9000, 14000, 10000, 6500], 'ポートモレスビー・ソロモン方面の防衛と米軍反攻の前進基地を支える。', { warWithGermanyYear: 1939, warWithJapanYear: 1941 }),
     IT:  mkFp('IT',  'イタリア王国海軍', 'イタリア軍', 'AXIS', 1935, 75, 4, 1, [9500, 10000, 11000, 9000, 7000], '1935〜43年は技術供与・貿易中心で枢軸を支援し、紅海・東アフリカ艦隊は地図外で処理されます。1943年9月の休戦で連携は終わります。', { warWithAlliesYear: 1940, armisticeYear: 1943 }),
-    DE:  mkFp('DE',  'ドイツ国防軍海軍', '独軍', 'AXIS', 1935, 150, 5, 2, [11000, 15000, 14000, 12000, 10000], '1943年までは技術供与・貿易中心で枢軸を支援します。三国同盟が成立しペナンを枢軸側が保持していれば、1943年夏以降にモンスーン戦隊のUボート数隻がペナンへ派遣されます。', { warWithAlliesYear: 1939, surrenderYear: 1945 }),
+    DE:  mkFp('DE',  'ドイツ国防軍海軍', '独軍', 'AXIS', 1935, 150, 5, 2, [11000, 15000, 14000, 12000, 10000], '1943年までは技術供与・貿易中心で枢軸を支援します。三国同盟が成立しペナンを枢軸側が保持していれば、1943年8月以降にモンスーン戦隊のUボートが段階的にペナンへ派遣され、U-511は日本へ譲渡されます。', { warWithAlliesYear: 1939, surrenderYear: 1945 }),
     CN:  mkFp('CN',  '中華民国国民革命軍', '中華民国軍', 'ALLIES', 1935, 45, 1, 1, [4000, 7500, 12000, 10000, 4000], '広大な大陸戦線で日本軍の陸戦兵力を牽制し、援蒋ルート経由の海外支援を受けて抗戦を継続する。', { warWithJapanYear: 1937 }),
     CCP: mkFp('CCP', '中国共産党紅軍', '紅軍', 'ALLIES', 1935, 25, 0, 1, [2500, 5500, 9500, 9000, 2500], '華北・華中の後方地域で遊撃戦を展開し、日本軍の補給線を攪乱する。', { warWithJapanYear: 1937 }),
     MAN: mkFp('MAN', '満州国軍', '満州国軍', 'AXIS', 1935, 40, 1, 1, [6000, 6000, 11000, 9000, 5500], '鞍山製鉄・撫順炭鉱人造石油・奉天造兵廠など満州の重工業で日満経済ブロックを支える。', { warWithAlliesYear: 1941 }),
@@ -204,7 +221,7 @@
     ['khabarovsk', 'ハバロフスク（極東軍司令部・シベリア鉄道・アムール川河川港）', 'ハバロフスク', 'SU', 48.48, 135.07, 'zone_manchuria', 2, 'major_island', 'airfield', 3, 1, false, [110, 155, 215, 195, 180], [], { ammoFactory: 1, militaryFactory: 2, civilianFactory: 2 }],
     ['chita', 'チタ（ザバイカル軍管区・シベリア鉄道）', 'チタ', 'SU', 52.03, 113.50, 'zone_manchuria', 2, 'major_island', 'airfield', 2, 0, false, [55, 80, 70, 70, 60], [], { militaryFactory: 1, civilianFactory: 1 }], // 判断2: チタ弾薬は地図外（ウラル等）生産＋鉄道流入へ寄せ、極東の名目弾薬を削減
     ['petropavlovsk', 'ペトロパブロフスク（カムチャツカ軍港）', 'ペトロパブロフスク', 'SU', 53.02, 158.65, 'zone_kurils', 3, 'major_island', 'airfield', 1, 2, false, [80, 90, 180, 180, 110], ['vladivostok', 'paramushiro'], {}], // 判断2: 辺境小港の民需名目を削減
-    ['tsitsihar', 'チチハル（西満戦略拠点・大慶油田予定地）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
+    ['tsitsihar', 'チチハル（西満戦略拠点・嫩江沿岸）', 'チチハル', 'MAN', 47.35, 123.92, 'zone_manchuria', 3, 'major_island', 'airfield', 2, 0, false, [80, 100, 190, 160, 110], [], { civilianFactory: 1 }],
 
     // === 中国大陸・ビルマ国境拠点（華北・華中・華南・西北・西南） ===
     ['jinzhou', '錦州（遼西回廊・満州西端）', '錦州', 'MAN', 41.10, 121.13, 'zone_manchuria', 3, 'major_island', 'airfield', 1, 1, false, [70, 100, 150, 140, 90], ['dalian'], { civilianFactory: 1 }],
@@ -263,7 +280,7 @@
     ['baoji', '宝鶏（関中西部・隴海線西進拠点）', '宝鶏', 'CN', 34.36, 107.24, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [45, 85, 150, 140, 65], [], {}],
     ['yinchuan', '銀川（寧夏・黄河上流）', '銀川', 'CN', 38.49, 106.23, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [40, 80, 145, 135, 60], [], {}],
     ['urumqi', '迪化（新疆省都）', '迪化', 'CN', 43.83, 87.62, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [45, 90, 140, 130, 65], [], { civilianFactory: 1 }],
-    ['dali', '大理（雲南西部・滇緬公路中継）', '大理', 'CN', 25.61, 100.27, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [25, 55, 100, 95, 40], [], {}],
+    ['dali', '大理（雲南西部・滇西の要衝）', '大理', 'CN', 25.61, 100.27, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [25, 55, 100, 95, 40], [], {}],
     ['baoshan', '保山（滇西・怒江東岸）', '保山', 'CN', 25.11, 99.16, 'zone_china_inland', 3, 'major_island', 'airfield', 2, 0, false, [15, 25, 45, 45, 20], [], {}],
     ['zhanjiang', '広州湾（仏租借地）', '広州湾', 'FR', 21.27, 110.36, 'zone_south_china_sea', 3, 'major_island', 'airfield', 1, 2, false, [55, 80, 145, 140, 70], ['guangzhou', 'haiphong'], { civilianFactory: 1 }],
     ['jilin', '吉林（松花江・京図線）', '吉林', 'MAN', 43.84, 126.55, 'zone_manchuria', 2, 'major_island', 'airfield', 1, 0, false, [70, 100, 190, 160, 100], [], { civilianFactory: 1 }],
@@ -437,9 +454,9 @@
     ['woleai', 'ウォレアイ環礁（カロリン中部・南洋庁ヤップ支庁）', 'ウォレアイ', 'JP', 7.35, 143.90, 'zone_carolines', 3, 'atoll', 'seaplane', 0, 1, false, [35, 45, 50, 40, 35], ['yap', 'truk', 'ulithi'], {}],
     ['phnom_penh', 'プノンペン（カンボジア都・メコン河川港）', 'プノンペン', 'FR', 11.55, 104.92, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 2, false, [55, 65, 110, 90, 55], [], { civilianFactory: 1 }],
     ['kota_bharu', 'コタバル（英領マレー・ケランタン州都）', 'コタバル', 'UK', 6.12, 102.24, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [45, 60, 100, 85, 50], ['kuantan', 'pattani', 'songkhla'], {}],
-    ['songkhla', 'ソンクラー（南シャム・タイ湾岸港）', 'ソンクラー', 'TH', 7.19, 100.59, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 2, false, [35, 40, 90, 75, 40], ['singapore', 'kota_bharu'], {}],
-    ['prachuap', 'プラチュアップキーリーカン（クラ地峡北部・タイ湾岸）', 'プラチュアップキーリーカン', 'TH', 11.81, 99.80, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [40, 50, 85, 75, 45], ['bangkok', 'chumphon'], {}],
-    ['chumphon', 'チュンポン（クラ地峡最狭部・タイ湾岸）', 'チュンポン', 'TH', 10.49, 99.18, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 1, false, [40, 50, 90, 80, 45], ['prachuap', 'songkhla'], {}],
+    ['songkhla', 'ソンクラー（南シャム・シャム湾岸港）', 'ソンクラー', 'TH', 7.19, 100.59, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 2, false, [35, 40, 90, 75, 40], ['singapore', 'kota_bharu'], {}],
+    ['prachuap', 'プラチュアップキーリーカン（クラ地峡北部・シャム湾岸）', 'プラチュアップキーリーカン', 'TH', 11.81, 99.80, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [40, 50, 85, 75, 45], ['bangkok', 'chumphon'], {}],
+    ['chumphon', 'チュンポン（クラ地峡最狭部・シャム湾岸）', 'チュンポン', 'TH', 10.49, 99.18, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 1, 1, false, [40, 50, 90, 80, 45], ['prachuap', 'songkhla'], {}],
     ['akyab', 'アキャブ（英領ビルマ・アラカン沿岸港）', 'アキャブ', 'UK', 20.15, 92.90, 'zone_indian_ocean', 3, 'major_island', 'airfield', 2, 2, false, [45, 60, 110, 90, 55], ['rangoon', 'calcutta'], {}],
     ['clark', 'クラーク飛行場（ルソン中部・米陸軍航空）', 'クラーク', 'US', 15.19, 120.56, 'zone_philippines', 3, 'major_island', 'airfield', 3, 0, false, [50, 70, 90, 85, 55], [], {}],
     ['lingayen', 'リンガエン湾（ルソン北西部・パンガシナン）', 'リンガエン', 'US', 16.03, 120.23, 'zone_philippines', 3, 'major_island', 'airfield', 1, 1, false, [45, 55, 95, 85, 50], ['manila'], {}],
@@ -993,7 +1010,7 @@
     ['zone_solomons', 'ソロモン諸島・鉄底海峡戦域', -8.55, 158.45, 400, 'solomon_1942_08'], ['zone_coral_sea', '珊瑚海・ニューギニア南東海域', -13.0, 157.0, 420, 'coral_sea'],
     ['zone_tasman', '豪州東岸・タスマン海', -27.0, 154.0, 380, 'tasman'], ['zone_timor_sea', 'ティモール海・アラフラ海', -11.5, 131.0, 340, 'timor'],
     ['zone_java_sea', 'ジャワ海・蘭印油田海域', -5.5, 111.5, 380, 'java_sea'], ['zone_malacca', 'マラッカ海峡・マレー沖', 2.0, 103.5, 320, 'malaya'],
-    ['zone_gulf_of_thailand', 'タイ湾・インドシナ沖', 13.5, 103.0, 280, 'siam_gulf'], ['zone_indian_ocean', 'ベンガル湾・インド洋', 11.0, 84.0, 520, 'indian_ocean'],
+    ['zone_gulf_of_thailand', 'シャム湾・インドシナ沖', 13.5, 103.0, 280, 'siam_gulf'], ['zone_indian_ocean', 'ベンガル湾・インド洋', 11.0, 84.0, 520, 'indian_ocean'],
     ['zone_central_pacific', '中部太平洋・ハワイ海域', 23.5, -165.0, 520, 'midway_hawaii'], ['zone_south_pacific', '南太平洋・フィジー・サモア海域', -17.0, 178.0, 460, 'south_pacific'], ['zone_aleutians', 'アリューシャン・北太平洋', 52.5, 179.0, 440, 'aleutians'],
     ['zone_us_west_coast', 'アメリカ西海岸・東太平洋', 38.0, -124.0, 480, 'us_west_coast']
   ].map(([id, name, lat, lon, radiusNm, tacticalTheaterId]) => ({ id, name, lat, lon, radiusNm, tacticalTheaterId }));
@@ -1678,7 +1695,7 @@
     tokyo: 660, osaka: 320, nagoya: 110, yokosuka: 20, kure: 20, kitakyushu: 60, sasebo: 20,
     sapporo: 20, sendai: 20, hiroshima: 30, kagoshima: 12, niigata: 15, muroran: 10, naha: 7, ube: 10, maizuru: 8, kamaishi: 5, ominato: 3, chichijima: 0,
     busan: 20, keijo: 45, pyongyang: 18, dalian: 34, takao_tw: 10, taipei: 35, konan: 5, seishin: 8, miyako: 6, ishigaki: 3, mokpo: 6,
-    mukden: 50, hsinking: 21, harbin: 45, anzan: 15, fushun: 15, botanko: 10, tsitsihar: 8, vladivostok: 19, khabarovsk: 17, chita: 9, petropavlovsk: 3,
+    mukden: 50, hsinking: 21, harbin: 45, anzan: 15, fushun: 15, botanko: 10, tsitsihar: 11, vladivostok: 19, khabarovsk: 17, chita: 9, petropavlovsk: 3,
     beiping: 150, tianjin: 135, tangshan: 11, lianyungang: 2, jiujiang: 7, xiamen: 15, jinzhou: 12, chengde: 5, shanhaiguan: 10, zhangjiakou: 12, baotou: 4, kaifeng: 25, taiyuan: 25, qingdao: 40, shanghai: 350, hangzhou: 50, nanjing: 100, xuzhou: 30, nanchang: 30, yanan: 5,
     wuhan: 120, changsha: 35, chongqing: 50, xian: 25, hanzhong: 5, lanzhou: 15, yumen: 1, fuzhou: 30, guangzhou: 115, haikou: 4, sanya: 1, kunming: 15, nanning: 12, jinan: 45, shijiazhuang: 15, zhengzhou: 25, luoyang: 15, datong: 10, chengdu: 45, guiyang: 12, guilin: 15, liuzhou: 15, shantou: 20,
     hanoi: 14, haiphong: 7, saigon: 25, cam_ranh: 0, bangkok: 65, singapore: 55, rangoon: 40, calcutta: 139, chittagong: 6, dimapur: 0, bombay: 120, colombo: 30, delhi: 45, madras: 65, karachi: 26, lahore: 43, ahmedabad: 38, nagpur: 20, hyderabad: 47, bangalore: 31, trincomalee: 1, dibrugarh: 2, imphal: 5, hong_kong: 85, lashio: 1,
@@ -1709,10 +1726,10 @@
     etorofu: 0, amami_oshima: 7, guisui: 6, bengbu: 8, yueyang: 5, lang_son: 1, savannakhet: 1,
     meiktila: 1, padang: 5, labuan: 0, jesselton: 1, santa_isabel: 0, port_blair: 1, kokoda: 0,
     // 拠点拡充第4段階B（ロサンゼルス70万はtier2化で純増、他は集約側から分割。人口0も明示）
-    los_angeles: 70, portland: 20, sitka: 0, cold_bay: 0,
+    los_angeles: 70, portland: 30, sitka: 0, cold_bay: 0,
     sovetskaya_gavan: 0, posyet: 1, iman: 1, borzya: 1, alexandrovsk_sakhalinsky: 1, birobidzhan: 1,
-    // 判断5（355→357）: ウランバートル首都圏約8万、ラサ市街約3万
-    ulaanbaatar: 8, lhasa: 3
+    // 判断5（355→357）: ウランバートル市街約4万（1935年）、ラサ市街約3万
+    ulaanbaatar: 4, lhasa: 3
   };
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
@@ -1796,7 +1813,7 @@
         else if (id === 'seishin') { portLv = 3; }
         else if (id === 'chongqing') { name = '重慶（四川）'; airLv = 2; } // 港Lv2は行定義（河川港第1段階で上書きを廃止）
         else if (id === 'kunming') { airLv = 2; name = '昆明（雲南・滇越鉄道終点）'; } // 滇緬公路開通は1938年
-        else if (id === 'singapore') { portLv = 4; airLv = 2; } // テンガ飛行場は1939年
+        else if (id === 'singapore') { portLv = 4; airLv = 1; } // 1935年はセレターのみLv1。センバワン1938年・テンガ1939年以降は増築（潜在Lv5）で上げる（年代自動昇格の仕組みは無い）
         else if (id === 'pearl_harbor') { portLv = 4; airLv = 4; }
         else if (['xian', 'changsha'].includes(id)) { airLv = 2; }
         else if (id === 'manila') { airLv = 3; }
@@ -1845,7 +1862,7 @@
         // 判断5: モンゴル軍・チベット軍の小規模守備はNEUTRAL部隊として置く
         // （陣営追加なし。占領にはこの守備の撃破が必要で、無血占領にならない）。
         if (id === 'ulaanbaatar') return [{ id: 'ulaanbaatar_garrison', name: 'モンゴル軍 ウランバートル守備隊', owner: 'NEUTRAL', category: 'infantry', manpower: 3000, establishment: 3000, orgPct: 85, equipment: { horse: 30 } }];
-        if (id === 'lhasa') return [{ id: 'lhasa_garrison', name: 'チベット軍 ラサ守備隊', owner: 'NEUTRAL', category: 'infantry', manpower: 1500, establishment: 1500, orgPct: 80, equipment: { horse: 15 } }];
+        if (id === 'lhasa') return [{ id: 'lhasa_garrison', name: 'チベット軍 ラサ守備隊', owner: 'NEUTRAL', category: 'infantry', manpower: 1000, establishment: 1000, orgPct: 80, equipment: { horse: 15 } }];
         if (owner === 'NEUTRAL') return [];
         if (scenarioId === 'long_1941_12_07' && ['kolombangara', 'new_georgia', 'vella_lavella', 'santa_isabel', 'kokoda', 'etorofu', 'cold_bay'].includes(id)) return []; // 1941年12月の英領ソロモン中部に守備隊なし（沿岸監視哨程度）。第4段階Aのサンタイサベル・ココダ・択捉も常駐守備なし
         if (is1935 && ['attu', 'kwajalein', 'iwo_jima', 'paramushiro', 'wake', 'midway', 'ulithi', 'eniwetok', 'wotje', 'maloelap', 'mili', 'new_georgia', 'santa_cruz', 'makin', 'funafuti', 'milne_bay', 'buna', 'johnston', 'palmyra', 'canton', 'tongatapu','cape_gloucester','sarmi_wakde','kiriwina','green_island','emirau','vella_lavella','abemama','adak','kiska','kodiak','alice_springs','kolombangara','etorofu','santa_isabel','kokoda','cold_bay'].includes(id)) return []; // 第3段階の無守備4件＋第4段階Aの無守備3件＋第4段階Bのコールドベイ（1942年基地設営まで無守備）
@@ -2241,16 +2258,17 @@
         mkFleet('cn_1935_4th_fleet', '中華民国海軍第四艦隊（広東・広州駐留）', '民国第四艦隊', 'CN', 'PB', 'double_column', 'guangzhou', 900, [
           mkShip('江大', 'jiangyuan_pb'), mkShip('海周', 'chuyou_pb')
         ]),
-        // 米合衆国艦隊（サンペドロ母港。レンジャーは1935年1月時点でノーフォーク在泊、
+        // 米合衆国艦隊（戦艦部隊はサンペドロ＝ロサンゼルス停泊、空母部隊は
+        // サンディエゴ母港。レンジャーは1935年1月時点でノーフォーク在泊、
         // 3月28日に太平洋へ出航し4月15日サンディエゴ到着のため建造キューで到着を表す）
-        mkFleet('us_1935_battle_force', '米合衆国艦隊・戦艦部隊（サンペドロ母港）', '米戦艦部隊', 'US', 'BB', 'line_ahead', 'san_diego', 3800, [
+        mkFleet('us_1935_battle_force', '米合衆国艦隊・戦艦部隊（サンペドロ母港）', '米戦艦部隊', 'US', 'BB', 'line_ahead', 'los_angeles', 3800, [
           mkShip('ペンシルベニア', 'pennsylvania_bb'), mkShip('アリゾナ', 'pennsylvania_bb'),
           mkShip('ニューメキシコ', 'newmexico_bb'), mkShip('カリフォルニア', 'newmexico_bb'),
           mkShip('コロラド', 'colorado_bb'), mkShip('ウェストバージニア', 'colorado_bb'),
           mkShip('オマハ', 'omaha_cl'), mkShip('リッチモンド', 'omaha_cl'),
           mkShip('クレムソン', 'clemson_dd'), mkShip('ウィップル', 'clemson_dd')
         ]),
-        mkFleet('us_1935_pacific', '米合衆国艦隊・空母部隊（サンペドロ母港）', '米戦闘部隊', 'US', 'CV', 'double_column', 'san_diego', 3600, [
+        mkFleet('us_1935_pacific', '米合衆国艦隊・空母部隊（サンディエゴ母港）', '米戦闘部隊', 'US', 'CV', 'double_column', 'san_diego', 3600, [
           mkShip('レキシントン', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }),
           mkShip('サラトガ', 'lexington_cv', { f4b_4: 18, sbu_1: 18 }),
           mkShip('ラングレー', 'langley_cvl', { f4b_4: 9, sbu_1: 9 }),

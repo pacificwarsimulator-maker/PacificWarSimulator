@@ -38,20 +38,30 @@
   // 母集団は判断9の人的資源プールの取り方と整合させる（例: UKは本土のみでインド
   // 除外、JPは内地中心で朝鮮・台湾は別掲、CCPは中国人口の内数で二重に数えない）。
   const NATIONAL_POPULATION_1935 = {
-    JP: { label: '本土約6,900万人', note: '朝鮮約2,200万人・台湾約550万人は別掲。人的資源は内地中心' },
+    JP: { label: '本土約6,900万人', note: '朝鮮約2,300万人・台湾約520万人は別掲。人的資源は内地中心' },
     US: { label: '本土約1億2,700万人', note: '人的資源も本土基準' },
     UK: { label: '本土約4,700万人', note: 'インド約3億6,000万人は別掲。人的資源は本土のみで、英印軍は増勢イベント別枠' },
-    NL: { label: '本土約850万人', note: '蘭印約6,000万人は別掲。人的資源は本土基準で蘭印現地兵は含めない' },
+    NL: { label: '本土約850万人', note: '蘭印約6,500万人は別掲。人的資源は本土基準で蘭印現地兵は含めない' },
     AU: { label: '本土約670万人', note: 'ニュージーランド約160万人は別掲。人的資源は豪州本土基準' },
     IT: { label: '本土約4,300万人', note: '人的資源も本土基準' },
     DE: { label: '本土約6,700万人', note: '人的資源も本土基準で占領地は含めない' },
     CN: { label: '約4億8,000万人', note: '人的資源は支配地域の徴兵可能枠で、人口比では低率' },
-    CCP: { label: '根拠地は数百万人級', note: '中国人口の内数で別に足さない。人的資源は1935年実勢ではなく根拠地拡大後の将来上限' },
-    MAN: { label: '約3,200万人', note: '満州国全体の推計。人的資源も満州国基準' },
+    CCP: { label: '陝北根拠地は約100万人級（1935年）', note: '中国人口の内数で別に足さない。人的資源は1935年実勢ではなく根拠地拡大後の将来上限' },
+    MAN: { label: '約3,500万人', note: '満州国全体の推計。人的資源も満州国基準' },
     TH: { label: 'シャム本土約1,400万人', note: '人的資源もシャム本土基準' },
-    FR: { label: '本土約4,200万人', note: '仏印約2,100万人は別掲。人的資源は本土込みで仏印現地兵は含めない' },
+    FR: { label: '本土約4,200万人', note: '仏印約2,200万人は別掲。人的資源は本土込みで仏印現地兵は含めない' },
     SU: { label: '連邦全体約1億6,500万人', note: '地図内は極東のみ。人的資源は連邦全体のうち極東へ回せる枠の抽象' }
   };
+
+  // 使用権の表示（監査修正2026-12-25）: ウランバートルのソ連使用権など、
+  // 所有者と異なる使用権保持陣営を拠点詳細に出す。使用権の有無は公知の
+  // 外交事実として扱い、守備兵力などの真値は出さない。
+  function formatBaseAccessOwnerHtml(base) {
+    if (!base?.accessOwner || base.accessOwner === base.owner) return '';
+    const label = global.SolomonLogistics?.ownerLabel?.(base.accessOwner) || base.accessOwner;
+    const shortLabel = label.replace(/軍$/, '');
+    return `<div style="color:#7dd3fc;font-size:11px;">使用権: ${shortLabel}（所有は${base.owner === 'NEUTRAL' ? '中立' : (global.SolomonLogistics?.ownerLabel?.(base.owner) || base.owner)}のまま）</div>`;
+  }
 
   // 拠点詳細に「1ターン（3日）の資源収支」を産出・消費・純増減・備蓄上限つきで表示する
   function formatBaseProductionSummary(base, factions) {
@@ -68,7 +78,7 @@
     // この欄が出るため、敵拠点の真値は出さない既存の推定表示は壊れない。
     const tierLabel = (base.tier || 2) <= 1 ? '主要拠点' : (base.tier || 2) === 2 ? '中規模拠点' : '小拠点';
     const popMan = Math.max(0, Math.round(base.population || 0));
-    const popNote = `<div style="color:#9bc5e8;font-size:11px;">規模: ${tierLabel}（1935〜37年の開始時規模で、戦時潜在力ではありません。戦時の増強はイベントと建設で表します）／都市人口: ${popMan > 0 ? `約${popMan.toLocaleString()}万人` : 'ほぼなし（前進基地など）'}（この拠点の都市人口で、国家人口ではありません。糧食・真水の都市消費と地方建材の目安です。国家人口は外交画面の各国カードに1935年の概数を別掲します）</div>`;
+    const popNote = `${formatBaseAccessOwnerHtml(base)}<div style="color:#9bc5e8;font-size:11px;">規模: ${tierLabel}（1935〜37年の開始時規模で、戦時潜在力ではありません。戦時の増強はイベントと建設で表します）／都市人口: ${popMan > 0 ? `約${popMan.toLocaleString()}万人` : 'ほぼなし（前進基地など）'}（この拠点の都市人口で、国家人口ではありません。糧食・真水の都市消費と地方建材の目安です。国家人口は外交画面の各国カードに1935年の概数を別掲します）</div>`;
     const tierNote0 = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：工業系の固有産出はありません（糧食・真水は都市人口に応じた少量、人口の多い都市型では地方建材＝セメントも少量。施設産出と備蓄は別）。不足分は輸送か施設工事で賄います。</div>' : '';
     if (!rows.length) return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div>${popNote}${tierNote0}<div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>`;
 
@@ -1494,6 +1504,7 @@ function renderBattleReportHtml(report) {
   global.SolomonStrategicUI = {
     formatEquipmentSummary,
     formatBaseProductionSummary,
+    formatBaseAccessOwnerHtml,
     NATIONAL_POPULATION_1935,
     buildStaffTodoItems,
     renderStaffTodo,

@@ -615,14 +615,24 @@
       });
     } else {
       missingBases.forEach((fb) => st.bases.push(fb));
-    // 全拠点規模点検（2026-12-25）: パレンバン油田5→4・タラカン1→2の再配分を旧セーブへ反映（総量不変）
+    }
+    // 全拠点規模点検（2026-12-25）: パレンバン油田5→4・タラカン1→2の再配分を
+    // 旧セーブへ反映（総量不変）。年代分岐の外で、旧配分5/1のときだけ4/2へ
+    // 移す冪等形にする（1937年セーブでも走り、投資済み6/1は読込を繰り返しても
+    // 投資分が消えない。タラカン自体が無い旧セーブは補完分2Lvと合わせて
+    // パレンバン5→4だけ行う）。
     {
       const pal = st.bases.find((x) => x.id === 'batavia'), tar = st.bases.find((x) => x.id === 'tarakan');
-      if (pal?.industry && tar?.industry && (pal.industry.oilField || 0) >= 5) {
-        pal.industry.oilField -= 1; if ((tar.industry.oilField || 0) <= 1) tar.industry.oilField = (tar.industry.oilField || 0) + 1;
+      if (pal?.industry && tar?.industry && pal.industry.oilField === 5 && tar.industry.oilField === 1) {
+        pal.industry.oilField = 4; tar.industry.oilField = 2;
         recalculateBaseIndustrialCapacity(pal); recalculateBaseIndustrialCapacity(tar);
+      } else if (pal?.industry && tar?.industry && !existingIds.has('tarakan')
+        && pal.industry.oilField >= 5 && tar.industry.oilField === 2) {
+        // タラカン補完前セーブでは集約分1Lvだけパレンバンから差し引く
+        // （ミナス発見済み・投資超過分はパレンバン側に残し、後段の移転で扱う）
+        pal.industry.oilField -= 1;
+        recalculateBaseIndustrialCapacity(pal);
       }
-    }
     }
     // 周辺追随で反転した新拠点は守備が消えるため、集約側から差し引いた分を返す（消失防止）
     resyncDeductions.forEach((rec, newId) => {

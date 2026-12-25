@@ -384,9 +384,14 @@
     const age = inspected ? intelAgeTurns(snap.lastTurn, turn) : Infinity;
     const freshness = inspected ? intelFreshnessWeight(age) : 0;
     const portScale = scaleMid(base.portLv || 0), airScale = scaleMid(base.airbaseLv || 0);
-    // 事前推定: 規模の大きい港・飛行場ほど守備も厚いと保守的に見る
+    // 事前推定: 規模の大きい港・飛行場ほど守備も厚いと保守的に見る。
+    // 国軍を持つ中立首都（モンゴル・チベット）は港・飛行場規模だけでは
+    // 250名級に過小推定するため、公知の国軍規模から1,000〜3,000名級の
+    // 推定帯の中点へ寄せる（真値ではなく推定。無守備の中立島嶼は対象外）。
+    const neutralCapitalPrior = base.owner === 'NEUTRAL'
+      ? ({ ulaanbaatar: 2000, lhasa: 1500 }[base.id] || 0) : 0;
     const prior = {
-      defMen: 250 + portScale * 450 + airScale * 350,
+      defMen: Math.max(250 + portScale * 450 + airScale * 350, neutralCapitalPrior),
       coastal: portScale * 10 + airScale * 4,
       // 工業の事前推定も規模区分から決め、正確な港Lv境界を漏らさない（監査）
       industrySum: portScale >= 5 ? 6 : portScale >= 3.5 ? 3 : portScale >= 1.5 ? 1 : 0,
@@ -1791,6 +1796,66 @@
     return logs;
   }
 
+  // 中立侵犯ペナルティ（監査修正2026-12-25）: 占領完了時ではなく、守備隊との
+  // 交戦開始＝初回侵入時点で発火する。地上戦（data/ground.js）が侵入を検知した
+  // 時点で呼び、占領経路（上陸等で地上戦を経ない場合）は captureBase が
+  // フォールバックで呼ぶ。単発（フラグ）で、関係悪化は侵入者自身を除く。
+  // 使用権保持陣営とその同盟（ウランバートルのソ連等）は侵犯者にならない。
+  function applyNeutralViolationPenalty(base, invaderSide, battleState = null, logs = []) {
+    if (!base || base.owner !== 'NEUTRAL' || !invaderSide || invaderSide === 'NEUTRAL' || !battleState) return false;
+    if (!['dili', 'ulaanbaatar', 'lhasa'].includes(base.id)) return false;
+    if (base.accessOwner && (invaderSide === base.accessOwner || isAlliedFaction(invaderSide, base.accessOwner))) return false;
+    battleState.historical = battleState.historical || {};
+    battleState.historical.flags = battleState.historical.flags || {};
+    const flags = battleState.historical.flags;
+    const pairs = battleState.historical.diplomacyPairs || {};
+    const pairKeyOf = (a, b) => [a, b].sort().join('-');
+    const dropRelation = (affected) => affected.forEach(([x, drop]) => {
+      if (x === invaderSide) return; // 自国除外
+      const rec = pairs[pairKeyOf(invaderSide, x)];
+      if (rec && Number.isFinite(rec.relation)) rec.relation = Math.max(-100, rec.relation - drop);
+    });
+    if (base.id === 'dili') {
+      // ディリ: 連合軍進駐前、英豪蘭の全てと交戦する前にポルトガル領へ侵入すると
+      // 抗議と英米豪蘭の関係悪化・禁輸を招く（無償の前進基地化防止。1〜2国との
+      // 交戦だけでは免除されない）。全3国交戦後の日本侵入は史実1942年2月21日の
+      // サラザール政権の抗議に倣い抗議ログのみ（ペナルティなし・単発）。
+      const hist = global.SolomonHistorical;
+      const atWarAllWestern = ['UK', 'AU', 'NL'].every((x) => hist?.isWarPair
+        ? hist.isWarPair('JP', x, battleState) : areFactionsAtWar('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1));
+      if (atWarAllWestern && ['JP', 'MAN'].includes(invaderSide) && !flags.diliPortugalProtest) {
+        flags.diliPortugalProtest = true;
+        logs.push('【ポルトガル抗議】サラザール政権がディリへの侵入・占領は中立侵犯だと抗議しました。ただし英豪蘭との開戦後のため、関係悪化や禁輸などの追加措置はありません。');
+        return true;
+      }
+      if (!atWarAllWestern && !flags.diliAlliedOccupation && !flags.diliNeutralViolation) {
+        flags.diliNeutralViolation = true;
+        dropRelation([['US', 20], ['UK', 20], ['AU', 20], ['NL', 20]]);
+        if (['JP', 'MAN'].includes(invaderSide)) {
+          battleState.historical.embargo = battleState.historical.embargo || {};
+          ['US', 'UK', 'NL', 'AU'].forEach((x) => {
+            battleState.historical.embargo[x] = Math.max(battleState.historical.embargo[x] || 0, 1);
+          });
+        }
+        logs.push(['JP', 'MAN'].includes(invaderSide)
+          ? '【中立侵犯】ポルトガル政府がディリへの侵入・占領に強く抗議しました。英米豪蘭との関係が悪化し、対日禁輸が強まります。'
+          : '【中立侵犯】ポルトガル政府がディリへの侵入・占領に強く抗議しました。関係国との関係が悪化します。');
+        return true;
+      }
+      return false;
+    }
+    // モンゴル・チベット: ウランバートル侵入はソ連（1936年相互援助議定書以降は
+    // 特に）との関係を大きく悪化させ、ラサ侵入は中英の抗議を招く。
+    const flagKey = base.id === 'ulaanbaatar' ? 'mongoliaNeutralViolation' : 'tibetNeutralViolation';
+    if (flags[flagKey]) return false;
+    flags[flagKey] = true;
+    dropRelation(base.id === 'ulaanbaatar' ? [['SU', 40], ['CN', 15]] : [['CN', 20], ['UK', 15]]);
+    logs.push(base.id === 'ulaanbaatar'
+      ? '【中立侵犯】モンゴル人民共和国政府がウランバートルへの侵入に抗議しました。ソ連との関係が大きく悪化します。'
+      : '【中立侵犯】チベット政府がラサへの侵入に抗議しました。中国・英国との関係が悪化します。');
+    return true;
+  }
+
   function captureBase(base, winnerSide, battleState = null, logs = []) {
     if (!winnerSide || winnerSide === 'NEUTRAL') return; // 判断5: NEUTRAL守備隊が自拠点を「占領」しない
     const prevOwner = base.owner, airApi = global.SolomonAircraft, baseList = battleState?.bases || bases;
@@ -1912,68 +1977,12 @@
       else if (u.marching) keptUnits.push(u); // 行軍中部隊は目的地へ即時転送せず、出発拠点側で残行程を保持する
     });
 
-    // ディリ中立侵犯: 連合軍進駐前、英豪蘭の全てと交戦する前にポルトガル領を
-    // 占領するとポルトガルの抗議と英米豪蘭の関係悪化・禁輸を招く
-    // （無償の前進基地化防止。1〜2国との交戦だけでは免除されない）。
-    // 全3国交戦後の日本占領は、史実1942年2月21日のサラザール政権の抗議に
-    // 倣い抗議ログのみ（ペナルティなし・単発）。
-    if (base.id === 'dili' && prevOwner === 'NEUTRAL' && battleState) {
-      const hist = global.SolomonHistorical;
-      const atWarAllWestern = ['UK', 'AU', 'NL'].every((x) => hist?.isWarPair
-        ? hist.isWarPair('JP', x, battleState) : areFactionsAtWar('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1));
-      battleState.historical = battleState.historical || {};
-      battleState.historical.flags = battleState.historical.flags || {};
-      if (atWarAllWestern && ['JP', 'MAN'].includes(winnerSide)
-        && !battleState.historical.flags.diliPortugalProtest) {
-        battleState.historical.flags.diliPortugalProtest = true;
-        logs.push('【ポルトガル抗議】サラザール政権がディリ占領は中立侵犯だと抗議しました。ただし英豪蘭との開戦後のため、関係悪化や禁輸などの追加措置はありません。');
-      } else if (!atWarAllWestern
-        && !battleState.historical.flags.diliAlliedOccupation
-        && !battleState.historical.flags.diliNeutralViolation) {
-        battleState.historical.flags.diliNeutralViolation = true;
-        const pairs = battleState.historical.diplomacyPairs || {};
-        const pairKeyOf = (a, b) => [a, b].sort().join('-');
-        ['US', 'UK', 'AU', 'NL'].forEach((x) => {
-          if (x === winnerSide) return;
-          const rec = pairs[pairKeyOf(winnerSide, x)];
-          if (rec && Number.isFinite(rec.relation)) rec.relation = Math.max(-100, rec.relation - 20);
-        });
-        if (['JP', 'MAN'].includes(winnerSide)) {
-          battleState.historical.embargo = battleState.historical.embargo || {};
-          ['US', 'UK', 'NL', 'AU'].forEach((x) => {
-            battleState.historical.embargo[x] = Math.max(battleState.historical.embargo[x] || 0, 1);
-          });
-        }
-        logs.push(['JP', 'MAN'].includes(winnerSide)
-          ? '【中立侵犯】ポルトガル政府がディリ占領に強く抗議しました。英米豪蘭との関係が悪化し、対日禁輸が強まります。'
-          : '【中立侵犯】ポルトガル政府がディリ占領に強く抗議しました。関係国との関係が悪化します。');
-      }
-    }
+    // 中立侵犯ペナルティは初回侵入時に発火済みのはずだが、地上戦を経ない
+    // 占領経路（上陸等）でも漏れないよう、所有移転前にフォールバックで呼ぶ。
+    if (prevOwner === 'NEUTRAL') applyNeutralViolationPenalty(base, winnerSide, battleState, logs);
     base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;
     Object.assign(base, { owner: winnerSide, knownBy: { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) }, groundUnits: keptUnits, groundBattle: null, operationResolvedTurn: 0, operationExecutedTurn: 0, lastOperationReport: null, prepSuppressTurns: 0, prepSuppressPower: 0, ordnanceState: { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: getAllianceKey(winnerSide) === 'ALLIES' ? 0.6 : 0.5 } });
     if (base.id === 'dili' && !['AU', 'NL', 'UK', 'US'].includes(winnerSide)) base.name = 'ディリ（ポルトガル領ティモール）';
-    // 判断5: モンゴル・チベット中立侵犯。ウランバートル占領はソ連（1936年相互援助
-    // 議定書以降は特に）との関係を大きく悪化させ、ラサ占領は中英の抗議を招く。
-    // 占領者自身がソ連・中国等の場合は当該国の悪化を除く。単発のみ。
-    if (['ulaanbaatar', 'lhasa'].includes(base.id) && prevOwner === 'NEUTRAL' && battleState) {
-      battleState.historical = battleState.historical || {};
-      battleState.historical.flags = battleState.historical.flags || {};
-      const flagKey = base.id === 'ulaanbaatar' ? 'mongoliaNeutralViolation' : 'tibetNeutralViolation';
-      if (!battleState.historical.flags[flagKey]) {
-        battleState.historical.flags[flagKey] = true;
-        const pairs = battleState.historical.diplomacyPairs || {};
-        const pairKeyOf = (a, b) => [a, b].sort().join('-');
-        const affected = base.id === 'ulaanbaatar' ? [['SU', 40], ['CN', 15]] : [['CN', 20], ['UK', 15]];
-        affected.forEach(([x, drop]) => {
-          if (x === winnerSide) return;
-          const rec = pairs[pairKeyOf(winnerSide, x)];
-          if (rec && Number.isFinite(rec.relation)) rec.relation = Math.max(-100, rec.relation - drop);
-        });
-        logs.push(base.id === 'ulaanbaatar'
-          ? '【中立侵犯】モンゴル人民共和国政府がウランバートル占領に抗議しました。ソ連との関係が大きく悪化します。'
-          : '【中立侵犯】チベット政府がラサ占領に抗議しました。中国・英国との関係が悪化します。');
-      }
-    }
     if (battleState?.factions?.[winnerSide]) battleState.factions[winnerSide].doctrinePoints = (battleState.factions[winnerSide].doctrinePoints || 0) + 18;
     logs.push(`【拠点占領】${ownerLabel(winnerSide)}部隊が${base.name}を完全に占領しました！`);
   }
@@ -2973,7 +2982,7 @@
     RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck, riverPortFrozen, riverFrozenReason,
     TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
-    resupplyFleetAtBase, unloadFleetCargoToBase, captureBase,
+    resupplyFleetAtBase, unloadFleetCargoToBase, captureBase, applyNeutralViolationPenalty,
     RAT_TRANSPORT_BALANCE, ratTransportQuote, ratTransportCandidates,
     startRatTransport, cancelRatTransport, processRatTransports,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),

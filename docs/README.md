@@ -231,3 +231,4 @@
 - [los-angeles-tier2-2026-12-25.md](los-angeles-tier2-2026-12-25.md)
 - [all-bases-scale-audit-2026-12-25.md](all-bases-scale-audit-2026-12-25.md)
 - [all-bases-decisions-2026-12-25.md](all-bases-decisions-2026-12-25.md)
+- [all-bases-audit-2026-12-25.md](all-bases-audit-2026-12-25.md)

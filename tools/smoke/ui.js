@@ -501,6 +501,15 @@ module.exports = async (ctx) => {
         && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは638')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
+      check('監査F9: 国家人口別掲が是正値（満州3500・蘭印6500・仏印2200・朝鮮2300・台湾520・CCP陝北100万級）',
+        natPop.MAN.label.includes('3,500万人') && natPop.NL.note.includes('蘭印約6,500万人')
+        && natPop.FR.note.includes('仏印約2,200万人') && natPop.JP.note.includes('朝鮮約2,300万人')
+        && natPop.JP.note.includes('台湾約520万人') && natPop.CCP.label.includes('陝北根拠地は約100万人級'));
+      check('監査F4・F7: wiki船台文面が占有しない旨、使用権表示ヘルパーが「使用権: ソ連」を出す',
+        wiki.ENTRIES.map((e) => e.body.join('')).join('').includes('初期建造艦＝開戦前から工事中の艦や回航中の艦は船台を占有しません')
+        && !wiki.ENTRIES.map((e) => e.body.join('')).join('').includes('初期建造艦も船台を占有します')
+        && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'NEUTRAL', accessOwner: 'SU' }).includes('使用権: ソ連')
+        && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'JP', accessOwner: 'JP' }) === '');
       const score0 = globalThis.SolomonHistorical.strategicScore(newState(), 'JP');
       check('判断15: 日本初期スコア638・勝利1000・大勝利1180が据え置き',
         score0.total === 638 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180

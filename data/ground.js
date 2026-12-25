@@ -1265,20 +1265,42 @@
     if (!units.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
 
     if (base.owner === 'NEUTRAL') {
-      // 判断5: NEUTRAL守備隊（モンゴル軍・チベット軍）は守備側として扱う。
-      // 守備隊だけなら戦闘も占領も起きず、侵入部隊が来れば中立侵犯として
-      // 交戦状態でなくても双方に損害が出る。守備隊が壊滅して初めて占領できる。
+      // 判断5＋監査修正2026-12-25: NEUTRAL守備隊（モンゴル軍・チベット軍）は
+      // 守備側として扱う。使用権保持陣営（accessOwner）とその同盟も守備側で、
+      // 現地守備隊とは交戦しない（ソ連使用権下ウランバートルでソ連実部隊と
+      // モンゴル守備隊が戦う欠陥の是正）。守備側だけなら戦闘も占領も起きず、
+      // 第三国の侵入部隊が来れば中立侵犯として交戦状態でなくても双方に
+      // 損害が出る。守備側が壊滅・崩壊して初めて占領できる。
+      const accessSide = base.accessOwner && base.accessOwner !== 'NEUTRAL' ? base.accessOwner : null;
+      const isAccessSide = (u) => Boolean(accessSide && (u.owner === accessSide || isAllied(u.owner, accessSide)));
       const neutralDefenders = units.filter((u) => u.owner === 'NEUTRAL');
-      const invaders = units.filter((u) => u.owner !== 'NEUTRAL');
+      const defenders = units.filter((u) => u.owner === 'NEUTRAL' || isAccessSide(u));
+      const invaders = units.filter((u) => u.owner !== 'NEUTRAL' && !isAccessSide(u));
       if (!invaders.length) { base.groundBattle = null; return { logs, combatMarkers, report }; }
       const winnerSide = invaders[0].owner;
       const occupiers = invaders.filter((u) => isAllied(u.owner, winnerSide));
-      const others = units.filter((u) => !occupiers.includes(u));
+      // 中立侵犯ペナルティは占領完了時ではなく、守備隊との交戦開始＝初回侵入で発火
+      logistics?.applyNeutralViolationPenalty?.(base, winnerSide, battleState, logs);
+      let others = units.filter((u) => !occupiers.includes(u));
+      // 守備側が現地守備隊のみで組織崩壊し、侵入側が大きく優勢なら守備隊は
+      // 壊走・投降する（通常戦闘の崩壊判定と同趣旨。使用権側の実部隊は対象外）
+      if (others.length && others.every((u) => u.owner === 'NEUTRAL')) {
+        const attMen0 = occupiers.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+        const defMen0 = others.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+        const defOrg0 = defMen0 > 0
+          ? others.reduce((a, u) => a + (u.orgPct ?? 100) * Math.max(0, u.manpower || 0), 0) / defMen0 : 0;
+        if ((defOrg0 <= 14 && attMen0 > defMen0 * 1.55) || (defOrg0 <= 24 && attMen0 > defMen0 * 3.5)) {
+          base.groundUnits = (base.groundUnits || []).filter((u) => u.owner !== 'NEUTRAL' || u.marching);
+          if (isAllied(winnerSide, playerSide)) logs.push(`【守備隊崩壊】${base.short}の現地守備隊は組織的抵抗力を喪失し壊走・投降しました。`);
+          others = (base.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0 && !occupiers.includes(u));
+        }
+      }
       if (others.length) {
         // 敵対部隊同居中は先頭陣営が即占領しない。交戦中なら双方に損害を与え contested とする
-        const otherSide = others[0].owner;
-        const atWar = neutralDefenders.length > 0
-          || logistics?.areFactionsAtWar?.(winnerSide, otherSide, battleState?.eraYear || 1935, battleState?.eraMonth || 1);
+        const otherInvader = others.find((u) => u.owner !== 'NEUTRAL' && !isAccessSide(u));
+        const otherSide = defenders.length ? (accessSide || 'NEUTRAL') : (otherInvader?.owner || others[0].owner);
+        const atWar = defenders.length > 0
+          || (otherInvader && logistics?.areFactionsAtWar?.(winnerSide, otherInvader.owner, battleState?.eraYear || 1935, battleState?.eraMonth || 1));
         if (atWar) {
           const lossRate = 0.03 * scale;
           [[occupiers, others], [others, occupiers]].forEach(([mine, enemy]) => {
@@ -1304,7 +1326,15 @@
           : `【中立拠点対峙】${base.short}では敵対部隊が同居しているため占領できず、${atWar ? '交戦が続いています' : '対峙状態です'}。`);
         return { logs, combatMarkers, report };
       }
-      const occupationMen = occupiers.reduce((a, u) => a + (getUnitBranchProfile(u).isScreenBranch && ['attack', 'defense', 'encircle'].includes(getEffectiveOperationOrder(u, false, playerSide)) ? Math.max(0, u.manpower || 0) : 0), 0);
+      // 占領判定では組織率低下による自動retreat扱いを外す（監査修正: 守備壊滅後も
+      // 攻撃側org下限で占領戦力0となり占領できないデッドロックの是正）。
+      // プレイヤーが明示的に後退・待機・砲撃を命じた部隊だけ占領戦力に数えない。
+      const occupationMen = occupiers.reduce((a, u) => {
+        if (!getUnitBranchProfile(u).isScreenBranch) return a;
+        const explicit = u.owner === playerSide && u.operationOrderSource === 'player' ? u.operationOrder : null;
+        if (explicit && !['attack', 'defense', 'encircle'].includes(explicit)) return a;
+        return a + Math.max(0, u.manpower || 0);
+      }, 0);
       if (occupationMen >= 250) {
         logistics?.captureBase?.(base, winnerSide, battleState, logs);
         report.captured = base.owner === winnerSide;
@@ -1450,19 +1480,34 @@
           if (!sameBase) (dst.groundUnits = dst.groundUnits || []).push(u);
           if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
           if (dst.owner === 'NEUTRAL') {
-            const hostileHere = (dst.groundUnits || []).some((x) => !x.marching && (x.manpower || 0) > 0 && !isAllied(x.owner, u.owner));
-            // 中立拠点の占領には歩兵・機甲の占領戦力250名以上が必要（上陸占領と同条件）
-            const occupationMen = (dst.groundUnits || [])
-              .filter((x) => !x.marching && (x.owner === u.owner || isAllied(x.owner, u.owner)))
-              .reduce((a, x) => a + (getUnitBranchProfile(x).isScreenBranch && ['attack', 'defense', 'encircle'].includes(getEffectiveOperationOrder(x, false, playerSide)) ? Math.max(0, x.manpower || 0) : 0), 0);
-            if (hostileHere) {
-              dst.groundBattle = { active: true, contested: true, attackerSide: u.owner, defenderSide: (dst.groundUnits || []).find((x) => !isAllied(x.owner, u.owner))?.owner || 'NEUTRAL', attPct: 50, defPct: 50, breakthrough: 0, phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: getBattleTerrain(dst).key };
-              if (isAllied(u.owner, playerSide)) logs.push(`【中立拠点対峙】${dst.short}には敵対部隊がいるため占領できません。`);
-            }
-            else if (occupationMen >= 250) logistics?.captureBase?.(dst, u.owner, battleState, logs);
-            else {
-              dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: 0, phase: 'stalemate', phaseLabel: '占領部隊不足', battleTerrain: getBattleTerrain(dst).key };
-              if (isAllied(u.owner, playerSide)) logs.push(`【占領部隊不足】${dst.short}へ到達したが占領戦力（歩兵・機甲）が250名未満のため、拠点占領は完了していません。`);
+            // 使用権保持陣営とその同盟は守備側で、現地守備隊と交戦せず占領もしない
+            const isAccessSide = (owner) => Boolean(dst.accessOwner && dst.accessOwner !== 'NEUTRAL'
+              && (owner === dst.accessOwner || isAllied(owner, dst.accessOwner)));
+            if (isAccessSide(u.owner)) {
+              dst.groundBattle = null;
+            } else {
+              // 中立侵犯ペナルティは到着＝初回侵入時点で発火（占領完了を待たない）
+              logistics?.applyNeutralViolationPenalty?.(dst, u.owner, battleState, logs);
+              const hostileHere = (dst.groundUnits || []).some((x) => x !== u && !x.marching && (x.manpower || 0) > 0 && !isAllied(x.owner, u.owner));
+              // 中立拠点の占領には歩兵・機甲の占領戦力250名以上が必要（上陸占領と同条件）。
+              // 組織率低下による自動retreat扱いは占領判定から外す（デッドロック是正）。
+              const occupationMen = (dst.groundUnits || [])
+                .filter((x) => !x.marching && (x.owner === u.owner || isAllied(x.owner, u.owner)) && !isAccessSide(x.owner))
+                .reduce((a, x) => {
+                  if (!getUnitBranchProfile(x).isScreenBranch) return a;
+                  const explicit = x.owner === playerSide && x.operationOrderSource === 'player' ? x.operationOrder : null;
+                  if (explicit && !['attack', 'defense', 'encircle'].includes(explicit)) return a;
+                  return a + Math.max(0, x.manpower || 0);
+                }, 0);
+              if (hostileHere) {
+                dst.groundBattle = { active: true, contested: true, attackerSide: u.owner, defenderSide: dst.accessOwner || (dst.groundUnits || []).find((x) => x !== u && !isAllied(x.owner, u.owner))?.owner || 'NEUTRAL', attPct: 50, defPct: 50, breakthrough: 0, phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: getBattleTerrain(dst).key };
+                if (isAllied(u.owner, playerSide)) logs.push(`【中立拠点対峙】${dst.short}には敵対部隊がいるため占領できません。`);
+              }
+              else if (occupationMen >= 250) logistics?.captureBase?.(dst, u.owner, battleState, logs);
+              else {
+                dst.groundBattle = { active: true, attackerSide: u.owner, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: 0, phase: 'stalemate', phaseLabel: '占領部隊不足', battleTerrain: getBattleTerrain(dst).key };
+                if (isAllied(u.owner, playerSide)) logs.push(`【占領部隊不足】${dst.short}へ到達したが占領戦力（歩兵・機甲）が250名未満のため、拠点占領は完了していません。`);
+              }
             }
           }
           else if (!isAllied(dst.owner, u.owner)) {
