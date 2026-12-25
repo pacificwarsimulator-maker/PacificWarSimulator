@@ -685,8 +685,9 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
             const parts = [];
             if (est.supplyBand != null) {
               const labels = api.SUPPLY_BAND_LABELS || ['充足', 'やや細い', '不足', '深刻な不足'];
-              const lo = labels[Math.max(0, est.supplyBand - (widen ? 1 : 0))];
-              const hi = labels[Math.min(3, est.supplyBand + (widen ? 1 : 0))];
+              const sw = (est.supplyAgeTurns ?? est.ageTurns) >= 3;
+              const lo = labels[Math.max(0, est.supplyBand - (sw ? 1 : 0))];
+              const hi = labels[Math.min(3, est.supplyBand + (sw ? 1 : 0))];
               parts.push(`補給推定: ${lo === hi ? lo : `${lo}〜${hi}`}`);
             }
             // 航空脅威は推定駐機数の帯だけから決める区分を使う（事前推定へ
@@ -694,12 +695,13 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
             if (est.airThreatLevel != null) {
               const lv = est.airThreatLevel;
               const names = ['小', '中', '大', '特大'];
-              const lo = names[Math.max(0, lv - (widen ? 1 : 0))];
-              const hi = names[Math.min(3, lv + (widen ? 1 : 0))];
+              const aw = (est.airAgeTurns ?? est.ageTurns) >= 3;
+              const lo = names[Math.max(0, lv - (aw ? 1 : 0))];
+              const hi = names[Math.min(3, lv + (aw ? 1 : 0))];
               parts.push(`航空脅威推定: ${lo === hi ? lo : `${lo}〜${hi}`}`);
             }
             return parts.length
-              ? `<div style="margin-top:4px;font-size:9.5px;color:#fda4af;">[推定] ${parts.join('／')}（${ageText}${widen ? '・古いため幅を持たせています' : ''}）</div>`
+              ? `<div style="margin-top:4px;font-size:9.5px;color:#fda4af;">[推定・誤差あり] ${parts.join('／')}（${ageText}${widen ? '・古いため幅を持たせています' : ''}）</div>`
               : '';
           })()
           + landingGuideHtml

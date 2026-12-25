@@ -784,7 +784,7 @@
 
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
       const beforeFlights = [...battleState.airFlights];
-      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn);
+      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn, battleState.eraYear);
       battleState.airFlights = airRes.flights; battleState.combatMarkers.push(...(airRes.combatMarkers || []));
       addSectionLogs('航空作戦・空襲・哨戒', airRes.logs);
       if (window.SolomonAirStandingOrders) addSectionLogs('航空常設命令', window.SolomonAirStandingOrders.reconcileStandingFlights(battleState, beforeFlights, soCtx));

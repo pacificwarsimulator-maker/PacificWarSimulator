@@ -171,12 +171,77 @@ try {
     && api.dockyardActivityLabel(3) === '活発と推定',
     JSON.stringify({ exactMen3, snap3 }));
   check('情報レイヤー第3段階: 敵補給帯は到達率の帯だけ記録し失効で不明に戻る',
-    snap3.estSupplyBand === 0 && api.supplyBandOfRate(0.85) === 0
+    // 2026-12-26 監査: 平時（1935年JP-UK非交戦）は補給推定を記録しない。
+    // 交戦時の記録は下の監査回帰で確認する
+    snap3.estSupplyBand === null && api.supplyBandOfRate(0.85) === 0
     && api.supplyBandOfRate(0.5) === 2 && api.supplyBandOfRate(0.2) === 3
     && api.supplyBandOfRate(undefined) === null
-    && api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1).supplyBand === 0
-    && api.estimateBaseForObserver(sing3, 'JP', (st3.currentTurn || 1) + 6).supplyBand === null,
+    && api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1).supplyBand === null,
     JSON.stringify({ snap3 }));
+  // 推定誤差（2026-12-26）: 決定的（同条件で同じ引き）・年代とドクトリン段階と
+  // 詳細度で振幅が縮む・帯ずれが実際に起こる・駐機0は誤差対象外・
+  // 旧セーブの誤差なしスナップショットはそのまま読める
+  const err1935 = api.estimateErrorModel({ eraYear: 1935, detailLevel: 1, observer: 'JP', reconDoctrine: { stage: 1 } });
+  const err1944 = api.estimateErrorModel({ eraYear: 1944, detailLevel: 1, observer: 'JP', reconDoctrine: { stage: 1 } });
+  const errStage4 = api.estimateErrorModel({ eraYear: 1935, detailLevel: 1, observer: 'JP', reconDoctrine: { stage: 4 } });
+  const errDetail2 = api.estimateErrorModel({ eraYear: 1935, detailLevel: 2, observer: 'JP', reconDoctrine: { stage: 1 } });
+  let errShifted = 0, errMatched = 0;
+  for (let i = 0; i < 2000; i++) {
+    const rate = ((i * 7919) % 1000) / 1000;
+    const est = api.supplyBandWithError(rate, err1935.supplyAmp,
+      api.intelEstimateNoise(`base${i}`, 'JP', 100 + (i % 50), 'supply'));
+    if (est === api.supplyBandOfRate(rate)) errMatched++; else errShifted++;
+  }
+  const oldSnapBase = { ...sing3, intel: { JP: { everInspected: true, lastTurn: st3.currentTurn || 1, estSupplyBand: 2, estAirCount: 45 } } };
+  api.ensureBaseIntel(oldSnapBase);
+  check('推定誤差: 決定的で年代・段階・詳細度で縮み、帯ずれが起こり旧記録も読める',
+    api.intelEstimateNoise('singapore', 'JP', 10, 'supply') === api.intelEstimateNoise('singapore', 'JP', 10, 'supply')
+    && api.intelEstimateNoise('singapore', 'JP', 10, 'supply') !== api.intelEstimateNoise('singapore', 'JP', 11, 'supply')
+    && err1935.supplyAmp > err1944.supplyAmp && err1935.supplyAmp > errStage4.supplyAmp
+    && err1935.supplyAmp > errDetail2.supplyAmp && err1935.airRate > err1944.airRate
+    && errShifted > 100 && errMatched > errShifted
+    && api.airCountWithError(0, err1935.airRate, -1) === 0
+    && api.supplyBandWithError(undefined, err1935.supplyAmp, 0.5) === null
+    && oldSnapBase.intel.JP.estSupplyBand === 2 && oldSnapBase.intel.JP.estAirCount === 45,
+    JSON.stringify({ err1935, err1944, errShifted, errMatched }));
+  // 監査2026-12-26: 戦果報告・航空偵察（supplyRate未指定）が既存補給帯を
+  // 消さず鮮度も水増ししない／米優位はCIC取得条件／日本水偵優位は1942年逓減／
+  // 駐機0は小確率で1〜5機帯へ誤認し脅威区分は上げない
+  const auditBase3 = { ...sing3, intel: {} };
+  api.recordBaseIntelSnapshot(auditBase3, 'JP', { turn: 10, detailLevel: 1,
+    eraYear: 1935, reconDoctrine: { stage: 1 }, supplyRate: 0.5 });
+  const auditBand3 = auditBase3.intel.JP.estSupplyBand;
+  api.recordBaseIntelSnapshot(auditBase3, 'JP', { turn: 14, detailLevel: 2,
+    isCombatReport: true, combatReportText: '砲撃実施' });
+  const auditAfterCombat3 = { ...auditBase3.intel.JP };
+  api.recordBaseIntelSnapshot(auditBase3, 'JP', { turn: 15, detailLevel: 1,
+    eraYear: 1935, reconDoctrine: { stage: 1 } });
+  const usNoCic3 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US',
+    reconDoctrine: { stage: 3, contactDetailBonus: 0 } });
+  const usCic3 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US',
+    reconDoctrine: { stage: 3, contactDetailBonus: 1 } });
+  const jp1941d2 = api.estimateErrorModel({ eraYear: 1941, detailLevel: 2, observer: 'JP', reconDoctrine: { stage: 1 } });
+  const jp1942d2 = api.estimateErrorModel({ eraYear: 1942, detailLevel: 2, observer: 'JP', reconDoctrine: { stage: 1 } });
+  const jp1943d2 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 2, observer: 'JP', reconDoctrine: { stage: 1 } });
+  let falseAir3 = 0;
+  for (let i = 0; i < 2000; i++) {
+    if (api.airCountWithError(0, err1935.airRate, 0,
+      api.intelEstimateDraw(`base${i}`, 'JP', 100 + (i % 50), 'airFalse')) === 3) falseAir3++;
+  }
+  check('推定誤差監査: 戦果報告で補給帯を消さず鮮度水増しなし・CIC条件・水偵逓減・駐機0誤認',
+    Number.isInteger(auditBand3) && auditAfterCombat3.estSupplyBand === auditBand3
+    && auditAfterCombat3.estSupplyTurn === 10
+    && auditBase3.intel.JP.estSupplyBand === auditBand3
+    && auditBase3.intel.JP.estSupplyTurn === 10 && auditBase3.intel.JP.estAirTurn === 15
+    && api.estimateBaseForObserver(auditBase3, 'JP', 15).supplyBand === auditBand3
+    && api.estimateBaseForObserver(auditBase3, 'JP', 16).supplyBand === null
+    && usCic3.mul < usNoCic3.mul
+    && Math.abs(jp1941d2.mul / 0.72 - 0.9) < 1e-9 && Math.abs(jp1942d2.mul / 0.64 - 0.95) < 1e-9
+    && Math.abs(jp1943d2.mul - 0.57) < 1e-9
+    && falseAir3 > 50 && falseAir3 < 400
+    && api.airCountWithError(0, err1935.airRate, 0, 0.99) === 0,
+    JSON.stringify({ auditBand3, auditAfterCombat3, falseAir3,
+      usNoCic3: usNoCic3.mul, usCic3: usCic3.mul }));
   // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
   // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
   const turn3 = st3.currentTurn || 1;

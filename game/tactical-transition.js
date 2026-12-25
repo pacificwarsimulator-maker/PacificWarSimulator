@@ -656,7 +656,7 @@ const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx));
 if (global.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
 const beforeFlights = [...tac.airFlights];
-const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h);
+const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h, tac.eraYear);
 tac.airFlights = airRes.flights;
 if (airRes.logs?.length) logs.push(...airRes.logs);
 if (airRes.combatMarkers?.length) tac.combatMarkers.push(...airRes.combatMarkers);

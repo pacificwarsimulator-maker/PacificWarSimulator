@@ -1,5 +1,4 @@
 (function(global) {
-  const rngRandom = global.SolomonRng.randomOrFallback;
   const RAD = Math.PI / 180;
   function calcNauticalMiles(lat1, lon1, lat2, lon2) {
     const dLat = (lat2 - lat1) * RAD, dLon = (lon2 - lon1) * RAD;
@@ -218,7 +217,7 @@
     const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= 72) ? Math.floor(last / 72) : last;
     return Math.max(0, cur - lastStrategic);
   }
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
   // 情報公開範囲第3段階: 推定は正確値を残さず帯の中点だけを記録する。
   const intelBandMid = (value, bands) => {
     const v = Math.max(0, Number(value) || 0);
@@ -238,6 +237,90 @@
   const SUPPLY_BAND_LABELS = ['充足', 'やや細い', '不足', '深刻な不足'];
   const supplyBandOfRate = (rate) => !Number.isFinite(rate) ? null
     : rate >= 0.85 ? 0 : rate >= 0.6 ? 1 : rate >= 0.35 ? 2 : 3;
+  // 推定誤差（2026-12-26）: 帯化前の真値へノイズを加えてから帯化する。
+  // 閾値近傍ほど帯がずれやすく、帯の中央ではずれにくい。振幅は年代アンカー
+  // （1935年=1.0→1948年=0.36）×偵察ドクトリン段階×詳細度で決まり、
+  // 1935年の粗い偵察では大きく、年代・ドクトリンが進むと小さくなる。
+  // 日本は水偵による近距離目視（1942年未満・詳細偵察、1942年は逓減）、
+  // 米系はCIC取得後の情報集約（1942年以降・contactDetailBonus>0）で僅かに
+  // 精度が上がる。暗号解読
+  // （sigintBonus）も僅かに効く。誤差の引きは拠点・観測者・ターン・種別の
+  // ハッシュで決定的に決めるため、表示のたび・セーブ/ロードで揺れず、
+  // 同条件の再記録では同じ推定になる（詳細度やターンが変われば引き直す）。
+  const ESTIMATE_ERROR_ERA_ANCHORS = [[1935, 1], [1938, 0.88], [1941, 0.72],
+    [1942, 0.64], [1944, 0.5], [1946, 0.42], [1948, 0.36]];
+  const estimateErrorEraFactor = (eraYear) => {
+    const y = Number.isFinite(eraYear) ? eraYear : 1942;
+    const a = ESTIMATE_ERROR_ERA_ANCHORS;
+    if (y <= a[0][0]) return a[0][1];
+    for (let i = 1; i < a.length; i++) {
+      if (y <= a[i][0]) {
+        const [y0, f0] = a[i - 1], [y1, f1] = a[i];
+        return f0 + (f1 - f0) * (y - y0) / (y1 - y0);
+      }
+    }
+    return a[a.length - 1][1];
+  };
+  function estimateErrorModel(opts = {}) {
+    const eraYear = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
+    const detail = Math.max(1, Math.min(2, opts.detailLevel || 1));
+    const stage = Math.max(1, Math.min(4,
+      Math.floor(Number(opts.reconDoctrine?.stage)) || 1));
+    let mul = estimateErrorEraFactor(eraYear)
+      * [1, 0.85, 0.7, 0.55][stage - 1];
+    const detectionMul = Number(opts.reconDoctrine?.detectionMul);
+    if (Number.isFinite(detectionMul) && detectionMul > 1) {
+      mul /= Math.sqrt(Math.min(1.44, detectionMul));
+    }
+    const sigint = Number(opts.sigintBonus);
+    if (Number.isFinite(sigint) && sigint > 0) mul *= 1 - Math.min(0.12, sigint * 0.5);
+    const treeSide = opts.observer ? getTreeBaseSide(opts.observer) : null;
+    if (treeSide === 'JP' && detail >= 2 && eraYear < 1942) mul *= 0.9;
+    else if (treeSide === 'JP' && detail >= 2 && eraYear < 1943) mul *= 0.95;
+    if (treeSide === 'US' && eraYear >= 1942
+      && Number(opts.reconDoctrine?.contactDetailBonus) > 0) mul *= 0.88;
+    return {
+      eraYear, detailLevel: detail, stage, mul,
+      // 補給: 到達率への加算ノイズ最大振幅。航空: 駐機数への乗算ノイズ最大率。
+      supplyAmp: (detail >= 2 ? 0.18 : 0.30) * mul,
+      airRate: (detail >= 2 ? 0.35 : 0.60) * mul
+    };
+  }
+  // 決定的な一様乱数 [0,1)。FNV-1a＋xorshift仕上げで種別間の相関を避ける。
+  function intelEstimateDraw(baseId, observer, turn, kind) {
+    const s = `${kind}|${observer}|${baseId}|${turn}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    h ^= h >>> 16; h = Math.imul(h, 0x21f0aaad);
+    h ^= h >>> 15; h = Math.imul(h, 0x735a2d97);
+    h ^= h >>> 15;
+    return (h >>> 0) / 4294967296;
+  }
+  // 誤差ノイズ [-1,1]。一様乱数2つの和（三角分布）で中心寄りにし、
+  // 極端なずれを稀にする（平時100%が大きく外れて見える頻度を抑える）。
+  const intelEstimateNoise = (baseId, observer, turn, kind) =>
+    intelEstimateDraw(baseId, observer, turn, kind)
+    + intelEstimateDraw(baseId, observer, turn, `${kind}b`) - 1;
+  // 真値到達率→誤差込み推定帯。noise省略時は誤差なし（真値の帯）。
+  const supplyBandWithError = (rate, amp, noise) => !Number.isFinite(rate) ? null
+    : supplyBandOfRate(Math.max(0, Math.min(1.15,
+      rate + (Number.isFinite(noise) ? noise * (amp || 0) : 0))));
+  // 真値駐機数→誤差込み推定帯の中点。駐機0も完全確実にはしない
+  // （偽装・分散・格納庫・ダミー機。監査2026-12-26）: 誤差率に比例した
+  // 小確率で「1〜5機」帯（中点3）までだけ誤認し、脅威区分は上げない。
+  // 逆に真値1〜5機が「駐機影なし」と読める経路も同程度入れる。
+  // draw省略時は従来どおり（直接呼び出し互換）。
+  const airCountWithError = (actualAir, rate, noise, draw) => {
+    const n = Math.max(0, Number(actualAir) || 0);
+    const falseP = Math.min(0.12, Math.max(0, Number(rate) || 0) / 6);
+    if (n === 0) return Number.isFinite(draw) && draw < falseP ? 3 : 0;
+    if (n <= 5 && Number.isFinite(draw) && draw < falseP / 2) return 0;
+    const factor = Number.isFinite(noise) ? 1 + noise * (rate || 0) : 1;
+    return intelBandMid(Math.max(1, Math.round(n * factor)), INTEL_BANDS.airCount);
+  };
   // 読込・旧セーブのintel正規化（監査）: 観測者と項目を既知のものへ限定し、
   // 推定値は帯の中点へ寄せ、正確値・負数・巨大値・未知項目を残さない。
   const snapToBandMid = (value, bands) => {
@@ -269,6 +352,8 @@
     out.estBerthedShips = snapToBandMid(raw.estBerthedShips, INTEL_BANDS.berthed);
     out.estSupplyBand = Number.isInteger(raw.estSupplyBand)
       && raw.estSupplyBand >= 0 && raw.estSupplyBand <= 3 ? raw.estSupplyBand : null;
+    out.estSupplyTurn = turnOf(raw.estSupplyTurn);
+    out.estAirTurn = turnOf(raw.estAirTurn);
     out.dockyardKnown = raw.dockyardKnown === true ? true : raw.dockyardKnown === false ? false : null;
     out.dockyardCheckedTurn = turnOf(raw.dockyardCheckedTurn);
     out.dockyardSource = cleanIntelText(raw.dockyardSource);
@@ -296,6 +381,7 @@
     Object.values(base.intel).forEach((snap) => {
       if (!snap || typeof snap !== 'object') return;
       snap.estSupplyBand = null; snap.estAirCount = null; snap.confirmedAirKeys = [];
+      snap.estSupplyTurn = 0; snap.estAirTurn = 0;
     });
   }
   // 造船工廠の所在が観測者に判明しているか。自軍・同盟は正確、公知の有名軍港は初期判明、
@@ -328,9 +414,22 @@
     snap.estCoastalDefense = intelBandMid(summarizeBaseDefense(base).coastalDefense || 0, INTEL_BANDS.coastal);
     snap.estIndustryLv = intelBandMid(Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0), INTEL_BANDS.industry);
     if (Number.isFinite(opts.berthedShipCount)) snap.estBerthedShips = intelBandMid(opts.berthedShipCount, INTEL_BANDS.berthed);
-    // 補給帯は偵察時点で渡された到達率から帯だけを記録する。渡されなければ
+    // 補給帯は偵察時点で渡された到達率へ推定誤差を加えてから帯だけを記録する
+    // （真値の帯とは1帯ずれる場合がある。正確な率は記録しない）。渡されなければ
     // 前回の帯を新しい確認として持ち越さない（鮮度の水増し防止）。
-    snap.estSupplyBand = supplyBandOfRate(opts.supplyRate);
+    const errModel = estimateErrorModel({
+      eraYear: opts.eraYear, detailLevel: lv, observer,
+      reconDoctrine: opts.reconDoctrine, sigintBonus: opts.sigintBonus
+    });
+    // supplyRate未指定（戦果報告・戦術航空偵察・平時）は既存帯を消さず、
+    // 確認ターンも進めない（鮮度はestSupplyTurnで別管理。監査2026-12-26）
+    if (Number.isFinite(opts.supplyRate)) {
+      snap.estSupplyBand = opts.noRandomEstimate
+        ? supplyBandOfRate(opts.supplyRate)
+        : supplyBandWithError(opts.supplyRate, errModel.supplyAmp,
+          intelEstimateNoise(base.id, observer, turn, 'supply'));
+      snap.estSupplyTurn = turn;
+    }
     if (PUBLIC_DOCKYARD_IDS.has(base.id) && base.isDockyard) {
       snap.dockyardKnown = true; snap.dockyardCheckedTurn = turn; snap.dockyardSource = '公知の軍港・造船所';
     } else if (lv >= 2) {
@@ -361,8 +460,15 @@
 
     if (!opts.isCombatReport) {
       const actualAir = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
-      // 駐機数も正確値を残さず推定帯の中点だけを記録する（監査）
-      snap.estAirCount = intelBandMid(actualAir === 0 ? 0 : Math.max(1, Math.round(actualAir * (opts.noRandomEstimate ? 1 : (1 + (rngRandom() * 2 - 1) * (lv >= 2 ? 0.15 : 0.32))))), INTEL_BANDS.airCount);
+      // 駐機数も正確値を残さず、推定誤差込みの帯の中点だけを記録する。
+      // 従来の戦術偵察だけの乱数誤差（詳細±15%／粗±32%）を、年代×
+      // ドクトリン連動の決定的誤差へ統一した（2026-12-26）。
+      snap.estAirCount = opts.noRandomEstimate
+        ? intelBandMid(actualAir, INTEL_BANDS.airCount)
+        : airCountWithError(actualAir, errModel.airRate,
+          intelEstimateNoise(base.id, observer, turn, 'air'),
+          intelEstimateDraw(base.id, observer, turn, 'airFalse'));
+      snap.estAirTurn = turn;
       const keys = Object.keys(base.airUnits || {}).filter((k) => (base.airUnits[k] || 0) > 0);
       snap.confirmedAirKeys = lv >= 2 ? keys.slice(0, 3) : [];
       if (lv >= 2) {
@@ -425,6 +531,9 @@
       ? Math.min(1, (1 - freshness) * 0.7 + (detailLevel >= 2 ? 0.12 : 0.25) * freshness)
       : 1;
     const activityAge = snap?.dockyardActivityTurn ? intelAgeTurns(snap.dockyardActivityTurn, turn) : Infinity;
+    // 補給帯・駐機推定はそれぞれの確認ターンで鮮度を測る（旧記録はlastTurn）
+    const supplyAge = inspected ? intelAgeTurns(snap.estSupplyTurn || snap.lastTurn, turn) : Infinity;
+    const airAge = inspected ? intelAgeTurns(snap.estAirTurn || snap.lastTurn, turn) : Infinity;
     return {
       friendly: false, inspected, detailLevel, ageTurns: age, freshness, uncertainty,
       defMen: Math.round(blend(snap?.estDefenderMen, prior.defMen)),
@@ -439,10 +548,11 @@
       // 残っていても出さない。航空脅威は推定駐機数の帯だけから決め、
       // 事前推定（現在の飛行場規模）へ寄せたairCountでは決めない
       // （推定駐機0でも古くなるほど脅威が湧く漏れの防止。監査2026-12-25）。
-      supplyBand: freshness > 0 && base.owner !== 'NEUTRAL'
+      supplyAgeTurns: supplyAge, airAgeTurns: airAge,
+      supplyBand: supplyAge <= INTEL_FRESHNESS.maxAgeTurns && base.owner !== 'NEUTRAL'
         && Number.isInteger(snap?.estSupplyBand)
         && snap.estSupplyBand >= 0 && snap.estSupplyBand <= 3 ? snap.estSupplyBand : null,
-      airThreatLevel: freshness > 0 && base.owner !== 'NEUTRAL'
+      airThreatLevel: airAge <= INTEL_FRESHNESS.maxAgeTurns && base.owner !== 'NEUTRAL'
         && Number.isFinite(snap?.estAirCount) && snap.estAirCount > 0
         ? (snap.estAirCount >= 90 ? 3 : snap.estAirCount >= 45 ? 2 : snap.estAirCount >= 15 ? 1 : 0)
         : null,
@@ -518,9 +628,11 @@
         best = Math.min(best, calcNauticalMiles(src.lat, src.lon, b.lat, b.lon) / range);
       });
       if (best <= 1 && recordBaseIntelSnapshot(b, observer, {
-        turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察', noRandomEstimate: true,
+        turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察',
+        eraYear, reconDoctrine: state.factions?.[observer]?.reconDoctrine || null,
+        sigintBonus: state.factions?.[observer]?.techBonuses?.sigintBonus || 0,
         berthedShipCount: berthedByBase.get(b.id) || 0, dockyardJobCount: jobsByBase.get(b.id) || 0,
-        supplyRate: supplyRateOf(b)
+        supplyRate: war ? supplyRateOf(b) : undefined // 平時は補給推定を出さない（監査2026-12-26）
       })) recorded++;
     });
     return recorded;
@@ -3099,7 +3211,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,

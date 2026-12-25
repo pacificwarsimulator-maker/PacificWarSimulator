@@ -1550,7 +1550,7 @@
       if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(strategicState, soCtx));
       if (global.SolomonAircraft?.processAirFlightsTurn && strategicState.airFlights.length) {
         const beforeFlights = [...strategicState.airFlights];
-        const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn);
+        const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn, dateInfo.year);
         strategicState.airFlights = airRes.flights;
         if (airRes.logs?.length) logs.push(...airRes.logs);
         if (airRes.combatMarkers?.length) strategicState.combatMarkers.push(...airRes.combatMarkers);

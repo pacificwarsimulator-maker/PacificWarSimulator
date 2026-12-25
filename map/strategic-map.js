@@ -230,12 +230,14 @@
     return worseFirst ? `${hi}〜${lo}` : `${lo}〜${hi}`;
   };
   // 敵推定の共通ゲート: 非友好・非中立・偵察済み・鮮度内（5ターン以内）だけ
-  const enemyEstimateSnap = (logi, b, playerSide, curTurn, friendly) => {
+  const enemyEstimateSnap = (logi, b, playerSide, curTurn, friendly, kind) => {
     if (friendly(b.owner) || b.owner === 'NEUTRAL') return null;
     const snap = b.intel?.[playerSide];
     if (!snap?.everInspected) return null;
-    const age = logi?.intelAgeTurns ? logi.intelAgeTurns(snap.lastTurn, curTurn)
-      : Math.max(0, curTurn - (snap.lastTurn || curTurn));
+    // 補給帯・駐機推定はそれぞれの確認ターンで鮮度を測る（旧記録はlastTurn）
+    const recTurn = (kind === 'supply' ? snap.estSupplyTurn : snap.estAirTurn) || snap.lastTurn;
+    const age = logi?.intelAgeTurns ? logi.intelAgeTurns(recTurn, curTurn)
+      : Math.max(0, curTurn - (recTurn || curTurn));
     return age <= 5 ? { snap, age } : null; // 失効後は推定を出さない
   };
   // 到達・鮮度リングは場ラスタ（accumulateField）と同じ東西伸縮で楕円にし、面と輪を一致させる（監査2026-12-25）
@@ -2244,7 +2246,7 @@
     const curTurn = state?.currentTurn || 1;
     ctx.save();
     bases.forEach((b) => {
-      const est = enemyEstimateSnap(logi, b, playerSide, curTurn, friendly);
+      const est = enemyEstimateSnap(logi, b, playerSide, curTurn, friendly, 'supply');
       if (!est || !Number.isInteger(est.snap.estSupplyBand)
         || est.snap.estSupplyBand < 0 || est.snap.estSupplyBand > 3) return;
       const band = est.snap.estSupplyBand;
@@ -2551,7 +2553,7 @@
       const friendlyAir = (owner) => owner === playerSide || Boolean(logi?.isAlliedFaction?.(owner, playerSide));
       const threatEntries = [];
       bases.forEach((b) => {
-        const est = enemyEstimateSnap(logi, b, playerSide, curTurnAir, friendlyAir);
+        const est = enemyEstimateSnap(logi, b, playerSide, curTurnAir, friendlyAir, 'air');
         if (!est) return;
         const level = airThreatLevelOf(est.snap.estAirCount);
         if (level < 0) return;

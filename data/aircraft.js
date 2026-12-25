@@ -1333,7 +1333,7 @@
     return logs;
   }
 
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1) {
+  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1, eraYear = 1942) {
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips, logs = [], remaining = [], combatMarkers = [];
     const isWarTarget = (owner, other) => Boolean(logistics?.areFactionsAtWar?.(owner, other));
     const findRescueBase = (fl, extraNm = 0) => (bases || [])
@@ -1377,7 +1377,7 @@
         if ((fl.reconBaseIds.includes(eb.id) && lv <= 1) || (lv >= 2 && fl.reconBaseIds.includes(`${eb.id}_lv2`))) return;
         fl.reconBaseIds.push(eb.id); if (lv >= 2) fl.reconBaseIds.push(`${eb.id}_lv2`);
 
-        const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false });
+        const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false, eraYear, reconDoctrine: factions?.[fl.owner]?.reconDoctrine || null, sigintBonus: factions?.[fl.owner]?.techBonuses?.sigintBonus || 0 });
         if (fl.owner === playerSide && snap) {
           const airSummary = snap.estAirCount === 0 ? '駐機影なし' : snap.confirmedAirKeys?.length ? `駐機約${snap.estAirCount}機（${snap.confirmedAirKeys.map((k) => AIRCRAFT_TYPES[k]?.short || k).join('・')}等）` : `駐機約${snap.estAirCount}機（機種不明）`;
           logs.push(`【拠点航空偵察】${fl.shortName || fl.name}が${eb.short}上空を${isCloseRecon ? '低空精密偵察' : '遠距離偵察'}（滑走路: ${snap.runwayStatus} / ${airSummary}${lv >= 2 && snap.observedDefenses?.length ? `／防空設備: ${snap.observedDefenses.join('・')}` : ''}）。`);
