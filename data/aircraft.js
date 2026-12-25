@@ -521,6 +521,8 @@
     return { rangeMul: 1.0 * techRangeMul, speedMul: 1.0, aaVulnMul: 1.0 * survAaDiv };
   }
 
+  // 初期搭載は就役・派遣時の航空隊で、艦級の搭載上限（実運用数）とは一致しない。
+  // 上限を超える初期搭載は置かない（2026-12-25 判断7）。
   const INITIAL_SHIP_AIR = {
     hosho_cv: { a2n_90: 9, b2m_89: 9 },
     akagi_3deck_cv: { a2n_90: 18, d1a1_94: 18, b2m_89: 24 },
@@ -541,7 +543,7 @@
     i_boat_ss: { e14y_glenn: 1 }, i400_ss: { seiran_m6a: 3 },
     lexington_cv: { f4b_4: 18, sbu_1: 18 }, yorktown_cv: { f4b_4: 18, sbu_1: 18 }, wasp_cv: { f4b_4: 18, sbu_1: 18 },
     essex_cv: { f6f_3: 36, sb2c_helldiver: 36, tbf_1: 18 },
-    midway_cv: { f6f_hellcat: 48, f4u_corsair: 24, sb2c_helldiver: 36, tbm_3: 18 },
+    midway_cv: { f6f_hellcat: 36, f4u_corsair: 24, sb2c_helldiver: 24, tbm_3: 16 },
     nc_bb: { os2u_3: 3 }, iowa_bb: { os2u_3: 3 },
     neworleans_ca: {}, portland_ca: {}, pensacola_ca: {}, desmoines_ca: { os2u_3: 4 },
     // 英蘭仏派遣艦艇の艦載機（1935年時点で存在する機種のみ初期艦へ載る）
@@ -550,11 +552,11 @@
     uk_implacable_cv: { uk_seafire_l3: 24, uk_firefly_1: 12, uk_avenger_2: 18 },
     uk_colossus_cv: { uk_seafire_l3: 12, uk_barracuda_2: 12 }, uk_unicorn_cv: { uk_swordfish_2: 12 },
     uk_attacker_cve: { uk_martlet_4: 12, uk_swordfish_2: 12 }, uk_ruler_cve: { uk_hellcat_2: 12, uk_avenger_2: 12 },
-    uk_queen_elizabeth_bb: { uk_walrus: 2 }, uk_revenge_bb: { uk_walrus: 1 }, uk_renown_bc: { uk_walrus: 2 },
-    uk_king_george_v_bb: { uk_walrus: 2 }, uk_nelson_bb: { uk_walrus: 2 },
+    uk_queen_elizabeth_bb: { uk_walrus: 1 }, uk_warspite_bb: { uk_walrus: 1 }, uk_revenge_bb: { uk_walrus: 1 }, uk_renown_bc: {}, uk_repulse_bc: { uk_walrus: 1 },
+    uk_king_george_v_bb: { uk_walrus: 2 }, uk_nelson_bb: { uk_walrus: 1 },
     uk_county_kent_ca: { uk_walrus: 1 }, uk_county_london_ca: { uk_walrus: 1 }, uk_exeter_ca: { uk_walrus: 1 },
     uk_hawkins_ca: { uk_walrus: 1 }, uk_town_southampton_cl: { uk_walrus: 2 }, uk_fiji_cl: { uk_walrus: 1 },
-    uk_leander_cl: { uk_walrus: 1 }, uk_arethusa_cl: { uk_walrus: 1 }, uk_swiftsure_cl: { uk_walrus: 1 },
+    uk_leander_cl: { uk_walrus: 1 }, uk_arethusa_cl: { uk_walrus: 1 }, uk_swiftsure_cl: {},
     uk_emerald_cl: { uk_walrus: 1 },
     de_ruyter: { fokker_c11w: 1 }, java_class: {}, tromp_class: { fokker_c11w: 1 },
     pelikaan: { fokker_t4: 6 }, karel_doorman_qh1: { fairey_firefly_fr1: 12 },

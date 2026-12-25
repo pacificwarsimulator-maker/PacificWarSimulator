@@ -239,8 +239,8 @@ try {
       && classes.ise_hybrid_bb.refitOptions.length === 0
       && classes.mogami_aviation_ca.refitOptions.length === 0);
     check('対空整合: 米英主力艦は基礎を戻して改装で後期値へ到達する',
-      aaOf('nc_bb', ['aa_1943', 'aa_1944']) === 42
-      && aaOf('southdakota_bb', ['aa_1943', 'aa_1944']) === 42
+      aaOf('nc_bb', ['aa_1943', 'aa_1944']) === 40
+      && aaOf('southdakota_bb', ['aa_1943', 'aa_1944']) === 41
       && aaOf('essex_cv', ['aa_1944']) === 40
       && aaOf('lexington_cv', ['aa_1943', 'aa_1944']) === 32
       && aaOf('pennsylvania_bb', ['aa_1943', 'aa_1944']) === 32
@@ -255,10 +255,13 @@ try {
       classes.pennsylvania_bb.surfaceRadarNm === 16 && classes.pennsylvania_bb.airRadarNm === 60
       && classes.newyork_bb.airRadarNm === 60 && classes.wyoming_bb.airRadarNm === 60
       && classes.uk_king_george_v_bb.surfaceRadarNm === 16 && classes.uk_king_george_v_bb.airRadarNm === 50
-      && classes.uk_nelson_bb.surfaceRadarNm === 16 && classes.uk_nelson_bb.aa === 26
+      && classes.uk_nelson_bb.surfaceRadarNm === 16 && classes.uk_nelson_bb.aa === 28
       && classes.uk_nelson_bb.armament.torp.includes('62.2cm水中魚雷発射管')
       && classes.uk_revenge_bb.aa === 12 && aaOf('uk_revenge_bb', ['aa_1944']) === 22
-      && classes.uk_renown_bc.aa === 20 && aaOf('uk_renown_bc', ['aa_1944']) === 30
+      && classes.uk_renown_bc.aa === 30 && classes.uk_renown_bc.refitOptions.length === 0
+      && classes.uk_repulse_bc.aa === 13 && aaOf('uk_repulse_bc', ['aa_1942', 'aa_1944']) === 23
+      && classes.uk_warspite_bb.aa === 17 && aaOf('uk_warspite_bb', ['aa_1944']) === 27
+      && classes.uk_queen_elizabeth_bb.aa === 31
       && classes.lexington_cv.armament.main.includes('20.3cm連装砲')
       && !classes.lexington_cv.armament.mg.includes('28mm')
       && classes.ranger_cv.airRadarNm === 65 && classes.wasp_cv.maxKt === 29
@@ -277,7 +280,7 @@ try {
       && aaOf('soryu_cv', ['aa_1944']) === 24
       && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 20
       && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 24
-      && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 21);
+      && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 19);
     // 日本戦闘艦全体の年代粒度（2026-12-24）: 全105艦級の機銃文面に
     // 年代明記があり、解禁1939年以前で25mm文面に年代明記なしは0件。
     const jpCombat = Object.entries(classes).filter(([, c]) => c.owner === 'JP'
@@ -359,7 +362,7 @@ try {
       'aa_1944', richBase, quoteState, { ownerSide: 'JP' });
     check('対空整合: 見積もりは艦種別効果・累積・陣営に合う必須条件を表示する',
       qNc.ok && qNc.effectText.includes('第一段階と合わせて対空+16')
-      && qKgv.ok && qKgv.requirements.some((r) => r.includes('本土での対空機銃増備'))
+      && qKgv.ok && qKgv.requirements.some((r) => r.includes('後方での対空機銃増備'))
       && !qKgv.requirements.some((r) => r.includes('25mm'))
       && qKagero.ok && qKagero.effectText === '対空+6'
       && qKagero.requirements.some((r) => r.includes('九六式25mm'))
@@ -420,6 +423,232 @@ try {
     check('対空整合監査: 第二段階先行施工時の効果文は相手段階を正しく出す',
       ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1944']).includes('第二段階と合わせて対空+16')
       && ships.getRefitEffectText('aa_1944', 'nc_bb', ['aa_1943']).includes('第一段階と合わせて対空+16'));
+    // 米英主力艦 判断1・3・5・13（2026-12-25）: 1942年中間増備の吸収、
+    // aa相対順序、VT信管フラグ、英主力艦電探ゲート1941年。
+    {
+      const solomonUs = (ships.INITIAL_FLEET_DEFS || [])
+        .filter((f) => f.owner === 'US').flatMap((f) => f.ships || []);
+      const byName = Object.fromEntries(solomonUs.map((sh) => [sh.name, sh]));
+      const qMid = econ.quoteShipRefit({ name: 'ノースカロライナ', classKey: 'nc_bb', mods: [] },
+        'aa_1942', richBase, { eraYear: 1942, fleets: [], factions: { US: { unlockedTechs: ['us_bofors_oerlikon'] } } },
+        { ownerSide: 'US' });
+      const qMidLate = econ.quoteShipRefit({ name: 'ノースカロライナ', classKey: 'nc_bb', mods: ['aa_1943'] },
+        'aa_1942', richBase, quoteState, { ownerSide: 'US' });
+      const qMid1941 = econ.quoteShipRefit({ name: 'ノースカロライナ', classKey: 'nc_bb', mods: [] },
+        'aa_1942', richBase, { eraYear: 1941, fleets: [], factions: { US: { unlockedTechs: ['us_bofors_oerlikon'] } } },
+        { ownerSide: 'US' });
+      check('判断1: 1942年中間増備は後段へ吸収され到達値は従来配分のまま',
+        ships.REFIT_PRESETS.aa_1942.minYear === 1942
+        && aaOf('nc_bb', []) === 24 && aaOf('nc_bb', ['aa_1942']) === 28
+        && aaOf('nc_bb', ['aa_1942', 'aa_1943']) === 30
+        && aaOf('nc_bb', ['aa_1942', 'aa_1943', 'aa_1944']) === 40
+        && aaOf('uk_king_george_v_bb', ['aa_1942', 'aa_1944']) === 36
+        && ships.getAaRefitDeltaTotal('nc_bb', ['aa_1942', 'aa_1943', 'aa_1944']) === 16
+        && ships.getRefitEffectText('aa_1943', 'nc_bb', ['aa_1942']).includes('対空+2')
+        && qMid.ok && !qMidLate.ok && !qMid1941.ok
+        && !classes.essex_cv.refitOptions.includes('aa_1942')
+        && !classes.cleveland_cl.refitOptions.includes('aa_1942')
+        && !classes.uk_queen_elizabeth_bb.refitOptions.includes('aa_1942')
+        && Object.values(classes).every((c) => c.owner !== 'JP'
+          || !(c.refitOptions || []).includes('aa_1942')),
+        JSON.stringify({ qMid: qMid.ok, qMidLate: qMidLate.reason, qMid1941: qMid1941.reason }));
+      check('判断1: ソロモンのサラトガ・エンタープライズ等は1942年型で対空20',
+        JSON.stringify(byName['サラトガ'].mods) === '["aa_1942"]'
+        && JSON.stringify(byName['エンタープライズ'].mods) === '["aa_1942"]'
+        && solomonUs.every((sh) => !(sh.mods || []).includes('aa_1943'))
+        && ships.getShipEffectiveStats(byName['サラトガ']).aa === 20
+        && ships.getShipEffectiveStats(byName['エンタープライズ']).aa === 20
+        && ships.getShipEffectiveStats(byName['ノースカロライナ']).aa === 28);
+      check('判断3: aa相対順序はノースカロライナ40＜サウスダコタ41＜アイオワ42',
+        classes.nc_bb.aa === 24 && classes.southdakota_bb.aa === 28
+        && aaOf('nc_bb', ['aa_1943', 'aa_1944']) === 40
+        && aaOf('southdakota_bb', ['aa_1943', 'aa_1944']) === 41
+        && classes.iowa_bb.aa === 42
+        && classes.tennessee_bb.aa === 13
+        && aaOf('tennessee_bb', ['aa_1943', 'aa_1944']) === 36
+        && classes.pennsylvania_bb.aa === 13
+        && classes.pennsylvania_bb.aa === classes.nagato_1935_bb.aa
+        && aaOf('pennsylvania_bb', ['aa_1943', 'aa_1944']) === 32
+        && aaOf('newmexico_bb', ['aa_1943', 'aa_1944']) === 30
+        && aaOf('ranger_cv', ['aa_1942', 'aa_1944']) === 22
+        && aaOf('sangamon_cve', ['aa_1943', 'aa_1944']) === 19
+        && classes.commencement_bay_cve.aa === 20);
+      const vtNode = tree.TECH_TREE_DEFS.US.find((n) => n.key === 'us_vt_fuze');
+      const vtFact = { unlockedTechs: ['us_sci_base_eng', 'us_seabees_heavy', 'us_bofors_oerlikon', 'us_vt_fuze'] };
+      tree.recalculateFactionModifiers(vtFact, 'US');
+      const aaVt = (key, mods) => ships.getShipEffectiveStats(
+        { name: '検証艦', classKey: key, mods }, vtFact).aa;
+      check('判断5: VT信管は12.7cm/38・54口径両用砲艦にだけ効く',
+        vtNode.effect.shipAaMulVt === 1.26 && vtNode.effect.shipAaMul === undefined
+        && vtFact.techBonuses.shipAaMul === 1.16
+        && vtFact.techBonuses.shipAaMulVt === 1.26
+        && classes.nc_bb.vtCapable === true && classes.pennsylvania_bb.vtCapable === true
+        && classes.newmexico_bb.vtCapable === false
+        && classes.ranger_cv.vtCapable === false && classes.omaha_cl.vtCapable === false
+        && aaVt('nc_bb', ['aa_1943', 'aa_1944']) === 50
+        && aaVt('pennsylvania_bb', ['aa_1943', 'aa_1944']) === 40
+        && aaVt('newmexico_bb', ['aa_1943', 'aa_1944']) === 35
+        && aaVt('ranger_cv', ['aa_1942', 'aa_1944']) === 26,
+        JSON.stringify({ tb: vtFact.techBonuses, nc: aaVt('nc_bb', ['aa_1943', 'aa_1944']) }));
+      check('判断13: 英主力艦の電探ゲートは1941年（空母・米主力艦は1940年）',
+        ships.radarFromYear('uk_king_george_v_bb', []) === 1941
+        && ships.radarFromYear('uk_queen_elizabeth_bb', []) === 1941
+        && ships.radarFromYear('uk_renown_bc', []) === 1941
+        && ships.radarFromYear('uk_illustrious_cv', []) === 1940
+        && ships.radarFromYear('nc_bb', []) === 1940
+        && !ships.radarActiveInEra('uk_king_george_v_bb', [], 1940)
+        && ships.radarActiveInEra('uk_king_george_v_bb', [], 1941));
+      // 旧セーブ: 1943年型施工済み艦は移行後も壊れず到達値のまま。
+      const migOld = { eraYear: 1944, bases: [], fleets: [{ id: 'mig_old_f', owner: 'US', ships: [
+        { name: 'サラトガ旧', classKey: 'lexington_cv', mods: ['aa_1943'], refits: ['aa_1943'], parts: [] },
+        { name: 'ノースカロライナ旧', classKey: 'nc_bb', mods: ['aa_1943', 'aa_1944'], refits: ['aa_1943', 'aa_1944'], parts: [] }
+      ] }] };
+      api.migrateRemovedShipClasses(migOld); api.migrateRemovedShipClasses(migOld);
+      check('判断1: 旧セーブの1943年型施工済み艦は移行で壊れない',
+        ships.getShipEffectiveStats(migOld.fleets[0].ships[0]).aa === 22
+        && ships.getShipEffectiveStats(migOld.fleets[0].ships[1]).aa === 40
+        && JSON.stringify(migOld.fleets[0].ships[0].mods) === '["aa_1943"]',
+        JSON.stringify(migOld.fleets[0].ships.map((sh) => sh.mods)));
+      // 判断2・4・9（2026-12-25）: 艦級分割・ワイオミング建造不可・
+      // 沈没艦の仮想改装。Force Zは1941年解禁のレパルス型と
+      // キング・ジョージ5世級（プリンス・オブ・ウェールズ）で再現できる。
+      const winOf = (k) => world.getProductionWindow('ship', k, 'UK');
+      check('判断2: リナウン級・QE級分割と派遣年・対空・電探・生涯上限',
+        classes.uk_repulse_bc.build.minYear === 1941 && winOf('uk_repulse_bc').maxYear === 1941
+        && classes.uk_renown_bc.build.minYear === 1944 && winOf('uk_renown_bc').maxYear === 1945
+        && classes.uk_warspite_bb.build.minYear === 1942 && winOf('uk_warspite_bb').maxYear === 1943
+        && classes.uk_queen_elizabeth_bb.build.minYear === 1944
+        && winOf('uk_queen_elizabeth_bb').maxYear === 1945
+        && classes.uk_king_george_v_bb.build.minYear === 1941
+        && aaOf('uk_repulse_bc', []) === 13 && aaOf('uk_repulse_bc', ['aa_1942']) === 17
+        && aaOf('uk_repulse_bc', ['aa_1942', 'aa_1944']) === 23
+        && classes.uk_repulse_bc.refitOptions.includes('aa_1942')
+        && !classes.uk_warspite_bb.refitOptions.includes('aa_1942')
+        && !classes.uk_queen_elizabeth_bb.refitOptions.includes('aa_1942')
+        && !classes.uk_renown_bc.refitOptions.includes('aa_1942')
+        && aaOf('uk_warspite_bb', ['aa_1944']) === 27
+        && classes.uk_queen_elizabeth_bb.aa === 31 && classes.uk_renown_bc.aa === 30
+        && classes.uk_repulse_bc.maxKt === 29 && classes.uk_renown_bc.maxKt === 31
+        && classes.uk_repulse_bc.surfaceRadarNm === 8 && classes.uk_repulse_bc.airRadarNm === 0
+        && ships.radarFromYear('uk_repulse_bc', []) === 1941
+        && ships.radarFromYear('uk_warspite_bb', []) === 1941
+        && world.LIMITED_UNIT_CAPS.ship.uk_repulse_bc.total === 1
+        && world.LIMITED_UNIT_CAPS.ship.uk_renown_bc.total === 1
+        && world.LIMITED_UNIT_CAPS.ship.uk_warspite_bb.total === 1
+        && world.LIMITED_UNIT_CAPS.ship.uk_queen_elizabeth_bb.total === 2
+        && Object.values(classes).filter((c) => (c.refitOptions || []).includes('aa_1942')).length === 64,
+        JSON.stringify([classes.uk_repulse_bc.refitOptions, classes.uk_warspite_bb.refitOptions]));
+      const migSplit = { eraYear: 1944, bases: [], fleets: [{ id: 'mig_split_f', owner: 'UK', ships: [
+        { name: 'レパルス', classKey: 'uk_renown_bc', mods: ['aa_1942'], refits: ['aa_1942'], parts: [] },
+        { name: 'リナウン級巡洋戦艦1号', classKey: 'uk_renown_bc', mods: ['aa_1944'], refits: ['aa_1944'], parts: [] },
+        { name: 'ウォースパイト', classKey: 'uk_queen_elizabeth_bb', mods: ['aa_1944'], refits: ['aa_1944'], parts: [] },
+        { name: 'クイーン・エリザベス', classKey: 'uk_queen_elizabeth_bb', mods: ['aa_1944'], refits: ['aa_1944'], parts: [] }
+      ] }], buildQueue: [{ classKey: 'uk_renown_bc', shipName: 'レパルス' }],
+        sunkShipRecords: [{ owner: 'UK', ship: { name: 'ウォースパイト', classKey: 'uk_queen_elizabeth_bb' } }] };
+      api.migrateRemovedShipClasses(migSplit); api.migrateRemovedShipClasses(migSplit);
+      const msSplit = migSplit.fleets[0].ships;
+      check('判断2: 旧セーブは艦名で艦級移行し汎用名は旧キーのまま・吸収で二重計上なし',
+        msSplit[0].classKey === 'uk_repulse_bc'
+        && ships.getShipEffectiveStats(msSplit[0]).aa === 17
+        && msSplit[1].classKey === 'uk_renown_bc' && msSplit[1].mods.length === 0
+        && ships.getShipEffectiveStats(msSplit[1]).aa === 30
+        && msSplit[2].classKey === 'uk_warspite_bb'
+        && ships.getShipEffectiveStats(msSplit[2]).aa === 27
+        && msSplit[3].classKey === 'uk_queen_elizabeth_bb' && msSplit[3].mods.length === 0
+        && ships.getShipEffectiveStats(msSplit[3]).aa === 31
+        && migSplit.buildQueue[0].classKey === 'uk_repulse_bc'
+        && migSplit.sunkShipRecords[0].ship.classKey === 'uk_warspite_bb',
+        JSON.stringify(msSplit.map((sh) => [sh.name, sh.classKey, sh.mods])));
+      const stWy = world.createStrategicScenarioState('long_1935_01_01', 'US');
+      const wyWin = world.getProductionWindow('ship', 'wyoming_bb', 'US');
+      check('判断4・9: ワイオミング建造不可・訓練艦として残り、ワスプ/イーグル仮想改装可・ハーミーズ不可',
+        wyWin.noNewBuild === true && wyWin.maxYear < wyWin.minYear
+        && !world.getAvailableBuildCatalog(stWy, 'US').some((c) => c.classKey === 'wyoming_bb')
+        && !stWy.fleets.some((f) => (f.ships || []).some((sh) => sh.classKey === 'wyoming_bb'))
+        && classes.wyoming_bb.note.includes('訓練艦')
+        && classes.wasp_cv.refitOptions.includes('aa_1944')
+        && aaOf('wasp_cv', ['aa_1942', 'aa_1944']) === 26
+        && classes.uk_eagle_cv.refitOptions.includes('aa_1944')
+        && aaOf('uk_eagle_cv', ['aa_1942', 'aa_1944']) === 24
+        && classes.uk_hermes_cv.refitOptions.length === 0,
+        JSON.stringify({ wyWin, wasp: classes.wasp_cv.refitOptions, eagle: classes.uk_eagle_cv.refitOptions }));
+      // 判断6・7・8・10・11・12（2026-12-25）: 搭載機数は甲板駐機込み
+      // 実運用数。建造解禁年＋工期の約1年前倒し、英国艦の太平洋派遣範囲、
+      // 装甲係数の全体防御としての意味付け、ネルソン級魚雷は文面のみ、
+      // レキシントン級巡洋戦艦形態は置かない、を記録して閉じる。
+      const airApi7 = globalThis.SolomonAircraft;
+      const initAirOf = (k) => Object.values(
+        airApi7.initShipAirUnits({ classKey: k }, classes[k].owner).airUnits)
+        .reduce((a, c) => a + c, 0);
+      const carrierKeys = Object.keys(classes)
+        .filter((k) => ['CV', 'CVL', 'CVE'].includes(classes[k].role));
+      check('判断7: 搭載機数は実運用数（ヨークタウン80・ミッドウェイ100・ボーグ24・イラストリアス54・インドミタブル56・インプラカブル72・コロッサス37）',
+        classes.yorktown_cv.airCap === 80 && classes.midway_cv.airCap === 100
+        && classes.bogue_cve.airCap === 24 && classes.sangamon_cve.airCap === 28
+        && classes.uk_attacker_cve.airCap === 24 && classes.uk_ruler_cve.airCap === 24
+        && classes.uk_illustrious_cv.airCap === 54
+        && classes.uk_indomitable_cv.airCap === 56
+        && classes.uk_implacable_cv.airCap === 72
+        && classes.uk_colossus_cv.airCap === 37
+        && classes.essex_cv.airCap === 90 && classes.casablanca_cve.airCap === 28
+        && initAirOf('midway_cv') === 100
+        && carrierKeys.every((k) => initAirOf(k) <= classes[k].airCap),
+        JSON.stringify(carrierKeys.filter((k) => initAirOf(k) > classes[k].airCap)));
+      const migCap = { eraYear: 1945, bases: [], fleets: [{ id: 'mig_cap_f', owner: 'US', ships: [
+        { name: 'ミッドウェイ旧', classKey: 'midway_cv', mods: [], refits: [], parts: [],
+          airUnits: { f6f_hellcat: 126 } }
+      ] }] };
+      api.migrateRemovedShipClasses(migCap); api.migrateRemovedShipClasses(migCap);
+      const wikiCatalog = ((globalThis.SolomonWiki || globalThis.window?.SolomonWiki)?.ENTRIES || [])
+        .find((e) => e.id === 'catalog')?.body?.join('') || '';
+      const armorSum = (k) => ships.createShipParts(k)
+        .reduce((a, pt) => a + pt.armor, 0);
+      check('判断6・8・10・11・12: 工期抽象・英派遣範囲・装甲全体防御・ネルソン魚雷文面のみ・レキシントン巡戦形態なし',
+        classes.nc_bb.build.minYear === 1939 && classes.iowa_bb.build.minYear === 1940
+        && wikiCatalog.includes('実運用数') && wikiCatalog.includes('1年ほど早く完成')
+        && wikiCatalog.includes('太平洋・東洋派遣範囲')
+        && wikiCatalog.includes('舷側・甲板全体の防御')
+        && !Object.keys(classes).some((k) => /^uk_(ark_royal|courageous|furious|argus|hood|vanguard)/.test(k))
+        && armorSum('lexington_cv') >= armorSum('uk_illustrious_cv')
+        && classes.uk_nelson_bb.torpPower === 0
+        && classes.uk_nelson_bb.armament.torp.includes('魚雷攻撃力には数えない')
+        && classes.lexington_cv.role === 'CV'
+        && !Object.keys(classes).some((k) => k.startsWith('lexington_') && k !== 'lexington_cv')
+        && migCap.fleets[0].ships[0].airUnits.f6f_hellcat === 126,
+        JSON.stringify({ armorLex: armorSum('lexington_cv'),
+          armorIll: armorSum('uk_illustrious_cv') }));
+      // 監査2026-12-25（判断13件のバグチェック）: VT漏れ・換装前VT・
+      // 大改装工期連動・吸収時効果文・魚雷区画・初期搭載上限・派遣工期。
+      const qTenn = econ.quoteShipRefit({ name: 'テネシー', classKey: 'tennessee_bb', mods: ['aa_1943'] },
+        'aa_1944', richBase, { eraYear: 1944, fleets: [], factions: { US: { unlockedTechs: ['us_bofors_oerlikon'] } } },
+        { ownerSide: 'US' });
+      const migGeneric = { eraYear: 1942, bases: [], fleets: [{ id: 'mig_gen_f', owner: 'UK', ships: [
+        { name: 'リナウン級巡洋戦艦1号', classKey: 'uk_renown_bc', mods: [], refits: [], parts: [] },
+        { name: 'クイーン・エリザベス級戦艦1号', classKey: 'uk_queen_elizabeth_bb', mods: [], refits: [], parts: [] }
+      ] }], intelCatalog: { JP: { ships: { uk_renown_bc: { lv: 2, notes: ['観測'] } } } } };
+      api.migrateRemovedShipClasses(migGeneric); api.migrateRemovedShipClasses(migGeneric);
+      check('監査: VTはデモイン級対応・換装前は効かず、大改装は工期連動、魚雷区画と初期搭載上限が成立',
+        classes.desmoines_ca.vtCapable === true
+        && ships.vtCapableKeys.length === 44
+        && aaVt('pennsylvania_bb', []) === 15
+        && aaVt('lexington_cv', []) === 19
+        && aaVt('lexington_cv', ['aa_1942']) === 25
+        && ships.getRefitEffectText('aa_1942', 'nc_bb', ['aa_1944']).includes('対空+0')
+        && qTenn.ok && qTenn.days >= 28
+        && Object.entries(classes).every(([k, c]) => !(c.torpPower > 0)
+          || ships.createShipParts(k).some((pt) => pt.type === 'torpedo'))
+        && Object.keys(classes).every((k) => initAirOf(k) <= classes[k].airCap)
+        && byName['ワスプ'].mods.includes('aa_1942')
+        && Object.values(byName['サラトガ'].airUnits).reduce((a, c) => a + c, 0) === 80
+        && classes.uk_nelson_bb.aa === 28
+        && migGeneric.fleets[0].ships[0].classKey === 'uk_repulse_bc'
+        && migGeneric.fleets[0].ships[0].name === 'レパルス'
+        && migGeneric.fleets[0].ships[1].classKey === 'uk_warspite_bb'
+        && migGeneric.intelCatalog.JP.ships.uk_repulse_bc.lv === 2,
+        JSON.stringify({ penn: aaVt('pennsylvania_bb', []), lex: aaVt('lexington_cv', []),
+          lex42: aaVt('lexington_cv', ['aa_1942']), tennDays: qTenn.days,
+          mig: migGeneric.fleets[0].ships.map((sh) => [sh.name, sh.classKey]) }));
+    }
   }
   // 対潜改装の序列是正（2026-12-23 推し案B）: 艦種別逓減・基礎是正・
   // 爆雷なし巡洋艦の対象外・香取型専用改装
@@ -1038,7 +1267,8 @@ try {
         removedNodes.every((k) => !tree.TECH_TREE_DEFS.JP.some((n) => n.key === k))
         && refitOnlyDev.every((k) => !classes[k].build?.dev && !classes[k].build?.reqTech),
         removedNodes.filter((k) => tree.TECH_TREE_DEFS.JP.some((n) => n.key === k)).join(','));
-      // AI自発改装: 1943年以降・同時2隻まで・敵陣営はログなし・出撃予定除外
+      // AI自発改装: 米AIは1942年に中間増備のみ、1943年以降は汎用改装。
+      // 同時2隻まで・敵陣営はログなし・出撃予定除外
       const ai = globalThis.SolomonStrategicAI;
       const stAi3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
       const usPort = stAi3.bases.find((b) => b.owner === 'US' && (b.portLv || 0) >= 4);
@@ -1055,9 +1285,10 @@ try {
       const started1 = ai.runAiShipRefits(stAi3, 'US', aiLogs);
       const started2 = ai.runAiShipRefits(stAi3, 'US', aiLogs);
       const started3 = ai.runAiShipRefits(stAi3, 'US', aiLogs);
-      check('改装第3段階: AI自発改装は1943年以降・同時2隻まで・敵着工は無言',
-        gate1942 === 0 && started1 === 1 && started2 === 1 && started3 === 0
-        && usShips.filter((sh) => sh.refitJob?.presetKey === 'aa_1944').length === 2
+      check('改装第3段階: 米AIは1942年に中間増備を施工し、同時2隻まで・敵着工は無言',
+        gate1942 === 1 && started1 === 1 && started2 === 0 && started3 === 0
+        && usShips.filter((sh) => sh.refitJob?.presetKey === 'aa_1942').length === 1
+        && usShips.filter((sh) => sh.refitJob?.presetKey === 'aa_1944').length === 1
         && aiLogs.length === 0,
         JSON.stringify({ gate1942, started1, started2, started3, aiLogs }));
       const migSplit = { eraYear: 1939, bases: [], fleets: [{ id: 'mig_split_f', owner: 'JP', ships: [
@@ -1179,9 +1410,9 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が428/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が430/408/368（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
       added.length === 394
-      && Object.keys(ships.SHIP_CLASSES).length === 428
+      && Object.keys(ships.SHIP_CLASSES).length === 430
       && Object.keys(air).length === 408
       && Object.keys(groundAll).length === 368,
       `added=${added.length}`);

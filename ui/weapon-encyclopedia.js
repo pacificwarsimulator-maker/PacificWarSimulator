@@ -244,16 +244,17 @@
       add('艦種', e.categoryLabel);
       add('最高速力', s.maxKt ? `${s.maxKt}kt` : '');
       add('巡航速力', s.cruiseKt ? `${s.cruiseKt}kt` : '');
-      add('搭載機', s.airCap ? `${s.airCap}機` : '');
+      // 搭載機数は設計・格納庫最大ではなく甲板駐機込み実運用数（2026-12-25 判断7）
+      add('搭載機（実運用数）', s.airCap ? `${s.airCap}機` : '');
       if (s.armament) {
         add('主兵装', s.armament.main !== 'なし' ? s.armament.main : '');
         add('対空兵装', s.armament.aaGun !== 'なし' ? s.armament.aaGun : '');
         add('機銃', s.armament.mg && s.armament.mg !== 'なし' ? s.armament.mg : '');
         add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
       }
-      const aaRefitDelta = (s.refitOptions || [])
-        .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].includes(rk))
-        .reduce((sum, rk) => sum + (window.SolomonShips?.getRefitAaDelta?.(rk, s) || 0), 0);
+      // 1942年中間増備は後段へ吸収されるため、到達値は吸収込みの
+      // 合計ヘルパーで出す（2026-12-25 判断1）。
+      const aaRefitDelta = window.SolomonShips?.getAaRefitDeltaTotal?.(s, s.refitOptions || []) || 0;
       const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '0（自衛機銃なし）';
       const aswRefitDelta = (s.refitOptions || []).includes('asw_upgrade')
         ? (window.SolomonShips?.getRefitAswDelta?.('asw_upgrade', s) || 0) : 0;

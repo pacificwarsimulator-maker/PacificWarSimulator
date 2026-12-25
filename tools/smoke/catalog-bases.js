@@ -659,8 +659,8 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
   const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
-  check('英蘭仏・英印: 艦艇UK69・NL22・FR19（河川艦艇ファルコン級・ドゥダール級追加後）（国別徴用輸送船・英国客船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK54・NL25・FR22',
-    byOwner(ships.SHIP_CLASSES, 'UK') === 69 && byOwner(ships.SHIP_CLASSES, 'NL') === 22 && byOwner(ships.SHIP_CLASSES, 'FR') === 19
+  check('英蘭仏・英印: 艦艇UK71・NL22・FR19（河川艦艇ファルコン級・ドゥダール級追加後）（国別徴用輸送船・英国客船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK54・NL25・FR22',
+    byOwner(ships.SHIP_CLASSES, 'UK') === 71 && byOwner(ships.SHIP_CLASSES, 'NL') === 22 && byOwner(ships.SHIP_CLASSES, 'FR') === 19
     && byOwner(air, 'UK') === 55 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
     && byOwner(groundAll, 'UK') === 54 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 22);
   check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',
@@ -696,8 +696,11 @@ try {
   check('英蘭仏: 輸入補充は能力・年代スコアと自陣営陸上カタログで選択する',
     aiSrc.includes('airScore') && aiSrc.includes('ownGround') && aiSrc.includes('getAvailableGroundCatalog'));
   // 解禁年サンプル（派遣開始年）
-  check('英蘭仏: 解禁年が派遣開始年（QE級1942・バッファロー1941・MS406は1939）',
-    ships.SHIP_CLASSES.uk_queen_elizabeth_bb.build.minYear === 1942
+  check('英蘭仏: 解禁年が派遣開始年（QE/ヴァリアント型1944・ウォースパイト型1942・レパルス型1941・バッファロー1941・MS406は1939）',
+    ships.SHIP_CLASSES.uk_queen_elizabeth_bb.build.minYear === 1944
+    && ships.SHIP_CLASSES.uk_warspite_bb.build.minYear === 1942
+    && ships.SHIP_CLASSES.uk_repulse_bc.build.minYear === 1941
+    && ships.SHIP_CLASSES.uk_renown_bc.build.minYear === 1944
     && air.uk_buffalo_1.build.minYear === 1941
     && air.ms406.build.minYear === 1939
     && groundAll.uk_25pdr.build.minYear === 1940

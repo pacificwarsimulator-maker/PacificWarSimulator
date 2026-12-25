@@ -3381,6 +3381,9 @@
 
   // AI自発改装（2026-12-24 改装経路第3段階）: 1943年以降、自軍港湾Lv4以上に
   // 停泊中の艦へ汎用改装と短い変換改装（工期120日以内）を緩やかに着工する。
+  // 米英豪AIは1942年から1942年中間対空増備（aa_1942）だけを自発施工する
+  // （2026-12-25 判断1。中間増備がAIに施工されない既存課題への対応。
+  // 日本側の中間増備 aa_defense は従来どおり1943年以降の候補に残る）。
   // 同時工事は1陣営2隻まで、1回の輪番評価（3ターン周期）で新規着工1隻まで。
   // 侵攻・河川封鎖・定期輸送・航路指定・積載のある艦隊（出撃予定）と
   // 重損傷艦は対象外。資材は改装後も費用の2倍以上が港に残る場合だけ使い、
@@ -3392,7 +3395,10 @@
   function runAiShipRefits(strategicState, side, logs = []) {
     const econ = getEcon(), shipApi = global.SolomonShips;
     if (!strategicState || !econ.quoteShipRefit || !econ.startShipRefit || !shipApi) return 0;
-    if ((strategicState.eraYear || 1935) < AI_REFIT_MIN_YEAR) return 0;
+    const eraYear = strategicState.eraYear || 1935;
+    // 1942年は米英豪の1942年中間対空増備だけを許可する。
+    const aa1942Only = eraYear === 1942 && ['US', 'UK', 'AU'].includes(side);
+    if (eraYear < AI_REFIT_MIN_YEAR && !aa1942Only) return 0;
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side);
     // 同時工事は退避・増援待ち艦隊内の工事も数える（上限カウントと同じ
     // 艦隊集合。数えないと同時2隻の上限を超えて着工できる。監査2026-12-24）
@@ -3408,9 +3414,10 @@
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const presetScore = (rk, preset) => (rk === 'aa_1944' ? 60
       : rk === 'aa_1943' ? 55
-        : rk === 'asw_upgrade' ? 50
-          : preset.convertMap ? 58
-            : rk === 'apd_transport' ? 30 : 20);
+        : rk === 'aa_1942' ? 52
+          : rk === 'asw_upgrade' ? 50
+            : preset.convertMap ? 58
+              : rk === 'apd_transport' ? 30 : 20);
     const roleScore = (role) => (['BB', 'CV'].includes(role) ? 10
       : ['CA', 'CL', 'CVL'].includes(role) ? 8
         : ['DD', 'DE'].includes(role) ? 6 : 3);
@@ -3430,6 +3437,7 @@
         if (!sc || sc.riverine) return;
         if ((shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2) return;
         (sc.refitOptions || []).forEach((rk) => {
+          if (aa1942Only && rk !== 'aa_1942') return;
           const preset = shipApi.REFIT_PRESETS[rk];
           if (!preset || (preset.days || 18) > AI_REFIT_MAX_DAYS) return;
           const q = econ.quoteShipRefit(sh, rk, base, strategicState, { ownerSide: side });

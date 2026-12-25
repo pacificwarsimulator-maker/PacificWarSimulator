@@ -115,6 +115,11 @@
     bb_fast_refit: { label: '第二次近代化改装（機関換装・高速戦艦化）', kind: 'refit', minYear: 1935, days: 450, deltaCruiseKt: 2, deltaMaxKt: 3, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, deltaAirCap: 1, convertMap: { kongo_1935_bb: 'kongo_bb' } },
     ca_20cm_refit: { label: '20.3cm主砲換装（重巡洋艦化）', kind: 'refit', minYear: 1938, reqTech: 'jp_nav_treaty_exit', deltaCruiseKt: 0, deltaMaxKt: 0, deltaAa: 0, deltaAsw: 0, deltaCargo: 0, deltaGunPower: 8, deltaGunPen: 5, convertMap: { mogami_cl: 'mogami_ca' } },
     apd_transport: { label: '高速輸送艦改装(APD)', kind: 'refit', minYear: 1940, reqTech: ['jp_arm_landing_1937', 'us_amphib_doctrine_dev'], deltaCruiseKt: -1, deltaMaxKt: -5, deltaAa: 2, deltaAsw: 0, deltaCargo: 4, deltaLandingCraft: 3 },
+    // 米英艦向け1942年中間対空増備（2026-12-25 判断1）: 1942年の20mm
+    // エリコン大量搭載と40mmボフォース換装開始を表す中間段階。後段の
+    // 1943年型・1944年型を施工するとその到達値へ吸収され、到達値は
+    // 従来と変わらない（getShipEffectiveStats の吸収計算が正本）。
+    aa_1942: { label: '対空機銃増備（1942年中間段階）', kind: 'refit', minYear: 1942, reqTech: ['us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '20mm機銃増設' },
     aa_1943: { label: '対空兵装強化（第一段階）', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
     aa_1944: { label: '対空機銃増設（第二段階）', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
     asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0 }, // deltaAswは艦種別表 ASW_REFIT_DELTA_BY_ROLE が正本
@@ -215,6 +220,9 @@
   // 早期姿で、史実の最終形まで大きな増分がある大型艦だけに限り、
   // (3) 就役時から後期対空兵装を持つ艦級は基礎諸元へ寄せて改装を外す。
   const AA_REFIT_DELTA_BY_ROLE = {
+    // 1942年中間増備は1943年型より一段小さい（大型艦+4）。後段施工時は
+    // 吸収されるため、到達値は1943年型+6／1944年型+10の従来配分のまま。
+    aa_1942: { BB: 4, CV: 4, CA: 4, CL: 4, CVL: 3, CVE: 3, CS: 3, AV: 2, AS: 2, AR: 2, AO: 2, AF: 2, LSV: 3, AMC: 3, APD: 2, DD: 3, DE: 2, PB: 1, TP: 1, SS: 0 },
     aa_1943: { BB: 6, CV: 6, CA: 6, CL: 6, CVL: 4, CVE: 4, CS: 4, AV: 4, AS: 3, AR: 3, AO: 3, AF: 3, LSV: 4, AMC: 4, APD: 3, DD: 4, DE: 3, PB: 2, TP: 2, SS: 0 },
     aa_1944: { BB: 10, CV: 10, CA: 10, CL: 10, CVL: 7, CVE: 7, CS: 7, AV: 6, AS: 5, AR: 5, AO: 5, AF: 5, LSV: 7, AMC: 7, APD: 5, DD: 6, DE: 5, PB: 4, TP: 4, SS: 0 },
     // PB・LSVは2026-12-24日本補助艦切り分けで追加（特設砲艦・神州丸）。
@@ -252,6 +260,63 @@
     'lexington_cv', 'yorktown_cv', 'pensacola_ca', 'northampton_ca', 'portland_ca',
     'neworleans_ca', 'wichita_ca', 'brooklyn_cl', 'st_louis_cl', 'sangamon_cve'
   ]);
+  // 艦級別の対空改装delta上書き（2026-12-25 判断3）: 基礎値を1935年姿へ
+  // 戻した標準型戦艦は、大改装（12.7cm/38連装・40mm四連装化）の伸びを
+  // 1944年型deltaへ寄せて到達値の序列を守る。テネシー級は2隻とも
+  // 大改装を受けたため最も大きく、ニューメキシコ／コロラド級は
+  // 12.7cm/25を残した艦が多く控えめ。サウスダコタ級は基礎値を就役時
+  // （40mm装備）へ上げた分、1944年型deltaを絞ってアイオワ級42の
+  // 一段下41に置く。レンジャー級は基礎10・1944年型delta12で到達22
+  // （1942年中間増備は吸収されるため、到達値は基礎+1944年型delta）。
+  const AA_REFIT_DELTA_BY_CLASS = {
+    southdakota_bb: { aa_1944: 7 },
+    pennsylvania_bb: { aa_1944: 13 }, nevada_bb: { aa_1944: 13 },
+    tennessee_bb: { aa_1944: 17 },
+    newmexico_bb: { aa_1944: 11 }, colorado_bb: { aa_1944: 11 },
+    newyork_bb: { aa_1944: 11 }, arkansas_bb: { aa_1944: 11 },
+    wyoming_bb: { aa_1944: 11 },
+    ranger_cv: { aa_1944: 12 }
+  };
+  // 1942年中間増備の対象外（2026-12-25 判断1）: 基礎諸元がすでに
+  // 40mmボフォース装備の就役時姿で、中間段階を重ねると二重計上になる艦級。
+  // 1942年以降解禁の艦級も基礎諸元へ1942年増備を含む扱いで対象外
+  // （normalizeAaConsistency の解禁年フィルタ）。
+  const AA_1942_EXCLUDED = new Set(['essex_cv', 'cleveland_cl', 'fletcher_dd']);
+  // VT信管対応艦級（2026-12-25 判断5）: VT信管は12.7cm/38口径・54口径
+  // 両用砲の砲弾用で、12.7cm/25口径や7.6cm/50口径主体の艦には効かない。
+  // 対応は艦級フラグ vtCapable が正本で、技術ボーナス shipAaMulVt は
+  // 対応艦にだけ適用する（getShipEffectiveStats）。標準型戦艦は
+  // 大改装で12.7cm/38連装化したペンシルベニア／ネバダ／テネシー級のみ
+  // 対応とし、12.7cm/25を残したニューメキシコ／コロラド級等は非対応。
+  // ポーター級等の平射専用12.7cm砲、40mm機銃のみの軽空母、英4.5/5.25
+  // インチ両用砲艦も非対応（英艦へのVT供与は抽象化しない）。
+  const VT_CAPABLE_CLASSES = new Set([
+    'lexington_cv', 'yorktown_cv', 'wasp_cv', 'essex_cv', 'midway_cv',
+    'nc_bb', 'southdakota_bb', 'iowa_bb', 'montana_bb',
+    'pennsylvania_bb', 'nevada_bb', 'tennessee_bb',
+    'wichita_ca', 'baltimore_ca', 'oregon_city_ca', 'desmoines_ca', 'alaska_ca',
+    'atlanta_cl', 'juneau_cl', 'oakland_cl', 'cleveland_cl', 'fargo_cl',
+    'farragut_dd', 'gridley_dd', 'benham_dd', 'bagley_dd', 'benson_dd',
+    'gleaves_dd', 'mahan_dd', 'sims_dd', 'fletcher_dd',
+    'allen_sumner_dd', 'gearing_dd',
+    'bogue_cve', 'sangamon_cve', 'casablanca_cve', 'commencement_bay_cve',
+    'rudderow_de', 'john_butler_de',
+    'dixie_ad', 'barnegat_avp', 'mount_mckinley_agc', 'lsd_tp', 'casa_grande_lsd'
+  ]);
+  // VT対応が改装後の換装を前提とする艦級（監査2026-12-25 A2）:
+  // 基礎姿は12.7cm/25主体で、12.7cm/38連装化（標準型大改装）・
+  // サラトガの/38換装・護衛空母の後期換装が済むまでVTは効かない。
+  const VT_REQUIRES_MODS = {
+    pennsylvania_bb: ['aa_1944'], nevada_bb: ['aa_1944'], tennessee_bb: ['aa_1944'],
+    lexington_cv: ['aa_1942', 'aa_1943', 'aa_1944'],
+    bogue_cve: ['aa_1943', 'aa_1944'], sangamon_cve: ['aa_1943', 'aa_1944']
+  };
+  function isVtEffective(classKey, mods = []) {
+    const cls = SHIP_CLASSES[classKey];
+    if (!cls?.vtCapable) return false;
+    const req = VT_REQUIRES_MODS[classKey];
+    return !req || (Array.isArray(mods) ? mods : []).some((mk) => req.includes(mk));
+  }
   // 基礎諸元・兵装文面・改装可否の是正表。派生艦級が基底から継承した
   // 後期諸元や死んだ改装候補も、登録時にここで最終形へ揃える。
   const AA_CONSISTENCY_OVERRIDES = {
@@ -284,7 +349,7 @@
       armament: { main: '20.3cm連装砲×4基(8門、1942年撤去)', aaGun: '12.7cm単装高角砲×12基(12門)', mg: '12.7mm機銃' } },
     yorktown_cv: { aa: 16, maxKt: 32, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃×24挺' } },
-    wasp_cv: { aa: 16, maxKt: 29, refitOptions: ['aa_1944'], armament: { mg: '28mm四連装×4・12.7mm機銃' } },
+    wasp_cv: { aa: 16, maxKt: 29, refitOptions: ['aa_1944'], note: '条約枠内で建造された中型正規空母。史実では1942年9月に沈没したが、存続した場合の仮想改装として1944年型対空増備を許可する。', armament: { mg: '28mm四連装×4・12.7mm機銃' } },
     independence_cvl: { aa: 22, airCap: 34, refitOptions: [],
       armament: { main: 'なし', aaGun: '40mm四連装×2基・連装×8基(計26門)', mg: '20mm機銃' } },
     saipan_cvl: { armament: { main: 'なし', aaGun: '40mm四連装×10基(40門)', mg: 'なし' } },
@@ -295,43 +360,50 @@
     // 護衛空母の兵装文面分離（2026-12-25）: ボーグ級文面の流用をやめ、
     // 初期姿（12.7cm/51単装・20mm）と艦級ごとの差を明記する。
     bogue_cve: { aa: 10, armament: { main: '12.7cm単装砲×2基(2門)', aaGun: '12.7cm単装砲（後期は/38口径両用砲）', mg: '20mm機銃（後期は40mm連装増備）' } },
-    sangamon_cve: { aa: 10, refitOptions: ['aa_1943', 'aa_1944'], armament: { main: '12.7cm単装砲×2基(2門)', aaGun: '12.7cm単装砲（1943年に/38口径へ換装）', mg: '40mm連装×4基・20mm機銃' } },
+    sangamon_cve: { aa: 8, refitOptions: ['aa_1943', 'aa_1944'], armament: { main: '12.7cm単装砲×2基(2門)', aaGun: '12.7cm単装砲（1943年に/38口径へ換装）', mg: '40mm連装×4基・20mm機銃' } },
     charger_cve: { aa: 10, airCap: 21, refitOptions: [],
       armament: { main: '12.7cm単装砲×1基・7.6cm単装砲×2基', aaGun: '7.6cm単装高角砲×2基', mg: '20mm機銃' } },
     long_island_cve: { aa: 10, refitOptions: [],
       armament: { main: '12.7cm単装砲×1基・7.6cm単装砲×2基', aaGun: '7.6cm単装高角砲×2基', mg: '20mm機銃' } },
-    nc_bb: { aa: 26, refitOptions: ['aa_1943', 'aa_1944'],
+    nc_bb: { aa: 24, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃' } },
-    southdakota_bb: { aa: 26, refitOptions: ['aa_1943', 'aa_1944'],
+    southdakota_bb: { aa: 28, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { main: '40.6cm三連装砲×3基(9門)', aaGun: '12.7cm連装両用砲×8〜10基(16〜20門)', mg: '40mm・28mm・20mm機銃混在' } },
     iowa_bb: { refitOptions: [] },
     montana_bb: { refitOptions: [],
       armament: { main: '40.6cm三連装砲×4基(12門)', aaGun: '12.7cm54口径連装両用砲×10基(20門)', mg: '40mm四連装・20mm機銃' } },
+    // aa相対順序の是正（2026-12-25 判断3）: ノースカロライナ級基礎24
+    // （就役時28mm四連装）で到達40、サウスダコタ級基礎28（就役時から
+    // 40mm装備の姉妹艦）で到達41、アイオワ級42の順。標準型基礎13は
+    // 1935年姿（12.7cm/25単装×8）で長門型改装前13と並び、大改装の
+    // 伸びは艦級別1944年型delta（AA_REFIT_DELTA_BY_CLASS）で表す。
+    // レンジャー級基礎10・到達22、サンガモン級基礎8・到達19。
     // 標準型・旧式戦艦の電探到達値（2026-12-25）: 1940年ゲートはあるのに
     // 値0で最後まで有効化されなかった。CXAM/SC/SK＋SG装備後の到達値として
     // ノースカロライナ級（24/70）より一段下に置く。
-    pennsylvania_bb: { surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    pennsylvania_bb: { aa: 13, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装副砲×12門・12.7cm単装高角砲×8基' } },
-    newmexico_bb: { surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    newmexico_bb: { aa: 13, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       note: '35.6cm三連装砲12門の標準型戦艦。ターボ・エレクトリック推進はネームシップのみで、1930年代近代化で換装された。',
       armament: { aaGun: '12.7cm単装副砲×12門・12.7cm単装高角砲×8基' } },
-    colorado_bb: { surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    colorado_bb: { aa: 13, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装副砲×12門・12.7cm単装高角砲×8基' } },
-    nevada_bb: { surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    nevada_bb: { aa: 13, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装副砲×12門・12.7cm単装高角砲×8基' },
       weaponLabels: { mg1: '1番35.6cm三連装砲', mg2: '2番35.6cm連装砲', mg3: '3番35.6cm連装砲', mg4: '4番35.6cm三連装砲' } },
-    tennessee_bb: { surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    tennessee_bb: { aa: 13, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装副砲×12門・12.7cm単装高角砲×8基' } },
-    newyork_bb: { aa: 14, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    newyork_bb: { aa: 11, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装副砲×14門・7.6cm単装高角砲×8基', mg: '12.7mm機銃' },
       weaponLabels: { mg1: '1番35.6cm連装砲', mg2: '2番35.6cm連装砲', mg3: '3番35.6cm連装砲', mg4: '4・5番35.6cm連装砲' } },
-    arkansas_bb: { aa: 14, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+    arkansas_bb: { aa: 11, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { aaGun: '12.7cm単装副砲×12門・7.6cm単装高角砲×8基', mg: '12.7mm機銃' },
       weaponLabels: { mg1: '1・2番30.5cm連装砲', mg2: '3・4番30.5cm連装砲', mg3: '5番30.5cm連装砲', mg4: '6番30.5cm連装砲' } },
     // ワイオミングは1931年に練習艦化し主砲塔半数・舷側装甲を撤去済み。
-    // 戦艦として建造できるのはif扱いである旨を注記する（扱いの変更は判断待ち）。
-    wyoming_bb: { aa: 12, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
-      note: '史実では1930年ロンドン条約で非武装化され1931年に練習艦化、1944年に対空訓練艦となった。戦艦として建造・配備できるのはif扱い。',
+    // 建造不可・訓練艦として残す（2026-12-25 判断4。建造不可は
+    // strategic-world の NO_NEW_BUILD_SHIPS が正本で、既存艦はそのまま残る）。
+    wyoming_bb: { aa: 9, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
+      note: '史実では1930年ロンドン条約で非武装化され1931年に練習艦化、1944年に対空訓練艦となった。新規建造はできず、訓練艦として残る（諸元は練習艦化前の姿）。既に配備されている艦はそのまま運用できる。',
       armament: { aaGun: '12.7cm単装副砲×12門・7.6cm単装高角砲', mg: '12.7mm機銃' },
       weaponLabels: { mg1: '1・2番30.5cm連装砲', mg2: '3・4番30.5cm連装砲', mg3: '5番30.5cm連装砲', mg4: '6番30.5cm連装砲' } },
     pensacola_ca: { aa: 10, refitOptions: ['aa_1943', 'aa_1944'],
@@ -383,25 +455,45 @@
       weaponLabels: { sec_p: '13.3cm連装両用砲×4基(8門)（左舷）', sec_s: '13.3cm連装両用砲×4基(8門)（右舷）' } },
     // 2026-12-25 米英主力艦照合: 副砲の明記、部位ラベルの片舷基数統一、
     // 電探相対値の統一（KGV/QE/レナウン/ネルソン16/50、リヴェンジ10/35）。
-    uk_queen_elizabeth_bb: { aa: 21, surfaceRadarNm: 16, airRadarNm: 50,
-      note: '15インチ砲8門。クイーン・エリザベス／ヴァリアントは大改装で11.4cm連装両用砲×10基化、ウォースパイトは15.2cm副砲8門と10.2cm連装高角砲×4基を残した。1942〜45年東洋艦隊で作戦。',
-      armament: { aaGun: '11.4cm連装両用砲×10基(20門)・八連装ポンポン×4基（ウォースパイトは15.2cm副砲×8門・10.2cm連装高角砲×4基）', mg: '20mm機銃' },
+    // 艦級分割（2026-12-25 判断2）: QE級はウォースパイト型（1942年派遣・
+    // 対空17→1944年型で27）とQE／ヴァリアント型（1944年派遣・基礎31）に
+    // 分け、リナウン級はレパルス1941年形態（対空13・1942年中間増備可・
+    // 1944年型で23）と大改装後レナウン（1944年派遣・基礎30）に分けた。
+    // 1944年派遣の2型は基礎諸元が1944年姿そのもので、1942年中間増備も
+    // 1944年型も二重計上になるため付かない（解禁年フィルタ）。
+    // ウォースパイト型は1942年解禁のため1942年中間増備は付かず、基礎に
+    // 1942年増備（20mm）を含む扱い。レパルス型だけ1941年解禁で中間増備が付く。
+    uk_queen_elizabeth_bb: { aa: 31, surfaceRadarNm: 16, airRadarNm: 50,
+      note: '15インチ砲8門。クイーン・エリザベス／ヴァリアントの大改装後形態で、11.4cm連装両用砲×10基化されている。1944〜45年東洋艦隊で作戦した2隻の形態で、生涯2隻まで（ヴァリアントは1942〜43年にもインド洋にいたが、その派遣はこの形態の入手窓に含めない）。',
+      armament: { aaGun: '11.4cm連装両用砲×10基(20門)・八連装ポンポン×4基', mg: '20mm機銃' },
       weaponLabels: { sec_p: '11.4cm連装両用砲×5基・ポンポン砲（左舷）', sec_s: '11.4cm連装両用砲×5基・ポンポン砲（右舷）' } },
-    uk_renown_bc: { aa: 20, surfaceRadarNm: 16, airRadarNm: 50,
-      note: '諸元は大改装後のレナウン（11.4cm連装両用砲×10基・電探装備）の姿。レパルスは部分的改装のみで対空・電探とも大幅に劣り、1941年Z部隊としてマレー沖で沈没した。レナウンは1944〜45年東洋艦隊。',
+    uk_warspite_bb: { aa: 17, surfaceRadarNm: 16, airRadarNm: 50,
+      note: 'ウォースパイト単艦の形態。大改装が早かったため11.4cm両用砲化されず、15.2cm副砲8門と10.2cm連装高角砲×4基を残した。1942年東洋艦隊旗艦で、生涯1隻まで。存続した場合の仮想改装として1944年型対空増備を許可する。',
+      armament: { aaGun: '15.2cm単装副砲×8門・10.2cm連装高角砲×4基(8門)・八連装ポンポン砲', mg: '20mm機銃' },
+      weaponLabels: { sec_p: '10.2cm連装高角砲×2基・ポンポン砲（左舷）', sec_s: '10.2cm連装高角砲×2基・ポンポン砲（右舷）' } },
+    uk_renown_bc: { aa: 30, surfaceRadarNm: 16, airRadarNm: 50,
+      note: '大改装後のレナウン単艦の形態（11.4cm連装両用砲×10基・電探装備）。1944〜45年東洋艦隊で作戦し、生涯1隻まで。',
       armament: { aaGun: '11.4cm連装両用砲×10基(20門)・八連装ポンポン×3基', mg: '20mm機銃' } },
+    uk_repulse_bc: { aa: 13, surfaceRadarNm: 8, airRadarNm: 0,
+      note: 'レパルス単艦の1941年形態。部分的改装のみで11.4cm両用砲化されず、対空・電探とも大改装後のレナウンに大幅に劣る。1941年Z部隊としてプリンス・オブ・ウェールズとともにシンガポールへ進出しマレー沖で沈没した。生涯1隻までで、存続した場合は1942年中間増備・1944年型の仮想改装を許可する。',
+      armament: { aaGun: '10.2cm高角砲・八連装ポンポン砲', mg: '20mm機銃・12.7mm機銃' },
+      weaponLabels: { sec_p: '10.2cm高角砲・ポンポン砲（左舷）', sec_s: '10.2cm高角砲・ポンポン砲（右舷）' } },
     uk_revenge_bb: { aa: 12, note: '旧式15インチ戦艦4隻が1941年末に極東派遣へ回され、1942〜43年東洋艦隊Force Bとしてインド洋護衛に従事',
       armament: { aaGun: '15.2cm単装副砲×12門・10.2cm連装高角砲×4基(8門)・八連装ポンポン×2基', mg: '12.7mm・20mm機銃' },
       weaponLabels: { sec_p: '10.2cm連装高角砲×2基・ポンポン砲（左舷）', sec_s: '10.2cm連装高角砲×2基・ポンポン砲（右舷）' } },
-    uk_nelson_bb: { aa: 26, surfaceRadarNm: 16, airRadarNm: 50,
-      armament: { aaGun: '15.2cm連装副砲×6基(12門)・12cm単装高角砲×6基・八連装ポンポン×6基・40mmボフォース四連装×4基（ネルソン1945年）', mg: '20mm機銃×61挺', torp: '62.2cm水中魚雷発射管×2門（ロドニーはビスマルク戦で発射）' },
+    uk_nelson_bb: { aa: 28, surfaceRadarNm: 16, airRadarNm: 50,
+      armament: { aaGun: '15.2cm連装副砲×6基(12門)・12cm単装高角砲×6基・八連装ポンポン×6基・40mmボフォース四連装×4基（ネルソン1945年）', mg: '20mm機銃×61挺', torp: '62.2cm水中魚雷発射管×2門（ロドニーはビスマルク戦で発射。水中発射管のため魚雷攻撃力には数えない）' },
       weaponLabels: { sec_p: '12cm単装高角砲×3基・ポンポン砲（左舷）', sec_s: '12cm単装高角砲×3基・ポンポン砲（右舷）' } },
+    // ハーミーズは1944年型を外した判断を維持する（2026-12-25 判断9）。
+    // 到達値がコロッサス級・ユニコーンを上回る逆転になるためで、ワスプ・
+    // イーグルへの仮想改装許可とは分ける。
     uk_hermes_cv: { refitOptions: [], torpedoDefense: 1 },
+    uk_eagle_cv: { note: '戦艦改装空母。1937年に極東へ再派遣され、1942年インド洋・地中海で船団護衛に従事して沈没した。存続した場合の仮想改装として1944年型対空増備を許可する。' },
     uk_attacker_cve: { aa: 14, airCap: 24, refitOptions: [],
       armament: { aaGun: '40mm連装×4基(8門)', mg: '20mm機銃' } },
     uk_ruler_cve: { aa: 16, note: '米ボーグ級後期型の供与艦。アミーア・ベガム等が1944〜45年東洋・英太平洋艦隊で護衛・対地支援',
       armament: { main: '12.7cm単装両用砲×2基(2門)', aaGun: '主砲兼対空両用・40mm連装×8基(16門)', mg: '20mm機銃' } },
-    uk_illustrious_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃（後期は甲板駐機で搭載54〜57機級）' } },
+    uk_illustrious_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
     uk_indomitable_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
     uk_town_southampton_cl: { aa: 16, surfaceRadarNm: 10, airRadarNm: 35,
       armament: { mg: '12.7mm機銃' } },
@@ -449,7 +541,7 @@
     langley_cvl: { aa: 6, note: '米海軍最初の空母。1936〜37年に水上機母艦へ改装され飛行甲板前部を撤去した。1935年姿の旧式空母として扱う。',
       armament: { main: '12.7cm単装砲×4門', aaGun: 'なし', mg: '12.7mm機銃' },
       weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } },
-    ranger_cv: { surfaceRadarNm: 10, airRadarNm: 65, refitOptions: ['aa_1944'],
+    ranger_cv: { aa: 10, surfaceRadarNm: 10, airRadarNm: 65, refitOptions: ['aa_1944'],
       armament: { aaGun: '12.7cm単装高角砲×8基(8門、1944年撤去)', mg: '12.7mm機銃×40挺' },
       weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } },
     // 歴史考証是正（2026-12-20 全体考証）: テンプレート継承で平坦化した
@@ -465,7 +557,7 @@
     t2_tanker_ao: { cruiseKt: 14, maxKt: 16 },
     ao_tl1: { cruiseKt: 16, maxKt: 19 },
     // 兵装文面の確定誤り
-    desmoines_ca: { armament: { aaGun: '76mm連装速射砲×12基(24門)' } },
+    desmoines_ca: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)・76mm連装速射砲×12基(24門)' } },
     minelayer_tsugaru: { armament: { depthCharge: '爆雷投射機・機雷600個' } },
     // 識別図譜・図鑑の掲載年（起工年ではなく就役・配備寄りへ）
     maiale_ss: { catalogYear: 1940 },
@@ -486,10 +578,10 @@
     let refs = [...(cls.refitOptions || [])];
     // 建造解禁年が改装年以降の艦級は、諸元へ後期兵装が入っているため
     // 見積りで遮断される死んだ候補を残さない（信濃・大鳳・雲龍の前例）。
-    refs = refs.filter((rk) => !(['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
+    refs = refs.filter((rk) => !(['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
       && Number.isFinite(buildMin) && buildMin >= (REFIT_PRESETS[rk]?.minYear || 0)));
     // 潜水艦へ対空・対潜の汎用改装を付けると、対潜値まで生えて意味が通らない。
-    if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));
+    if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));
     // 重巡洋艦は爆雷装備が確認できないため汎用対潜改装の対象外（2026-12-23）。
     if (cls.role === 'CA') refs = refs.filter((rk) => rk !== 'asw_upgrade');
     // 変換型改装は変換元艦級だけが候補に持てる。派生艦級が土台から
@@ -509,7 +601,22 @@
     if (refs.includes('aa_defense') && refs.includes('aa_1943') && refs.includes('aa_1944')) {
       refs = refs.filter((rk) => rk !== 'aa_1943');
     }
+    // 米英豪艦向け1942年中間対空増備（2026-12-25 判断1）: 1943年型・
+    // 1944年型のどちらかを持つ艦級へ中間段階を足す。1942年以降解禁の
+    // 艦級は基礎諸元に1942年増備を含む扱いで付けず、基礎が40mm装備の
+    // 就役時姿の艦級（AA_1942_EXCLUDED）も二重計上になるため除く。
+    if (['US', 'UK', 'AU'].includes(cls.owner) && cls.role !== 'SS'
+      && (refs.includes('aa_1943') || refs.includes('aa_1944'))
+      && !AA_1942_EXCLUDED.has(key)
+      && !(Number.isFinite(buildMin) && buildMin >= 1942)
+      && !refs.includes('aa_1942')) {
+      const at = refs.findIndex((rk) => rk === 'aa_1943' || rk === 'aa_1944');
+      refs.splice(at < 0 ? refs.length : at, 0, 'aa_1942');
+    }
     cls.refitOptions = [...new Set(refs)];
+    // 艦級キーとVT信管対応フラグ（判断5）。艦級別delta・VT判定の正本。
+    cls.classKey = key;
+    if (typeof cls.vtCapable !== 'boolean') cls.vtCapable = VT_CAPABLE_CLASSES.has(key);
     return cls;
   }
   // 国別「徴用輸送船」（2026-12-20）: 1935年時点で各国が持っていた
@@ -591,9 +698,23 @@
     const cls = typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass;
     const role = cls?.role || '';
     if (presetKey === 'asw_upgrade') return (role === 'SS' || ['BB', 'CV', 'CA'].includes(role)) ? 0 : 1;
+    const classKey = typeof shipClass === 'string' ? shipClass : cls?.classKey;
+    const byClass = AA_REFIT_DELTA_BY_CLASS[classKey]?.[presetKey];
+    if (typeof byClass === 'number') return byClass;
     const byRole = AA_REFIT_DELTA_BY_ROLE[presetKey];
     if (byRole && Object.prototype.hasOwnProperty.call(byRole, role)) return byRole[role];
     return preset.deltaAa || 0;
+  }
+  // 汎用改装の対空delta合計（図鑑の到達値表示用）。1942年中間増備は
+  // 1943年型・1944年型のどちらかがあれば到達値へ吸収され、二重に
+  // 数えない（2026-12-25 判断1。実効値側の吸収計算と対になる）。
+  function getAaRefitDeltaTotal(shipClass, mods = []) {
+    const applied = modArray(mods);
+    const absorbed1942 = applied.includes('aa_1942')
+      && (applied.includes('aa_1943') || applied.includes('aa_1944'));
+    return ['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport']
+      .filter((rk) => applied.includes(rk) && !(rk === 'aa_1942' && absorbed1942))
+      .reduce((sum, rk) => sum + getRefitAaDelta(rk, shipClass), 0);
   }
   function getRefitAswDelta(presetKey, shipClass) {
     const preset = REFIT_PRESETS[presetKey];
@@ -606,10 +727,23 @@
   }
   function getRefitEffectText(presetKey, shipClass, appliedMods = []) {
     const delta = getRefitAaDelta(presetKey, shipClass);
+    if (presetKey === 'aa_1942') {
+      if (appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944')) {
+        return '対空+0（後段の対空改装へ吸収済み）';
+      }
+      return `対空+${delta}（1943年型・1944年型の施工時はその到達値へ吸収）`;
+    }
     if (presetKey === 'aa_1943' || presetKey === 'aa_1944') {
       const otherKey = presetKey === 'aa_1943' ? 'aa_1944' : 'aa_1943';
       const otherDelta = appliedMods.includes(otherKey) ? getRefitAaDelta(otherKey, shipClass) : 0;
-      return otherDelta ? `対空+${delta}（${otherKey === 'aa_1943' ? '第一段階' : '第二段階'}と合わせて対空+${delta + otherDelta}）` : `対空+${delta}`;
+      if (otherDelta) return `対空+${delta}（${otherKey === 'aa_1943' ? '第一段階' : '第二段階'}と合わせて対空+${delta + otherDelta}）`;
+      // 1942年中間増備施工済みでは、その分が到達値へ吸収されるため
+      // 実増分は差し引きで示す（2026-12-25 判断1）。
+      if (appliedMods.includes('aa_1942')) {
+        const midDelta = getRefitAaDelta('aa_1942', shipClass);
+        return `対空+${delta - midDelta}（1942年中間増備と合わせて対空+${delta}）`;
+      }
+      return `対空+${delta}`;
     }
     if (presetKey === 'asw_upgrade') return `対潜+${getRefitAswDelta(presetKey, shipClass)}・対空+${delta}`;
     if (presetKey === 'katori_asw_refit') return '対潜14・対空+4・魚雷撤去';
@@ -665,6 +799,10 @@
       if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃増設';
       return '20mm機銃増設';
     }
+    if (presetKey === 'aa_1942') {
+      if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃大量増設';
+      return '20mm機銃大量搭載・40mm換装開始';
+    }
     if (owner === 'JP') return presetKey === 'aa_1944' ? '25mm三連装機銃群増設' : '25mm三連装機銃増設';
     if (owner === 'UK' || owner === 'AU') return 'ポンポン／ボフォース・20mm機銃増設';
     if (owner === 'FR' || owner === 'NL') return 'ボフォース40mm・20mm機銃増設';
@@ -674,7 +812,7 @@
     const applied = modArray(mods);
     const conversion = applied.find((mk) => REFIT_PRESETS[mk]?.convertMap && REFIT_PRESETS[mk]?.secGunLabel);
     if (conversion) return REFIT_PRESETS[conversion].secGunLabel;
-    const generic = ['aa_1944', 'aa_1943', 'aa_defense'].find((mk) => applied.includes(mk));
+    const generic = ['aa_1944', 'aa_1943', 'aa_1942', 'aa_defense'].find((mk) => applied.includes(mk));
     if (!generic) return originalLabel;
     const label = aaModLabel(base?.owner, generic, classKey);
     return originalLabel.includes(label) ? originalLabel : `${originalLabel}＋${label}`;
@@ -692,7 +830,10 @@
     return out;
   };
 
-  // 艦級別装甲係数（史実の舷側/甲板装甲に基づく相対値。1.0=艦種標準）
+  // 艦級別装甲係数（史実の舷側・甲板全体の防御に基づく相対値。1.0=艦種標準）。
+  // 飛行甲板装甲だけの順序ではない: レキシントン級1.35は巡洋戦艦船体の
+  // 舷側・甲板全体、イラストリアス級1.3は装甲飛行甲板を含む全体の防御
+  // （2026-12-25 判断10。現行順序を維持する）。
   const CLASS_ARMOR_SCALE = {
     yamato_bb: 1.35, yamato_1944_bb: 1.35, yamato_1945_bb: 1.35, super_yamato_bb: 1.5, nagato_bb: 1.1, nagato_1935_bb: 1.05, nagato_1944_bb: 1.1, fuso_bb: 0.95, fuso_1935_bb: 0.95, fuso_1944_bb: 0.95, ise_bb: 0.95, ise_1935_bb: 0.95, kongo_bb: 0.8, kongo_1935_bb: 0.75, kongo_1944_bb: 0.8,
     akagi_cv: 1.25, akagi_3deck_cv: 1.25, kaga_cv: 1.2, kaga_3deck_cv: 1.2, shokaku_cv: 1.0, taiho_cv: 1.45, shinano_cv: 1.4,
@@ -707,18 +848,28 @@
     pennsylvania_bb: 1.05, newmexico_bb: 1.05, colorado_bb: 1.05, newyork_bb: 1.05, arkansas_bb: 1.05, wyoming_bb: 1.05,
     ranger_cv: 0.8, langley_cvl: 0.6, independence_cvl: 0.8, saipan_cvl: 0.8,
     bogue_cve: 0.55, casablanca_cve: 0.55, sangamon_cve: 0.55, charger_cve: 0.55, long_island_cve: 0.55, commencement_bay_cve: 0.6, juneau_cl: 0.85, oakland_cl: 0.85, nevada_bb: 1.05, tennessee_bb: 1.05, armored_cruiser: 0.9,
-    uk_queen_elizabeth_bb: 1.15, uk_revenge_bb: 1.05, uk_renown_bc: 0.7, uk_king_george_v_bb: 1.2, uk_nelson_bb: 1.2, uk_hermes_cv: 0.6, uk_illustrious_cv: 1.3, uk_indomitable_cv: 1.25, uk_implacable_cv: 1.25, uk_colossus_cv: 0.6, uk_unicorn_cv: 0.7, uk_attacker_cve: 0.5, uk_ruler_cve: 0.5, uk_roberts_monitor: 1.0, uk_eagle_cv: 0.65, uk_amc: 0.5, uk_glen_lsi: 0.6, uk_lst2: 0.55, uk_sub_depot: 0.6, uk_dale_tanker: 0.55, uk_abdiel_ml: 0.6, o21_class: 1.0, zwaardvisch_class: 1.0, uk_county_kent_ca: 0.75, uk_county_london_ca: 0.8, uk_exeter_ca: 0.8, uk_hawkins_ca: 0.85, uk_town_southampton_cl: 0.9, uk_town_edinburgh_cl: 0.95, uk_fiji_cl: 0.9, uk_dido_cl: 0.85, uk_leander_cl: 0.85, uk_arethusa_cl: 0.8, uk_swiftsure_cl: 0.9, uk_emerald_cl: 0.8, uk_danae_cl: 0.75, uk_c_class_cl: 0.75, de_ruyter: 0.8, java_class: 0.8, tromp_class: 0.7, soerabaia: 1.0, karel_doorman_qh1: 0.6, duguay_trouin_cl: 0.7, suffren_ca: 0.85, richelieu_bb: 1.25, la_galissonniere_cl: 0.9, dixmude_cve: 0.5, arromanches_cv: 0.6, duquesne_ca: 0.65
+    uk_queen_elizabeth_bb: 1.15, uk_warspite_bb: 1.15, uk_revenge_bb: 1.05, uk_renown_bc: 0.7, uk_repulse_bc: 0.55, uk_king_george_v_bb: 1.2, uk_nelson_bb: 1.2, uk_hermes_cv: 0.6, uk_illustrious_cv: 1.3, uk_indomitable_cv: 1.25, uk_implacable_cv: 1.25, uk_colossus_cv: 0.6, uk_unicorn_cv: 0.7, uk_attacker_cve: 0.5, uk_ruler_cve: 0.5, uk_roberts_monitor: 1.0, uk_eagle_cv: 0.65, uk_amc: 0.5, uk_glen_lsi: 0.6, uk_lst2: 0.55, uk_sub_depot: 0.6, uk_dale_tanker: 0.55, uk_abdiel_ml: 0.6, o21_class: 1.0, zwaardvisch_class: 1.0, uk_county_kent_ca: 0.75, uk_county_london_ca: 0.8, uk_exeter_ca: 0.8, uk_hawkins_ca: 0.85, uk_town_southampton_cl: 0.9, uk_town_edinburgh_cl: 0.95, uk_fiji_cl: 0.9, uk_dido_cl: 0.85, uk_leander_cl: 0.85, uk_arethusa_cl: 0.8, uk_swiftsure_cl: 0.9, uk_emerald_cl: 0.8, uk_danae_cl: 0.75, uk_c_class_cl: 0.75, de_ruyter: 0.8, java_class: 0.8, tromp_class: 0.7, soerabaia: 1.0, karel_doorman_qh1: 0.6, duguay_trouin_cl: 0.7, suffren_ca: 0.85, richelieu_bb: 1.25, la_galissonniere_cl: 0.9, dixmude_cve: 0.5, arromanches_cv: 0.6, duquesne_ca: 0.65
   };
 
   function createShipParts(classKey, mods = []) {
     const base = SHIP_CLASSES[classKey], tpl = LAYOUT_TEMPLATES[base?.layout || 'dd'] || LAYOUT_TEMPLATES.dd;
     const wLabels = base?.weaponLabels || {};
     const armorScale = CLASS_ARMOR_SCALE[classKey] || 1.0;
-    return tpl.map(([id, fallback, type, pos, side, armor]) => {
+    const parts = tpl.map(([id, fallback, type, pos, side, armor]) => {
       const originalLabel = wLabels[id] || fallback;
       return { id, label: type === 'secGun' ? secGunLabelForClass(base, mods, originalLabel, classKey) : originalLabel,
         type, pos, side, armor: Math.max(1, Math.round(armor * armorScale)), hp: 100, fire: 0, flood: 0, submerged: false };
     });
+    // torpPower>0 なのに魚雷区画が無い艦級（レナウン級・PT艇・米護衛
+    // 駆逐艦等17件）は、図鑑に魚雷威力が出るのに戦闘で撃てない死に値に
+    // なっていた（監査2026-12-25 C1）。レイアウトに無い場合は魚雷区画を
+    // 補い、「torpPower>0 ⇔ 魚雷区画あり」を成立させる。
+    if ((base?.torpPower || 0) > 0 && !parts.some((p) => p.type === 'torpedo')) {
+      const armor = Math.max(1, Math.min(8, Math.round((base.buoyancy || 30) / 12)));
+      parts.push({ id: 'torp1', label: wLabels.torp1 || wLabels.torp || '魚雷発射管',
+        type: 'torpedo', pos: 'mid', side: 'center', armor, hp: 100, fire: 0, flood: 0, submerged: false });
+    }
+    return parts;
   }
 
   function ensureShipState(ship) {
@@ -730,6 +881,11 @@
       ship.equipment = { surfaceRadar: ship.surfaceRadarNm !== undefined ? { rangeNm: ship.surfaceRadarNm } : null, airRadar: ship.airRadarNm !== undefined ? { rangeNm: ship.airRadarNm } : null };
     }
     ship.parts = Array.isArray(ship.parts) && ship.parts.length ? ship.parts.map((p) => ({ ...p })) : createShipParts(ship.classKey, ship.mods);
+    // 旧セーブ艦に魚雷区画が無く torpPower>0 の場合は補う（監査2026-12-25 C1）
+    if ((SHIP_CLASSES[ship.classKey]?.torpPower || 0) > 0
+      && !ship.parts.some((p) => p.type === 'torpedo')) {
+      ship.parts.push(...createShipParts(ship.classKey, ship.mods).filter((p) => p.type === 'torpedo'));
+    }
     const sc = SHIP_CLASSES[ship.classKey];
     if (sc?.role === 'SS') {
       if (typeof ship.torpCount !== 'number') ship.torpCount = sc.torpCount ?? 12;
@@ -773,7 +929,10 @@
     baseFuelPerHour, ecoFuelMultiplier: 0.55, maxFuelMultiplier, knownBy: { JP: owner === 'JP', US: owner === 'US' }, ships, ...extra
   });
 
-  // ソロモンショート（1942年8月24日）初期配備。艦載水偵は汎用初期配備
+  // ソロモンショート（1942年8月24日）初期配備。米艦の対空増備は
+  // 1943年型ではなく1942年中間増備（aa_1942）で表す（2026-12-25 判断1。
+  // サラトガ・エンタープライズと随伴巡洋艦・ノースカロライナ）。
+  // 艦載水偵は汎用初期配備
   // （1935年想定の九四式・九五式水偵）ではなく、1942年時点の零式水偵／
   // 零式水上観測機・OS2Uを明示する（2026-12-23監査）。
   const INITIAL_FLEET_DEFS = [
@@ -807,11 +966,11 @@
     fDef('jp_sub_i25', '伊25潜水艦（先遣支隊・南方哨戒）', '伊25潜', 'JP', 'SS', 'double_column', -12.20, 164.30, 'cruise', true, 900, 1000, 4, 1.6,
       [s('伊25', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('us_tf11', '第11任務部隊（TF11・サラトガ基幹）', 'TF11', 'US', 'CV', 'ring', -9.35, 163.20, 'cruise', true, 2200, 2600, 16, 1.8,
-      [s('サラトガ', 'lexington_cv', ['aa_1943'], { airUnits: { f4f_4: 31, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('ニューオーリンズ', 'neworleans_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
+      [s('サラトガ', 'lexington_cv', ['aa_1942'], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('ニューオーリンズ', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
     fDef('us_tf16', '第16任務部隊（TF16・エンタープライズ基幹）', 'TF16', 'US', 'CV', 'ring', -9.85, 163.75, 'cruise', false, 2300, 2700, 17, 1.8,
-      [s('エンタープライズ', 'yorktown_cv', ['aa_1943'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1943']), s('ポートランド', 'portland_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
+      [s('エンタープライズ', 'yorktown_cv', ['aa_1942'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1942']), s('ポートランド', 'portland_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
     fDef('us_tf18', '第18任務部隊（TF18・ワスプ基幹・エファテ回航中）', 'TF18', 'US', 'CV', 'ring', -13.60, 165.40, 'cruise', true, 1250, 2500, 17, 1.8,
-      [s('ワスプ', 'wasp_cv', [], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('ソルトレイクシティ', 'pensacola_ca', ['aa_1943'], { airUnits: { os2u_3: 2 } }), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スタレット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
+      [s('ワスプ', 'wasp_cv', ['aa_1942'], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('ソルトレイクシティ', 'pensacola_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スタレット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
       { waterPct: 78, waypoints: [[-15.10, 166.65], [-16.55, 168.00]], withdrawDest: 'エファテ・ヌメア方面' }),
     fDef('us_tf62_screen', 'ガダルカナル警戒部隊', 'ガ島警戒隊', 'US', 'DD', 'line_ahead', -9.28, 160.02, 'cruise', false, 800, 1000, 7, 1.8,
       [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')]),
@@ -1053,7 +1212,9 @@
   const RADAR_ERA_TABLE = {
     JP: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1944, escort: 1944, submarine: 1944, aviation: 1943, auxiliary: 1944 },
     US: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1942, escort: 1943, submarine: 1942, aviation: 1942, auxiliary: 1943 },
-    UK: { capital: 1940, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1941, escort: 1941, submarine: 1943, aviation: 1942, auxiliary: 1943 },
+    // 英主力艦は281型の量産が1941年1月からのため1941年へ後倒し
+    // （2026-12-25 判断13。空母・巡洋艦は従来どおり1940年）。
+    UK: { capital: 1941, carrier: 1940, escortCarrier: 1942, cruiser: 1940, destroyer: 1941, escort: 1941, submarine: 1943, aviation: 1942, auxiliary: 1943 },
     AU: { capital: 1942, carrier: 1942, escortCarrier: 1942, cruiser: 1942, destroyer: 1942, escort: 1942, submarine: null, aviation: 1942, auxiliary: 1942 },
     NL: { capital: null, carrier: null, escortCarrier: 1943, cruiser: null, destroyer: 1942, escort: 1943, submarine: 1943, aviation: null, auxiliary: null },
     FR: { capital: 1943, carrier: 1943, escortCarrier: 1943, cruiser: 1943, destroyer: 1943, escort: 1943, submarine: 1943, aviation: 1943, auxiliary: 1943 },
@@ -1209,12 +1370,13 @@
     const mods = getShipAppliedMods(ship);
     let aa = base.aa || 0, aswRefitDelta = 0, cargo = base.cargo || 0, landingCraftCap = base.landingCraftCap || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0, dGunPower = 0, dGunPen = 0;
     // 機銃増設・対潜改装の有無も同じ走査で拾い、後の includes/find 反復をなくす
-    // （genericAaMod の優先順位は従来どおり aa_1944 > aa_1943 > aa_defense）
-    let hasAa1944 = false, hasAa1943 = false, hasAaDefense = false, hasAswUpgrade = false;
+    // （genericAaMod の優先順位は aa_1944 > aa_1943 > aa_1942 > aa_defense）
+    let hasAa1944 = false, hasAa1943 = false, hasAa1942 = false, hasAaDefense = false, hasAswUpgrade = false;
     for (let i = 0; i < mods.length; i++) {
       const mk = mods[i];
       if (mk === 'aa_1944') hasAa1944 = true;
       else if (mk === 'aa_1943') hasAa1943 = true;
+      else if (mk === 'aa_1942') hasAa1942 = true;
       else if (mk === 'aa_defense') hasAaDefense = true;
       else if (mk === 'asw_upgrade') hasAswUpgrade = true;
       const m = REFIT_PRESETS[mk]; if (!m) continue;
@@ -1230,9 +1392,18 @@
     // （2026-12-25 対潜値の年代粒度）。
     let asw = aswValueInYear(ship.classKey, currentEraYear, mods);
     if (!SHIP_CLASSES[ship.classKey]) asw = (base.asw || 0) + aswRefitDelta;
+    // 1942年中間増備は1943年型・1944年型の到達値へ吸収される
+    // （2026-12-25 判断1。到達値を従来配分のまま保つ）。
+    if (hasAa1942 && (hasAa1943 || hasAa1944)) aa -= getRefitAaDelta('aa_1942', base);
     const techBonuses = factionState?.techBonuses;
     if (techBonuses) {
-      aa = Math.round(aa * (techBonuses.shipAaMul || 1));
+      // VT信管ボーナス（shipAaMulVt）は12.7cm/38・54口径両用砲艦
+      // （vtCapable）にだけ効く（2026-12-25 判断5）。非対応艦は
+      // 通常の艦艇対空倍率（ボフォース等）のまま。
+      const aaMul = isVtEffective(ship.classKey, mods)
+        ? Math.max(techBonuses.shipAaMul || 1, techBonuses.shipAaMulVt || 1)
+        : (techBonuses.shipAaMul || 1);
+      aa = Math.round(aa * aaMul);
       asw = Math.round(asw * (techBonuses.shipAswMul || 1));
     }
 
@@ -1334,7 +1505,7 @@
       individualAir);
 
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
-    const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasAaDefense ? 'aa_defense' : undefined;
+    const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasAa1942 ? 'aa_1942' : hasAaDefense ? 'aa_defense' : undefined;
     const mgWithRefit = genericAaMod && !String(baseArm.mg || '').includes('機銃増設')
       ? `${baseArm.mg}＋${aaModLabel(base.owner, genericAaMod, ship.classKey)}` : baseArm.mg;
     const armament = {
@@ -2421,7 +2592,8 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
-    getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
+    getShipAppliedMods, getRefitAaDelta, getAaRefitDeltaTotal, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
+    vtCapableKeys: [...VT_CAPABLE_CLASSES], isVtEffective,
     splitFleet, mergeFleets,
     getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf, aswEraFactor, aswValueInYear,
     radarNeverKeys: [...RADAR_NEVER],

@@ -637,7 +637,14 @@
     // 汎用改装（変換型でないもの）は艦種係数で費用・工期を逓減する
     // （2026-12-24 改装経路第3段階）。変換型は史実工期・個別費用が正本。
     const roleFactor = isMajor ? 1 : (shipApi.getRefitRoleFactor?.(sc) ?? 1);
-    const scaled = (v) => Math.max(1, Math.round(v * roleFactor + 1e-9));
+    // 艦級別deltaの大改装（テネシー級aa_1944 +17等）は汎用改装の
+    // 一律工期・費用では実態に合わないため、艦種標準deltaを超える分を
+    // 工期・費用へ比例させる（監査2026-12-25 A3）。
+    const aaDelta = shipApi.getRefitAaDelta?.(presetKey, sc) || 0;
+    const roleAaDelta = { BB: 10, CV: 10, CA: 10, CL: 10, CVL: 7, CVE: 7, DD: 6, DE: 5 }[sc.role] || 10;
+    const deltaFactor = ['aa_1942', 'aa_1943', 'aa_1944'].includes(presetKey) && aaDelta > roleAaDelta
+      ? aaDelta / roleAaDelta : 1;
+    const scaled = (v) => Math.max(1, Math.round(v * roleFactor * deltaFactor + 1e-9));
     const pc = preset.cost || {};
     const cost = {
       iron: pc.iron ?? scaled(isMajor ? 240 : isFieldMod ? 25 : 100),
@@ -647,6 +654,7 @@
     };
     const arBonus = getDockedRepairShipBonus(strategicState, base);
     const rawDays = preset.days || scaled(isMajor ? 180 : isFieldMod ? 6 : 18);
+    // deltaFactor は scaled 経由で工期・費用の両方へ効く
     // 工廠必須の大改装は工作艦の工期短縮を受けない（②③等は既存仕様どおり短縮）
     const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus)));
     const assistedByRepairShip = Boolean(arBonus.hasRepairShip && !preset.requiresDockyard);
@@ -659,8 +667,8 @@
     if (preset.minYear) requirements.push(`${preset.minYear}年以降`);
     if (ownerReqTechs.length) requirements.push(`技術「${ownerReqTechs.map(refitTechName).join('」または「')}」`);
     else if (reqTechs.length && !['JP', 'US'].includes(ownerSide)) {
-      requirements.push(presetKey === 'asw_upgrade' ? '本土での対潜兵装増備'
-        : presetKey === 'apd_transport' ? '本土での揚陸改装' : '本土での対空機銃増備');
+      requirements.push(presetKey === 'asw_upgrade' ? '後方での対潜兵装増備'
+        : presetKey === 'apd_transport' ? '後方での揚陸改装' : '後方での対空機銃増備');
     }
     // 艦級が変わる大改装（工期180日以上）は新造と同じ船台を占有する
     const occupiesShipyard = Boolean(global.SolomonHistorical?.refitOccupiesShipyard?.(presetKey));
@@ -698,12 +706,18 @@
       return fail(`${ship.name}（${sc.name}）はこの改装に対応していません。`, quote);
     }
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return fail('すでに施工済みの改装です。', quote);
+    // 1942年中間増備は後段（1943年型・1944年型）施工済みでは到達値へ
+    // 吸収され効果がないため、無駄な工事を着工させない（2026-12-25 判断1）。
+    if (presetKey === 'aa_1942'
+      && shipApi.getShipAppliedMods(ship).some((mk) => mk === 'aa_1943' || mk === 'aa_1944')) {
+      return fail(`${ship.name}は後段の対空改装が施工済みのため、1942年中間増備の効果は到達値へ吸収されています。`, quote);
+    }
     const eraYear = strategicState?.eraYear || 1935;
     if (preset.minYear && eraYear < preset.minYear) {
       return fail(`「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。`, quote);
     }
     // 後期艦級は対空・対潜兵装が諸元へ焼き付け済みのため、同年代改装の二重計上を防ぐ
-    if (['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
+    if (['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
       return fail(`${ship.name}（${sc.name}）は就役時から同水準の兵装を備えています。`, quote);
     }
     if (reqTechs.length) {

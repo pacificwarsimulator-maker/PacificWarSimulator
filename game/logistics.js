@@ -2309,6 +2309,84 @@
     });
     return st;
   }
+  // 英主力艦の艦級分割（2026-12-25 判断2）の旧セーブ移行。
+  // 旧艦級キー（uk_renown_bc／uk_queen_elizabeth_bb）は大改装後レナウン／
+  // QE・ヴァリアント型として残るため、艦名がレパルス／ウォースパイトの
+  // 艦だけを新艦級へ移す。汎用名（「リナウン級巡洋戦艦1号」等）は
+  // どちらの形態か特定できないため旧キーのまま残し、生涯上限を超えた
+  // 保有も消さない（新規派遣だけが上限で止まる）。建造中・本土枠ジョブと
+  // 沈没記録も艦名で同じ判定をする。移行後に migrateLateAaMods が走り、
+  // 1944年派遣型に残る旧仕様の aa_1942／aa_1944 は基礎諸元へ吸収されて
+  // 外れる。冪等（変換後は旧キーに掛からない）。
+  function migrateUkCapitalShipSplit(st) {
+    if (!migObject(st)) return st;
+    const byName = {
+      uk_renown_bc: { 'レパルス': 'uk_repulse_bc' },
+      uk_queen_elizabeth_bb: { 'ウォースパイト': 'uk_warspite_bb' }
+    };
+    const converted = { uk_repulse_bc: [], uk_warspite_bb: [] };
+    // 汎用名（「リナウン級巡洋戦艦1号」等）の旧艦は、分割前の生成名では
+    // 艦名一致が発火しないため、セーブ年代で形態を推定する（監査2026-12-25
+    // B2）。1943年以前のセーブで旧キーにいる艦は派遣初期形態（レパルス／
+    // ウォースパイト）として1隻だけ移し艦名も付け替える。1944年以降は
+    // 大改装後形態として旧キーに残す。2隻目以降は旧キーのまま残し、
+    // 生涯上限を超えた保有も消さない。
+    const eraYear = Number(st.eraYear) || 1935;
+    const genericTo = eraYear <= 1943
+      ? { uk_renown_bc: { to: 'uk_repulse_bc', name: 'レパルス', pattern: /リナウン級/ },
+          uk_queen_elizabeth_bb: { to: 'uk_warspite_bb', name: 'ウォースパイト', pattern: /クイーン・エリザベス級/ } }
+      : {};
+    const genericUsed = {};
+    migEachShip(st, (sh, owner) => {
+      let to = byName[sh.classKey]?.[sh.name];
+      if (!to) {
+        const g = genericTo[sh.classKey];
+        if (g && g.pattern.test(sh.name || '') && !genericUsed[g.to]
+          && !converted[g.to].length) {
+          to = g.to; genericUsed[g.to] = true; sh.name = g.name;
+        }
+      }
+      if (!to) return;
+      sh.classKey = to;
+      converted[to].push({ owner, name: sh.name });
+      migClearRadarOverride(sh);
+      migRelabelParts(sh, to);
+    });
+    migArray(st.sunkShipRecords).forEach((r) => {
+      const ship = migObject(migObject(r)?.ship);
+      const to = ship ? byName[ship.classKey]?.[ship.name] : null;
+      if (to) ship.classKey = to;
+    });
+    [...migArray(st.buildQueue), ...migArray(migObject(st.ukOffmap)?.queue)]
+      .forEach((q) => {
+        if (!migObject(q)) return;
+        const to = byName[q.classKey]?.[q.shipName];
+        if (to) q.classKey = to;
+      });
+    migRebuildSnapshot(st, converted.uk_repulse_bc, 'uk_renown_bc', 'uk_repulse_bc');
+    migRebuildSnapshot(st, converted.uk_warspite_bb, 'uk_queen_elizabeth_bb', 'uk_warspite_bb');
+    // 識別図譜は分割前の観測を両形態へ引き継ぐ（監査2026-12-25 B3）。
+    // 旧キーの識別が大改装後形態だけに残ると、レパルス1941年形態が
+    // 未識別に戻り、逆に大改装後諸元が旧観測で開示される。
+    const intelCatalog = migObject(st.intelCatalog);
+    if (intelCatalog) {
+      const pairs = [['uk_renown_bc', 'uk_repulse_bc'], ['uk_queen_elizabeth_bb', 'uk_warspite_bb']];
+      Object.values(intelCatalog).forEach((obs) => {
+        const ships = migObject(migObject(obs)?.ships);
+        if (!ships) return;
+        pairs.forEach(([oldKey, newKey]) => {
+          const oldV = migObject(ships[oldKey]);
+          if (!oldV) return;
+          const cur = migObject(ships[newKey]) || { lv: 0, notes: [] };
+          ships[newKey] = {
+            lv: Math.max(Number(cur.lv) || 0, Number(oldV.lv) || 0),
+            notes: Array.from(new Set([...migArray(cur.notes), ...migArray(oldV.notes)]))
+          };
+        });
+      });
+    }
+    return st;
+  }
   // 汎用対空・対潜改装の旧セーブ移行（2026-12-20）。
   // 現在の艦級で施工できない改装（後期諸元へ吸収済み、両方累積の対象外、
   // 潜水艦への対潜改装など）が施工済み・工事中なら除去／取消して
@@ -2326,9 +2404,9 @@
       if (!cls) return;
       const allowed = new Set(cls.refitOptions || []);
       const buildMin = cls.build?.minYear;
-      const strip = ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].filter((rk) => {
+      const strip = ['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].filter((rk) => {
         if (!allowed.has(rk)) return true;
-        return ['aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].includes(rk)
+        return ['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].includes(rk)
           && Number.isFinite(buildMin) && buildMin >= (presets[rk]?.minYear || 0);
       });
       // 変換型プリセットは完了時に艦級へ吸収され施工済みとして残らない。
@@ -2597,6 +2675,7 @@
     migrateFusoAaStage(st);
     migrateNagatoKongoAaStage(st);
     migrateAobaFurutakaPresetSplit(st);
+    migrateUkCapitalShipSplit(st);
     migrateLateAaMods(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;

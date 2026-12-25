@@ -1091,7 +1091,12 @@
   // 艦種別建造期間係数: 名目工期を史実の約55〜65%水準へ（戦時標準船は対象外）
   // 母艦類（AS/AF）は同規模の工作艦・水上機母艦（AR/AV）と同係数にする（既定1.4だと実工期が同格艦の半分以下になるため）
   const ROLE_BUILD_DAY_FACTOR = { BB: 2.6, CV: 2.6, CA: 2.6, CL: 3.0, DD: 2.2, DE: 1.8, PB: 1.8, SS: 2.6, CS: 2.2, CVL: 2.2, CVE: 2.2, AV: 2.2, AR: 2.2, AS: 2.2, AF: 2.2, AO: 1.6, TP: 1.6, LSV: 2.2 };
-  const BUILD_DAY_FACTOR_EXEMPT = new Set(['liberty_tp', 'victory_tp', 't2_tanker_ao', 'tp_2a_standard', 'ao_tl2']);
+  const BUILD_DAY_FACTOR_EXEMPT = new Set(['liberty_tp', 'victory_tp', 't2_tanker_ao', 'tp_2a_standard', 'ao_tl2',
+    // 英主力艦は新造でなく既存艦の東洋派遣のため、名目工期を派遣・回航
+    // 準備期間として扱い艦種係数を掛けない（監査2026-12-25 B1。
+    // 掛けると1941年発注でもForce Zに間に合わない）。
+    'uk_repulse_bc', 'uk_renown_bc', 'uk_warspite_bb', 'uk_queen_elizabeth_bb',
+    'uk_king_george_v_bb', 'uk_revenge_bb', 'uk_nelson_bb']);
   function buildShipCatalogFromMaster() {
     return Object.entries(global.SolomonShips?.SHIP_CLASSES || {}).filter(([, sc]) => Boolean(sc?.build)).map(([classKey, sc]) => {
       const b = sc.build, [fuel, ammo, cement] = parseTriple(b.cost, [100, 80, 120]);
@@ -1182,6 +1187,12 @@
         // 青葉・古鷹は改装前後で相互別名合算し、合わせて2隻まで。
         ['aoba_early_ca',2],['aoba_ca',2],['furutaka_early_ca',2],['furutaka_ca',2],
         ['tama_aa_cl',2],
+        // 英主力艦の艦級分割（2026-12-25 判断2）: 東洋派遣の史実隻数を
+        // 生涯上限にする。QE／ヴァリアント型2隻、ウォースパイト型1隻、
+        // 大改装後レナウン1隻、レパルス1941年形態1隻。旧セーブで上限を
+        // 超えて保有している艦は消さず、新規派遣だけを止める。
+        ['uk_queen_elizabeth_bb',2],['uk_warspite_bb',1],
+        ['uk_renown_bc',1],['uk_repulse_bc',1],
         // 最上型・長門型・金剛型（2026-12-24 改装経路第3段階）: 史実隻数を
         // 時期・改装前後で相互別名合算する。最上型航空巡1隻は別枠のまま
         // （合計が異なる別名は合算できないため。船体総数は軽巡・重巡の
@@ -1447,6 +1458,11 @@
       // 完成・戦域再派遣を表す固有艦の短い建造窓（生涯上限1隻と併用）。
       ryujo_cv: 1937, mamiya_af: 1937, taigei_as: 1937, lsv_shinshumaru: 1939,
       kamoi_ao: 1946, notoro_ao: 1946, uk_eagle_cv: 1941, ranger_cv: 1937,
+      // 英主力艦の派遣窓（2026-12-25 判断2）: レパルスは1941年Z部隊、
+      // ウォースパイトは1942〜43年東洋艦隊、QE／ヴァリアント型と
+      // 大改装後レナウンは1944〜45年東洋艦隊の派遣として入手できる期間を切る。
+      uk_repulse_bc: 1941, uk_warspite_bb: 1943,
+      uk_queen_elizabeth_bb: 1945, uk_renown_bc: 1945,
       // ソ連潜水艦は後継（S級・K級等）が未収録だが、シチュカ級は1940年代
       // 半ばまで、レーニネツ級も1942年頃まで建造が続いたため延ばす。
       shchuka_ss: 1944, leninets_ss: 1942,
@@ -1468,7 +1484,11 @@
   // 少数建造は従来どおり上限内で建造できる。
   const NO_NEW_BUILD_SHIPS = new Set([
     'hosho_cv', 'yubari_cl', 'uk_hermes_cv', 'langley_cvl', 'soerabaia',
-    'pelikaan', 'francis_garnier_gunboat', 'au_albatross_av'
+    'pelikaan', 'francis_garnier_gunboat', 'au_albatross_av',
+    // ワイオミング級（2026-12-25 判断4）: 1931年練習艦化のため建造不可。
+    // 訓練艦としてカタログ・図鑑に残り、既存艦・旧セーブの艦はそのまま
+    // 残る（初期編成には入っていない）。建造中ジョブは完成まで許可する。
+    'wyoming_bb'
   ]);
   // 改装でのみ到達する変換先艦級（2026-12-23 改装経路第1段階）。
   // 新造は改装前の姿からとし、変換先の新規起工は止める。旧セーブで

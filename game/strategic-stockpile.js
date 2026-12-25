@@ -538,7 +538,7 @@
 
         airApi?.initShipAirUnits?.(ship, chk.playerSide);
         const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
-        if (room <= 0) return { ok: false, reason: `${ship.name}の搭載機定数（${airCap}機）が満杯です（先に旧式機を備蓄へ戻ししてください）。` };
+        if (room <= 0) return { ok: false, reason: `${ship.name}の搭載上限（実運用数${airCap}機）が満杯です（先に旧式機を備蓄へ戻ししてください）。` };
 
         const crewCap = aircrewSupportedDeploy(strategicState, chk.playerSide);
         if (crewCap <= 0) return { ok: false, reason: '搭乗員が不足し、これ以上航空機を搭載できません（訓練済み搭乗員の養成が必要です）。' };

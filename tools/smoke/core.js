@@ -1506,13 +1506,13 @@ try {
       && !R('i_boat_ss', 1943) && R('i_boat_ss', 1944) && !R('kohyoteki_ss', 1945)
       && R('tp_aa_escort_ship', 1943) && !R('tp_transport', 1945)
       && !R('shokaku_cv', 1935) && R('shokaku_cv', 1943);
-    // 米国主力1940・駆逐1942（SC量産装備。監査2026-12-24）・潜水1942、英国主力1940・駆逐護衛1941、豪1942
+    // 米国主力1940・駆逐1942（SC量産装備。監査2026-12-24）・潜水1942、英国主力1941（281型量産。2026-12-25判断13）・駆逐護衛1941、豪1942
     const usUkAuOk = !R('nc_bb', 1939) && R('nc_bb', 1940)
       && !R('benson_dd', 1941) && R('benson_dd', 1942) && !R('clemson_dd', 1941) && R('clemson_dd', 1942)
       && !R('pt_boat', 1942) && R('pt_boat', 1943)
       && !R('langley_cvl', 1945) && !R('uk_hermes_cv', 1945)
       && !R('gato_ss', 1941) && R('gato_ss', 1942)
-      && !R('uk_king_george_v_bb', 1939) && R('uk_king_george_v_bb', 1940)
+      && !R('uk_king_george_v_bb', 1940) && R('uk_king_george_v_bb', 1941)
       && !R('uk_vw_dd', 1940) && R('uk_vw_dd', 1941) && R('uk_flower_corvette', 1941)
       && !R('uk_s_ss', 1942) && R('uk_s_ss', 1943) && !R('uk_xe_midget', 1945)
       && !R('au_county_ca', 1941) && R('au_county_ca', 1942) && R('au_bathurst_corvette', 1942);

@@ -190,7 +190,7 @@
       ['us_sci_cic_system', 'CIC（戦闘情報センター）艦隊統合管制', 1942, 230, 2, 6, ['us_sci_early_radar'], [], { shipAaMul: 1.13, shipAswMul: 1.09, recon: { contactDetailBonus: 1, lastContactTurns: 8, detectionMul: 1.04 } }, '電探・聴音・味方機情報を艦内CICで一元化し防空・対潜指揮を高速化（接触精度+1・残像8ターン・発見率+4%）'],
       ['us_sci_fighter_direction', '戦闘機管制（FDO）・レーダー誘導迎撃', 1941, 205, 2, 5, ['us_sci_early_radar'], [], { recon: { airDefenseDetectBonusNm: 30, scrambleMul: 1.10 } }, 'FDOによるレーダー誘導迎撃の教義・教育体系を確立（防空探知+30nm・迎撃+10%）'],
       ['us_sci_airborne_radar', '航空機用電探・夜間哨戒', 1943, 240, 3, 5, ['us_cxam_sg_radar'], [], { recon: { nightRecon: true, detectionMul: 1.06, airDefenseDetectBonusNm: 35 } }, '哨戒機へのマイクロ波電探搭載により夜間・悪天候哨戒を実用化（夜間索敵可・発見率+6%・防空探知+35nm）'],
-      ['us_vt_fuze', 'VT信管（近接信管）実用配備', 1943, 285, 3, 4, ['us_sci_base_eng'], [], { shipAaMul: 1.26, baseAaMul: 1.19 }, '対空砲弾の自動近接起爆により迎撃効率が劇的向上'],
+      ['us_vt_fuze', 'VT信管（近接信管）実用配備', 1943, 285, 3, 4, ['us_sci_base_eng'], [], { shipAaMulVt: 1.26, baseAaMul: 1.19 }, '12.7cm/38・54口径両用砲艦の対空砲弾が自動近接起爆し迎撃効率が劇的向上（12.7cm/25・7.6cm/50主体艦には効かない）'],
       ['us_sci_bat_guided', 'ASM-N-2バット自動レーダー誘導滑空爆弾', 1944, 275, 3, 6, ['us_cxam_sg_radar'], [], { guidedMunitionMul: 1.14, bombHitMul: 1.09 }, '世界初の自律型レーダー誘導対艦滑空爆弾を実戦投入'],
       ['us_ind_basic_4', '基礎工業力強化 IV（自動化生産ライン・超大型ドック網）', 1944, 275, 4, 0, ['us_sci_liberty_prod'], [], { buildSpeedMul: 1.18, machineryMul: 1.21 }, '戦時標準造船所の完全自動化により超大艦隊の連続建造を実現（建艦+18%）'],
       ['us_ind_civil_4', '民需工業力強化 IV（太平洋全域兵站・石油パイプライン網）', 1944, 275, 4, 2, ['us_sci_war_mobilization'], [], { industryProdMul: 1.24 }, '前線基地への無尽蔵の燃料・弾薬・糧食供給網を確立（生産+24%）'],
@@ -648,7 +648,7 @@
   // 戦訓ノードの effect（陸戦攻防など能力値系）は技術効果と同じ項目別max合成で
   // techBonuses へ入れる。研究枠・原爆・魚雷型式は戦訓では扱わない。
   const DOCTRINE_STAT_KEYS = [
-    'shipAaMul', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',
+    'shipAaMul', 'shipAaMulVt', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',
     'buildSpeedMul', 'industryProdMul', 'surfaceRadarBonusNm', 'airRadarBonusNm',
     'sigintBonus', 'antiSigintBonus', 'groundAttackMul', 'groundDefenseMul',
     'airRangeMul', 'airEvasionMul', 'airSurvivabilityMul', 'bombHitMul', 'guidedMunitionMul'
@@ -662,7 +662,7 @@
     if (!factionState) return;
     const baseSide = getTreeBaseSide(side);
     const tb = {
-      shipAaMul: 1, shipAswMul: 1, baseAaMul: 1, machineryMul: 1, amphibPrepEffMul: 1,
+      shipAaMul: 1, shipAaMulVt: 1, shipAswMul: 1, baseAaMul: 1, machineryMul: 1, amphibPrepEffMul: 1,
       buildSpeedMul: 1, industryProdMul: 1, researchSlotsBonus: 0,
       surfaceRadarBonusNm: 0, airRadarBonusNm: 0, sigintBonus: 0, antiSigintBonus: 0,
       groundAttackMul: 1, groundDefenseMul: 1,
@@ -675,7 +675,7 @@
       if (!(factionState.unlockedTechs || []).includes(node.key)) return;
       const ef = node.effect || {};
       [
-        'shipAaMul', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',
+        'shipAaMul', 'shipAaMulVt', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',
         'buildSpeedMul', 'industryProdMul', 'surfaceRadarBonusNm', 'airRadarBonusNm',
         'sigintBonus', 'antiSigintBonus', 'groundAttackMul', 'groundDefenseMul',
         'airRangeMul', 'airEvasionMul', 'airSurvivabilityMul', 'bombHitMul', 'guidedMunitionMul'
@@ -821,6 +821,7 @@
     industryProdMul:     { label: '全拠点の15種類の物資・精製生産量', kind: 'pctMul', group: '造船・工業' },
     machineryMul:        { label: '設営重機・滑走路復旧効率', kind: 'pctMul', group: '造船・工業' },
     shipAaMul:           { label: '全艦艇 対空火力', kind: 'pctMul', group: '海軍戦闘' },
+    shipAaMulVt:         { label: 'VT信管対応艦（12.7cm/38・54口径両用砲）対空火力', kind: 'pctMul', group: '海軍戦闘' },
     shipAswMul:          { label: '全艦艇 対潜攻撃力', kind: 'pctMul', group: '海軍戦闘' },
     surfaceRadarBonusNm: { label: '戦闘艦 水上電探測距保証値', kind: 'nm', group: 'レーダー・情報' },
     airRadarBonusNm:     { label: '戦闘艦 対空電探警戒保証値', kind: 'nm', group: 'レーダー・情報' },
@@ -1175,6 +1176,9 @@
     if ((tb.shipAaMul || 1) > 1 || (tb.shipAswMul || 1) > 1) {
       items.push({ label: '艦艇対空/対潜', value: `${fmtPct(tb.shipAaMul)} / ${fmtPct(tb.shipAswMul)}` });
     }
+    if ((tb.shipAaMulVt || 1) > 1) {
+      items.push({ label: 'VT信管対応艦対空', value: fmtPct(tb.shipAaMulVt) });
+    }
     if ((tb.surfaceRadarBonusNm || 0) > 0 || (tb.airRadarBonusNm || 0) > 0) {
       items.push({ label: '艦載電探保証', value: `水上${tb.surfaceRadarBonusNm || 0}nm・対空${tb.airRadarBonusNm || 0}nm` });
     }
@@ -1451,7 +1455,7 @@
     if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
     if (ef.recon) score += 30;
     if (ef.groundAttackMul || ef.groundDefenseMul) score += 34; // 陸軍基礎の飢餓解消
-    if (ef.baseAaMul || ef.shipAaMul) score += 34; // 防空基礎
+    if (ef.baseAaMul || ef.shipAaMul || ef.shipAaMulVt) score += 34; // 防空基礎
     if (ef.shipAswMul || ef.aswMul) score += 36; // 対潜基礎
     if (ef.airAttackMul || ef.airDefenseMul || ef.navalAttackMul || ef.navalDefenseMul) score += 28;
     if (ef.supplyMul || ef.logisticsMul || ef.moraleMul || ef.trainingMul) score += 24;

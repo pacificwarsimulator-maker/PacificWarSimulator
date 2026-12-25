@@ -475,7 +475,11 @@
         : (global.SolomonGround?.GROUND_WEAPON_TYPES?.[entry.weaponKey]?.name || entry.weaponKey);
     const job = {
       id: `ukoff_${seq}`, kind,
-      ...(kind === 'ship' ? { classKey: entry.classKey, shipName: `${catalogEntry.defaultPrefix || itemName}${seq}号` } : { itemKey: entryKey }),
+      ...(kind === 'ship' ? { classKey: entry.classKey,
+        // 生涯1隻の固有名艦（レパルス・ウォースパイト等）は接頭辞そのものを艦名にする
+        shipName: world.limitedCapOf?.('ship', entry.classKey)?.total === 1
+          ? (catalogEntry.defaultPrefix || itemName)
+          : `${catalogEntry.defaultPrefix || itemName}${seq}号` } : { itemKey: entryKey }),
       itemName, lotSize, phase: 'building',
       daysLeft: Math.max(10, catalogEntry.buildDays || 60) + (riverDeployBaseId && riverQuote ? riverQuote.extraDays : 0),
       totalDays: Math.max(10, catalogEntry.buildDays || 60) + (riverDeployBaseId && riverQuote ? riverQuote.extraDays : 0),

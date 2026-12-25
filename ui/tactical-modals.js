@@ -45,8 +45,10 @@
       iowa_bb: '舷側307mm・甲板152mm・砲塔前盾495mm',
       midway_cv: '舷側193mm・飛行甲板87mm（装甲甲板）',
       uk_queen_elizabeth_bb: "舷側330mm・甲板76〜127mm・砲塔前盾330mm",
+      uk_warspite_bb: "舷側330mm・甲板76〜127mm・砲塔前盾330mm",
       uk_revenge_bb: "舷側330mm・甲板51〜102mm・砲塔前盾330mm",
-      uk_renown_bc: "舷側152mm（レパルス）〜229mm（リナウン改装後）・甲板51〜102mm",
+      uk_renown_bc: "舷側229mm（大改装後）・甲板51〜102mm",
+      uk_repulse_bc: "舷側152mm・甲板51〜102mm",
       uk_king_george_v_bb: "舷側348mm・甲板124〜152mm・砲塔前盾324mm",
       uk_nelson_bb: "舷側356mm・甲板159mm・砲塔前盾406mm",
       uk_hermes_cv: "舷側76mm・甲板25mm",
@@ -159,7 +161,10 @@
     uk_nelson_bb: '識別点: 40.6cm三連装3基を前方集中・箱型艦橋・煙突2本',
     richelieu_bb: '識別点: 38cm四連装2基を前方集中・煙突1本',
     uk_king_george_v_bb: '識別点: 35.6cm四連装・連装砲塔（前2・後1）・煙突2本',
-    uk_queen_elizabeth_bb: '識別点: 箱型艦橋・改装後煙突1本・38.1cm連装（前2・後2）',
+    uk_queen_elizabeth_bb: '識別点: 箱型艦橋・改装後煙突1本・38.1cm連装（前2・後2）・11.4cm両用砲',
+    uk_warspite_bb: '識別点: 箱型艦橋・煙突1本・38.1cm連装（前2・後2）・舷側15.2cm副砲',
+    uk_renown_bc: '識別点: 箱型艦橋・煙突2本・38.1cm連装（前2・後1）・11.4cm両用砲',
+    uk_repulse_bc: '識別点: 旧式艦橋・煙突2本・38.1cm連装（前2・後1）・10.2cm高角砲',
     clemson_dd: '識別点: 煙突4本の平甲板型駆逐艦・単装砲',
     atlanta_cl: '識別点: 12.7cm連装両用砲塔を前後背負い式に多数配置・煙突2本',
     uk_dido_cl: '識別点: 13.3cm連装両用砲塔・煙突1本',
@@ -419,8 +424,10 @@
     wright_av: {"sx":0.87,"add":[["line",57,34,69,34]]},
     // 英蘭仏派遣艦艇（2026-12-16追加）
     uk_queen_elizabeth_bb: {"sx": 0.72, "add": [["cover", 128, 10, 34, 18], ["sfunnel", 138, 12, 28, 20], ["line", 18, 34, 30, 34]]},
+    uk_warspite_bb: {"sx": 0.72, "add": [["cover", 128, 10, 34, 18], ["sfunnel", 138, 12, 28, 20], ["line", 18, 34, 30, 34]]},
     uk_revenge_bb: {"sx": 0.7237, "add": [["cover", 128, 10, 34, 18], ["sfunnel", 140, 13, 28, 18], ["line", 19, 34, 31, 34]]},
     uk_renown_bc: {"sx": 0.7274, "add": [["turret", 96, 21, 20, 5, -1, 16], ["line", 20, 34, 32, 34]]},
+    uk_repulse_bc: {"sx": 0.7274, "add": [["turret", 96, 21, 20, 5, -1, 16], ["line", 20, 34, 32, 34]]},
     uk_king_george_v_bb: {"sx": 0.7311, "add": [["rect", 188, 6, 30, 6], ["line", 21, 34, 33, 34]]},
     uk_nelson_bb: {"sx": 0.7348, "add": [["cover", 52, 18, 26, 10], ["turret", 84, 19, 24, 6, -1, 18], ["cover", 156, 10, 30, 18], ["sfunnel", 166, 12, 28, 20], ["line", 22, 34, 34, 34]]},
     uk_hermes_cv: {"layout": "cvl", "sx": 0.7385, "add": [["rect", 210, 12, 26, 8], ["line", 23, 34, 35, 34]]},
@@ -795,7 +802,7 @@
       `<div><b>船体傾斜:</b> ${st.listDeg === 0 ? '0°' : `${st.listDeg > 0 ? '右' : '左'}${st.absList}°`}</div><div><b>電力/電池:</b> ${Math.round(st.powerRatio * 100)}%</div>` +
       `<div class="spec-full"><b>主砲:</b> ${fmtGun(st.totalMainGuns, st.activeMainGuns, arm.main)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${fmtGun(st.totalSecGuns, st.activeSecGuns, arm.aaGun)}</div>` +
       `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
-      `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（定数${airBd.cap}）` : 'なし'}</div></div>` +
+      `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（上限${airBd.cap}）` : 'なし'}</div></div>` +
       (isOwn
         ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。応急修理は損傷区画を毎ターン回復します。</div></div>`
         : `<div style="margin-top:6px;font-size:10px;color:#8fb7d9;">同盟艦のため、損害管制（ダメコン）は同盟国が運用します。詳細表示のみ可能です。</div>`);

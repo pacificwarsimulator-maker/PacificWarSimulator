@@ -259,8 +259,10 @@
     uk_colossus_cv: { len: 0.9, deckRatio: 0.93, bridge: 'island', islandX: 0.56, funnels: 1, funnelStyle: 'island' },
     // 英戦艦: ネルソンは前方集中、KGVは四連装+連装、QEは改装後煙突1本。
     uk_queen_elizabeth_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, funnelW: 27, bridge: 'box', bridgeH: 54 },
+    uk_warspite_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 1, funnelW: 27, bridge: 'box', bridgeH: 54, casemates: [4, 4] },
     uk_revenge_bb: { turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, funnels: 2, bridge: 'box' },
     uk_renown_bc: { len: 0.98, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'box', bridgeH: 54 },
+    uk_repulse_bc: { len: 0.98, turrets: [2, 1], heights: [[0, 1], [0]], barrels: 2, funnels: 2, bridge: 'tower' },
     uk_nelson_bb: { turrets: [3, 0], heights: [[0, 1, 0], []], barrels: 3, funnels: 2, bridge: 'box', bridgeH: 62, bridgeX: 0.5 },
     uk_king_george_v_bb: { turrets: [2, 1], heights: [[0, 1], [0]], barrels: 4, funnels: 2, bridge: 'box', bridgeH: 56 },
     // 英巡洋艦・駆逐艦
@@ -715,7 +717,7 @@
       p.aaMounts = clamp(Math.round((Number(spec.aa) || 0) / 4), 0, 8);
       // 対空砲座は年代で段階化する（表示年代の姿と食い違わせない）。
       // 対空改装施工済みなら最終形態。1935-40年は控えめ、41-42年は中間。
-      if (!refits.includes('aa_1943') && !refits.includes('aa_1944')) {
+      if (!refits.includes('aa_1942') && !refits.includes('aa_1943') && !refits.includes('aa_1944')) {
         if (year <= 1940) p.aaMounts = Math.min(p.aaMounts, 2);
         else if (year <= 1942) p.aaMounts = Math.min(p.aaMounts, 4);
       }
