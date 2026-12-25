@@ -501,6 +501,21 @@ module.exports = async (ctx) => {
         && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは638')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
+      // 米本土追加監査（2026-12-25担当3）: wiki拠点数・ALSIB/オフマップ説明の追随と、
+      // 新拠点（敵）の詳細で真値を出さないこと
+      {
+        const wikiAll = wiki.ENTRIES.map((e) => `${e.title} ${e.keywords || ''} ${e.body.join('')}`).join('\n');
+        const fairHtml = selectStrat('base', 'fairbanks');
+        const anchHtml = selectStrat('base', 'anchorage');
+        check('米本土追加UI: wikiは367拠点・ALSIBフェアバンクス保持・マガダン/ヤクーツク集約を明記し旧文面が残らない',
+          wikiAll.includes('367拠点') && !wikiAll.includes('357拠点')
+          && wikiAll.includes('引渡し地点のフェアバンクス（ラッド飛行場）を米国が保持')
+          && wikiAll.includes('マガダン（ダリストロイ金鉱）とヤクーツク（ALSIB空路）は拠点としては置かず')
+          && !wikiAll.includes('地図北限の外')
+          && fairHtml.includes('フェアバンクス') && anchHtml.includes('アンカレッジ')
+          && !fairHtml.includes('都市人口: 約') && !anchHtml.includes('都市人口: 約'),
+          `fair=${fairHtml.slice(0, 120)} anch=${anchHtml.slice(0, 120)}`);
+      }
       check('監査F9: 国家人口別掲が是正値（満州3500・蘭印6500・仏印2200・朝鮮2300・台湾520・CCP陝北100万級）',
         natPop.MAN.label.includes('3,500万人') && natPop.NL.note.includes('蘭印約6,500万人')
         && natPop.FR.note.includes('仏印約2,200万人') && natPop.JP.note.includes('朝鮮約2,300万人')

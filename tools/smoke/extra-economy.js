@@ -11,8 +11,8 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが700KB未満で元状態を変更しない（357拠点。実保存はgzip圧縮）',
-    rawS.length < 700000 && shipS.parts[0].hp === 42 && !!stS.bases[0].name
+  check('セーブ差分保存: 初期セーブが720KB未満で元状態を変更しない（367拠点。実保存はgzip圧縮）',
+    rawS.length < 720000 /* アメリカ本土10件追加で700,082文字のため上限を引き上げ（2026-12-25） */ && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
   const shipB = backS.fleets.find((f) => f.id === fleetS.id).ships[0];
@@ -156,7 +156,7 @@ try {
       : Array.isArray(v) ? v.map(normalize) : v);
     const hash = crypto.createHash('sha256').update(JSON.stringify(normalize(log))).digest('hex');
     check('描画ゴールデン: 本土標準ビューの描画コール列が基準と一致',
-      hash === 'f6e5d552fdb633431bdaa7fe86c526d3554e6081e6e84a6f47fafacd93b41073', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化。地形・地理データ細部2026-12-22で海溝6件追加・plateau/forest新種別・チベット置換・中国山脈リージョン・砂漠平野是正により描画変化。同日監査でトンガ海溝帯の自己交差是正・スンダ/マニラ海溝東縁の海側寄せにより描画変化。海岸線第2段階2026-12-22でNatural Earth 50m再生成（tol0.01・660リング）により海岸線描画が変化。同日夜の切り出し全球化（1424リング・カスピ海の穴・ラベル陸側方位の円環中央値）により海岸線描画が変化）情報公開範囲第1段階2026-12-22で未判明敵工廠の港扱い・敵鉄道の初期軌間表示により描画変化。横画面・ラベル配置残課題2026-12-24で格子目盛りの後段化（占有と重なれば省略）・端拠点内寄せ候補・オーバーレイ占有実寸化により描画変化（艦隊散らし二重円化と制海・索敵遅延配置はこのビューでは不発。監査2026-12-24で帰属を是正。同監査で内寄せ候補を遠方列の前へ・tier2/64pxへ拡大、レイヤーバー占有231px実寸化によりラベル配置が変化）。地形・地理データ細部の残り2026-12-24で環礁9件島影・陸棚2件是正・steppe/savanna/tundra新種別とリージョン追加・国境年代切替・陸路via是正により描画変化（このビューに写るのは陸路via是正のみ）。同日監査で大湊手前viaの陸上化により描画変化（国境・リージョン是正はこのビュー外）。拠点拡充第4段階B2026-12-25でポシェット・イマン・ビロビジャン等のマーカー・ラベル・陸路がこのビューへ入り描画変化。全拠点規模点検2026-12-25でtier格付け・上限・名称是正によりマーカー意匠とラベル配置が変化。・数値0.001px丸め後の基準
+      hash === '9620111ac9ddff9ff744e66cc5828c3859742d336e29683a6c824174f9be6ece', `hash=${hash} calls=${log.length}`); // B案質感刷新第1段階2026-12-21（海深度グラデーション・等深線バンド・緯度陸色・沿岸浅海帯・グリッド目盛り分離で描画変化。背景キャッシュは実canvas無し環境では直接描画。監査2026-12-21で海岸線を全リング一括描画＋浅海帯の海クリップへ変更。第2段階2026-12-21で地形の脱・楕円（不規則輪郭・羽根重ね・密度勾配記号）とラベル/マーカーのハロー文字化、監査2026-12-21でハロー正規化・アクセント下地・クリップ平行移動再利用・海底地形/地形リージョン/国境の地理是正により描画変化。第3段階2026-12-21で航路・鉄道・補給線の角丸め、補給線の横ずれとフロー点列、LODフェードにより描画変化。監査2026-12-21で横ずれの区間全体陸海判定・倍率連動の横ずれ/丸め量・段階説明文の是正により描画変化。段階名「戦域」→「地域」改名2026-12-21で倍率表示文字列のみ変化。第4段階2026-12-21で季節表現（1月の雪線・退色・結氷）・天候グラデーション/渦/流線・Okabe-Ito系パレットにより描画変化。監査2026-12-21で雪線の経度補正・結氷の海域別時期・台風渦の回転方向是正により描画変化。第1〜4段階再監査2026-12-21で雪線・結氷・地形リージョン・国境・海底地形・天候ゾーンの地理是正と天候記号クリップにより描画変化。第5段階2026-12-21で拠点意匠マーカー（白記号・施設刻み・二重環・落ち影）・地名階層（字間・下線）・艦隊船体シルエットと航跡・地理ラベルの字間と陸海色分け・山記号散布とティント・樹木記号散布により描画変化。第5段階監査2026-12-21で刻み左右分離・装飾/航跡占有・艦隊進路判定・地理ラベル優先順位と誤色・地形描画順と面積密度・雪帽判定・脊梁分割・季節層の重なり順により描画変化。海路データ是正2026-12-22で並行海路の横ずれ・河川辺/連絡船の様式・軌間ティック間隔・海判定拠点ラベルの陸側寄せにより描画変化。海路監査2026-12-22で呉—佐世保コリドーの九州横断是正・枕木ティック長さの軌間対応・ラベル陸側方位の中央値化により描画変化。地形・地理データ細部2026-12-22で海溝6件追加・plateau/forest新種別・チベット置換・中国山脈リージョン・砂漠平野是正により描画変化。同日監査でトンガ海溝帯の自己交差是正・スンダ/マニラ海溝東縁の海側寄せにより描画変化。海岸線第2段階2026-12-22でNatural Earth 50m再生成（tol0.01・660リング）により海岸線描画が変化。同日夜の切り出し全球化（1424リング・カスピ海の穴・ラベル陸側方位の円環中央値）により海岸線描画が変化）情報公開範囲第1段階2026-12-22で未判明敵工廠の港扱い・敵鉄道の初期軌間表示により描画変化。横画面・ラベル配置残課題2026-12-24で格子目盛りの後段化（占有と重なれば省略）・端拠点内寄せ候補・オーバーレイ占有実寸化により描画変化（艦隊散らし二重円化と制海・索敵遅延配置はこのビューでは不発。監査2026-12-24で帰属を是正。同監査で内寄せ候補を遠方列の前へ・tier2/64pxへ拡大、レイヤーバー占有231px実寸化によりラベル配置が変化）。地形・地理データ細部の残り2026-12-24で環礁9件島影・陸棚2件是正・steppe/savanna/tundra新種別とリージョン追加・国境年代切替・陸路via是正により描画変化（このビューに写るのは陸路via是正のみ）。同日監査で大湊手前viaの陸上化により描画変化（国境・リージョン是正はこのビュー外）。拠点拡充第4段階B2026-12-25でポシェット・イマン・ビロビジャン等のマーカー・ラベル・陸路がこのビューへ入り描画変化。全拠点規模点検2026-12-25でtier格付け・上限・名称是正によりマーカー意匠とラベル配置が変化。地図東・北拡張＋アメリカ本土10拠点2026-12-25で経緯線・雪域・地形リージョン・国境・地理ラベルの描画範囲が東252°E・北65°Nへ広がり記録座標が変化（初期表示・ppdは固定で本土ビューの見え方は不変、ハッシュは2回実行で同一を確認）。・数値0.001px丸め後の基準
   } finally {
     Date.now = prevNow;
     if (prevP2 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP2;
@@ -452,7 +452,7 @@ try {
         && honshuFill.startsWith('rgba(226,216,188')
         && snowCount(-7.2, 110.5, 1) === 0 && snowCount(29, 88, 1) > 0
         && fontPreserved && haloCalls[0] === 'rgba(3,14,24,0.063)'
-        && smap2.TERRAIN_REGIONS.length === 112,
+        && smap2.TERRAIN_REGIONS.length === 124, // 地図東・北拡張2026-12-25で12件追加
         `port=${portTicks.length} air=${airTicks.length} overlap=${tickOverlap} honshu=${honshuFill} halo=${haloCalls[0]} snowJava=${snowCount(-7.2, 110.5, 1)} snowHim=${snowCount(29, 88, 1)} font=${fontPreserved} regions=${smap2.TERRAIN_REGIONS.length}`);
     } finally {
       if (prevP22 === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevP22;
@@ -482,11 +482,11 @@ try {
     });
     return mismatches;
   };
-  // 初期状態: 全357拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
+  // 初期状態: 全367拠点・全15物資。民需工場の自動復旧は損傷なしのため発生しない
   {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     const mismatches = compareBreakdownToProcess(st);
-    check('収支単一化: 初期状態の全357拠点・全15物資で表示net＝実処理増減',
+    check('収支単一化: 初期状態の全367拠点・全15物資で表示net＝実処理増減',
       st.bases.length === EXPECTED_BASE_COUNT && resKeys.length === 15 && mismatches.length === 0,
       mismatches.slice(0, 8).join(' / '));
   }
@@ -637,7 +637,7 @@ try {
       return Object.entries(prim).every(([k, v]) => (b.prodPerTurn?.[k] || 0) === v)
         && JSON.stringify(b.maxStock) === JSON.stringify(world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard));
     });
-    check('収支監査: 全357拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
+    check('収支監査: 全367拠点の一次産出・備蓄上限が係数表の正本と一致', ok);
     const b = st.bases.find((x) => x.id === 'kitakyushu');
     const before = JSON.stringify([b.prodPerTurn, b.maxStock]);
     api.recalculateBaseIndustrialCapacity(b);
@@ -950,7 +950,7 @@ try {
     check('守備倍率: 1941年12月定員が設計目標帯に入る',
       estBy.NL >= 45000 && estBy.NL <= 55000 && estBy.FR >= 38000 && estBy.FR <= 45000
       && estBy.TH >= 30000 && estBy.TH <= 36000 && estBy.UK >= 150000 && estBy.UK <= 175000
-      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 56000,
+      && estBy.AU >= 55000 && estBy.AU <= 70000 && estBy.US >= 40000 && estBy.US <= 60000 /* アメリカ本土10件の守備定員分で上限を引き上げ（2026-12-25） */,
       JSON.stringify(estBy));
     check('守備配分: 首都集中を緩め油田・前線へ寄せる',
       baseEst('jakarta') <= 15000 && baseEst('batavia') + baseEst('bintan') >= 2500 && baseEst('bangkok') <= 14000
@@ -1763,7 +1763,7 @@ try {
   const detail35 = trade.getTradeSupplyDetail(st, 'US', 'crudeOil');
   check('輸出国内消費: 1935年基準では補充量が従来値と一致する',
     detail35.supplyPerTurn === 794 && detail35.domesticDemand === detail35.referenceDemand
-    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 449,
+    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 452 /* サクラメント屑鉄産出の純増分 */,
     JSON.stringify(detail35));
   // 動員で国内消費が膨らむと輸出余力が細る（米国鉄鋼・屑鉄は緊急造船と競合しても下限以上）
   const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -2143,13 +2143,13 @@ try {
     && sumInd('US', 'steelWorks') === 6 && sumInd('US', 'coalMine') === 1
     && sumInd('US', 'aluminumSmelter') === 4 && sumInd('US', 'refinery') === 8
     && st.bases.filter((b) => b.owner === 'US')
-      .reduce((a, b) => a + Object.values(b.industry).reduce((x, v) => x + v, 0), 0) === 100);
-  check('判断1・10: 貿易校正後の米国初期補充が従来級を保つ（鉄鋼250・鉄鉱300・ボ鉱101・石炭188・屑鉄449）',
+      .reduce((a, b) => a + Object.values(b.industry).reduce((x, v) => x + v, 0), 0) === 103 /* アメリカ本土追加: サクラメント民需2・軍需1の純増（油田は移転） */);
+  check('判断1・10: 貿易校正後の米国初期補充が従来級を保つ（鉄鋼250・鉄鉱300・ボ鉱101・石炭188・屑鉄452）',
     trade.getTradeSupplyPerTurn(st, 'US', 'iron') === 250
     && trade.getTradeSupplyPerTurn(st, 'US', 'ironOre') === 300
     && trade.getTradeSupplyPerTurn(st, 'US', 'bauxite') === 101
     && trade.getTradeSupplyPerTurn(st, 'US', 'coal') === 188
-    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 449);
+    && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 452 /* サクラメント屑鉄産出の純増分 */);
   // 判断2: 中国・ソ連の段階削減（実在兵工廠8拠点は残す）
   check('判断2: 中国炭鉱14Lv・弾薬10Lv（漢陽・太原・南京・鞏県・済南・西安・成都・広州を残置）、ソ連炭鉱5Lv・弾薬3Lv・民需12Lv',
     sumInd('CN', 'coalMine') === 14 && sumInd('CN', 'ammoFactory') === 10

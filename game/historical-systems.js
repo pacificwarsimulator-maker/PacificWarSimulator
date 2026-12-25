@@ -2010,20 +2010,38 @@ const before=(state.fleets||[]).length;
 state.fleets=(state.fleets||[]).filter(f=>f.id!=='de_monsun_squadron');
 if((state.fleets||[]).length<before){h.flags.germanMonsunDissolved=true;
 logs.push('ドイツ降伏を受け、ペナンのモンスーン戦隊は解散し、残存Uボートは武装解除されました。');}}
-// 判断13 マガダン・ヤクーツク: 北限58°Nは拡張せずオフマップ節点として集約する。
+// 判断13 マガダン・ヤクーツク: 拠点としては置かずオフマップ節点として集約する
+// （2026-12-25の北拡張で地図範囲内に入ったが、拠点化はしない）。
 // ダリストロイ（コリマ金鉱、1931年設立）の金産出は外貨獲得として、ALSIB空路
 // （アラスカ—シベリア航空路、1942年9月輸送開始）は米ソ共同交戦下の航空機・物資
 // 輸送として、ソ連の補充供給係数へ小幅に反映する（offmapNorthSupplyFactor）。
 // 判断4のシベリア鉄道鉄鋼流入とは別系統で、鉄鋼量そのものは二重計上しない。
 if (at(1936,1)) once('dalstroy_gold1936',()=>{ h.flags.dalstroyGold=true;
-logs.push('ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています（マガダンは地図北限の外のためオフマップ節点として集約）。');});
+logs.push('ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています（マガダンは拠点としては置かずオフマップ節点として集約）。');});
 histSpawn('alsib_route1942',ym(1942,9),ym(1946,1),()=>{
+if(y>=1946)return true; // 失効後は開始しない（旧セーブ・年代ジャンプで開始ログを出さない）
 const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co_belligerent'||pair(state,'US','SU').alignment==='ally'||isWarPair('SU','DE',state));
-const alaskaHeld=(state.bases||[]).some(b=>['cold_bay','dutch_harbor','kodiak','sitka'].includes(b.id)&&b.owner==='US');
-if(!usSuOk||!alaskaHeld)return false;
+// アメリカ本土追加（2026-12-25）: ALSIBの引渡し地点フェアバンクス（ラッド飛行場）の
+// 米国保持を開始・継続条件に結び直す。沿岸拠点（シトカ等）の保持だけでは空路は
+// 成立しないため、従来の沿岸4拠点判定は使わない（二重表現の回避）。
+const fairbanksHeld=(state.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
+if(!usSuOk||!fairbanksHeld)return false;
 h.flags.alsibRoute=true;
-logs.push('ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。米国からシベリア経由で航空機・物資がソ連へ届きます（ヤクーツク等はオフマップ節点として集約）。');
+logs.push('ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡されます（ヤクーツク等はオフマップ節点として集約）。');
 return true;});
+// アメリカ本土追加（2026-12-25）アラスカ防衛強化: エルメンドルフ飛行場・
+// フォート・リチャードソン（1940年）とラッド飛行場（1940年）の開設を、
+// 飛行場Lv2化と守備増強で表す。占領済みなら期限まで保留し、動員プールから差し引く。
+histSpawn('alaska_defense_anchorage1940',ym(1940,6),ym(1943,1),()=>{
+const b=(state.bases||[]).find(x=>x.id==='anchorage');
+if(!b||b.owner!=='US')return false;
+b.airbaseLv=Math.max(b.airbaseLv||0,2);
+return spawnHistUnit('us_alaska_anchorage1940',['anchorage'],'US','米陸軍 アラスカ防衛隊（アンカレッジ）',1500,{});});
+histSpawn('alaska_defense_fairbanks1940',ym(1940,6),ym(1943,1),()=>{
+const b=(state.bases||[]).find(x=>x.id==='fairbanks');
+if(!b||b.owner!=='US')return false;
+b.airbaseLv=Math.max(b.airbaseLv||0,2);
+return spawnHistUnit('us_alaska_fairbanks1940',['fairbanks'],'US','米陸軍 アラスカ防衛隊（フェアバンクス）',800,{});});
 if (at(1937,8)) once('su_china_aid1937',()=>{ changeRelation(state,'SU',5); logs.push('ソ連が国民政府と不可侵条約を結び、軍事援助を開始しました（共同交戦ではありません。援助は新疆ルートで届きます）。'); });
 if (at(1941,6)) once('barbarossa1941',()=>{ setPair(state,'SU','DE',{alignment:'hostile',war:true}); setPair(state,'SU','IT',{alignment:'hostile',war:true}); setPair(state,'SU','UK',{alignment:'co_belligerent'}); logs.push('【独ソ戦勃発】ドイツ軍がソ連へ侵攻しました。英ソは共同交戦関係となります。'); });
 if (at(1941,12)) once('su_us_cobelligerent1941',()=>{ setPair(state,'SU','US',{alignment:'co_belligerent'}); });
@@ -3372,14 +3390,15 @@ return computeEquipmentFill(unit);}
 // 投資すれば国別難度を克服できる（係数上限は1.5）。
 // 判断13: オフマップ北方節点（マガダン=ダリストロイ金、ヤクーツク=ALSIB空路）の
 // ソ連補充供給係数。金は外貨→輸入装備、ALSIBは米ソ共同交戦下の空輸として効く。
-// ALSIBは米ソ交戦・アラスカ喪失で止まり、1946年以降は失効する。合計上限は約1.10。
+// ALSIBは米ソ交戦・フェアバンクス喪失で止まり、1946年以降は失効する。合計上限は約1.10。
 function offmapNorthSupplyFactor(state,owner){
 if(owner!=='SU')return 1;
 const h=state?.historical||{}; let f=1;
 if(h.flags?.dalstroyGold)f*=1.03;
-// ALSIBはアラスカ保持が継続条件で、1946年以降は失効する（ダリストロイ分は維持）
-const alaskaHeld=(state?.bases||[]).some(b=>['cold_bay','dutch_harbor','kodiak','sitka'].includes(b.id)&&b.owner==='US');
-if(h.flags?.alsibRoute&&alaskaHeld&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06;
+// ALSIBはフェアバンクス（引渡し地点）の米国保持が継続条件で、1946年以降は失効する
+// （ダリストロイ分は維持。2026-12-25に沿岸4拠点判定から結び直し）
+const fairbanksHeld=(state?.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
+if(h.flags?.alsibRoute&&fairbanksHeld&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06;
 return Math.min(1.10,f);}
 function replenishmentSupplyFactor(state,base,unit){
 const owner=unit?.owner||base?.owner;

@@ -221,7 +221,9 @@
       'ussuriysk|khabarovsk': ['ussuriysk|iman','iman|khabarovsk'],
       'khabarovsk|svobodny': ['khabarovsk|birobidzhan','birobidzhan|svobodny'],
       'chita|manzhouli': ['chita|borzya','borzya|manzhouli'],
-      'vladivostok|seishin': ['vladivostok|posyet'] };
+      'vladivostok|seishin': ['vladivostok|posyet'],
+      // アメリカ本土追加（357→367）の路線分割引き継ぎ
+      'portland|san_francisco': ['portland|sacramento','sacramento|san_francisco'] };
     if (!st.historical || typeof st.historical !== 'object') st.historical = {};
     if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
     Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
@@ -339,10 +341,13 @@
     // クアラルンプール鉄鉱→クアンタン（東海岸）、シンガポール・ボーキサイト→クアラルンプール（ジョホール）、
     // マニラ鉄鉱→レガスピ（ビコール）、パレンバン・ボーキサイト→ビンタン島。
     // オハ油田は集約元が無いため、ニコラエフスク民需工場1を相殺として差し引く（工業総量不変）。
+    // アメリカ本土追加（2026-12-25）: カーン郡油田1Lvをサンフランシスコ集約から
+    // ベーカーズフィールドへ移転し、旧セーブ補完で原油総量が膨らまないようにする。
     [['kuala_lumpur', 'kuantan', 'ironMine'], ['singapore', 'kuala_lumpur', 'bauxiteMine'],
      ['manila', 'legazpi', 'ironMine'], ['batavia', 'bintan', 'bauxiteMine'],
      ['takao_tw', 'taipei', 'civilianFactory'], ['jakarta', 'bandung', 'civilianFactory'], ['beiping', 'tianjin', 'civilianFactory'],
-     ['beiping', 'tangshan', 'coalMine', 2]].forEach(([fromId, toId, key, amt = 1]) => { // 唐山は開灤炭鉱2Lvを北平集約から移転
+     ['beiping', 'tangshan', 'coalMine', 2],
+     ['san_francisco', 'bakersfield', 'oilField']].forEach(([fromId, toId, key, amt = 1]) => { // 唐山は開灤炭鉱2Lvを北平集約から移転
       const from = st.bases.find((x) => x.id === fromId);
       const toExisting = st.bases.find((x) => x.id === toId);
       if (!from?.industry || (from.industry[key] || 0) <= 0) return;
@@ -434,6 +439,7 @@
       if (q.railwayId === 'da_nang|cam_ranh' && q.targetBaseId === 'saigon') q.targetBaseId = 'cam_ranh';
     });
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
+    const resyncFollowedIds = new Set(); // 集約側占領へ追随した新拠点（周辺多数派で反転し戻さない）
     const resyncDeductions = new Map(); // 周辺追随で反転した新拠点の差引分を集約側へ返すため記録
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
       ['kobe', 'osaka'], ['kyoto', 'osaka'], ['nagasaki', 'sasebo'], ['moji', 'kitakyushu'], ['kumamoto', 'kagoshima'],
@@ -497,6 +503,7 @@
           // （初期定義で所有者が異なる分割ペアは対象外）
           if (agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
             freshNew.owner = agg.owner; freshNew.groundUnits = []; freshNew.airUnits = {};
+            resyncFollowedIds.add(newId);
             delete freshNew.airStandingOrder; delete freshNew.accessOwner;
           }
           // 進行年圧縮では定員も同率で圧縮し、守備成長の到達定員が純増しないようにする
@@ -570,6 +577,13 @@
       const pool = new Map(preExistingBases.map((b) => [b.id, b]));
       const flipDist = new Map(); // 追随の連鎖距離上限（単独占領拠点から内陸全域へ無血反転するのを防ぐ）
       const pending = new Set(missingBases.map((fb) => fb.id));
+      // 集約側占領へ追随済みの新拠点は確定として扱い、周辺多数派判定の対象から外す
+      // （アメリカ本土追加でロサンゼルスの内陸隣接が増え、追随後に反転し戻るのを防ぐ）
+      missingBases.forEach((fb) => {
+        if (resyncFollowedIds.has(fb.id) && pending.has(fb.id)) {
+          pending.delete(fb.id); pool.set(fb.id, fb); st.bases.push(fb);
+        }
+      });
       let progressed = true;
       while (progressed) {
         progressed = false;

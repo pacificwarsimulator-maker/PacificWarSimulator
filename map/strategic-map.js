@@ -15,8 +15,15 @@
   const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
   const clearLastContacts = () => lastContacts.clear(); // 新規開始・ロード時に前ゲームの残像を持ち越さない
 
-  // 投影範囲: 西66°E(インド) 〜 東246°E(114°W・米西岸), 南46°S(タスマニア・NZ南島) 〜 北58°N
-  const MIN_LON = 66.0, MAX_LON = 246.0, MIN_LAT = -46.0, MAX_LAT = 58.0;
+  // 投影範囲: 西66°E(インド) 〜 東252°E(108°W・米本土東寄り), 南46°S(タスマニア・NZ南島) 〜 北65°N
+  // （2026-12-25 東・北拡張。旧範囲は東246°E・北58°N）
+  const MIN_LON = 66.0, MAX_LON = 252.0, MIN_LAT = -46.0, MAX_LAT = 65.0;
+  // ppd（1度あたりpx）の基準スパンは旧範囲（経度180度・緯度104度）に固定する。
+  // 拡張範囲で割ると初期表示（HOME_FOCUS・倍率10.5）が約6%縮小して従来の見え方が
+  // 変わるため。パン可能範囲（bounds）だけを拡張し、既存拠点の画面座標・初期表示・
+  // LOD倍率の意味は不変。代償として最小倍率1では拡張分を含めた全域は同時に見えず、
+  // 東端・北端はパンで見る（MIN_SCALE=1はスモーク期待値のため変更しない）。
+  const PPD_SPAN_LON = 180.0, PPD_SPAN_LAT = 104.0;
   const CENTER_LAT = 22.0, CENTER_LON = 156.0, COS_REF = Math.cos((28 * Math.PI) / 180);
   const HOME_FOCUS = { lat: 38.5, lon: 133.5, scale: DETAIL_SCALE };
 
@@ -28,7 +35,7 @@
   const { getPpd, setView, focusGeo, getView, geoToPixel, pixelToGeo } =
     global.SolomonMapHelpers.createProjection({
       view, minScale: MIN_SCALE, maxScale: MAX_SCALE, margin: 32,
-      spanLon: () => MAX_LON - MIN_LON, spanLat: () => MAX_LAT - MIN_LAT,
+      spanLon: () => PPD_SPAN_LON, spanLat: () => PPD_SPAN_LAT,
       centerLat: () => CENTER_LAT, centerLon: () => CENTER_LON, cosRef: () => COS_REF,
       bounds: () => ({ minLat: MIN_LAT, maxLat: MAX_LAT, minLon: MIN_LON, maxLon: MAX_LON }),
       pad: (v) => { const p = v.scale <= 1.05 ? 48 : 24; return [p, p]; },
@@ -1119,12 +1126,12 @@
     gridLodSets(s).forEach(({ latStep, lonStep, alpha }) => {
       if (alpha <= 0.01) return;
       ctx.strokeStyle = `rgba(70,130,180,${(0.20 * alpha).toFixed(3)})`;
-      for (let lat = -36; lat <= 56; lat += latStep) {
-        const pL = geoToPixel(lat, 66, w, h), pR = geoToPixel(lat, -114, w, h);
+      for (let lat = -36; lat <= 64; lat += latStep) {
+        const pL = geoToPixel(lat, MIN_LON, w, h), pR = geoToPixel(lat, MAX_LON - 360, w, h);
         ctx.beginPath(); ctx.moveTo(pL.x, pL.y); ctx.lineTo(pR.x, pR.y); ctx.stroke();
       }
-      for (let nLon = 70; nLon <= 245; nLon += lonStep) {
-        const disp = nLon > 180 ? nLon - 360 : nLon, pT = geoToPixel(58, disp, w, h), pB = geoToPixel(-38, disp, w, h);
+      for (let nLon = 70; nLon <= 250; nLon += lonStep) {
+        const disp = nLon > 180 ? nLon - 360 : nLon, pT = geoToPixel(MAX_LAT, disp, w, h), pB = geoToPixel(-38, disp, w, h);
         ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
       }
     });
@@ -1156,12 +1163,12 @@
     gridLodSets(s).forEach(({ latStep, lonStep, alpha }) => {
       if (alpha <= 0.01) return;
       ctx.fillStyle = `rgba(130,182,224,${(0.58 * alpha).toFixed(3)})`;
-      for (let lat = -36; lat <= 56; lat += latStep) {
-        const pL = geoToPixel(lat, 66, w, h);
+      for (let lat = -36; lat <= 64; lat += latStep) {
+        const pL = geoToPixel(lat, MIN_LON, w, h);
         const text = lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`;
         if (pL.y > 16 && pL.y < h - 18 && !blocked(5, pL.y - 2, ctx.measureText(text).width)) ctx.fillText(text, 5, pL.y - 2);
       }
-      for (let nLon = 70; nLon <= 245; nLon += lonStep) {
+      for (let nLon = 70; nLon <= 250; nLon += lonStep) {
         const disp = nLon > 180 ? nLon - 360 : nLon, pB = geoToPixel(-38, disp, w, h);
         const text = disp === 180 ? '180°' : disp > 0 ? `${disp}°E` : `${Math.abs(disp)}°W`;
         if (pB.x > 24 && pB.x < w - 55 && !blocked(pB.x - 14, h - 8, ctx.measureText(text).width)) ctx.fillText(text, pB.x - 14, h - 8);
@@ -1290,7 +1297,11 @@
     // 標高による山岳積雪や乾燥地帯の季節変化は含まない。
     {
       const month = Math.min(12, Math.max(1, Math.floor(env.eraMonth || 1)));
-      const SNOW_LAT = [38.5, 39, 42, 46, 51, 55, 58, 57, 53, 48, 42, 39.5]; // 再監査: 2〜3月の北上を緩め最深雪期と合わせる // 月別の雪線緯度（北半球）
+      // 月別の雪線緯度（北半球）。再監査: 2〜3月の北上を緩め最深雪期と合わせる。
+      // 2026-12-25 北拡張（65°N）: 旧5〜9月値は北端58°Nで切れる前提の値で、そのままでは
+      // 夏のアラスカ・シベリア内陸まで真っ白になるため、晩春〜初秋だけ北へ寄せ直した
+      // （7月は地図外=積雪なし。冬期は不変）。
+      const SNOW_LAT = [38.5, 39, 42, 46, 54, 60, 66, 62, 56, 48, 42, 39.5];
       const WINTER_F = [1, 0.95, 0.7, 0.35, 0.1, 0, 0, 0, 0.05, 0.3, 0.65, 0.9];
       const SUMMER_F = [0, 0.05, 0.25, 0.55, 0.85, 1, 1, 0.95, 0.7, 0.4, 0.12, 0];
       const winterF = WINTER_F[month - 1], summerF = SUMMER_F[month - 1];
@@ -1331,9 +1342,9 @@
           }
           // 雪線以北の積雪（境界はムラで直線にしない。南端はグラデーションでぼかす）
           const snowBase = SNOW_LAT[month - 1];
-          if (snowBase < 58) {
+          if (snowBase < MAX_LAT) {
             const pts = [];
-            for (let lon = 66; lon <= 246; lon += 2) {
+            for (let lon = MIN_LON; lon <= MAX_LON; lon += 2) {
               const disp = lon > 180 ? lon - 360 : lon;
               // 経度補正: 日本海側・朝鮮北部は豪雪で雪線が南へ、華北内陸は乾燥で北へ、
               // 北米西岸は海洋性気候で北へ寄せる（緯度一本だと新潟・仙台が無雪で北京が白くなる逆転が起きる）
@@ -3979,6 +3990,8 @@
 
   global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, computeFleetScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
     lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints,
+    // 投影範囲（2026-12-25 東252°E・北65°Nへ拡張。拠点座標の範囲検証用）
+    MAP_BOUNDS: { minLat: MIN_LAT, maxLat: MAX_LAT, minLon: MIN_LON, maxLon: MAX_LON },
     // 監査用: 海判定拠点のラベル陸側方位（スモークで方位が陸側を向くことを機械検証する）
     _auditLandwardLabelAngle: landwardLabelAngle,
     // 情報レイヤー監査用: 3状態モード正規化と帯判定

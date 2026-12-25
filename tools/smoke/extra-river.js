@@ -639,7 +639,7 @@ try {
     ['iron', 'heavyOil', 'ammo', 'cement'].forEach((k) => { vl[k] = 9999; });
     const good = econ.startShipConstruction(st, vl, 'bka1124_gunboat');
     check('河川港2監査: 河川艦艇は配備先候補があれば起工でき無ければ不可、ソ連は鉄道輸送で起工できる',
-      bad.ok !== false && bad.job?.riverDeployBaseId === 'shanghai'
+      bad.ok !== false && bad.job?.riverDeployBaseId === 'sacramento' /* アメリカ本土追加: SF建造の河川艦艇配備先は自国河川港サクラメント */
       && noCand.ok === false && /配備先/.test(noCand.reason || '')
       && good.ok !== false && good.job?.riverDeployMode === 'rail',
       JSON.stringify({ bad: bad.reason, deploy: bad.job?.riverDeployBaseId,

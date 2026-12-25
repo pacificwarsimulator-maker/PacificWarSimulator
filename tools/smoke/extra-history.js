@@ -1638,9 +1638,12 @@ try {
   }));
   const kindCount = { sea: 0, river: 0, ferry: 0 };
   edges.forEach((r) => { kindCount[r.kind || 'sea']++; });
-  check('海路是正: 辺466（sea437・river19・ferry10）で保存nmが焼き込み表と完全一致',
-    edges.size === 466 && kindCount.sea === 437 && kindCount.river === 19 && kindCount.ferry === 10
-    && Object.keys(globalThis.SolomonSeaRouteNm).length === 466
+  // アメリカ本土追加（2026-12-25）で辺469（sea439・river20）。統合で海路nm表を
+  // 再生成済み（新規3辺 anchorage|kodiak=258・anchorage|sitka=721・
+  // sacramento|san_francisco=69、既存466辺のnm変化0件を実測）。全辺の完全一致を固定する。
+  check('海路是正: 辺469（sea439・river20・ferry10）で全辺の保存nmが焼き込み表と完全一致',
+    edges.size === 469 && kindCount.sea === 439 && kindCount.river === 20 && kindCount.ferry === 10
+    && Object.keys(globalThis.SolomonSeaRouteNm).length === 469
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
@@ -1716,8 +1719,8 @@ try {
     if (pairs[k]) { pairs[k].war = true; pairs[k].alignment = 'hostile'; }
   }
   const arrival = hist.seaSupplyArrival(st, 'JP');
-  check('海路是正: 封鎖グラフに河川辺19・短距離航路辺10が種別付きで参加する',
-    arrival.edges.filter((e) => e.kind === 'river').length === 19
+  check('海路是正: 封鎖グラフに河川辺20・短距離航路辺10が種別付きで参加する',
+    arrival.edges.filter((e) => e.kind === 'river').length === 20 /* サクラメント河川辺 */
     && arrival.edges.filter((e) => e.kind === 'ferry').length === 10
     && arrival.edges.every((e) => e.pass >= 0.05 && e.pass <= 1));
   // 監査追加: コリドー・アプローチ経由点列が陸上を横断しない
@@ -1796,10 +1799,10 @@ try {
     // 第2段階でオークランドは陸判定になったため、ラベル陸側寄せは不要（null）になる
     && globalThis.SolomonStrategicMap?._auditLandwardLabelAngle?.(akl) === null,
     `aklEdgeMaxNm=${aklEdgeMaxNm.toFixed(2)}`);
-  // 海岸線監査: ゲート465点は全て海面上（陸上ゲートは実行時に黙って除外されるため
+  // 海岸線監査: ゲート471点は全て海面上（地図東・北拡張2026-12-25でクック湾等6点追加。陸上ゲートは実行時に黙って除外されるため
   // データ側で固定する）。再生成ツールは未知の引数で生成物を上書きしない
   check('海岸線監査: ゲート全点が海面上で再生成ツールが未知の引数を拒否する',
-    (sr._auditGates || []).length === 465
+    (sr._auditGates || []).length === 471
     && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && fs.readFileSync(path.join(root, 'tools/build-coastline.js'), 'utf8').includes('未知の引数'));
   // 切り出し境界の是正（2026-12-22夜）: 全球化で旧境界（緯度61°/-49°・経度63°/249°）の
@@ -1943,20 +1946,106 @@ try {
     hist.setPair(st, 'US', 'SU', { alignment: 'hostile', war: true });
     check('判断13: 米ソ交戦ではALSIB係数が止まりダリストロイ分のみ残る',
       Math.abs(hist.offmapNorthSupplyFactor(st, 'SU') - 1.03) < 1e-9);
-    // 監査F5: アラスカ喪失・1946年以降はALSIB失効（ダリストロイ分は維持）
+    // アメリカ本土追加（2026-12-25）: ALSIBは引渡し地点フェアバンクスの米国保持が
+    // 継続条件。沿岸拠点の喪失だけでは止まらず、フェアバンクス喪失で止まる。
+    // 1946年以降は失効（ダリストロイ分は維持）
     hist.setPair(st, 'US', 'SU', { alignment: 'co_belligerent', war: false });
     const fRestored = hist.offmapNorthSupplyFactor(st, 'SU');
-    ['cold_bay', 'dutch_harbor', 'kodiak', 'sitka'].forEach((id) => {
+    ['cold_bay', 'dutch_harbor', 'kodiak', 'sitka', 'anchorage'].forEach((id) => {
       const b = st.bases.find((x) => x.id === id); if (b) b.owner = 'JP';
     });
-    const fNoAlaska = hist.offmapNorthSupplyFactor(st, 'SU');
-    const kodiak = st.bases.find((x) => x.id === 'kodiak'); if (kodiak) kodiak.owner = 'US';
+    const fCoastLost = hist.offmapNorthSupplyFactor(st, 'SU');
+    const fb = st.bases.find((x) => x.id === 'fairbanks'); if (fb) fb.owner = 'JP';
+    const fNoFairbanks = hist.offmapNorthSupplyFactor(st, 'SU');
+    if (fb) fb.owner = 'US';
     st.eraYear = 1946; st.eraMonth = 1;
     const f1946 = hist.offmapNorthSupplyFactor(st, 'SU');
-    check('監査F5: ALSIBはアラスカ喪失で止まり1946年以降失効する（ダリストロイ分は維持）',
-      Math.abs(fRestored - 1.03 * 1.06) < 1e-9 && Math.abs(fNoAlaska - 1.03) < 1e-9
-      && Math.abs(f1946 - 1.03) < 1e-9,
-      `f=${fRestored},${fNoAlaska},${f1946}`);
+    check('ALSIB: 沿岸喪失では止まらずフェアバンクス喪失で止まり1946年以降失効する（ダリストロイ分は維持）',
+      Math.abs(fRestored - 1.03 * 1.06) < 1e-9 && Math.abs(fCoastLost - 1.03 * 1.06) < 1e-9
+      && Math.abs(fNoFairbanks - 1.03) < 1e-9 && Math.abs(f1946 - 1.03) < 1e-9,
+      `f=${fRestored},${fCoastLost},${fNoFairbanks},${f1946}`);
+    // アラスカ防衛強化（1940年6月）: 飛行場Lv2化と守備増強、占領時は発火しない
+    const st2 = mkState(1940, 6);
+    hist.processHistoricalSystems(st2, { year: 1940, month: 6 }, []);
+    const anch = st2.bases.find((x) => x.id === 'anchorage');
+    const fair = st2.bases.find((x) => x.id === 'fairbanks');
+    const menOf2 = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+    check('アラスカ防衛: 1940年6月にエルメンドルフ／ラッド開設で飛行場Lv2・守備増強',
+      anch.airbaseLv === 2 && fair.airbaseLv === 2 && menOf2(anch) >= 1600 && menOf2(fair) >= 900,
+      `anch=${anch.airbaseLv}/${menOf2(anch)} fair=${fair.airbaseLv}/${menOf2(fair)}`);
+    // 監査担当3（2026-12-25）: ALSIB開始分岐（占領で保留→奪回で開始、米ソ交戦で保留、
+    // 失効後の初回処理では開始ログもフラグも出さない）
+    {
+      const stA = mkState(1942, 9);
+      hist.setPair(stA, 'SU', 'DE', { alignment: 'hostile', war: true });
+      hist.setPair(stA, 'US', 'SU', { alignment: 'co_belligerent' });
+      stA.bases.find((b) => b.id === 'fairbanks').owner = 'JP';
+      hist.processHistoricalSystems(stA, { year: 1942, month: 9 }, []);
+      const heldOff = !stA.historical.flags.alsibRoute;
+      stA.bases.find((b) => b.id === 'fairbanks').owner = 'US';
+      hist.processHistoricalSystems(stA, { year: 1943, month: 1 }, []);
+      const started = !!stA.historical.flags.alsibRoute
+        && Math.abs(hist.offmapNorthSupplyFactor(stA, 'SU') - 1.03 * 1.06) < 1e-9;
+      const stB = mkState(1946, 6);
+      stB.historical.flags.dalstroyGold = true;
+      hist.setPair(stB, 'SU', 'DE', { alignment: 'hostile', war: true });
+      hist.setPair(stB, 'US', 'SU', { alignment: 'co_belligerent' });
+      const logsB = [];
+      hist.processHistoricalSystems(stB, { year: 1946, month: 6 }, logsB);
+      check('ALSIB監査: フェアバンクス占領中は開始保留・奪回で開始し、1946年失効後の初回処理では開始しない',
+        heldOff && started && !stB.historical.flags.alsibRoute
+        && !logsB.some((l) => l.includes('ALSIB空路') && l.includes('始まりました'))
+        && Math.abs(hist.offmapNorthSupplyFactor(stB, 'SU') - 1.03) < 1e-9);
+    }
+    // アラスカ防衛: 二重発火なし（timelineDone消失でも部隊IDで抑止）、占領保留→
+    // 期限内奪回で発火、期限（1943年1月）経過後の奪回では発火しない
+    {
+      const anchMen = menOf2(anch); const fairMen = menOf2(fair);
+      delete st2.historical.timelineDone.alaska_defense_anchorage1940;
+      delete st2.historical.timelineDone.alaska_defense_fairbanks1940;
+      hist.processHistoricalSystems(st2, { year: 1940, month: 7 }, []);
+      const noDouble = menOf2(anch) === anchMen && menOf2(fair) === fairMen
+        && (anch.groundUnits || []).filter((u) => u.id === 'us_alaska_anchorage1940').length === 1
+        && (anch.groundUnits || []).find((u) => u.id === 'us_alaska_anchorage1940').manpower === 1500
+        && (fair.groundUnits || []).find((u) => u.id === 'us_alaska_fairbanks1940').manpower === 800;
+      const stC = mkState(1940, 6);
+      ['anchorage', 'fairbanks'].forEach((id) => { stC.bases.find((b) => b.id === id).owner = 'JP'; });
+      hist.processHistoricalSystems(stC, { year: 1940, month: 6 }, []);
+      const occupiedOff = stC.bases.find((b) => b.id === 'anchorage').airbaseLv === 1;
+      ['anchorage', 'fairbanks'].forEach((id) => { stC.bases.find((b) => b.id === id).owner = 'US'; });
+      hist.processHistoricalSystems(stC, { year: 1942, month: 12 }, []);
+      const recaptured = stC.bases.find((b) => b.id === 'anchorage').airbaseLv === 2
+        && stC.bases.find((b) => b.id === 'fairbanks').airbaseLv === 2;
+      const stD = mkState(1940, 6);
+      ['anchorage', 'fairbanks'].forEach((id) => { stD.bases.find((b) => b.id === id).owner = 'JP'; });
+      hist.processHistoricalSystems(stD, { year: 1943, month: 1 }, []);
+      ['anchorage', 'fairbanks'].forEach((id) => { stD.bases.find((b) => b.id === id).owner = 'US'; });
+      hist.processHistoricalSystems(stD, { year: 1943, month: 2 }, []);
+      const expiredOff = stD.bases.find((b) => b.id === 'anchorage').airbaseLv === 1
+        && !(stD.bases.find((b) => b.id === 'anchorage').groundUnits || [])
+          .some((u) => u.id === 'us_alaska_anchorage1940');
+      check('アラスカ防衛監査: 守備増強は動員プール原資で二重発火せず、占領保留・期限内奪回で発火・期限後は不発',
+        noDouble && occupiedOff && recaptured && expiredOff,
+        `noDouble=${noDouble} occ=${occupiedOff} recap=${recaptured} exp=${expiredOff}`);
+    }
+    // 補給到達: 内陸8件は本土補給源で到達率を保ち、アラスカは沿岸・海路喪失で
+    // 段階的に細るが孤立下限へ落ち切らない（フェアバンクスは陸路経由）
+    {
+      const stS = mkState(1942, 1);
+      hist.setPair(stS, 'JP', 'US', { alignment: 'hostile', war: true });
+      const inland = ['phoenix', 'salt_lake_city', 'sacramento', 'bakersfield', 'boise', 'spokane', 'reno', 'las_vegas'];
+      const inlandOk = inland.every((id) => hist.supplyArrivalRate(stS, 'US', id) >= 0.99)
+        && hist.supplyArrivalRate(stS, 'US', 'anchorage') >= 0.99
+        && hist.supplyArrivalRate(stS, 'US', 'fairbanks') >= 0.99;
+      ['kodiak', 'sitka', 'dutch_harbor', 'cold_bay', 'seattle'].forEach((id) => {
+        const b = stS.bases.find((x) => x.id === id); if (b) b.owner = 'JP';
+      });
+      const anchRate = hist.supplyArrivalRate(stS, 'US', 'anchorage');
+      const fairRate = hist.supplyArrivalRate(stS, 'US', 'fairbanks');
+      check('補給監査: 内陸・アラスカへ補給が届き、沿岸喪失時はアラスカ到達率が段階的に低下する',
+        inlandOk && anchRate > 0.2 && anchRate < 0.99 && Math.abs(fairRate - anchRate) < 0.01,
+        `anch=${anchRate} fair=${fairRate}`);
+    }
   }
 } catch (e) { check('判断7・13回帰(extra)', false, e.stack); }
 

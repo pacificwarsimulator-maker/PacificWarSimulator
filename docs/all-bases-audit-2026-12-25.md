@@ -56,3 +56,9 @@
 - push対象は23ファイル: `data/ground.js`、`data/strategic-world.js`、`game/historical-systems.js`、`game/logistics.js`、`game/strategic-economy.js`、`game/strategic-save.js`、`game/strategic-trade.js`、`game/weather.js`、`ui/strategic-app.js`、`ui/strategic-modals.js`、`ui/wiki.js`、スモーク6件（`tools/smoke/catalog-bases.js`、`catalog-misc.js`、`core.js`、`extra-economy.js`、`extra-history.js`、`ui.js`）、`index.html`、`strategic.html`、`docs/all-bases-audit-2026-12-25.md`、`docs/README.md`、前回残っていた全拠点点検記録・判断待ち推し案実装記録のpush結果追記。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外。
 - 検証方針: push直前に `npm install` 後 `eslint data game map ui tools` とスモーク全件を再実行する。スモークのシード再現性の揺れが知られているため、失敗時は再実行で切り分ける。
 - push後、main先頭を読み戻し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-25）
+- コミット `c330d71cd939af6d36b86a068193e6ed72fd8383`（main、承認カード承認済み、23ファイル）。
+- push直前にESLintクリーン、スモーク全件合格（全セクション「全て合格」、実時間約2分16秒）を再確認した。シード再現性の揺れは出なかった。
+- push後、main先頭が `c330d71` になっていることを読み戻して確認した。新バージョンは `v=20261225-my2g0wa6`。
+- 公開ページは応答しスタート画面が表示されるが、取得コピーはpushとほぼ同時刻でバージョン文字列も本文に含まれないため、新バージョン配信そのものは未確認。CI緑化もActions結果の読み取り手段がこの経路にないため未確認。

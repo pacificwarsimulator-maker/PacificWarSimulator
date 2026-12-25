@@ -12,7 +12,7 @@ module.exports = async function run(ctx) {
     const urbanInnate = (b) => ((b.population || 0) >= bal.urbanTier3PopThreshold && !(b.industry.cementPlant > 0)
       ? Math.min(bal.urbanTier3CementCap, Math.round((b.population || 0) * bal.urbanTier3CementPer10k)) /* 判断3 */ : 0);
     check('tier3生産ゼロ化: 固有セメントは都市型地方建材のみ、燃料ゼロ、糧食真水は人口連動、施設産出は残る',
-      t3.length === 251 /* 判断5でtier3 NEUTRAL2件追加 */ && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
+      t3.length === 260 /* 判断5 tier3 NEUTRAL2件＋アメリカ本土tier3 9件 */ && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
         && b.prodPerTurn.cement === b.innateCementProd + (b.industry.cementPlant || 0) * 40
         && b.prodPerTurn.food <= foodCap(b)
         && b.prodPerTurn.water <= (b.waterSource === 'none' ? bal.tier3NoWaterProd : foodCap(b)))
@@ -92,7 +92,7 @@ module.exports = async function run(ctx) {
     }).map((b) => b.id);
     const miss441 = missingAt(441, 359);
     const miss392 = missingAt(392, 319);
-    check('横画面: 実地図幅441x359・392x319で全357拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
+    check('横画面: 実地図幅441x359・392x319で全367拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
       miss441.length === 0 && miss392.length === 0, `441=${miss441.join(',')} 392=${miss392.join(',')}`);
     // 初期表示（ホーム）でも主要拠点ラベルが残る
     texts.length = 0;
@@ -303,10 +303,10 @@ try {
     const s2 = world.createStrategicScenarioState(sc, 'JP');
     const rp = s2.bases.filter((b) => b.riverPort);
     const riverEntries = s2.bases.flatMap((b) => b.routes.filter((r) => r.kind === 'river'));
-    return rp.length === 20 && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
-      && riverEntries.length === 38 && riverEntries.every((r) => r.riverClass);
+    return rp.length === 21 /* アメリカ本土追加でサクラメント河川港 */ && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
+      && riverEntries.length === 40 && riverEntries.every((r) => r.riverClass);
   });
-  check('河川港第1段階: 全シナリオで河川港20件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺19辺生成',
+  check('河川港第1段階: 全シナリオで河川港21件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺20辺生成',
     scenarioOk && byId.get('chongqing').portLv === 2 && byId.get('wuhan').portLv === 3
     && byId.get('nanjing').riverClass === 'lower' && byId.get('saigon').riverClass === 'lower'
     && byId.get('wuhan').riverClass === 'middle' && byId.get('chongqing').riverClass === 'upper');

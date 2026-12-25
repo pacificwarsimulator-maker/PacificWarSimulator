@@ -524,7 +524,7 @@
     ['attu', 'アッツ島（アリューシャン西部）', 'アッツ島', 'US', 52.88, 173.15, 'zone_aleutians', 3, 'small_island', 'airfield', 1, 1, false, [25, 30, 30, 40, 25], ['paramushiro', 'midway', 'kiska'], {}],
     ['dutch_harbor', 'ダッチハーバー海軍基地', 'ダッチハーバー', 'US', 53.88, -166.54, 'zone_aleutians', 2, 'medium_island', 'airfield', 3, 3, false, [100, 120, 35, 40, 100], ['adak'], {}],
     ['seattle', 'シアトル・ブレマートン軍港（北西岸工業集約）', 'シアトル', 'US', 47.60, -122.33, 'zone_us_west_coast', 2, 'major_island', 'airfield', 4, 5, true, [300, 340, 362, 332, 300], [], { ironMine: 1, steelWorks: 2, aluminumSmelter: 2, ammoFactory: 3, militaryFactory: 5, civilianFactory: 4 }], // 判断1: ボーキサイト産地（アーカンソー等）は地図外流入へ。鉄鉱・製鉄は北西岸分のみ残し東部・中西部集約分は流入で補う
-    ['san_francisco', 'サンフランシスコ・メアアイランド軍港（東海岸・中西部工業の西海岸集約）', 'サンフランシスコ', 'US', 37.78, -122.50, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [480, 520, 472, 422, 460], ['pearl_harbor', 'seattle'], { oilField: 3, refinery: 4, ironMine: 1, steelWorks: 2, aluminumSmelter: 2, ammoFactory: 4, cementPlant: 3, militaryFactory: 6, civilianFactory: 6 }], // 判断1: 油田・精油はカリフォルニア実産地。鉄鉱（五大湖等）・ボーキサイト（アーカンソー等）は地図外流入へ
+    ['san_francisco', 'サンフランシスコ・メアアイランド軍港（東海岸・中西部工業の西海岸集約）', 'サンフランシスコ', 'US', 37.78, -122.50, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [480, 520, 472, 422, 460], ['pearl_harbor', 'seattle'], { oilField: 2, refinery: 4, ironMine: 1, steelWorks: 2, aluminumSmelter: 2, ammoFactory: 4, cementPlant: 3, militaryFactory: 6, civilianFactory: 6 }], // 判断1: 精油はカリフォルニア実産地。油田は米国本土追加（2026-12-25）でカーン郡分1Lvをベーカーズフィールドへ移転し総量不変。鉄鉱（五大湖等）・ボーキサイト（アーカンソー等）は地図外流入へ
     ['san_diego', 'サンディエゴ軍港（戦闘部隊母港・南西岸工業集約）', 'サンディエゴ', 'US', 32.71, -117.16, 'zone_us_west_coast', 1, 'major_island', 'airfield', 5, 5, true, [420, 460, 472, 432, 400], ['pearl_harbor'], { refinery: 2, steelWorks: 1, ammoFactory: 4, cementPlant: 2, militaryFactory: 6, civilianFactory: 5 }],
     // 拠点拡充第3段階8件（321→329、全件tier3・工業なし。1935年施設は上書きで史実値へ）
     ['adak', 'アダック島（アリューシャン中部）', 'アダック', 'US', 51.88, -176.65, 'zone_aleutians', 3, 'small_island', 'airfield', 2, 1, false, [15, 15, 20, 25, 15], ['kiska', 'dutch_harbor'], {}],
@@ -578,7 +578,30 @@
     // 調査73.8万人、首都圏は約8万人として人口8。ラサは市街約3万人で人口3。
     // 飛行場は潜在Lv2（ウランバートル）・Lv1（ラサ）まで、1935年は未設営Lv0。
     ['ulaanbaatar', 'ウランバートル（モンゴル人民共和国首都）', 'ウランバートル', 'NEUTRAL', 47.92, 106.92, 'zone_manchuria', 3, 'major_island', 'airfield', 1, 0, false, [15, 20, 40, 40, 10], [], {}],
-    ['lhasa', 'ラサ（チベット政府所在地）', 'ラサ', 'NEUTRAL', 29.65, 91.10, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [10, 15, 25, 25, 5], [], {}]
+    ['lhasa', 'ラサ（チベット政府所在地）', 'ラサ', 'NEUTRAL', 29.65, 91.10, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [10, 15, 25, 25, 5], [], {}],
+    // アメリカ本土拠点10件（357→367、2026-12-25。docs/us-mainland-expansion-2026-12-25.md）。
+    // サクラメントのみtier2（州都・鉄道工場・中央渓谷農業・河川港）、他はtier3。
+    // 工業はサクラメント（民需2・軍需1）とベーカーズフィールド油田1（サンフランシスコ
+    // 集約分からの移転で原油総量不変）のみ。銅（アリゾナ・ユタ）は未モデル化資源のため
+    // 既存物資へ抽象化しない（鉄鋼・屑鉄へ寄せると産地錯誤になるため）。
+    // 行定義は1935年値で、飛行場・港の上限は下のcap表、1941年値は上書きで表す。
+    // 監査（2026-12-25担当2）: 1935年飛行場Lv1は全件民間飛行場で説明できる
+    // （スカイハーバー1928年・ソルトレイク郵便飛行場1920年・メリル1929年・
+    // ウィークス1923年・サタヴィル1930年・カーン郡1927年・ブース1926年・
+    // フェルツ1920年・ハバード1929年・ラスベガス1929年。軍用飛行場の先取りではない）。
+    // ボイシは現空港の用地取得が1936年だが旧ブース市営飛行場が1926年から実在する
+    // ためLv1（旧実装のLv0は是正）。サクラメント軍需1はSP鉄道工場（平均約3,000名）の
+    // 軍民両用分で、マクレラン（サクラメント航空補給廠・入居1938年）の先取りではない。
+    ['phoenix', 'フェニックス（アリゾナ州都・航空訓練潜在地）', 'フェニックス', 'US', 33.45, -112.07, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 20, 10, 10], [], {}],
+    ['salt_lake_city', 'ソルトレイクシティ（ユタ州都・オグデン兵器廠集約）', 'ソルトレイクシティ', 'US', 40.76, -111.89, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [15, 15, 30, 25, 15], [], {}],
+    ['anchorage', 'アンカレッジ（アラスカ鉄道・クック湾）', 'アンカレッジ', 'US', 61.22, -149.90, 'zone_aleutians', 3, 'major_island', 'airfield', 1, 1, false, [10, 10, 8, 10, 10], ['kodiak', 'sitka'], {}],
+    ['fairbanks', 'フェアバンクス（アラスカ内陸・タナナ川）', 'フェアバンクス', 'US', 64.84, -147.72, 'zone_aleutians', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 8, 10, 10], [], {}],
+    ['sacramento', 'サクラメント（カリフォルニア州都・サザン・パシフィック鉄道工場）', 'サクラメント', 'US', 38.58, -121.49, 'zone_us_west_coast', 2, 'major_island', 'airfield', 1, 1, false, [20, 20, 80, 70, 30], ['san_francisco'], { militaryFactory: 1, civilianFactory: 2 }],
+    ['bakersfield', 'ベーカーズフィールド（カーン郡油田）', 'ベーカーズフィールド', 'US', 35.37, -119.02, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [15, 10, 20, 15, 10], [], { oilField: 1 }],
+    ['boise', 'ボイシ（アイダホ州都）', 'ボイシ', 'US', 43.62, -116.21, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 20, 15, 10], [], {}],
+    ['spokane', 'スポケーン（ワシントン東部鉄道結節）', 'スポケーン', 'US', 47.66, -117.43, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [15, 15, 30, 25, 15], [], {}],
+    ['reno', 'リノ（ネバダ州・シエラ山脈東麓）', 'リノ', 'US', 39.53, -119.81, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 15, 12, 10], [], {}],
+    ['las_vegas', 'ラスベガス（ネバダ州・ボルダーダム近郊）', 'ラスベガス', 'US', 36.17, -115.14, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 12, 6, 10], [], {}]
   ];
 
   // === 鉄道・主要陸路ネットワーク（日満鮮・中国大陸幹線鉄道・援蒋公路） ===
@@ -649,8 +672,30 @@
     ['birobidzhan', 'jiamusi', 'アムール渡河連絡路（ビロビジャン—同江—佳木斯）'],
     ['komsomolsk', 'sovetskaya_gavan', 'シベリア鉄道バム線東端（コムソモリスク—ソヴェツカヤ・ガヴァン、1945年開通）'],
     ['alexandrovsk_sakhalinsky', 'toyohara', '樺太縦貫連絡路（アレクサンドロフスク—50度線—豊原）'],
-    ['seattle', 'portland', '米西海岸鉄道（シアトル—ポートランド）'], ['portland', 'san_francisco', '米西海岸鉄道（ポートランド—サンフランシスコ）'],
+    ['seattle', 'portland', '米西海岸鉄道（シアトル—ポートランド）'],
+    // アメリカ本土追加（2026-12-25）: ポートランド—サンフランシスコ直通は
+    // サクラメント経由へ分割。内陸網は実在幹線（GN/NP・UP・SP・ATSF）に寄せ、
+    // 鉄道の無い区間（ボイシ—リノ、ベーカーズフィールド—ラスベガス、
+    // フェニックス—ラスベガス、リノ—ラスベガス）は公路連絡路（容量160）とする。
+    ['portland', 'sacramento', '米西海岸鉄道（ポートランド—ユージーン—レディング—サクラメント）'],
+    ['sacramento', 'san_francisco', '米西海岸鉄道（サクラメント—マルティネス—サンフランシスコ）'],
     ['san_francisco', 'los_angeles', '米西海岸鉄道（サンフランシスコ—ロサンゼルス）'], ['los_angeles', 'san_diego', '米西海岸鉄道（ロサンゼルス—サンディエゴ）'],
+    ['seattle', 'spokane', '米北部鉄道（シアトル—ウェナッチー—スポケーン）'],
+    ['spokane', 'portland', '米北部鉄道（スポケーン—パスコ—コロンビア峡谷—ポートランド）'],
+    ['portland', 'boise', '米オレゴン・ショートライン（ポートランド—ペンドルトン—ボイシ）'],
+    ['boise', 'salt_lake_city', '米オレゴン・ショートライン（ボイシ—ポカテッロ—オグデン—ソルトレイクシティ）'],
+    ['boise', 'reno', '米内陸公路連絡路（ボイシ—ウィネマッカ—リノ）'],
+    ['salt_lake_city', 'reno', '米ユタ・ネバダ鉄道（ソルトレイクシティ—オグデン—ウィネマッカ—リノ）'],
+    ['reno', 'sacramento', '米シエラ越え鉄道（リノ—トラッキー—ドナー峠—サクラメント）'],
+    ['sacramento', 'bakersfield', '米サン・ホアキン鉄道（サクラメント—ストックトン—フレズノ—ベーカーズフィールド）'],
+    ['bakersfield', 'los_angeles', '米テハチャピ鉄道（ベーカーズフィールド—テハチャピ峠—ロサンゼルス）'],
+    ['bakersfield', 'las_vegas', '米内陸公路連絡路（ベーカーズフィールド—バーストウ—ラスベガス）'],
+    ['las_vegas', 'los_angeles', '米南西鉄道（ラスベガス—バーストウ—ロサンゼルス）'],
+    ['las_vegas', 'salt_lake_city', '米南西鉄道（ラスベガス—カリエンテ—プロボ—ソルトレイクシティ）'],
+    ['phoenix', 'las_vegas', '米砂漠公路連絡路（フェニックス—キングマン—ボルダーダム—ラスベガス）'],
+    ['phoenix', 'los_angeles', '米南西鉄道（フェニックス—ユマ—インディオ—ロサンゼルス）'],
+    ['reno', 'las_vegas', '米内陸公路連絡路（リノ—トノパー—ラスベガス）'],
+    ['anchorage', 'fairbanks', 'アラスカ鉄道（アンカレッジ—タルキートナ—デナリ—ネナナ—フェアバンクス）'],
     ['nanjing', 'hefei', '寧合公路（南京—合肥）'], ['hefei', 'wuhan', '合漢公路（合肥—武漢）'],
     ['zhengzhou', 'xiangyang', '平漢線連絡路（鄭州—信陽—襄陽）'], ['xiangyang', 'wuhan', '漢襄公路（襄陽—武漢）'], ['xiangyang', 'yichang', '襄宜公路（襄陽—宜昌）'],
     ['yichang', 'yueyang', '長江水運（宜昌—岳陽）'], ['yichang', 'chongqing', '長江水運・三峡航路（宜昌—重慶）'],
@@ -775,7 +820,26 @@
     'hanzhong|chongqing':[[32.07,107.47],[31.21,107.47]], 'gwangju|mokpo':[[35.03,126.71]],
     'xuzhou|bengbu':[[33.65,116.96]], 'bengbu|nanjing':[[32.78,117.99],[32.30,118.32]], 'hefei|bengbu':[[32.63,117.02]], 'wuhan|yueyang':[[29.84,114.32]], 'yueyang|changsha':[[28.80,113.08]], 'yichang|yueyang':[[30.35,112.25],[29.85,112.85]], 'buna|kokoda':[[-8.95,148.05],[-9.05,147.85]], 'kokoda|port_moresby':[[-9.05,147.55],[-9.30,147.30]], 'adelaide|alice_springs':[[-34.5,138.7],[-33.8,138.6],[-33.2,138.2],[-32.49,137.77],[-31.5,137.9],[-30.5,137.8],[-29.65,138.06],[-28.5,136.8],[-27.55,135.45],[-26.5,135.0],[-25.58,134.58],[-24.7,134.2]], 'alice_springs|darwin':[[-19.65,134.19],[-14.46,132.26]],
     'komsomolsk|sovetskaya_gavan':[[50.20,138.50],[49.50,139.50]], 'alexandrovsk_sakhalinsky|toyohara':[[50.10,142.50],[49.20,142.50],[48.20,142.50],[47.50,142.50]],
-    'seattle|portland':[[46.60,-122.75]], 'portland|san_francisco':[[44.00,-123.10],[42.00,-122.60],[40.50,-122.40],[38.60,-122.60]],
+    'seattle|portland':[[46.60,-122.75]],
+    // アメリカ本土追加（2026-12-25）: 実在幹線の経由地
+    'portland|sacramento':[[44.05,-123.09],[42.33,-122.87],[40.59,-122.39]],
+    'sacramento|san_francisco':[[38.02,-122.13]],
+    'seattle|spokane':[[47.42,-120.31],[47.32,-119.55]],
+    'spokane|portland':[[46.24,-119.10],[45.60,-121.18]],
+    'portland|boise':[[45.67,-118.79],[44.77,-117.83]],
+    'boise|salt_lake_city':[[42.87,-112.45],[41.22,-111.97]],
+    'boise|reno':[[42.10,-117.90],[40.97,-117.73]],
+    'salt_lake_city|reno':[[41.22,-111.97],[40.97,-117.73]],
+    'reno|sacramento':[[39.33,-120.18]],
+    'sacramento|bakersfield':[[37.96,-121.29],[36.74,-119.79]],
+    'bakersfield|los_angeles':[[35.13,-118.45]],
+    'bakersfield|las_vegas':[[34.90,-117.02]],
+    'las_vegas|los_angeles':[[34.90,-117.02]],
+    'las_vegas|salt_lake_city':[[37.61,-114.51],[38.40,-112.98],[40.23,-111.66]],
+    'phoenix|las_vegas':[[35.19,-114.05]],
+    'phoenix|los_angeles':[[32.69,-114.62],[33.72,-116.22]],
+    'reno|las_vegas':[[38.07,-117.23]],
+    'anchorage|fairbanks':[[61.32,-149.57],[61.42,-149.45],[61.58,-149.44],[62.32,-150.11],[63.73,-148.91],[64.56,-149.09]], // クニック湾東岸（イーグルリバー・チュギアク）経由。直線だと湾を切る（統合2026-12-25）
     'san_francisco|los_angeles':[[37.70,-122.10],[37.30,-121.90],[36.70,-121.50],[35.60,-120.60],[34.90,-120.20],[34.40,-119.30],[34.10,-118.30]], 'los_angeles|san_diego':[[33.70,-117.90],[33.35,-117.30]]
   };
   const RAIL_CHOKEPOINTS = {
@@ -783,6 +847,7 @@
     'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'fuzhou|xiamen':'ferry',
     'shijiazhuang|taiyuan':'pass', 'hanoi|kunming':'pass', 'bengbu|nanjing':'ferry', 'savannakhet|da_nang':'pass', 'savannakhet|khorat':'ferry', 'buna|kokoda':'pass', 'kokoda|port_moresby':'pass',
     'lanzhou|lhasa':'pass', 'chengdu|lhasa':'pass',
+    'reno|sacramento':'pass', 'bakersfield|los_angeles':'pass', // ドナー峠・テハチャピ峠（2026-12-25）
     'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'calcutta|chittagong':'ferry', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'birobidzhan|jiamusi':'ferry', 'posyet|rajin':'ferry', 'alexandrovsk_sakhalinsky|toyohara':'pass', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dimapur|imphal':'pass', 'calcutta|dimapur':'ferry', 'imphal|kalewa':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
   // 軌間係数: 広軌が大容量、メートル軌・狭軌は小容量（改軌で標準軌容量へ寄る）
@@ -798,6 +863,7 @@
       : /西北公路/.test(name) ? 80 // 迪化—玉門—蘭州の戈壁公路は距離減衰が無い分、容量で表現する
       : /長江水運/.test(name) ? 495 // 長江幹線は定期汽船の動脈で標準軌鉄道並み（三峡区間は要衝で減衰）
       : /東海道|満鉄本線|山陽本線/.test(name) ? 900
+      : /アラスカ鉄道/.test(name) ? 120 // 単線・遠隔路線で本土幹線（550）並みにしない（2026-12-25）
       : /中央豪州鉄道/.test(name) ? 200 // 狭軌・単線の遠隔路線（容量は軌間係数0.7適用後140）
       : /スチュアート・ハイウェイ連絡路/.test(name) ? 70 // 未舗装の長距離連絡路。ダーウィン陸上補給は中継容量に限定
       : /大陸横断鉄道/.test(name) ? 330
@@ -865,7 +931,10 @@
     ['komsomolsk', 'khabarovsk', [[49.55, 136.65]], 'middle'],
     ['komsomolsk', 'nikolaevsk', [[52.05, 138.85], [53.14, 140.73]], 'middle'],
     // シアク川（ペカンバルは河川港。河口からマラッカ海峡経由でシンガポールへ）
-    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]], true, 'middle'] // 第4要素=海峡区間を含む（seaSegment。封鎖で洋上艦隊圧・護衛が効く）
+    ['pekanbaru', 'singapore', [[0.85, 101.9], [1.47, 102.1], [1.3, 103.2]], true, 'middle'], // 第4要素=海峡区間を含む（seaSegment。封鎖で洋上艦隊圧・護衛が効く）
+    // サクラメント川（2026-12-25）: サンフランシスコ湾—デルタ—サクラメントの河川航路。
+    // 1935年は深水路（1963年）以前のため上流区分（小型輸送船のみ）・港Lv1に抑える
+    ['san_francisco', 'sacramento', [[38.02, -122.13], [38.15, -121.85]], 'upper']
   ];
   const seaRouteKeyOf = (a, b) => [a, b].sort().join('|');
   const riverRouteViaOf = (a, b) => {
@@ -1729,7 +1798,11 @@
     los_angeles: 70, portland: 30, sitka: 0, cold_bay: 0,
     sovetskaya_gavan: 0, posyet: 1, iman: 1, borzya: 1, alexandrovsk_sakhalinsky: 1, birobidzhan: 1,
     // 判断5（355→357）: ウランバートル市街約4万（1935年）、ラサ市街約3万
-    ulaanbaatar: 4, lhasa: 3
+    ulaanbaatar: 4, lhasa: 3,
+    // アメリカ本土追加（357→367、2026-12-25）: 1930年国勢調査の市人口を万人へ丸めた概数。
+    // アンカレッジ約0.2万・フェアバンクス約0.2万は0として明示（都市消費は下限で賄う）
+    phoenix: 5, salt_lake_city: 14, anchorage: 0, fairbanks: 0, sacramento: 9,
+    bakersfield: 3, boise: 2, spokane: 11, reno: 2, las_vegas: 1
   };
 
   function createStrategicBases(scenarioId = 'long_1935_01_01') {
@@ -1856,6 +1929,14 @@
         else if (id === 'sovetskaya_gavan') { portLv = 1; airLv = 0; }
         else if (['posyet', 'alexandrovsk_sakhalinsky', 'cold_bay'].includes(id)) { airLv = 0; }
         else if (id === 'sitka') { airLv = 1; }
+        // アメリカ本土追加 1941年12月: エルメンドルフ／ラッド（1940年）、ルーク／
+        // ウィリアムズ（1941年）、ヒル（1940年）、マクレラン／マザー、ミンター（1941年）、
+        // ラスベガス陸軍飛行場（1941年。ネリス命名は1950年）、ガイガー（1941年）、
+        // ガウエン（1941年命名・陸軍借用、滑走路は1938年完成）の訓練・防衛飛行場を
+        // Lv2で表す。リノはハバード飛行場Lv1のまま（軍用ステッド飛行場は1942年）。
+        // フェアチャイルド（スポケーン航空補給廠）は1942年建設のため上限Lv3で表し
+        // 1941年には出さない
+        else if (['anchorage', 'fairbanks', 'phoenix', 'salt_lake_city', 'sacramento', 'bakersfield', 'las_vegas', 'spokane', 'boise'].includes(id)) { airLv = 2; }
       }
 
       const buildInitialGround = () => {
@@ -2075,11 +2156,11 @@
           MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
           SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
-        const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 100, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 200, sandakan: 200, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 900, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 50, madang: 50, guam: 250, townsville: 250, rabaul: 50, port_moresby: 150, ahmedabad: 800, nagpur: 1200, hyderabad: 1500, bangalore: 1200, dibrugarh: 600, imphal: 400, adelaide: 1800, canberra: 400, hobart: 600, cairns: 250, thursday_island: 50, rockhampton: 600, newcastle_au: 1200, fremantle: 800, broome: 200, port_hedland: 200, christchurch: 1200, buin: 50, nauru: 50, biak: 50, morotai: 50, pago_pago: 100, kota_bharu: 100, songkhla: 100, prachuap: 200, chumphon: 100, akyab: 300, clark: 800, lingayen: 100, kendari: 100, pontianak: 300, kuala_lumpur: 600, manila: 1200, aitape: 50, finschhafen: 50, merauke: 100, yenangyaung: 100, pekanbaru: 100, kalewa: 50, kuantan: 100, pattani: 200, tavoy: 200, aparri: 100, tacloban: 100, semarang: 600, bali: 200, mandalay: 950, moulmein: 800, cebu: 700, toungoo: 700, meiktila: 300, labuan: 100, jesselton: 100, port_blair: 100, los_angeles: 600, portland: 400, sitka: 100, seattle: 1300, san_diego: 1200, sovetskaya_gavan: 350, posyet: 1500, iman: 2000, borzya: 2500, alexandrovsk_sakhalinsky: 400, birobidzhan: 2500, komsomolsk: 2150 }; // 第4段階B: 新拠点と集約側（シアトル・サンディエゴ・コムソモリスク）の分割守備
+        const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 100, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 200, sandakan: 200, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 900, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 50, madang: 50, guam: 250, townsville: 250, rabaul: 50, port_moresby: 150, ahmedabad: 800, nagpur: 1200, hyderabad: 1500, bangalore: 1200, dibrugarh: 600, imphal: 400, adelaide: 1800, canberra: 400, hobart: 600, cairns: 250, thursday_island: 50, rockhampton: 600, newcastle_au: 1200, fremantle: 800, broome: 200, port_hedland: 200, christchurch: 1200, buin: 50, nauru: 50, biak: 50, morotai: 50, pago_pago: 100, kota_bharu: 100, songkhla: 100, prachuap: 200, chumphon: 100, akyab: 300, clark: 800, lingayen: 100, kendari: 100, pontianak: 300, kuala_lumpur: 600, manila: 1200, aitape: 50, finschhafen: 50, merauke: 100, yenangyaung: 100, pekanbaru: 100, kalewa: 50, kuantan: 100, pattani: 200, tavoy: 200, aparri: 100, tacloban: 100, semarang: 600, bali: 200, mandalay: 950, moulmein: 800, cebu: 700, toungoo: 700, meiktila: 300, labuan: 100, jesselton: 100, port_blair: 100, los_angeles: 600, portland: 400, sitka: 100, seattle: 1300, san_diego: 1200, phoenix: 100, salt_lake_city: 200, anchorage: 100, fairbanks: 100, sacramento: 300, bakersfield: 50, boise: 50, spokane: 100, reno: 50, las_vegas: 50, sovetskaya_gavan: 350, posyet: 1500, iman: 2000, borzya: 2500, alexandrovsk_sakhalinsky: 400, birobidzhan: 2500, komsomolsk: 2150 }; // 第4段階B: 新拠点と集約側（シアトル・サンディエゴ・コムソモリスク）の分割守備
         const [gName0, presetMp, org, eq] = presets[owner] || [`${short}守備・警備隊`, portLv >= 4 ? 1800 : 800, 100, is1935 ? (owner === 'US' && portLv >= 4 ? { us_5in51_coastal: 2 } : {}) : { us_90mm_aa: 8, bofors_40mm: 8, lvt_amtrac: 6 }];
         const isSmallMan = is1935 && owner === 'MAN' && SMALL_GARRISON_1935[id];
         const gName = id === 'noumea' ? '仏領ニューカレドニア植民地歩兵大隊' : isSmallMan ? gName0.replace('警備旅団', '警備隊') : gName0;
-        const NEW20_SMALL = ['buin','biak','morotai','pago_pago','nauru','kota_bharu','songkhla','prachuap','chumphon','akyab','clark','lingayen','kendari','pontianak','aitape','finschhafen','merauke','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','semarang','bali','thursday_island','toungoo','meiktila','labuan','jesselton','port_blair','miri','sandakan','los_angeles','portland','sitka','seattle','san_diego','sovetskaya_gavan','posyet','iman','borzya','alexandrovsk_sakhalinsky','birobidzhan','komsomolsk'].includes(id); // 第4段階A・Bの小守備も1941年シナリオでプリセットへ戻さない
+        const NEW20_SMALL = ['buin','biak','morotai','pago_pago','nauru','kota_bharu','songkhla','prachuap','chumphon','akyab','clark','lingayen','kendari','pontianak','aitape','finschhafen','merauke','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','semarang','bali','thursday_island','toungoo','meiktila','labuan','jesselton','port_blair','miri','sandakan','los_angeles','portland','sitka','seattle','san_diego','phoenix','salt_lake_city','anchorage','fairbanks','sacramento','bakersfield','boise','spokane','reno','las_vegas','sovetskaya_gavan','posyet','iman','borzya','alexandrovsk_sakhalinsky','birobidzhan','komsomolsk'].includes(id); // 第4段階A・Bの小守備も1941年シナリオでプリセットへ戻さない
         const mp = (is1935 || NEW20_SMALL) && SMALL_GARRISON_1935[id] ? SMALL_GARRISON_1935[id] : presetMp;
         return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: (is1935 && SMALL_GARRISON_1935[id] && (owner === 'UK' || owner === 'AU')) ? (owner === 'AU' ? 88 : 92) : org, equipment: isSmallMan ? { type92_hmg: 6, type38_75mm: 4 } : eq }];
       };
@@ -2138,8 +2219,8 @@
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa','bengbu','yueyang','savannakhet'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
-        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel', 'sitka'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1, los_angeles: 4, portland: 2, sitka: 2, cold_bay: 3, sovetskaya_gavan: 2, posyet: 2, iman: 2, borzya: 2, alexandrovsk_sakhalinsky: 2, birobidzhan: 2, ulaanbaatar: 2, lhasa: 1 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0, los_angeles: 5, portland: 3, sitka: 2, cold_bay: 2, sovetskaya_gavan: 3, posyet: 2, iman: 0, borzya: 0, alexandrovsk_sakhalinsky: 3, birobidzhan: 0, ulaanbaatar: 0, lhasa: 0 }[id]; if (cap == null && rawPortLv === 0) return 0; // 内陸拠点に港上限を持たせない（全拠点点検2026-12-25）
+        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa','bengbu','yueyang','savannakhet','sacramento'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
+        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel', 'sitka'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1, los_angeles: 4, portland: 2, sitka: 2, cold_bay: 3, sovetskaya_gavan: 2, posyet: 2, iman: 2, borzya: 2, alexandrovsk_sakhalinsky: 2, birobidzhan: 2, ulaanbaatar: 2, lhasa: 1, phoenix: 3, salt_lake_city: 3, anchorage: 3, fairbanks: 3, sacramento: 3, bakersfield: 2, boise: 2, spokane: 3, reno: 2, las_vegas: 2 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0, los_angeles: 5, portland: 3, sitka: 2, cold_bay: 2, sovetskaya_gavan: 3, posyet: 2, iman: 0, borzya: 0, alexandrovsk_sakhalinsky: 3, birobidzhan: 0, ulaanbaatar: 0, lhasa: 0, phoenix: 0, salt_lake_city: 0, anchorage: 2, fairbanks: 0, sacramento: 2, bakersfield: 0, boise: 0, spokane: 0, reno: 0, las_vegas: 0 }[id]; if (cap == null && rawPortLv === 0) return 0; // 内陸拠点に港上限を持たせない（全拠点点検2026-12-25）
           return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,

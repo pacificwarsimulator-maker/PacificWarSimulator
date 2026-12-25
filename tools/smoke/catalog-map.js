@@ -591,7 +591,7 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 112 // 地形・地理データ細部2026-12-22＋残り2026-12-24（steppe/savanna/tundra追加）
+    smap.TERRAIN_REGIONS.length === 124 // 地形・地理データ細部2026-12-22＋残り2026-12-24＋地図東・北拡張2026-12-25（アラスカ・ロッキー・シベリア北部等12件追加）
     && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest', 'steppe', 'savanna', 'tundra'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
@@ -603,7 +603,7 @@ try {
       const count = (k) => R.filter((r) => r.kind === k).length;
       return gd.BATHYMETRY.filter((f) => f.type === 'trench').length === 14
         && gd.BATHYMETRY.every((f) => f.coords.length >= 4 && f.coords.flat().every(Number.isFinite))
-        && count('plateau') === 3 && count('forest') === 12 && count('mountain') === 44
+        && count('plateau') === 4 && count('forest') === 14 && count('mountain') === 50 // 地図東・北拡張2026-12-25: コロラド高原・アラスカ/シベリアタイガ・アラスカ山脈等
         && R.some((r) => r.kind === 'plateau' && r.lat === 33.0 && r.lon === 86.0) // チベット高原
         && !R.some((r) => r.kind === 'mountain' && r.lat === 32.5 && r.lon === 88.0) // 旧チベット山地楕円は残らない
         && R.some((r) => r.kind === 'mountain' && r.lat === 36.5 && r.lon === 85.0) // 崑崙
@@ -650,10 +650,10 @@ try {
       const bordersAt = (y) => gd.POLITICAL_BORDERS
         .filter((b) => (b.fromYear == null || y >= b.fromYear) && (b.toYear == null || y <= b.toYear)).length;
       return atollLand && bathyFree
-        && count('steppe') === 5 && count('savanna') === 5 && count('tundra') === 3 && count('plain') === 16
-        && gd.POLITICAL_BORDERS.length === 26 // 監査2026-12-24: 東パキスタン2線追加・満州北境全期間化・タイ仏印返還1947年化・陝甘寧存続
-        && bordersAt(1935) === 15 && bordersAt(1941) === 18 && bordersAt(1945) === 19
-        && bordersAt(1946) === 16 && bordersAt(1947) === 19; })());
+        && count('steppe') === 5 && count('savanna') === 5 && count('tundra') === 4 && count('plain') === 17 // 地図東・北拡張2026-12-25: ユーコンdeltaツンドラ・スネーク川平原
+        && gd.POLITICAL_BORDERS.length === 27 // 監査2026-12-24＋地図東・北拡張2026-12-25: アラスカ―カナダ141°W線追加（全年代+1）
+        && bordersAt(1935) === 16 && bordersAt(1941) === 19 && bordersAt(1945) === 20
+        && bordersAt(1946) === 17 && bordersAt(1947) === 20; })());
   check('地形残り監査: 非渡船via全点陸上・補完リング生成物一致（2026-12-24）',
     (() => { const sr = globalThis.SolomonSeaRoute;
       const rail = globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS;
@@ -803,5 +803,93 @@ try {
     calls3.some((c) => c[0] === 'quadraticCurveTo')
     && calls3.every((c) => c.slice(1).every(Number.isFinite)), `calls=${calls3.length}`);
 } catch (e) { check('戦略マップ第3段階回帰', false, e.stack); }
+
+// 地図東・北拡張監査回帰（2026-12-25）: 初期表示不変・パン範囲・新拠点の中心表示と
+// 選択・死にラベルなし・地形/国境/河川/ゲート整合・海路グリッド一致・セーブ非対象
+try {
+  const smap = globalThis.SolomonStrategicMap;
+  const sr = globalThis.SolomonSeaRoute, gd = globalThis.SolomonGeoData;
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const norm = (lon) => (lon < -30 ? lon + 360 : lon);
+  check('東北拡張監査: 投影範囲は東252°E・北65°Nで海路グリッドと一致（83,179セル）',
+    smap.MAP_BOUNDS.minLon === 66 && smap.MAP_BOUNDS.maxLon === 252
+    && smap.MAP_BOUNDS.minLat === -46 && smap.MAP_BOUNDS.maxLat === 65
+    && sr._auditGridBounds.minLon === 66 && sr._auditGridBounds.maxLon === 252
+    && sr._auditGridBounds.minLat === -46 && sr._auditGridBounds.maxLat === 65
+    && (Math.floor((65 + 46) / sr._auditGridBounds.step) + 1)
+      * (Math.floor((252 - 66) / sr._auditGridBounds.step) + 1) === 83179);
+  smap.resetView(441, 359);
+  const home = smap.getView();
+  check('東北拡張監査: 初期表示（ホーム倍率10.5・offset）が拡張前と一致',
+    home.scale === 10.5 && Math.abs(home.offsetX - 536.8125) < 1e-6
+    && Math.abs(home.offsetY - 445.8504) < 1e-3,
+    `offset=${home.offsetX},${home.offsetY}`);
+  // 詳細倍率で新拠点が中心表示・選択できる（フェアバンクスだけ北端クランプで
+  // 中心より約20px上に出るが、ラベル・当たり判定は成立する）
+  const centerOk = ['phoenix', 'anchorage'].every((id) => {
+    const b = byId.get(id);
+    smap.focusGeo(b.lat, b.lon, smap.DETAIL_SCALE, 441, 359);
+    const p = smap.geoToPixel(b.lat, b.lon, 441, 359);
+    return Math.abs(p.x - 220.5) < 0.01 && Math.abs(p.y - 179.5) < 0.01
+      && smap.findHitUnit(p.x, p.y, 441, 359, st.bases, st.fleets, 'JP', 1935, 1,
+        { selectedType: 'base', selectedId: id })?.item?.id === id;
+  });
+  const fb = byId.get('fairbanks');
+  smap.focusGeo(fb.lat, fb.lon, smap.DETAIL_SCALE, 441, 359);
+  const fbPx = smap.geoToPixel(fb.lat, fb.lon, 441, 359);
+  check('東北拡張監査: フェニックス・アンカレッジは詳細倍率で画面中心、フェアバンクスは北端クランプ内（中心上約20px）で選択可',
+    centerOk && Math.abs(fbPx.x - 220.5) < 0.01 && fbPx.y > 150 && fbPx.y < 170
+    && smap.findHitUnit(fbPx.x, fbPx.y, 441, 359, st.bases, st.fleets, 'JP', 1935, 1,
+      { selectedType: 'base', selectedId: 'fairbanks' })?.item?.id === 'fairbanks',
+    `fb=${fbPx.x},${fbPx.y}`);
+  // 最小倍率でも東端252°E・北端65°Nへパンで到達できる（端が画面内に入る）
+  smap.setView(1, -1e9, 1e9, 441, 359);
+  const eastPx = smap.geoToPixel(40, -108, 441, 359);
+  const northPx = smap.geoToPixel(65, 180, 441, 359);
+  check('東北拡張監査: 最小倍率1で東端252°E・北端65°Nがパン範囲内（画面内へ入る）',
+    eastPx.x > 0 && eastPx.x < 441 && northPx.y > 0 && northPx.y < 359,
+    `eastX=${eastPx.x} northY=${northPx.y}`);
+  check('東北拡張監査: 地理ラベル109件に投影外の死にラベルがなく、新6件の陸海が正しい',
+    smap.GEO_LABELS.length === 109
+    && smap.GEO_LABELS.every((g) => g.lat >= -46 && g.lat <= 65 && norm(g.lon) >= 66 && norm(g.lon) <= 252)
+    && [['アラスカ', true], ['チュクチ', true], ['ロッキー山脈', true], ['グレートベースン', true],
+      ['クック湾', false], ['プリンス・ウィリアム湾', false]]
+      .every(([name, land]) => { const g = smap.GEO_LABELS.find((x) => x.label === name);
+        return g && sr.isLand(g.lat, g.lon) === land; }));
+  check('東北拡張監査: 地形124件の新12件は全中心が陸上、国境27件は東108°W・北65°Nまで届く',
+    smap.TERRAIN_REGIONS.length === 124
+    && smap.TERRAIN_REGIONS.slice(-12).every((r) => sr.isLand(r.lat, r.lon))
+    && gd.POLITICAL_BORDERS.length === 27
+    && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 49 && lo === -108))
+    && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 65 && lo === -141)));
+  check('東北拡張監査: 河川148・湖36件、新規河川が北端・東端側へ届き合流点が一致する',
+    smap.INLAND_WATERWAYS.filter((w) => w.type === 'river').length === 148
+    && smap.INLAND_WATERWAYS.filter((w) => w.type === 'lake').length === 36
+    && ['ユーコン川', 'タナナ川', 'カスコクウィム川', 'マッケンジー川', 'レナ川下流']
+      .every((name) => smap.INLAND_WATERWAYS.some((w) => w.name === name))
+    && (() => { const yukon = smap.INLAND_WATERWAYS.find((w) => w.name === 'ユーコン川');
+      const tanana = smap.INLAND_WATERWAYS.find((w) => w.name === 'タナナ川');
+      return yukon.coords.some(([la, lo]) => la === 65.2 && lo === -152.1)
+        && JSON.stringify(tanana.coords[tanana.coords.length - 1]) === '[65.2,-152.1]'; })());
+  check('東北拡張監査: 海路ゲート471点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
+    sr._auditGates.length === 471 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
+    && ['kodiak', 'sitka'].every((id) => {
+      const a = byId.get('anchorage'), b = byId.get(id);
+      const pts = [[a.lat, a.lon], ...sr.buildSeaWaypoints([a.lat, a.lon], [b.lat, b.lon])];
+      return pts.length >= 3 && pts.slice(1).every((p, i) =>
+        !sr.segmentLand(pts[i], p, i === 0 ? 0.4 : 0, i === pts.length - 2 ? 0.4 : 0).crosses);
+    }));
+  // 表示位置はセーブ対象外（v3不変）。フェアバンクス表示中に保存しても view は入らない
+  smap.focusGeo(fb.lat, fb.lon, smap.DETAIL_SCALE, 441, 359);
+  const saved = JSON.parse(api.exportStrategicSaveData(st));
+  check('東北拡張監査: セーブ形式v3のまま表示位置（view/offset）を含まない',
+    saved.saveFormatVersion === 3 && !('view' in saved)
+    && !JSON.stringify(saved).includes('offsetX'));
+  const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  check('東北拡張監査: 経緯線は64°N・110°W（250°E）まで、雪線は夏に北へ寄せ直し済み',
+    mapSrc.includes('lat <= 64') && mapSrc.includes('nLon <= 250')
+    && mapSrc.includes('const SNOW_LAT = [38.5, 39, 42, 46, 54, 60, 66, 62, 56, 48, 42, 39.5]'));
+} catch (e) { check('地図東・北拡張監査回帰', false, e.stack); }
 
 };

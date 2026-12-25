@@ -98,7 +98,7 @@
   // 2026-12-19コロンバンガラ追加で331拠点初期状態の実測へ再校正（UK糧食自給+8/Tを反映）（tier3生産ゼロ化・拠点拡充・
   // 米西海岸アルミ精錬是正を反映）。独伊は地図外のため基準値をそのまま現在消費とする。
   const DOMESTIC_DEMAND_REFERENCE = {
-    US: { crudeOil: 720, ironOre: 360, iron: 1050, /* 判断14: 東海岸建造6隻を回航方式化しジョブ需要11を除外 */ bauxite: 320, coal: 534, scrapIron: 300, machineTools: 143 }, // 石炭=施設500+商船地図内分34
+    US: { crudeOil: 720, ironOre: 360, iron: 1050, /* 判断14: 東海岸建造6隻を回航方式化しジョブ需要11を除外 */ bauxite: 320, coal: 534, scrapIron: 300, machineTools: 150 }, // 石炭=施設500+商船地図内分34。工作機械はサクラメント追加（軍需1・民需2の維持需要+7）で143→150（2026-12-25）
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 22 },
     UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 252, scrapIron: 100, machineTools: 81, coal: 182 }, // 石炭=施設150+商船地図内分32
     AU: { ironOre: 120, bauxite: 0, food: 121, scrapIron: 100 },
