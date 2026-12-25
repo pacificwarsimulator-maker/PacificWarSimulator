@@ -51,13 +51,20 @@ try {
   check('兵器図鑑: 艦艇430・航空機408・陸上装備368の全1206件を収録',
     all.length === 1206 && byKind('ship') === 430 && byKind('air') === 408 && byKind('ground') === 368,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
-  check('兵器図鑑: 全件に解説とゲームでの働きがある',
-    all.every((e) => e.name && e.desc && e.commentary && e.categoryLabel));
+  // 自動生成の「ゲームでの働き」は諸元表の言い換えにすぎないため削除
+  // （2026-12-25 解説文検証）。解説（desc）と史実エピソードは全件残す。
+  check('兵器図鑑: 全件に解説があり、自動生成の定型解説はない',
+    all.every((e) => e.name && e.desc && e.categoryLabel && !('commentary' in e)));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
   check('兵器図鑑: 史実エピソード全1206件で全キーが実在兵器',
     epKeys.length === 1206 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
+  // 解説文検証の監査（2026-12-25）: 定型締め削除で文末が読点のまま
+  // 切れた未完文（ka_tsu・a2n_90・d4y_4）と開発者用語「本型」の残存を防ぐ。
+  check('兵器図鑑: エピソードは全件句点で終わり開発者用語が残っていない',
+    all.every((e) => e.episode.endsWith('。') && !/(^|[^基])本型/.test(e.episode)
+      && !e.episode.includes('抽象') && !e.episode.includes('図鑑イラスト')));
   // エピソード分類の削除（2026-12-21）: 全件にエピソードがあるため
   // 「エピソード有のみ」絞り込みと一覧の「／エピソード有」表示は不要。
   // 本文（詳細の史実エピソード）と本文検索は残す。
@@ -139,7 +146,7 @@ try {
   }
   const encHtml = enc.renderHtml({ query: '大和', kind: 'ship' });
   check('兵器図鑑: 艦艇詳細に艦影SVGと性能が描画される',
-    encHtml.includes('<svg') && encHtml.includes('大和型') && encHtml.includes('ゲームでの働き'));
+    encHtml.includes('<svg') && encHtml.includes('大和型') && !encHtml.includes('ゲームでの働き') && encHtml.includes('史実エピソード'));
   // 兵器イラスト（2026-12-19 第1段階）: 神州丸は図鑑で通常絵のみ、
   // 未登録は現行表示、manifestとディスク上の画像が一致する
   {
@@ -260,13 +267,11 @@ try {
     check('兵器イラスト: 四五式15cm加農砲と八九式15cm加農砲を混同しない',
       coastal15Html.includes('四五式15cm加農砲（要塞砲）')
       && coastal15Html.includes('1912年制式の50口径重沿岸砲')
-      && coastal15Html.includes('八九式15cm加農砲とは別物')
-      && coastal15Html.includes('改造固定式では仰角43度・約22.6km')
       && coastal15Html.includes('建造・生産解禁年（ゲーム内）')
       && coastal15Html.includes('1943年')
       && !coastal15Html.includes('機甲部隊の天敵')
       && !coastal15Html.includes('攻勢の火力支援')
-      && coastal15Html.includes('沿岸砲として、接近する敵艦隊へ重い一撃を与えます')
+      && coastal15Html.includes('対艦（沿岸）攻撃')
       && type89Html.includes('八九式15cm加農砲')
       && !type89Html.includes('<img')
       && manifest.path('ground', 'type89_150mm', false) === null);
@@ -710,7 +715,7 @@ try {
       && kamikawaHtml.includes('1937年に竣工・徴用')
       && kamikawaHtml.includes('1941年の改装で射出機1基と水上機12機')
       && kamikawaHtml.includes('1937〜1942年')
-      && kamikawaEntry.spec.airCap === 12 && kamikawaHtml.includes('12機まで搭載')
+      && kamikawaEntry.spec.airCap === 12 && kamikawaHtml.includes('搭載機（実運用数）') && kamikawaHtml.includes('12機')
       && kamikawaHtml.includes('生涯上限') && kamikawaHtml.includes('4隻')
       && world.limitedCapOf('ship', 'av_kamikawa')?.total === 4
       && world.getProductionWindow('ship', 'av_kamikawa', 'JP')?.minYear === 1937
@@ -1826,15 +1831,14 @@ try {
     const groundTypesCav = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     check('騎兵連隊装備監査: 兵装表記・編制規模・エピソード1941年機甲兵統合を是正',
       groundTypesCav.jp_cavalry.note.includes('軍刀・騎兵銃と軽・重機関銃')
-      && groundTypesCav.jp_cavalry.note.includes('約950名')
+      && !groundTypesCav.jp_cavalry.note.includes('約950名')
       && jpCavalryHtml.includes('軍刀・騎兵銃と軽・重機関銃')
       && groundTypesCav.jp_cavalry.softAttack > groundTypesCav.cn_cavalry.softAttack
       && groundTypesCav.cn_cavalry.softAttack > groundTypesCav.ccp_cavalry.softAttack
       && groundTypesCav.jp_cavalry.speedMul > groundTypesCav.cn_cavalry.speedMul
       && groundTypesCav.cn_cavalry.note.includes('小銃・機関銃・軽砲')
       && groundTypesCav.ccp_cavalry.note.includes('小銃中心で重火器は乏しい')
-      && episodes.jp_cavalry.includes('約950名')
-      && episodes.jp_cavalry.includes('騎兵3個中隊と機関銃中隊')
+      && !episodes.jp_cavalry.includes('約950名')
       && episodes.jp_cavalry.includes('1941年に騎兵科は戦車兵と統合')
       && !episodes.jp_cavalry.includes('役割は次第に縮小した'));
     // 九二式重機関銃登録（2026-12-24）: 図鑑は通常絵のみ、
@@ -2058,12 +2062,10 @@ try {
     // 20mm単装4門）と矛盾させない
     check('防空基幹船監査: 抽象化の明記と史実エピソード・イラスト武装の整合',
       aaEscortHtml.includes('史実の陸軍防空基幹船')
-      && aaEscortHtml.includes('抽象化した艦級')
+      && aaEscortHtml.includes('本作では12.7cm連装高角砲')
       && aaEscortHtml.includes('神州丸を含む軍隊輸送船8隻')
-      && aaEscortHtml.includes('八八式75mm単装高射砲6門と九八式20mm単装機関砲4〜10門')
-      && aaEscortHtml.includes('図鑑イラストは75mm単装高射砲6門・20mm単装機関砲4門の姿')
+      && aaEscortHtml.includes('八八式75mm高射砲6門と20mm機関砲の臨時布陣')
       && aaEscortHtml.includes('八八式75ミリ単装高射砲（各船6門）と九八式20ミリ単装機関砲（4〜10門）')
-      && aaEscortHtml.includes('図鑑イラストは75ミリ単装高射砲6門と20ミリ単装機関砲4門を布陣した姿')
       && aaEscortHtml.includes('対空電探や護衛指揮を備えた艦ではなく'));
     // 赤城監査回帰: 改装後の掲載年1938（1935年図譜で三段甲板型を消さない）、
     // 三段甲板時代の最大速力31kt・機銃は少数、イラストURLは内容ハッシュ付き
@@ -2146,7 +2148,7 @@ try {
         && ki1Html.includes('width="1280" height="720"')
         && ki1Html.includes('低速単葉双発')
         && !ki1Html.includes('低速複葉双発')
-        && ki1Html.includes('図鑑の絵はその二型で、一型も複葉ではなく単葉')
+        && !ki1Html.includes('図鑑の絵は')
         && manifest.path('air', 'ki1_93_heavy', false).startsWith('assets/weapon-art/air/ki1_93_heavy.svg?v=')
         && manifest.path('air', 'ki1_93_heavy', true) === null
         && JSON.stringify(manifest.size('air', 'ki1_93_heavy', false)) === '[1280,720]'

@@ -1,6 +1,6 @@
 // 兵器図鑑（ゲーム外の読み物）。識別図譜の年代ゲートとは別に、全兵器を閲覧できる。
-// 解説はカタログの note / traitLabel とゲーム内性能から生成し、
-// 主要兵器には ui/weapon-episodes.js の史実エピソードを添える。
+// 解説はカタログの note / traitLabel と ui/weapon-episodes.js の
+// 史実エピソードで構成する（諸元表の言い換え定型文は置かない）。
 (function() {
   const OWNER_LABELS = {
     JP: '日本', US: '米国', UK: '英国', NL: '蘭印（オランダ）', FR: '仏印（フランス）',
@@ -52,58 +52,6 @@
   const ownersOf = (spec) => (spec.owners && spec.owners.length ? spec.owners : [spec.owner || 'BOTH']);
   const yearOf = (spec) => spec.catalogYear || (spec.build && (spec.build.catalogYear || spec.build.minYear)) || null;
 
-  function shipCommentary(spec, roleName) {
-    const bits = [];
-    if (spec.maxKt >= 33) bits.push(`最高速力${spec.maxKt}ktは艦隊随伴でも置いていかれない俊足です`);
-    else if (spec.maxKt >= 28) bits.push(`最高速力${spec.maxKt}ktで、機動部隊や巡洋艦戦隊の速力に追随できます`);
-    else if (spec.maxKt && spec.maxKt <= 18) bits.push(`速力は${spec.maxKt}ktと控えめで、護衛や後方任務が主戦場になります`);
-    if (spec.airCap >= 60) bits.push(`搭載機${spec.airCap}機級の航空戦力がこの艦の本当の主砲です`);
-    else if (spec.airCap >= 20) bits.push(`航空機を${spec.airCap}機まで運用できます`);
-    else if (spec.airCap > 0 && spec.role === 'LSV') bits.push(`搭載機${spec.airCap}機級の航空運用と上陸用舟艇の発進を両立させる陸軍特殊船です`);
-    else if (spec.airCap > 0) bits.push(`水上偵察機などを${spec.airCap}機まで搭載し、索敵に使えます`);
-    if (spec.gunPower >= 60) bits.push('砲撃力は艦隊決戦の切り札級で、敵主力艦と正面から撃ち合えます');
-    else if (spec.gunPower >= 25) bits.push('砲撃力は巡洋艦戦で頼りになる水準です');
-    if (spec.torpPower >= 30) bits.push('魚雷攻撃の威力が高く、夜戦で一発逆転を狙えます');
-    if (spec.aa >= 20) bits.push('対空火力も厚く、艦隊の防空の要になります');
-    if (spec.asw >= 8) bits.push('対潜能力が高く、船団護衛で真価を発揮します');
-    if (spec.cargo >= 10) bits.push(`輸送能力${spec.cargo}を持ち、補給と上陸作戦を支えます`);
-    if (!bits.length) bits.push(`${roleName}として艦隊の脇を固める存在です`);
-    return bits.join('。') + '。';
-  }
-  function airCommentary(spec) {
-    const bits = [];
-    if (spec.speedKt >= 300) bits.push(spec.category==='fighter'?`ゲーム内速度${spec.speedKt}kt級は同時代の戦闘機と渡り合える高速です`:`ゲーム内速度${spec.speedKt}kt級の高速を活かす機体です`);
-    else if (spec.speedKt >= 220) bits.push(`ゲーム内速度${spec.speedKt}ktは時代相応で、運用と数で勝負します`);
-    else if (spec.speedKt) bits.push(`ゲーム内速度${spec.speedKt}kt級と低速で、敵戦闘機のいない空域での運用が前提です`);
-    if (spec.rangeNm >= 900) bits.push(`行動半径${spec.rangeNm}nmの長距離性能が最大の武器です`);
-    else if (spec.rangeNm >= 500) bits.push(`行動半径${spec.rangeNm}nmで、基地・空母から広い海域へ届きます`);
-    if (spec.airCombat >= 35) bits.push('空戦能力は第一線級で、制空権争いの主役になれます');
-    if (spec.canTorpedo) bits.push('魚雷を抱えて敵艦へ肉薄する雷撃が可能です');
-    if (spec.bombPower >= 25) bits.push('爆弾の威力が大きく、艦艇にも基地にも痛打を与えます');
-    if (spec.canRecon && spec.reconPower >= 8) bits.push('索敵能力が高く、敵艦隊を先に見つける目になります');
-    if (spec.isSeaplane) bits.push('水上機なので、飛行場のない泊地や艦上からでも運用できます');
-    if (!bits.length) bits.push('地味でも航空戦を下支えする機体です');
-    return bits.join('。') + '。';
-  }
-  function groundCommentary(spec) {
-    const catBits={artillery:'砲撃で敵陣地と部隊を削る火力支援の要です',armor:'装甲と機動力を活かして突破口を広げる役割を担います',antiAir:'味方部隊と拠点を空襲から守る対空火器です',landingCraft:'兵員や物資を浜辺へ運ぶ上陸作戦の足です',infantryWeapon:'歩兵部隊の基本火力を担います',logistics:'部隊の移動と補給を支えます',coastalArtillery:'沿岸から接近する敵艦隊を迎え撃ちます',heavyMachinery:'陣地や飛行場の設営を支えます'};
-    const bits = [];
-    // 沿岸砲の対装甲値は艦艇への打撃を表すため、対戦車・攻勢支援の定型文は出さない
-    if (spec.category !== 'coastalArtillery') {
-      if (spec.hardAttack >= 18) bits.push('対戦車・対装甲の打撃力が大きく、機甲部隊の天敵です');
-      else if (spec.hardAttack >= 8) bits.push('装甲目標にもある程度通用します');
-      if (spec.softAttack >= 12) bits.push('歩兵・陣地への制圧力が強く、攻勢の火力支援を担います');
-    }
-    if (spec.airAttack >= 8) bits.push('対空射撃で味方部隊と拠点を空襲から守ります');
-    if (spec.coastalAttack >= 10) bits.push('沿岸砲として、接近する敵艦隊へ重い一撃を与えます');
-    if (spec.armor >= 8) bits.push('装甲が厚く、敵火器の多くをはね返しながら前進できます');
-    if (spec.buildPower >= 12) bits.push('設営・工事能力が高く、飛行場や陣地を短期間で作り上げます');
-    if (spec.towCap > 0) bits.push('砲の牽引や物資輸送で部隊の足回りを支えます');
-    if (spec.needsEmplacement) bits.push('展開に時間がかかるため、防御陣地で待ち構える使い方が向いています');
-    if (!bits.length) bits.push(catBits[spec.category]||'部隊の日常と戦闘を支える基本装備です');
-    return bits.join('。') + '。';
-  }
-
   let cache = null;
   function collectEntries() {
     if (cache) return cache;
@@ -117,7 +65,7 @@
       entries.push({
         kind: 'ship', key, name: spec.name || key, short: spec.name || key,
         owners: ownersOf(spec), category: spec.role || '', categoryLabel: roleName,
-        year: yearOf(spec), desc: spec.note || '', commentary: shipCommentary(spec, roleName),
+        year: yearOf(spec), desc: spec.note || '',
         episode: episodes[key] || '', spec
       });
     }
@@ -127,7 +75,7 @@
         kind: 'air', key, name: spec.name || key, short: spec.short || spec.name || key,
         owners: ownersOf(spec), category: spec.category || '',
         categoryLabel: AIR_CATEGORIES[spec.category] || spec.category || '航空機',
-        year: yearOf(spec), desc: spec.traitLabel || '', commentary: airCommentary(spec),
+        year: yearOf(spec), desc: spec.traitLabel || '',
         episode: episodes[key] || '', spec
       });
     }
@@ -137,7 +85,7 @@
         kind: 'ground', key, name: spec.name || key, short: spec.name || key,
         owners: ownersOf(spec), category: spec.category || '',
         categoryLabel: GROUND_CATEGORIES[spec.category] || spec.category || '陸上装備',
-        year: yearOf(spec), desc: spec.note || '', commentary: groundCommentary(spec),
+        year: yearOf(spec), desc: spec.note || '',
         episode: episodes[key] || '', spec
       });
     }
@@ -165,7 +113,7 @@
       && (!st.owner || st.owner === 'all' || e.owners.includes(st.owner))
       && (!st.category || st.category === 'all' || e.category === st.category)
       && inYearBand(e.year, st.yearBand)
-      && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.commentary} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
+      && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
     const byName = (a, b) => a.name.localeCompare(b.name, 'ja', {numeric:true});
     if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(e.name.toLowerCase().includes(t)?10:e.short.toLowerCase().includes(t)?6:e.desc.toLowerCase().includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
     else if (st.sort === 'name') list.sort(byName);
@@ -451,7 +399,6 @@
       <h3>${esc(e.name)}<span class="wiki-entry-cat">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year<=1935?'1935年以前':e.year+'年'}` : '／初期配備'}</span></h3>
       ${art}
       ${e.desc ? `<p class="enc-lead">${esc(e.desc)}</p>` : ''}
-      <h4>ゲームでの働き</h4><p>${esc(e.commentary)}</p>
       ${episode}
       <h4>性能（ゲーム内）</h4><div class="enc-specs">${rows}</div>
     </article>`;

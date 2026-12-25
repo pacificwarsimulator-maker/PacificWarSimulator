@@ -921,7 +921,7 @@ try {
       qAa.ok && qAa.effectText.includes('対空12') && !qAa.effectText.includes('対空+6')
       && q1944.effectText.includes('対空+6')
       && enc.detailHtml(entry1944).includes('生涯上限') && enc.detailHtml(entry1944).includes('1隻')
-      && enc.detailHtml(entry1944).includes('搭載定数は1942年8月以降0')
+      && enc.detailHtml(entry1944).includes('搭載定数は0だったが、本作では搭載上限21機')
       && classes.hosho_cv.armament.mg.includes('1936年以降13mm連装機銃×6基')
       && classes.hosho_1944_cv.armament.aaGun.includes('1940年に撤去'),
       JSON.stringify([qAa.effectText, classes.hosho_cv.armament, classes.hosho_1944_cv.armament]));
@@ -971,7 +971,7 @@ try {
       && classes.ise_hybrid_bb.airCap === 22 && classes.ise_hybrid_bb.aa === 24
       && classes.ise_hybrid_bb.gunPower === 56 && classes.ise_hybrid_bb.refitOptions.length === 0
       && classes.ise_hybrid_bb.note.includes('改装でのみ到達')
-      && classes.ise_hybrid_bb.note.includes('実戦投入を選べる抽象化')
+      && classes.ise_hybrid_bb.note.includes('本作では搭載上限22機で実戦投入できる')
       && !qIse42.ok && qIse43.ok && qIse43.days === 256 && qIse43.occupiesShipyard
       && qIse43.effectText.includes('搭載機22機')
       && qIse43.requirements.some((r) => r.includes('生涯2隻まで'))
@@ -1071,7 +1071,7 @@ try {
       && legacyDone
       && hybridEntry && enc.detailHtml(hybridEntry).includes('改装でのみ到達')
       && enc.detailHtml(hybridEntry).includes('生涯上限') && enc.detailHtml(hybridEntry).includes('2隻')
-      && enc.detailHtml(hybridEntry).includes('実戦投入を選べる抽象化')
+      && enc.detailHtml(hybridEntry).includes('本作では搭載上限22機で実戦投入できる')
       && kongoEntry && enc.detailHtml(kongoEntry).includes('改装でのみ到達'),
       JSON.stringify({ avail: refitOnlyKeys.filter((k) => avail.includes(k)), rBuild, legacyDone }));
     // 監査回帰（2026-12-23）: 最上型軽巡の後継に改装専用艦級を出さない、
