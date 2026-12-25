@@ -2171,6 +2171,26 @@ try {
         && JSON.stringify(manifest.size('air', 'e7k_95', false)) === '[1280,720]'
         && !alfHtml.includes('<img'));
     }
+    // 型式コード併記41件の削除（2026-12-25）: 名称・詳細にコードを出さず、
+    // 図鑑検索でだけ型式コードから引ける（表示しない検索用エイリアス）
+    {
+      const codeKeys = ['seiran_m6a', 'f1m2_pete', 'a7m_reppu', 'b7a_ryusei', 'c6n_saiun',
+        'p1y_ginga', 'd3a_96', 'd4y_1', 'b6n_2', 'd4y2_saiun2', 'n1k1_kyofu', 'n1k2_shiden',
+        'n1k2_shidenkai', 'j2m_raiden', 'ki102', 'ki51', 'l2d', 'ki56', 'd4y_2', 'd4y_3',
+        'd4y_4', 'b6n_1', 'h6k5', 'h8k2_12', 'f1m1', 'n1k3_j', 'j2m2_11', 'j2m5_33',
+        'ki36', 'ki30', 'ki32', 'ki15', 'ki57', 'ki54', 'e15k', 'c6n2', 'b7a1', 'p1y2',
+        'ki102_b', 'a7m1', 'g5n'];
+      const codeEntries = codeKeys.map((k) => all.find((e) => e.kind === 'air' && e.key === k));
+      const airNames = all.filter((e) => e.kind === 'air').map((e) => e.name);
+      check('型式コード併記削除: 41件の名称・詳細にコードなし・名称重複なし・検索では引ける',
+        codeEntries.every((e) => e && e.searchAlias && !e.name.includes('（' + e.searchAlias + '）')
+          && !enc.detailHtml(e).includes(e.searchAlias))
+        && new Set(airNames).size === airNames.length
+        && enc.filterEntries({ query: 'M6A1' })[0]?.key === 'seiran_m6a'
+        && enc.filterEntries({ query: 'ki-51' })[0]?.key === 'ki51'
+        && enc.filterEntries({ query: 'Ki-102a' })[0]?.key === 'ki102_b'
+        && enc.filterEntries({ query: 'D4Y1' })[0]?.key === 'd4y_1');
+    }
     check('加賀監査: 龍驤時期・蒼龍電探・加賀常用72・ハッシュ相異なる・WebP原本一致',
       shipClasses.ryujo_cv.catalogYear === 1936
       && shipClasses.ryujo_1935_cv.note.includes('1934年の復原性改善後')

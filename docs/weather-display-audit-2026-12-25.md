@@ -64,3 +64,10 @@
   `game/weather.js`、`map/strategic-map.js`、`ui/wiki.js`、`tools/smoke/catalog-map.js`、`index.html`、`strategic.html`、[typhoon-season-label-2026-12-25.md](typhoon-season-label-2026-12-25.md)、本記録、`docs/README.md`、前回残っていた `docs/in-game-texts-audit-2026-12-25.md` のpush結果追記。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外。
 - push直前にスモーク全件とESLint（`npm install` 後 `eslint data game map ui tools`）を再実行する。シード再現性の揺れが出た場合は再実行で切り分ける。
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-25 23:36 JST）
+- コミット `ab8d5919458dc8bab2e5f81bdb5b499bc1df5b8b`（main、承認カード承認済み）。push対象10ファイル。
+- push直前検証: ESLintクリーン、スモーク全セクション合格（実時間約2分15秒、シード再現性の揺れなし）。
+- push後、main先頭が `ab8d591` であることを読み戻して確認。新バージョン `v=20261225-my337moq`。
+- 公開ページは応答しスタート画面が表示されるが、バージョン文字列は本文に含まれないため、新バージョン配信は未確認。CI緑化・実機目視も未確認。
+- 未pushで残るものは本記録のpush結果追記のみ（次回pushに含められる）。

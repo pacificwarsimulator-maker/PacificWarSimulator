@@ -47,6 +47,20 @@
     ['all', '年代：すべて'], ['1935', '1935年まで'], ['1939', '1936〜39年'],
     ['1941', '1940〜41年'], ['1943', '1942〜43年'], ['1944', '1944年以降']
   ];
+  // 型式コードは名称へ併記しない（2026-12-25）ため、図鑑検索でだけ
+  // 引けるよう表示しない検索用エイリアスとして内部に残す。
+  const MODEL_CODE_ALIASES = {
+    seiran_m6a: 'M6A1', f1m2_pete: 'F1M2', a7m_reppu: 'A7M2', b7a_ryusei: 'B7A2',
+    c6n_saiun: 'C6N1', p1y_ginga: 'P1Y1', d3a_96: 'D1A2', d4y_1: 'D4Y1',
+    b6n_2: 'B6N2', d4y2_saiun2: 'D4Y1-C', n1k1_kyofu: 'N1K1', n1k2_shiden: 'N1K1-J',
+    n1k2_shidenkai: 'N1K2-J', j2m_raiden: 'J2M3', ki102: 'Ki-102b', ki51: 'Ki-51',
+    l2d: 'L2D', ki56: 'Ki-56', d4y_2: 'D4Y2', d4y_3: 'D4Y3', d4y_4: 'D4Y4',
+    b6n_1: 'B6N1', h6k5: 'H6K5', h8k2_12: 'H8K2', f1m1: 'F1M1',
+    n1k3_j: 'N1K3-J', j2m2_11: 'J2M2', j2m5_33: 'J2M5', ki36: 'Ki-36',
+    ki30: 'Ki-30', ki32: 'Ki-32', ki15: 'Ki-15', ki57: 'Ki-57', ki54: 'Ki-54',
+    e15k: 'E15K1', c6n2: 'C6N1-S', b7a1: 'B7A1', p1y2: 'P1Y2',
+    ki102_b: 'Ki-102a', a7m1: 'A7M1', g5n: 'G5N'
+  };
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const ownerLabel = (o) => OWNER_LABELS[o] || o || '不明';
   const ownersOf = (spec) => (spec.owners && spec.owners.length ? spec.owners : [spec.owner || 'BOTH']);
@@ -76,7 +90,7 @@
         owners: ownersOf(spec), category: spec.category || '',
         categoryLabel: AIR_CATEGORIES[spec.category] || spec.category || '航空機',
         year: yearOf(spec), desc: spec.traitLabel || '',
-        episode: episodes[key] || '', spec
+        episode: episodes[key] || '', spec, searchAlias: MODEL_CODE_ALIASES[key] || ''
       });
     }
     const ground = window.SolomonGround?.GROUND_WEAPON_TYPES || {};
@@ -113,9 +127,9 @@
       && (!st.owner || st.owner === 'all' || e.owners.includes(st.owner))
       && (!st.category || st.category === 'all' || e.category === st.category)
       && inYearBand(e.year, st.yearBand)
-      && terms.every((t) => `${e.name} ${e.short} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
+      && terms.every((t) => `${e.name} ${e.short} ${e.searchAlias || ''} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
     const byName = (a, b) => a.name.localeCompare(b.name, 'ja', {numeric:true});
-    if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(e.name.toLowerCase().includes(t)?10:e.short.toLowerCase().includes(t)?6:e.desc.toLowerCase().includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
+    if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(e.name.toLowerCase().includes(t)||(e.searchAlias||'').toLowerCase()===t?10:e.short.toLowerCase().includes(t)?6:e.desc.toLowerCase().includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
     else if (st.sort === 'name') list.sort(byName);
     else list.sort((a, b) => ((a.year || 1934) - (b.year || 1934)) || byName(a, b));
     return list;

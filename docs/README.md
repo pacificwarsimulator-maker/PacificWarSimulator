@@ -250,3 +250,4 @@
 - [in-game-texts-audit-2026-12-25.md](in-game-texts-audit-2026-12-25.md)
 - [typhoon-season-label-2026-12-25.md](typhoon-season-label-2026-12-25.md)
 - [weather-display-audit-2026-12-25.md](weather-display-audit-2026-12-25.md)
+- [model-code-notation-removal-2026-12-25.md](model-code-notation-removal-2026-12-25.md)
