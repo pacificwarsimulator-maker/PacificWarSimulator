@@ -424,6 +424,9 @@ try {
   // 対潜改装の序列是正（2026-12-23 推し案B）: 艦種別逓減・基礎是正・
   // 爆雷なし巡洋艦の対象外・香取型専用改装
   {
+    // 対潜実効値は年代係数で変わるため、到達値の序列確認は1945年へ同期する
+    // （2026-12-25 対潜値の年代粒度）。
+    ships.setEraYear(1945);
     const econ = globalThis.SolomonStrategicEconomy;
     const classes = ships.SHIP_CLASSES;
     const aswOf = (key, mods = []) => ships.getShipEffectiveStats({ name: '検証艦', classKey: key, mods }).asw;
@@ -459,6 +462,56 @@ try {
       && classes.tromp_class.armament.depthCharge.includes('ASDIC')
       && classes.tromp_class.armament.depthCharge.includes('投射機×4')
       && aswOf('tromp_class', ['asw_upgrade']) === 11);
+    // 対潜値の年代粒度（2026-12-25）: 基礎値は到達値、実効値は年代係数で
+    // 段階化。1935年は英＞米＞日、1944年に到達、改装デルタは係数の後に加算。
+    check('対潜年代粒度: 1935年は英7・米6・日5、1941年は日9・米11、1944年到達',
+      ships.aswValueInYear('uk_vw_dd', 1935, []) === 7
+      && ships.aswValueInYear('bagley_dd', 1935, []) === 6
+      && ships.aswValueInYear('fubuki_dd', 1935, []) === 5
+      && ships.aswValueInYear('kuma_cl', 1935, []) === 3
+      && ships.aswValueInYear('fubuki_dd', 1941, []) === 9
+      && ships.aswValueInYear('bagley_dd', 1941, []) === 11
+      && ships.aswValueInYear('fubuki_dd', 1944, []) === 10
+      && ships.aswValueInYear('fletcher_dd', 1941, []) === 13
+      && ships.aswValueInYear('cannon_de', 1942, []) === 19
+      && ships.aswValueInYear('cannon_de', 1943, []) === 20
+      && ships.aswValueInYear('uk_flower_corvette', 1941, []) === 13);
+    check('対潜年代粒度: 全艦級で単調非減少・到達値以内、1944年以降解禁艦は係数1',
+      Object.entries(classes).every(([k, c]) => {
+        let prev = -1;
+        for (let y = 1935; y <= 1949; y++) {
+          const v = ships.aswValueInYear(k, y, []);
+          if (v < prev || (c.asw > 0 && (v < 1 || v > c.asw))) return false;
+          prev = v;
+        }
+        return (c.build?.minYear || 0) < 1944 || ships.aswValueInYear(k, 1935, []) === (c.asw || 0);
+      })
+      && ships.aswValueInYear('uk_loch_ff', 1945, []) === 20
+      && ships.aswValueInYear('john_butler_de', 1944, []) === 24
+      && ships.aswValueInYear('hiburi_de', 1944, []) === 18);
+    check('対潜年代粒度: 改装デルタは係数の後に加算し二重計上しない',
+      ships.aswValueInYear('fubuki_dd', 1942, ['asw_upgrade']) === 15
+      && ships.aswValueInYear('fubuki_dd', 1944, ['asw_upgrade']) === 16
+      && ships.aswValueInYear('subchaser_no13', 1944, ['asw_upgrade']) === 20
+      && ships.aswValueInYear('kuma_cl', 1942, ['asw_upgrade']) === 9);
+    check('対潜年代粒度: 実効値がsetEraYearに同期し1945年既定へ戻せる',
+      (() => {
+        ships.setEraYear(1935);
+        const v1935 = aswOf('fubuki_dd');
+        ships.setEraYear(1944);
+        const v1944 = aswOf('fubuki_dd');
+        ships.setEraYear(1945);
+        return v1935 === 5 && v1944 === 10 && aswOf('subchaser_no13', ['asw_upgrade']) === 20;
+      })());
+    // 監査2026-12-25: catalogYear1944の変換艦級も係数1、兵装文面の史実是正。
+    check('対潜年代粒度監査: 香取型対潜掃討艦は1944年姿で係数1、占守18個・PC級マウストラップ・K砲1941〜42年',
+      ships.aswValueInYear('katori_asw_cl', 1944, []) === 14
+      && ships.aswEraFactor('katori_asw_cl', 1935, []) === 1
+      && classes.shimushu_de.armament.depthCharge.includes('爆雷18個')
+      && classes.kagero_dd.armament.depthCharge.includes('投射機×1')
+      && classes.subchaser_pc.armament.depthCharge.includes('マウストラップ')
+      && !classes.subchaser_pc.armament.depthCharge.includes('ヘッジホッグ')
+      && classes.bagley_dd.armament.depthCharge.includes('1941〜42年増備'));
     const richBase = { id: 'test_port', short: '検証港', owner: 'JP', portLv: 5, iron: 10000, cement: 10000, ammo: 10000 };
     const q1943 = econ.quoteShipRefit({ name: '鹿島', classKey: 'katori_cl', mods: [] },
       'katori_asw_refit', richBase,
@@ -547,6 +600,7 @@ try {
       if (kShip.refitJob) kShip.refitJob.daysLeft = 1;
       if (dShip.refitJob) dShip.refitJob.daysLeft = 1;
       api.processStrategicTurn(st);
+      ships.setEraYear(1944); // 人工的に1944年着工とした検証のため年代を戻す（対潜年代粒度）
       const kStats = ships.getShipEffectiveStats(kShip);
       check('対潜監査: 改装実経路（香取型60日→対潜掃討艦・旧汎用改装吸収、駆逐艦対潜+6完了）',
         rK.ok && rK.days === 60 && rD.ok && kShip.classKey === 'katori_asw_cl' && !kShip.refitJob
@@ -900,6 +954,7 @@ try {
     const qKuma3 = econ.quoteShipRefit(kuma3, 'tama_aa_refit', kure, st, { ownerSide: 'JP' });
     [nag1, nag2, kon1, aob1, fur1, kuma1, kuma2].forEach((sh) => { if (sh.refitJob) sh.refitJob.daysLeft = 1; });
     api.processStrategicTurn(st);
+    ships.setEraYear(1944); // 人工的に1944年着工とした検証のため年代を戻す（対潜年代粒度）
     const nagStats = ships.getShipEffectiveStats(nag2);
     const kumaStats = ships.getShipEffectiveStats(kuma1);
     check('改装第2段階: 実経路で変換し汎用改装吸収・多摩木曾生涯2隻上限（工事中含む）',

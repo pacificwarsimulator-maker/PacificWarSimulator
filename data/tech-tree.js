@@ -30,7 +30,7 @@
       // Tier 3 (1940〜1942)
       ['jp_nav_akizuki_plan', '乙型（秋月型）防空駆逐艦設計', 1940, 210, 3, 1, ['jp_asw_sonar93'], [], { unlockHulls: ['akizuki_dd'], shipAaMul: 1.06 }, '長10cm連装高角砲搭載の艦隊防空駆逐艦を実用化'],
       ['jp_nav_unryu_plan', '雲龍型戦時標準空母（改⑤計画）', 1942, 540, 3, 3, ['jp_nav_hull_strength'], [], { unlockHulls: ['unryu_cv'], buildSpeedMul: 1.09 }, '翔鶴型の船体設計を簡略化した量産型正規空母（排他分岐のどちらを選んでも到達可能）'],
-      ['jp_nav_type3_dc', '三式爆雷・二式爆雷投射機整備', 1942, 220, 3, 0, ['jp_asw_sonar93'], [], { shipAswMul: 1.17 }, '深深度潜航する米新鋭潜水艦への爆雷攻撃力を強化'],
+      ['jp_nav_type3_dc', '二式爆雷・三式爆雷投射機整備', 1942, 220, 3, 0, ['jp_asw_sonar93'], [], { shipAswMul: 1.17 }, '深深度潜航する米新鋭潜水艦への爆雷攻撃力を強化'],
       ['jp_torp_mod3', '九一式航空魚雷 改三（炸薬増量）', 1941, 235, 3, 7, ['jp_torp_mod2'], [], { torpedoKey: 'type91_mod3' }, '大型艦の装甲帯突破力を強化'],
 
       // Tier 4 (1943〜1944)

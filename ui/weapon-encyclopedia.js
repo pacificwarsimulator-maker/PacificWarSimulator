@@ -257,7 +257,23 @@
       const aaText = s.aa ? (aaRefitDelta ? `${s.aa}（汎用改装後${s.aa + aaRefitDelta}）` : s.aa) : '0（自衛機銃なし）';
       const aswRefitDelta = (s.refitOptions || []).includes('asw_upgrade')
         ? (window.SolomonShips?.getRefitAswDelta?.('asw_upgrade', s) || 0) : 0;
-      const aswText = aswRefitDelta ? `${s.asw || 0}（対潜改装後${(s.asw || 0) + aswRefitDelta}）` : (s.asw || '');
+      // 対潜基礎値は1944年水準の到達値で、実効値は年代で段階化される
+      // （2026-12-25 対潜値の年代粒度。正本は ships.js aswValueInYear）。
+      // 解禁前の年代値は実在しない性能になるため、解禁年以降の年だけ併記する
+      // （監査2026-12-25。キャノン級1942年解禁に1935年値を出さない）。
+      const aswUnlockYear = s.catalogYear || s.build?.minYear || 0;
+      const aswEraParts = [1935, 1941]
+        .filter((y) => y >= aswUnlockYear)
+        .map((y) => [y, window.SolomonShips?.aswValueInYear?.(e.key, y, [])])
+        .filter(([, v]) => v != null && v !== s.asw)
+        .map(([y, v]) => `${y}年${v}`);
+      const aswEraNote = (s.asw && aswEraParts.length)
+        ? `（${aswEraParts.join('・')}→到達値）` : '';
+      const aswRefit1942 = aswRefitDelta
+        ? window.SolomonShips?.aswValueInYear?.(e.key, 1942, ['asw_upgrade']) : null;
+      const aswText = s.asw
+        ? `${s.asw}${aswEraNote}${aswRefitDelta ? `（対潜改装後${s.asw + aswRefitDelta}${aswRefit1942 != null && aswRefit1942 !== s.asw + aswRefitDelta ? `・1942年時点${aswRefit1942}` : ''}）` : ''}`
+        : '';
       // 砲撃力0（砲撤去艦）も明示する（監査2026-12-23）
       add('砲撃力（ゲーム内）', s.gunPower != null ? String(s.gunPower) : '');
       add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');

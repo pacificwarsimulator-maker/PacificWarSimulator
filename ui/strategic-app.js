@@ -150,6 +150,7 @@
       const dInfo = world.getStrategicDateInfo(st.currentTurn || 1, 3);
       st.eraYear = dInfo.year;
       st.eraMonth = dInfo.month;
+      window.SolomonShips?.setEraYear?.(st.eraYear); // 電探・対潜の年代ゲートを表示年と同期（監査2026-12-25）
       window.SolomonWeather?.setDate?.(dInfo.month, dInfo.day, dInfo.year, st.weatherSeed); // 天候表示を初回から正しい日付・seedにする
       if (!isReturnedFromTactical) smap.clearLastContacts?.(); // 新規開始・ロードで前ゲームの残像を持ち越さない
       if (!st.scenarioTitle) st.scenarioTitle = `開始年 ${st.eraYear}年 キャンペーン`;

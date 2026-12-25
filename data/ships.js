@@ -1151,12 +1151,63 @@
     return fromYear != null && year >= fromYear;
   }
 
+  // 対潜値の年代粒度（2026-12-25）: 艦級諸元の asw は1944年水準の到達値で、
+  // 1935年から常時有効にすると爆雷搭載数の増備・ソナーの普及・前方投射
+  // 兵器（ヘッジホッグ1942年実用化、スクイッド1943年実用化）を先取りする。
+  // 電探年代ゲートと同じく currentEraYear による年代係数を陣営×艦種別に
+  // 基礎値へ掛ける。改装デルタ（asw_upgrade 等）と技術 shipAswMul は
+  // 係数の後に加算・乗算し、二重計上を避ける。
+  // 史実の骨格: 英はASDICが戦前から護衛艦の標準装備で1935年水準が最も高く、
+  // 米はQCソナー（1930年代後半）とK砲大量装備（1940〜41年）で追い上げ、
+  // 日は九三式水中聴音機・探信儀（ともに1933年制式）の装備が1930年代
+  // 後半に進み、二式爆雷・三式爆雷投射機と三式爆雷（1943年）で到達する。1944年以降解禁の艦級は
+  // 就役時装備が到達値そのものなので係数1.0（解禁前に存在しない）。
+  // 段階年は [1935, 1938, 1940, 1941, 1942, 1943, 1944, 1945]。
+  const ASW_ERA_YEARS = [1935, 1938, 1940, 1941, 1942, 1943, 1944, 1945];
+  const ASW_ERA_TABLE = {
+    JP: { escort: [0.50, 0.65, 0.75, 0.85, 0.90, 0.95, 1, 1], other: [0.50, 0.65, 0.75, 0.80, 0.85, 0.95, 1, 1] },
+    US: { escort: [0.50, 0.70, 0.85, 0.90, 0.95, 1, 1, 1], other: [0.55, 0.70, 0.80, 0.85, 0.90, 0.95, 1, 1] },
+    UK: { escort: [0.75, 0.80, 0.85, 0.90, 0.95, 1, 1, 1], other: [0.60, 0.75, 0.85, 0.90, 0.95, 1, 1, 1] },
+    AU: { escort: [0.75, 0.80, 0.85, 0.90, 0.95, 1, 1, 1], other: [0.60, 0.75, 0.85, 0.90, 0.95, 1, 1, 1] },
+    NL: { escort: [0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 1, 1], other: [0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 1, 1] },
+    DE: { escort: [0.60, 0.75, 0.85, 0.90, 0.95, 1, 1, 1], other: [0.55, 0.70, 0.80, 0.85, 0.90, 0.95, 1, 1] },
+    IT: { escort: [0.60, 0.70, 0.80, 0.85, 0.90, 0.95, 1, 1], other: [0.55, 0.65, 0.75, 0.80, 0.85, 0.90, 0.95, 1] },
+    FR: { escort: [0.55, 0.65, 0.75, 0.80, 0.85, 0.90, 0.95, 1], other: [0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95] },
+    SU: { escort: [0.50, 0.60, 0.70, 0.75, 0.80, 0.90, 0.95, 1], other: [0.50, 0.60, 0.65, 0.70, 0.75, 0.85, 0.90, 0.95] }
+  };
+  const ASW_ERA_DEFAULT = { escort: [0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95], other: [0.50, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90] };
+  function aswEraFactor(classKey, year = currentEraYear, mods = []) {
+    const base = SHIP_CLASSES[classKey];
+    if (!base || !(base.asw > 0)) return 1;
+    // 1944年以降解禁の艦級は就役時装備が到達値（ロッホ級スクイッド等）。
+    if ((base.catalogYear || base.build?.minYear || 0) >= 1944) return 1;
+    const y = Number.isFinite(Number(year)) ? Math.round(Number(year)) : currentEraYear;
+    // 対潜改装（1942年以降）の効果は改装デルタ側で数えるため、基礎値側の
+    // 年代係数は前倒ししない（二重計上回避）。
+    void mods;
+    if (y >= 1946) return 1;
+    const category = ['DD', 'DE', 'PB', 'APD'].includes(base.role) ? 'escort' : 'other';
+    const table = (ASW_ERA_TABLE[base.owner] || ASW_ERA_DEFAULT)[category];
+    let idx = 0;
+    for (let i = 0; i < ASW_ERA_YEARS.length; i++) if (y >= ASW_ERA_YEARS[i]) idx = i;
+    return table[idx];
+  }
+  // その年代・改装状態での対潜実効値（基礎値の年代係数＋改装デルタ。
+  // 技術倍率は含まない）。図鑑・カタログ表示の正本。
+  function aswValueInYear(classKey, year = currentEraYear, mods = []) {
+    const base = SHIP_CLASSES[classKey];
+    if (!base) return 0;
+    const scaled = base.asw > 0 ? Math.max(1, Math.round(base.asw * aswEraFactor(classKey, year, mods))) : 0;
+    const refitDelta = modArray(mods).reduce((sum, mk) => sum + getRefitAswDelta(mk, base), 0);
+    return scaled + refitDelta;
+  }
+
   function getShipEffectiveStats(ship, factionState = null) {
     if (!ship || typeof ship !== 'object') ship = { classKey: '' };
     if (!ship.parts?.length) ensureShipState(ship);
     const base = SHIP_CLASSES[ship?.classKey] || { name: '不明艦', role: 'DD', ecoKt: 14, cruiseKt: 18, maxKt: 24, aa: 4, asw: 4, cargo: 0, landingCraftCap: 0, buoyancy: 24, torpedoDefense: 0, airCap: 0, surfaceRadarNm: 0, airRadarNm: 0, gunPower: 12, gunPen: 4, torpPower: 0 };
     const mods = getShipAppliedMods(ship);
-    let aa = base.aa || 0, asw = base.asw || 0, cargo = base.cargo || 0, landingCraftCap = base.landingCraftCap || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0, dGunPower = 0, dGunPen = 0;
+    let aa = base.aa || 0, aswRefitDelta = 0, cargo = base.cargo || 0, landingCraftCap = base.landingCraftCap || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0, dGunPower = 0, dGunPen = 0;
     // 機銃増設・対潜改装の有無も同じ走査で拾い、後の includes/find 反復をなくす
     // （genericAaMod の優先順位は従来どおり aa_1944 > aa_1943 > aa_defense）
     let hasAa1944 = false, hasAa1943 = false, hasAaDefense = false, hasAswUpgrade = false;
@@ -1169,12 +1220,16 @@
       const m = REFIT_PRESETS[mk]; if (!m) continue;
       const dKt = m.deltaCruiseKt || 0;
       dKtMod += dKt; dMaxKtMod += m.deltaMaxKt !== undefined ? m.deltaMaxKt : dKt;
-      aa += getRefitAaDelta(mk, base); asw += getRefitAswDelta(mk, base);
+      aa += getRefitAaDelta(mk, base); aswRefitDelta += getRefitAswDelta(mk, base);
       // aa_defense の積載-1は補助艦のみ（戦闘艦は2026-12-24年代粒度で対象外）
       cargo += (mk === 'aa_defense' && ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'SS'].includes(base.role)) ? 0 : (m.deltaCargo || 0); landingCraftCap += m.deltaLandingCraft || 0; airCap += m.deltaAirCap || 0;
       dGunPower += m.deltaGunPower || 0; dGunPen += m.deltaGunPen || 0;
     }
     landingCraftCap = Math.max(0, landingCraftCap - (ship.landingCraftLost || 0));
+    // 対潜基礎値は到達値のため年代係数を掛け、改装デルタはその後に足す
+    // （2026-12-25 対潜値の年代粒度）。
+    let asw = aswValueInYear(ship.classKey, currentEraYear, mods);
+    if (!SHIP_CLASSES[ship.classKey]) asw = (base.asw || 0) + aswRefitDelta;
     const techBonuses = factionState?.techBonuses;
     if (techBonuses) {
       aa = Math.round(aa * (techBonuses.shipAaMul || 1));
@@ -2368,7 +2423,7 @@
     mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
     getShipAppliedMods, getRefitAaDelta, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     splitFleet, mergeFleets,
-    getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf,
+    getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf, aswEraFactor, aswValueInYear,
     radarNeverKeys: [...RADAR_NEVER],
     applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };
