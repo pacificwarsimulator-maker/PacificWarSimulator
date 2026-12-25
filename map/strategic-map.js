@@ -1878,20 +1878,40 @@
       const rx = z.rLon * COS_REF * ppdW * shrink, ry = z.rLat * ppdW * shrink;
       if (c.x + rx < -20 || c.x - rx > w + 20 || c.y + ry < -20 || c.y - ry > h + 20) return;
       const col = z.kind === 'typhoon' ? '168,130,255' : z.kind === 'monsoon' ? '56,189,248' : z.kind === 'storm' ? '148,180,220' : '110,200,160';
-      prepared.push({ z, c, rx, ry, col });
+      // 季節係数（0〜1）で表示の濃淡を決める。ラベルは盛りの時期だけ出し、
+      // 肩の時期は下地・記号もさらに薄くする（天候モデル自体は変えない）。
+      const season = Math.min(1, Math.max(0,
+        z.seasonFactor != null ? z.seasonFactor : (z.maxIntensity ? z.rawIntensity / z.maxIntensity : z.intensity)));
+      const smooth = (lo, hi) => { const t = Math.min(1, Math.max(0, (season - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
+      // 表示名はゾーン名から取る。ベンガル湾・アラビア海は北半球でも
+      // インド洋のため「サイクロンシーズン」が正しい呼称（緯度で決めない）
+      const labelText = z.label.split('（')[0];
+      prepared.push({ z, c, rx, ry, col, season, labelText,
+        displayMul: 0.2 + 0.8 * smooth(0.05, 0.6), labelStrength: smooth(0.55, 0.75) });
     });
+    // 同じ表示名のラベルは季節係数が高い海域から順に1か所だけに出す
+    // （台風シーズン×3・サイクロンシーズン×5等の同時表示を避ける）。
+    // 最盛海域のラベル位置が画面外・占有で置けない場合は次点海域へ回し、
+    // 画面内に同名海域があるのに文字が全く出ない脱落を防ぐ。
+    const labelGroups = new Map();
+    prepared.forEach((p) => {
+      if (p.labelStrength <= 0.01) return;
+      if (!labelGroups.has(p.labelText)) labelGroups.set(p.labelText, []);
+      labelGroups.get(p.labelText).push(p);
+    });
+    labelGroups.forEach((group) => group.sort((a, b) => b.season - a.season));
     // 強度グラデーション（海は濃く陸は薄く。楕円の縁は出さない）
     const drawGradients = (alphaMul) => {
-      prepared.forEach(({ z, c, rx, ry, col }) => {
+      prepared.forEach(({ z, c, rx, ry, col, displayMul }) => {
         if (typeof ctx.scale !== 'function') { // 記録型ctx等の最小環境では淡い楕円で代替
-          ctx.fillStyle = `rgba(${col},${(0.10 * alphaMul * z.intensity).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${col},${(0.10 * alphaMul * displayMul * z.intensity).toFixed(3)})`;
           ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
           return;
         }
         ctx.save();
         ctx.translate(c.x, c.y); ctx.scale(Math.max(1, rx), Math.max(1, ry));
         const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        const a0 = Math.min(0.42, 0.42 * z.intensity * alphaMul); // 強度に比例させ弱い天候を濃く見せない
+        const a0 = Math.min(0.42, 0.42 * z.intensity * alphaMul * displayMul); // 強度に比例させ弱い天候を濃く見せない
         g.addColorStop(0, `rgba(${col},${a0.toFixed(3)})`);
         g.addColorStop(0.55, `rgba(${col},${(a0 * 0.45).toFixed(3)})`);
         g.addColorStop(1, `rgba(${col},0)`);
@@ -1903,14 +1923,14 @@
     ctx.save(); if (clipToSea(ctx, w, h)) drawGradients(1); ctx.restore();
     ctx.save(); if (clipToLand(ctx, w, h)) drawGradients(0.38); else drawGradients(0.38); ctx.restore();
     // 記号（渦・流線・前線）
-    prepared.forEach(({ z, c, rx, ry, col }, zi) => {
-      const symAlpha = lodAlpha(s, 2.2);
+    prepared.forEach(({ z, c, rx, ry, col, displayMul }, zi) => {
+      const symAlpha = lodAlpha(s, 2.2) * displayMul;
       if (symAlpha <= 0.01) return;
       ctx.save(); ctx.globalAlpha *= symAlpha;
       if (typeof global.Path2D !== 'undefined') { const ep = new global.Path2D(); if (typeof ep.ellipse === 'function') { ep.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.clip(ep); } } // 記号を影響範囲の外へ出さない
       if (z.kind === 'typhoon') {
         // 渦の腕3本。回転は1回転約45秒（アニメOFF時は静止した一瞬として描く）。
-        // 北半球の台風は反時計回り、南半球のサイクロンは時計回り（画面y軸は下向き）
+        // 北半球（台風・インド洋サイクロン）は反時計回り、南半球は時計回り（画面y軸は下向き）
         const dir = z.lat >= 0 ? -1 : 1;
         const rot = dir * phase * Math.PI * 2 / 45;
         const rMax = Math.min(rx, ry * 1.35) * 0.72;
@@ -1978,22 +1998,29 @@
         }
       }
       ctx.restore();
-      const wxLabelAlpha = lodBandAlpha(s, 2.2, 17);
-      if (wxLabelAlpha > 0.01) {
-        const label = z.kind === 'typhoon' ? (z.lat >= 0 ? '台風シーズン' : 'サイクロンシーズン') : z.label.split('（')[0];
-        deferredLabels.push(() => {
+    });
+    // ラベルは季節の盛り（係数0.55〜0.75でフェードイン）だけ。
+    // 同名は季節係数の高い海域から順に試し、置けた1か所だけに出す
+    labelGroups.forEach((group, label) => {
+      deferredLabels.push(() => {
+        for (const { c, rx, ry, col, labelStrength } of group) {
+          const wxLabelAlpha = lodBandAlpha(s, 2.2, 17) * labelStrength;
+          if (wxLabelAlpha <= 0.01) continue;
           ctx.save(); ctx.globalAlpha *= wxLabelAlpha;
           ctx.font = 'bold 8.5px sans-serif';
           const tw = ctx.measureText(label).width;
+          let placed = false;
           for (const [lx, ly] of [[c.x - tw / 2, c.y], [c.x - tw / 2, c.y - ry * 0.35], [c.x - tw / 2, c.y + ry * 0.35], [c.x + rx * 0.4 - tw / 2, c.y], [c.x - rx * 0.4 - tw / 2, c.y], [c.x - tw / 2, c.y + ry * 0.55]]) {
             if (tryPlaceLabel(ctx, label, lx, ly, 'bold 8.5px sans-serif', w, h, occupied, 11, 2, 8)) {
               fillHaloText(ctx, label, lx, ly, `rgba(${col},0.92)`);
+              placed = true;
               break;
             }
           }
           ctx.restore();
-        });
-      }
+          if (placed) break;
+        }
+      });
     });
     // 個別ストーム（台風・サイクロン）: 渦＋暴風域の輪＋階級ラベル。
     // 予報付きモードでは3日後・6日後の予報位置と予報円錐を重ねる。

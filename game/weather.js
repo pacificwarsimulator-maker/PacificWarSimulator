@@ -59,7 +59,7 @@
     ['cyclone_indian', 'サイクロンシーズン（インド洋南部）', 'typhoon', -16, 97, 9, 16,
       [0.9, 1, 0.8, 0.5, 0.1, 0, 0, 0, 0, 0.05, 0.35, 0.7], 0.65, [-2, -4]],
     ['aleutian_storm', '冬季荒天（アリューシャン・北太平洋）', 'storm', 52, 183, 7, 28,
-      [1, 0.95, 0.6, 0.3, 0.1, 0, 0, 0, 0, 0.1, 0.4, 0.7, 0.95], 0.75, [0, 6]],
+      [1, 0.95, 0.6, 0.3, 0.1, 0, 0, 0, 0, 0.1, 0.4, 0.7], 0.75, [0, 6]],
     ['winter_monsoon_home', '冬季季節風（日本海・本土近海）', 'storm', 38, 134, 6.5, 9,
       [1, 0.95, 0.55, 0.2, 0, 0, 0, 0, 0, 0.15, 0.5, 0.9], 0.55, [-1, 2]],
     ['mei_yu_south', '梅雨前線（華南・台湾・沖縄）', 'rain', 26, 121, 4.5, 7,
@@ -590,8 +590,10 @@
   function getSeasonalZones(month, day) {
     return WEATHER_ZONES.map((z) => {
       const c = zoneCenterAt(z, month, day);
-      const raw = z.maxIntensity * seasonalFactor(z, month, day);
-      return { ...z, lat: c.lat, lon: c.lon, rawIntensity: raw, climate: true,
+      const seasonFactor = seasonalFactor(z, month, day);
+      const raw = z.maxIntensity * seasonFactor;
+      // seasonFactorは表示専用（季節の盛り判定）。発生確率・効果には使わない
+      return { ...z, lat: c.lat, lon: c.lon, rawIntensity: raw, seasonFactor, climate: true,
         intensity: z.kind === 'typhoon' ? raw * TYPHOON_CLIMATE_DISPLAY : raw };
     }).filter((z) => z.rawIntensity >= 0.12);
   }

@@ -58,6 +58,28 @@ try {
       && wx.getWeatherAt(15, 89, 7, 15, 1938, { seed: 12345 }).kind === 'monsoon';
   })());
   check('天候: 台風シーズンがマップに表示される', drawAt(4, 8, 20, 137).includes('台風シーズン'));
+  // 台風シーズン常時ラベル修正（2026-12-25）: ラベルは季節の盛りだけ・同名は1か所
+  check('天候: 台風シーズンラベルは盛りの時期だけ1か所に出る', (() => {
+    const aug = drawAt(4, 8, 20, 137).filter((t) => t === '台風シーズン');
+    const jun = drawAt(4, 6, 20, 137).filter((t) => t === '台風シーズン');
+    const dec = drawAt(4, 12, 20, 137).filter((t) => t === '台風シーズン');
+    const nw = (m) => wx.getSeasonalZones(m, 15).find((z) => z.id === 'typhoon_nw_pacific');
+    return aug.length === 1 && jun.length === 0 && dec.length === 0
+      && nw(8).seasonFactor === 1 && nw(6).seasonFactor === 0.45 && !nw(1);
+  })());
+  // 他の天候表示チェック（2026-12-25）: インド洋は北半球でもサイクロン呼称、
+  // 同名ラベルは1か所、アリューシャン月別重みは12要素
+  check('天候: ベンガル湾・アラビア海はサイクロンシーズンと表示される', (() => {
+    const may = drawAt(4, 5, 15, 89);
+    const novArabian = drawAt(4, 11, 15, 65);
+    const janCoral = drawAt(4, 1, -15, 156);
+    const aleutian = wx.getSeasonalZones(12, 15).find((z) => z.id === 'aleutian_storm');
+    return may.filter((t) => t === 'サイクロンシーズン').length === 1
+      && !may.includes('台風シーズン')
+      && novArabian.filter((t) => t === 'サイクロンシーズン').length === 1
+      && janCoral.filter((t) => t === 'サイクロンシーズン').length === 1
+      && aleutian && aleutian.weights.length === 12 && aleutian.seasonFactor === 0.7;
+  })());
   wx.setDate(8, 15, 1938, 12345);
   const liftAug = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
   wx.setDate(1, 15, 1938, 12345);

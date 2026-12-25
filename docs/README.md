@@ -248,3 +248,5 @@
 - [weapon-episodes-audit-2026-12-25.md](weapon-episodes-audit-2026-12-25.md)
 - [weapon-episodes-audit-check-2026-12-25.md](weapon-episodes-audit-check-2026-12-25.md)
 - [in-game-texts-audit-2026-12-25.md](in-game-texts-audit-2026-12-25.md)
+- [typhoon-season-label-2026-12-25.md](typhoon-season-label-2026-12-25.md)
+- [weather-display-audit-2026-12-25.md](weather-display-audit-2026-12-25.md)
