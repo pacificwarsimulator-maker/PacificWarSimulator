@@ -103,7 +103,7 @@
     UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 252, scrapIron: 100, machineTools: 81, coal: 182 }, // 石炭=施設150+商船地図内分32
     AU: { ironOre: 120, bauxite: 0, food: 121, scrapIron: 100 },
     FR: { ironOre: 0, food: 62, machineTools: 14 },
-    MAN: { ironOre: 300, food: 163, iron: 280, coal: 500, scrapIron: 250, machineTools: 61 }, // 石炭=施設480+商船地図内分20
+    MAN: { ironOre: 300, food: 265, /* 満州国軍7万人編成で国内糧食需要163→265（2026-12-26） */ iron: 280, coal: 500, scrapIron: 250, machineTools: 61 }, // 石炭=施設480+商船地図内分20
     TH: { food: 45 },
     CN: { ironOre: 60, food: 763, coal: 131, scrapIron: 50 }, // 石炭=施設90+商船地図内分41
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },

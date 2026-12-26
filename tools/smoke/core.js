@@ -136,8 +136,187 @@ for (const id of ['rabaul', 'guadalcanal']) {
       .every((id) => st.bases.some((b) => (b.groundUnits || []).some((u) => u.id.startsWith(id)))));
   const ccpCatalog = world.getAvailableBuildCatalog(st, 'CCP');
   const manCatalog = world.getAvailableBuildCatalog(st, 'MAN');
-  check('提案9: 同盟カタログ共有の逆転がなく、満州国軍のみ日本艦級を建造可',
-    ccpCatalog.every((c) => c.owner === 'CCP') && manCatalog.some((c) => c.owner === 'JP'));
+  check('提案9: 同盟カタログ共有の逆転がなく、満州国軍の日本艦級共有は河川砲艦・特設砲艦・輸送船級のみ',
+    ccpCatalog.every((c) => c.owner === 'CCP') && manCatalog.some((c) => c.owner === 'JP')
+    && manCatalog.filter((c) => c.owner === 'JP').every((c) => world.manSharedShipClass(c)));
+  // 満州国軍装備（2026-12-26）: 専用カタログ・初期編成・江防艦隊・奉天航空
+  const manGroundCat = world.getAvailableGroundCatalog(st, 'MAN');
+  const manAirCat1935 = world.getAvailableAircraftCatalog(st, 'MAN');
+  const manUnits = st.bases.flatMap((b) => b.groundUnits || []).filter((u) => u.owner === 'MAN');
+  const manManpower = manUnits.reduce((a, u) => a + (u.manpower || 0), 0);
+  const manEqKeys = new Set(manUnits.flatMap((u) => Object.keys(u.equipment || {})));
+  check('満州国軍: 陸上生産カタログ12件・1935年航空カタログ0件',
+    manGroundCat.length === 12 && manAirCat1935.length === 0,
+    `ground=${manGroundCat.length} air=${manAirCat1935.length}`);
+  check('満州国軍: 初期兵力7〜8万人規模で靖安軍・興安軍が精鋭として配備',
+    manManpower >= 70000 && manManpower <= 85000
+    && manUnits.some((u) => u.id.startsWith('man_jingan_army'))
+    && manUnits.some((u) => u.id.startsWith('man_xingan_army')),
+    `manpower=${manManpower}`);
+  check('満州国軍: 初期装備は三年式・75mm級中心で九二式重機・九一式十糎を持たない',
+    manEqKeys.has('man_type3_hmg') && manEqKeys.has('man_renault_ft')
+    && !manEqKeys.has('type92_hmg') && !manEqKeys.has('type91_10cm'));
+  check('満州国軍: 江防艦隊4隻が佳木斯に停泊し奉天に日本機が残らない',
+    st.fleets.some((f) => f.owner === 'MAN' && f.dockedBaseId === 'jiamusi' && f.ships.length === 4)
+    && !(st.bases.find((b) => b.id === 'mukden')?.airUnits?.type88_recon > 0));
+  // 満州国軍監査修正（2026-12-26）: 供与到達・上限・台帳・イベント・移行・艦級共有
+  {
+    const ai = globalThis.SolomonStrategicAI;
+    const stock = globalThis.SolomonStrategicStockpile;
+    const prepMan = (y, m) => {
+      const s = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      hist.ensureHistoricalSystems(s);
+      globalThis.SolomonStrategicTrade.ensureTradePools(s);
+      s.eraYear = y; s.eraMonth = m;
+      s.bases.filter((b) => b.owner === 'MAN').forEach((b) => { b.iron = 2000; b.ammo = 2000; });
+      s.bases.filter((b) => b.owner === 'JP').forEach((b) => { b.machineTools = 1000; });
+      hist.setAllyAidCap(s, 'MAN', 300);
+      return s;
+    };
+    const runManAid = (s) => {
+      s.importReplenishment = { MAN: { credit: 1.5, totalAircraft: 0, totalEquipment: 0 } };
+      return ai.runImportedReplenishment(s, 'MAN');
+    };
+    check('満州国軍監査: 九七式戦は1942年9月解禁・保有40、九二式重機は保有120',
+      world.LIMITED_UNIT_CAPS.aircraft.man_ki27.total === 40
+      && world.LIMITED_UNIT_CAPS.ground.man_type92_hmg.total === 120
+      && JSON.stringify(globalThis.SolomonAircraft.AIRCRAFT_TYPES.man_ki27.procurement.from) === '[1942,9]');
+    // 日本供与陸装備3件への到達（国内生産装備を供与名目で増やさない）
+    const stAid = prepMan(1940, 6);
+    const aidKeys = [];
+    for (let i = 0; i < 8; i++) aidKeys.push(runManAid(stAid)?.groundKey);
+    check('満州国軍監査: 自動供与で八九式重擲弾筒・九二式重機・九四式37mmが届く',
+      ['man_type89_grenade_discharger', 'man_type92_hmg', 'man_type94_37mm_at'].every((k) => aidKeys.includes(k))
+      && aidKeys.filter(Boolean).every((k) => globalThis.SolomonGround.GROUND_WEAPON_TYPES[k]?.procurement?.mode === 'aid'),
+      aidKeys.join(','));
+    // 1937年以前は陸装備のみ、航空満杯でも陸装備は止まらない
+    const stPre = prepMan(1935, 1);
+    const preRes = runManAid(stPre);
+    const stFull = prepMan(1940, 6);
+    stFull.bases.filter((b) => b.owner === 'MAN').forEach((b) => { b.airUnits = { man_type91_fighter: 999 }; });
+    const fullRes = runManAid(stFull);
+    check('満州国軍監査: 1937年以前は陸装備のみ届き、航空満杯でも陸装備が届く',
+      preRes?.delivered === 0 && preRes?.groundDelivered > 0
+      && fullRes?.delivered === 0 && fullRes?.groundDelivered > 0,
+      JSON.stringify([preRes, fullRes]));
+    // 上限超過防止: FT生涯12・タイのボフォース生涯1
+    const stFt = prepMan(1940, 6);
+    for (let i = 0; i < 6; i++) runManAid(stFt);
+    const stThB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stThB);
+    globalThis.SolomonStrategicTrade.ensureTradePools(stThB);
+    let thBoforsPlaced = false;
+    stThB.bases.filter((b) => b.owner === 'TH').forEach((b) => {
+      b.airUnits = {}; b.iron = 2000; b.ammo = 2000;
+      (b.groundUnits || []).forEach((u) => {
+        u.manpower = 5000; u.marching = false;
+        u.equipment = thBoforsPlaced ? {} : { th_bofors_40_aa: 1 };
+        thBoforsPlaced = true;
+      });
+    });
+    stThB.importReplenishment = { TH: { credit: 1.5, totalAircraft: 0, totalEquipment: 0 } };
+    ai.runImportedReplenishment(stThB, 'TH');
+    check('満州国軍監査: 自動供与はFT生涯12・ボフォース生涯1の上限を超えない',
+      world.countLimitedHoldings(stFt, 'MAN', 'ground', 'man_renault_ft') === 12
+      && world.countLimitedHoldings(stThB, null, 'ground', 'th_bofors_40_aa') <= 1,
+      `ft=${world.countLimitedHoldings(stFt, 'MAN', 'ground', 'man_renault_ft')} bofors=${world.countLimitedHoldings(stThB, null, 'ground', 'th_bofors_40_aa')}`);
+    // 台帳二重計上なし（自動供与の航空・輸送納入の陸装備）
+    const stLed = prepMan(1937, 3);
+    const ledRes = runManAid(stLed);
+    const ledKey = ledRes?.airKey;
+    const stTr = prepMan(1935, 1);
+    const trDelivered = globalThis.SolomonStrategicTransport.deliverGroundEquipment(
+      stTr, 'MAN', ['mukden'], 'man_type94_tankette', 3);
+    check('満州国軍監査: 生涯上限台帳が納入分を二重計上しない',
+      ledKey && stLed.limitedUnitLedger?.MAN?.[`aircraft:${ledKey}`]
+        === world.countLimitedHoldings(stLed, 'MAN', 'aircraft', ledKey)
+      && trDelivered === 3
+      && stTr.limitedUnitLedger?.MAN?.['ground:man_type94_tankette']
+        === world.countLimitedHoldings(stTr, 'MAN', 'ground', 'man_type94_tankette'),
+      JSON.stringify({ ledKey, led: stLed.limitedUnitLedger?.MAN, tr: stTr.limitedUnitLedger?.MAN }));
+    // イベント: 飛行隊は新京に数機、海威は営口の新規艦隊、九七式戦は1942年9月
+    const stEv = prepMan(1937, 2);
+    hist.processHistoricalSystems(stEv, { year: 1937, month: 2 }, []);
+    const hsinkingAir = stEv.bases.find((b) => b.id === 'hsinking')?.airUnits || {};
+    const stHai = prepMan(1937, 1);
+    hist.processHistoricalSystems(stHai, { year: 1937, month: 1 }, []);
+    const haiweiFleet = stHai.fleets.find((f) => (f.ships || []).some((sh) => sh.name === '海威'));
+    const stKiAug = prepMan(1942, 8);
+    hist.processHistoricalSystems(stKiAug, { year: 1942, month: 8 }, []);
+    const stKiSep = prepMan(1942, 9);
+    hist.processHistoricalSystems(stKiSep, { year: 1942, month: 9 }, []);
+    check('満州国軍監査: 飛行隊は1937年2月に新京で数機、海威は営口、九七式戦は1942年9月',
+      hsinkingAir.man_type91_fighter === 3 && hsinkingAir.man_type88_light_bomber === 3
+      && haiweiFleet?.dockedBaseId === 'yingkou' && haiweiFleet?.id !== 'man_1935_jiangfang'
+      && !(stKiAug.bases.find((b) => b.id === 'mukden')?.airUnits?.man_ki27 > 0)
+      && stKiSep.bases.find((b) => b.id === 'mukden')?.airUnits?.man_ki27 === 24,
+      JSON.stringify({ hsinkingAir, haiwei: haiweiFleet?.id }));
+    // イベント上限: 高射砲保有176で頭打ち、TKは機甲以外へ直接配備しない
+    const stAa = prepMan(1940, 4);
+    stock.getFactionStockpile(stAa, 'MAN').weapons.man_type88_75mm_aa = 176;
+    hist.processHistoricalSystems(stAa, { year: 1940, month: 4 }, []);
+    const stTk = prepMan(1943, 1);
+    hist.processHistoricalSystems(stTk, { year: 1943, month: 1 }, []);
+    const tkUnits = stTk.bases.flatMap((b) => b.groundUnits || [])
+      .filter((u) => (u.equipment?.man_type94_tankette || 0) > 0);
+    check('満州国軍監査: イベント供与は上限で止まり、TKは機甲サブユニット以外へ入らない',
+      world.countLimitedHoldings(stAa, null, 'ground', 'man_type88_75mm_aa') === 176
+      && tkUnits.every((u) => u.category === 'armor')
+      && world.countLimitedHoldings(stTk, 'MAN', 'ground', 'man_type94_tankette') <= 10,
+      JSON.stringify(tkUnits.map((u) => [u.id, u.category])));
+    // 艦級共有の起工拒否（表示・実行API一致）とTHホーク上限迂回防止
+    const stShip = prepMan(1937, 1);
+    const dalianMan = stShip.bases.find((b) => b.id === 'dalian');
+    dalianMan.owner = 'MAN'; dalianMan.isDockyard = true; dalianMan.portLv = 5;
+    const econ = globalThis.SolomonStrategicEconomy;
+    const thBase = stShip.bases.find((b) => b.owner === 'TH');
+    thBase.industry = { ...(thBase.industry || {}), militaryFactory: 2 };
+    ['aluminum', 'iron', 'avgas', 'ammo', 'machineTools'].forEach((k) => { thBase[k] = 99999; });
+    check('満州国軍監査: 水雷艇・掃海艇等の起工を拒否し、THホークII/IIIは工場生産できない',
+      ['chidori_tb', 'type1_torpedo_boat', 'minesweeper_w19', 'subchaser_no13', 'pb_patrol', 'aux_subchaser']
+        .every((k) => !world.manSharedShipClass(k)
+          && !hist.canStartShipConstruction(stShip, dalianMan, k).ok
+          && !econ.startShipConstruction(stShip, dalianMan, k, '試験', null).ok)
+      && world.manSharedShipClass('aux_gunboat') && world.manSharedShipClass('seta_gunboat')
+      && world.manSharedShipClass('tp_transport')
+      && !world.getAvailableAircraftCatalog(stShip, 'TH').some((c) => ['hawk_2', 'hawk_3'].includes(c.airKey))
+      && !stock.startFactoryProduction(stShip, thBase, 'aircraft', 'hawk_2', 'TH').ok
+      && !stock.startFactoryProduction(stShip, thBase, 'aircraft', 'hawk_3', 'TH').ok);
+    // 旧セーブ移行: 備蓄・乗船部隊・施設キュー・null要素・冪等・京城条件
+    const saveApi = globalThis.SolomonStrategicSave;
+    const mkOldSave = () => {
+      const s = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      delete s.manArmyMigration20261226;
+      const mukden = s.bases.find((b) => b.id === 'mukden');
+      mukden.airUnits = { type88_recon: 9, ki3_93_light: 6 };
+      s.stockpile = { aircraft: {}, weapons: { type92_hmg: 5 } };
+      s.stockpileBySide = { MAN: { aircraft: {}, weapons: { type38_75mm: 7 } } };
+      s.fleets.push({ id: 'test_troop', owner: 'MAN', ships: [],
+        troopLoad: [{ id: 'u1', owner: 'MAN', equipment: { type91_10cm: 4 } }, null] });
+      s.facilityQueue = [{ id: 'q1', kind: 'unitFormation', owner: 'MAN', equipment: { type92_hmg: 3 } }, null];
+      s.bases.push(null);
+      return s;
+    };
+    const migrated = saveApi.importStrategicSaveData(JSON.stringify(mkOldSave()));
+    const migPool = migrated.stockpileBySide?.MAN?.weapons || {};
+    const migTroop = migrated.fleets.find((f) => f.id === 'test_troop')?.troopLoad?.[0]?.equipment || {};
+    const migQueue = (migrated.facilityQueue || []).find((q) => q?.id === 'q1')?.equipment || {};
+    // 移行後に正規取得した日本装備は再読込で変換しない（マーカー）
+    migrated.stockpileBySide.MAN.weapons.type92_hmg = 2;
+    const remigrated = saveApi.importStrategicSaveData(saveApi.exportStrategicSaveData(migrated));
+    const manPlayerSave = mkOldSave();
+    manPlayerSave.playerSide = 'MAN';
+    delete manPlayerSave.stockpileBySide;
+    const manPlayerMigrated = saveApi.importStrategicSaveData(JSON.stringify(manPlayerSave));
+    check('満州国軍監査: 旧セーブ移行が備蓄・乗船・キューへ届き冪等で形式v3不変',
+      migPool.man_type38_75mm_field === 7 && !migPool.type38_75mm
+      && migTroop.man_type38_75mm_field === 4 && migQueue.man_type3_hmg === 3
+      && (manPlayerMigrated.stockpile?.weapons?.man_type3_hmg || 0) === 5
+      && remigrated.stockpileBySide.MAN.weapons.type92_hmg === 2
+      && remigrated.manArmyMigration20261226 === true
+      && JSON.parse(saveApi.exportStrategicSaveData(migrated)).saveFormatVersion === 3,
+      JSON.stringify({ migPool, migTroop, migQueue }));
+  }
   const rangoon = st.bases.find((b) => b.id === 'rangoon');
   const yenang = st.bases.find((b) => b.id === 'yenangyaung');
   check('提案12: ビルマ原油（イェナンジャウン油田→シリアム精油所）が稼働', (yenang.industry?.oilField || 0) >= 1 && (rangoon.industry?.oilField || 0) === 0 && (rangoon.industry?.refinery || 0) >= 1);

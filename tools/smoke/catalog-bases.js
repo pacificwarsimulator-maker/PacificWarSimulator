@@ -714,7 +714,8 @@ try {
     && ships.SHIP_CLASSES.soerabaia.gunPower === 30 && /単装砲×2基/.test(ships.SHIP_CLASSES.soerabaia.armament.main)
     && air.uk_wellington_14.canTorpedo === true && air.fokker_t4a.canTorpedo === true);
   check('英蘭仏監査: 輸入補充がweaponKeyで選択しundefinedキーを生成しない配線',
-    aiSrc.includes('allowedFor(c.weaponKey)') && aiSrc.includes('ownGround[0].weaponKey')
+    aiSrc.includes('allowedFor(unit, k)') && aiSrc.includes('ownGround[0]?.weaponKey')
+    && aiSrc.includes("procurementCandidates(strategicState, 'ground', side, 'aid'")
     && !aiSrc.includes('ownGround[0].itemKey'));
   check('英蘭仏監査: 1935年東インド艦隊はトリンコマリー・旗艦プリモゲ・シンガポール沿岸砲',
     stUK.fleets.find((f) => f.id === 'uk_1935_east_indies')?.dockedBaseId === 'trincomalee'
@@ -1872,7 +1873,7 @@ try {
     && mp('xian') + mp('baoji') + mp('hanzhong') === 17000
     && mp('naha') + mp('miyako') + mp('ishigaki') === 900 && mp('gwangju') + mp('mokpo') === 400
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
-    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 148150
+    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 149650
     && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 80 /* 判断2: 炭鉱-2・弾薬-4 */
     && sumOwner('JP', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 166
     && sumOwner('CN', (b) => b.prodPerTurn.food) === 4048 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3658
@@ -1881,7 +1882,7 @@ try {
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
     && sumOwner('CN', (b) => b.prodPerTurn.cement) === 125 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 807 /* 判断3: 固有産出引き下げ */
     && sumOwner('CN', (b) => b.population) === 1765 && sumOwner('JP', (b) => b.population) === 1940
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
     byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
     && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 252 && !r.chokepoint)
@@ -2076,7 +2077,7 @@ try {
     && sumOwner('AU', (b) => b.prodPerTurn.food) === 2208 && sumOwner('AU', (b) => b.prodPerTurn.water) === 1964
     && sumOwner('NL', (b) => b.prodPerTurn.food) === 878 && sumOwner('NL', (b) => b.prodPerTurn.water) === 823
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 499 && sumOwner('FR', (b) => b.prodPerTurn.water) === 459
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S3: 海路・陸路の分割と旧直通の廃止',
     byId.get('attu').routes.some((r) => r.to === 'shemya') && byId.get('shemya').routes.some((r) => r.to === 'kiska') && !byId.get('attu').routes.some((r) => r.to === 'kiska') && byId.get('kiska').routes.some((r) => r.to === 'adak') /* 第4段階Cでシェミヤ分割 */
     && byId.get('adak').routes.some((r) => r.to === 'dutch_harbor') && !byId.get('attu').routes.some((r) => r.to === 'dutch_harbor')
@@ -2148,7 +2149,7 @@ try {
     Object.keys(NEW8).forEach((id) => { stS.bases.find((b) => b.id === id).owner = 'JP'; });
     const after = globalThis.SolomonHistorical.strategicScore(stS, 'JP');
     check('拠点拡充S3: 日本初期スコア不変・全8件占領時の増分は拠点分+8',
-      before.total === 639 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
+      before.total === 641 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
       `before=${before.total} after=${after.total}`);
   }
   {
@@ -2281,7 +2282,7 @@ try {
     && dili.short === 'ディリ' && dili.name.includes('ポルトガル領ティモール')
     && !Object.values(dili.industry).some((v) => v > 0)
     && st.bases.filter((b) => b.owner === 'NEUTRAL').length === 6 /* 判断5でウランバートル・ラサ追加 */
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('ディリ: クパン・ダーウィン・アンボンと海路接続しラベル近接は152nm級',
     ['kupang', 'darwin', 'ambon'].every((id) => dili.routes.some((r) => r.to === id)
       && byId.get(id).routes.some((r) => r.to === 'dili'))
@@ -2498,7 +2499,7 @@ try {
     && !Object.values(kolo.industry).some((v) => v > 0)
     && kolo.prodPerTurn.food === 8 && kolo.prodPerTurn.water === 8
     && kolo.prodPerTurn.cement === 0 && kolo.prodPerTurn.fuel === 0
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   const dist = (a, b) => globalThis.SolomonLogistics.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
   const ng = byId.get('new_georgia'), vella = byId.get('vella_lavella');
   check('コロンバンガラ: ニュージョージア・ベララベラと海路接続し直通は分割廃止される',
@@ -2709,12 +2710,12 @@ try {
     && byId.get('padang').industry.cementPlant === 1 && byId.get('padang').industry.coalMine === 1
     && !byId.get('medan').industry.cementPlant
     && byId.get('santa_isabel').maxAirType === 'seaplane'
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
   check('拠点拡充S4A: 人口・守備・工業の陣営総量が331拠点時点と不変（糧食真水は自給下限分のみ純増）',
     sumOwner('JP', (b) => b.population) === 1940 && sumOwner('CN', (b) => b.population) === 1765
     && sumOwner('FR', (b) => b.population) === 79 && sumOwner('NL', (b) => b.population) === 175
     && sumOwner('UK', (b) => b.population) === 878 && sumOwner('AU', (b) => b.population) === 383
-    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 148150
+    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 149650
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
     && sumOwner('FR', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 25600
     && sumOwner('NL', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 26400
@@ -2905,7 +2906,7 @@ try {
         && (id === 'los_angeles' || id === 'portland' ? true : !Object.values(b.industry).some((v) => v > 0)) && !b.isDockyard && !b.riverPort;
     })
     && byId.get('sitka').maxAirType === 'seaplane'
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
   check('拠点拡充S4B: SU総量は345拠点時点と不変、USはLA tier2化の純増分を明示固定（人口+50万・糧食+232・真水+212・セメント+47・軍需+4）',
     sumOwner('US', (b) => b.population) === 357 && sumOwner('SU', (b) => b.population) === 100
     && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 17950
@@ -3080,21 +3081,21 @@ try {
 
 // 全拠点点検 判断5〜7・9・13・14（2026-12-25）回帰: モンゴル・チベットNEUTRAL拠点、
 // ガダルカナル英領明記、独モンスーン戦隊、延安移管の占領時保留、ALSIB/ダリストロイ、
-// 東海岸建造艦の回航方式。拠点数355→357、日本初期スコア639。
+// 東海岸建造艦の回航方式。拠点数355→357、日本初期スコア641。
 try {
   const hist = globalThis.SolomonHistorical, ground = globalThis.SolomonGround;
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const indTotal = (b) => Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
-  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で374拠点、スコア639',
+  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で374拠点、スコア641',
     st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 374
     && ['ulaanbaatar', 'lhasa'].every((id) => { const b = byId.get(id);
       return b && b.owner === 'NEUTRAL' && b.tier === 3 && indTotal(b) === 0
         && b.portLv === 0 && b.maxPortLv === 0 && b.airbaseLv === 0; })
     && byId.get('ulaanbaatar').maxAirbaseLv === 2 && byId.get('lhasa').maxAirbaseLv === 1
     && byId.get('ulaanbaatar').population === 4 && byId.get('lhasa').population === 3
-    && hist.strategicScore(st, 'JP').total === 639,
+    && hist.strategicScore(st, 'JP').total === 641,
     `bases=${st.bases.length} score=${hist.strategicScore(st, 'JP').total}`);
   check('判断5: 現地守備（モンゴル3000・チベット1000）と陸路接続（ステップ70・高原35）',
     menOf(byId.get('ulaanbaatar')) === 3000 && menOf(byId.get('lhasa')) === 1000
@@ -3299,7 +3300,7 @@ try {
     && byId.get('sacramento').riverPort && !byId.get('sacramento').canLand
     && NEW10US.filter(([id]) => id !== 'sacramento' && id !== 'anchorage' && id !== 'fairbanks') /* フェアバンクスはタナナ川河川港2026-12-26 */
       .every(([id]) => byId.get(id).portLv === 0 && byId.get(id).maxPortLv === 0 && byId.get(id).routes.length === 0)
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
   check('米本土追加: 工業はサクラメント（民需2・軍需1）の純増とカーン郡油田の移転のみ、銅は抽象化しない',
     byId.get('sacramento').industry.civilianFactory === 2 && byId.get('sacramento').industry.militaryFactory === 1
     && byId.get('bakersfield').industry.oilField === 1 && byId.get('san_francisco').industry.oilField === 2
@@ -3415,11 +3416,11 @@ try {
     && byId.get('zhangye').routes.length === 0 && !byId.get('zhangye').canLand
     && byId.get('howland_baker').waterSource === 'none'
     && world.isHomelandBase(byId.get('saiki'), 'JP') && world.isHomelandBase(byId.get('hilo'), 'US')
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
   check('拠点拡充S4C: 人口・守備・工業・糧食真水セメントの陣営総量は367拠点時点と不変（米糧食+3・真水+2の環礁自給のみ）',
     sumOwner('JP', (b) => b.population) === 1940 && sumOwner('CN', (b) => b.population) === 1765
     && sumOwner('TH', (b) => b.population) === 85 && sumOwner('US', (b) => b.population) === 357
-    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 148150
+    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 149650
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
     && sumOwner('TH', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 16900
     && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 17950

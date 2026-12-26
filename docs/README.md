@@ -268,3 +268,7 @@
 - [terrain-geography-remaining-2026-12-26.md](terrain-geography-remaining-2026-12-26.md)
 - [catalog-alignment-2026-12-26.md](catalog-alignment-2026-12-26.md)
 - [catalog-alignment-audit-2026-12-26.md](catalog-alignment-audit-2026-12-26.md)
+- [manchukuo-army-equipment-2026-12-26.md](manchukuo-army-equipment-2026-12-26.md)
+
+- [manchukuo-army-implementation-2026-12-26.md](manchukuo-army-implementation-2026-12-26.md)
+- [manchukuo-army-audit-2026-12-26.md](manchukuo-army-audit-2026-12-26.md)

@@ -501,6 +501,8 @@ module.exports = async (ctx) => {
       && $('faction-modal-body').innerHTML.includes('data-ally-request="TH|resource"')
       && $('faction-modal-body').innerHTML.includes('data-ally-request="FR|resource"')
       && $('faction-modal-body').innerHTML.includes('data-ally-aidcap="TH|30"')
+      && $('faction-modal-body').innerHTML.includes('data-ally-aidcap="MAN|30"')
+      && $('faction-modal-body').innerHTML.includes('タイとは別のこの上限')
       && $('faction-modal-body').innerHTML.includes('受諾の見込み')
       && $('faction-modal-body').innerHTML.includes('data-ally-request="MAN|military"')
       && $('faction-modal-body').innerHTML.includes('data-ally-option="MAN|military|soviet_defense"')
@@ -532,13 +534,13 @@ module.exports = async (ctx) => {
         && !manilaPopHtml.includes('都市人口: 約')
         && !manilaPopHtml.includes('規模:'));
       const wiki = globalThis.SolomonWiki;
-      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア639が明記される',
+      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア641が明記される',
         wiki.searchEntries('昆明').some((e) => e.id === 'base-tier')
         && wiki.ENTRIES.find((e) => e.id === 'base-tier').body.join('').includes('延安は小拠点')
         && wiki.ENTRIES.find((e) => e.id === 'trade').body.join('').includes('英国本土と帝国全体の輸出余力')
         && wiki.ENTRIES.find((e) => e.id === 'uk-offmap').body.join('').includes('東洋配分だけの勘定')
         && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
-        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは639')
+        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは641')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
       // 米本土追加監査（2026-12-25担当3）: wiki拠点数・ALSIB/オフマップ説明の追随と、
       // 新拠点（敵）の詳細で真値を出さないこと
@@ -565,9 +567,9 @@ module.exports = async (ctx) => {
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'NEUTRAL', accessOwner: 'SU' }).includes('使用権: ソ連')
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'JP', accessOwner: 'JP' }) === '');
       const score0 = globalThis.SolomonHistorical.strategicScore(newState(), 'JP');
-      check('判断15: 日本初期スコア639・勝利1000・大勝利1180が据え置き',
-        score0.total === 639 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
-        && score0.parts.bases === 344 /* 第4段階C佐伯+1 */ && score0.parts.military === 199,
+      check('判断15: 日本初期スコア641・勝利1000・大勝利1180が据え置き',
+        score0.total === 641 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
+        && score0.parts.bases === 344 /* 第4段階C佐伯+1 */ && score0.parts.military === 201 /* 満州国軍編成・奉天日本機の京城寄せで軍事+2（2026-12-26） */,
         JSON.stringify(score0));
     }
     $('btn-open-tech').click();
@@ -667,11 +669,11 @@ module.exports = async (ctx) => {
       && anzanHtml.includes('同盟国の拠点です'), anzanHtml.slice(0, 200));
     check('UI同盟拠点: 同盟駐留部隊を敵部隊と誤表示しない',
       anzanHtml.includes('同盟駐留（共有情報）') && !anzanHtml.includes('交戦中の敵部隊あり'));
-    // 奉天（満州国・関東軍駐留・配備機あり）: 自軍行軍のみ可、建設・訓練・同盟機空輸は不可
+    // 奉天（満州国・関東軍駐留。日本機は京城へ寄せたため配備機なし）:
+    // 自軍行軍のみ可、建設・訓練・空輸は不可
     const mukdenHtml = selectStrat('base', 'mukden');
-    check('UI同盟拠点: 自軍部隊の行軍と自軍機の帰還空輸は出るが建設・訓練は出ない',
-      hasBtn(mukdenHtml, 'btn-ground-move') && hasBtn(mukdenHtml, 'btn-base-ferry')
-      && mukdenHtml.includes('自軍機の帰還空輸')
+    check('UI同盟拠点: 自軍部隊の行軍は出るが建設・訓練・空輸は出ない',
+      hasBtn(mukdenHtml, 'btn-ground-move') && !hasBtn(mukdenHtml, 'btn-base-ferry')
       && !hasBtn(mukdenHtml, 'btn-base-facility') && !hasBtn(mukdenHtml, 'btn-base-drill'));
     // 産業モーダル: 対象は自軍拠点のみ
     $('btn-open-facility').click();

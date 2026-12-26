@@ -986,6 +986,63 @@
     }
     // 廃止艦級（長鯨→迅鯨型等）の旧セーブ移行。区画再生成・台帳種付けより前に通す
     global.SolomonLogistics?.migrateRemovedShipClasses?.(parsed);
+    // 満州国軍装備（2026-12-26、監査修正）: 旧セーブのMAN部隊・備蓄が持つ
+    // 日本装備キーを満州国軍専用キーへ移す（九二式重機→三年式、九一式十糎→
+    // 三八式野砲、三八式野砲→満州国軍三八式）。対象は拠点部隊・艦隊乗船部隊
+    // （troopLoad）・施設キュー編成装備・stockpileBySide.MANと、プレイヤーが
+    // 満州国担当時のstockpile本体。奉天の日本機は関東軍機として京城へ寄せるが、
+    // 京城が日本所有のときだけ転送する。移行マーカーで一度だけ行い、正規に
+    // 取得した日本装備・奉天の日本機を毎回変換・転送しない。冪等・形式v3不変。
+    if (!parsed.manArmyMigration20261226) {
+      const manEqMap = { type92_hmg: 'man_type3_hmg', type91_10cm: 'man_type38_75mm_field', type38_75mm: 'man_type38_75mm_field' };
+      const renameEq = (eq) => {
+        if (!eq || typeof eq !== 'object' || Array.isArray(eq)) return;
+        Object.entries(manEqMap).forEach(([from, to]) => {
+          if (Number.isFinite(eq[from]) && eq[from] > 0) {
+            eq[to] = (Number.isFinite(eq[to]) ? eq[to] : 0) + eq[from];
+            delete eq[from];
+          }
+        });
+      };
+      const renameUnit = (u) => { if (u && typeof u === 'object' && u.owner === 'MAN') renameEq(u.equipment); };
+      (Array.isArray(parsed.bases) ? parsed.bases : []).forEach((b) => {
+        if (!b || typeof b !== 'object') return;
+        (Array.isArray(b.groundUnits) ? b.groundUnits : []).forEach(renameUnit);
+      });
+      const fleetLists = [
+        ...(Array.isArray(parsed.fleets) ? parsed.fleets : []),
+        ...(Array.isArray(parsed.withdrawnFleets) ? parsed.withdrawnFleets : []),
+        ...(Array.isArray(parsed.pendingReinforcements) ? parsed.pendingReinforcements : [])
+          .map((r) => (r && typeof r === 'object' ? r.fleet : null)).filter(Boolean)
+      ];
+      fleetLists.forEach((f) => {
+        if (!f || typeof f !== 'object') return;
+        (Array.isArray(f.troopLoad) ? f.troopLoad : []).forEach(renameUnit);
+        // 艦隊貨物の武器備蓄もMAN艦隊分は移行対象にする
+        if (f.owner === 'MAN') renameEq(f.equipmentCargo?.weapons);
+      });
+      (Array.isArray(parsed.facilityQueue) ? parsed.facilityQueue : []).forEach((q) => {
+        if (q && typeof q === 'object' && q.owner === 'MAN') renameEq(q.equipment);
+      });
+      renameEq(parsed.stockpileBySide?.MAN?.weapons);
+      renameEq(parsed.factionStockpiles?.MAN?.weapons); // 旧形式の互換
+      if (parsed.playerSide === 'MAN') renameEq(parsed.stockpile?.weapons);
+      const mukden = (Array.isArray(parsed.bases) ? parsed.bases : [])
+        .find((b) => b && typeof b === 'object' && b.id === 'mukden');
+      const keijo = (Array.isArray(parsed.bases) ? parsed.bases : [])
+        .find((b) => b && typeof b === 'object' && b.id === 'keijo');
+      if (mukden?.owner === 'MAN' && keijo?.owner === 'JP'
+        && mukden.airUnits && typeof mukden.airUnits === 'object') {
+        ['type88_recon', 'ki3_93_light'].forEach((k) => {
+          if (Number.isFinite(mukden.airUnits[k]) && mukden.airUnits[k] > 0) {
+            if (!keijo.airUnits || typeof keijo.airUnits !== 'object') keijo.airUnits = {};
+            keijo.airUnits[k] = (Number.isFinite(keijo.airUnits[k]) ? keijo.airUnits[k] : 0) + mukden.airUnits[k];
+            delete mukden.airUnits[k];
+          }
+        });
+      }
+      parsed.manArmyMigration20261226 = true;
+    }
     // 重複・未知の拠点IDを除去してから補完する。ここで生成した現行定義拠点は
     // 後段の移行（migrateStrategicBasesTo12Resources）へ渡して二重生成を避ける。
     const freshBasesForLoad = global.SolomonStrategicWorld?.createStrategicBases?.(parsed.scenarioId || 'long_1935_01_01') || [];

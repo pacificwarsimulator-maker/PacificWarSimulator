@@ -108,7 +108,10 @@
   const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter(deployable),
   ...(opts.strictDests ? [] : (strategicState.bases || []).filter((b) => deployable(b) && !destBaseIds.includes(b.id))
   .sort((a, b) => (b.population || 0) - (a.population || 0)))];
+  // 配分計画を先に確定し、生涯上限台帳へcommitしてから適用する。
+  // 適用後にcommitすると台帳種付けが納入分を含んだ保有を拾い二重計上になる。
   let left = count;
+  const allocations = [];
   for (const dest of ordered) {
   if (left <= 0) break;
   const units = (dest.groundUnits || []).filter((u) => u.owner === owner &&!u.marching && (u.manpower || 0) > 0
@@ -116,22 +119,25 @@
   .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
   for (const unit of units) {
   if (left <= 0) break;
-  if (!unit.equipment) unit.equipment = {};
   const add = Math.min(left, equipCapOf(unit) - equipHeldOf(unit));
-  if (add > 0) { unit.equipment[key] = finiteNonNeg(unit.equipment[key]) + add; left -= add;
-  global.SolomonStrategicStockpile?.recalcEquipmentFill?.(unit);}
+  if (add > 0) { allocations.push({ unit, add }); left -= add; }
   }
   }
-  if (left > 0) {
-  // 余剰は所有者プールへ（上限240で無制限蓄積を防ぐ）
-  const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, owner);
+  let pooled = 0;
+  const pool = left > 0 ? global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, owner) : null;
   if (pool) {
-  const add = Math.max(0, Math.min(left, 240 - finiteNonNeg(pool.weapons[key])));
-  if (add > 0) { pool.weapons[key] = finiteNonNeg(pool.weapons[key]) + add; left -= add; }
-  }
+  // 余剰は所有者プールへ（上限240で無制限蓄積を防ぐ）
+  pooled = Math.max(0, Math.min(left, 240 - finiteNonNeg(pool.weapons[key])));
+  left -= pooled;
   }
   const deliveredGround = count - left;
   worldCap?.commitLimitedCap?.(strategicState, owner, 'ground', key, deliveredGround);
+  allocations.forEach(({ unit, add }) => {
+  if (!unit.equipment) unit.equipment = {};
+  unit.equipment[key] = finiteNonNeg(unit.equipment[key]) + add;
+  global.SolomonStrategicStockpile?.recalcEquipmentFill?.(unit);
+  });
+  if (pool && pooled > 0) pool.weapons[key] = finiteNonNeg(pool.weapons[key]) + pooled;
   return deliveredGround;
   }
   // 航空機の納入。指定拠点が満杯なら空きのある自軍飛行場へ振替、部分納入も可。
@@ -146,28 +152,31 @@
   const ordered = [...destBaseIds.map((id) => baseMap.get(id)).filter(usable),
   ...(strategicState.bases || []).filter((b) => usable(b) &&!destBaseIds.includes(b.id))
   .sort((a, b) => (b.airbaseLv || 0) - (a.airbaseLv || 0))];
+  // 陸装備と同じく、配分計画→台帳commit→適用の順で二重計上を防ぐ
   let left = count;
   // 搭乗員0/欠落では直接配備せず余剰プールへ回す
   let directDeployed = 0;
   let crewRoom = global.SolomonStrategicStockpile?.aircrewSupportedDeploy
   ? global.SolomonStrategicStockpile.aircrewSupportedDeploy(strategicState, owner) : 0;
+  const allocations = [];
   for (const dest of ordered) {
   if (left <= 0 || crewRoom <= 0) break;
   airApi?.initBaseAirUnits?.(dest);
   const cap = global.SolomonStrategicStockpile?.effectiveAirCap?.(dest) ?? ((dest.airbaseLv || 1) * 24);
   const cur = Object.values(dest.airUnits || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
   const add = Math.max(0, Math.min(left, cap - cur, crewRoom));
-  if (add > 0) { dest.airUnits[key] = finiteNonNeg(dest.airUnits[key]) + add; left -= add; crewRoom -= add; directDeployed += add;}
+  if (add > 0) { allocations.push({ dest, add }); left -= add; crewRoom -= add; directDeployed += add;}
   }
-  if (left > 0) {
-  const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, owner);
+  let pooled = 0;
+  const pool = left > 0 ? global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, owner) : null;
   if (pool) {
-  const add = Math.max(0, Math.min(left, 240 - finiteNonNeg(pool.aircraft[key])));
-  if (add > 0) { pool.aircraft[key] = finiteNonNeg(pool.aircraft[key]) + add; left -= add; }
-  }
+  pooled = Math.max(0, Math.min(left, 240 - finiteNonNeg(pool.aircraft[key])));
+  left -= pooled;
   }
   const delivered = count - left;
   worldCap?.commitLimitedCap?.(strategicState, owner, 'aircraft', key, delivered);
+  allocations.forEach(({ dest, add }) => { dest.airUnits[key] = finiteNonNeg(dest.airUnits[key]) + add; });
+  if (pool && pooled > 0) pool.aircraft[key] = finiteNonNeg(pool.aircraft[key]) + pooled;
   if (directDeployed > 0) global.SolomonHistorical?.noteAircraftTransfer?.(strategicState, owner, directDeployed);
   return delivered;
   }
@@ -1905,7 +1914,7 @@
 
   const transportExports = {
     processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, 
-    ensureChinaProcurement, ensureAidRoutes, procurementCandidates, importUnitCost, chinaImportFundsIncome, processRailwayNetworkDistribution,
+    ensureChinaProcurement, ensureAidRoutes, procurementCandidates, deliverGroundEquipment, deliverAircraft, importUnitCost, chinaImportFundsIncome, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
     createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
     planConvoyLeg, reserveAutoConvoyRiverCapacity, convoyLegPass,

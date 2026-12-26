@@ -127,6 +127,10 @@
     th_thonburi_cds: { len: 0.72, freeboard: 22, turrets: [1, 1], barrels: 2, funnels: 1, funnelW: 24, bridge: 'tower' },
     th_trad_tb: { len: 0.58, turrets: [1, 0], barrels: 1, funnels: 1, bridge: 'low', torp: true },
     th_matchanu_ss: { len: 0.56, turrets: [1, 0], barrels: 1, funnels: 0, bridge: 'low', torp: true },
+    // 満州国軍 江防艦隊・海上警察隊（2026-12-26）
+    man_shuntian_pb: { len: 0.56, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'low' },
+    man_dingbian_pb: { len: 0.56, turrets: [1, 1], barrels: 1, funnels: 1, bridge: 'low' },
+    man_haiwei_dd: { len: 0.66, turrets: [2, 1], barrels: 1, funnels: 2, bridge: 'low', torp: true },
     // 鳳翔: 平甲板・島型艦橋なし・右舷3本倒伏煙突・甲板下艦橋・主檣1本・
     // 14cm単装砲4門ケースメート式（艦首側2・艦尾側2）、全長168.25m
     hosho_cv: { len: 0.82, freeboard: 24, deckRatio: 0.94, bridge: 'underdeck', funnels: 3, funnelStyle: 'folded', funnelW: 34, masts: 1, casemates: [2, 2], hangar: 'closed' },

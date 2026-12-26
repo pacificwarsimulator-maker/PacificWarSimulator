@@ -885,8 +885,8 @@ try {
   const rich = (b) => { ['iron', 'heavyOil', 'ammo', 'cement'].forEach((k) => { b[k] = 99999; }); return b; };
   const riverClasses = Object.entries(ships.SHIP_CLASSES).filter(([, sc]) => sc.riverine);
   const byMode = (m) => riverClasses.filter(([, sc]) => sc.riverDeploy === m).map(([k]) => k).sort();
-  check('現地配備: 全21艦級に区分と沿岸上限があり伏見型・インセクト級は沿岸自力',
-    riverClasses.length === 21
+  check('現地配備: 全23艦級に区分と沿岸上限があり伏見型・インセクト級は沿岸自力',
+    riverClasses.length === 23
     && riverClasses.every(([, sc]) => ['kit', 'coastal', 'local', 'rail'].includes(sc.riverDeploy)
       && sc.coastalMaxNm >= 100 && sc.coastalMaxNm <= 450)
     && JSON.stringify(byMode('kit')) === JSON.stringify(['argus_gunboat', 'doudart_gunboat',
@@ -895,12 +895,12 @@ try {
     && JSON.stringify(byMode('coastal')) === JSON.stringify(['ataka_gunboat', 'fushimi_gunboat',
       'francis_garnier_gunboat', 'uji_gunboat', 'uk_dragonfly_gunboat',
       'uk_insect_gunboat'].sort())
-    && byMode('local').length === 6 && JSON.stringify(byMode('rail')) === JSON.stringify(['bka1124_gunboat'])
+    && byMode('local').length === 8 && JSON.stringify(byMode('rail')) === JSON.stringify(['bka1124_gunboat'])
     && ships.SHIP_CLASSES.seta_gunboat.coastalMaxNm === 150
     && ships.SHIP_CLASSES.ataka_gunboat.coastalMaxNm === 450
     && ships.SHIP_CLASSES.uk_insect_gunboat.coastalMaxNm === 300,
     JSON.stringify(riverClasses.map(([k, sc]) => [k, sc.riverDeploy, sc.coastalMaxNm])));
-  check('現地配備: 中国6艦級は現地専用で新規建造不可、組立増分はkit+20〜45日/+10〜20%・rail+15日/+5%',
+  check('現地配備: 中国・満州国8艦級は現地専用で新規建造不可、組立増分はkit+20〜45日/+10〜20%・rail+15日/+5%',
     byMode('local').every((k) => !ships.SHIP_CLASSES[k].build
       && api.riverDeployQuote(k).canDeploy === false)
     && byMode('kit').every((k) => { const q = api.riverDeployQuote(k);

@@ -11,8 +11,8 @@ try {
   shipS.parts[0].hp = 42; shipS.parts[0].fire = 1;
   if (shipS.parts[1]) shipS.parts[1].flood = 2;
   const rawS = api.exportStrategicSaveData(stS);
-  check('セーブ差分保存: 初期セーブが720KB未満で元状態を変更しない（374拠点。実保存はgzip圧縮）',
-    rawS.length < 720000 /* アメリカ本土10件追加で700,082文字のため上限を引き上げ（2026-12-25） */ && shipS.parts[0].hp === 42 && !!stS.bases[0].name
+  check('セーブ差分保存: 初期セーブが760KB未満で元状態を変更しない（374拠点。実保存はgzip圧縮）',
+    rawS.length < 760000 /* アメリカ本土10件追加で700,082文字、満州国軍編成追加で743,048文字のため上限を引き上げ（2026-12-26） */ && shipS.parts[0].hp === 42 && !!stS.bases[0].name
     && Object.values(stS.bases[0].industry).includes(0), `chars=${rawS.length}`);
   const backS = api.importStrategicSaveData(rawS);
   const shipB = backS.fleets.find((f) => f.id === fleetS.id).ships[0];

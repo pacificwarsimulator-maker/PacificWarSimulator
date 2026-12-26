@@ -1688,8 +1688,10 @@ if (at(1938,5)) once('au_iron_embargo1938',()=>{ h.flags.auIronEmbargo=true; cha
 // 拠点が当該陣営の支配下にない場合は期限まで保留し、代替拠点へフォールバックする。
 // プール不足時は不足分だけ減員編成し、無原資で満額編成しない。定員は表示兵力どおり。
 const ym=(yy,mm)=>yy*12+mm, nowYm=ym(y,m);
-const histSpawn=(id,startYm,expiryYm,fn)=>{ if(h.timelineDone[id]||nowYm<startYm)return;
-  if(fn()||nowYm>=expiryYm)h.timelineDone[id]=true; };
+const histSpawn=(id,startYm,expiryYm,fn,expiryLabel=null)=>{ if(h.timelineDone[id]||nowYm<startYm)return;
+  const done=fn();
+  if(done||nowYm>=expiryYm){h.timelineDone[id]=true;
+  if(!done&&expiryLabel)logs.push(`【史実イベント期限切れ】${expiryLabel}は条件を満たせないまま期限を過ぎ、実施されませんでした。`);} };
 const spawnHistUnit=(id,baseIds,owner,name,manpower,equipment,opts={})=>{
 if((state.bases||[]).some(b=>(b.groundUnits||[]).some(u=>u.id===id)))return true;
 const base=(Array.isArray(baseIds)?baseIds:[baseIds]).map(bid=>(state.bases||[]).find(b=>b.id===bid)).find(b=>b&&b.owner===owner);
@@ -1736,15 +1738,27 @@ histSpawn('indian_17div1941',ym(1941,12),ym(1943,12),()=>spawnHistUnit('uk_india
 histSpawn('indian_23div1942',ym(1942,7),ym(1944,7),()=>spawnHistUnit('uk_indian_23div',['imphal','calcutta','delhi'],'UK','英印軍 第23インド師団（アッサム）',5000,inEq));
 histSpawn('indian_14div1943',ym(1943,1),ym(1945,1),()=>spawnHistUnit('uk_indian_14div',['calcutta','delhi'],'UK','英印軍 第14インド師団（アラカン）',5000,inEq));
 // 史実艦の納入・譲渡（タイ輸入艦、RAN譲渡艦）。拠点喪失時は期限まで納入延期
-const spawnHistShips=(owner,baseId,ships,label)=>{
+const spawnHistShips=(owner,baseId,ships,label,opts={})=>{
 const home=(state.bases||[]).find(b=>b.id===baseId);
 if(!home||home.owner!==owner)return false;
+// 停泊艦隊が無い場合の他艦隊への合流は限定する。noFallback指定（海威の営口）
+// では佳木斯の江防艦隊などへ合流させず、納入先に新規艦隊を作る。
 let fleet=(state.fleets||[]).find(f=>f.owner===owner&&f.dockedBaseId===baseId)
-  ||(state.fleets||[]).find(f=>f.owner===owner);
-if(!fleet){fleet={id:`${owner.toLowerCase()}_fleet_reformed`,name:label,short:label,owner,type:'PB',formation:'double_column',lat:home.lat,lon:home.lon,strategicZoneId:home.zoneId,dockedBaseId:baseId,speedMode:'cruise',radioSilence:true,fuel:1000,maxFuel:1000,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null};state.fleets=(state.fleets||[]).concat([fleet]);}
+  ||(opts.noFallback?null:(state.fleets||[]).find(f=>f.owner===owner));
+if(!fleet){let fleetId=`${owner.toLowerCase()}_${baseId}_fleet`;
+if((state.fleets||[]).some(f=>f.id===fleetId))fleetId=`${owner.toLowerCase()}_fleet_reformed`;
+fleet={id:fleetId,name:label,short:label,owner,type:'PB',formation:'double_column',lat:home.lat,lon:home.lon,strategicZoneId:home.zoneId,dockedBaseId:baseId,speedMode:'cruise',radioSilence:true,fuel:1000,maxFuel:1000,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[],waypoints:[],collisionIsland:null};state.fleets=(state.fleets||[]).concat([fleet]);}
 const added=[];
-ships.forEach(([name,classKey])=>{if((state.fleets||[]).some(f=>(f.ships||[]).some(sh=>sh.name===name)))return;
+ships.forEach(([name,classKey])=>{
+const allFleets=[...(state.fleets||[]),...(state.withdrawnFleets||[]),
+...(state.pendingReinforcements||[]).map(r=>r?.fleet).filter(Boolean)];
+if(allFleets.some(f=>(f.ships||[]).some(sh=>sh.name===name)))return;
+// 保有・生涯上限でクランプし、台帳commitは艦を加える前に行う
+const worldCap=global.SolomonStrategicWorld;
+if(worldCap?.limitedCapRoom&&worldCap.limitedCapRoom(state,owner,'ship',classKey)<=0){
+if(visibleToPlayer(state,owner))logs.push(`${label}への${name}納入は総数上限のため見送られました。`);return;}
 const sh=global.SolomonShips?.ensureShipState?.({name,classKey,mods:[]}); if(!sh)return;
+worldCap?.commitLimitedCap?.(state,owner,'ship',classKey,1);
 global.SolomonAircraft?.initShipAirUnits?.(sh,owner); fleet.ships.push(sh); added.push(name);});
 if(added.length&&visibleToPlayer(state,owner))logs.push(`${label}へ艦艇が納入されました（${added.join('・')}）。`);
 return true;};
@@ -1761,6 +1775,91 @@ histSpawn('au_albatross_transfer1938',ym(1938,4),ym(1940,4),()=>{
   return true;});
 histSpawn('thai_sloops1937',ym(1937,6),ym(1940,6),()=>spawnHistShips('TH','bangkok',[['メークローン','th_maeklong_sloop'],['ターチン','th_maeklong_sloop']],'タイ海軍'));
 histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangkok',[['トンブリー','th_thonburi_cds'],['シーアユタヤ','th_thonburi_cds'],['マッチャーヌ','th_matchanu_ss'],['ウィルン','th_matchanu_ss'],['シンサムット','th_matchanu_ss'],['プライチュンポン','th_matchanu_ss'],['トラート','th_trad_tb'],['プーケット','th_trad_tb']],'タイ海軍'));
+// 満州国軍の史実イベント（2026-12-26、監査修正）。飛行隊発足・海威譲渡返還・
+// 国兵法・九七式戦供与・TK供与・隼供与。拠点喪失時は期限まで保留し、
+// 期限切れ・返還不能時はログに残す。供与は保有・生涯上限でクランプし、
+// 飛行場容量・部隊装備上限の溢れは備蓄へ回す（台帳commitは加算前）。
+const manCapRoom=(kind,key)=>global.SolomonStrategicWorld?.limitedCapRoom
+?global.SolomonStrategicWorld.limitedCapRoom(state,'MAN',kind,key):Infinity;
+const manCommit=(kind,key,count)=>global.SolomonStrategicWorld?.commitLimitedCap?.(state,'MAN',kind,key,count);
+const manAddAir=(baseIds,airKey,count)=>{
+const base=(Array.isArray(baseIds)?baseIds:[baseIds]).map(bid=>(state.bases||[]).find(b=>b.id===bid&&b.owner==='MAN')).find(Boolean);
+if(!base)return false;
+const total=Math.max(0,Math.min(count,manCapRoom('aircraft',airKey)));
+const cap=global.SolomonStrategicStockpile?.effectiveAirCap?.(base)??((base.airbaseLv||0)*24);
+const cur=Object.values(base.airUnits||{}).reduce((a,v)=>a+Math.max(0,v||0),0);
+const deployed=Math.max(0,Math.min(total,cap-cur));
+const pooled=total-deployed;
+manCommit('aircraft',airKey,total);
+if(deployed>0){base.airUnits=base.airUnits||{};base.airUnits[airKey]=(base.airUnits[airKey]||0)+deployed;}
+if(pooled>0){const pool=global.SolomonStrategicStockpile?.getFactionStockpile?.(state,'MAN');
+if(pool)pool.aircraft[airKey]=(pool.aircraft[airKey]||0)+pooled;}
+if(total<count&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への航空機供与は総数上限のため${total}機に抑えられました。`);
+else if(pooled>0&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への航空機供与のうち${pooled}機は飛行場容量のため備蓄へ回されました。`);
+return {ok:true,total,deployed,pooled,baseId:base.id};};
+const manAddEquip=(unitId,baseIds,key,count)=>{
+const cat=global.SolomonGround?.GROUND_WEAPON_TYPES?.[key]?.category;
+const unitCat={infantryWeapon:'infantry',artillery:'artillery',antiAir:'antiAir',armor:'armor',logistics:'logistics'}[cat]||null;
+const allUnits=(state.bases||[]).flatMap(b=>(b.groundUnits||[]).filter(u=>u&&u.owner==='MAN').map(u=>({u,b})));
+// 分割サブユニット（man_jingan_army_armor等）から兵科一致の受け皿を探す。
+// 高射砲は対空、装甲車は機甲サブユニットにだけ直接配備し、無ければ備蓄へ。
+let found=allUnits.find(({u})=>u.id===unitId&&(!unitCat||u.category===unitCat))
+||allUnits.find(({u})=>u.id?.startsWith(`${unitId}_`)&&u.category===unitCat)
+||(!['antiAir','armor'].includes(cat)?allUnits.find(({u})=>u.id?.startsWith(`${unitId}_`)):null)
+||null;
+if(!found){
+const base=baseIds.map(bid=>(state.bases||[]).find(b=>b.id===bid&&b.owner==='MAN')).find(Boolean);
+if(!base)return false;
+found=allUnits.find(({u,b})=>b===base&&u.category===unitCat)||null;
+if(!found&&!['antiAir','armor'].includes(cat))found=allUnits.find(({b})=>b===base)||null;
+}
+const total=Math.max(0,Math.min(count,manCapRoom('ground',key)));
+const equipCapOf=(u)=>Math.max(12,Math.min(80,Math.round((u.manpower||0)/200)));
+const equipHeldOf=(u)=>Object.values(u.equipment||{}).reduce((a,v)=>a+Math.max(0,v||0),0);
+const toUnit=found?Math.max(0,Math.min(total,equipCapOf(found.u)-equipHeldOf(found.u))):0;
+const pooled=total-toUnit;
+manCommit('ground',key,total);
+if(toUnit>0){found.u.equipment=found.u.equipment||{};
+found.u.equipment[key]=(found.u.equipment[key]||0)+toUnit;
+global.SolomonStrategicStockpile?.recalcEquipmentFill?.(found.u);}
+if(pooled>0){const pool=global.SolomonStrategicStockpile?.getFactionStockpile?.(state,'MAN');
+if(pool)pool.weapons[key]=(pool.weapons[key]||0)+pooled;}
+if(total<count&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への装備供与は総数上限のため${total}門／両に抑えられました。`);
+else if(pooled>0&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への装備供与のうち${pooled}門／両は兵科一致の受け皿・装備上限のため備蓄へ回されました。`);
+return {ok:true,total,toUnit,pooled};};
+histSpawn('man_flight1937',ym(1937,2),ym(1940,2),()=>{
+if(!manAddAir('hsinking','man_type91_fighter',3))return false;
+manAddAir('hsinking','man_type88_light_bomber',3);
+if(visibleToPlayer(state,'MAN'))logs.push('満州国軍飛行隊が発足しました（九一式戦闘機3機・八八式軽爆撃機3機を日本から供与、新京駐留。残りは自動供与・生産で補充され、各型の生涯上限は24機です）。');
+return true;},'満州国軍飛行隊発足');
+histSpawn('man_haiwei1937',ym(1937,1),ym(1940,1),()=>spawnHistShips('MAN','yingkou',[['海威','man_haiwei_dd']],'満州国海上警察隊',{noFallback:true}),'駆逐艦「海威」譲渡');
+histSpawn('man_kokumin1940',ym(1940,4),ym(1942,4),()=>{
+if(!(state.bases||[]).some(b=>b.id==='hsinking'&&b.owner==='MAN'))return false;
+manAddEquip('man_hsinking_guard',['hsinking','mukden'],'man_type88_75mm_aa',24);
+manAddEquip('man_mukden_guard',['mukden','hsinking'],'man_type88_75mm_aa',24);
+if(visibleToPlayer(state,'MAN'))logs.push('国兵法が公布され、満州国軍の徴兵制が法制化されました。あわせて八八式高射砲が日本から供与されました（入隊は壮丁の約1割にとどまります）。');
+return true;},'国兵法・八八式高射砲供与');
+histSpawn('man_ki27_1942',ym(1942,9),ym(1944,9),()=>{
+if(!manAddAir('mukden','man_ki27',24))return false;
+if(visibleToPlayer(state,'MAN'))logs.push('九七式戦闘機が日本から満州国軍へ供与されました（奉天駐留、保有上限40機）。');
+return true;},'九七式戦闘機供与');
+histSpawn('man_haiwei_return1942',ym(1942,6),ym(1944,6),()=>{
+// 停泊艦隊だけでなく撤退艦隊・増援待ち・鹵獲艦隊（所有者が変わった艦隊）も探す
+const fleets=[...(state.fleets||[]),...(state.withdrawnFleets||[]),
+...(state.pendingReinforcements||[]).map(r=>r?.fleet).filter(Boolean)];
+let removed=false;
+fleets.forEach(f=>{const i=(f.ships||[]).findIndex(sh=>sh.name==='海威'&&!sh.sunk);
+if(i>=0){f.ships.splice(i,1);removed=true;}});
+if(removed&&visibleToPlayer(state,'MAN'))logs.push('駆逐艦「海威」が日本海軍へ返還されました。満州国側に駆逐艦はなくなりました。');
+return removed;},'駆逐艦「海威」返還（返還できる艦が見つかりませんでした）');
+histSpawn('man_tk1943',ym(1943,1),ym(1945,1),()=>{
+if(!manAddEquip('man_jingan_army',['mukden','hsinking'],'man_type94_tankette',10))return false;
+if(visibleToPlayer(state,'MAN'))logs.push('九四式軽装甲車TKが日本から満州国軍へ供与され、装甲中隊が編成されました（生涯上限10輌）。');
+return true;},'九四式軽装甲車TK供与');
+histSpawn('man_ki43_1945',ym(1945,1),ym(1945,8),()=>{
+if(!manAddAir('mukden','man_ki43',4))return false;
+if(visibleToPlayer(state,'MAN'))logs.push('一式戦闘機・隼が日本から満州国軍へ供与されました（わずか数機）。');
+return true;},'一式戦闘機・隼供与');
 // 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
 h.timelineDone.franco_thai_war1940=true;
@@ -3061,8 +3160,14 @@ ensureHistoricalSystems(state);
 const role=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.role||'DD';
 // ワシントン・ロンドン条約下（1936年末まで）: 日米英の主力艦新規起工禁止、日本重巡は保有枠充足。
 // 蒼龍・ヨークタウンは1934年起工済みの条約内建造として各1隻まで例外（初期キュー分）。
-// 満州国は日本艦級の主力艦を建造できない（条約迂回・占領工廠での量産防止）
-if(base.owner==='MAN'&&['BB','CV','CVL','CVE'].includes(role))return{ok:false,reason:'満州国は戦艦・空母（軽空母・護衛空母含む）を建造できません（主力艦は日本本土の造船工廠で建造してください）。'};
+// 満州国は日本艦級の主力艦を建造できない（条約迂回・占領工廠での量産防止）。
+// 共有範囲はカタログ表示・起工APIと同じ判定（河川砲艦・特設砲艦・輸送船級のみ）で、
+// BB/CV禁止だけでなく水雷艇・魚雷艇・掃海艇・駆潜艇・哨戒艇もここで塞ぐ。
+if(base.owner==='MAN'){
+const scOwner=global.SolomonShips?.SHIP_CLASSES?.[classKey]?.owner;
+const shared=global.SolomonStrategicWorld?.manSharedShipClass?.(classKey);
+if(scOwner!=='MAN'&&!shared)return{ok:false,reason:'満州国で建造できる日本艦級は河川砲艦・特設砲艦・輸送船級のみです（戦艦・空母・水雷艇・魚雷艇・掃海艇・駆潜艇・哨戒艇は建造できません）。'};
+}
 const treatyOwner=base.owner==='MAN'?'JP':base.owner; // 満州国経由でも条約帰属は日本
 if ((state.eraYear||1935)<=1936 && ['JP','US','UK'].includes(treatyOwner) && ['BB','CV','CA'].includes(role)) {
 const allow={soryu_cv:1,yorktown_cv:1}[classKey]||0;

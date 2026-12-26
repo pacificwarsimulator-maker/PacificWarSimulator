@@ -886,9 +886,17 @@
     if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, base.owner)) return { ok: false, reason: `${base.short}は地上戦闘中のため起工できません。` };
 
     const eraYear = strategicState.eraYear || 1942;
-    // 艦艇カタログ共有は傀儡関係（満州国軍が日本艦級を建造）のみに限定し、同盟国の主力艦建造逆転を防ぐ
-    const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey && (c.owner === base.owner || (c.owner === 'JP' && base.owner === 'MAN')));
-    if (!entry) return { ok: false, reason: '該当艦級の建造設計図がありません。' };
+    // 艦艇カタログ共有は傀儡関係（満州国軍が日本艦級を建造）のみに限定し、同盟国の主力艦建造逆転を防ぐ。
+    // 満州国への共有はカタログ表示と同じ判定（河川砲艦・特設砲艦・輸送船級のみ。
+    // 水雷艇・魚雷艇・掃海艇・駆潜艇・哨戒艇は含まない）で起工APIでも塞ぐ。
+    const entry = (world.SHIP_BUILD_CATALOG || []).find((c) => c.classKey === classKey
+      && (c.owner === base.owner || (c.owner === 'JP' && base.owner === 'MAN' && world.manSharedShipClass?.(c))));
+    if (!entry) {
+      if (base.owner === 'MAN' && shipApi.SHIP_CLASSES[classKey]?.owner === 'JP') {
+        return { ok: false, reason: '満州国で建造できる日本艦級は河川砲艦・特設砲艦・輸送船級のみです（水雷艇・魚雷艇・掃海艇・駆潜艇・哨戒艇や主力艦は建造できません）。' };
+      }
+      return { ok: false, reason: '該当艦級の建造設計図がありません。' };
+    }
     // 英国オフマップ化: 東洋造船所（シンガポール・香港・トリンコマリー・ボンベイ等）では
     // 小艦艇のみ建造可。主力艦・巡洋艦・駆逐艦・潜水艦は英国本土枠で建造し回航する。
     if (base.owner === 'UK' && !(global.SolomonStrategicAI?.isUkLocalShipClass?.(classKey))) {

@@ -1231,7 +1231,12 @@
       // 全体歴史考証（2026-12-20）: 試作・少数生産機の天井（holding=if少数生産）
       a7m_reppu:{total:24,mode:'holding'}, b7a_ryusei:{total:36,mode:'holding'},
       ki84_1c:{total:24,mode:'holding'}, ki84_1b:{total:48,mode:'holding'},
-      betty_34:{total:60,mode:'holding'}, f1m1:{total:12,mode:'holding'}, ki102_b:{total:12,mode:'holding'}
+      betty_34:{total:60,mode:'holding'}, f1m1:{total:12,mode:'holding'}, ki102_b:{total:12,mode:'holding'},
+      // 満州国軍航空（2026-12-26）: 供与総数の天井。九一戦・八八軽爆は初期供与分のみ、
+      // 九八軽爆・九七戦は保有上限、隼は1945年供与の数機のみ。
+      man_type91_fighter:{total:24,mode:'lifetime'}, man_type88_light_bomber:{total:24,mode:'lifetime'},
+      man_ki32:{total:24,mode:'holding'}, man_ki27:{total:40,mode:'holding'},
+      man_ki43:{total:6,mode:'lifetime'}
     },
     ground: {
       // 少数生産の陸上装備（保有上限。損失で枠が空く）
@@ -1240,7 +1245,14 @@
       // 全体歴史考証（2026-12-20）: 試作・少数生産の陸上装備
       type4_chito:{total:12,mode:'holding'}, type5_15cm_aa:{total:12,mode:'holding'},
       au_sentinel:{total:65,mode:'lifetime'}, th_bofors_40_aa:{total:1,mode:'lifetime'},
-      type3_75at:{total:24,mode:'holding'}
+      type3_75at:{total:24,mode:'holding'},
+      // 満州国軍（2026-12-26）: 日本供与の天井。TKは1943年供与10輌、37mmは数十門、
+      // 八八式高射砲176門・九二式重機120・九二式重装甲30・八九式240は保有上限。
+      // ルノーFTは初期保有のみ（lifetime=初期配備12輌）。
+      man_renault_ft:{total:12,mode:'lifetime'}, man_type94_tankette:{total:10,mode:'lifetime'},
+      man_type92_tankette:{total:30,mode:'holding'}, man_type94_37mm_at:{total:56,mode:'holding'},
+      man_type88_75mm_aa:{total:176,mode:'holding'}, man_type92_hmg:{total:120,mode:'holding'},
+      man_type89_grenade_discharger:{total:240,mode:'holding'}, man_truck:{total:240,mode:'holding'}
     },
     ship: Object.fromEntries([...['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
       'de_ruyter','soerabaia','pelikaan','karel_doorman_qh1','bearn_cv','dixmude_cve',
@@ -1290,7 +1302,9 @@
         // アルギュス級2隻、ドラゴンフライ級4隻（1938年就役開始・河川艦艇）
         ['uk_insect_gunboat',11],['argus_gunboat',2],['uk_dragonfly_gunboat',4],
         // 国境警備哨戒艦は太平洋方面の4隻のみ（建造不可・初期配備専用）
-        ['su_patrol_ship',4]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
+        ['su_patrol_ship',4],
+        // 満州国軍 江防艦隊・海上警察隊（2026-12-26）: 史実隻数が生涯上限
+        ['man_shuntian_pb',2],['man_dingbian_pb',2],['man_haiwei_dd',1]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
         .map(([k,total]) => [k, { total, mode: 'lifetime' }]),
       ['uk_dale_tanker', { total: 4, mode: 'holding' }],
       /* 1124型は史実総数150隻超のため、24はアムール方面の戦域配分上限 */
@@ -1323,28 +1337,28 @@
     const mine = (owner) => side === null || owner === side;
     let n = 0;
     if (kind === 'aircraft') {
-      (st.bases || []).forEach((b) => { if (mine(b.owner)) keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); });
+      (st.bases || []).forEach((b) => { if (b && mine(b.owner)) keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); });
       (st.fleets || []).forEach((f) => {
-        if (!mine(f.owner)) return;
-        (f.ships || []).forEach((sh) => { if (!sh.sunk) keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); });
+        if (!f || !mine(f.owner)) return;
+        (f.ships || []).forEach((sh) => { if (sh && !sh.sunk) keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); });
         keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.aircraft?.[k]); });
       });
       // squadrons は {機種キー: 機数} オブジェクト（配列ではない）
-      (st.airFlights || []).forEach((fl) => { if (mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]); }); });
+      (st.airFlights || []).forEach((fl) => { if (fl && mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]); }); });
     } else if (kind === 'ship') {
       const shipFleets = [...(st.fleets || []), ...(st.withdrawnFleets || []),
         ...(st.pendingReinforcements || []).map((r) => r?.fleet).filter(Boolean)];
-      shipFleets.forEach((f) => { if (mine(f.owner)) n += (f.ships || []).filter((sh) => !sh.sunk && keys.includes(sh.classKey)).length; });
+      shipFleets.forEach((f) => { if (f && mine(f.owner)) n += (f.ships || []).filter((sh) => sh && !sh.sunk && keys.includes(sh.classKey)).length; });
     } else {
-      (st.bases || []).forEach((b) => (b.groundUnits || []).forEach((u) => { if (mine(u.owner)) keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }); }));
+      (st.bases || []).forEach((b) => { if (!b) return; (b.groundUnits || []).forEach((u) => { if (u && mine(u.owner)) keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }); }); });
       (st.fleets || []).forEach((f) => {
-        if (!mine(f.owner)) return;
+        if (!f || !mine(f.owner)) return;
         keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.weapons?.[k]); });
-        (f.troopLoad || []).forEach((u) => keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }));
+        (f.troopLoad || []).forEach((u) => { if (u) keys.forEach((k) => { n += finiteCount(u.equipment?.[k]); }); });
       });
       // 編成中ジョブへ引き当て済みの装備も保有に数える
       (st.facilityQueue || []).forEach((q) => {
-        if (q.kind === 'unitFormation' && mine(q.owner)) keys.forEach((k) => { n += finiteCount(q.equipment?.[k]); });
+        if (q && q.kind === 'unitFormation' && mine(q.owner)) keys.forEach((k) => { n += finiteCount(q.equipment?.[k]); });
       });
     }
     const pools = side === null
@@ -1355,8 +1369,8 @@
       keys.forEach((k) => { n += finiteCount((kind === 'aircraft' ? pool.aircraft : pool.weapons)?.[k]); });
     });
     if (!includeQueues) return n;
-    (st.factoryQueue || []).forEach((q) => { if (mine(q.owner) && q.kind === kind && keys.includes(q.itemKey)) n += finiteCount(q.lotSize); });
-    (st.buildQueue || []).forEach((q) => { if (mine(q.owner) && kind === 'ship' && keys.includes(q.classKey)) n += 1; });
+    (st.factoryQueue || []).forEach((q) => { if (q && mine(q.owner) && q.kind === kind && keys.includes(q.itemKey)) n += finiteCount(q.lotSize); });
+    (st.buildQueue || []).forEach((q) => { if (q && mine(q.owner) && kind === 'ship' && keys.includes(q.classKey)) n += 1; });
     // 唯一艦への変換工事中（大和型→信濃型の空母化等）も変換先キーで数える。
     // 数えないと並行工事・新造起工と重なって唯一艦が2隻出現する。
     // 台帳種付け（includeQueues=false）では数えない（完了時commitと二重になる）。
@@ -1365,7 +1379,7 @@
       // 保有カウントと同じ艦隊集合で数える（withdrawn/増援待ち内の工事も上限に含める）
       [...(st.fleets || []), ...(st.withdrawnFleets || []),
         ...(st.pendingReinforcements || []).map((r) => r?.fleet).filter(Boolean)].forEach((f) => {
-        if (!mine(f.owner)) return;
+        if (!f || !mine(f.owner)) return;
         (f.ships || []).forEach((sh) => {
           if (!sh || sh.sunk || !sh.refitJob) return;
           const preset = presets[sh.refitJob.presetKey];
@@ -1376,7 +1390,7 @@
     }
     (st.ukOffmap?.queue || []).forEach((q) => {
       // 本土枠ジョブは航空・重装備とも itemKey で保存される（旧形式の airKey/weaponKey も拾う）
-      if ((side === null || side === 'UK') && q.kind === kind
+      if (q && (side === null || side === 'UK') && q.kind === kind
         && keys.includes(kind === 'ship' ? q.classKey : (q.itemKey || q.airKey || q.weaponKey))) {
         n += Math.max(1, finiteCount(q.lotSize) || 1);
       }
@@ -1398,7 +1412,7 @@
         const keys = limitedKeysOf(kind, key);
         const seenSunk = new Set();
         [...(st.fleets || []), ...(st.withdrawnFleets || [])].forEach((f) => {
-          if (f.owner !== side) return;
+          if (!f || f.owner !== side) return;
           (f.ships || []).forEach((sh) => {
             if (sh?.sunk && keys.includes(sh.classKey)) {
               const id = `${f.id}|${sh.name}|${sh.classKey}`;
@@ -1427,8 +1441,8 @@
   function seedLimitedUnitLedger(st) {
     if (!st) return st;
     const sides = new Set([st.playerSide || 'JP']);
-    (st.bases || []).forEach((b) => { if (b.owner) sides.add(b.owner); });
-    (st.fleets || []).forEach((f) => { if (f.owner) sides.add(f.owner); });
+    (st.bases || []).forEach((b) => { if (b?.owner) sides.add(b.owner); });
+    (st.fleets || []).forEach((f) => { if (f?.owner) sides.add(f.owner); });
     Object.keys(st.stockpileBySide || {}).forEach((s) => sides.add(s));
     Object.keys(st.factions || {}).forEach((s) => sides.add(s));
     sides.forEach((side) => {
@@ -1700,7 +1714,18 @@
     return true;
   }
 
-  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN')) && isProductionOpen(c, st?.eraYear || 1935) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && (!st || !limitedCapOf('ship', c.classKey) || limitedCapRoom(st, owner, 'ship', c.classKey) > 0));
+  // 満州国軍への日本艦級共有は河川砲艦・特設砲艦・輸送船級のみ（2026-12-26監査で明示化。
+  // 外洋艦隊としての満州国海軍は史実にないため、主力艦級の共有は打ち切る）。
+  // role 'PB' には水雷艇・魚雷艇・掃海艇・駆潜艇・哨戒艇・特攻艇も混ざるため、
+  // PB一括では共有せず、河川砲艦（riverine）と特設砲艦（aux_gunboat）だけを認める。
+  // カタログ表示・起工実行API（strategic-economy／historical-systems）で同じ判定を使う。
+  const manSharedShipClass = (c) => {
+    const classKey = typeof c === 'string' ? c : c?.classKey;
+    const sc = global.SolomonShips?.SHIP_CLASSES?.[classKey];
+    return Boolean(sc && sc.owner === 'JP'
+      && (sc.riverine || classKey === 'aux_gunboat' || sc.role === 'TP'));
+  };
+  const getAvailableBuildCatalog = (st, owner = 'JP') => SHIP_BUILD_CATALOG.filter((c) => (c.owner === owner || (c.owner === 'JP' && owner === 'MAN' && manSharedShipClass(c))) && isProductionOpen(c, st?.eraYear || 1935) && isCatalogEntryUnlocked(c, st?.factions, st?.eraYear || 1935, owner) && (!st || !limitedCapOf('ship', c.classKey) || limitedCapRoom(st, owner, 'ship', c.classKey) > 0));
   // 調達区分の国内生産枠: 組立（ホーク系）・国内コピー（ボフォース山砲）は until/domesticFrom と
   // 総数上限（deliveredByKey）で絞る。AIが太原等でホークを無制限量産しないための歯止め。
   const procurementProductionOpen = (entry, st) => {
@@ -2059,10 +2084,15 @@
         const HIST1935 = {
           // 関東軍総兵力は史実約40,000名規模（平時編制の師団・独立守備隊・騎兵集団）
           mukden: [{ id: 'kwantung_3div', name: '関東軍 第3師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42, type94_truck: 8 } },
-                   { id: 'kwantung_indep_guard', name: '関東軍 独立守備隊（南満鉄道沿線）', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, equipment: { type92_hmg: 17, type38_75mm: 25, horse: 42 } }],
-          hsinking: [{ id: 'kwantung_16div', name: '関東軍 第16師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42 } }, { id: 'tank_4reg', name: '戦車第4連隊（公主嶺・新京集約）', owner: 'JP', category: 'armor', manpower: 850, orgPct: 100, equipment: { type89_iro: 22, type95_hago: 4, type94_truck: 10 } }],
+                   { id: 'kwantung_indep_guard', name: '関東軍 独立守備隊（南満鉄道沿線）', owner: 'JP', category: 'infantry', manpower: 6000, orgPct: 100, equipment: { type92_hmg: 17, type38_75mm: 25, horse: 42 } },
+                   // 靖安軍（日満混成の精鋭、約3,000名）。ルノーFT・九二式重装甲車はここに集約
+                   { id: 'man_jingan_army', name: '満州国軍 靖安軍（精鋭・日満混成）', owner: 'MAN', category: 'infantry', manpower: 3000, orgPct: 95, equipment: { man_type38_rifle_set: 12, man_type11_lmg: 8, man_type3_hmg: 8, man_type10_grenade_discharger: 6, man_type38_75mm_field: 8, man_renault_ft: 12, man_type92_tankette: 12, horse: 20, man_truck: 6 } },
+                   { id: 'man_mukden_guard', name: '満州国軍 奉天警備旅団', owner: 'MAN', category: 'infantry', manpower: 3500, orgPct: 88, equipment: { man_liao13_rifle_set: 8, man_type38_rifle_set: 8, man_type11_lmg: 6, man_type3_hmg: 6, man_70mm_mortar: 4, man_liao14_mountain_gun: 4, horse: 30 } }],
+          hsinking: [{ id: 'kwantung_16div', name: '関東軍 第16師団', owner: 'JP', category: 'infantry', manpower: 8500, orgPct: 100, equipment: { type92_hmg: 17, type91_10cm: 17, type38_75mm: 25, horse: 42 } }, { id: 'tank_4reg', name: '戦車第4連隊（公主嶺・新京集約）', owner: 'JP', category: 'armor', manpower: 850, orgPct: 100, equipment: { type89_iro: 22, type95_hago: 4, type94_truck: 10 } },
+                     { id: 'man_hsinking_guard', name: '満州国軍 首都警備旅団（新京）', owner: 'MAN', category: 'infantry', manpower: 6000, orgPct: 88, equipment: { man_liao13_rifle_set: 8, man_type38_rifle_set: 8, man_type11_lmg: 6, man_type3_hmg: 6, man_type38_75mm_field: 4, horse: 30, man_cavalry: 4 } }],
           tsitsihar: [{ id: 'kwantung_7div', name: '関東軍 第7師団', owner: 'JP', category: 'infantry', manpower: 8000, orgPct: 100, equipment: { type92_hmg: 14, type38_75mm: 25, horse: 56, jp_cavalry: 4 } }],
-          botanko: [{ id: 'kwantung_cavalry_group', name: '関東軍 騎兵集団（牡丹江）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 120, jp_cavalry: 12 } }],
+          botanko: [{ id: 'kwantung_cavalry_group', name: '関東軍 騎兵集団（牡丹江）', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 120, jp_cavalry: 12 } },
+                    { id: 'man_botanko_guard', name: '満州国軍 牡丹江警備隊（騎兵含む）', owner: 'MAN', category: 'infantry', manpower: 2000, orgPct: 86, equipment: { man_liao13_rifle_set: 6, man_type11_lmg: 4, man_type3_hmg: 4, man_type41_mountain_gun: 4, horse: 50, man_cavalry: 8 } }],
           beiping: [{ id: 'song_zheyuan_beiping', name: '宋哲元 第29軍一部（北平・平津進駐前集約）', owner: 'CN', category: 'infantry', manpower: 5200, orgPct: 88, equipment: { cn_82mm_mortar: 18, cn_type24_hmg: 8, horse: 30 } }, { id: 'china_garrison_beiping', name: '支那駐屯軍 北平分遣隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 4, horse: 7 } }],
           tangshan: [{ id: 'tangshan_security', name: '停戦区保安隊（唐山・開灤炭鉱警備）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }, { id: 'china_garrison_tangshan', name: '支那駐屯軍 唐山分遣隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 2, horse: 5 } }],
           tianjin: [{ id: 'song_zheyuan_tianjin', name: '宋哲元 第29軍一部（天津・平津進駐前集約）', owner: 'CN', category: 'infantry', manpower: 4000, orgPct: 88, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 6, horse: 20 } }, { id: 'china_garrison', name: '支那駐屯軍（天津本隊）', owner: 'JP', category: 'infantry', manpower: 1100, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 13 } }],
@@ -2099,8 +2129,10 @@
           zhangye: [{ id: 'ma_clique_zhangye', name: '馬家軍 張掖守備隊（河西回廊）', owner: 'CN', category: 'infantry', manpower: 500, orgPct: 90, equipment: { cn_82mm_mortar: 2, horse: 20, cn_cavalry: 2 } }],
           yumen: [{ id: 'yumen_guard', name: '玉門県保安隊（河西回廊）', owner: 'CN', category: 'infantry', manpower: 200, orgPct: 78, equipment: { horse: 20 } }],
           hanzhong: [{ id: 'sun_weiru_hanzhong', name: '孫蔚如 第38軍第50旅（漢中）', owner: 'CN', category: 'infantry', manpower: 3000, orgPct: 85, equipment: { cn_82mm_mortar: 12, cn_type24_hmg: 4, horse: 30 } }],
-          jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 20 } }],
-          chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 30, jp_cavalry: 4 } }],
+          jinzhou: [{ id: 'kwantung_jinzhou', name: '関東軍 錦州警備隊', owner: 'JP', category: 'infantry', manpower: 1800, orgPct: 100, equipment: { type92_hmg: 8, type38_75mm: 8, horse: 20 } },
+                    { id: 'man_jinzhou_guard', name: '満州国軍 錦州警備旅団', owner: 'MAN', category: 'infantry', manpower: 2000, orgPct: 86, equipment: { man_liao13_rifle_set: 6, man_type38_rifle_set: 6, man_type11_lmg: 4, man_type3_hmg: 4, man_type38_75mm_field: 4, horse: 30 } }],
+          chengde: [{ id: 'kwantung_chengde', name: '関東軍 熱河警備隊', owner: 'JP', category: 'infantry', manpower: 1200, orgPct: 100, equipment: { type92_hmg: 6, type38_75mm: 6, horse: 30, jp_cavalry: 4 } },
+                    { id: 'man_chengde_guard', name: '満州国軍 熱河警備隊（騎兵含む）', owner: 'MAN', category: 'infantry', manpower: 2000, orgPct: 86, equipment: { man_liao13_rifle_set: 6, man_type11_lmg: 4, man_type3_hmg: 4, man_liao14_mountain_gun: 4, horse: 60, man_cavalry: 8 } }],
           shanhaiguan: [{ id: 'shanhaiguan_guard', name: '山海関保安隊（塘沽協定・非武装地帯）', owner: 'CN', category: 'infantry', manpower: 800, orgPct: 80, equipment: { horse: 20 } }, { id: 'china_garrison_shanhaiguan', name: '支那駐屯軍 山海関分遣隊', owner: 'JP', category: 'infantry', manpower: 300, orgPct: 100, equipment: { type92_hmg: 4, type38_75mm: 4, horse: 10 } }],
           zhangjiakou: [{ id: 'song_zheyuan_chahar', name: '宋哲元 第29軍（張家口・察哈爾）', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 88, equipment: { cn_82mm_mortar: 30, cn_type24_hmg: 12, horse: 40 } }],
           baotou: [{ id: 'fu_zuoyi', name: '傅作義 第35軍（包頭）', owner: 'CN', category: 'infantry', manpower: 5000, orgPct: 90, equipment: { cn_75mm_mountain: 4, cn_82mm_mortar: 16, horse: 40, cn_cavalry: 4 } }],
@@ -2251,7 +2283,8 @@
             if (mp === 0) return []; // 常駐行政・警察なし（1935年）
             return [{ id: `${id}_garrison`, name: `${short}南洋庁警察・行政警備`, owner: 'JP', category: 'infantry', manpower: mp, orgPct: 70, equipment: {} }];
           }
-          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 12, type91_10cm: 8, type94_truck: 6 } }];
+          if (is1935 && id === 'dalian') return [{ id: `${id}_garrison`, name: '関東軍 大連・旅順警備隊', owner: 'JP', category: 'infantry', manpower: 2500, orgPct: 100, equipment: { type92_hmg: 12, type91_10cm: 8, type94_truck: 6 } },
+            { id: 'man_dalian_guard', name: '満州国軍 営口方面沿岸警備隊（大連に集約）', owner: 'MAN', category: 'infantry', manpower: 1500, orgPct: 86, equipment: { man_liao13_rifle_set: 6, man_type11_lmg: 4, man_type3_hmg: 4, man_type38_75mm_field: 4, horse: 20 } }];
           if (id === 'amami_oshima') return [{ id: `${id}_garrison`, name: '奄美大島要塞警備隊', owner: 'JP', category: 'infantry', manpower: 200, orgPct: 100, equipment: { type92_hmg: 2 } }]; // 1941年も小守備（1935年はHIST1935）
           return is1935 && ['busan', 'keijo'].includes(id)
             ? [{ id: `${id}_garrison`, name: id === 'busan' ? '釜山・鎮海要塞警備隊' : `${short}駐屯師団`, owner: 'JP', category: 'infantry', manpower: 3200, orgPct: 100, equipment: { type92_hmg: 16, type91_10cm: 12, type94_truck: 8 } }]
@@ -2263,7 +2296,10 @@
           FR:  [`仏印軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1200, 95, { fr_rifle_set: 6, fr_fm2429: 5, fr_hotchkiss_m1914: 3 }],
           UK:  [`英軍 ${short}守備隊`, portLv >= 4 ? 1800 : 1000, 94, { uk_lee_enfield_set: 6, uk_vickers_mmg: 3, uk_3in_mortar: 4 }],
           NL:  [`蘭印軍 ${short}守備隊`, portLv >= 4 ? 1600 : 900, 90, { mannlicher_m95_set: 6, madsen_lmg: 5, vickers_m23_hmg: 3 }],
-          MAN: [`満州国軍 ${short}警備旅団`, 1600, 90, { type92_hmg: 6, type91_10cm: 4 }],
+          // 満州国軍は混成旅（1,500〜2,400名級）の集約として4,200名。装備は1935年の
+          // 混成（遼十三式＋三八式＋十一年式＋三年式＋十年式＋7cm迫撃砲＋遼十四式／
+          // 三八式野砲＋騎兵＋軍馬）。重機関銃は三年式、火砲は75mm級が標準。
+          MAN: [`満州国軍 ${short}警備旅団`, 4300, 85, { man_liao13_rifle_set: 10, man_type38_rifle_set: 10, man_type11_lmg: 8, man_type3_hmg: 8, man_type10_grenade_discharger: 6, man_70mm_mortar: 6, man_liao14_mountain_gun: 4, man_type38_75mm_field: 4, man_type41_mountain_gun: 4, horse: 50, man_cavalry: 6 }],
           SU:  [`ソ連軍 ${short}守備隊`, portLv >= 4 ? 4000 : 2500, 95, { su_maxim_hmg: 12, su_76mm_field: 12 }]
         };
         const SMALL_GARRISON_1935 = { benxi: 800, fuxin: 600, jixi: 600, heihe: 400, manzhouli: 600, ulanhot: 400, siping: 800, liaoyang: 800, suifenhe: 400, sorong: 100, puerto_princesa: 200, legazpi: 300, kuching: 300, miri: 200, sandakan: 200, luang_prabang: 300, vientiane: 400, kanchanaburi: 400, hat_yai: 400, kupang: 400, ambon: 900, bougainville: 50, tulagi: 100, admiralty: 50, kavieng: 50, tarawa: 50, suva: 500, apia: 50, noumea: 600, lae: 100, wewak: 50, hollandia: 50, madang: 50, guam: 250, townsville: 250, rabaul: 50, port_moresby: 150, ahmedabad: 800, nagpur: 1200, hyderabad: 1500, bangalore: 1200, dibrugarh: 600, imphal: 400, adelaide: 1800, canberra: 400, hobart: 600, cairns: 250, thursday_island: 50, rockhampton: 600, newcastle_au: 1200, fremantle: 800, broome: 200, port_hedland: 200, christchurch: 1200, buin: 50, nauru: 50, biak: 50, morotai: 50, pago_pago: 100, kota_bharu: 100, songkhla: 100, prachuap: 200, chumphon: 100, akyab: 300, clark: 800, lingayen: 100, kendari: 100, pontianak: 300, kuala_lumpur: 600, manila: 1200, aitape: 50, finschhafen: 50, merauke: 100, yenangyaung: 100, pekanbaru: 100, kalewa: 50, kuantan: 100, pattani: 200, tavoy: 200, aparri: 100, tacloban: 100, semarang: 600, bali: 200, mandalay: 950, moulmein: 800, cebu: 700, toungoo: 700, meiktila: 300, labuan: 100, jesselton: 100, port_blair: 100, los_angeles: 600, portland: 400, sitka: 100, seattle: 1300, san_diego: 1200, phoenix: 100, salt_lake_city: 200, anchorage: 100, fairbanks: 100, sacramento: 300, bakersfield: 50, boise: 50, spokane: 100, reno: 50, las_vegas: 50, sovetskaya_gavan: 350, posyet: 1500, iman: 2000, borzya: 2500, alexandrovsk_sakhalinsky: 400, birobidzhan: 2500, komsomolsk: 2150, zhangye: 500, nakhon_si_thammarat: 300, cagayan_de_oro: 300, hilo: 200 }; // 第4段階Cの小守備（集約側から分割） // 第4段階B: 新拠点と集約側（シアトル・サンディエゴ・コムソモリスク）の分割守備
@@ -2276,8 +2312,12 @@
         const isSmallMan = is1935 && owner === 'MAN' && SMALL_GARRISON_1935[id];
         const gName = id === 'noumea' ? '仏領ニューカレドニア植民地歩兵大隊' : isSmallMan ? gName0.replace('警備旅団', '警備隊') : gName0;
         const NEW20_SMALL = ['buin','biak','morotai','pago_pago','nauru','kota_bharu','songkhla','prachuap','chumphon','akyab','clark','lingayen','kendari','pontianak','aitape','finschhafen','merauke','yenangyaung','pekanbaru','kalewa','kuantan','pattani','tavoy','aparri','tacloban','semarang','bali','thursday_island','toungoo','meiktila','labuan','jesselton','port_blair','miri','sandakan','los_angeles','portland','sitka','seattle','san_diego','phoenix','salt_lake_city','anchorage','fairbanks','sacramento','bakersfield','boise','spokane','reno','las_vegas','sovetskaya_gavan','posyet','iman','borzya','alexandrovsk_sakhalinsky','birobidzhan','komsomolsk','zhangye','nakhon_si_thammarat','cagayan_de_oro','hilo'].includes(id); // 第4段階A・Bの小守備も1941年シナリオでプリセットへ戻さない
-        const mp = (is1935 || NEW20_SMALL) && SMALL_GARRISON_1935[id] ? SMALL_GARRISON_1935[id] : presetMp;
-        return [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: (is1935 && SMALL_GARRISON_1935[id] && (owner === 'UK' || owner === 'AU')) ? (owner === 'AU' ? 88 : 92) : org, equipment: isSmallMan ? { type92_hmg: 6, type38_75mm: 4 } : eq }];
+        const mp0 = (is1935 || NEW20_SMALL) && SMALL_GARRISON_1935[id] ? SMALL_GARRISON_1935[id] : presetMp;
+        const mp = isSmallMan && !['heihe', 'manzhouli', 'suifenhe', 'jixi'].includes(id) ? mp0 * 2 : mp0; // 満州国軍小守備も混成旅団の分遣として2倍（国境駅は小守備のまま。総兵力7〜8万人規模）
+        const units = [{ id: `${id}_garrison`, name: gName, owner, category: 'infantry', manpower: mp, orgPct: (is1935 && SMALL_GARRISON_1935[id] && (owner === 'UK' || owner === 'AU')) ? (owner === 'AU' ? 88 : 92) : org, equipment: isSmallMan ? { man_liao13_rifle_set: 6, man_type11_lmg: 4, man_type3_hmg: 4, man_type38_75mm_field: 2, horse: 30, man_cavalry: 4 } : eq }];
+        // 興安軍（蒙古人騎兵中心の精鋭、約2,500名）は王爺廟（興安東部）に置く
+        if (is1935 && id === 'ulanhot') units.push({ id: 'man_xingan_army', name: '満州国軍 興安軍（蒙古人騎兵・精鋭）', owner: 'MAN', category: 'infantry', manpower: 2500, orgPct: 92, equipment: { man_type38_rifle_set: 8, man_type11_lmg: 6, man_type3_hmg: 4, man_type41_mountain_gun: 4, horse: 80, man_cavalry: 16 } });
+        return units;
       };
 
       // 1935年1月配備済みの機種のみ（九五陸攻・ホークIII・PBY-5は未登場）
@@ -2296,8 +2336,9 @@
         tokyo: { type91_fighter: 18, type88_recon: 12, ki1_93_heavy: 6 },
         nagoya: { type91_fighter: 12, type92_recon: 9, ki2_93_twinlight: 9 },
         kitakyushu: { type92_fighter: 12, ki3_93_light: 9 },
-        mukden: { type88_recon: 9, ki3_93_light: 6 },
-        keijo: { type92_recon: 6 },
+        // 奉天の日本機は関東軍機。基地所有者（MAN）計上を避け京城へ寄せる
+        // （1935年時点で満州国軍飛行隊は存在しない。発足は1937年2月）
+        keijo: { type92_recon: 6, type88_recon: 9, ki3_93_light: 6 },
         pyongyang: { type92_fighter: 9 },
         // 蘭印（陸軍アンディール=bandung、海軍モロクレンバンガン=soerabaja）
         jakarta: { fokker_cv: 6, curtiss_p6_hawk: 6 }, bandung: { fokker_cv: 6 },
@@ -2544,6 +2585,12 @@
         ]),
         mkFleet('su_1935_sub2', 'ソ連太平洋艦隊潜水隊（レーニネツ級）', 'ソ連潜水隊2', 'SU', 'SS', 'double_column', 'vladivostok', 1000, [
           mkShip('レーニネツ', 'leninets_ss'), mkShip('スタリネット', 'leninets_ss'), mkShip('カラシ', 'leninets_ss')
+        ]),
+        // 満州国軍 江防艦隊（順天級・定辺級砲艦4隻）。松花江・黒龍江・烏蘇里江の
+        // 国境警備専用で冬季は凍結係留。佳木斯（松花江下流・河川港）に停泊
+        mkFleet('man_1935_jiangfang', '満州国軍 江防艦隊（松花江・黒龍江警備）', '江防艦隊', 'MAN', 'PB', 'double_column', 'jiamusi', 600, [
+          mkShip('順天', 'man_shuntian_pb'), mkShip('養民', 'man_shuntian_pb'),
+          mkShip('定辺', 'man_dingbian_pb'), mkShip('親仁', 'man_dingbian_pb')
         ])
       ];
       return fleets1935;
@@ -2676,7 +2723,11 @@
         { id: 'build_init_sydney', baseId: 'sydney', baseShort: 'シドニー', owner: 'AU', classKey: 'au_leander_cl', shipName: 'シドニー', daysLeft: 266, totalDays: 266 },
         { id: 'build_init_deruyter', baseId: 'soerabaja', baseShort: 'スラバヤ', owner: 'NL', classKey: 'de_ruyter', shipName: 'デ・ロイテル', daysLeft: 641, totalDays: 641 }
       ].map((q) => ({ ...q, historicalInit: true })) : [], pendingEncounters: [],
-      triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id)
+      triggeredEventIds: STRATEGIC_TIMELINE_EVENTS.filter((ev) => sc.startYear > ev.year || (sc.startYear === ev.year && sc.startMonth >= ev.month)).map((ev) => ev.id),
+      // 満州国軍装備の旧セーブ移行マーカー（2026-12-26監査）。新規シナリオは
+      // 移行済みとして始め、正規に取得した日本装備・奉天の日本機を
+      // セーブ読込のたびに変換・転送しない。旧セーブは移行時に立てる。
+      manArmyMigration20261226: true
     };
     global.SolomonHistorical?.ensureHistoricalSystems?.(state);
     seedLimitedUnitLedger(state); // 初期配備を原資として確定（損失でlifetime枠を復活させない）
@@ -2691,7 +2742,7 @@
     STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, RIVER_ROUTE_EDGES, SEA_ROUTE_FERRY, SEA_ROUTE_DELETED, seaRouteKindOf, BASE_PRODUCTION_BALANCE, PRIMARY_PRODUCTION_RATES, primaryProductionOf, buildMaxStockOf, AID_CHIANG_ROUTES, createInitialAidRouteStates,
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
-    createInitialStockpile, isCatalogEntryUnlocked, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
+    createInitialStockpile, isCatalogEntryUnlocked, manSharedShipClass, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
     isProductionOpen, getProductionWindow, procurementProductionOpen,
     LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap, seedLimitedUnitLedger, limitedKeysOf,
     STRATEGIC_TIMELINE_EVENTS, buildInitialResourceCaps, createStrategicBases, createScenarioInitialFleets, createStrategicScenarioState

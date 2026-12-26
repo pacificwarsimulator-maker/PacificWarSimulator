@@ -670,8 +670,8 @@ try {
     const r = api.resupplyFleetAtBase(cnFleet, nanjing, 999);
     const bbFleet = { owner: 'CN', lat: nanjing.lat, lon: nanjing.lon, dockedBaseId: null, fuel: 10, maxFuel: 1000, ships: [{ name: '大和', classKey: 'yamato_bb' }] };
     const rBb = api.resupplyFleetAtBase(bbFleet, nanjing, 999);
-    check('河川港第1段階: 初期停泊3件が河川港で、区分内は泊地補給可・戦艦は不可',
-      JSON.stringify(riverFleet) === JSON.stringify(['cn_1935_2nd_fleet@nanjing', 'fr_1935_indochina@saigon', 'su_1935_amur@khabarovsk'])
+    check('河川港第1段階: 初期停泊4件が河川港で、区分内は泊地補給可・戦艦は不可',
+      JSON.stringify(riverFleet) === JSON.stringify(['cn_1935_2nd_fleet@nanjing', 'fr_1935_indochina@saigon', 'man_1935_jiangfang@jiamusi', 'su_1935_amur@khabarovsk'])
       && r.ok && !rBb.ok && rBb.reason.includes('大和'),
       `river=${riverFleet} r=${JSON.stringify(r)} rBb=${JSON.stringify(rBb)}`);
   }
@@ -1581,15 +1581,17 @@ try {
     const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
     const wikiEntry = globalThis.SolomonWiki.ENTRIES.find((e) => e.id === 'ally-requests');
     const wikiText = (wikiEntry?.body || []).join('\n');
-    check('監査7/16/20: 支援上限UIはタイのみ・結果通知・強さ選択初期化がある',
-      modalSrc.includes("fp.code === 'TH' ? `<div")
+    check('監査7/16/20: 支援上限UIはタイ・満州国で別々に・結果通知・強さ選択初期化がある',
+      modalSrc.includes("['TH', 'MAN'].includes(fp.code)")
+      && modalSrc.includes('タイとは別のこの上限')
+      && modalSrc.includes('満州国とは別のこの上限')
       && modalSrc.includes('【要請結果】')
       && modalSrc.includes('allyReqStateRef'));
-    check('監査23: wikiが実態（同盟前は資源交渉のみ・負担残留・支援上限はタイのみ等）に合う',
+    check('監査23: wikiが実態（同盟前は資源交渉のみ・負担残留・支援上限はタイと満州国で別々等）に合う',
       wikiText.includes('同盟前は資源の交渉のみ')
       && wikiText.includes('出す前に')
       && wikiText.includes('負担は期間終了後も')
-      && wikiText.includes('支援の上限はタイだけ')
+      && wikiText.includes('支援の上限はタイと満州国で別々の設定です')
       && wikiText.includes('条件付き止まり'));
   }
   {
