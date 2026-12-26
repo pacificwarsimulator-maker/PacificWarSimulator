@@ -94,12 +94,27 @@ try {
       wx.setDate(1, 15, 1935, wx.DEFAULT_SEED);
       strokes.length = 0;
       const janTexts = drawAt(4, 1, -20, 150); // 珊瑚海・南太平洋に個別サイクロン発生中
-      const stormVortex = strokes.some(([c, lw]) => lw === 2.2
-        && (c.includes('248,113,113') || c.includes('192,132,252') || c.includes('147,197,253')));
+      // 雲の帯（2026-12-26）: 白寄りの太い帯ストローク（濃さ上限0.40以下）
+      const stormVortex = strokes.some(([c, lw]) => lw >= 3
+        && /^rgba\(2\d\d,1\d\d,/.test(c)
+        && Number(c.match(/,([0-9.]+)\)$/)?.[1] || 1) <= 0.4);
       const seasonVortexJan = strokes.some(([c]) => c.includes('168,130,255') || c.includes('226,210,255'));
       return augTexts.includes('台風シーズン') && !seasonVortex && !seasonVortexJan
         && janTexts.some((t) => /サイクロン\d+号/.test(t)) && stormVortex;
     } finally { mockCtx.stroke = origStroke; }
+  })());
+  // 台風雲帯＋積雪境界（2026-12-26）: 眼は強い台風以上、濃さ上限、山地の舌と春まだら
+  check('天候描画: 雲帯の眼・濃さ上限と積雪の山地張り出し・平地後退', (() => {
+    const weak = smap.stormCloudSpec(0.4), strong = smap.stormCloudSpec(0.6), violent = smap.stormCloudSpec(1);
+    const snow = smap.snowAmountAt;
+    return !weak.eye && strong.eye && violent.eye
+      && weak.alphaCap < strong.alphaCap && violent.alphaCap <= 0.4
+      && snow(37, 138, 1) > 0.9 // 日本アルプス真冬
+      && snow(30, 84, 1) > 0.5 // ヒマラヤは雪線より南でも積雪
+      && snow(26.5, 85, 1) === 0 // ガンジス平原は無雪
+      && snow(23.6, 121, 1) === 0 // 熱帯山地に雪を出さない
+      && snow(37, 138, 4) > snow(37.9, 139, 4) // 春は山地に残雪、平地（新潟）から先に解ける
+      && snow(37, 138, 7) === 0 && snow(55, 118, 1) > 0.9;
   })());
   wx.setDate(8, 15, 1938, 12345);
   const liftAug = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);

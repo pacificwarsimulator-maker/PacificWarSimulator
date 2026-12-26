@@ -151,6 +151,89 @@
     return { name, tier, coords: exp.coords, bbox: exp.bbox, spine: Array.isArray(spineCoords) ? spineCoords.map(([lat, lon]) => [lat, normalizeLon(lon)]) : null };
   });
 
+  // 台風表現＋積雪境界（2026-12-26）: 表示のみの純関数（判定系・セーブ不変）。
+  // 月別の雪線緯度（北半球）。2026-12-25 北拡張（65°N）に合わせ晩春〜初秋は北へ寄せ直し済み
+  // （7月は地図外=積雪なし。冬期は従来値）。
+  const SNOW_LAT = [38.5, 39, 42, 46, 54, 60, 66, 62, 56, 48, 42, 39.5];
+  const snowSmooth = (lo, hi, v) => {
+    const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+  };
+  const snowNoise = (lat, lon) =>
+    (Math.sin(lat * 1.7 + lon * 0.9) + Math.sin(lon * 2.3 - lat * 0.6) + Math.sin((lat + lon) * 0.8)) / 3;
+  // 山地・高原・平地リージョンだけを雪量計算用に前処理する（回転・正規化経度を固定）
+  const SNOW_TERRAIN = TERRAIN_REGIONS
+    .filter((tr) => tr.kind === 'mountain' || tr.kind === 'plateau' || tr.kind === 'plain')
+    .map((tr) => {
+      const rot = (tr.rot || 0) * Math.PI / 180;
+      return { ...tr, nLon: tr.lon < 0 ? tr.lon + 360 : tr.lon, cosR: Math.cos(rot), sinR: Math.sin(rot) };
+    });
+  // 雪量 0〜1。月別雪線＋経度補正（日本海側・朝鮮は豪雪で南へ、華北内陸は乾燥で北へ、
+  // 北米西岸は海洋性気候で北へ）を土台に、山地への近さで雪の舌を南へ張り出し、
+  // 平地では相対的に北へ退かせる。縁は緯度換算約4度の帯で遷移し、解けかけ
+  // （春・初冬）は境界付近を決定的ノイズでまだらにする。標高データは無いため
+  // 「山地リージョンへの距離」が代理指標で、表示は模式である。
+  function snowAmountAt(lat, lon, month) {
+    const m = Math.min(12, Math.max(1, Math.floor(month || 1)));
+    const snowBase = SNOW_LAT[m - 1];
+    if (snowBase >= MAX_LAT || !(lat > snowBase - 16)) return 0;
+    const nLon = lon < 0 ? lon + 360 : lon;
+    const gauss = (c, wd) => Math.exp(-(((nLon - c) / wd) ** 2));
+    const corr = -2.6 * gauss(138, 9) - 2.0 * gauss(127, 5) + 1.8 * gauss(114, 6)
+      + 3.2 * Math.max(0, Math.min(1, (nLon - 205) / 15));
+    let d = lat - (snowBase + corr + snowNoise(0, nLon) * 1.2);
+    let bonus = 0, penalty = 0;
+    for (const tr of SNOW_TERRAIN) {
+      if (Math.abs(lat - tr.lat) > tr.rLat * 2.6 + 2) continue;
+      let dLon = nLon - tr.nLon;
+      if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360;
+      if (Math.abs(dLon) > tr.rLon * 2.6 + 2) continue;
+      const x = dLon * COS_REF, y = lat - tr.lat;
+      const u = (x * tr.cosR + y * tr.sinR) / Math.max(0.2, tr.rLon * COS_REF);
+      const v = (-x * tr.sinR + y * tr.cosR) / Math.max(0.2, tr.rLat);
+      const q2 = u * u + v * v;
+      if (q2 > 6.8) continue;
+      const prox = Math.exp(-1.8 * q2); // リージョン縁(q=1)で約0.17、外側へ舌が伸びる
+      if (tr.kind === 'plain') {
+        penalty = Math.max(penalty, 2.4 * prox); // 平地は山地の舌に埋められず北へ退く
+      } else {
+        // 熱帯山地に雪を出さないよう、リージョン緯度で張り出し量を絞る
+        const gate = snowSmooth(18, 27, tr.lat);
+        // 大きな山塊（ヒマラヤ等）ほど張り出しを強くする（標高の代理）
+        const amp = (tr.kind === 'mountain' ? 6 + Math.min(3, tr.rLon * 0.3)
+          : 3.5 + Math.min(2, tr.rLon * 0.25)) * gate;
+        bonus = Math.max(bonus, amp * prox);
+      }
+    }
+    const meltF0 = [0, 0, 0.5, 1, 0.7, 0.2, 0, 0, 0, 0.3, 0.45, 0.15][m - 1];
+    // 解けかけは山地の縁から先に解け、中心部の残雪だけが残る
+    d += bonus * (1 - 0.25 * meltF0) - penalty;
+    let amount = snowSmooth(-2, 2, d); // 縁は約4度の帯で遷移
+    const meltF = meltF0;
+    if (meltF > 0 && amount > 0.03 && amount < 0.97) {
+      // 解けかけは平地から先に解け、境界付近がまだらになる（決定的・月間で跳ばない）
+      const n = snowNoise(lat * 2.7, nLon * 2.7);
+      amount += meltF * 0.22 * n * amount * (1 - amount) * 4;
+      amount *= 1 - meltF * 0.35 * (0.5 - 0.5 * n) * (1 - Math.min(1, bonus / 6));
+    }
+    return Math.min(1, Math.max(0, amount));
+  }
+  // 個別ストームの雲帯仕様。腕は太い帯で中心ほど濃く、濃さ上限でラベルを埋めない。
+  // 眼は「強い台風・強いサイクロン」（強度0.6以上）以上。色は白寄り＋勢力色味。
+  function stormCloudSpec(intensity) {
+    const it = Math.min(1, Math.max(0, intensity || 0));
+    const base = it >= 0.8 ? [248, 113, 113] : it >= 0.55 ? [192, 132, 252] : [147, 197, 253];
+    const whiteMix = 0.62 - 0.3 * it; // 弱いほど白寄り、強いほど色味が立つ
+    const rgb = base.map((c) => Math.round(c + (255 - c) * whiteMix));
+    return {
+      arms: it >= 0.35 ? 4 : 3,
+      eye: it >= 0.6,
+      rgb,
+      alphaCap: 0.16 + 0.24 * it, // 最大でも0.40。拠点名・艦隊ラベルは後描きで読める
+      widthMul: 0.10 + 0.09 * it // 暴風域半径に対する腕の最大太さ比
+    };
+  }
+
 
   // B案質感刷新第4段階: 色覚多様性に配慮したOkabe-Ito系パレット（暗い地図面向けに明度調整）。
   // 自軍=青、同盟=青緑、敵対=朱、中立=橙。勢力圏の輪郭線種（自軍=実線・敵対=破線・中立=点線）でも区別する。
@@ -1402,19 +1485,13 @@
     });
 
     // 3.05 季節表現（地形記号・河川より下に敷き、冬に埋めない。監査2026-12-21）（B案質感刷新第4段階4b）: 雪線・植生色・沿岸結氷を静的背景へ入れる。
-    // 月単位で切り替わる（背景キャッシュの鍵に月を含む）。緯度＋決定論的ムラの模式表現で、
-    // 標高による山岳積雪や乾燥地帯の季節変化は含まない。
+    // 月単位で切り替わる（背景キャッシュの鍵に月を含む）。積雪は緯度＋経度補正＋
+    // 山地への近さの模式表現（2026-12-26。標高データは無く山地リージョンが代理）。
     {
       const month = Math.min(12, Math.max(1, Math.floor(env.eraMonth || 1)));
-      // 月別の雪線緯度（北半球）。再監査: 2〜3月の北上を緩め最深雪期と合わせる。
-      // 2026-12-25 北拡張（65°N）: 旧5〜9月値は北端58°Nで切れる前提の値で、そのままでは
-      // 夏のアラスカ・シベリア内陸まで真っ白になるため、晩春〜初秋だけ北へ寄せ直した
-      // （7月は地図外=積雪なし。冬期は不変）。
-      const SNOW_LAT = [38.5, 39, 42, 46, 54, 60, 66, 62, 56, 48, 42, 39.5];
       const WINTER_F = [1, 0.95, 0.7, 0.35, 0.1, 0, 0, 0, 0.05, 0.3, 0.65, 0.9];
       const SUMMER_F = [0, 0.05, 0.25, 0.55, 0.85, 1, 1, 0.95, 0.7, 0.4, 0.12, 0];
       const winterF = WINTER_F[month - 1], summerF = SUMMER_F[month - 1];
-      const noise = (lat, lon) => (Math.sin(lat * 1.7 + lon * 0.9) + Math.sin(lon * 2.3 - lat * 0.6) + Math.sin((lat + lon) * 0.8)) / 3;
       // 植生・退色の緯度帯ティント（陸地クリップ内）
       if (winterF > 0.02 || summerF > 0.02) {
         ctx.save();
@@ -1449,31 +1526,64 @@
             g.addColorStop(1, `rgba(104,96,58,${(0.15 * summerF).toFixed(3)})`);
             ctx.fillStyle = g; ctx.fillRect(-pad, -pad, w + pad * 2, h + pad * 2);
           }
-          // 雪線以北の積雪（境界はムラで直線にしない。南端はグラデーションでぼかす）
+          // 積雪（2026-12-26）: 山地に沿って雪の舌が南へ張り出し、平地は北へ退く
+          // 低解像度ラスタ。静的背景キャッシュ内でのみ計算し、陸地クリップ内で
+          // 拡大転写する（縁は補間で帯になる）。ImageDataが使えない環境では
+          // 従来の雪線ポリゴンへフォールバックする。
           const snowBase = SNOW_LAT[month - 1];
           if (snowBase < MAX_LAT) {
-            const pts = [];
-            for (let lon = MIN_LON; lon <= MAX_LON; lon += 2) {
-              const disp = lon > 180 ? lon - 360 : lon;
-              // 経度補正: 日本海側・朝鮮北部は豪雪で雪線が南へ、華北内陸は乾燥で北へ、
-              // 北米西岸は海洋性気候で北へ寄せる（緯度一本だと新潟・仙台が無雪で北京が白くなる逆転が起きる）
-              const gauss = (c, wd) => Math.exp(-(((lon - c) / wd) ** 2));
-              const corr = -2.6 * gauss(138, 9) - 2.0 * gauss(127, 5) + 1.8 * gauss(114, 6)
-                + 3.2 * Math.max(0, Math.min(1, (lon - 205) / 15));
-              // ムラは経度だけの関数にして月間で固定する（月替わりで境界が跳ばない）
-              pts.push(geoToPixel(snowBase + corr + noise(0, lon) * 1.2, disp, w, h));
+            const cell = 6;
+            const gw = Math.ceil((w + pad * 2) / cell), gh = Math.ceil((h + pad * 2) / cell);
+            // ラスタが使えない環境では雪量計算自体を省き、従来ポリゴンへ戻す
+            const canRaster = typeof fieldCanvasSupported === 'function' && fieldCanvasSupported()
+              && typeof ctx.drawImage === 'function';
+            let snowCanvas = null, anySnow = !canRaster;
+            if (canRaster) {
+              const amounts = new Float32Array(gw * gh);
+              // 投影は線形なので列経度・行緯度を先に求める（セル毎の逆投影を省く）
+              const colLons = Array.from({ length: gw }, (_, i) => pixelToGeo(-pad + (i + 0.5) * cell, h / 2, w, h).lon);
+              for (let j = 0; j < gh; j++) {
+                const lat = pixelToGeo(w / 2, -pad + (j + 0.5) * cell, w, h).lat;
+                if (lat <= snowBase - 16) continue; // 雪の南限より南の行は飛ばす
+                for (let i = 0; i < gw; i++) {
+                  const amt = snowAmountAt(lat, colLons[i], month);
+                  if (amt > 0.01) { amounts[j * gw + i] = amt; anySnow = true; }
+                }
+              }
+              if (anySnow) {
+                snowCanvas = rasterizeField(gw, gh, (idx) => {
+                  const amt = amounts[idx];
+                  return amt > 0.01 ? [226, 233, 240, Math.round(255 * 0.80 * Math.pow(amt, 0.9))] : null;
+                });
+              }
             }
-            const topY = geoToPixel(70, 156, w, h).y;
-            ctx.beginPath();
-            ctx.moveTo(pts[0].x, topY);
-            pts.forEach((p) => ctx.lineTo(p.x, p.y));
-            ctx.lineTo(pts[pts.length - 1].x, topY);
-            ctx.closePath();
-            const g = ctx.createLinearGradient(0, geoToPixel(snowBase + 6, 156, w, h).y, 0, geoToPixel(snowBase - 3.5, 156, w, h).y);
-            g.addColorStop(0, 'rgba(226,233,240,0.82)');
-            g.addColorStop(0.65, 'rgba(226,233,240,0.55)');
-            g.addColorStop(1, 'rgba(226,233,240,0)');
-            ctx.fillStyle = g; ctx.fill();
+            if (snowCanvas && typeof ctx.drawImage === 'function') {
+              ctx.save();
+              ctx.imageSmoothingEnabled = true;
+              ctx.drawImage(snowCanvas, -pad, -pad, gw * cell, gh * cell);
+              ctx.restore();
+            } else if (anySnow) {
+              // フォールバック: 従来の雪線ポリゴン＋縦グラデーション
+              const pts = [];
+              for (let lon = MIN_LON; lon <= MAX_LON; lon += 2) {
+                const disp = lon > 180 ? lon - 360 : lon;
+                const gauss = (c, wd) => Math.exp(-(((lon - c) / wd) ** 2));
+                const corr = -2.6 * gauss(138, 9) - 2.0 * gauss(127, 5) + 1.8 * gauss(114, 6)
+                  + 3.2 * Math.max(0, Math.min(1, (lon - 205) / 15));
+                pts.push(geoToPixel(snowBase + corr + snowNoise(0, lon) * 1.2, disp, w, h));
+              }
+              const topY = geoToPixel(70, 156, w, h).y;
+              ctx.beginPath();
+              ctx.moveTo(pts[0].x, topY);
+              pts.forEach((pt) => ctx.lineTo(pt.x, pt.y));
+              ctx.lineTo(pts[pts.length - 1].x, topY);
+              ctx.closePath();
+              const g = ctx.createLinearGradient(0, geoToPixel(snowBase + 6, 156, w, h).y, 0, geoToPixel(snowBase - 3.5, 156, w, h).y);
+              g.addColorStop(0, 'rgba(226,233,240,0.82)');
+              g.addColorStop(0.65, 'rgba(226,233,240,0.55)');
+              g.addColorStop(1, 'rgba(226,233,240,0)');
+              ctx.fillStyle = g; ctx.fill();
+            }
           }
         }
         ctx.restore();
@@ -2161,29 +2271,48 @@
       // 強度グラデーション＋暴風域の輪
       if (typeof ctx.createRadialGradient === 'function') {
         const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, rPx);
-        g.addColorStop(0, `rgba(${col},${(0.34 * st.intensity + 0.08).toFixed(3)})`);
-        g.addColorStop(0.6, `rgba(${col},${(0.16 * st.intensity).toFixed(3)})`);
+        g.addColorStop(0, `rgba(${col},${(0.20 * st.intensity + 0.05).toFixed(3)})`);
+        g.addColorStop(0.6, `rgba(${col},${(0.10 * st.intensity).toFixed(3)})`);
         g.addColorStop(1, `rgba(${col},0)`);
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.fill();
       }
       ctx.strokeStyle = `rgba(${col},0.85)`; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
       ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      // 渦の腕3本（北半球は反時計回り・南半球は時計回り）
+      // 雲の帯（2026-12-26）: 螺旋腕を太い帯として描き、中心ほど太く濃く、
+      // 外側ほど細く薄くする。白寄りで勢力が強いほど色味が立ち、濃さ上限で
+      // 拠点名・艦隊ラベル（後描き）を埋めない。北半球は反時計回り・南半球は時計回り。
+      const cloud = stormCloudSpec(st.intensity);
       const dir = st.lat >= 0 ? -1 : 1;
       const rot = dir * phase * Math.PI * 2 / 30;
-      for (let arm = 0; arm < 3; arm++) {
-        ctx.strokeStyle = `rgba(${col},${(0.45 + 0.4 * st.intensity).toFixed(3)})`;
-        ctx.lineWidth = 2.2; ctx.beginPath();
-        for (let k = 0; k <= 24; k++) {
-          const t = k / 24, ang = rot + arm * 2.1 + dir * t * 4.4, rr = 4 + t * rPx * 0.82;
-          const x = c.x + Math.cos(ang) * rr, y = c.y + Math.sin(ang) * rr * 0.86;
-          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      const cloudRgb = cloud.rgb.join(',');
+      const segs = 16;
+      for (let arm = 0; arm < cloud.arms; arm++) {
+        let prev = null;
+        for (let k = 0; k <= segs; k++) {
+          const t = k / segs, ang = rot + arm * (Math.PI * 2 / cloud.arms) + dir * t * 4.4;
+          const rr = 3 + t * rPx * 0.82;
+          const pt = { x: c.x + Math.cos(ang) * rr, y: c.y + Math.sin(ang) * rr * 0.86 };
+          if (prev) {
+            const tm = (t + (k - 1) / segs) / 2;
+            ctx.strokeStyle = `rgba(${cloudRgb},${(cloud.alphaCap * (1 - tm * 0.72)).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.6, rPx * cloud.widthMul * (1 - tm * 0.78));
+            ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+          }
+          prev = pt;
         }
-        ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,255,255,0.95)';
-      ctx.beginPath(); ctx.arc(c.x, c.y, 3, 0, Math.PI * 2); ctx.fill();
+      if (cloud.eye) {
+        // 眼: 暗い中心＋白輪（強い台風・強いサイクロン以上）
+        const eyeR = Math.max(3.5, Math.min(9, rPx * 0.10));
+        ctx.fillStyle = 'rgba(8,20,34,0.78)';
+        ctx.beginPath(); ctx.arc(c.x, c.y, eyeR, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = Math.max(1.6, eyeR * 0.42);
+        ctx.beginPath(); ctx.arc(c.x, c.y, eyeR + ctx.lineWidth * 0.5, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.beginPath(); ctx.arc(c.x, c.y, 3, 0, Math.PI * 2); ctx.fill();
+      }
       const label = `${st.label} ${st.classLabel}${st.precision < 1 ? '（概略位置）' : ''}`;
       deferredLabels.unshift(() => {
         ctx.save(); ctx.font = 'bold 9px sans-serif';
@@ -4328,5 +4457,7 @@
     _auditLandwardLabelAngle: landwardLabelAngle,
     // 情報レイヤー監査用: 3状態モード正規化と帯判定
     supplyLayerMode, reconLayerMode, arrivalBandOf, freshnessBandOf,
+    // 台風雲帯・積雪境界の監査用（表示のみの純関数）
+    snowAmountAt, stormCloudSpec,
     airThreatLevelOf, estimateRangeLabel, SUPPLY_EST_LABELS, AIR_THREAT_LABELS };
 })(window);
