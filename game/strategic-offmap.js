@@ -1030,10 +1030,16 @@
     return r;
   }
 
+  // 英国船腹移管（2026-12-26 前倒し・総量相殺）:
+  // 接収・用船は上限36万→90万トン、蓄積600→1,800/Tへ前倒し増量（+54万）。
+  // 相殺はカナダ枠60万→30万（-30万）と英国AI貨物目標0.88→0.86
+  // （初期1,400万の2%=28万）で、移管＋AI建造の総量は増やさない。
+  // 米国建造144万トンにはOcean型を含む。カナダ枠はFort型中心として
+  // 1942年開始。米国建造タンカー枠は型式を断定しない推定枠。
   const UK_TRANSFER = {
-    charter: { from: [1939, 9], cap: 360000, perTurn: 600 },
+    charter: { from: [1939, 9], cap: 900000, perTurn: 1800 },
     usBuilt: { from: [1942, 1], cap: 1440000, perTurn: 6000 },
-    canada: { from: [1943, 1], cap: 600000, perTurn: 3000 },
+    canada: { from: [1942, 1], cap: 300000, perTurn: 1500 },
     tanker: { from: [1943, 1], cap: 300000, perTurn: 1000 },
     lot: 30000, transitDays: 45, attrition: 0.02
   };
@@ -1047,18 +1053,34 @@
       j.tonnage = Math.min(60000, Math.max(1000, Math.round(j.tonnage)));
       j.daysLeft = Number.isFinite(j.daysLeft) ? Math.max(0, Math.min(3650, j.daysLeft)) : UK_TRANSFER.transitDays;
     });
+    // 出典別に台帳＋キューが上限を超える異常キューは切り捨てる
+    ['charter', 'usBuilt', 'canada', 'tanker'].forEach((k) => {
+      // totals は発送時に加算済みでキュー分を含むため、キュー単体でも上限で切る
+      let queuedSum = 0;
+      t.queue = t.queue.filter((j) => {
+        if (j.source !== k) return true;
+        if (queuedSum >= UK_TRANSFER[k].cap) return false;
+        j.tonnage = Math.min(j.tonnage, UK_TRANSFER[k].cap - queuedSum);
+        queuedSum += j.tonnage;
+        return j.tonnage > 0;
+      });
+    });
     if (!t.credit || typeof t.credit !== 'object') t.credit = {};
     if (!t.totals || typeof t.totals !== 'object') t.totals = {};
     ['charter', 'usBuilt', 'canada', 'tanker'].forEach((k) => {
       t.credit[k] = Number.isFinite(t.credit[k]) ? Math.max(0, Math.min(UK_TRANSFER.lot, t.credit[k])) : 0;
       t.totals[k] = Number.isFinite(t.totals[k]) ? Math.max(0, Math.min(UK_TRANSFER[k].cap, t.totals[k])) : 0;
     });
-    t.charterArrived = Number.isFinite(t.charterArrived) ? Math.max(0, t.charterArrived) : 0;
+    t.charterArrived = Number.isFinite(t.charterArrived) ? Math.max(0, Math.min(UK_TRANSFER.charter.cap, t.charterArrived)) : 0;
     t.charterReturned = Number.isFinite(t.charterReturned) ? Math.max(0, Math.min(t.charterArrived, t.charterReturned)) : 0;
     t.lastTurn = Number.isFinite(t.lastTurn) ? Math.max(0, Math.round(t.lastTurn)) : 0;
     return t;
   }
-  function processUkShippingTransfers(st, _logs = [], days = 3) {
+  const UK_TRANSFER_LABEL = { charter: '接収・用船船', usBuilt: '米国建造船（Ocean型・リバティ型等の一部）', canada: 'カナダ建造船（Fort型中心）', tanker: '米国建造タンカー（推定枠）' };
+  const fmtTon = (n) => `${Math.round(n).toLocaleString('ja-JP')}トン`;
+  function processUkShippingTransfers(st, logs = [], days = 3) {
+    if (!Array.isArray(logs)) logs = [];
+    const playerSide = st?.playerSide || 'JP';
     const hist = global.SolomonHistorical;
     hist?.ensureHistoricalSystems?.(st);
     const t = ensureShippingTransfers(st);
@@ -1078,21 +1100,33 @@
       const cap = hist?.abstractProductionCap?.('UK', key === 'cargo' ? 'merchantCargo' : 'merchantTanker', st) || Infinity;
       const before = shipUK[key] || 0;
       shipUK[key] = Math.max(before, Math.min(Math.max(cap, before), before + arrived));
-      if (j.source === 'charter') t.charterArrived += Math.max(0, shipUK[key] - before);
+      const actual = Math.max(0, shipUK[key] - before);
+      if (j.source === 'charter') t.charterArrived += actual;
+      if (playerSide === 'UK') {
+        logs.push(actual > 0
+          ? `【船腹移管】${UK_TRANSFER_LABEL[j.source]}${fmtTon(j.tonnage)}が到着し、英国${key === 'tanker' ? 'タンカー' : '貨物'}船腹が実増加${fmtTon(actual)}しました（回航損耗後${fmtTon(arrived)}${actual < arrived ? '。船腹上限で一部は編入されませんでした' : ''}）。`
+          : `【船腹移管】${UK_TRANSFER_LABEL[j.source]}${fmtTon(j.tonnage)}が到着しましたが、船腹上限のため英国${key === 'tanker' ? 'タンカー' : '貨物'}船腹の実増加は0トンです（回航損耗後${fmtTon(arrived)}）。`);
+      }
     });
     t.queue = remaining;
     const warEuropeNow = hist?.isWarPair?.('UK', 'DE', st) || hist?.isWarPair?.('UK', 'IT', st);
     // 用船返還（1945年9月以降かつ欧州交戦終了後、段階的に）
     if (ym >= 1945 * 12 + 9 && !warEuropeNow && t.charterReturned < t.charterArrived) {
-      const back = Math.min(1000, t.charterArrived - t.charterReturned, Math.max(0, (shipUK.cargo || 0) - 5000000));
+      const back = Math.min(2500, t.charterArrived - t.charterReturned, Math.max(0, (shipUK.cargo || 0) - 5000000));
+      const returnedBefore = t.charterReturned;
       shipUK.cargo = Math.max(0, (shipUK.cargo || 0) - back);
       t.charterReturned += back;
+      // 用船返還は毎ターンの小口を流さず、累計1万トンの節目を跨いだときだけ知らせる
+      if (playerSide === 'UK' && back > 0
+        && Math.floor(returnedBefore / 10000) < Math.floor(t.charterReturned / 10000)) {
+        logs.push(`【船腹移管】用船船腹の返還が累計${fmtTon(t.charterReturned)}に達しました（今回${fmtTon(back)}）。`);
+      }
     }
     const warEurope = warEuropeNow;
     const dispatch = (source) => {
       const def = UK_TRANSFER[source];
-      const queued = t.queue.filter((j) => j.source === source).reduce((a, j) => a + j.tonnage, 0);
-      if (t.totals[source] + queued + UK_TRANSFER.lot > def.cap) return;
+      // totals は発送時に加算済み（キュー分を含む）ため二重に数えない
+      if (t.totals[source] + UK_TRANSFER.lot > def.cap) return;
       if (t.credit[source] < UK_TRANSFER.lot) return;
       // 米国建造分は米国船腹から同量を差し引く（二重計上防止）
       if ((source === 'usBuilt' || source === 'tanker') && shipUS) {
@@ -1109,6 +1143,11 @@
       t.credit[source] -= UK_TRANSFER.lot;
       t.totals[source] += UK_TRANSFER.lot;
       t.queue.push({ source, tonnage: UK_TRANSFER.lot, daysLeft: UK_TRANSFER.transitDays });
+      if (playerSide === 'UK') {
+        logs.push(`【船腹移管】${UK_TRANSFER_LABEL[source]}${fmtTon(UK_TRANSFER.lot)}が英国へ向けて発送されました（到着まで約${UK_TRANSFER.transitDays}日）。`);
+      } else if (playerSide === 'US' && (source === 'usBuilt' || source === 'tanker')) {
+        logs.push(`【船腹移管】英国へ移管する${UK_TRANSFER_LABEL[source]}${fmtTon(UK_TRANSFER.lot)}を米国${source === 'tanker' ? 'タンカー' : '貨物'}船腹から差し引きました。`);
+      }
     };
     if (warEurope && ym >= 1939 * 12 + 9) {
       t.credit.charter = Math.min(UK_TRANSFER.lot, t.credit.charter + UK_TRANSFER.charter.perTurn);
@@ -1123,7 +1162,7 @@
         dispatch('tanker');
       }
     }
-    if (warEurope && ym >= 1943 * 12 + 1) {
+    if (warEurope && ym >= UK_TRANSFER.canada.from[0] * 12 + UK_TRANSFER.canada.from[1]) {
       t.credit.canada = Math.min(UK_TRANSFER.lot, t.credit.canada + UK_TRANSFER.canada.perTurn);
       dispatch('canada');
     }
@@ -1145,6 +1184,16 @@
       o[side].queue.forEach((j) => {
         j.tonnage = Math.min(40000, Math.max(1000, Math.round(j.tonnage)));
         j.daysLeft = Number.isFinite(j.daysLeft) ? Math.max(0, Math.min(3650, j.daysLeft)) : AXIS_OFFMAP[side].days;
+        // 支払い記録はロット由来の上限へクランプ（異常セーブで返還が膨らまない）
+        const lotCap = AXIS_OFFMAP[side].lot;
+        j.paidCost = (j.paidCost && typeof j.paidCost === 'object') ? {
+          iron: Number.isFinite(j.paidCost.iron)
+            ? Math.max(0, Math.min(Math.round(lotCap / 450), j.paidCost.iron)) : 0,
+          machineTools: Number.isFinite(j.paidCost.machineTools)
+            ? Math.max(0, Math.min(2, j.paidCost.machineTools)) : 0
+        } : { iron: 0, machineTools: 0 };
+        j.paidSkilled = Number.isFinite(j.paidSkilled)
+          ? Math.max(0, Math.min(Math.round(lotCap * 0.02), j.paidSkilled)) : 0;
       });
       o[side].totalBuilt = Number.isFinite(o[side].totalBuilt) ? Math.max(0, o[side].totalBuilt) : 0;
     });
@@ -1157,7 +1206,10 @@
     return ym >= 1945 * 12 + 5
       && ['UK', 'US', 'SU'].some((o) => hist?.isWarPair?.('DE', o, st));
   }
-  function processAxisOffmapShipping(st, _logs = [], days = 3) {
+  function processAxisOffmapShipping(st, logs = [], days = 3) {
+    if (!Array.isArray(logs)) logs = [];
+    const playerSide = st?.playerSide || 'JP';
+    const axisLabel = { DE: 'ドイツ', IT: 'イタリア' };
     const hist = global.SolomonHistorical;
     hist?.ensureHistoricalSystems?.(st);
     const o = ensureAxisOffmap(st);
@@ -1168,10 +1220,18 @@
         // 休戦・降伏で建造中止: 未完成ロットの支払い済み原資は半分返還する
         rec.queue.forEach((j) => {
           const pools = global.SolomonStrategicTrade?.ensureTradePools?.(st)?.[side];
-          if (pools?.iron && j.paidCost?.iron) pools.iron.stock = (pools.iron.stock || 0) + Math.floor(j.paidCost.iron / 2);
-          if (pools?.machineTools && j.paidCost?.machineTools) pools.machineTools.stock = (pools.machineTools.stock || 0) + Math.floor(j.paidCost.machineTools / 2);
+          const refundIron = pools?.iron && j.paidCost?.iron ? Math.floor(j.paidCost.iron / 2) : 0;
+          const refundMt = pools?.machineTools && j.paidCost?.machineTools ? Math.floor(j.paidCost.machineTools / 2) : 0;
           const mob = st.historical?.mobilization?.[side];
-          if (mob && j.paidSkilled) mob.skilled = (mob.skilled || 0) + Math.floor(j.paidSkilled / 2);
+          const refundSkilled = mob && j.paidSkilled ? Math.floor(j.paidSkilled / 2) : 0;
+          if (refundIron) pools.iron.stock = (pools.iron.stock || 0) + refundIron;
+          if (refundMt) pools.machineTools.stock = (pools.machineTools.stock || 0) + refundMt;
+          if (refundSkilled) mob.skilled = (mob.skilled || 0) + refundSkilled;
+          if (playerSide === side) {
+            logs.push(refundIron || refundMt || refundSkilled
+              ? `【オフマップ商船】${axisLabel[side]}の${j.key === 'tanker' ? 'タンカー' : '貨物船'}${fmtTon(j.tonnage)}の建造を中止し、原資の半分（鉄鋼${refundIron}・工作機械${refundMt}・熟練工${refundSkilled}名）を返還しました。`
+              : `【オフマップ商船】${axisLabel[side]}の${j.key === 'tanker' ? 'タンカー' : '貨物船'}${fmtTon(j.tonnage)}の建造を中止しました（支払い記録がないため返還はありません）。`);
+          }
         });
         rec.queue = []; return;
       }
@@ -1184,7 +1244,13 @@
         const cap = hist?.abstractProductionCap?.(side, j.key === 'cargo' ? 'merchantCargo' : 'merchantTanker', st) || Infinity;
         const before = ship[j.key] || 0;
         ship[j.key] = Math.max(before, Math.min(Math.max(cap, before), before + arrived));
-        rec.totalBuilt += Math.max(0, ship[j.key] - before);
+        const actual = Math.max(0, ship[j.key] - before);
+        rec.totalBuilt += actual;
+        if (playerSide === side) {
+          logs.push(actual > 0
+            ? `【オフマップ商船】${axisLabel[side]}の${j.key === 'tanker' ? 'タンカー' : '貨物船'}${fmtTon(j.tonnage)}が完成し、${j.key === 'tanker' ? 'タンカー' : '貨物'}船腹が実増加${fmtTon(actual)}しました${actual < arrived ? '（船腹上限で一部は編入されませんでした）' : ''}。`
+            : `【オフマップ商船】${axisLabel[side]}の${j.key === 'tanker' ? 'タンカー' : '貨物船'}${fmtTon(j.tonnage)}が完成しましたが、船腹上限のため実増加は0トンです。`);
+        }
       });
       rec.queue = remaining;
       if (rec.queue.length) return; // 同時1ロットまで
@@ -1207,6 +1273,9 @@
       mob.skilled -= skilledNeed;
       rec.queue.push({ key, tonnage: lot, daysLeft: AXIS_OFFMAP[side].days,
         paidCost: { iron: ironNeed, machineTools: mtNeed }, paidSkilled: skilledNeed });
+      if (playerSide === side) {
+        logs.push(`【オフマップ商船】${axisLabel[side]}で${key === 'tanker' ? 'タンカー' : '貨物船'}${fmtTon(lot)}を起工しました（費用: 鉄鋼${ironNeed}・工作機械${mtNeed}・熟練工${skilledNeed}名、工期約${AXIS_OFFMAP[side].days}日）。`);
+      }
     });
     return o;
   }

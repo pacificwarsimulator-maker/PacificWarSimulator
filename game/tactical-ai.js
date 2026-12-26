@@ -286,7 +286,7 @@
         if (f.withdrawDest) return;
         logi.ensureFleetIntel?.(f);
 
-        const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
+        let fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
         const ammoLow = (f.ammoPct ?? 100) < 35;
         const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
         // 河川港は遡航区分内で入港可な場合だけ帰投先にし、内陸拠点への誤帰投をしない
@@ -358,6 +358,18 @@
           logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
         }
 
+        // AI洋上給油（2026-12-26）: 燃料撤退判定の前に、閾値+0.10未満で
+        // 45nm以内に友軍給油艦隊が既にいる場合だけ給油を受ける
+        // （1時間最大25%・ターン予算キー。給油側の任務は変えない。
+        // 河川・潜航艦隊は上の分岐で処理済みのため対象外。ログなし）
+        if (!airOnly && logi.aiRefuelFromNearbyOiler) {
+          const refueled = logi.aiRefuelFromNearbyOiler(f, battleState.fleets, {
+            threshold: doctrine.retreatFuelThreshold,
+            budgetKey: `tac-${turn}`,
+            playerSide: battleState.playerSide || 'JP'
+          });
+          if (refueled.ok) fuelRatio = refueled.ratioAfter;
+        }
         const isLatePhaseRetreat = turn >= 58 && (f.type === 'CV' || fuelRatio < 0.48);
         if (!airOnly && (fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
           f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;

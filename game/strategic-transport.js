@@ -40,6 +40,13 @@
   funds.shortageTurns = Math.round(finiteNonNeg(funds.shortageTurns));
   funds.lastIncome = finiteNonNeg(funds.lastIncome);
   funds.lastTurn = Math.round(finiteNonNeg(funds.lastTurn));
+  // 1942年米国借款（一回限り）の冪等フラグ。旧セーブは未受領として補完し、
+  // 1942年以降なら次ターンに受領できる（遡及の収入再計算はしない）。
+  funds.usLoan1942Received = Boolean(funds.usLoan1942Received);
+  funds.usLoanTotal = finiteNonNeg(funds.usLoanTotal);
+  if (!cp.arsenalRelocation || typeof cp.arsenalRelocation !== 'object') cp.arsenalRelocation = {};
+  cp.arsenalRelocation.chongqing1938 = Boolean(cp.arsenalRelocation.chongqing1938);
+  cp.arsenalRelocation.kunming1940 = Boolean(cp.arsenalRelocation.kunming1940);
   return cp;
   }
   function ensureAidRoutes(strategicState, year) {
@@ -1739,13 +1746,25 @@
     const c = sp?.build?.cost || [];
     return Math.max(4, Math.round(((c[0] || 0) + (c[1] || 0) + (c[2] || 0)) / 18));
   };
+  // 輸入資金の時代係数（2026-12-26）: 1937〜40年はソ連援助期で厚め、
+  // 1941年以降は外貨枯渇で細る。1942年の米国借款は別途一回限り加算。
+  function chinaImportEraFactor(year) {
+    const y = year || 1935;
+    if (y >= 1937 && y <= 1940) return 1.20;
+    if (y === 1941) return 0.80;
+    if (y >= 1942) return 0.65;
+    return 1.0;
+  }
   function chinaImportFundsIncome(strategicState, st) {
     const civilian = (strategicState.bases || []).filter((b) => b.owner === 'CN')
       .reduce((a, b) => a + Math.max(0, (b.industry?.civilianFactory || 0) - (b.industryDamage?.civilianFactory || 0)), 0);
     const base = 2 + civilian * 0.22 + (st.effectivePortWeight || 0) * 0.55
       + (st.hkOpen ? 2.5 * Math.max(0, Math.min(1, st.hkApproachRate ?? 1)) : 0);
-    // 輸入経路が止まれば外貨収入も止まる（封鎖中の貯金を防ぐ）
-    return Math.round(base * (st.atWarJP ? 0.55 : 1) * Math.max(0, Math.min(1, st.importFactor || 0)));
+    // 輸入経路が止まれば外貨収入も止まる（封鎖中の貯金を防ぐ）。
+    // 戦時基礎係数は時代係数導入の相殺として0.55→0.50へ下げた。
+    const eraMul = chinaImportEraFactor(st.year ?? strategicState.eraYear ?? 1935);
+    return Math.round(base * (st.atWarJP ? 0.50 : 1) * eraMul
+      * Math.max(0, Math.min(1, st.importFactor || 0)));
   }
   function chinaProcurementStatus(strategicState, dateInfo) {
     ensureAidRoutes(strategicState, dateInfo?.year);
@@ -1788,13 +1807,54 @@
     const routeActive = (id) => Boolean(strategicState.aidRoutes?.[id]?.active && !strategicState.aidRoutes?.[id]?.blocked);
     const suRoutes = routeActive('aid_northwest') ? ['aid_northwest'] : [];
     const usRoutes = ['aid_hk_canton', 'aid_indochina', 'aid_burma_road', 'aid_hump_airlift'].filter(routeActive);
-    return { cnPorts, portWeight, effectivePortWeight, hkOpen, hkApproachRate: hkApproach.rate,
+    return { year: d.year, month: d.month, cnPorts, portWeight, effectivePortWeight, hkOpen, hkApproachRate: hkApproach.rate,
       atWarJP, importFactor, blockadeBand,
       blockadeCause: worstPort && worstPort.rate < 0.9 ? worstPort.cause : '',
       suRoutes, usRoutes,
       chongqingCN: baseMap.get('chongqing')?.owner === 'CN', yananCCP: baseMap.get('yanan')?.owner === 'CCP' };
   }
-  function processChinaProcurement(strategicState, dateInfo, _logs = []) {
+  // 中国兵工廠の戦時移転（2026-12-26）: 1938年に重慶、1940年に昆明へ
+  // 弾薬工場+1（各拠点の生行上限2以内）。条件は重慶の中華民国保持＋対日
+  // 交戦で、重慶喪失中は発火せず保持回復後に再判定する。総量膨張防止に
+  // 中華民国保持拠点の弾薬工場合計11Lv未満のときだけ発火する（1935年
+  // 合計10Lv＋1が上限。主要兵工廠を失えば合計が下がり次段階が開く）。
+  // 直接費用は取らない（既存設備の移転。弾薬生産の鉄鋼消費と合計上限が
+  // 代償で、費用を取ると資材不足で史実移転が止まるため）。
+  function processChinaArsenalRelocation(strategicState, dateInfo, st, logs = []) {
+    const cp = ensureChinaProcurement(strategicState);
+    const rel = cp.arsenalRelocation;
+    const bases = strategicState.bases || [];
+    const byId = new Map(bases.map((b) => [b.id, b]));
+    // 合計は建設中ジョブも数え、段階ごとに再計算する（1940年初回判定で
+    // 重慶・昆明が同ターン発火して合計12Lvになるのを防ぐ。監査2026-12-27）
+    const totalAmmoLvNow = () => bases.filter((b) => b.owner === 'CN')
+      .reduce((a, b) => a + (b.industry?.ammoFactory || 0), 0)
+      + (strategicState.facilityQueue || []).filter((q) => q
+        && q.facilityKey === 'ammoFactory'
+        && bases.some((b) => b.id === q.baseId && b.owner === 'CN')).length;
+    const stages = [
+      { key: 'chongqing1938', year: 1938, baseId: 'chongqing', label: '重慶' },
+      { key: 'kunming1940', year: 1940, baseId: 'kunming', label: '昆明' }
+    ];
+    stages.forEach((stage) => {
+      if (rel[stage.key] || (dateInfo?.year || 1935) < stage.year) return;
+      if (!st.chongqingCN || !st.atWarJP) return; // 重慶喪失・非交戦では不発（再判定可）
+      const base = byId.get(stage.baseId);
+      if (!base || base.owner !== 'CN') return;
+      const cur = base.industry?.ammoFactory || 0;
+      if (cur >= 1) { rel[stage.key] = true; return; } // 自力建設・1941年行定義等と二重にしない
+      if (totalAmmoLvNow() >= 11) return; // 合計上限。喪失で下がれば後段で発火
+      base.industry = base.industry || {};
+      base.industry.ammoFactory = Math.min(2, cur + 1);
+      rel[stage.key] = true;
+      global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(base);
+      if ((strategicState.playerSide || 'JP') === 'CN') {
+        logs.push(`【兵工廠移転】沿海部の兵工廠設備を${stage.label}へ移転し、弾薬工場が稼働を始めました（弾薬工場Lv${base.industry.ammoFactory}）。生産には鉄鋼の投入が必要です。`);
+      }
+    });
+    return rel;
+  }
+  function processChinaProcurement(strategicState, dateInfo, logs = []) {
     if (!strategicState || !dateInfo) return null;
     const cp = ensureChinaProcurement(strategicState);
     const st = chinaProcurementStatus(strategicState, dateInfo);
@@ -1807,7 +1867,23 @@
       const added = Math.max(0, Math.min(cp.importFunds.cap, cp.importFunds.balance + income) - cp.importFunds.balance);
       cp.importFunds.balance += added;
       cp.importFunds.incomeTotal += added; // 上限で溢れた分は収入に数えない
+      // 1942年米国借款: 一回限り最大120を残高へ加算（上限で溢れた分は
+      // 消滅し、受領済みとして記録する）。重慶保持＋米中非交戦が条件で、
+      // 1942年以降の旧セーブでも未受領ならこのターンに受領できる。
+      if ((dateInfo.year || 1935) >= 1942 && !cp.importFunds.usLoan1942Received
+        && st.chongqingCN
+        && global.SolomonHistorical?.isWarPair?.('US', 'JP', strategicState)
+        && !global.SolomonHistorical?.isWarPair?.('CN', 'US', strategicState)) {
+        const loanAdded = Math.max(0, Math.min(120, cp.importFunds.cap - cp.importFunds.balance));
+        cp.importFunds.balance += loanAdded;
+        cp.importFunds.usLoanTotal += loanAdded;
+        cp.importFunds.usLoan1942Received = true;
+        if ((strategicState.playerSide || 'JP') === 'CN') {
+          logs.push(`【米国借款】米国からの借款により輸入資金が${loanAdded}増えました（一回限り。上限を超えた分は受け取れません）。`);
+        }
+      }
     }
+    processChinaArsenalRelocation(strategicState, dateInfo, st, logs);
     if (!(strategicState.bases || []).some((b) => b.owner === 'CN' || b.owner === 'CCP')) return cp;
     // 重慶喪失時は供与（援蒋ルート経由）を止める。輸入は港湾支配のみで判定する。
     const aidOpen = st.chongqingCN;
@@ -1921,7 +1997,7 @@
 
   const transportExports = {
     processAidChiangRoutes, processChinaProcurement, chinaProcurementSummary, chinaProcurementStatus, 
-    ensureChinaProcurement, ensureAidRoutes, procurementCandidates, deliverGroundEquipment, deliverAircraft, importUnitCost, chinaImportFundsIncome, processRailwayNetworkDistribution,
+    ensureChinaProcurement, chinaImportEraFactor, processChinaArsenalRelocation, ensureAidRoutes, procurementCandidates, deliverGroundEquipment, deliverAircraft, importUnitCost, chinaImportFundsIncome, processRailwayNetworkDistribution,
     findLandTransportPath, createLandConvoyRoute, removeLandConvoyRoute, processLandConvoyRoutes,
     createAutoConvoyRoute, removeAutoConvoyRoute, processAutoConvoyRoutes,
     planConvoyLeg, reserveAutoConvoyRiverCapacity, convoyLegPass,

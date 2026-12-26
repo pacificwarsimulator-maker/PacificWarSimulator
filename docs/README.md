@@ -284,3 +284,7 @@
 - [strafing-parked-aircraft-check-2026-12-26.md](strafing-parked-aircraft-check-2026-12-26.md)
 
 - [strafing-parked-aircraft-fix-2026-12-26.md](strafing-parked-aircraft-fix-2026-12-26.md)
+
+- [ai-economy-details-2026-12-26.md](ai-economy-details-2026-12-26.md)
+
+- [ai-economy-details-audit-2026-12-27.md](ai-economy-details-audit-2026-12-27.md)

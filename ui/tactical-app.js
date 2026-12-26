@@ -583,7 +583,10 @@
           - api.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null
       : null;
 
-    meta.innerHTML = `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span><span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` +
+    const oilerInfoTac = api.getFleetAvailableOilerFuel ? api.getFleetAvailableOilerFuel(f) : { cargoTotal: 0, hasOiler: false };
+    const cargoFuelHtml = (oilerInfoTac.cargoTotal > 0 || oilerInfoTac.hasOiler)
+      ? `<span style="color:#5eead4;">積載燃料: <b>${Math.round(oilerInfoTac.cargoTotal)}</b>${oilerInfoTac.hasOiler ? '（随伴油槽船あり・移動で自動使用）' : '（移動で自動使用）'}</span>` : '';
+    meta.innerHTML = `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span><span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` + cargoFuelHtml +
       (inWz ? `<div class="ship-list-box" style="border-color:#ffd166;"><div class="route-chip-list"><button type="button" class="route-chip withdraw-op" id="btn-manual-withdraw">戦域離脱（${inWz.zone.short}）</button></div></div>` : '') +
       (nearPort ? `<div class="route-chip-list"><button type="button" class="route-chip port-op" id="btn-port-resupply">${nearPort.base.short}で泊地補給</button>${hasAnyLoad ? `<button type="button" class="route-chip port-op" id="btn-unload-cargo">${nearPort.base.short}へ揚陸</button>` : ''}</div>` : '') +
       (nearbyOilers.length ? `<div class="route-chip-list">${nearbyOilers.map((o) => `<button type="button" class="route-chip port-op" data-rendezvous-refuel="${o.fleet.id}">洋上給油受領: ${o.fleet.short}（供給余力 ${o.avail.total} / ${Math.round(o.nm)}nm・1時間で最大燃料の25%まで）</button>`).join('')}</div>` : '') +
@@ -765,20 +768,29 @@
     addSectionLogs('敵軍行動・上陸作戦', aiRes?.logs);
 
     battleState.fleets.forEach((f) => {
-      if (!f.waypoints.length || f.fuel <= 0) return;
+      if (!f.waypoints.length) return;
       const { speedKt, fuelPerHour } = api.getFleetMovementSpec(f, getFactionOf(f.owner));
       if (speedKt <= 0) return;
       // 天候第2段階: 荒天では航行が遅くなり燃料消費が増える（潜航中は影響なし）
       const wxNav = (f.type === 'SS' && f.subDepth !== 'surface') ? null : window.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
       const effSpeedKt = speedKt * Math.max(0.1, wxNav?.navMul ?? 1);
       const effFuelPerHour = fuelPerHour * Math.max(0.5, wxNav?.fuelMul ?? 1);
-      let rem = effSpeedKt * Math.min(1, f.fuel / Math.max(1, effFuelPerHour)), steamed = 0;
+      // 燃料会計統一: 艦隊燃料＋積載燃料×移送倍率で航行し、消費は積載→艦隊燃料
+      const usableFuel = api.fleetUsableFuel
+        ? api.fleetUsableFuel(f, { transferMul: wxNav?.transferMul ?? 1 }).total
+        : Math.max(0, f.fuel || 0);
+      if (usableFuel <= 0) return;
+      let rem = effSpeedKt * Math.min(1, usableFuel / Math.max(1, effFuelPerHour)), steamed = 0;
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
         if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
         else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
       }
-      if (steamed > 0) f.fuel = Math.max(0, Number((f.fuel - Number(((steamed / Math.max(1, effSpeedKt)) * effFuelPerHour).toFixed(1))).toFixed(1)));
+      if (steamed > 0) {
+        const spend = Number(((steamed / Math.max(1, effSpeedKt)) * effFuelPerHour).toFixed(1));
+        if (api.consumeFleetUsableFuel) api.consumeFleetUsableFuel(f, spend, { transferMul: wxNav?.transferMul ?? 1 });
+        else f.fuel = Math.max(0, Number((f.fuel - spend).toFixed(1)));
+      }
       updateCollision(f);
     });
 

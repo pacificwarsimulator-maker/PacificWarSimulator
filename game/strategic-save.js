@@ -1187,6 +1187,18 @@
             if (jk === 'refitJob' && sh[jk]?.presetKey) sh[jk].label = global.SolomonShips.REFIT_PRESETS[sh[jk].presetKey].label;
           } else if (sh[jk] !== undefined) sh[jk] = null;
         });
+        // 徴用支払い記録は艦級定額へクランプ（異常セーブで徴用解除の
+        // 船腹返還が膨らまない。徴用系でない艦級では0）
+        const reqCargoCap = global.SolomonHistorical?.requisitionedClassTonnage?.(sh.classKey) || 0;
+        const reqTankerCap = global.SolomonHistorical?.requisitionedTankerTonnage?.(sh.classKey) || 0;
+        if (sh.paidShippingTonnage !== undefined) {
+          sh.paidShippingTonnage = reqCargoCap
+            ? Math.min(Math.max(0, numOr(sh.paidShippingTonnage, 0)), reqCargoCap) : 0;
+        }
+        if (sh.paidTankerTonnage !== undefined) {
+          sh.paidTankerTonnage = reqTankerCap
+            ? Math.min(Math.max(0, numOr(sh.paidTankerTonnage, 0)), reqTankerCap) : 0;
+        }
         ['mods', 'refits', 'fieldMods'].forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
         if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
         // 保存省略した既定値を再補完する（2026-12-23監査）
@@ -1505,6 +1517,10 @@
           if (!job || typeof job !== 'object') return;
           job.daysLeft = Number.isFinite(job.daysLeft) ? Math.max(0, job.daysLeft) : 0;
           if (job.totalDays !== undefined) job.totalDays = Number.isFinite(job.totalDays) ? Math.max(job.daysLeft, job.totalDays) : job.daysLeft;
+          else if (job.presetKey && Number.isFinite(global.SolomonShips?.REFIT_PRESETS?.[job.presetKey]?.days)) {
+            job.totalDays = Math.max(job.daysLeft,
+              global.SolomonShips.REFIT_PRESETS[job.presetKey].days);
+          }
           if (job.paidCost && typeof job.paidCost === 'object') Object.keys(job.paidCost).forEach((k) => {
             const RES_KEYS = new Set(global.SolomonConstants.RESOURCE_KEYS);
             if (!RES_KEYS.has(k)) { delete job.paidCost[k]; return; }

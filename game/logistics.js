@@ -1461,18 +1461,79 @@
   }
 
   // === タンカー・油槽船（AO）および積載燃料による洋上補給・ランデブー給油 ===
+  // 燃料会計の統一（2026-12-26）: 同一艦隊の移動で使えるのは艦隊燃料＋
+  // 積載燃料（重油・軽油・燃料）だけ。随伴油槽船のタンク余剰
+  // （fleet.fuel のうち maxFuel の25%を残した分）は艦隊燃料そのもの
+  // なので同一艦隊移動へ加算しない（二重計上＝幻の75%の解消）。
+  // タンク余剰は別艦隊への洋上給油（refuelFleetAtSea）でのみ供給余力になる。
   function getFleetAvailableOilerFuel(fleet) {
-    if (!fleet) return { total: 0, cargoHeavy: 0, cargoDiesel: 0, cargoFuel: 0, tankFuel: 0, hasOiler: false };
+    if (!fleet) return { total: 0, cargoTotal: 0, cargoHeavy: 0, cargoDiesel: 0, cargoFuel: 0, tankFuel: 0, hasOiler: false };
     const shipApi = global.SolomonShips;
     const sum = shipApi?.summarizeFleetShips?.(fleet) || {};
     const cargoHeavy = Math.max(0, fleet.cargoLoad?.heavyOil || 0);
     const cargoDiesel = Math.max(0, fleet.cargoLoad?.diesel || 0);
     const cargoFuel = Math.max(0, fleet.cargoLoad?.fuel || 0);
     const hasOiler = Boolean(sum.hasTanker);
-    // 油槽船が随伴している場合は自艦隊の予備燃料タンク（maxFuelの75%超過分）からも給油可能
+    // 油槽船が随伴している場合は、別艦隊へは自艦隊燃料のうち
+    // maxFuelの25%を残した余剰分まで給油できる
     const tankSurplus = hasOiler ? Math.max(0, Math.round((fleet.fuel || 0) - (fleet.maxFuel || 1000) * 0.25)) : 0;
-    const total = cargoHeavy + cargoDiesel + cargoFuel + tankSurplus;
-    return { total, cargoHeavy, cargoDiesel, cargoFuel, tankFuel: tankSurplus, hasOiler };
+    const cargoTotal = cargoHeavy + cargoDiesel + cargoFuel;
+    const total = cargoTotal + tankSurplus;
+    return { total, cargoTotal, cargoHeavy, cargoDiesel, cargoFuel, tankFuel: tankSurplus, hasOiler };
+  }
+
+  // 同一艦隊移動の使用可能燃料 = 艦隊燃料 + 積載燃料×移送倍率。
+  // 荒天中止域（移送倍率0.55未満）では積載分は使えない。潜航中も
+  // 積載燃料の移送はできないため積載分0。opts.transferMul 指定時は
+  // その倍率を使う（移動処理側が標本化した天候と揃えるため）。
+  function fleetUsableFuel(fleet, opts = {}) {
+    if (!fleet) return { total: 0, fleetFuel: 0, cargoFuel: 0, cargoUsable: 0, transferMul: 1, weatherAbort: false, hasOiler: false };
+    const info = getFleetAvailableOilerFuel(fleet);
+    const submerged = fleet.type === 'SS' && fleet.subDepth !== 'surface';
+    let transferMul = Number.isFinite(opts.transferMul) ? opts.transferMul
+      : (global.SolomonWeather?.getWeatherAt?.(fleet.lat, fleet.lon)?.transferMul ?? 1);
+    transferMul = Math.max(0.1, Math.min(1, transferMul));
+    const weatherAbort = submerged || transferMul < 0.55;
+    const cargoUsable = weatherAbort ? 0 : Math.floor(info.cargoTotal * transferMul);
+    const fleetFuel = Math.max(0, fleet.fuel || 0);
+    return { total: fleetFuel + cargoUsable, fleetFuel, cargoFuel: info.cargoTotal,
+      cargoUsable, transferMul, weatherAbort, hasOiler: info.hasOiler };
+  }
+
+  // 移動燃料の消費は積載燃料→艦隊燃料の順。積載分は使用可能量
+  // （移送倍率・荒天中止を反映）までしか引かず、タンク余剰は
+  // 艦隊燃料として一度だけ数える。
+  function consumeFleetUsableFuel(fleet, amount, opts = {}) {
+    if (!fleet || !(amount > 0)) return { spent: 0, fromCargo: 0, fromFleet: 0 };
+    const usable = fleetUsableFuel(fleet, opts);
+    let rem = Math.min(amount, usable.total);
+    const want = rem;
+    let fromCargo = 0;
+    if (rem > 0 && usable.cargoUsable > 0 && fleet.cargoLoad) {
+      let cargoLeft = Math.min(rem, usable.cargoUsable);
+      for (const key of ['heavyOil', 'diesel', 'fuel']) {
+        if (cargoLeft <= 0) break;
+        const have = Math.max(0, fleet.cargoLoad[key] || 0);
+        // 移送倍率は総量制限: 使える量1に対して積載からは 1/倍率 を引く
+        // （反復消費で倍率分まで全量抽出できない。監査2026-12-27）
+        const take = Math.min(have, cargoLeft / Math.max(0.1, usable.transferMul));
+        if (take > 0) {
+          fleet.cargoLoad[key] = Number((have - take).toFixed(2));
+          const usablePart = Math.min(cargoLeft, take * Math.max(0.1, usable.transferMul));
+          cargoLeft -= usablePart;
+          fromCargo += usablePart;
+        }
+      }
+      rem -= fromCargo;
+    }
+    let fromFleet = 0;
+    if (rem > 0) {
+      fromFleet = Math.min(Math.max(0, fleet.fuel || 0), rem);
+      fleet.fuel = Number((Math.max(0, fleet.fuel || 0) - fromFleet).toFixed(2));
+      rem -= fromFleet;
+    }
+    return { spent: Number((want - rem).toFixed(2)),
+      fromCargo: Number(fromCargo.toFixed(2)), fromFleet: Number(fromFleet.toFixed(2)) };
   }
 
   function consumeFleetOilerFuel(fleet, amount) {
@@ -1546,7 +1607,8 @@
       return { ok: false, weatherAbort: true, reason: `荒天のため洋上給油を中止しました（${wxTransfer?.label || '荒天'}。波浪が収まるか、暴風域を離れてから再実行してください）。` };
     }
     const budgetKey = opts.budgetKey || wxBudgetKey();
-    if (!targetFleet.wxRefuel || targetFleet.wxRefuel.key !== budgetKey) {
+    if (!targetFleet.wxRefuel || targetFleet.wxRefuel.key !== budgetKey
+      || !Number.isFinite(targetFleet.wxRefuel.cap) || !Number.isFinite(targetFleet.wxRefuel.used)) {
       // 戦術画面（1時間ターン）では opts.maxTransfer で1時間当たりの移送量を
       // 絞り、budgetKeyをターン単位にして連打で満タン化できないようにする
       const capByWeather = Math.max(1, Math.floor(needFuel * transferMul));
@@ -1566,6 +1628,58 @@
       transferred,
       summary: `【洋上ランデブー給油】${oilerFleet.short}が外洋にて${targetFleet.short}へ洋上給油を実施（燃料 +${transferred} → ${Math.round(targetFleet.fuel)}/${targetFleet.maxFuel}${transferMul < 1 ? '。荒天のため移送量を制限' : ''}）。`
     };
+  }
+
+  // AI洋上給油（2026-12-26）: 燃料比が撤退・帰港閾値+0.10未満で、
+  // 45nm以内に友軍給油艦隊が既にいる場合だけ、その場で給油を受ける。
+  // 給油側を呼び寄せたり任務を変えたりはしない。河川艦艇を含む艦隊と
+  // 潜航中の艦隊は対象外（給油側も同じ）。1回の移送は最大燃料の25%まで
+  // とし、予算キーで同一ターン内の連打を防ぐ。ログは出さない
+  // （敵艦隊の正確な燃料値を表示・ログへ漏らさない）。
+  function aiRefuelFromNearbyOiler(fleet, fleets, opts = {}) {
+    const threshold = Number.isFinite(opts.threshold) ? opts.threshold : 0.42;
+    const maxFuel = Math.max(1, fleet?.maxFuel || 1000);
+    const ratioBefore = Math.max(0, fleet?.fuel || 0) / maxFuel;
+    const none = { ok: false, transferred: 0, ratioBefore, ratioAfter: ratioBefore };
+    if (!fleet || fleet.dockedBaseId || fleet.withdrawDest) return none;
+    if (ratioBefore >= threshold + 0.10) return none;
+    const shipApi = global.SolomonShips;
+    const hasRiverine = (f) => (f?.ships || []).some((sh) => !sh.sunk
+      && shipApi?.SHIP_CLASSES?.[sh.classKey]?.riverine);
+    const submerged = (f) => f?.type === 'SS' && f.subDepth !== 'surface';
+    if (hasRiverine(fleet) || submerged(fleet)) return none;
+    // プレイヤー所有（自軍でない場合）と任務中（定期航路・侵攻・鼠輸送・
+    // 封鎖・撤収）の艦隊からは無断で吸わない（監査2026-12-27）
+    const busyOiler = (f) => f.aiInvasionTargetId || f.ratTransport
+      || f.aiRiverBlockade || f.aiEvacuation
+      || (f.ships || []).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach);
+    const candidates = findNearbyOilerFleets(fleet, fleets, 45)
+      .filter((x) => !hasRiverine(x.fleet) && !submerged(x.fleet)
+        && !x.fleet.withdrawDest && !busyOiler(x.fleet)
+        && !(opts.playerSide && x.fleet.owner === opts.playerSide
+          && fleet.owner !== opts.playerSide));
+    let totalTransferred = 0;
+    for (const { fleet: oiler } of candidates) {
+      const r = refuelFleetAtSea(oiler, fleet, {
+        maxTransfer: Math.ceil(maxFuel * 0.25),
+        budgetKey: opts.budgetKey || undefined
+      });
+      if (r.ok) {
+        totalTransferred += r.transferred;
+        const ratioAfter = Math.max(0, fleet.fuel || 0) / maxFuel;
+        // 小さい給油艦で閾値未回復なら次の候補も試す（予算上限は共通）
+        if (ratioAfter >= threshold) {
+          return { ok: true, transferred: totalTransferred, ratioBefore, ratioAfter };
+        }
+        continue;
+      }
+      if (r.weatherAbort) break; // 荒天中止は他艦隊でも同じ
+    }
+    if (totalTransferred > 0) {
+      return { ok: true, transferred: totalTransferred, ratioBefore,
+        ratioAfter: Math.max(0, fleet.fuel || 0) / maxFuel };
+    }
+    return none;
   }
 
   // 艦隊内の艦種に応じた重油（heavyOil）・軽油（diesel）の比率を計算
@@ -1908,56 +2022,68 @@
       return ['DD', 'DE', 'APD', 'CL'].includes(sc.role) && (sc.cruiseKt || 0) >= 17;
     });
   }
-  function ratTransportQuote(state, fleet, targetId, opts = {}) {
-    const fail = (reason) => ({ ok: false, reason });
-    if (!state || !fleet) return fail('艦隊が見つかりません。');
-    if (fleet.ratTransport) return fail('既に鼠輸送任務中です。');
-    if (fleet.aiInvasionTargetId || fleet.aiRiverBlockade || fleet.aiEvacuation || fleet.withdrawDest) return fail('侵攻・封鎖・撤収作戦中の艦隊は鼠輸送に出せません。');
-    if ((fleet.fuel || 0) < (fleet.maxFuel || 1000) * 0.35) return fail('燃料が不足しています（最大燃料の35%以上が必要です）。先に補給してください。');
+  // 艦隊側前提（宛先に依らない条件）は候補判定でも先に共通判定する。
+  // 適格でない艦隊には候補ゼロ理由を出さない（UI側でも eligibleFleet で絞る）。
+  function ratTransportFleetPrereq(state, fleet) {
+    const fail = (reasonCode, reason) => ({ ok: false, reasonCode, reason });
+    if (!state || !fleet) return fail('no_fleet', '艦隊が見つかりません。');
+    if (fleet.ratTransport) return fail('already_rat_transport', '既に鼠輸送任務中です。');
+    if (fleet.aiInvasionTargetId || fleet.aiRiverBlockade || fleet.aiEvacuation || fleet.withdrawDest) return fail('busy_operation', '侵攻・封鎖・撤収作戦中の艦隊は鼠輸送に出せません。');
+    if ((fleet.fuel || 0) < (fleet.maxFuel || 1000) * 0.35) return fail('low_fuel', '燃料が不足しています（最大燃料の35%以上が必要です）。先に補給してください。');
     if (Object.values(fleet.cargoLoad || {}).some((v) => (v || 0) > 0)
       || Object.values(fleet.equipmentCargo?.aircraft || {}).some((v) => (v || 0) > 0)
       || Object.values(fleet.equipmentCargo?.weapons || {}).some((v) => (v || 0) > 0)) {
-      return fail('既に物資・機材を積載中の艦隊は鼠輸送に出せません。先に揚陸してください。');
+      return fail('cargo_loaded', '既に物資・機材を積載中の艦隊は鼠輸送に出せません。先に揚陸してください。');
     }
     if ((state.autoConvoys || []).some((ac) => ac.fleetId === fleet.id && (ac.active || ac.suspended))) {
-      return fail('定期輸送航路の船団は鼠輸送に出せません。先に航路を閉じてください。');
+      return fail('convoy_route', '定期輸送航路の船団は鼠輸送に出せません。先に航路を閉じてください。');
     }
     const home = (state.bases || []).find((b) => b.id === fleet.dockedBaseId);
     if (!home || (home.owner !== fleet.owner && !isAlliedFaction(home.owner, fleet.owner))) {
-      return fail('自軍・同盟軍の港に入港した状態で鼠輸送を開始してください。');
-    }
-    const target = (state.bases || []).find((b) => b.id === targetId);
-    if (!target || target.id === home.id) return fail('鼠輸送の宛先拠点が見つかりません。');
-    if (target.owner !== fleet.owner && !isAlliedFaction(target.owner, fleet.owner)) {
-      return fail('鼠輸送の宛先は自軍・同盟軍の拠点に限ります。');
-    }
-    if ((target.portLv || 0) < 1 || target.isPort === false
-      || (target.canLand === false && !target.riverPort)) {
-      return fail(`${target.short}は海上から揚陸できる港ではありません。`);
-    }
-    if (target.riverPort && !canFleetDock(fleet, target).ok) {
-      return fail(canFleetDock(fleet, target).reason);
-    }
-    if (riverPortFrozen(state, home) || riverPortFrozen(state, target)) {
-      return fail(riverFrozenReason(riverPortFrozen(state, target) ? target : home));
+      return fail('not_docked_friendly', '自軍・同盟軍の港に入港した状態で鼠輸送を開始してください。');
     }
     const alive = (fleet.ships || []).filter((sh) => !sh.sunk);
     const eligible = ratTransportShips(fleet);
     if (!alive.length || eligible.length !== alive.length) {
-      return fail('鼠輸送は駆逐艦・護衛駆逐艦・高速輸送艦・軽巡・潜水艦だけの高速艦隊で実施できます。');
+      return fail('ineligible_ships', '鼠輸送は駆逐艦・護衛駆逐艦・高速輸送艦・軽巡・潜水艦だけの高速艦隊で実施できます。');
     }
     if ((fleet.troopLoad || []).some((u) => (u.manpower || 0) > 0)) {
-      return fail('部隊を積載中の艦隊は鼠輸送に出せません。先に揚陸してください。');
+      return fail('troops_loaded', '部隊を積載中の艦隊は鼠輸送に出せません。先に揚陸してください。');
+    }
+    if (riverPortFrozen(state, home)) {
+      return fail('home_frozen', riverFrozenReason(home));
+    }
+    return { ok: true, home, eligible };
+  }
+  function ratTransportQuote(state, fleet, targetId, opts = {}) {
+    const fail = (reasonCode, reason) => ({ ok: false, reasonCode, reason });
+    const prereq = ratTransportFleetPrereq(state, fleet);
+    if (!prereq.ok) return prereq;
+    const { home, eligible } = prereq;
+    const target = (state.bases || []).find((b) => b.id === targetId);
+    if (!target || target.id === home.id) return fail('target_not_found', '鼠輸送の宛先拠点が見つかりません。');
+    if (target.owner !== fleet.owner && !isAlliedFaction(target.owner, fleet.owner)) {
+      return fail('target_not_friendly', '鼠輸送の宛先は自軍・同盟軍の拠点に限ります。');
+    }
+    if ((target.portLv || 0) < 1 || target.isPort === false
+      || (target.canLand === false && !target.riverPort)) {
+      return fail('target_not_port', `${target.short}は海上から揚陸できる港ではありません。`);
+    }
+    if (target.riverPort && !canFleetDock(fleet, target).ok) {
+      return fail('river_dock', canFleetDock(fleet, target).reason);
+    }
+    if (riverPortFrozen(state, target)) {
+      return fail('target_frozen', riverFrozenReason(target));
     }
     const distNm = calcNauticalMiles(home.lat, home.lon, target.lat, target.lon);
     if (distNm > RAT_TRANSPORT_BALANCE.maxDistNm) {
-      return fail(`鼠輸送の航続範囲（約${RAT_TRANSPORT_BALANCE.maxDistNm}nm）を超えています（約${Math.round(distNm)}nm）。中継港から出してください。`);
+      return fail('out_of_range', `鼠輸送の航続範囲（約${RAT_TRANSPORT_BALANCE.maxDistNm}nm）を超えています（約${Math.round(distNm)}nm）。中継港から出してください。`);
     }
     const rate = Number.isFinite(opts.arrivalRate) ? opts.arrivalRate
       : global.SolomonHistorical?.supplyArrivalRate?.(state, fleet.owner, target.id);
-    if (!Number.isFinite(rate)) return fail('宛先の補給到達率を確認できませんでした。');
+    if (!Number.isFinite(rate)) return fail('arrival_unknown', '宛先の補給到達率を確認できませんでした。');
     if (rate >= RAT_TRANSPORT_BALANCE.maxRate) {
-      return fail(`${target.short}への補給到達率は十分で、鼠輸送の必要がありません（定期輸送・前線補給で足ります）。`);
+      return fail('arrival_sufficient', `${target.short}への補給到達率は十分で、鼠輸送の必要がありません（定期輸送・前線補給で足ります）。`);
     }
     const cap = getFleetCargoCapacity(fleet);
     const room = Math.max(0, cap.maxSupply - getFleetUsedCargoWeight(fleet));
@@ -1977,7 +2103,7 @@
         * ((target.portLv || 0) > 0 ? (1 + target.portLv * 0.25) : 0.75)
         * (sumShips?.hasAssaultShip ? 1.35 : 1.0)))) * targetPortMul));
     const totalCap = Math.min(room, shipCap, loadCap, unloadCap);
-    if (totalCap < 20) return fail('鼠輸送で運べる積載余力が不足しています。');
+    if (totalCap < 20) return fail('capacity_insufficient', '鼠輸送で運べる積載余力が不足しています。');
     // 宛先の不足が大きい品目を優先し、積出港の備蓄下限は残す
     const needAmmo = Math.max(0, 400 - (target.ammo || 0));
     const needFood = Math.max(0, 400 - (target.food || 0));
@@ -1988,22 +2114,89 @@
     if (ammo + food < totalCap) {
       ammo = Math.min(totalCap - food, Math.max(0, (home.ammo || 0) - RAT_TRANSPORT_BALANCE.homeReserve));
     }
-    if (ammo + food < 20) return fail(`${home.short}の弾薬・糧食備蓄が鼠輸送に回せるほどありません。`);
+    if (ammo + food < 20) return fail('home_stock_insufficient', `${home.short}の弾薬・糧食備蓄が鼠輸送に回せるほどありません。`);
     return { ok: true, home, target, distNm: Math.round(distNm), rate,
       cargo: { ammo, food }, total: ammo + food, shipCount: eligible.length };
   }
-  function ratTransportCandidates(state, fleet) {
-    if (!state || !fleet?.dockedBaseId) return [];
-    const home = (state.bases || []).find((b) => b.id === fleet.dockedBaseId);
-    if (!home) return [];
+  // 候補ゼロ理由: 宛先集計は自軍・同盟港のみ（敵港名・敵到達率を理由へ入れない）。
+  // 優先順位は 需要港があるのに出せない理由 ＞ 需要港が圏外 ＞ 圏内友好港は到達率十分で不要。
+  function ratTransportCandidateInfo(state, fleet) {
+    const prereq = ratTransportFleetPrereq(state, fleet);
+    if (!prereq.ok) {
+      return { candidates: [], totalCandidates: 0, eligibleFleet: false,
+        zeroReason: { code: prereq.reasonCode, text: prereq.reason } };
+    }
+    const { home } = prereq;
     const arrival = global.SolomonHistorical?.seaSupplyArrival?.(state, fleet.owner);
-    return (state.bases || [])
-      .filter((b) => b.id !== fleet.dockedBaseId && (b.portLv || 0) >= 1
-        && calcNauticalMiles(home.lat, home.lon, b.lat, b.lon) <= RAT_TRANSPORT_BALANCE.maxDistNm)
-      .map((b) => ({ base: b, quote: ratTransportQuote(state, fleet, b.id,
-        { arrivalRate: arrival?.byBase?.[b.id]?.rate ?? 1 }) }))
-      .filter((x) => x.quote.ok)
+    const friendlyPorts = (state.bases || [])
+      .filter((b) => b.id !== home.id
+        && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner))
+        && (b.portLv || 0) >= 1 && b.isPort !== false
+        && !(b.canLand === false && !b.riverPort))
+      .map((b) => ({ base: b,
+        distNm: calcNauticalMiles(home.lat, home.lon, b.lat, b.lon),
+        rate: arrival?.byBase?.[b.id]?.rate ?? 1 }));
+    const evaluated = friendlyPorts
+      .filter((x) => x.distNm <= RAT_TRANSPORT_BALANCE.maxDistNm)
+      .map((x) => ({ ...x, quote: ratTransportQuote(state, fleet, x.base.id,
+        { arrivalRate: x.rate }) }));
+    const candidates = evaluated.filter((x) => x.quote.ok)
+      .map((x) => ({ base: x.base, quote: x.quote }))
       .sort((a, b) => (a.quote.rate - b.quote.rate) || (a.quote.distNm - b.quote.distNm));
+    if (candidates.length) {
+      return { candidates, totalCandidates: candidates.length, eligibleFleet: true, zeroReason: null };
+    }
+    const demandInRange = evaluated.filter((x) => x.rate < RAT_TRANSPORT_BALANCE.maxRate)
+      .sort((a, b) => (a.rate - b.rate) || (a.distNm - b.distNm));
+    if (demandInRange.length) {
+      const x = demandInRange[0];
+      return { candidates, totalCandidates: 0, eligibleFleet: true,
+        zeroReason: { code: 'demand_blocked', reasonCode: x.quote.reasonCode,
+          targetId: x.base.id, targetShort: x.base.short, rate: x.rate,
+          distNm: Math.round(x.distNm),
+          text: `${x.base.short}は補給到達率${Math.round(x.rate * 100)}%で需要がありますが、${x.quote.reason}` } };
+    }
+    const demandOutRange = friendlyPorts
+      .filter((x) => x.rate < RAT_TRANSPORT_BALANCE.maxRate
+        && x.distNm > RAT_TRANSPORT_BALANCE.maxDistNm)
+      .sort((a, b) => a.distNm - b.distNm);
+    if (demandOutRange.length) {
+      const x = demandOutRange[0];
+      return { candidates, totalCandidates: 0, eligibleFleet: true,
+        zeroReason: { code: 'demand_out_of_range',
+          targetId: x.base.id, targetShort: x.base.short, rate: x.rate,
+          distNm: Math.round(x.distNm),
+          text: `需要のある最寄りの自軍・同盟港${x.base.short}まで約${Math.round(x.distNm)}nmで、鼠輸送の航続範囲（約${RAT_TRANSPORT_BALANCE.maxDistNm}nm）を超えています。中継港から出してください。` } };
+    }
+    const demandNotPort = (state.bases || [])
+      .filter((b) => b.id !== home.id
+        && (b.owner === fleet.owner || isAlliedFaction(b.owner, fleet.owner))
+        && !((b.portLv || 0) >= 1 && b.isPort !== false && !(b.canLand === false && !b.riverPort))
+        && ((b.groundUnits || []).some((u) => u && !u.marching && (u.manpower || 0) > 0)
+          || Object.values(b.airUnits || {}).some((v) => (Number(v) || 0) > 0)))
+      .map((b) => ({ base: b, distNm: calcNauticalMiles(home.lat, home.lon, b.lat, b.lon),
+        rate: arrival?.byBase?.[b.id]?.rate ?? 1 }))
+      .filter((x) => x.distNm <= RAT_TRANSPORT_BALANCE.maxDistNm
+        && x.rate < RAT_TRANSPORT_BALANCE.maxRate)
+      .sort((a, b) => (a.rate - b.rate) || (a.distNm - b.distNm));
+    if (demandNotPort.length) {
+      const x = demandNotPort[0];
+      return { candidates, totalCandidates: 0, eligibleFleet: true,
+        zeroReason: { code: 'demand_not_port', targetId: x.base.id,
+          targetShort: x.base.short, rate: x.rate, distNm: Math.round(x.distNm),
+          text: `${x.base.short}は補給到達率${Math.round(x.rate * 100)}%で需要がありますが、鼠輸送で直接補給できる港ではありません。近くの友好港へ運んでください。` } };
+    }
+    if (evaluated.length) {
+      return { candidates, totalCandidates: 0, eligibleFleet: true,
+        zeroReason: { code: 'no_demand_in_range',
+          text: '圏内の自軍・同盟港は補給到達率が十分で、鼠輸送の必要がありません。' } };
+    }
+    return { candidates, totalCandidates: 0, eligibleFleet: true,
+      zeroReason: { code: 'no_friendly_port_in_range',
+        text: '圏内に自軍・同盟港がありません。' } };
+  }
+  function ratTransportCandidates(state, fleet) {
+    return ratTransportCandidateInfo(state, fleet).candidates;
   }
   function startRatTransport(state, fleet, targetId) {
     const quote = ratTransportQuote(state, fleet, targetId);
@@ -3500,13 +3693,12 @@
       prev = wp;
     });
     const fuelCost = Math.round(fuelRaw);
-    const wxEst = global.SolomonWeather?.getWeatherAt?.(fleet.lat, fleet.lon);
-    const oilerUsable = opts?.strategic
-      ? ((wxEst?.transferMul ?? 1) < 0.55 ? 0
-        : Math.floor((getFleetAvailableOilerFuel?.(fleet)?.total || 0) * (wxEst?.transferMul ?? 1))) : 0;
-    const usableFuel = (fleet.fuel || 0) + oilerUsable;
+    // 見積もりも実移動と同じ燃料会計（艦隊燃料＋積載燃料×移送倍率、
+    // 荒天中止域は積載分0、タンク余剰は加算しない）で判定する
+    const usable = fleetUsableFuel(fleet);
     return { nm, hours: nm > 0 ? Math.max(0.1, Number(rawHours.toFixed(1))) : 0, fuelCost,
-      outOfFuel: fuelCost > usableFuel, weatherNavMul: Number(worstNavMul.toFixed(3)) };
+      usableFuel: usable.total, cargoFuel: usable.cargoFuel,
+      outOfFuel: fuelCost > usable.total, weatherNavMul: Number(worstNavMul.toFixed(3)) };
   }
 
   const FACTION_META = {
@@ -3522,6 +3714,7 @@
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,
+    fleetUsableFuel, consumeFleetUsableFuel, aiRefuelFromNearbyOiler,
     AIRBASE_TYPES, get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
     get GROUND_WEAPON_TYPES() { return getGroundApi().GROUND_WEAPON_TYPES || {}; },
     get TECH_TREE_DEFS() { return getTreeApi().TECH_TREE_DEFS || {}; },
@@ -3545,7 +3738,7 @@
     TREATY_PORT_IDS, isTreatyPortBase, canFleetTreatyDock,
     hasConvoyEscortShip, setConvoyTacticalFlag, getFleetCargoCapacity, getFleetUsedCargoWeight, loadCargoAndTroopsToFleet,
     resupplyFleetAtBase, unloadFleetCargoToBase, captureBase, applyNeutralViolationPenalty,
-    RAT_TRANSPORT_BALANCE, ratTransportQuote, ratTransportCandidates,
+    RAT_TRANSPORT_BALANCE, ratTransportQuote, ratTransportCandidates, ratTransportCandidateInfo,
     startRatTransport, cancelRatTransport, processRatTransports,
     startLandMarch: (...a) => getGroundApi().startLandMarch?.(...a),
     landMarchQuote: (...a) => getGroundApi().landMarchQuote?.(...a),

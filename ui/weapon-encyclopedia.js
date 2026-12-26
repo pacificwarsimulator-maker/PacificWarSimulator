@@ -282,7 +282,7 @@
         if (s.requisition.lifetimeCap) add('生涯上限', `${s.requisition.lifetimeCap}隻`);
         if (s.requisition.namePool?.length) add('史実艦名', s.requisition.namePool.join('、'));
         add('艤装費用', `鉄鋼${s.requisition.cost.iron}・セメント${s.requisition.cost.cement}・弾薬${s.requisition.cost.ammo}・熟練工${s.requisition.skilled}`);
-        add('徴用条件', '港湾Lv2以上の自軍港（同一港で同時2隻まで）。艤装取消で船腹は全額返還、除籍でも船腹へ戻る（屑鉄は戻らない）');
+        add('徴用条件', `${s.requisition.allowedBaseIds?.length ? 'インド・セイロン・シンガポール方面の指定港（ボンベイ・カラチ・カルカッタ・マドラス・チッタゴン・コロンボ・トリンコマリー・ペナン・シンガポール）の港湾Lv2以上' : '港湾Lv2以上の自軍港'}（同一港で同時2隻まで）。徴用で初期船腹の25%を下回ることはできません。艤装取消で船腹は全額返還、就役後は徴用解除（商船へ返還）で船腹へ戻ります（屑鉄は戻らず、艦名台帳・生涯枠も回復しません）`);
       }
     } else if (e.kind === 'air') {
       add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));

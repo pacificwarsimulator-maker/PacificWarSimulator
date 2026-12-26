@@ -29,7 +29,8 @@ const toSpec=(side,def)=>({owner:side,classKey:def.classKey,name:def.name,tonnag
 cost:{...def.cost},skilled:def.skilled,crewNeed:def.crewNeed,fuelUseMul:def.fuelUseMul,
 cargo:def.cargo,landing:def.landing,cruiseKt:def.speeds?.[1],maxKt:def.speeds?.[2],
 ...(def.minYear?{minYear:def.minYear}:{}),...(def.lifetimeCap?{lifetimeCap:def.lifetimeCap}:{}),
-...(def.namePool?{namePool:[...def.namePool]}:{})});
+...(def.namePool?{namePool:[...def.namePool]}:{}),
+...(def.allowedBaseIds?{allowedBaseIds:[...def.allowedBaseIds]}:{})});
 Object.entries(defs).forEach(([side,def])=>{
 bySide[side]=toSpec(side,def); byClass[def.classKey]=bySide[side];
 classTonnage[def.classKey]=def.tonnage;});
@@ -356,7 +357,11 @@ const current=Math.max(0,Number.isFinite(state.historical.shipping[side]?.[key])
 const queued=(state.buildQueue||[]).filter(q=>q.owner===side&&q.kind===kind)
 .reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,120000):0),0)
 +(side==='US'?(state.usEmergencyShipbuilding?.queue||[]).filter(q=>q.kind===kind)
-.reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,120000):0),0):0);
+.reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,120000):0),0):0)
+// 英国移管キュー分も建造中として数える（AI目標と移管到着の重なり防止）
++(side==='UK'?(state.shippingTransfers?.queue||[])
+.filter(q=>(kind==='merchantTanker')===(q.source==='tanker'))
+.reduce((a,q)=>a+(Number.isFinite(q.tonnage)&&q.tonnage>0?Math.min(q.tonnage,60000):0),0):0);
 const cap=abstractProductionCap(side,kind,state), remaining=cap-current-queued;
 const lot=remaining>0?Math.min(rawLot,remaining):rawLot;
 return {kind,label:def.label,unitLabel:'トン',lotSize:lot,tonnage:lot,rawLotSize:rawLot,days:abstractDays(state,side,kind),base,current,queued,cap,
@@ -2189,8 +2194,15 @@ function blockadeDistNm(aLat,aLon,bLat,bLon){
 const dLat=(blockadeNum(aLat)-blockadeNum(bLat))*60;
 let dLon=blockadeNum(aLon)-blockadeNum(bLon);if(dLon>180)dLon-=360;if(dLon<-180)dLon+=360;
 return Math.hypot(dLat,dLon*60*Math.cos((blockadeNum(aLat)+blockadeNum(bLat))/2*Math.PI/180));}
-function seaSupplyArrival(state,side){
+function seaSupplyArrival(state,side,opts={}){
 const bal=SEA_BLOCKADE_BALANCE;
+// 反実仮想（遮断加算の限界価値化）: opts.ownerOverride は {拠点ID: 所有者} の
+// 上書きで、状態を書き換えずに目標喪失後の到達率を計算する。通常キャッシュへは
+// 読まない・書かないため、通常評価を汚染しない。
+const ownerOverride=(opts&&typeof opts.ownerOverride==='object'&&opts.ownerOverride)
+?(opts.ownerOverride.baseId?{[opts.ownerOverride.baseId]:opts.ownerOverride.owner}:opts.ownerOverride):null;
+const hasOwnerOverride=Boolean(ownerOverride&&Object.keys(ownerOverride).length);
+const effOwner=(b)=>hasOwnerOverride&&b&&ownerOverride[b.id]?ownerOverride[b.id]:b?.owner;
 // 署名ヒット経路では拠点配列を作らない（有効拠点は走査時に数える）。
 // 配列化はキャッシュミスでグラフを構築するときだけ行う。
 const rawBases=Array.isArray(state?.bases)?state.bases:[];
@@ -2212,7 +2224,7 @@ byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,ap
 return {byBase,edges:[],side};}
 const allySet=new Set([side]),enemySet=new Set(enemies);
 {const owners=new Set();
-for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(b&&b.id)owners.add(b.owner);}
+for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(b&&b.id)owners.add(effOwner(b));}
 const fleetList=Array.isArray(state.fleets)?state.fleets:[];
 for(let i=0;i<fleetList.length;i++)if(fleetList[i])owners.add(fleetList[i].owner);
 for(const o of owners)if(o&&o!==side&&isAlliedPair(o,side,state))allySet.add(o);}
@@ -2244,7 +2256,7 @@ const wxSeed=global.SolomonWeather?.normalizeSeed?.(state.weatherSeed)??20261223
 mix(wxYear*372+wxMonth*31+wxDay);
 mix(wxSeed);
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
-mixStr(b.owner);mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
+mixStr(effOwner(b));mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
 mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));
 mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);mix(b.intel?.[side]?.everInspected?1:0);mix(b.intel?.[side]?.lastTurn||0);}
 // 辺の種別・via・接続も署名に含める（移行再適用や動的変更で古い封鎖結果を返さない）。
@@ -2294,12 +2306,12 @@ const sig=sigHash;
 let perState=seaBlockadeCache.get(state);
 if(!perState){perState=new Map();seaBlockadeCache.set(state,perState);}
 const cached=perState.get(side);
-if(cached&&cached.sig===sig&&cached.baseCount===baseCount)return cached.result;
+if(!hasOwnerOverride&&cached&&cached.sig===sig&&cached.baseCount===baseCount)return cached.result;
 const bases=[];for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(b&&b.id)bases.push(b);}
 const byId=new Map();bases.forEach(b=>{if(!byId.has(b.id))byId.set(b.id,b);});
 const uniq=[...byId.values()];
 const result={byBase:{},edges:[],side};
-const finish=()=>{perState.set(side,{sig,baseCount,result});return result;};
+const finish=()=>{if(!hasOwnerOverride)perState.set(side,{sig,baseCount,result});return result;};
 // 交戦相手なし: 封鎖は働かず全拠点満額（平時バランス不変）
 if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,approachCause:''};});return finish();}
 // 辺の構築（海路 routes ＋ 陸路 landRoutes。陸路は大きい方を取る形で同じグラフへ）
@@ -2349,7 +2361,7 @@ const convoyEdges=new Set();
 const fleet=(state.fleets||[]).find(f=>f.id===ac.fleetId
 &&(f.ships||[]).some(sh=>!sh.sunk&&['TP','AO','LSV','APD','AF'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)));
 const fromB=byId.get(ac.fromBaseId),toB=byId.get(ac.toBaseId);
-if(!fleet||!fromB||!toB||!allySet.has(fromB.owner)||!allySet.has(toB.owner))return;
+if(!fleet||!fromB||!toB||!allySet.has(effOwner(fromB))||!allySet.has(effOwner(toB)))return;
 const nodes=Array.isArray(ac.pathNodeIds)&&ac.pathNodeIds.length>=2
 ?ac.pathNodeIds:[ac.fromBaseId,ac.toBaseId];
 for(let i=1;i<nodes.length;i++)convoyEdges.add([nodes[i-1],nodes[i]].sort().join('::'));});
@@ -2402,7 +2414,7 @@ riverFleetByEdge.get(e).push(f);});});
 }
 const airBuckets=new Map();
 uniq.filter(b=>(blockadeNum(b.airbaseLv)>0||blockadeAirCount(b)>0)
-&&(enemySet.has(b.owner)||allySet.has(b.owner)))
+&&(enemySet.has(effOwner(b))||allySet.has(effOwner(b))))
 .forEach(b=>{const k=Math.floor(blockadeNum(b.lat)/5)+':'+Math.floor(((blockadeNum(b.lon)+540)%360)/5);
 if(!airBuckets.has(k))airBuckets.set(k,[]);airBuckets.get(k).push(b);});
 const nearbyAirBases=(lat,lon)=>{const out=[];
@@ -2432,23 +2444,23 @@ if(Math.abs(blockadeNum(a.lon)-blockadeNum(b.lon))>180)midLon+=midLon<0?180:-180
 // 河川辺は直線中点が陸上に出るため、河川ポリラインの中点で近傍圧力を測る
 if(e.kind==='river'&&Array.isArray(e.via)&&e.via.length){const m=e.via[Math.floor(e.via.length/2)];midLat=blockadeNum(m[0]);midLon=blockadeNum(m[1]);}
 [a,b].forEach(x=>{
-if(enemySet.has(x.owner)){
+if(enemySet.has(effOwner(x))){
 const p=bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.portLv)
 +Math.min(bal.enemyAirCap,blockadeAirCount(x)/bal.enemyAirPer)
 +Math.min(bal.enemyMenCap,blockadeMen(x)/bal.enemyMenPer)
 +0.3*blockadeNum(x.fortLevel);
 if(p>0.05){P+=p;causes.push([p,causeAirLabel(x,'の敵航空・守備')]);}
-}else if(allySet.has(x.owner)){
+}else if(allySet.has(effOwner(x))){
 E+=bal.allyAirLv*blockadeNum(x.airbaseLv)+Math.min(bal.allyAirCap,blockadeAirCount(x)/bal.allyAirPer);}});
 nearbyAirBases(midLat,midLon).forEach(x=>{
 if(x.id===a.id||x.id===b.id)return;
 const d=blockadeDistNm(midLat,midLon,x.lat,x.lon);
 if(d>=bal.nearbyNm)return;
 const fade=1-d/bal.nearbyNm;
-if(enemySet.has(x.owner)){
+if(enemySet.has(effOwner(x))){
 const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
 if(p>0.05){P+=p;causes.push([p,causeBaseKnown(x)?`${x.short||x.id}からの敵航空圧`:'敵航空圧（推定）']);}
-}else if(allySet.has(x.owner)){
+}else if(allySet.has(effOwner(x))){
 E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
 if(e.kind==='sea'||e.kind==='ferry'||e.seaSegment)fleetPressure.forEach(f=>{ // 洋上艦隊圧は辺中点250nm。純河川辺は下の河川封鎖で別に扱う
 if(Math.abs(blockadeNum(f.lat)-midLat)>5)return;
@@ -2557,13 +2569,13 @@ nearbyBases(bLat,bLon).forEach(x=>{
 const d=blockadeDistNm(bLat,bLon,x.lat,x.lon);
 if(d>=bal.nearbyNm)return;
 const fade=1-d/bal.nearbyNm;
-if(enemySet.has(x.owner)){
+if(enemySet.has(effOwner(x))){
 const p=(bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.portLv)
 +Math.min(bal.enemyAirCap,blockadeAirCount(x)/bal.enemyAirPer)
 +Math.min(bal.enemyMenCap,blockadeMen(x)/bal.enemyMenPer)
 +0.3*blockadeNum(x.fortLevel))*fade;
 if(p>0.03){P+=p;if(p>topP){topP=p;topCause=causeBaseKnown(x)?`${x.short||x.id}からの敵航空・守備圧`:'敵航空・守備圧（推定）';}}
-}else if(allySet.has(x.owner)||x.owner===b.owner){
+}else if(allySet.has(effOwner(x))||effOwner(x)===effOwner(b)){
 E+=(bal.allyAirLv*blockadeNum(x.airbaseLv)
 +Math.min(bal.allyAirCap,blockadeAirCount(x)/bal.allyAirPer))*fade;}});
 fleetPressure.forEach(f=>{
@@ -2575,7 +2587,7 @@ if(enemySet.has(f.owner)){
 if(f.mission==='avoid'||f.mission==='transport')return;
 const p=f.strength*(f.mission==='decisive'?0.5:1)*fade;
 if(p>0.03){P+=p;if(p>topP){topP=p;topCause=causeFleetLabel(f);}}
-}else if(allySet.has(f.owner)||f.owner===b.owner){
+}else if(allySet.has(f.owner)||f.owner===effOwner(b)){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')
 E+=(f.strength+(f.hasFast&&f.mission==='escort'?0.3:0))*fade;}});
 const direct=P<=0?1:clamp(1-P/(P+E+bal.edgeBase),bal.floor,1);
@@ -2591,18 +2603,18 @@ const dist=new Map(),prev=new Map();
 const seed=(b,strength)=>{if(strength>(dist.get(b.id)||0)){dist.set(b.id,strength);
 prev.set(b.id,{from:null,sourceId:b.id,bottleneck:null});}};
 uniq.forEach(b=>{
-if(!allySet.has(b.owner))return;
-const homeland=global.SolomonStrategicWorld?.isHomelandBase?.(b,b.owner);
+if(!allySet.has(effOwner(b)))return;
+const homeland=global.SolomonStrategicWorld?.isHomelandBase?.(b,effOwner(b));
 if(homeland&&(blockadeNum(b.portLv)>=2||(b.landRoutes||[]).length))seed(b,bal.sourceHomeland);
 else if((b.tier||2)<=2&&blockadeNum(b.portLv)>=3&&!b.riverPort)seed(b,bal.sourceMajorPort);
 else if(homeland&&(b.industry?.militaryFactory||0)>0)seed(b,bal.sourceHomeland);});
 if(!dist.size){
-const own=uniq.filter(b=>b.owner===side&&(adj.get(b.id)||[]).length)
+const own=uniq.filter(b=>effOwner(b)===side&&(adj.get(b.id)||[]).length)
 .sort((x,y)=>blockadeNum(y.portLv)-blockadeNum(x.portLv));
 if(own.length)seed(own[0],bal.sourceFallback);}
 const transitOf=(b)=>{
-if(!b||allySet.has(b.owner))return 1;
-if(enemySet.has(b.owner))return clamp(bal.transitEnemyMax
+if(!b||allySet.has(effOwner(b)))return 1;
+if(enemySet.has(effOwner(b)))return clamp(bal.transitEnemyMax
 -0.05*blockadeNum(b.airbaseLv)-0.03*blockadeNum(b.portLv)
 -Math.min(0.1,blockadeMen(b)/10000),bal.transitEnemyMin,bal.transitEnemyMax);
 return bal.transitNeutral;};
@@ -2635,7 +2647,7 @@ if(settled[vi])return;
 // 回復しない＝鼠輸送の抽象化が効かなかった）。陸路の敵支配下中継と
 // 中立中継は係数を掛ける（中立は辺圧力に含まれていない）。
 const leave=prev.get(u)?.from===null?1
-:(e.kind!=='land'&&enemySet.has(ub.owner))?1:transitOf(ub);
+:(e.kind!=='land'&&enemySet.has(effOwner(ub)))?1:transitOf(ub);
 const cand=best*leave*e.pass;
 if(cand>distArr[vi]){
 const bottleneckFactor=Math.min(leave,e.pass);
@@ -2644,7 +2656,7 @@ distArr[vi]=cand;dist.set(v,cand);heapPush([cand,vi]);
 prev.set(v,{from:u,sourceId:prev.get(u)?.sourceId||u,
 bottleneck:(prevBottleneck&&prevBottleneck.factor<=bottleneckFactor)?prevBottleneck
 :{factor:bottleneckFactor,from:u,to:v,kind:e.kind,
-cause:leave<e.pass?(enemySet.has(ub.owner)?'敵支配下の中継（推定）':`${ub.short||u}（中立国）の中継`):e.cause||''}});}});}
+cause:leave<e.pass?(enemySet.has(effOwner(ub))?'敵支配下の中継（推定）':`${ub.short||u}（中立国）の中継`):e.cause||''}});}});}
 uniq.forEach(b=>{
 const d=dist.get(b.id);
 const hasGraph=(adj.get(b.id)||[]).length>0;
@@ -3227,7 +3239,8 @@ manpower:round10((500+cur*350)*smallScale),skilled:round10((100+cur*70)*smallSca
 cost.materialEquivalent=cost.cement+cost.iron;
 const seabees=base.owner==='US'&&(state.eraYear||1935)>=1942?(usTotalWar(state)?1.45:1.15):1;
 const smallDaysScale=cur===0?0.73:cur===1?0.80:1;
-const days=Math.max(45,Math.round((150+cur*90)*smallDaysScale/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30)))));
+const occRate=global.SolomonStrategicEconomy?.occupationWorkRate?.(base)??1; // 占領逓減の工期接続（施設建設と同係数）
+const days=Math.max(45,Math.round((150+cur*90)*smallDaysScale/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30))*occRate)));
 const mob=state.historical?.mobilization?.[base.owner]||{};const blockers=[];
 // 実行側ガード: actorSide指定時は拠点所有者と一致しない操作を拒否（省略時は所有国運用）。
 if(actorSide&&actorSide!==base.owner)blockers.push(`${base.short}は同盟国の拠点です。港湾・飛行場の拡張は同盟国が担当します。`);

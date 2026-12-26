@@ -253,7 +253,25 @@
             }
           });
         pairs.sort((a, b) => b.score - a.score);
+        // 港枠予約（2026-12-26）: 資材不足「のみ」で着工できない港1→2候補が
+        // ある間は飛行場拡張の同時実行を1件までに制限し、2枠目を港拡張用に
+        // 予約する（資材が届く前に飛行場が両枠を埋めて港が永久に後回しに
+        // なるのを防ぐ）。労働力・施工枠など他の理由で止まる港は予約対象外。
+        const materialOnlyPort = pairs.some(({ b, kind }) => {
+          if (kind !== 'port') return false;
+          const q = econ.baseExpansionQuote?.(strategicState, b, 'port', side);
+          return q && !q.ok && q.blockers?.length > 0
+            && q.blockers.every((s) => s.startsWith('セメント不足') || s.startsWith('鉄鋼不足'));
+        });
+        const runningExpansions = (strategicState.facilityQueue || [])
+          .filter((q) => q.owner === side && q.kind === 'baseExpansion'
+            && !q.allyRequestOrigin);
+        const runningAirfields = runningExpansions
+          .filter((q) => q.expansionKind === 'airfield').length;
         for (const { b, kind } of pairs) {
+          // 実行中が港拡張でも、資材待ちの別港のために1枠を空ける
+          if (materialOnlyPort && kind === 'airfield'
+            && (runningAirfields >= 1 || runningExpansions.length >= 1)) continue;
           const r = econ.startBaseExpansion?.(strategicState, b, kind, side);
           if (r?.ok) return;
         }
@@ -401,7 +419,7 @@
     // 英国1940年以降のEmpire船2隻枠は総艦数上限でも確保する（後段参照）
     const ukEmpireReserve = side === 'UK' && (strategicState.eraYear || 1935) >= 1940
       && catalog.some((c) => c.classKey === 'uk_empire_tp');
-    if (totalShips + queuedShips >= maxTotalShips && !ukEmpireReserve) return;
+    let totalShipsNow = totalShips + queuedShips;
 
     let transportCountNow = transportShips;
     const roleTargets = { CV: 2, CVL: 1, CVE: 2, BB: 2, BC: 1, CA: 3, CL: 4, DD: 8, DE: 12, SS: 4, PB: 12, LSV: 2, APD: 2, AO: 1, AV: 1, CS: 1, AS: 1, AMC: 1, TP: desiredTransportShips };
@@ -442,6 +460,51 @@
       return capability * recency / Math.pow(cost, 0.32) / (1 + (shipCountByClass[c.classKey] || 0) * 0.38);
     };
 
+    // 特設艦艇・給油艦の到達可能性（2026-12-26）:
+    // - PB役割は目標未満なら総艦数上限の例外として着工できる（PB着工に限る。
+    //   河川艦艇・特設艦艇・哨戒艇等の護衛の数が上限で止まらないように）。
+    // - AOは保有0かつ交戦中なら役割不足へ上乗せし、目標1隻を現実化する。
+    //   上限例外もAO着工に限って認める（目標1隻で有界なため安全）。
+    // 英国は従来どおりAOは本土枠、PBは東洋現地建造の分担を維持する。
+    const pbNeed = () => (roleCounts.PB || 0) < roleTargets.PB;
+    const aoNeed = () => atWar && (roleCounts.AO || 0) < roleTargets.AO;
+    const capExceptionRoles = () => (totalShipsNow >= maxTotalShips
+      ? [pbNeed() ? 'PB' : null, aoNeed() ? 'AO' : null].filter(Boolean)
+      : null);
+    if (totalShipsNow >= maxTotalShips && !ukEmpireReserve
+      && !capExceptionRoles().length) return;
+    // 特設砲艦・特設駆潜艇: 河川目標を満たした後、両艦級合計4隻未満で
+    // 後継（海防艦・第十三号型駆潜艇）未解禁、または動員・交戦中なら
+    // 中程度のボーナスでPB枠内の選択を特設艦艇へ寄せる。
+    // 満州国はカタログ共有範囲（特設砲艦のみ）のまま、船腹下限も維持する。
+    const auxCountNow = () => (shipCountByClass.aux_gunboat || 0)
+      + (shipCountByClass.aux_subchaser || 0);
+    const isMobilizingAi = atWar
+      || (strategicState.eraYear || 1935) >= (doctrine.mobilizationYear || 1939);
+    const successorUnlocked = (classKey) => {
+      const succ = catalog.find((c) => c.classKey === classKey)?.successorKey
+        || shipApi.SHIP_CLASSES[classKey]?.build?.successorKey;
+      return Boolean(succ && catalog.some((c) => c.classKey === succ));
+    };
+    const auxBonus = (c) => (['aux_gunboat', 'aux_subchaser'].includes(c.classKey)
+      && riverineCountNow >= riverineTarget
+      && auxCountNow() < 4
+      && (!successorUnlocked(c.classKey) || isMobilizingAi) ? 20 : 0);
+    // 船腹下限: 徴用母船を使う艦級（特設艦艇・特設輸送船・高速タンカー等）は
+    // 起工後に初期船腹の25%を切る場合はAI起工しない（貿易・前線補給を守る）
+    const shippingFloorOk = (classKey) => {
+      const hist = global.SolomonHistorical;
+      const cargoTon = hist?.requisitionedClassTonnage?.(classKey) || 0;
+      const tankerTon = hist?.requisitionedTankerTonnage?.(classKey) || 0;
+      if (!cargoTon && !tankerTon) return true;
+      const ship = strategicState.historical?.shipping?.[side];
+      if (!ship) return true;
+      const base = hist.SHIPPING_BASE?.[side] || {};
+      if (cargoTon && (ship.cargo || 0) - cargoTon < (base.cargo || 0) * 0.25) return false;
+      if (tankerTon && (ship.tanker || 0) - tankerTon < (base.tanker || 0) * 0.25) return false;
+      return true;
+    };
+
     // 英国: 主力艦・巡洋艦・駆逐艦・潜水艦等は本土枠へ発注し、東洋造船所は小艦艇のみ。
     if (side === 'UK') {
       let totalNow = totalShips + queuedShips;
@@ -455,22 +518,31 @@
       const empireNeed = () => Boolean(empireEntry
         && (shipCountByClass.uk_empire_tp || 0) < 2);
       while (ukOffmapBuildingCount(strategicState, 'ship') < ukOffmapSlotCap(strategicState, 'ship')
-        && (totalNow < maxTotalShips || empireNeed())) {
+        && (totalNow < maxTotalShips || empireNeed() || aoNeed())) {
         const priority = doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB'];
+        const deficitUk = (r) => (roleTargets[r] ?? 2) - (roleCounts[r] || 0)
+          + (r === 'AO' && aoNeed() ? 8 : 0) // AO保有0・交戦中は目標1隻を現実化
+          + Math.max(0, 6 - priority.indexOf(r)) * 0.1;
         const roleOrder = [...new Set([...priority, ...Object.keys(roleTargets)])]
           .filter((r) => !['DE', 'APD'].includes(r)) // TPは本土建造・供与艦（Empire船・LCI）のみ後段で絞る
-          .sort((a, b) => ((roleTargets[b] ?? 2) - (roleCounts[b] || 0) + Math.max(0, 6 - priority.indexOf(b)) * 0.1)
-            - ((roleTargets[a] ?? 2) - (roleCounts[a] || 0) + Math.max(0, 6 - priority.indexOf(a)) * 0.1));
+          .sort((a, b) => deficitUk(b) - deficitUk(a));
         let chosen = null;
         if (empireNeed()) {
           if (!ukOffmapAffordable(strategicState, 'ship', empireEntry)) break;
           chosen = empireEntry;
-        } else if (totalNow >= maxTotalShips) break;
-        for (const role of chosen ? [] : roleOrder) {
+        }
+        // 総艦数上限ではAO着工に限り例外（PBは東洋現地建造側の例外）
+        const rolesToTry = chosen ? []
+          : totalNow >= maxTotalShips
+            ? roleOrder.filter((r) => r === 'AO' && aoNeed())
+            : roleOrder;
+        if (!chosen && !rolesToTry.length) break;
+        for (const role of rolesToTry) {
           if ((roleCounts[role] || 0) >= (roleTargets[role] ?? 2) && roleOrder.length > 1) continue;
           const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
           const matches = catalog.filter((c) => (shipApi.SHIP_CLASSES[c.classKey]?.role || c.role) === role
             && !isUkLocalShipClass(c.classKey)
+            && shippingFloorOk(c.classKey)
             && ukOffmapAffordable(strategicState, 'ship', c) // 原資不足時は安い艦級へ切り替える
             && (shipCountByClass[c.classKey] || 0) < classCap);
           if (matches.length) { chosen = matches.slice().sort((a, b) => shipScore(b) - shipScore(a))[0]; break; }
@@ -479,11 +551,14 @@
         const res = startUkOffmapJob(strategicState, 'ship', chosen);
         if (!res.ok) break;
         totalNow += 1;
+        totalShipsNow = totalNow;
         shipCountByClass[chosen.classKey] = (shipCountByClass[chosen.classKey] || 0) + 1;
         const r = shipApi.SHIP_CLASSES[chosen.classKey]?.role;
         if (r) roleCounts[r] = (roleCounts[r] || 0) + 1;
       }
-      if (offmapOnly || totalNow >= maxTotalShips) return;
+      totalShipsNow = totalNow;
+      // 上限到達後もPB目標未満なら東洋現地建造のPB例外へ進む
+      if (offmapOnly || (totalNow >= maxTotalShips && !pbNeed())) return;
     }
     const localCatalog = side === 'UK'
       ? catalog.filter((c) => isUkLocalShipClass(c.classKey))
@@ -492,24 +567,39 @@
       const queuedHere = (strategicState.buildQueue || []).filter((q) => q.baseId === dy.id).length;
       const maxSlots = atWar ? 3 : 1;
       if (queuedHere >= maxSlots) continue;
+      // 総艦数上限ではPB目標未満のPB着工と、AO保有0・交戦中のAO着工だけ例外
+      const exceptionRoles = capExceptionRoles();
+      if (exceptionRoles && !exceptionRoles.length) break;
 
       let chosen = null;
       const priority = doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB'];
       const roleOrder = [...new Set([...transportRoles, ...priority, ...Object.keys(roleTargets)])]
+        .filter((r) => !exceptionRoles || exceptionRoles.includes(r))
         .sort((a, b) => {
           const deficit = (r) => (roleTargets[r] ?? 2) - (roleCounts[r] || 0)
             // 河川艦艇は全てPB役割。需要がある間は輸送不足（+10）に次ぐ
             // 優先度でPB枠を確保する（役割優先度。2026-12-23判断待ち）
             + (r === 'PB' && riverineCountNow < riverineTarget ? 12 : 0)
             + (transportRoles.includes(r) && transportCountNow < desiredTransportShips ? 10 : 0)
+            // AO保有0・交戦中は役割不足へ上乗せし目標1隻を現実化する
+            // （輸送不足・河川需要の次、駆逐艦不足より前）
+            + (r === 'AO' && aoNeed() ? 8 : 0)
             + Math.max(0, 6 - priority.indexOf(r)) * 0.1;
           return deficit(b) - deficit(a);
         });
       for (const role of roleOrder) {
+        // 役割目標到達後は現地建造でもその役割を量産しない（本土枠と対称。
+        // 輸送系と河川需要のあるPBは除く。監査2026-12-27）
+        if (!transportRoles.includes(role) && roleOrder.length > 1
+          && (roleCounts[role] || 0) >= (roleTargets[role] ?? 2)
+          && !(role === 'PB' && riverineCountNow < riverineTarget)) continue;
         const classCap = ['CV', 'CVL', 'CVE', 'BB', 'BC'].includes(role) ? 2 : ['CA', 'CL'].includes(role) ? 3 : 6;
         const matches = localCatalog.filter((c) => {
+          if (['aux_gunboat', 'aux_subchaser'].includes(c.classKey)
+            && auxCountNow() >= 6) return false; // 特設合計の硬上限
           const r = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
           if (r !== role || (shipCountByClass[c.classKey] || 0) >= classCap) return false;
+          if (!shippingFloorOk(c.classKey)) return false; // 船腹下限（徴用母船）
           if (dy.owner === 'MAN' && ['BB', 'CV', 'CVL', 'CVE'].includes(r)) return false; // 満州国主力艦禁止で空転させない
           // 河川艦艇は需要目標の範囲内かつ配備先候補がある場合だけ（3b）
           let costMul = 1;
@@ -540,9 +630,11 @@
                 return scoreB - scoreA;
               })[0]
             : matches.slice().sort((a, b) => {
-                // 河川艦艇の需要がある間はPB枠を河川艦艇へ優先配分する
+                // 河川艦艇の需要がある間はPB枠を河川艦艇へ優先配分する。
+                // 河川目標充足後は特設砲艦・特設駆潜艇へ中程度のボーナス
                 const riverBonus = (c) => (isRiverineClass(c.classKey) && riverineCountNow < riverineTarget ? 1000 : 0);
-                return (riverBonus(b) + shipScore(b)) - (riverBonus(a) + shipScore(a));
+                return (riverBonus(b) + auxBonus(b) + shipScore(b))
+                  - (riverBonus(a) + auxBonus(a) + shipScore(a));
               })[0];
           break;
         }
@@ -562,6 +654,7 @@
         }
         const res = econ.startShipConstruction?.(strategicState, dy, chosen.classKey, '', null, buildOptions);
         if (res?.ok) {
+          totalShipsNow += 1;
           shipCountByClass[chosen.classKey] = (shipCountByClass[chosen.classKey] || 0) + 1;
           const chosenRole = shipApi.SHIP_CLASSES[chosen.classKey]?.role;
           if (chosenRole) roleCounts[chosenRole] = (roleCounts[chosenRole] || 0) + 1;
@@ -1678,7 +1771,19 @@
       if (alive.some((sh) => sh.refitJob || sh.repairJob)) return;
       if (f.waypoints?.length) return;
 
+      // AI洋上給油（2026-12-26）: 燃料帰港判定の前に、燃料比52%未満で
+      // 45nm以内に友軍給油艦隊が既にいる場合だけ給油を受ける
+      // （最大25%・ターン予算キー。給油側の任務は変えない。河川艦艇は
+      // 上の分岐で処理済み、潜航中はヘルパー側で対象外。ログなし）
+      if (!f.dockedBaseId && logi.aiRefuelFromNearbyOiler) {
+        // 予算キーは手動給油と共通の日付キー（既定）を使い二重取りを防ぐ
+        logi.aiRefuelFromNearbyOiler(f, strategicState.fleets, {
+          threshold: 0.42,
+          playerSide: strategicState.playerSide || 'JP'
+        });
+      }
       // 損傷艦や弾薬・燃料低下時は最寄り味方軍港へ帰投して自動補給
+      // （洋上給油で42%以上へ回復すれば燃料理由の帰港は取り消される）
       const needsResupply = (f.fuel || 0) < (f.maxFuel || 1000) * 0.42 || (f.ammoPct ?? 100) < 55;
       const hasDamaged = alive.some((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2);
 
@@ -1894,12 +1999,14 @@
   }
   // 封鎖第3段階: 侵攻目標の「敵の補給を切る」価値と孤立拠点の放置判断。
   // 敵到達率はAI判断でも正確値を使わず0.1刻みの帯で見る。目標を経由する
-  // 敵側拠点（補給経路 path に目標を含む）の規模を下流価値とし、奪取で
-  // その補給が細る分をスコアへ加算する。逆に、既に孤立し（帯0.4以下）
+  // 敵側拠点（補給経路 path に目標を含む）の規模を下流価値とし、目標喪失の
+  // 反実仮想で下流帯到達率が下がる幅Δ（限界価値）を重みにスコアへ加算する。逆に、既に孤立し（帯0.4以下）
   // 戦略価値も下流価値も低く守備が固い拠点は、攻めるより封鎖して放置する
   // 判断をスコア減点と実行不可で表す（弱い守備なら安く取れるため放置しない）。
   const BLOCKADE_STAGE3 = {
-    cutScoreCap: 260, cutPerDownstreamValue: 18, cutPerDownstreamBase: 12,
+    cutScoreCap: 260, cutPerDownstreamValue: 48, cutPerDownstreamBase: 32,
+    // ↑Δ重み化に伴う再校正（2026-12-26実測）: ラバウル下流4件・Δ合計0.5で
+    // 旧係数46.2→123.1（現行約124に一致）。上限260・放置閾値80は据え置き。
     bypassBandMax: 0.4, bypassDefMenMin: 1200, bypassCutScoreMax: 80,
     evacRateMax: 0.35, evacCooldownTurns: 18, ratRateMax: 0.6
   };
@@ -1909,7 +2016,8 @@
   }
   function invasionSupplyCutInfo(strategicState, side, target, cache = null) {
     const logi = getLogi(), hist = global.SolomonHistorical;
-    const empty = { bandRate: 1, downstreamCount: 0, downstreamValue: 0, cutScore: 0, isolated: false };
+    const empty = { bandRate: 1, downstreamCount: 0, downstreamValue: 0,
+      downstreamCountWeighted: 0, downstreamDelta: 0, cutScore: 0, isolated: false };
     if (!strategicState || !target || !hist?.seaSupplyArrival) return empty;
     const owner = target.owner;
     let arrival = cache?.get(owner);
@@ -1918,7 +2026,9 @@
       if (cache) cache.set(owner, arrival);
     }
     const bandRate = bandArrivalRate(arrival?.byBase?.[target.id]?.rate ?? 1);
-    let downstreamCount = 0, downstreamValue = 0, downstreamCountWeighted = 0;
+    // 対象は現行下流（現在経路 path に目標を含む自軍・同盟拠点）のみ。
+    // 下流が無ければ反実仮想計算そのものをしない（性能・無駄回避）。
+    const downstream = [];
     (strategicState.bases || []).forEach((b) => {
       if (!b || b.id === target.id) return;
       if (b.owner !== owner && !logi.isAlliedFaction?.(b.owner, owner)) return;
@@ -1928,17 +2038,39 @@
       const est = estimatedEnemyBase(strategicState, side, b);
       const value = est.portLv * 2 + est.airbaseLv * 2 + est.industrySum
         + Math.min(3, est.defMen / 2000) + Math.min(2, est.airCount / 40);
-      // 現在その経路で実際に補給が届いている分だけ「切る」価値がある
-      downstreamValue += value * bandArrivalRate(info.rate);
-      // 拠点数項も帯で重み付けする（孤立ハブの加算膨張で放置判断を
-      // 無効化しない。2026-12-24監査）
-      downstreamCountWeighted += bandArrivalRate(info.rate);
-      downstreamCount += 1;
+      downstream.push({ base: b, value, bandRate: bandArrivalRate(info.rate) });
+    });
+    if (!downstream.length) {
+      return { bandRate, downstreamCount: 0, downstreamValue: 0,
+        downstreamCountWeighted: 0, downstreamDelta: 0, cutScore: 0,
+        isolated: bandRate <= BLOCKADE_STAGE3.bypassBandMax };
+    }
+    // 限界価値化（2026-12-26）: 重みは現在帯到達率そのものではなく、
+    // 目標を攻撃側所有へ置き換えた反実仮想で下流帯到達率がどれだけ
+    // 下がるか（Δ、0.1帯粒度）で見る。代替経路があればΔは小さく、
+    // 目標が唯一の中継なら大きくなる。状態は書き換えず、目標別
+    // キャッシュはこの評価（呼び出し側 cache）の内側だけに留める。
+    // 鮮度割引は入れない（判断事項として記録文書に明記）。
+    const counterKey = `counter:${owner}:${side}:${target.id}`;
+    let counterArrival = cache?.get(counterKey);
+    if (!counterArrival) {
+      counterArrival = hist.seaSupplyArrival(strategicState, owner,
+        { ownerOverride: { [target.id]: side } });
+      if (cache) cache.set(counterKey, counterArrival);
+    }
+    let downstreamValue = 0, downstreamCountWeighted = 0, downstreamDelta = 0;
+    downstream.forEach((d) => {
+      const counterBand = bandArrivalRate(counterArrival?.byBase?.[d.base.id]?.rate ?? 1);
+      const delta = Math.round(Math.max(0, d.bandRate - counterBand) * 10) / 10;
+      downstreamDelta += delta;
+      downstreamValue += d.value * delta;
+      downstreamCountWeighted += delta;
     });
     const cutScore = Math.min(BLOCKADE_STAGE3.cutScoreCap,
       downstreamValue * BLOCKADE_STAGE3.cutPerDownstreamValue
       + downstreamCountWeighted * BLOCKADE_STAGE3.cutPerDownstreamBase);
-    return { bandRate, downstreamCount, downstreamValue, cutScore,
+    return { bandRate, downstreamCount: downstream.length, downstreamValue,
+      downstreamCountWeighted, downstreamDelta, cutScore,
       isolated: bandRate <= BLOCKADE_STAGE3.bypassBandMax };
   }
   function invasionRelevant(strategicState, side, target) {
@@ -3102,7 +3234,7 @@
     if (kind === 'merchantCargo') {
       if (side === 'JP') return y < 1937 ? 1.05 : y < 1940 ? 1.2 : y < 1942 ? 1.45 : 1.55;
       if (side === 'US') return Math.min(usPeaceCap ?? Infinity, y < 1942 ? 1.05 : y < 1943 ? 1.5 : y < 1944 ? 2.3 : y < 1945 ? 3.1 : 3.5);
-      if (side === 'UK') return 0.88; // 移管分と相殺し英国船腹が膨らみすぎない目標
+      if (side === 'UK') return 0.86; // 接収・用船前倒し増量（+54万）の相殺分を含む目標（2026-12-26）
       return atWar ? 1.02 : 0.99;
     }
     if (kind === 'merchantTanker') {
@@ -3201,6 +3333,32 @@
     }
   }
 
+  // 港1→2拡張の資材需要（2026-12-26）: 守備または航空機のある港Lv1
+  // （上限2以上）で、拡張費用のセメント・鉄鋼が不足している拠点。
+  // 無守備・無航空の小拠点は対象外。不足量（セメント＋鉄鋼）を返し、
+  // 需要が無ければ0。輸送航路の需要門（需要スコア閾値）をこの需要だけ
+  // 通さずに候補化するために使う（予備・備蓄下限・到達率・距離は従来どおり）。
+  function aiPortExpansionMaterialNeed(strategicState, base) {
+    if (!base || (base.portLv || 0) !== 1 || (base.maxPortLv || 0) < 2
+      || base.isPort === false || base.riverPort) return 0;
+    const men = (Array.isArray(base.groundUnits) ? base.groundUnits : [])
+      .filter((u) => u && !u.marching && (u.owner === base.owner
+        || base.accessOwner === u.owner
+        || global.SolomonHistorical?.isAlliedPair?.(u.owner, base.owner, strategicState)))
+      .reduce((a, u) => a + Math.max(0, Number.isFinite(Number(u.manpower)) ? Number(u.manpower) : 0), 0);
+    const aircraft = Object.values(base.airUnits && typeof base.airUnits === 'object' ? base.airUnits : {})
+      .reduce((a, v) => a + Math.max(0, Number.isFinite(Number(v)) ? Number(v) : 0), 0);
+    if (men <= 0 && aircraft <= 0) return 0;
+    // 港拡張工事が既に進行中なら資材は着工時に消費済みで追加需要はない
+    if ((strategicState?.facilityQueue || []).some((q) => q && q.baseId === base.id
+      && q.kind === 'baseExpansion' && q.expansionKind === 'port')) return 0;
+    const quote = getEcon().baseExpansionQuote?.(strategicState, base, 'port', base.owner);
+    const costCement = quote?.cost?.cement ?? 260;
+    const costIron = quote?.cost?.iron ?? 180;
+    return Math.max(0, costCement - (base.cement || 0))
+      + Math.max(0, costIron - (base.iron || 0));
+  }
+
   // 小拠点（港1等）の補給・建設需要スコア（2026-12-20 小拠点利用）。
   // 無守備・無航空・非交戦・無工事の拠点は需要0とし、空の島へ船を回さない。
   // 需要がある小拠点は、弾薬・糧食不足に加えて港/飛行場拡張の資材不足も数える。
@@ -3260,11 +3418,25 @@
       && !(f.ships || []).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach || sh.repairJob || sh.refitJob));
     // 輸送船融通の要請中は予備を薄くして航路配備を増やす（最低1隻は残す）
     const allyShipTp = allyReq(strategicState, side, 'shipping');
-    // 需要の大きい小拠点（航路未整備）があるときは予備を1隻分だけ融通する
+    // 需要の大きい小拠点（航路未整備）があるときは予備を1隻分だけ融通する。
+    // 港1→2拡張の資材不足（守備・航空機のある拠点のみ）は需要スコアの
+    // 門を通さず候補化する（2026-12-26。侵攻予備の融通幅・備蓄下限・
+    // 到達率・距離条件は従来どおり）
+    // 既存航路があってもセメント／鉄鋼を届ける向きでなければ資材需要は残る
+    const matRouteDestIds = new Set(routes.flatMap((ac) => [
+      ...((ac.outboundResources || []).some((k) => k === 'cement' || k === 'iron')
+        ? [ac.toBaseId] : []),
+      ...((ac.returnResources || []).some((k) => k === 'cement' || k === 'iron')
+        ? [ac.fromBaseId] : [])
+    ]));
     const needySmall = (strategicState.bases || []).filter((b) => b.owner === side
       && b.isPort !== false
-      && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2 && !routeDestIds.has(b.id)
-      && aiFrontPortNeed(strategicState, b) > 320
+      && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2
+      && (!routeDestIds.has(b.id)
+        || (aiPortExpansionMaterialNeed(strategicState, b) > 0
+          && !matRouteDestIds.has(b.id)))
+      && (aiFrontPortNeed(strategicState, b) > 320
+        || aiPortExpansionMaterialNeed(strategicState, b) > 0)
       // 到達不能な河川港（遡航区分外の船しかいない等）で予備削減・増強
       // スキップを働かせない
       && (!b.riverPort || [...waiting, ...atSea.map((f) => ({ fleetId: f.id }))].some((w) => {
@@ -3315,8 +3487,10 @@
     const originScore = (baseId) => {
       const b = (strategicState.bases || []).find((x) => x.id === baseId);
       if (!b) return -1;
-      // 需要のある小拠点は積出港にしない（補給先から吸い出す逆転の防止）
-      if ((b.portLv || 0) <= 2 && aiFrontPortNeed(strategicState, b) > 120) return -1;
+      // 需要のある小拠点は積出港にしない（補給先から吸い出す逆転の防止。
+      // 港拡張資材待ちの拠点も積出港にしない）
+      if ((b.portLv || 0) <= 2 && (aiFrontPortNeed(strategicState, b) > 120
+        || aiPortExpansionMaterialNeed(strategicState, b) > 0)) return -1;
       // 備蓄下限（上限12%・最大250）を超えて実際に積める量だけを数える
       // （空の主要港を積出港にして船を幽閉させない）
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(b) : (b.maxStock || {});
@@ -3327,6 +3501,27 @@
       return loadable > 0 ? ((b.portLv || 0) >= 2 ? 100000 : 0) + loadable : -1;
     };
     const orderedWaiting = waiting.slice().sort((a, b) => originScore(b.baseId) - originScore(a.baseId));
+    // 資材待ち港に待機船しかいない場合のデッドロック回避: その船を
+    // 主要港へ回航させる往復航路（往路は積まず、復路で資材を持ち帰る）
+    if (needySmall.length && !orderedWaiting.some((w) => originScore(w.baseId) >= 0)) {
+      for (const w of orderedWaiting) {
+        const needyBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
+        if (!needyBase || aiPortExpansionMaterialNeed(strategicState, needyBase) <= 0) continue;
+        const major = (strategicState.bases || [])
+          .filter((b) => b.owner === side && b.id !== needyBase.id
+            && b.isPort !== false && (b.portLv || 0) >= 2
+            && ((b.cement || 0) > 250 || (b.iron || 0) > 250))
+          .map((b) => ({ b, d: logi.calcNauticalMiles(needyBase.lat, needyBase.lon, b.lat, b.lon) }))
+          .filter((x) => x.d >= 60 && x.d <= 2500)
+          .sort((a, b) => a.d - b.d)[0]?.b;
+        if (!major) continue;
+        const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId,
+          shipName: w.shipName, fromBaseId: needyBase.id, toBaseId: major.id,
+          outboundResources: ['cement'], returnResources: ['cement', 'iron', 'ammo', 'food'],
+          oneWay: false });
+        if (r?.ok !== false) return;
+      }
+    }
     for (const w of orderedWaiting) {
       const fromBase = (strategicState.bases || []).find((b) => b.id === w.baseId);
       if (!fromBase || originScore(w.baseId) < 0) continue;
@@ -3360,9 +3555,9 @@
       // 到達率側の天候と重なるため係数は控えめにする）。
       const wxDestFactor = (b) => 0.85 + 0.15 * (aiWeatherAt(strategicState, b.lat, b.lon).navMul ?? 1);
       const frontPort = atWar ? ownPorts
-        .map((b) => { const rate = arrivalOf(b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, need: needRaw * wxDestFactor(b), d: dist(b), rate }; })
+        .map((b) => { const rate = arrivalOf(b); const portMat = aiPortExpansionMaterialNeed(strategicState, b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, portMat, need: (needRaw + portMat) * wxDestFactor(b), d: dist(b), rate }; })
         .filter((x) => x.rate >= 0.15)
-        .filter((x) => x.needRaw > 120 && x.d <= 2500 && !routeDestIds.has(x.b.id))
+        .filter((x) => (x.needRaw > 120 || x.portMat > 0) && x.d <= 2500 && (!routeDestIds.has(x.b.id) || (x.portMat > 0 && !matRouteDestIds.has(x.b.id))))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b : null;
       if (frontPort) {
         const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
@@ -3382,10 +3577,11 @@
       // 運ぶ。港1→2拡張は現地在庫だけでは資材が足りず、輸送が来なければ
       // 着工できないため（平時の小拠点開発の足）。
       const smallDest = ownPorts
-        .map((b) => { const rate = arrivalOf(b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, need: needRaw * wxDestFactor(b), d: dist(b), rate }; })
+        .map((b) => { const rate = arrivalOf(b); const portMat = aiPortExpansionMaterialNeed(strategicState, b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, portMat, need: (needRaw + portMat) * wxDestFactor(b), d: dist(b), rate }; })
         .filter((x) => x.rate >= 0.15)
-        .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500 && x.needRaw > 320
-          && !routeDestIds.has(x.b.id))
+        .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500
+          && (x.needRaw > 320 || x.portMat > 0)
+          && (!routeDestIds.has(x.b.id) || (x.portMat > 0 && !matRouteDestIds.has(x.b.id))))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b;
       const dest = playerPorts[0] || smallDest
         || ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
@@ -3453,11 +3649,36 @@
     // 1回の輪番で最大2隻まで（船腹の急減と単艦艦隊の増殖を防ぐ）。
     // 下限判定は実際に引き出した合計トン数で行う（客船15,000tの後に
     // 通常船を続けると、隻数×通常トン数では過小評価になる）。
+    // インド・海峡植民地沿岸徴用船（2026-12-26）: 英国AIは通常徴用が
+    // 取れない場合の代替として、対象港でのみ同時2隻まで使う。輸送目標の
+    // 数え方（countTransport）は共通で、二重に目標を確保しない。
+    const coastalSpec = side === 'UK' && atWar
+      ? hist?.requisitionedTransportSpec?.('UK', 'uk_india_coastal_tp') : null;
+    const coastalHeld = coastalSpec ? (strategicState.fleets || []).filter((f) => f.owner === side)
+      .reduce((acc, f) => acc + (f.ships || []).filter((sh) => !sh.sunk && sh.classKey === 'uk_india_coastal_tp').length, 0)
+      + (strategicState.buildQueue || []).filter((q) => q.owner === side && q.classKey === 'uk_india_coastal_tp').length : 0;
+    let coastalStarted = 0;
+    const tryCoastal = () => {
+      if (!coastalSpec || coastalHeld + coastalStarted >= 2) return false;
+      if (cargoNow - spentTonnage - coastalSpec.tonnage < cargoFloor) return false;
+      for (const port of ports.filter((b) => coastalSpec.allowedBaseIds?.includes(b.id))) {
+        const r = econ.startRequisitionedTransport(strategicState, port, null, 'uk_india_coastal_tp');
+        if (r.ok) {
+          started++; coastalStarted++; spentTonnage += coastalSpec.tonnage;
+          return true;
+        }
+      }
+      return false;
+    };
     let spentTonnage = 0;
     while (countTransport() < desired && started < 2) {
       const tryLiner = Boolean(linerSpec && linerHeld + started === 0
         && cargoNow - spentTonnage - linerSpec.tonnage >= cargoFloor);
-      if (!tryLiner && cargoNow - spentTonnage - tonnage < cargoFloor) break;
+      if (!tryLiner && cargoNow - spentTonnage - tonnage < cargoFloor) {
+        // 通常船では船腹下限を切る場合でも、小型沿岸船なら入ることがある
+        if (!tryCoastal()) break;
+        continue;
+      }
       let done = false;
       for (const port of ports) {
         const r = econ.startRequisitionedTransport(strategicState, port, null,
@@ -3475,13 +3696,20 @@
           if (r.ok) { started++; done = true; spentTonnage += tonnage; break; }
         }
       }
+      if (!done) done = tryCoastal();
       if (!done) break;
     }
     return started;
   }
 
   // AI自発改装（2026-12-24 改装経路第3段階）: 1943年以降、自軍港湾Lv4以上に
-  // 停泊中の艦へ汎用改装と短い変換改装（工期120日以内）を緩やかに着工する。
+  // 停泊中の艦へ汎用改装と短い変換改装（実工期120日以内）を緩やかに着工する。
+  // 大改装レーン（2026-12-26）: 実工期121〜360日・minYear1943以降の
+  // 変換改装（伊勢型航空戦艦化・千歳型軽空母化・最上型航空巡・摩耶型防空重巡等）
+  // は同時1隻まで（全体同時2隻の内数）許可する。判定は preset.days では
+  // なく見積もりの実工期 quote.days（ca_20cm_refit のように days 未定義で
+  // 実工期180日の改装を短工期と誤判定しない）。大和型空母化900日は対象外。
+  // minYear1943未満の戦前近代化改装は今回対象外（判断事項として記録）。
   // 米英豪AIは1942年から1942年中間対空増備（aa_1942）だけを自発施工する
   // （2026-12-25 判断1。中間増備がAIに施工されない既存課題への対応。
   // 日本側の中間増備 aa_defense は従来どおり1943年以降の候補に残る）。
@@ -3493,6 +3721,8 @@
   const AI_REFIT_MIN_YEAR = 1943;
   const AI_REFIT_MAX_CONCURRENT = 2;
   const AI_REFIT_MAX_DAYS = 120;
+  const AI_REFIT_LARGE_MAX_DAYS = 360;
+  const AI_REFIT_LARGE_MAX_CONCURRENT = 1;
   function runAiShipRefits(strategicState, side, logs = []) {
     const econ = getEcon(), shipApi = global.SolomonShips;
     if (!strategicState || !econ.quoteShipRefit || !econ.startShipRefit || !shipApi) return 0;
@@ -3503,13 +3733,22 @@
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side);
     // 同時工事は退避・増援待ち艦隊内の工事も数える（上限カウントと同じ
     // 艦隊集合。数えないと同時2隻の上限を超えて着工できる。監査2026-12-24）
-    const inProgress = [...ownFleets,
+    const refitShips = [...ownFleets,
       ...(strategicState.withdrawnFleets || []).filter((f) => f.owner === side),
       ...(strategicState.pendingReinforcements || []).map((r) => r?.fleet)
         .filter((f) => f && f.owner === side)]
-      .reduce((n, f) => n
-        + (f.ships || []).filter((sh) => !sh.sunk && sh.refitJob).length, 0);
+      .flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk && sh.refitJob));
+    const inProgress = refitShips.length;
     if (inProgress >= AI_REFIT_MAX_CONCURRENT) return 0;
+    // 大改装レーンの同時数は工事中の実工期（totalDays）で数える
+    const isLargeRefit = (preset, days) => Boolean(preset?.convertMap)
+      && (preset.minYear || 0) >= AI_REFIT_MIN_YEAR
+      && days > AI_REFIT_MAX_DAYS && days <= AI_REFIT_LARGE_MAX_DAYS;
+    const largeInProgress = refitShips.filter((sh) => {
+      const preset = shipApi.REFIT_PRESETS[sh.refitJob.presetKey];
+      return isLargeRefit(preset,
+        sh.refitJob.totalDays ?? preset?.days ?? sh.refitJob.daysLeft ?? 0);
+    }).length;
     const baseById = new Map((strategicState.bases || []).map((b) => [b.id, b]));
     const routeFleetIds = new Set((strategicState.autoConvoys || [])
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
@@ -3540,9 +3779,14 @@
         (sc.refitOptions || []).forEach((rk) => {
           if (aa1942Only && rk !== 'aa_1942') return;
           const preset = shipApi.REFIT_PRESETS[rk];
-          if (!preset || (preset.days || 18) > AI_REFIT_MAX_DAYS) return;
+          if (!preset) return;
           const q = econ.quoteShipRefit(sh, rk, base, strategicState, { ownerSide: side });
           if (!q.ok) return;
+          // 実工期で判定: 120日以内は通常レーン、121〜360日・minYear1943以降の
+          // 変換改装だけ大改装レーン（同時1隻まで）。それ以外は対象外
+          if (q.days > AI_REFIT_MAX_DAYS
+            && !(isLargeRefit(preset, q.days)
+              && largeInProgress < AI_REFIT_LARGE_MAX_CONCURRENT)) return;
           const reserveOk = ['iron', 'cement', 'ammo'].every((k) => (
             typeof base[k] !== 'number' || base[k] >= q.cost[k] * 3));
           if (!reserveOk) return;
@@ -3824,7 +4068,8 @@
 
   global.SolomonStrategicAI = {
     processStrategicAITurn,
-    runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed,
+    runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed, aiAbstractTargetRatio,
+    aiPortExpansionMaterialNeed, runAiIndustry,
     runImportedReplenishment,
     importSupplyFactor,
     importBlockadeInfo,

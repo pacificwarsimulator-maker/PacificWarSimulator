@@ -1112,11 +1112,15 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const ratTarget = ratOp ? strategicState.bases.find((b) => b.id === ratOp.targetId) : null;
       const ratHome = ratOp ? strategicState.bases.find((b) => b.id === ratOp.homeId) : null;
       const ratBadge = ratOp ? `<br><span style="color:#fda4af;">[鼠輸送] ${ratOp.phase === 'return' ? `${ratHome?.short || '積出港'}へ帰投中` : `${ratTarget?.short || '宛先'}へ航行中`}（高速・回避優先、揚陸後は自動帰投）</span>` : '';
-      const ratCandidates = isOwn && dockedBase && !treatyDock && !ratOp && api.ratTransportCandidates
-        ? api.ratTransportCandidates(strategicState, f).slice(0, 4) : [];
+      const ratInfo = isOwn && dockedBase && !treatyDock && !ratOp && api.ratTransportCandidateInfo
+        ? api.ratTransportCandidateInfo(strategicState, f) : null;
+      const ratCandidates = ratInfo ? ratInfo.candidates.slice(0, 4) : [];
+      const ratMoreHtml = ratInfo && ratInfo.totalCandidates >= 5
+        ? `<span class="chip">ほか${ratInfo.totalCandidates - ratCandidates.length}件</span>` : '';
       const ratHtml = ratCandidates.length
-        ? `<div class="box" style="border-color:#fda4af;"><b>鼠輸送（高速艦で封鎖下の拠点へ弾薬・糧食を運ぶ）:</b><div class="chip-row">${ratCandidates.map((x) => `<button type="button" class="chip ok" data-rat-target="${x.base.id}" title="補給到達率${Math.round(x.quote.rate * 100)}%の${x.base.short}へ弾薬${x.quote.cargo.ammo}・糧食${x.quote.cargo.food}を運び、揚陸後に${dockedBase.short}へ帰投します">鼠輸送: ${x.base.short}（到達率${Math.round(x.quote.rate * 100)}%・弾薬${x.quote.cargo.ammo}／糧食${x.quote.cargo.food}・約${x.quote.distNm}nm）</button>`).join('')}</div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">駆逐艦・高速輸送艦・軽巡・潜水艦だけの艦隊で実施できます。航行中は高速・回避優先になり、接触すれば海戦で裁かれます。</div></div>`
-        : '';
+        ? `<div class="box" style="border-color:#fda4af;"><b>鼠輸送（高速艦で封鎖下の拠点へ弾薬・糧食を運ぶ）:</b><div class="chip-row">${ratCandidates.map((x) => `<button type="button" class="chip ok" data-rat-target="${x.base.id}" title="補給到達率${Math.round(x.quote.rate * 100)}%の${x.base.short}へ弾薬${x.quote.cargo.ammo}・糧食${x.quote.cargo.food}を運び、揚陸後に${dockedBase.short}へ帰投します">鼠輸送: ${x.base.short}（到達率${Math.round(x.quote.rate * 100)}%・弾薬${x.quote.cargo.ammo}／糧食${x.quote.cargo.food}・約${x.quote.distNm}nm）</button>`).join('')}${ratMoreHtml}</div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">駆逐艦・高速輸送艦・軽巡・潜水艦だけの艦隊で実施できます。航行中は高速・回避優先になり、接触すれば海戦で裁かれます。</div></div>`
+        : (ratInfo?.eligibleFleet && ratInfo.zeroReason
+          ? `<div class="box" style="border-color:#fda4af;">鼠輸送: 候補なし（${ratInfo.zeroReason.text}）</div>` : '');
 
       const resKeys = Array.from(new Set([...(api.getAllResourceTypes ? api.getAllResourceTypes().map((r) => r.key) : []), ...(api.SUPPLY_TYPES || []).map((s) => s.key)]));
       const cargoItems = f.cargoLoad ? resKeys.filter((k) => (f.cargoLoad[k] || 0) > 0).map((k) => `${api.getResourceLabel(k)}${f.cargoLoad[k]}`) : [];
@@ -1127,9 +1131,11 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const eqSummaryStr = ui.formatEquipmentSummary ? ui.formatEquipmentSummary(f.equipmentCargo) : '';
       const eqCargoText = eqSummaryStr ? `<br><span style="color:#7dd3fc;">[輸送機材] ${eqSummaryStr}</span>` : '';
 
-      const oilerInfo = api.getFleetAvailableOilerFuel ? api.getFleetAvailableOilerFuel(f) : { total: 0, hasOiler: false };
-      const oilerBadge = oilerInfo.total > 0
-        ? `<br><span style="color:#5eead4;">[洋上補給燃料] <b>${oilerInfo.total}</b>${oilerInfo.hasOiler ? '（随伴油槽船が自動洋上給油）' : '（積載燃料から自動補充）'}</span>`
+      const oilerInfo = api.getFleetAvailableOilerFuel ? api.getFleetAvailableOilerFuel(f) : { total: 0, cargoTotal: 0, tankFuel: 0, hasOiler: false };
+      // 積載燃料だけを自艦隊の追加燃料として表示する（タンク余剰は艦隊燃料
+      // そのものなので加算表示しない。別艦隊への供給余力としてのみ併記）
+      const oilerBadge = (oilerInfo.cargoTotal > 0 || oilerInfo.hasOiler)
+        ? `<br><span style="color:#5eead4;">[積載燃料] <b>${Math.round(oilerInfo.cargoTotal)}</b>${oilerInfo.hasOiler ? '（随伴油槽船あり・移動で自動使用）' : '（移動で自動使用）'}${oilerInfo.tankFuel > 0 ? `／別艦隊への給油余力 ${Math.round(oilerInfo.total)}` : ''}</span>`
         : '';
 
       const fuelRatioInfo = api.getFleetFuelRatio ? api.getFleetFuelRatio(f) : { dieselRatio: 0 };

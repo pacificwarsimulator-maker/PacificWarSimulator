@@ -777,8 +777,10 @@ try {
   hist.ensureHistoricalSystems(stAiFloor);
   stAiFloor.eraYear = 1940;
   stAiFloor.historical.shipping.UK.cargo = hist.SHIPPING_BASE.UK.cargo * 0.25 + 20000;
-  check('英国輸送船: AI徴用の船腹下限は客船分を含め実トン数で止まる',
-    ai.runAiRequisition(stAiFloor, 'UK', true) === 1
+  // 客船15,000tの後は通常船7,000tは下限を切るが、沿岸船3,000tだけは入る
+  check('英国輸送船: AI徴用の船腹下限は客船分を含め実トン数で止まる（沿岸船のみ可）',
+    ai.runAiRequisition(stAiFloor, 'UK', true) === 2
+    && stAiFloor.buildQueue.some((q) => q.classKey === 'uk_india_coastal_tp')
     && stAiFloor.historical.shipping.UK.cargo >= hist.SHIPPING_BASE.UK.cargo * 0.25);
   // migratedLegacy済みセーブでも現地建造不可になったLCI（L）ジョブは本土枠へ移る
   const stLegacyLci = world.createStrategicScenarioState('long_1935_01_01', 'JP');
@@ -1628,6 +1630,103 @@ try {
   check('封鎖第3段階監査: 遮断加算は下流の攻撃側部隊と無重み拠点数を数えない',
     cutAudit && cutAudit.cutScore < 30,
     JSON.stringify({ cutAudit }));
+  // 表示・判断細部: 鼠輸送候補ゼロ理由と遮断加算の限界価値化（2026-12-26）
+  const stRatInfo = mkSolomon();
+  const ratInfoFleet = mkFleet('jp_rat_info_dd', byId(stRatInfo, 'buin'), 'kagero_dd', 4, 'DD');
+  stRatInfo.fleets.push(ratInfoFleet);
+  const ratInfoOk = api.ratTransportCandidateInfo(stRatInfo, ratInfoFleet);
+  check('表示細部: 鼠輸送候補ありは総数・適格・理由なしでラッパーと一致する',
+    ratInfoOk.eligibleFleet && ratInfoOk.zeroReason === null
+    && ratInfoOk.totalCandidates === ratInfoOk.candidates.length && ratInfoOk.totalCandidates >= 1
+    && ratInfoOk.candidates.some((x) => x.base.id === 'kolombangara')
+    && api.ratTransportCandidates(stRatInfo, ratInfoFleet).length === ratInfoOk.totalCandidates,
+    JSON.stringify({ total: ratInfoOk.totalCandidates }));
+  check('表示細部: 鼠輸送見積もりは理由コードを持つ',
+    api.ratTransportQuote(stRatInfo, ratInfoFleet, 'guadalcanal').reasonCode === 'target_not_friendly'
+    && api.ratTransportQuote(stRatInfo, ratInfoFleet, 'rabaul', { arrivalRate: 0.9 }).reasonCode === 'arrival_sufficient'
+    && api.ratTransportQuote(stRatInfo, ratInfoFleet, 'tokyo', { arrivalRate: 0.2 }).reasonCode === 'out_of_range');
+  const bbInfoFleet = mkFleet('jp_rat_info_bb', byId(stRatInfo, 'buin'), 'yamato_bb', 1, 'BB');
+  stRatInfo.fleets.push(bbInfoFleet);
+  const ratInfoIneligible = api.ratTransportCandidateInfo(stRatInfo, bbInfoFleet);
+  ratInfoFleet.fuel = 0;
+  const ratInfoLowFuel = api.ratTransportCandidateInfo(stRatInfo, ratInfoFleet);
+  ratInfoFleet.fuel = 1000;
+  check('表示細部: 艦隊側前提を宛先より先に判定し不適格艦隊は適格扱いしない',
+    !ratInfoIneligible.eligibleFleet && ratInfoIneligible.zeroReason.code === 'ineligible_ships'
+    && !ratInfoLowFuel.eligibleFleet && ratInfoLowFuel.zeroReason.code === 'low_fuel',
+    JSON.stringify({ ratInfoIneligible: ratInfoIneligible.zeroReason, ratInfoLowFuel: ratInfoLowFuel.zeroReason }));
+  // 理由の優先順位は到達率を差し替えて決定的に見る（敵港は集計に入れない）
+  const origArrivalRat = hist.seaSupplyArrival;
+  const withRates = (rates, fn) => {
+    hist.seaSupplyArrival = () => ({ byBase: Object.fromEntries(
+      Object.entries(rates).map(([id, rate]) => [id, { rate, path: [id] }])) });
+    try { return fn(); } finally { hist.seaSupplyArrival = origArrivalRat; }
+  };
+  byId(stRatInfo, 'buin').ammo = 100; byId(stRatInfo, 'buin').food = 100;
+  const ratInfoBlocked = withRates({ kolombangara: 0.2, guadalcanal: 0.1 },
+    () => api.ratTransportCandidateInfo(stRatInfo, ratInfoFleet));
+  byId(stRatInfo, 'buin').ammo = 1000; byId(stRatInfo, 'buin').food = 1000;
+  const ratInfoOutRange = withRates({ tokyo: 0.2, guadalcanal: 0.1 },
+    () => api.ratTransportCandidateInfo(stRatInfo, ratInfoFleet));
+  const ratInfoNoDemand = withRates({ guadalcanal: 0.1 },
+    () => api.ratTransportCandidateInfo(stRatInfo, ratInfoFleet));
+  check('表示細部: 鼠輸送候補ゼロ理由は需要港の阻害・圏外・不要の優先順で敵名を出さない',
+    ratInfoBlocked.zeroReason.code === 'demand_blocked'
+    && ratInfoBlocked.zeroReason.reasonCode === 'home_stock_insufficient'
+    && ratInfoBlocked.zeroReason.targetId === 'kolombangara'
+    && ratInfoOutRange.zeroReason.code === 'demand_out_of_range'
+    && ratInfoOutRange.zeroReason.targetId === 'tokyo' && ratInfoOutRange.zeroReason.distNm > 1200
+    && ratInfoNoDemand.zeroReason.code === 'no_demand_in_range'
+    && [ratInfoBlocked, ratInfoOutRange, ratInfoNoDemand]
+      .every((x) => !x.zeroReason.text.includes(byId(stRatInfo, 'guadalcanal').short)),
+    JSON.stringify({ blocked: ratInfoBlocked.zeroReason, out: ratInfoOutRange.zeroReason,
+      noDemand: ratInfoNoDemand.zeroReason }));
+  check('表示細部: 艦隊詳細は候補ゼロ理由1行と候補5件以上のほかN件を出す',
+    appSrc3.includes('ratTransportCandidateInfo') && appSrc3.includes('鼠輸送: 候補なし')
+    && appSrc3.includes('totalCandidates >= 5') && appSrc3.includes('ほか${ratInfo.totalCandidates'));
+  // 遮断Δ: 代替経路のある下流はΔゼロ、唯一の中継は大Δで上限内・帯粒度
+  const stCutDelta = mkSolomon();
+  const cutDeltaBuin = ai.invasionSupplyCutInfo(stCutDelta, 'US', byId(stCutDelta, 'buin'));
+  const cutDeltaRabaul = ai.invasionSupplyCutInfo(stCutDelta, 'US', byId(stCutDelta, 'rabaul'));
+  check('表示細部: 遮断加算はΔゼロなら0・大Δのラバウルは放置閾値を超え上限内',
+    cutDeltaBuin.downstreamCount >= 1 && cutDeltaBuin.downstreamDelta === 0
+    && cutDeltaBuin.cutScore === 0
+    && cutDeltaRabaul.downstreamDelta > 0 && cutDeltaRabaul.cutScore > 80
+    && cutDeltaRabaul.cutScore <= 260
+    && Math.abs(cutDeltaRabaul.downstreamDelta * 10
+      - Math.round(cutDeltaRabaul.downstreamDelta * 10)) < 1e-9,
+    JSON.stringify({ cutDeltaBuin, cutDeltaRabaul }));
+  // 反実仮想は状態・通常キャッシュを汚染しない
+  const arrivalBefore = hist.seaSupplyArrival(stCutDelta, 'JP');
+  const arrivalCounter = hist.seaSupplyArrival(stCutDelta, 'JP',
+    { ownerOverride: { rabaul: 'US' } });
+  const arrivalAfter = hist.seaSupplyArrival(stCutDelta, 'JP');
+  check('表示細部: 所有者上書きは状態を変えず通常キャッシュを汚染しない',
+    byId(stCutDelta, 'rabaul').owner === 'JP' && arrivalBefore === arrivalAfter
+    && arrivalCounter !== arrivalBefore);
+  // 下流なしは反実仮想を計算せず、目標別キャッシュは評価内だけで効く・上限260
+  let arrivalCalls = 0;
+  hist.seaSupplyArrival = (stArg, sideArg, optsArg) => {
+    arrivalCalls += 1;
+    const counter = Boolean(optsArg?.ownerOverride);
+    return { byBase: Object.fromEntries(stArg.bases.map((b) => [b.id,
+      { rate: counter ? 0 : 1, path: ['rabaul', b.id] }])) };
+  };
+  let cutCap = null, cutCapAgain = null, callsAfterCap = 0, cutNoDownstream = null, callsNoDownstream = 0;
+  try {
+    const cutCache = new Map();
+    cutCap = ai.invasionSupplyCutInfo(stCutDelta, 'US', byId(stCutDelta, 'rabaul'), cutCache);
+    cutCapAgain = ai.invasionSupplyCutInfo(stCutDelta, 'US', byId(stCutDelta, 'rabaul'), cutCache);
+    callsAfterCap = arrivalCalls;
+    arrivalCalls = 0;
+    hist.seaSupplyArrival = () => { arrivalCalls += 1; return { byBase: {} }; };
+    cutNoDownstream = ai.invasionSupplyCutInfo(stCutDelta, 'US', byId(stCutDelta, 'kolombangara'));
+    callsNoDownstream = arrivalCalls;
+  } finally { hist.seaSupplyArrival = origArrivalRat; }
+  check('表示細部: 遮断加算は上限260・評価内キャッシュ再利用・下流なしは反実仮想なし',
+    cutCap.cutScore === 260 && cutCapAgain.cutScore === 260 && callsAfterCap === 2
+    && cutNoDownstream.downstreamCount === 0 && callsNoDownstream === 1,
+    JSON.stringify({ cutCap, callsAfterCap, callsNoDownstream }));
 } catch (e) { check('封鎖第3段階回帰', false, e.stack); }
 
 

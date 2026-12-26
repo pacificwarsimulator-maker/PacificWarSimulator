@@ -70,3 +70,10 @@
 - push直前に `npm install` 後 `eslint data game map ui tools` とスモーク全件（`node tools/smoke-test.js`）を再実行する。スモークのシード再現性の揺れが出た場合は再実行で切り分ける。
 - push形式：`/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`（承認カードは本人が承認）。
 - push後にmain先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できない場合は未確認と明記する。
+
+### push結果（2026-12-26 23:45 JST）
+- コミット `b31072f228dd7787d1d4997240c6232e92835c53`（main、承認カード承認済み）。メッセージ：「駐機機掃射被害の実測記録と修正1〜3（報告行・護衛掃射寄与・上限緩和）」。
+- push対象9ファイル（変更7＋新規2）。push前にmain先頭 `0f5d54c` を確認し、push後にmain先頭が `b31072f` になっていることを読み戻して確認した。新バージョンは `v=20261226-my4ixf6w`、374拠点、カタログ全1,229件、登録済みイラスト85枚。
+- push直前検証：`npm install` 後 `eslint data game map ui tools` でESLintクリーン、スモーク全セクション合格（「全て合格」、実時間約2分51秒）。シード再現性の揺れは出なかった。
+- 公開ページは応答しスタート画面が表示されるが、取得コピーはpush前のもの（2026-12-26 14:25 UTC取得）でバージョン文字列も本文に含まれないため、新バージョンの配信そのものは未確認。CI緑化もActions結果の読み取り手段がこの経路にないため未確認。実機・実ブラウザ目視も未確認。
+- 未pushで残るのは本記録のこのpush結果追記のみ（次回pushに含められる）。

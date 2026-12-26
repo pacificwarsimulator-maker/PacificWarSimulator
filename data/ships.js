@@ -676,7 +676,19 @@
       namePool: ['エンプレス・オブ・オーストラリア', 'エンプレス・オブ・ジャパン',
         'エンプレス・オブ・カナダ', 'エンプレス・オブ・ロシア',
         'エンプレス・オブ・アジア', 'アクィタニア'],
-      note: '大型客船を徴用した高速兵員輸送船。エンプレス・オブ・アジアをはじめとする定期客船は、数千名級の兵員を高速で運べる一方、重装備の揚陸には向かず、燃料消費も大きく、航空優勢のない海域では脆い。徴用できる大型客船の数自体が限られるため生涯6隻までで、沈んだ船の名は戻らない。' }
+      note: '大型客船を徴用した高速兵員輸送船。エンプレス・オブ・アジアをはじめとする定期客船は、数千名級の兵員を高速で運べる一方、重装備の揚陸には向かず、燃料消費も大きく、航空優勢のない海域では脆い。徴用できる大型客船の数自体が限られるため生涯6隻までで、沈んだ船の名は戻らない。' },
+    // インド・セイロン・海峡植民地沿岸徴用船（2026-12-26）: インド沿岸・ベンガル湾・
+    // セイロン・マレー方面の小型沿岸船を現地で徴用する別枠。通常の英国
+    // 徴用輸送船より小さい代わりに船腹引き出しも小さい。徴用できる港は
+    // インド・セイロン・シンガポール方面に限定し、シンガポール陥落後は
+    // 同港では徴用できずインド側の港でのみ続行できる。生涯12隻。
+    { owner: 'UK', classKey: 'uk_india_coastal_tp', name: 'インド・セイロン・海峡植民地沿岸徴用船',
+      speeds: [7, 9, 11.5], aa: 1, cargo: 6, landing: 1, buoyancy: 24,
+      tonnage: 3000, days: 24, cost: { iron: 14, cement: 7, ammo: 7 },
+      skilled: 90, crewNeed: 80, fuelUseMul: 0.95, minYear: 1939, lifetimeCap: 12, refitOptions: ['aa_defense'],
+      allowedBaseIds: ['bombay', 'karachi', 'calcutta', 'madras', 'chittagong',
+        'colombo', 'trincomalee', 'penang', 'singapore'],
+      note: 'インド沿岸・ベンガル湾・セイロン・マレー方面で現地徴用する小型沿岸船。浅い港や小規模な港への出入りに向くが、積載は通常の英国徴用輸送船の半分で速力も低い。徴用できるのはボンベイ・カラチ・カルカッタ・マドラス・チッタゴン・コロンボ・トリンコマリー・ペナン・シンガポールの各港のみで、生涯12隻まで。' }
   ];
   const requisitionClassFromDef = (owner, def) => mkClass(owner, def.name, 'TP', 'aux', def.speeds,
     [def.aa, 0, def.cargo, def.landing], [def.buoyancy, 0, 0], [0, 0],
@@ -687,7 +699,8 @@
       requisition: { owner, tonnage: def.tonnage, days: def.days, cost: { ...def.cost }, skilled: def.skilled,
         ...(def.minYear ? { minYear: def.minYear } : {}),
         ...(def.lifetimeCap ? { lifetimeCap: def.lifetimeCap } : {}),
-        ...(def.namePool ? { namePool: [...def.namePool] } : {}) } });
+        ...(def.namePool ? { namePool: [...def.namePool] } : {}),
+        ...(def.allowedBaseIds ? { allowedBaseIds: [...def.allowedBaseIds] } : {}) } });
   registerShipClasses(Object.fromEntries([
     ...Object.entries(REQUISITIONED_TRANSPORT_DEFS).map(([owner, def]) => [def.classKey, requisitionClassFromDef(owner, def)]),
     ...EXTRA_REQUISITION_DEFS.map((def) => [def.classKey, requisitionClassFromDef(def.owner, def)])

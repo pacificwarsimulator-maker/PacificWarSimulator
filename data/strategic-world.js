@@ -1297,7 +1297,7 @@
         ['ninghai_cl',2],['ao_high_speed',8],
         // 英国輸送船（2026-12-20）: 徴用客船は史実艦名プール6隻、
         // グレン級は史実4隻が生涯上限。デール級は東洋配分の同時保有上限。
-        ['uk_hmt_liner_tp',6],['uk_glen_lsi',4],
+        ['uk_hmt_liner_tp',6],['uk_glen_lsi',4],['uk_india_coastal_tp',12],
         // 河川艦艇（2026-12-22 河川港第1段階）: 史実隻数を生涯上限にする
         ['ataka_gunboat',1],['uji_gunboat',2],['fushimi_gunboat',2],['seta_gunboat',4],
         ['luzon_gunboat',2],['panay_gunboat',2],['guam_gunboat',2],['uk_falcon_gunboat',1],
@@ -1471,11 +1471,25 @@
       const ledgerSum = Object.keys(st.limitedUnitLedger || {})
         .reduce((a, s) => a + limitedKeysOf(kind, key)
           .reduce((m, k) => Math.max(m, finiteCount(st.limitedUnitLedger[s]?.[`${kind}:${k}`])), 0), 0);
+      // 生涯台帳＋未納入キューを合算する（台帳11・キュー1で13隻目を
+      // 開始できないように。保有分は台帳に含まれるため二重計上しない）
+      const queuedShips = cap.mode === 'lifetime'
+        ? (st.buildQueue || []).filter((q) => q && q.kind !== 'merchantCargo'
+          && q.kind !== 'merchantTanker' && limitedKeysOf(kind, key).includes(q.classKey)).length
+        : 0;
       used = Math.max(ensureLimitedLedger(st, side, kind, key), ledgerSum,
-        countLimitedHoldings(st, null, kind, key));
+        countLimitedHoldings(st, null, kind, key),
+        cap.mode === 'lifetime' ? ledgerSum + queuedShips : 0);
     } else {
+      const queuedItems = cap.mode === 'lifetime'
+        ? (st.factoryQueue || []).filter((q) => q && q.kind === kind
+          && limitedKeysOf(kind, key).includes(q.itemKey))
+          .reduce((a, q) => a + finiteCount(q.lotSize), 0)
+        : 0;
       used = Math.max(ensureLimitedLedger(st, side, kind, key),
-        countLimitedHoldings(st, side, kind, key));
+        countLimitedHoldings(st, side, kind, key),
+        cap.mode === 'lifetime'
+          ? ensureLimitedLedger(st, side, kind, key) + queuedItems : 0);
     }
     return Math.max(0, cap.total - used);
   }

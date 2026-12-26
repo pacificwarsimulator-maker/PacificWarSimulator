@@ -2359,4 +2359,367 @@ try {
     && histSrc46.includes("estimatedRoles||'').includes('潜水')"));
 } catch (e) { check('真値漏れ同種欠陥4〜6回帰', false, e.stack); }
 
+// AI細部5件（2026-12-26）: 港1→2枠予約・資材航路、特設艦艇/AO造船、
+// 大改装レーン、AI洋上給油、燃料会計統一の回帰
+console.log('[AI細部5件] 回帰');
+try {
+  const ai1226 = globalThis.SolomonStrategicAI;
+  const hist1226 = globalThis.SolomonHistorical;
+  const econ1226 = globalThis.SolomonStrategicEconomy;
+  const logi1226 = globalThis.SolomonLogistics;
+  const ships1226 = globalThis.SolomonShips;
+  const wx1226 = globalThis.SolomonWeather;
+  wx1226.setDate(1, 15, 1938, 12345); // 好天（16N/144Eで移送倍率1）
+  const mkState1226 = (year) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'US');
+    hist1226.ensureHistoricalSystems(st);
+    st.eraYear = year;
+    return st;
+  };
+  const rich1226 = (st) => st.bases.forEach((b) => {
+    b.iron = 99999; b.cement = 99999; b.heavyOil = 99999; b.ammo = 99999;
+    b.machineTools = 9999; b.manpower = 9999999; b.skilled = 999999;
+  });
+  const mkFleet1226 = (st, owner, id, classKey, n, extra = {}) => {
+    const base = st.bases.find((b) => b.owner === owner) || st.bases[0];
+    const fleet = { id, name: id, short: id, owner, type: 'DD',
+      formation: 'double_column', lat: base.lat, lon: base.lon,
+      dockedBaseId: base.id, speedMode: 'cruise', radioSilence: true,
+      fuel: 1000, maxFuel: 1200, baseFuelPerHour: 8, maxShips: 20,
+      waypoints: [], cargoLoad: {}, troopLoad: [],
+      ships: Array.from({ length: n }, (_, i) => ({ name: `${id}_${i}`,
+        classKey, mods: [], airUnits: {} })), ...extra };
+    st.fleets.push(fleet);
+    return fleet;
+  };
+  const doctrine1226 = { desiredFleetCount: 6, mobilizationYear: 1937,
+    shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'PB', 'SS', 'TP'] };
+
+  // 1a. 港枠予約: 資材不足のみの港候補がある間、飛行場拡張は同時1件まで
+  {
+    const setupIndustry = (tinCement, runningAir) => {
+      const st = mkState1226(1940);
+      const tin = st.bases.find((b) => b.id === 'tinian');
+      const air = st.bases.find((b) => b.owner === 'JP' && (b.portLv || 0) === 2
+        && (b.airbaseLv || 0) === 1 && (b.maxAirbaseLv || 0) >= 2);
+      st.bases.forEach((b) => {
+        if (b.owner === 'JP' && b !== tin && b !== air) b.owner = 'NEUTRAL';
+      });
+      Object.assign(tin, { cement: tinCement, iron: 500, ammo: 500, food: 500 });
+      Object.assign(air, { cement: 5000, iron: 5000, ammo: 500, food: 500 });
+      if (!(air.groundUnits || []).some((u) => u.owner === 'JP')) {
+        air.groundUnits = [{ id: 'g1226', owner: 'JP', manpower: 1000,
+          marching: false, equipment: {} }];
+      }
+      st.facilityQueue = runningAir ? [{ id: 'run_air1226', owner: 'JP',
+        kind: 'baseExpansion', expansionKind: 'airfield',
+        baseId: 'somewhere_else', daysLeft: 100 }] : [];
+      ai1226.runAiIndustry(st, 'JP', 1940, []);
+      return st.facilityQueue.filter((q) => q.kind === 'baseExpansion');
+    };
+    const reserved = setupIndustry(100, true);
+    check('AI港1→2: 資材不足のみの港候補で飛行場拡張2件目を予約ブロック',
+      reserved.length === 1 && reserved[0].id === 'run_air1226',
+      JSON.stringify(reserved.map((q) => [q.expansionKind, q.baseId])));
+    const firstAir = setupIndustry(100, false);
+    check('AI港1→2: 飛行場拡張1件目は従来どおり開始できる',
+      firstAir.length === 1 && firstAir[0].expansionKind === 'airfield',
+      JSON.stringify(firstAir.map((q) => [q.expansionKind, q.baseId])));
+    const portStarts = setupIndustry(500, true);
+    check('AI港1→2: 資材が揃えば予約枠で港拡張を開始できる',
+      portStarts.some((q) => q.expansionKind === 'port' && q.baseId === 'tinian'),
+      JSON.stringify(portStarts.map((q) => [q.expansionKind, q.baseId])));
+  }
+
+  // 1b. 港資材航路: 通常需要門以下でも守備ある港Lv1へ航路、無守備は対象外
+  {
+    const setupRoute = (guarded) => {
+      const st = mkState1226(1940);
+      st.autoConvoys = [];
+      st.bases.forEach((b) => {
+        if (b.owner === 'JP') {
+          b.cement = Math.max(b.cement || 0, 1000);
+          b.iron = Math.max(b.iron || 0, 1000);
+          b.ammo = Math.max(b.ammo || 0, 600);
+          b.food = Math.max(b.food || 0, 600);
+        }
+      });
+      const tin = st.bases.find((b) => b.id === 'tinian');
+      tin.cement = 100; tin.iron = 500;
+      if (!guarded) { tin.groundUnits = []; tin.airUnits = {}; }
+      const need = ai1226.aiFrontPortNeed(st, tin);
+      const mat = ai1226.aiPortExpansionMaterialNeed(st, tin);
+      const tokyo = st.bases.find((b) => b.id === 'tokyo');
+      for (let i = 1; i <= 3; i++) {
+        st.fleets.push({ id: `jp_wait_tp1226_${i}`, name: `待機輸送${i}`,
+          short: `待機${i}`, owner: 'JP', type: 'TP',
+          formation: 'double_column', lat: tokyo.lat, lon: tokyo.lon,
+          dockedBaseId: 'tokyo', speedMode: 'cruise', radioSilence: true,
+          fuel: 1000, maxFuel: 1200, baseFuelPerHour: 8, maxShips: 20,
+          waypoints: [], cargoLoad: {}, troopLoad: [],
+          ships: [{ name: `待機輸送船${i}号`, classKey: 'tp_transport',
+            mods: [], airUnits: {} }] });
+      }
+      ai1226.runAiTransportAssignment(st, 'JP', false);
+      return { st, need, mat };
+    };
+    const guarded = setupRoute(true);
+    check('AI港1→2: 需要門以下でも港資材不足で航路候補化し新設する',
+      guarded.need <= 320 && guarded.mat > 0
+      && guarded.st.autoConvoys.some((r) => r.owner === 'JP'
+        && r.toBaseId === 'tinian'),
+      JSON.stringify({ need: guarded.need, mat: guarded.mat,
+        routes: guarded.st.autoConvoys.map((r) => r.toBaseId) }));
+    const unguarded = setupRoute(false);
+    check('AI港1→2: 無守備・無航空の小拠点は資材需要の対象外',
+      unguarded.mat === 0
+      && !unguarded.st.autoConvoys.some((r) => r.toBaseId === 'tinian'),
+      JSON.stringify({ mat: unguarded.mat,
+        routes: unguarded.st.autoConvoys.map((r) => r.toBaseId) }));
+  }
+
+  // 2. 特設艦艇・AO造船
+  {
+    const setupBuild = (year) => {
+      const st = mkState1226(year);
+      st.buildQueue = [];
+      rich1226(st);
+      return st;
+    };
+    const added1226 = (st, side) => st.buildQueue
+      .filter((q) => q.owner === side).map((q) => q.classKey);
+    // 総艦数上限でもPB目標未満ならPB着工だけ例外
+    let st = setupBuild(1942);
+    st.fleets = st.fleets.filter((f) => f.owner !== 'JP');
+    mkFleet1226(st, 'JP', 'fill_dd1226', 'kagero_dd', 55);
+    mkFleet1226(st, 'JP', 'fill_ao1226', 'ao_high_speed', 1);
+    ai1226.runAiShipbuilding(st, 'JP', doctrine1226, true);
+    const pbJobs = added1226(st, 'JP');
+    check('AI特設: 総艦数上限でもPB目標未満ならPB着工が例外許可される',
+      pbJobs.length > 0
+      && pbJobs.every((k) => ships1226.SHIP_CLASSES[k]?.role === 'PB')
+      && pbJobs.some((k) => ['aux_gunboat', 'aux_subchaser'].includes(k)),
+      pbJobs.join(','));
+    // PB目標到達＋AO保有ありなら上限で追加着工しない
+    st = setupBuild(1942);
+    st.fleets = st.fleets.filter((f) => f.owner !== 'JP');
+    mkFleet1226(st, 'JP', 'fill_dd1226', 'kagero_dd', 50);
+    mkFleet1226(st, 'JP', 'fill_pb1226', 'aux_gunboat', 12);
+    mkFleet1226(st, 'JP', 'fill_ao1226', 'ao_high_speed', 1);
+    ai1226.runAiShipbuilding(st, 'JP', doctrine1226, true);
+    check('AI特設: PB目標到達後は上限例外で追加着工しない',
+      added1226(st, 'JP').length === 0, added1226(st, 'JP').join(','));
+    // AO保有0・交戦中は上限でもAO1隻だけ例外
+    st = setupBuild(1942);
+    st.fleets = st.fleets.filter((f) => f.owner !== 'JP');
+    mkFleet1226(st, 'JP', 'fill_dd1226', 'kagero_dd', 50);
+    mkFleet1226(st, 'JP', 'fill_pb1226', 'aux_gunboat', 12);
+    ai1226.runAiShipbuilding(st, 'JP', doctrine1226, true);
+    check('AI特設: AO保有0・交戦中は上限でもAO着工が例外許可される',
+      added1226(st, 'JP').length === 1
+      && ships1226.SHIP_CLASSES[added1226(st, 'JP')[0]]?.role === 'AO',
+      added1226(st, 'JP').join(','));
+    // 河川優先: 河川正面では特設より河川艦艇が先
+    st = setupBuild(1937);
+    st.eraMonth = 7;
+    hist1226.setPair(st, 'SU', 'MAN',
+      { war: true, alignment: 'hostile', relation: -100 });
+    const amur = st.fleets.find((f) => f.id === 'su_1935_amur');
+    st.fleets = [amur];
+    ai1226.runAiShipbuilding(st, 'SU', doctrine1226, true);
+    check('AI特設: 河川目標未充足では河川艦艇が特設ボーナスより優先',
+      added1226(st, 'SU').length > 0
+      && ships1226.SHIP_CLASSES[added1226(st, 'SU')[0]]?.riverine === true,
+      added1226(st, 'SU').join(','));
+    // 船腹下限: 下限を切る特設起工はしない（非特設PBへ回る）
+    st = setupBuild(1938);
+    st.fleets = st.fleets.filter((f) => f.owner !== 'JP');
+    mkFleet1226(st, 'JP', 'river1226', 'seta_gunboat', 8);
+    mkFleet1226(st, 'JP', 'fill_dd1226', 'kagero_dd', 40);
+    mkFleet1226(st, 'JP', 'fill_ao1226', 'ao_high_speed', 1);
+    st.historical.shipping.JP.cargo = hist1226.SHIPPING_BASE.JP.cargo * 0.25 + 100;
+    ai1226.runAiShipbuilding(st, 'JP', doctrine1226, false);
+    check('AI特設: 船腹下限を切る場合は特設艦艇を起工しない',
+      added1226(st, 'JP').length > 0
+      && !added1226(st, 'JP').some((k) => ['aux_gunboat', 'aux_subchaser'].includes(k)),
+      added1226(st, 'JP').join(','));
+    // 満州国制限: 特設駆潜艇はカタログに無く起工されない
+    st = setupBuild(1938);
+    const manCat = world.getAvailableBuildCatalog(st, 'MAN').map((c) => c.classKey);
+    st.fleets = st.fleets.filter((f) => f.owner !== 'MAN');
+    st.bases.find((b) => b.id === 'dalian').owner = 'MAN';
+    ai1226.runAiShipbuilding(st, 'MAN',
+      { desiredFleetCount: 2, mobilizationYear: 1939,
+        shipPriority: ['PB', 'TP', 'DD'] }, false);
+    check('AI特設: 満州国は特設駆潜艇を建造できない（共有範囲維持）',
+      !manCat.includes('aux_subchaser')
+      && !added1226(st, 'MAN').includes('aux_subchaser'),
+      JSON.stringify({ manCat, jobs: added1226(st, 'MAN') }));
+    // 英国AOは現地建造でなく本土オフマップ枠
+    st = setupBuild(1942);
+    st.fleets = st.fleets.filter((f) => f.owner !== 'UK');
+    mkFleet1226(st, 'UK', 'fill_dd1226', 'tribal_dd', 70);
+    mkFleet1226(st, 'UK', 'fill_pb1226', 'rin_sloop', 12);
+    mkFleet1226(st, 'UK', 'fill_emp1226', 'uk_empire_tp', 2);
+    ai1226.runAiShipbuilding(st, 'UK', doctrine1226, true);
+    check('AI特設: 英国AOは上限例外でも本土オフマップ枠で起工する',
+      (st.ukOffmap?.queue || []).some((q) => q.kind === 'ship'
+        && ships1226.SHIP_CLASSES[q.classKey]?.role === 'AO')
+      && !added1226(st, 'UK').some((k) => ships1226.SHIP_CLASSES[k]?.role === 'AO'),
+      JSON.stringify({ offmap: (st.ukOffmap?.queue || []).map((q) => q.classKey),
+        local: added1226(st, 'UK') }));
+  }
+
+  // 3. 大改装レーン
+  {
+    const st = mkState1226(1944);
+    rich1226(st);
+    st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []),
+      'jp_nav_shinano_conv', 'jp_nav_treaty_exit'];
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    const fleet = mkFleet1226(st, 'JP', 'refit1226', 'ise_bb', 1,
+      { dockedBaseId: 'tokyo', lat: tokyo.lat, lon: tokyo.lon });
+    fleet.ships = [
+      { name: '伊勢', classKey: 'ise_bb', mods: [], airUnits: {} },
+      { name: '千歳', classKey: 'chitose_cs', mods: [], airUnits: {} },
+      { name: '球磨', classKey: 'kuma_cl', mods: [], airUnits: {} },
+      { name: '大和', classKey: 'yamato_bb', mods: [], airUnits: {} },
+      { name: '最上', classKey: 'mogami_cl', mods: [], airUnits: {} },
+    ];
+    st.fleets = st.fleets.filter((f) => f.owner !== 'JP' || f === fleet);
+    const yamatoQuote = econ1226.quoteShipRefit(fleet.ships[3],
+      'yamato_carrier_conversion', tokyo, st, { ownerSide: 'JP' });
+    const caQuote = econ1226.quoteShipRefit(fleet.ships[4],
+      'ca_20cm_refit', tokyo, st, { ownerSide: 'JP' });
+    const r1 = ai1226.runAiShipRefits(st, 'JP', []);
+    const large1 = fleet.ships.filter((s) => s.refitJob
+      && s.refitJob.totalDays > 120 && s.refitJob.totalDays <= 360);
+    const r2 = ai1226.runAiShipRefits(st, 'JP', []);
+    const r3 = ai1226.runAiShipRefits(st, 'JP', []);
+    const largeAll = fleet.ships.filter((s) => s.refitJob
+      && s.refitJob.totalDays > 120 && s.refitJob.totalDays <= 360);
+    check('大改装レーン: 121〜360日変換改装は同時1隻・通常改装は内数で可',
+      r1 === 1 && large1.length === 1 && r2 === 1 && r3 === 0
+      && largeAll.length === 1
+      && fleet.ships.filter((s) => s.refitJob).length === 2,
+      JSON.stringify(fleet.ships.map((s) => [s.name,
+        s.refitJob?.presetKey, s.refitJob?.totalDays])));
+    check('大改装レーン: 大和型空母化900日はAI自発対象外',
+      yamatoQuote.ok && yamatoQuote.days === 900 && !fleet.ships[3].refitJob,
+      JSON.stringify({ ok: yamatoQuote.ok, days: yamatoQuote.days }));
+    check('大改装レーン: ca_20cm_refitは実工期180日で判定され対象外',
+      caQuote.ok && caQuote.days === 180 && !fleet.ships[4].refitJob,
+      JSON.stringify({ ok: caQuote.ok, days: caQuote.days,
+        presetDays: ships1226.REFIT_PRESETS.ca_20cm_refit.days }));
+  }
+
+  // 4・5. 燃料会計統一とAI洋上給油
+  {
+    const mkShipFleet = (id, owner, fuel, cargoLoad, classKey, extra = {}) => ({
+      id, name: id, short: id, owner, type: 'DD', formation: 'double_column',
+      lat: 16, lon: 144, dockedBaseId: null, speedMode: 'cruise',
+      radioSilence: true, fuel, maxFuel: 1000, baseFuelPerHour: 8,
+      maxShips: 20, waypoints: [], cargoLoad, troopLoad: [],
+      ships: [{ name: `${id}艦`, classKey, mods: [], airUnits: {} }], ...extra });
+    // 燃料0＋積載燃料で移動消費できる（積載→艦隊燃料の順）
+    const f0 = mkShipFleet('f0_1226', 'JP', 0, { heavyOil: 400 }, 'kagero_dd');
+    const usable0 = logi1226.fleetUsableFuel(f0);
+    const consumed0 = logi1226.consumeFleetUsableFuel(f0, 150);
+    check('燃料会計: 艦隊燃料0でも積載燃料で航行消費できる',
+      usable0.total === 400 && consumed0.fromCargo === 150
+      && f0.fuel === 0 && f0.cargoLoad.heavyOil === 250,
+      JSON.stringify({ usable0, consumed0, cargo: f0.cargoLoad }));
+    // 幻の75%: タンク余剰は同一艦隊の使用可能燃料へ加算しない
+    const fFull = mkShipFleet('ffull_1226', 'JP', 1000, {}, 'ao_high_speed');
+    const usableFull = logi1226.fleetUsableFuel(fFull);
+    const supplyFull = logi1226.getFleetAvailableOilerFuel(fFull);
+    check('燃料会計: タンク余剰の二重計上なし（別艦隊余力のみ）',
+      usableFull.total === 1000 && supplyFull.tankFuel === 750
+      && supplyFull.cargoTotal === 0,
+      JSON.stringify({ usableFull, supplyFull }));
+    // 荒天中止域では積載分0
+    const fStorm = mkShipFleet('fstorm_1226', 'JP', 100,
+      { heavyOil: 400 }, 'kagero_dd');
+    const usableStorm = logi1226.fleetUsableFuel(fStorm, { transferMul: 0.4 });
+    logi1226.consumeFleetUsableFuel(fStorm, 50, { transferMul: 0.4 });
+    check('燃料会計: 荒天中止域では積載燃料を使えない',
+      usableStorm.total === 100 && usableStorm.weatherAbort === true
+      && fStorm.fuel === 50 && fStorm.cargoLoad.heavyOil === 400,
+      JSON.stringify({ usableStorm, fuel: fStorm.fuel,
+        cargo: fStorm.cargoLoad }));
+    // 航路見積もりと共通会計の一致
+    const fRoute = mkShipFleet('froute_1226', 'JP', 0,
+      { heavyOil: 400 }, 'kagero_dd');
+    const stats = logi1226.calcFleetRouteStats(fRoute, [[16, 145]],
+      { mode: 'tactical' });
+    check('燃料会計: 航路見積もりが共通会計と一致する',
+      stats.usableFuel === logi1226.fleetUsableFuel(fRoute).total
+      && stats.cargoFuel === 400 && stats.outOfFuel === false,
+      JSON.stringify(stats));
+    // 戦略移動: 燃料0＋積載で実際に進み積載から引く
+    const stMove = mkState1226(1938);
+    const fMove = mkShipFleet('fmove_1226', 'JP', 0,
+      { heavyOil: 400 }, 'kagero_dd', { waypoints: [[16, 146]] });
+    econ1226.processFleetOpenSeaMovement(fMove, stMove, [], 'JP');
+    check('燃料会計: 戦略移動は燃料0＋積載燃料で進み積載から消費する',
+      fMove.lon > 144 && fMove.fuel === 0 && fMove.cargoLoad.heavyOil < 400,
+      JSON.stringify({ lon: fMove.lon, fuel: fMove.fuel,
+        cargo: fMove.cargoLoad }));
+    // 戦術・委任移動の配線（共通ヘルパー使用）
+    const tacSrc = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+    const transSrc = fs.readFileSync(
+      path.join(root, 'game/tactical-transition.js'), 'utf8');
+    const tacAiSrc = fs.readFileSync(
+      path.join(root, 'game/tactical-ai.js'), 'utf8');
+    const stratAiSrc = fs.readFileSync(
+      path.join(root, 'game/strategic-ai.js'), 'utf8');
+    check('燃料会計: 戦術・委任移動と詳細表示が共通会計へ寄っている',
+      tacSrc.includes('consumeFleetUsableFuel')
+      && tacSrc.includes('積載燃料')
+      && transSrc.includes('consumeFleetUsableFuel')
+      && tacAiSrc.includes('aiRefuelFromNearbyOiler')
+      && stratAiSrc.includes('aiRefuelFromNearbyOiler'));
+    // AI洋上給油: 45nm以内・閾値+0.10未満で給油、任務変更なし・25%上限
+    const target = mkShipFleet('tgt_1226', 'JP', 300, {}, 'kagero_dd');
+    const oiler = mkShipFleet('oil_1226', 'JP', 800,
+      { heavyOil: 2000 }, 'ao_high_speed',
+      { lon: 144.3, waypoints: [[17, 145]] });
+    const refuel = logi1226.aiRefuelFromNearbyOiler(target, [target, oiler],
+      { threshold: 0.35, budgetKey: 'test1226' });
+    check('AI洋上給油: 近くの友軍給油艦隊から最大25%まで給油する',
+      refuel.ok && refuel.transferred > 0 && refuel.transferred <= 250
+      && target.fuel > 300
+      && JSON.stringify(oiler.waypoints) === JSON.stringify([[17, 145]]),
+      JSON.stringify({ refuel, fuel: target.fuel }));
+    const far = mkShipFleet('far_1226', 'JP', 300, {}, 'kagero_dd');
+    const farOiler = mkShipFleet('faroil_1226', 'JP', 800,
+      { heavyOil: 2000 }, 'ao_high_speed', { lon: 146 });
+    const farRes = logi1226.aiRefuelFromNearbyOiler(far, [far, farOiler],
+      { threshold: 0.35, budgetKey: 'test1226far' });
+    const enough = mkShipFleet('enough_1226', 'JP', 600, {}, 'kagero_dd');
+    const enoughRes = logi1226.aiRefuelFromNearbyOiler(enough,
+      [enough, oiler], { threshold: 0.35, budgetKey: 'test1226enough' });
+    const river = mkShipFleet('river_1226', 'JP', 300, {}, 'seta_gunboat');
+    const riverRes = logi1226.aiRefuelFromNearbyOiler(river, [river, oiler],
+      { threshold: 0.35, budgetKey: 'test1226river' });
+    check('AI洋上給油: 45nm超・燃料十分・河川艦艇は対象外',
+      !farRes.ok && far.fuel === 300 && !enoughRes.ok && !riverRes.ok,
+      JSON.stringify({ farRes, enoughRes, riverRes }));
+    // セーブ往復で形式v3維持（積載燃料・給油予算キー込み）
+    const stSave = mkState1226(1942);
+    const saveFleet = mkShipFleet('save_1226', 'JP', 0,
+      { heavyOil: 321 }, 'ao_high_speed');
+    stSave.fleets.push(saveFleet);
+    const raw = api.exportStrategicSaveData(stSave);
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const back = api.importStrategicSaveData(raw);
+    const backFleet = back.fleets.find((f) => f.id === 'save_1226');
+    check('AI細部: セーブ往復で形式v3と積載燃料が維持される',
+      parsed.saveFormatVersion === 3 && back.saveFormatVersion === 3
+      && backFleet && backFleet.cargoLoad.heavyOil === 321,
+      JSON.stringify({ version: parsed.saveFormatVersion,
+        cargo: backFleet?.cargoLoad }));
+  }
+} catch (e) { check('AI細部5件回帰', false, e.stack); }
+
 };

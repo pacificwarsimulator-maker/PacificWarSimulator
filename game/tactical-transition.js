@@ -643,21 +643,30 @@ tac.playerSide = savedSide;
 }
 // 艦隊移動（委任時はAIが付けた針路を進める）
 (tac.fleets || []).forEach((f) => {
-if (!f.waypoints?.length || (f.fuel || 0) <= 0) return;
+if (!f.waypoints?.length) return;
 const spec = logi.getFleetMovementSpec?.(f, tac.factions?.[f.owner]) || { speedKt: 16, fuelPerHour: 10 };
 // 天候第2段階: 荒天では航行が遅くなり燃料消費が増える（潜航中は影響なし）
 if (!(spec.speedKt > 0)) return;
 const wxNav = (f.type === 'SS' && f.subDepth !== 'surface') ? null : global.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
 const effSpeed = spec.speedKt * Math.max(0.1, wxNav?.navMul ?? 1);
 const effFuelPerHour = Math.max(0.01, spec.fuelPerHour * Math.max(0.5, wxNav?.fuelMul ?? 1));
-// 戦術画面と同じく燃料残量で距離を制限し、実航行時間分だけ徴収する
-let rem = effSpeed * Math.min(1, (f.fuel || 0) / effFuelPerHour), steamed = 0;
+// 燃料会計統一: 戦術画面と同じく使用可能燃料（艦隊＋積載×移送倍率）で
+// 距離を制限し、消費は積載→艦隊燃料の順で実航行時間分だけ徴収する
+const usableFuel = logi.fleetUsableFuel
+  ? logi.fleetUsableFuel(f, { transferMul: wxNav?.transferMul ?? 1 }).total
+  : Math.max(0, f.fuel || 0);
+if (usableFuel <= 0) return;
+let rem = effSpeed * Math.min(1, usableFuel / effFuelPerHour), steamed = 0;
 while (rem > 0.01 && f.waypoints.length) {
 const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
 if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
 else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
 }
-if (steamed > 0) f.fuel = Math.max(0, (f.fuel || 0) - (steamed / Math.max(1, effSpeed)) * effFuelPerHour);
+if (steamed > 0) {
+  const spend = (steamed / Math.max(1, effSpeed)) * effFuelPerHour;
+  if (logi.consumeFleetUsableFuel) logi.consumeFleetUsableFuel(f, spend, { transferMul: wxNav?.transferMul ?? 1 });
+  else f.fuel = Math.max(0, (f.fuel || 0) - spend);
+}
 });
 logs.push(...(logi.processHourlyWeatherHazard?.(tac, tac.playerSide) || []));
 logs.push(...(logi.processSubmarineHourlyCycle?.(tac.fleets, tac.playerSide) || []));

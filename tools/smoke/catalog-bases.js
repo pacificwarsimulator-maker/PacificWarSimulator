@@ -659,8 +659,8 @@ try {
   const air = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
   const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
   const byOwner = (obj, o) => Object.values(obj).filter((x) => x.owner === o).length;
-  check('英蘭仏・英印: 艦艇UK71・NL22・FR19（河川艦艇ファルコン級・ドゥダール級追加後）（国別徴用輸送船・英国客船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK54・NL25・FR22',
-    byOwner(ships.SHIP_CLASSES, 'UK') === 71 && byOwner(ships.SHIP_CLASSES, 'NL') === 22 && byOwner(ships.SHIP_CLASSES, 'FR') === 19
+  check('英蘭仏・英印: 艦艇UK72・NL22・FR19（インド・海峡植民地沿岸徴用船追加後）（国別徴用輸送船・英国客船・沿岸徴用船・Empire船含む）、航空機UK55・NL25・FR20、陸上UK54・NL25・FR22',
+    byOwner(ships.SHIP_CLASSES, 'UK') === 72 && byOwner(ships.SHIP_CLASSES, 'NL') === 22 && byOwner(ships.SHIP_CLASSES, 'FR') === 19
     && byOwner(air, 'UK') === 55 && byOwner(air, 'NL') === 25 && byOwner(air, 'FR') === 20
     && byOwner(groundAll, 'UK') === 54 && byOwner(groundAll, 'NL') === 25 && byOwner(groundAll, 'FR') === 22);
   check('英蘭仏: 代表兵器が存在しdev・reqTechなし（minYear解禁）',

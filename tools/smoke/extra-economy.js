@@ -2126,6 +2126,78 @@ try {
   check('経済残提案監査: 中国輸入資金は輸入係数0で収入が止まる',
     transport.chinaImportFundsIncome(stCn, { effectivePortWeight: 0, hkOpen: false, atWarJP: true, importFactor: 0 }) === 0
     && summaryCn.totals === undefined);
+  // 表示細部: 英国移管・独伊建造ログは対象国本人プレイヤーのときだけ正確値で出す
+  const mkUkLog = (player) => { const st = mk(1943, 6); st.playerSide = player; st.currentTurn = 100;
+    hist.setPair(st, 'UK', 'DE', { alignment: 'hostile', war: true });
+    const t = off.ensureShippingTransfers(st);
+    t.queue = []; t.credit = { charter: 0, usBuilt: 30000, canada: 0, tanker: 0 };
+    t.totals = { charter: 0, usBuilt: 0, canada: 0, tanker: 0 }; return st; };
+  const logsUkDispatch = []; off.processUkShippingTransfers(mkUkLog('UK'), logsUkDispatch, 3);
+  const logsUsDispatch = []; off.processUkShippingTransfers(mkUkLog('US'), logsUsDispatch, 3);
+  const logsAllyDispatch = []; off.processUkShippingTransfers(mkUkLog('AU'), logsAllyDispatch, 3);
+  const logsEnemyDispatch = []; off.processUkShippingTransfers(mkUkLog('JP'), logsEnemyDispatch, 3);
+  check('表示細部: 英国移管の発送は英国本人・差し引きは米国本人だけにログが出る',
+    logsUkDispatch.some((l) => l.includes('米国建造船（Ocean型・リバティ型等の一部）30,000トン') && l.includes('発送'))
+    && logsUsDispatch.some((l) => l.includes('差し引き')) && !logsUsDispatch.some((l) => l.includes('発送されました'))
+    && logsAllyDispatch.length === 0 && logsEnemyDispatch.length === 0,
+    JSON.stringify({ logsUkDispatch, logsUsDispatch, logsAllyDispatch, logsEnemyDispatch }));
+  const mkUkArrival = (cargo) => { const st = mk(1938, 1); st.playerSide = 'UK'; st.currentTurn = 10;
+    st.historical.shipping.UK.cargo = cargo;
+    const t = off.ensureShippingTransfers(st);
+    t.queue = [{ source: 'charter', tonnage: 30000, daysLeft: 3 }]; return st; };
+  const logsUkArrival = []; off.processUkShippingTransfers(mkUkArrival(1000000), logsUkArrival, 3);
+  const logsUkArrivalZero = []; off.processUkShippingTransfers(mkUkArrival(99999999), logsUkArrivalZero, 3);
+  check('表示細部: 英国移管の到着は出典別に実増加分・上限時は実増加ゼロを出す',
+    logsUkArrival.some((l) => l.includes('接収・用船船30,000トン') && l.includes('実増加29,400トン'))
+    && logsUkArrivalZero.some((l) => l.includes('船腹上限') && l.includes('実増加は0トン')),
+    JSON.stringify({ logsUkArrival, logsUkArrivalZero }));
+  const mkCharterReturn = (returned) => { const st = mk(1945, 10); st.playerSide = 'UK'; st.currentTurn = 50;
+    st.historical.shipping.UK.cargo = 6000000;
+    const t = off.ensureShippingTransfers(st);
+    t.queue = []; t.charterArrived = 30000; t.charterReturned = returned; return st; };
+  const stReturnCross = mkCharterReturn(9500); const logsReturnCross = [];
+  off.processUkShippingTransfers(stReturnCross, logsReturnCross, 3);
+  stReturnCross.currentTurn = 51; const logsReturnNext = [];
+  off.processUkShippingTransfers(stReturnCross, logsReturnNext, 3);
+  const logsReturnNoCross = []; off.processUkShippingTransfers(mkCharterReturn(1000), logsReturnNoCross, 3);
+  check('表示細部: 用船返還は累計1万トンを跨いだときだけログが出る',
+    logsReturnCross.some((l) => l.includes('累計12,000トン'))
+    && logsReturnNext.length === 0 && logsReturnNoCross.length === 0,
+    JSON.stringify({ logsReturnCross, logsReturnNext, logsReturnNoCross }));
+  const mkAxisStart = (player) => { const st = mk(1941, 6); st.playerSide = player;
+    st.historical.shipping.DE.cargo = Math.round(st.historical.shipping.DE.cargo * 0.6);
+    st.historical.shipping.IT.cargo = Math.round(st.historical.shipping.IT.cargo * 0.6); return st; };
+  const logsAxisDe = []; off.processAxisOffmapShipping(mkAxisStart('DE'), logsAxisDe, 3);
+  const logsAxisEnemy = []; off.processAxisOffmapShipping(mkAxisStart('JP'), logsAxisEnemy, 3);
+  check('表示細部: 独伊起工は本人だけに費用・工期付きでログが出る',
+    logsAxisDe.some((l) => l.includes('ドイツで貨物船20,000トンを起工') && l.includes('鉄鋼') && l.includes('工期約240日'))
+    && !logsAxisDe.some((l) => l.includes('イタリアで')) && logsAxisEnemy.length === 0,
+    JSON.stringify({ logsAxisDe, logsAxisEnemy }));
+  const mkAxisArrival = (cargo) => { const st = mk(1941, 6); st.playerSide = 'DE';
+    hist.setPair(st, 'DE', 'UK', { alignment: 'hostile', war: true });
+    st.historical.shipping.DE.cargo = cargo;
+    off.ensureAxisOffmap(st).DE.queue = [{ key: 'cargo', tonnage: 20000, daysLeft: 3,
+      paidCost: { iron: 44, machineTools: 2 }, paidSkilled: 400 }]; return st; };
+  const logsAxisArrival = []; off.processAxisOffmapShipping(mkAxisArrival(100000), logsAxisArrival, 3);
+  const logsAxisArrivalZero = []; off.processAxisOffmapShipping(mkAxisArrival(99999999), logsAxisArrivalZero, 3);
+  check('表示細部: 独伊完成は実増加分・上限時は実増加ゼロを出す',
+    logsAxisArrival.some((l) => l.includes('実増加19,600トン'))
+    && logsAxisArrivalZero.some((l) => l.includes('船腹上限') && l.includes('実増加は0トン')),
+    JSON.stringify({ logsAxisArrival, logsAxisArrivalZero }));
+  const stAxisCancel = mk(1943, 10); stAxisCancel.playerSide = 'IT';
+  hist.setPair(stAxisCancel, 'IT', 'UK', { alignment: 'hostile', war: true });
+  const poolsIt = globalThis.SolomonStrategicTrade.ensureTradePools(stAxisCancel).IT;
+  poolsIt.iron.stock = 100; poolsIt.machineTools.stock = 10;
+  stAxisCancel.historical.mobilization.IT.skilled = 1000;
+  off.ensureAxisOffmap(stAxisCancel).IT.queue = [{ key: 'cargo', tonnage: 15000, daysLeft: 100,
+    paidCost: { iron: 40, machineTools: 2 }, paidSkilled: 300 }];
+  const logsAxisCancel = []; off.processAxisOffmapShipping(stAxisCancel, logsAxisCancel, 3);
+  check('表示細部: 独伊建造中止は原資半分の返還を本人だけにログし実際に戻す',
+    logsAxisCancel.some((l) => l.includes('イタリアの貨物船15,000トンの建造を中止')
+      && l.includes('鉄鋼16・工作機械1・熟練工150名'))
+    && poolsIt.iron.stock === 116 && poolsIt.machineTools.stock === 11
+    && stAxisCancel.historical.mobilization.IT.skilled === 1150,
+    JSON.stringify({ logsAxisCancel, iron: poolsIt.iron.stock }));
   // セーブ往復（新台帳）
   const backCn = econ.importStrategicSaveData(econ.exportStrategicSaveData(stCn));
   check('経済残提案: 輸入資金・移管台帳がセーブ往復で残る',
@@ -2326,5 +2398,284 @@ try {
     && oilOf(backInvested1, 'batavia') === 6 && oilOf(backInvested1, 'tarakan') === 1
     && oilOf(backInvested2, 'batavia') === 6 && oilOf(backInvested2, 'tarakan') === 1);
 } catch (e) { check('監査修正E回帰', false, e.stack); }
+
+
+console.log('[経済・調達＋歴史係数] 占領工期・船腹下限・英国移管・中国資金/兵工廠・沿岸徴用船回帰');
+try {
+  const hist = globalThis.SolomonHistorical, econ = globalThis.SolomonStrategicEconomy,
+    off = globalThis.SolomonStrategicOffmap, transport = globalThis.SolomonStrategicTransport,
+    ai = globalThis.SolomonStrategicAI, stock = globalThis.SolomonStrategicStockpile;
+  const mk = (y = 1935, m = 1, player = 'JP') => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', player);
+    st.eraYear = y; st.eraMonth = m; hist.ensureHistoricalSystems(st); return st;
+  };
+  const give = (b) => { ['iron', 'cement', 'ammo', 'heavyOil', 'machineTools', 'coal', 'aluminum', 'avgas', 'diesel']
+    .forEach((k) => { b[k] = Math.max(b[k] || 0, 5000); }); return b; };
+
+  // 1. 占領逓減工期: 治安70で従来値（作業速度1）、治安低下で施設・艦艇・
+  // 工場（鉄道車両）・港湾拡張の工期が伸びる。表示と実行は同一見積もり。
+  {
+    const st = mk();
+    const tokyo = give(st.bases.find((b) => b.id === 'tokyo'));
+    tokyo.security = 70; delete tokyo.allyBurdenFactor;
+    const fac70 = econ.facilityConstructionQuote(st, tokyo, 'cementPlant', 'JP').days;
+    const entry = world.getAvailableBuildCatalog(st, 'JP')[0];
+    const ship70 = econ.quoteShipConstructionDays(st, tokyo, entry, entry.resourceCost?.iron || 100);
+    const rail70 = stock.startRailVehicleProduction(st, tokyo, 'railWagon', 'JP');
+    const st2 = mk();
+    const tokyo2 = give(st2.bases.find((b) => b.id === 'tokyo'));
+    tokyo2.security = 10; delete tokyo2.allyBurdenFactor;
+    const facLow = econ.facilityConstructionQuote(st2, tokyo2, 'cementPlant', 'JP').days;
+    const shipLow = econ.quoteShipConstructionDays(st2, tokyo2, entry, entry.resourceCost?.iron || 100);
+    const railLow = stock.startRailVehicleProduction(st2, tokyo2, 'railWagon', 'JP');
+    check('占領工期: 治安70で作業速度1・治安低下で施設/艦艇/工場工期が伸びる',
+      econ.occupationWorkRate({ owner: 'JP', security: 70 }) === 1
+      && Math.abs(econ.occupationWorkRate({ owner: 'JP', security: 38 })
+        - Math.sqrt(econ.occupationProductionMul({ owner: 'JP', security: 38 }))) < 1e-9
+      && facLow > fac70 && shipLow > ship70
+      && rail70.ok && railLow.ok && railLow.job.daysLeft > rail70.job.daysLeft,
+      JSON.stringify({ fac70, facLow, ship70, shipLow, rail70: rail70.job?.daysLeft, railLow: railLow.job?.daysLeft }));
+  }
+
+  // 2. 船腹下限: ちょうど25%は可、1トン下回ると不可。客船・特設建造経路も同じ。
+  {
+    const st = mk(1940, 1, 'UK');
+    const bombay = give(st.bases.find((b) => b.id === 'bombay'));
+    const floor = hist.SHIPPING_BASE.UK.cargo * 0.25;
+    st.historical.mobilization.UK.skilled = 100000;
+    st.historical.mobilization.UK.navalCrew = 1000000;
+    st.historical.shipping.UK.cargo = floor + 7000;
+    const qExact = econ.requisitionedTransportQuote(st, bombay, 'UK');
+    st.historical.shipping.UK.cargo = floor + 6999;
+    const qBelow = econ.requisitionedTransportQuote(st, bombay, 'UK');
+    st.historical.shipping.UK.cargo = floor + 14999;
+    const qLiner = econ.requisitionedTransportQuote(st, bombay, 'UK', 'uk_hmt_liner_tp');
+    check('船腹下限: ちょうど初期25%は可・下回る徴用（客船含む）は不可',
+      !qExact.blockers.some((x) => x.includes('25%'))
+      && qBelow.blockers.some((x) => x.includes('25%'))
+      && qLiner.blockers.some((x) => x.includes('25%')),
+      JSON.stringify({ exact: qExact.blockers, below: qBelow.blockers, liner: qLiner.blockers }));
+    // 建造経路（特設輸送船）でも迂回できず、労働力を消費しない
+    const stJ = mk();
+    const yard = give(stJ.bases.find((b) => b.isDockyard && b.owner === 'JP' && (b.portLv || 0) >= 4));
+    const jpFloor = hist.SHIPPING_BASE.JP.cargo * 0.25;
+    const ton = hist.requisitionedClassTonnage('tp_transport');
+    stJ.historical.shipping.JP.cargo = jpFloor + ton - 1;
+    const skilled0 = stJ.historical.mobilization.JP.skilled;
+    const rBuild = econ.startShipConstruction(stJ, yard, 'tp_transport', '', 'JP');
+    check('船腹下限: 特設艦艇の建造経路でも迂回できず労働力を消費しない',
+      ton > 0 && !rBuild.ok && rBuild.reason.includes('25%')
+      && stJ.historical.mobilization.JP.skilled === skilled0,
+      JSON.stringify({ ton, rBuild, skilled0, skilled: stJ.historical.mobilization.JP.skilled }));
+  }
+
+  // 2b. 徴用解除: 屑鉄なし・船腹のみ返還・積載中不可・文面統一
+  {
+    const st = mk(1940, 1, 'UK');
+    const bombay = st.bases.find((b) => b.id === 'bombay');
+    const ship = { name: '沿岸徴用船テスト', classKey: 'uk_india_coastal_tp', mods: [], airUnits: {},
+      paidShippingTonnage: 3000 };
+    const fleet = { id: 'test_coastal_fleet', owner: 'UK', dockedBaseId: 'bombay', ships: [ship], troopLoad: [] };
+    st.fleets.push(fleet);
+    const q = econ.shipScrapQuote(st, fleet, ship, 'UK');
+    fleet.troopLoad = [{ manpower: 100 }];
+    const qLoaded = econ.shipScrapQuote(st, fleet, ship, 'UK');
+    fleet.troopLoad = [];
+    const cargo0 = st.historical.shipping.UK.cargo;
+    const r = econ.scrapShip(st, fleet.id, ship.name, 'UK');
+    check('徴用解除: 文面は商船へ返還・屑鉄なし・船腹のみ戻り積載中は不可',
+      q.actionLabel === '徴用解除（商船へ返還）' && q.scrapIronBack === 0 && q.ironBack === 0
+      && !qLoaded.ok && qLoaded.reason.includes('徴用解除')
+      && r.ok && r.summary.includes('徴用解除') && r.summary.includes('生涯枠も回復しません')
+      && st.historical.shipping.UK.cargo === cargo0 + 3000,
+      JSON.stringify({ q: q.actionLabel, loaded: qLoaded.reason, summary: r.summary }));
+    void bombay;
+  }
+
+  // 3. 英国移管: 前倒し増量と相殺（カナダ削減＋AI目標引き下げ）、長期上限
+  {
+    const T = off.UK_TRANSFER;
+    const offset = (600000 - T.canada.cap)
+      + hist.SHIPPING_BASE.UK.cargo * (0.88 - ai.aiAbstractTargetRatio(mk(), 'UK', 'merchantCargo', true));
+    check('英国移管: 接収用船90万/1800・カナダFort型中心1942年開始30万・相殺が増量以上',
+      T.charter.cap === 900000 && T.charter.perTurn === 1800
+      && T.canada.cap === 300000 && T.canada.from[0] === 1942
+      && T.usBuilt.cap === 1440000 && offset >= T.charter.cap - 360000,
+      JSON.stringify({ T, offset }));
+    const st = mk(1939, 9);
+    hist.setPair(st, 'UK', 'DE', { alignment: 'hostile', war: true });
+    hist.setPair(st, 'JP', 'US', { alignment: 'hostile', war: true });
+    let turn = 1;
+    for (let y = 1939; y <= 1946; y++) {
+      for (let m = 1; m <= 12; m++) {
+        if (y === 1939 && m < 9) continue;
+        st.eraYear = y; st.eraMonth = m;
+        for (let i = 0; i < 10; i++) { st.currentTurn = turn++; off.processUkShippingTransfers(st, [], 3); }
+      }
+    }
+    const tr = off.ensureShippingTransfers(st);
+    const ukCargoPeak = st.historical.shipping.UK.cargo;
+    // 用船返還: 欧州交戦終了後
+    hist.setPair(st, 'UK', 'DE', { alignment: 'neutral', war: false });
+    st.eraYear = 1946; st.eraMonth = 1;
+    for (let i = 0; i < 40; i++) { st.currentTurn = turn++; off.processUkShippingTransfers(st, [], 3); }
+    check('英国移管: 長期推移で各枠上限を超えず、戦後に用船返還が進む',
+      tr.totals.charter <= T.charter.cap && tr.totals.usBuilt <= T.usBuilt.cap
+      && tr.totals.canada <= T.canada.cap && tr.totals.tanker <= T.tanker.cap
+      && tr.totals.charter > 0 && tr.charterReturned > 0,
+      JSON.stringify({ totals: tr.totals, returned: tr.charterReturned, ukCargoPeak }));
+  }
+
+  // 4. 中国輸入資金: 時代係数・収入停止・1942年借款一回限り（旧セーブ含む）
+  {
+    const st = mk(1938, 6);
+    const baseSt = { effectivePortWeight: 10, hkOpen: false, atWarJP: true, importFactor: 1 };
+    const inc1938 = transport.chinaImportFundsIncome(st, { ...baseSt, year: 1938 });
+    const inc1941 = transport.chinaImportFundsIncome(st, { ...baseSt, year: 1941 });
+    const inc1942 = transport.chinaImportFundsIncome(st, { ...baseSt, year: 1942 });
+    const incStop = transport.chinaImportFundsIncome(st, { ...baseSt, year: 1938, importFactor: 0 });
+    check('中国資金: 1937-40年は厚く1941年以降は細り、輸入停止で収入も停止',
+      transport.chinaImportEraFactor(1936) === 1 && transport.chinaImportEraFactor(1940) === 1.2
+      && transport.chinaImportEraFactor(1941) === 0.8 && transport.chinaImportEraFactor(1942) === 0.65
+      && inc1938 > inc1941 && inc1941 > inc1942 && incStop === 0,
+      JSON.stringify({ inc1938, inc1941, inc1942, incStop }));
+    const mkLoan = (y, usJpWar = true) => {
+      const s = mk(y, 6, 'CN');
+      if (usJpWar) hist.setPair(s, 'US', 'JP', { alignment: 'hostile', war: true });
+      // 輸入港を全て失わせ収入ゼロにし、借款だけを見る
+      s.bases.forEach((b) => { if (b.owner === 'CN' && b.id !== 'chongqing') b.owner = 'JP'; });
+      const cp = transport.ensureChinaProcurement(s);
+      cp.importFunds.balance = 100; cp.importFunds.lastTurn = 0;
+      delete cp.importFunds.usLoan1942Received; // 旧セーブ相当
+      transport.ensureChinaProcurement(s);
+      s.currentTurn = 10;
+      const logs = [];
+      transport.processChinaProcurement(s, { year: y, month: 6 }, logs);
+      const after1 = cp.importFunds.balance;
+      s.currentTurn = 11;
+      transport.processChinaProcurement(s, { year: y, month: 6 }, logs);
+      return { cp, after1, logs };
+    };
+    const loan42 = mkLoan(1942);
+    const loan43 = mkLoan(1943); // 1942年以降の旧セーブでも次ターン受領可
+    const loanPeace = mkLoan(1942, false); // 日米和平では発火しない
+    check('中国資金: 1942年米国借款は一回限り最大120・旧セーブでも二重付与なし',
+      loan42.after1 === 220 && loan42.cp.importFunds.balance === 220
+      && loan42.cp.importFunds.usLoanTotal === 120
+      && loan43.after1 === 220 && loan43.cp.importFunds.balance === 220
+      && loanPeace.after1 === 100 && !loanPeace.cp.importFunds.usLoan1942Received,
+      JSON.stringify({ a: loan42.after1, b: loan42.cp.importFunds.balance, c: loan43.after1 }));
+  }
+
+  // 5. 中国兵工廠移転: 条件・合計上限・冪等・重慶喪失不発・二重なし
+  {
+    const mkArsenal = (y) => {
+      const s = mk(y, 6, 'CN');
+      hist.setPair(s, 'CN', 'JP', { alignment: 'hostile', war: true });
+      return s;
+    };
+    const ammoOf = (s, id) => s.bases.find((b) => b.id === id).industry?.ammoFactory || 0;
+    const totalAmmo = (s) => s.bases.filter((b) => b.owner === 'CN')
+      .reduce((a, b) => a + (b.industry?.ammoFactory || 0), 0);
+    const st = mkArsenal(1938);
+    const total0 = totalAmmo(st);
+    transport.processChinaProcurement(st, { year: 1938, month: 6 }, []);
+    const cq1 = ammoOf(st, 'chongqing');
+    st.currentTurn = 99;
+    transport.processChinaProcurement(st, { year: 1938, month: 7 }, []);
+    // 1940年昆明: 合計11Lvのままでは発火せず、主要兵工廠喪失で開く
+    st.currentTurn = 100;
+    transport.processChinaProcurement(st, { year: 1940, month: 6 }, []);
+    const kmBlocked = ammoOf(st, 'kunming');
+    const nanjing = st.bases.find((b) => b.id === 'nanjing');
+    if (nanjing.owner === 'CN') nanjing.owner = 'JP';
+    st.currentTurn = 101;
+    transport.processChinaProcurement(st, { year: 1940, month: 7 }, []);
+    const km1 = ammoOf(st, 'kunming');
+    const stLost = mkArsenal(1938);
+    stLost.bases.find((b) => b.id === 'chongqing').owner = 'JP';
+    transport.processChinaProcurement(stLost, { year: 1938, month: 6 }, []);
+    const st1941 = mkArsenal(1941);
+    st1941.bases.find((b) => b.id === 'chongqing').industry.ammoFactory = 2;
+    st1941.bases.find((b) => b.id === 'kunming').industry.ammoFactory = 2;
+    transport.processChinaProcurement(st1941, { year: 1941, month: 6 }, []);
+    check('兵工廠移転: 1938重慶+1・合計上限で昆明保留・喪失で開通・冪等・重慶喪失不発・1941二重なし',
+      total0 === 10 && cq1 === 1 && ammoOf(st, 'chongqing') === 1
+      && kmBlocked === 0 && km1 === 1 && totalAmmo(st) <= 11
+      && ammoOf(stLost, 'chongqing') === 0
+      && ammoOf(st1941, 'chongqing') === 2 && ammoOf(st1941, 'kunming') === 2,
+      JSON.stringify({ total0, cq1, kmBlocked, km1, total: totalAmmo(st) }));
+  }
+
+  // 6. 沿岸徴用船: 港制限・生涯上限・AI代替（対象港のみ・目標共通）
+  {
+    const st = mk(1940, 1, 'UK');
+    st.historical.mobilization.UK.skilled = 100000;
+    st.historical.mobilization.UK.navalCrew = 1000000;
+    const bombay = give(st.bases.find((b) => b.id === 'bombay'));
+    const hongKong = give(st.bases.find((b) => b.id === 'hong_kong'));
+    const qBombay = econ.requisitionedTransportQuote(st, bombay, 'UK', 'uk_india_coastal_tp');
+    const qHk = econ.requisitionedTransportQuote(st, hongKong, 'UK', 'uk_india_coastal_tp');
+    check('沿岸徴用船: 対象港でのみ見積もり可・対象外港は理由付き不可・生涯12隻',
+      qBombay.spec?.lifetimeCap === 12 && !qBombay.blockers.some((x) => x.includes('対象外'))
+      && qHk.blockers.some((x) => x.includes('インド・セイロン・海峡植民地方面'))
+      && world.limitedCapOf('ship', 'uk_india_coastal_tp')?.total === 12,
+      JSON.stringify({ bombay: qBombay.blockers, hk: qHk.blockers }));
+    // AI代替: 通常徴用は資材不足で取れず、沿岸船だけ取れる状態にする
+    const stAi = mk(1940, 6);
+    stAi.historical.mobilization.UK.skilled = 100000;
+    stAi.historical.mobilization.UK.navalCrew = 1000000;
+    stAi.bases.filter((b) => b.owner === 'UK').forEach((b) => { b.iron = 0; b.cement = 0; b.ammo = 0; });
+    const bombayAi = stAi.bases.find((b) => b.id === 'bombay');
+    bombayAi.iron = 14; bombayAi.cement = 7; bombayAi.ammo = 7;
+    const started = ai.runAiRequisition(stAi, 'UK', true);
+    const coastalJobs = (stAi.buildQueue || []).filter((q) => q.classKey === 'uk_india_coastal_tp');
+    check('沿岸徴用船: AIは対象港でのみ代替使用し輸送目標を二重確保しない',
+      started === 1 && coastalJobs.length === 1 && coastalJobs[0].baseId === 'bombay',
+      JSON.stringify({ started, jobs: coastalJobs.map((q) => [q.classKey, q.baseId]) }));
+  }
+
+  // 7. 実装済み項目の同期確認（係数は変えない）
+  {
+    const inflow = world.OFFMAP_RESOURCE_INFLOW;
+    const wiki = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+    check('実装済み同期: UK/NL鉄鋼流入上限・セメント・Ocean・リバティ/Fort明記',
+      inflow.UK[0].capPerTurn === 99 && inflow.NL[0].capPerTurn === 105
+      && world.REFINING_RECIPES.cementPlant.outputsPerLv.cement === 40
+      && wiki.includes('Ocean型・リバティ型等の一部') && wiki.includes('Fort型中心')
+      && Boolean(globalThis.SolomonShips.SHIP_CLASSES.ro_boat_ss),
+      JSON.stringify({ uk: inflow.UK[0].capPerTurn, nl: inflow.NL[0].capPerTurn }));
+  }
+
+  // 8. 監査2026-12-27: 兵工廠同時発火・生涯台帳＋キュー・支払い記録クランプ
+  {
+    const stSim = mk(1940, 6, 'CN');
+    hist.setPair(stSim, 'CN', 'JP', { alignment: 'hostile', war: true });
+    transport.processChinaProcurement(stSim, { year: 1940, month: 6 }, []);
+    const simTotal = stSim.bases.filter((b) => b.owner === 'CN')
+      .reduce((a, b) => a + (b.industry?.ammoFactory || 0), 0);
+    check('監査: 兵工廠1940年初回判定でも合計11Lvで止まる（同時発火なし）',
+      simTotal === 11, JSON.stringify({ simTotal }));
+    const stCap = mk(1940, 1, 'UK');
+    stCap.limitedUnitLedger = stCap.limitedUnitLedger || {};
+    stCap.limitedUnitLedger.UK = { 'ship:uk_india_coastal_tp': 11 };
+    stCap.buildQueue.push({ id: 'capq', kind: 'requisition', owner: 'UK',
+      baseId: 'bombay', classKey: 'uk_india_coastal_tp', shipName: 'capq', daysLeft: 10 });
+    check('監査: 生涯台帳11＋キュー1で残枠0（13隻目を開始できない）',
+      world.limitedCapRoom(stCap, 'UK', 'ship', 'uk_india_coastal_tp') === 0,
+      JSON.stringify({ room: world.limitedCapRoom(stCap, 'UK', 'ship', 'uk_india_coastal_tp') }));
+    const stPaid = mk(1940, 1, 'UK');
+    const bombayPaid = give(stPaid.bases.find((b) => b.id === 'bombay'));
+    const fleetPaid = { id: 'paidfleet', owner: 'UK', type: 'TP',
+      dockedBaseId: 'bombay', lat: bombayPaid.lat, lon: bombayPaid.lon,
+      cargoLoad: {}, troopLoad: [],
+      ships: [{ name: 'paidship', classKey: 'uk_india_coastal_tp', mods: [],
+        airUnits: {}, paidShippingTonnage: 9999999 }] };
+    stPaid.fleets.push(fleetPaid);
+    const qPaid = econ.shipScrapQuote(stPaid, fleetPaid, fleetPaid.ships[0], 'UK');
+    check('監査: 徴用支払い記録は艦級定額へクランプされる',
+      qPaid.reqCargoTon === 3000, JSON.stringify({ req: qPaid.reqCargoTon }));
+  }
+} catch (e) { check('経済・調達＋歴史係数回帰', false, e.stack); }
 
 };

@@ -538,6 +538,7 @@
     uk_amc: { len: 0.912, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [4, 4], barrels: 1, heights: [[0, 1, 0, 1], [1, 0, 1, 0]] }, // 特設巡洋艦（武装商船）
     uk_empire_tp: { len: 0.885, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 24, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // Empire型標準貨物船
     uk_hmt_liner_tp: { len: 0.94, freeboard: 24, bridge: 'merchant', funnels: 2, funnelW: 22, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // 徴用兵員輸送船（客船）
+    uk_india_coastal_tp: { len: 0.80, freeboard: 17, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // インド・セイロン・海峡植民地沿岸徴用船（輸送船プロファイル流用・小型）
     uk_glen_lsi: { len: 0.902, freeboard: 20, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // グレン級歩兵揚陸艦
     uk_lst2: { len: 0.881, freeboard: 18, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LST（2）型戦車揚陸艦
     uk_lci_l: { len: 0.847, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [0, 0], barrels: 1, heights: [[], []] }, // LCI（L）型歩兵揚陸艇

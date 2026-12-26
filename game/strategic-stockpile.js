@@ -289,7 +289,8 @@
     const paidMachineTools = Math.min(base.machineTools || 0, machineNeed);
     base.machineTools = Math.max(0, (base.machineTools || 0) - paidMachineTools);
     const allocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, owner, kind === 'aircraft' ? 'aircraft' : 'army') ?? 1;
-    const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor * allocMul)));
+    const occRate = global.SolomonStrategicEconomy?.occupationWorkRate?.(base) ?? 1;
+    const effectiveDays = Math.max(6, Math.round(entry.buildDays / (Math.sqrt(prodMul) * machineFactor * allocMul * occRate)));
     const job = {
       id: `fac_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner: owner,
       kind, itemKey, itemName: getItemDisplayName(kind, itemKey), lotSize: lot,
@@ -377,7 +378,8 @@
     const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, owner) || 1.0;
     const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
     const allocMul = hist.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
-    const effectiveDays = Math.max(15, Math.round(spec.days / (Math.sqrt(prodMul) * machineFactor * allocMul)));
+    const occRate = global.SolomonStrategicEconomy?.occupationWorkRate?.(base) ?? 1;
+    const effectiveDays = Math.max(15, Math.round(spec.days / (Math.sqrt(prodMul) * machineFactor * allocMul * occRate)));
     const job = {
       id: `rail_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner,
       kind, itemKey: kind, itemName: spec.label, lotSize: spec.lotSize, unitLabel: '両',
