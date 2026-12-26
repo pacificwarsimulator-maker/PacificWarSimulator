@@ -957,6 +957,7 @@
     delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
     // saveFormatVersion 3: 外交は diplomacyPairs のみ保存し、旧ミラーは保存しない
     const outState = { ...strategicState };
+    delete outState.aiPersonalityDisabled; // 比較・検証専用フラグはセーブへ残さない（監査2026-12-27）
     delete outState.diplomacy;
     delete outState.declaredWars;
     // 乱数の内部状態も保存する（ターン途中の即時解決＝委任戦闘・艦砲射撃・
@@ -1125,7 +1126,11 @@
         }
         return true;
       });
-    ['aiEvacuationCooldown', 'aiRatCooldown'].forEach((k) => {
+    // AI人間らしさ第1段階: 個性無効化は比較・検証専用で、セーブからは
+    // 常に除く（通常プレイへ無言で持ち込まれないように。監査2026-12-27）
+    delete parsed.aiPersonalityDisabled;
+    ['aiEvacuationCooldown', 'aiRatCooldown', 'aiInvasionCooldown',
+      'aiLandOffensiveCooldown', 'aiAllyOffensiveCooldown'].forEach((k) => {
       if (!parsed[k] || typeof parsed[k] !== 'object' || Array.isArray(parsed[k])) { parsed[k] = {}; return; }
       Object.keys(parsed[k]).forEach((key) => {
         parsed[k][key] = Math.max(0, Math.min((parsed.currentTurn || 1) + 100,

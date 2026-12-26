@@ -288,3 +288,11 @@
 - [ai-economy-details-2026-12-26.md](ai-economy-details-2026-12-26.md)
 
 - [ai-economy-details-audit-2026-12-27.md](ai-economy-details-audit-2026-12-27.md)
+
+- [ai-human-like-design-2026-12-27.md](ai-human-like-design-2026-12-27.md)
+
+- [ai-human-like-prototype-2026-12-27.md](ai-human-like-prototype-2026-12-27.md)
+
+- [ai-human-like-stage1-2026-12-27.md](ai-human-like-stage1-2026-12-27.md)
+
+- [ai-human-like-stage1-audit-2026-12-27.md](ai-human-like-stage1-audit-2026-12-27.md)

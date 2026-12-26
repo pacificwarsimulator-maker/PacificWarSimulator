@@ -638,7 +638,8 @@ for (const id of ['rabaul', 'guadalcanal']) {
   const st3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   api.declareWar(st3, 'JP', 'US', []);
   let launched = false;
-  for (let i = 0; i < 10 && !launched; i++) {
+  // 反応遅延（1935年米国の孤立主義期個性）で初手が遅れるため余裕を持たせる（監査2026-12-27）
+  for (let i = 0; i < 25 && !launched; i++) {
     api.processStrategicTurn(st3);
     const aiLogs = [];
     globalThis.SolomonStrategicAI.processStrategicAITurn(st3, aiLogs);

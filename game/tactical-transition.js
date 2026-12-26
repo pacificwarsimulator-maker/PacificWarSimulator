@@ -319,6 +319,7 @@ eraDay: global.SolomonStrategicWorld?.getStrategicDateInfo?.(state.currentTurn |
 timeBaseHour,
 reinforcementFleetIds: pendingReinforcements.map((r) => r.fleet.id)
 });
+if (state.aiPersonalityDisabled) tac.aiPersonalityDisabled = true; // 比較用無効化を委任海戦へも引き継ぐ
 tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
 tac.pendingReinforcements = pendingReinforcements;
@@ -637,7 +638,7 @@ const enemyRep = (enemyOwners?.length ? enemyOwners.find((o) => (tac.fleets || [
   || (tac.fleets || []).find((f) => f.owner !== savedSide && logi.areFactionsAtWar?.(f.owner, savedSide, tac.eraYear, tac.eraMonth))?.owner;
 if (enemyRep) {
 tac.playerSide = enemyRep;
-const ownRes = logi.runEnemyAI?.(tac, info);
+const ownRes = logi.runEnemyAI?.(tac, info, { delegatedOwners: ownSideOwners || [savedSide], delegatedPlayerSide: savedSide }); // 委任側は個性のミス幅を半分、同盟国は0.6倍に抑える
 if (ownRes?.logs?.length) logs.push(...ownRes.logs);
 tac.playerSide = savedSide;
 }

@@ -118,6 +118,19 @@
       }
       const mem = battleState.aiMemory[aiSide];
       const doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
+      // AI人間らしさ第1段階: 国家個性（戦略AI側が正本。戦術単独ページでは
+      // 中立フォールバック）。委任側（自軍）は偏差半分、同盟国は0.6倍に抑える。
+      const delegated = Array.isArray(options?.delegatedOwners)
+        && options.delegatedOwners.includes(aiSide);
+      const alliedToPlayer = aiSide !== playerSide
+        && Boolean(logi.isAlliedFaction?.(aiSide, playerSide));
+      const personality = global.SolomonStrategicAI?.aiPersonality?.(
+        battleState, aiSide, { eraYear, scale: delegated
+          ? (aiSide === options?.delegatedPlayerSide ? 0.5 : 0.6) // 自軍0.5・同盟国0.6
+          : alliedToPlayer ? 0.6 : 1 })
+        || { aggression: 0, decisive: 0, dispersion: 0, logisticsCare: 0,
+          overconfidence: 0, caution: 0, reactionDelay: 0, coordination: 0,
+          learningRate: 0.5, prestige: 0, resource: 0, homeland: 0, holdfast: 0, scale: 0 };
 
       // 敵飛行場の目標選定は推定ビューだけを使う（真値の飛行場Lv・滑走路
       // 被害で候補・スコアを決めない。2026-12-26）。未偵察・期限切れは
@@ -189,7 +202,13 @@
           if (c.lv < doctrine.strikeConfidenceMinLv || c.perceivesSub || (fighterSweepOnly && (c.hasHeavyArmor || c.perceivesCv))) return;
           const d = logi.calcNauticalMiles(originUnit.lat, originUnit.lon, c.estLat, c.estLon);
           if (d <= maxRangeNm) {
-            const score = c.threatScore - d * 0.14;
+            // 個性: 決戦／象徴は空母・戦艦、補給配慮は輸送船団を優先し、
+            // 慎重さは強敵を避け、過信は強敵へも踏み込む
+            const score = c.threatScore - d * 0.14
+              + (c.perceivesCv || c.perceivesBb ? (personality.decisive + personality.prestige) * 16 : 0)
+              + (c.perceivesTp ? personality.logisticsCare * 22 : 0)
+              - personality.caution * c.threatScore * 0.10
+              + personality.overconfidence * c.threatScore * 0.08;
             if (!best || score > best.score) best = { kind: 'fleet', contact: c, dist: d, score };
           }
         });
@@ -201,7 +220,10 @@
               // 優先度を下げる（被害不明は減点しない）
               const dmgPenalty = est.runwayDamageEst == null ? 0 : est.runwayDamageEst * 0.35;
               const score = est.airbaseLv * 24 + Math.min(60, est.airCount || 0) * 0.5
-                - dmgPenalty - d * 0.12;
+                - dmgPenalty - d * 0.12
+                + personality.resource * Math.min(8, est.industrySum || 0) * 2.5
+                + personality.prestige * ((est.portLv || 0) >= 3.5 ? 12 : 0)
+                + personality.logisticsCare * est.airbaseLv * 3;
               if (!best || score > best.score) best = { kind: 'base', base: eb, est, dist: d, score };
             }
           });
@@ -371,7 +393,13 @@
           if (refueled.ok) fuelRatio = refueled.ratioAfter;
         }
         const isLatePhaseRetreat = turn >= 58 && (f.type === 'CV' || fuelRatio < 0.48);
-        if (!airOnly && (fuelRatio < doctrine.retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
+        // 交戦姿勢（プレイヤー指定）を個性より優先する: 回避優先は早めに引き、
+        // 積極は粘る。慎重は従来どおり。
+        const stanceRetreatAdj = f.stance === 'avoid' ? 0.08 : f.stance === 'aggressive' ? -0.05 : 0;
+        const retreatFuelThreshold = Math.max(0.15, Math.min(0.6,
+          doctrine.retreatFuelThreshold + stanceRetreatAdj
+          + personality.caution * 0.03 - personality.holdfast * 0.02));
+        if (!airOnly && (fuelRatio < retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
           f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;
           const preferExit = nearestExit && (cvInoperable || damagedShips.length >= 2 || isLatePhaseRetreat || !nearestPort || logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) < logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon));
           if (preferExit) {
@@ -510,9 +538,14 @@
           }
         } else {
           const hasSurfaceRadar = (logi.getFleetSensors?.(f, phase, aiFact)?.surfaceRadarNm || 0) > 0;
-          const willingToEngage = phase === 'night'
-            ? (doctrine.nightAggression || (doctrine.nightRadarEngage && hasSurfaceRadar))
-            : (doctrine.seekSurfaceDay || doctrine.preferBigGunSurface || !enemyCvPerceived);
+          // 交戦姿勢が最優先: 回避優先は交戦を避け、積極は交戦へ寄せる。
+          // 個性（攻勢意欲・慎重さ）は姿勢が慎重のときだけ小さく効く。
+          const willingToEngage = f.stance === 'avoid' ? false
+            : f.stance === 'aggressive' ? true
+            : (phase === 'night'
+              ? (doctrine.nightAggression || (doctrine.nightRadarEngage && hasSurfaceRadar)
+                || personality.aggression - personality.caution > 0.75)
+              : (doctrine.seekSurfaceDay || doctrine.preferBigGunSurface || !enemyCvPerceived));
 
           if (f.aswSweepMode && nearestSubContact) {
             f.speedMode = 'cruise'; f.formation = 'double_column';

@@ -330,8 +330,12 @@ try {
     && estStale.freshness === 0 && estStale.uncertainty >= 0.7 && estStale.dockyardActivityLv === null,
     JSON.stringify({ estFresh, estStale }));
   const plan3 = ai3.estimatedEnemyBase(st3, 'JP', sing3);
-  check('情報公開第3段階: AI計画守備は不確実性ぶん上乗せされる',
-    plan3.defMenPlan >= plan3.defMen && plan3.defMenPlan > 0);
+  // 計画守備は不確実性で上乗せされるが、過信する陣営（日本・委任スケール）
+  // の推定偏りで推定値そのものを下回ることがある（AI人間らしさ第1段階）
+  check('情報公開第3段階: AI計画守備は不確実性と推定偏りで決まる',
+    plan3.defMenPlan >= plan3.defMen * 0.85 && plan3.defMenPlan > 0
+    && plan3.biasMul < 1,
+    JSON.stringify({ defMen: plan3.defMen, defMenPlan: plan3.defMenPlan, biasMul: plan3.biasMul }));
   const enemyFleet3 = st3.fleets.find((f) => f.owner === 'UK' && !f.dockedBaseId)
     || st3.fleets.find((f) => f.owner === 'UK');
   enemyFleet3.dockedBaseId = null;
@@ -343,7 +347,8 @@ try {
   const contactsSeen = ai3.estimatedEnemyFleetContacts(st3, 'JP', 'UK');
   check('情報公開第3段階: 敵艦隊接触は発見済みのみ推定隻数で返る',
     contactsSeen.length === contactsUnseen.length + 1
-    && contactsSeen.some((c) => c.estCount === 5 && c.visible));
+    && contactsSeen.some((c) => c.estCount > 4 && c.estCount <= 5 && c.visible),
+    JSON.stringify(contactsSeen));
   const aiSrc3 = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
   check('情報公開第3段階: 侵攻・河川封鎖・陸上攻勢が推定ビュー経由',
     aiSrc3.includes('estimatedEnemyBase(strategicState, side, b)')
@@ -2721,5 +2726,105 @@ try {
         cargo: backFleet?.cargoLoad }));
   }
 } catch (e) { check('AI細部5件回帰', false, e.stack); }
+
+
+try {
+  // AI人間らしさ第1段階回帰（2026-12-27）
+  const aiP = globalThis.SolomonStrategicAI;
+  const stP = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stP.eraYear = 1942;
+  const jpP = aiP.aiPersonality(stP, 'JP', { eraYear: 1942, scale: 1 });
+  const usP = aiP.aiPersonality(stP, 'US', { eraYear: 1942, scale: 1 });
+  const us44 = aiP.aiPersonality(stP, 'US', { eraYear: 1944, scale: 1 });
+  const jp44 = aiP.aiPersonality(stP, 'JP', { eraYear: 1944, scale: 1 });
+  const su42 = aiP.aiPersonality(stP, 'SU', { eraYear: 1942, scale: 1 });
+  const su45 = aiP.aiPersonality(stP, 'SU', { eraYear: 1945, scale: 1 });
+  check('AI個性: 日本は資源執着・維持固執・決戦が高く補給配慮が低い',
+    jpP.resource === 0.85 && jpP.holdfast === 0.70 && jpP.decisive === 0.75
+    && jpP.overconfidence === 0.60 && jpP.logisticsCare === -0.35 && jpP.reactionDelay === 0.9,
+    JSON.stringify(jpP));
+  check('AI個性: 年代変化（日本は本土防衛へ、米国・ソ連は反応が速くなる）',
+    jp44.homeland > jpP.homeland && jp44.resource >= 0.8
+    && us44.reactionDelay < usP.reactionDelay && us44.aggression > usP.aggression
+    && su45.reactionDelay < su42.reactionDelay && su45.aggression > su42.aggression,
+    JSON.stringify({ jp44, us44, su45 }));
+  check('AI個性: 全陣営に13パラメータがあり学習速度を含む',
+    ['JP','US','UK','NL','AU','CN','CCP','MAN','TH','DE','IT','SU','FR'].every((s) =>
+      aiP.AI_PERSONALITY_KEYS.length === 13
+      && aiP.AI_PERSONALITY_KEYS.every((k) => Number.isFinite(aiP.aiPersonality(stP, s, { scale: 1 })[k]))));
+  // 委任・同盟スケーリング: 自軍側は偏差半分、同盟国は0.6倍
+  const jpDelegated = aiP.aiPersonality(stP, 'JP', { eraYear: 1942 });
+  check('AI個性: 委任側は偏差が半分に抑えられる',
+    Math.abs(jpDelegated.resource - 0.425) < 1e-9 && jpDelegated.scale === 0.5,
+    JSON.stringify(jpDelegated));
+  // 推定の偏り: 過信する日本は敵を小さく、慎重な米国1942は大きく見る
+  check('AI個性: 推定の偏りは過信で過小・慎重で過大になる',
+    aiP.aiEstimateBiasMul(jpP) < 0.95 && aiP.aiEstimateBiasMul(usP) > 1.0
+    && aiP.aiEstimateBiasMul(aiP.aiPersonality(stP, 'JP', { eraYear: 1942 })) > aiP.aiEstimateBiasMul(jpP),
+    JSON.stringify({ jp: aiP.aiEstimateBiasMul(jpP), us: aiP.aiEstimateBiasMul(usP) }));
+  // 重み付き選択: 近い候補では2番手も採り得て、圧倒的先頭では抽選しない
+  const rngStateP = globalThis.SolomonRng.getState();
+  globalThis.SolomonRng.setSeed(20261227);
+  let secondPicked = 0;
+  for (let i = 0; i < 200; i++) {
+    const pick = aiP.aiWeightedPick([{ score: 100, id: 'a' }, { score: 92, id: 'b' }], jpP);
+    if (pick.id === 'b') secondPicked++;
+  }
+  const dominant = aiP.aiWeightedPick([{ score: 1000, id: 'a' }, { score: 0, id: 'b' }], jpP);
+  check('AI個性: 判断の揺れで2番手も採り得て、圧倒的先頭は確定する',
+    secondPicked > 10 && secondPicked < 190 && dominant.id === 'a',
+    `second=${secondPicked}/200`);
+  // 反応遅延: 遅い国ほど判断が立つ割合が低い
+  globalThis.SolomonRng.setSeed(20261228);
+  const frP = aiP.aiPersonality(stP, 'FR', { eraYear: 1942, scale: 1 });
+  let jpAct = 0, frAct = 0;
+  for (let i = 0; i < 400; i++) { if (aiP.aiReactionGate(jpP)) jpAct++; }
+  for (let i = 0; i < 400; i++) { if (aiP.aiReactionGate(frP)) frAct++; }
+  check('AI個性: 反応遅延の大きい国ほど判断が遅れる',
+    jpAct > frAct + 60, `JP=${jpAct}/400 FR=${frAct}/400`);
+  globalThis.SolomonRng.setState(rngStateP);
+  // 種別判定は公知の地理のみ（資源・象徴・本土）
+  const singP = stP.bases.find((b) => b.id === 'singapore');
+  const kindP = aiP.aiBaseKindWeights(singP, 'UK');
+  check('AI個性: シンガポールは象徴拠点（資源産地ではない）として判定される',
+    kindP.resource === 0 && kindP.prestige === 1, JSON.stringify(kindP));
+  // 無効化フラグとセーブ往復（形式v3不変・旧セーブ互換）
+  const stOff = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stOff.aiPersonalityDisabled = true;
+  const neutralP = aiP.aiPersonality(stOff, 'US', { eraYear: 1942, scale: 1 });
+  const rawP = api.exportStrategicSaveData(stOff);
+  const backP = api.importStrategicSaveData(rawP);
+  check('AI個性: 無効化で中立になりセーブ往復で形式v3が維持される',
+    neutralP.resource === 0 && neutralP.reactionDelay === 0 && neutralP.scale === 0
+    && backP.saveFormatVersion === 3 && backP.aiPersonalityDisabled === undefined
+    && !rawP.includes('aiPersonalityDisabled')); // 比較専用フラグはセーブへ残さない
+  // wikiに説明がある
+  const wikiSrcP = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('AI個性: wikiに個性と判断ミスの説明がある',
+    wikiSrcP.includes('ai-personality') && wikiSrcP.includes('資源地帯'));
+  // 監査2026-12-27: 無効化・中立では揺れも遅延も残らない（乱数を消費しない）
+  const rngBeforeNeutral = globalThis.SolomonRng.getState();
+  const neutralPick = aiP.aiWeightedPick([{ score: 100, id: 'a' }, { score: 99, id: 'b' }], neutralP);
+  const neutralGate = aiP.aiReactionGate(neutralP);
+  check('AI個性監査: 無効化時は最善手で確定し反応遅延も乱数消費もない',
+    neutralPick.id === 'a' && neutralGate === true
+    && globalThis.SolomonRng.getState() === rngBeforeNeutral);
+  // 監査2026-12-27: 年代アンカー（ソ連1944年は対日攻勢的にならない、日本1938年は資源執着が弱い）
+  const su44 = aiP.aiPersonality(stP, 'SU', { eraYear: 1944, scale: 1 });
+  const jp38 = aiP.aiPersonality(stP, 'JP', { eraYear: 1938, scale: 1 });
+  const us38 = aiP.aiPersonality(stP, 'US', { eraYear: 1938, scale: 1 });
+  check('AI個性監査: 年代アンカーで早期の対日攻勢化・南方資源過大評価を防ぐ',
+    su44.aggression < 0 && su44.reactionDelay >= 2.4 && su45.aggression > 0.7
+    && jp38.resource < jpP.resource && us38.aggression < 0,
+    JSON.stringify({ su44, jp38, us38 }));
+  // 監査2026-12-27: 資源リストの史実整合（未発見油田・非産地を除き、ビルマ油田を含む）
+  const kindOf = (id) => aiP.aiBaseKindWeights(stP.bases.find((b) => b.id === id), 'JP');
+  check('AI個性監査: 資源判定は真の産地に寄せ未発見油田の知識漏れがない',
+    kindOf('yenangyaung').resource === 1 && kindOf('benxi').resource === 1
+    && kindOf('tsitsihar').resource === 0 && kindOf('harbin').resource === 0
+    && kindOf('batavia').resource === 1 && kindOf('batavia').prestige === 0
+    && kindOf('jakarta').prestige === 1);
+} catch (e) { check('AI人間らしさ第1段階回帰', false, e.stack); }
+
 
 };

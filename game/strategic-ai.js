@@ -23,87 +23,247 @@
       || { navMul: 1, sortieMul: 1, supplyMul: 1, hazard: 0, intensity: 0 };
   };
 
-  // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度）
+  // AI人間らしさ第1段階（2026-12-27）: 国家個性パラメータ13個。
+  // 能力値ではなく評価の重み・推定の偏り・判断の揺れ・反応遅延へ掛ける。
+  // 値は試作第2版（docs/ai-human-like-prototype-2026-12-27.md）の表に従い、
+  // 年代アンカーで補間する。学習速度は第2段階用に表へ含めるが今回は使わない。
+  // 引数順: 攻勢意欲, 決戦志向, 分散傾向, 補給配慮, 過信, 慎重さ,
+  // 反応遅延(ターン), 連携, 学習速度, 象徴固執, 資源執着, 本土防衛, 維持固執
+  const AI_PERSONALITY_KEYS = ['aggression', 'decisive', 'dispersion', 'logisticsCare',
+    'overconfidence', 'caution', 'reactionDelay', 'coordination', 'learningRate',
+    'prestige', 'resource', 'homeland', 'holdfast'];
+  const pers13 = (...v) => Object.fromEntries(AI_PERSONALITY_KEYS.map((k, i) => [k, v[i]]));
+  // 中立は「個性なし」: 反応遅延0・判断の揺れなし（scale 0で確定選択）。
+  // 委任・同盟スケーリングでは遅延も偏差として比例縮小される。
+  const AI_PERSONALITY_NEUTRAL = pers13(0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0, 0);
+
+  // 国家別AIドクトリン（重点目標海域・重点艦種・軍拡積極度・国家個性）
   const AI_FACTION_DOCTRINES = {
     US: {
       priorityZones: ['zone_central_pacific', 'zone_solomons', 'zone_coral_sea', 'zone_marshalls', 'zone_marianas', 'zone_philippines', 'zone_south_pacific'],
       shipPriority: ['CV', 'CVL', 'BB', 'CA', 'CL', 'DD', 'DE', 'PB', 'SS', 'TP'],
       desiredFleetCount: 6,
-      mobilizationYear: 1940
+      mobilizationYear: 1940,
+      personality: [[1938, pers13(-.30,.15,-.20,.45,-.15,.55,2.2,0,.80,.10,.05,-.05,-.10)], [1942, pers13(.25,.30,-.30,.65,-.10,.30,1.5,.35,.95,.20,.10,-.10,-.20)], [1944, pers13(.65,.45,-.10,.80,.20,.10,.6,.75,.95,.25,.15,0,-.25)]]
     },
     UK: {
       priorityZones: ['zone_malacca', 'zone_indian_ocean', 'zone_south_china_sea', 'zone_java_sea'],
       shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'TP'],
       desiredFleetCount: 4,
-      mobilizationYear: 1939
+      mobilizationYear: 1939,
+      personality: [[1942, pers13(-.05,.25,.10,.40,.20,.50,1.7,.25,.65,.75,.35,.40,.45)]]
     },
     NL: {
       priorityZones: ['zone_java_sea', 'zone_malacca', 'zone_timor_sea'],
       shipPriority: ['CL', 'DD', 'SS', 'TP'],
       desiredFleetCount: 3,
-      mobilizationYear: 1940
+      mobilizationYear: 1940,
+      personality: [[1942, pers13(-.20,.10,.50,.10,.15,.30,2.0,-.55,.40,.40,.80,.65,.30)]]
     },
     AU: {
       priorityZones: ['zone_coral_sea', 'zone_solomons', 'zone_tasman', 'zone_timor_sea', 'zone_south_pacific'],
       shipPriority: ['CA', 'CL', 'DD', 'TP'],
       desiredFleetCount: 3,
-      mobilizationYear: 1939
+      mobilizationYear: 1939,
+      personality: [[1942, pers13(.25,.15,.25,.35,.10,.25,.9,.55,.70,.25,.10,.85,.25)]]
     },
     CN: {
       priorityZones: ['zone_east_china_sea', 'zone_yellow_sea', 'zone_china_inland'],
       shipPriority: ['CL', 'PB', 'DD'],
       desiredFleetCount: 2,
-      mobilizationYear: 1937
+      mobilizationYear: 1937,
+      personality: [[1942, pers13(.20,.45,.55,-.35,.25,.30,2.2,-.70,.45,.70,.20,.75,.30)]]
     },
     CCP: {
       priorityZones: ['zone_china_inland'],
       shipPriority: [],
       desiredFleetCount: 0,
-      mobilizationYear: 1937
+      mobilizationYear: 1937,
+      personality: [[1942, pers13(-.45,-.40,.30,.25,-.25,.70,1.7,-.20,.70,-.35,.10,.70,-.30)]]
     },
     MAN: {
       priorityZones: ['zone_yellow_sea', 'zone_manchuria'],
       shipPriority: ['TP', 'PB', 'DD'],
       desiredFleetCount: 2,
-      mobilizationYear: 1937
+      mobilizationYear: 1937,
+      personality: [[1942, pers13(-.55,-.35,.10,-.15,-.10,.65,1.7,0,.20,.20,.45,.55,.30)]]
     },
     TH: {
       priorityZones: ['zone_gulf_of_thailand', 'zone_south_china_sea', 'zone_malacca'],
       shipPriority: ['CL', 'DD', 'PB', 'TP'],
       desiredFleetCount: 2,
-      mobilizationYear: 1940
+      mobilizationYear: 1940,
+      personality: [[1942, pers13(-.45,-.50,-.25,.30,-.15,.75,1.4,-.10,.50,.10,.15,.90,.20)]]
     },
     DE: {
       priorityZones: ['zone_indian_ocean', 'zone_malacca'],
       shipPriority: ['SS', 'CA'],
       desiredFleetCount: 2,
-      mobilizationYear: 1939
+      mobilizationYear: 1939,
+      personality: [[1942, pers13(.30,-.25,.45,-.10,.35,-.05,1.2,-.35,.45,.25,.30,-.20,0)]]
     },
     IT: {
       priorityZones: ['zone_indian_ocean'],
       shipPriority: ['SS', 'CL', 'DD'],
       desiredFleetCount: 2,
-      mobilizationYear: 1940
+      mobilizationYear: 1940,
+      personality: [[1942, pers13(.10,-.25,.45,-.10,.35,-.05,1.2,-.35,.45,.25,.30,-.20,0)]]
     },
     SU: {
       priorityZones: ['zone_sea_of_japan', 'zone_kurils'],
       shipPriority: ['CL', 'DD', 'SS', 'CA', 'TP'],
       desiredFleetCount: 3,
-      mobilizationYear: 1941
+      mobilizationYear: 1941,
+      personality: [[1942, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.55,.50,.30,.70,.55)], [1944, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.60,.50,.30,.70,.55)], [1945, pers13(.80,.65,-.40,.50,.40,-.05,.8,.40,.70,.50,.35,.40,.35)]]
     },
     FR: {
       priorityZones: ['zone_south_china_sea', 'zone_gulf_of_thailand'],
       shipPriority: ['CL', 'DD', 'PB'],
       desiredFleetCount: 2,
-      mobilizationYear: 1939
+      mobilizationYear: 1939,
+      personality: [[1942, pers13(-.75,-.15,.40,.15,.10,.80,2.6,-.55,.25,.45,.40,.65,.55)]]
     },
     JP: {
       priorityZones: ['zone_east_china_sea', 'zone_south_china_sea', 'zone_marianas', 'zone_carolines', 'zone_solomons'],
       shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'PB', 'SS', 'TP'],
       desiredFleetCount: 6,
-      mobilizationYear: 1937
+      mobilizationYear: 1937,
+      personality: [[1938, pers13(.45,.55,.35,-.35,.35,-.15,.9,-.20,.30,.35,.55,.45,.50)], [1942, pers13(.70,.75,.45,-.35,.60,-.35,.9,-.20,.35,.45,.85,.35,.70)], [1944, pers13(.30,.55,.30,-.20,.30,.25,1.1,-.10,.45,.45,.80,.80,.85)]]
     }
   };
+
+
+  // 個性の取得: 年代アンカー補間＋偏差スケーリング。
+  // 敵AIは偏差そのまま、同盟国AIは0.6倍、委任AI（自軍側）は0.5倍に抑える。
+  // opts: { eraYear, scale } scale明示時はそれを優先する（戦術AI・検証用）。
+  // state.aiPersonalityDisabled が真なら中立（長期比較・回帰切り分け用。
+  // 通常プレイでは立てない。セーブに残っても中立AIになるだけ）。
+  function aiPersonality(state, side, opts = {}) {
+    const neutral = { ...AI_PERSONALITY_NEUTRAL, scale: 0 };
+    if (!side || state?.aiPersonalityDisabled) return neutral;
+    const anchors = AI_FACTION_DOCTRINES[side]?.personality;
+    if (!anchors?.length) return neutral;
+    const year = Number.isFinite(opts.eraYear) ? opts.eraYear
+      : (Number.isFinite(state?.eraYear) ? state.eraYear : 1942);
+    let base;
+    if (year <= anchors[0][0]) base = anchors[0][1];
+    else if (year >= anchors[anchors.length - 1][0]) base = anchors[anchors.length - 1][1];
+    else {
+      for (let i = 1; i < anchors.length; i++) {
+        if (year <= anchors[i][0]) {
+          const [y0, p0] = anchors[i - 1], [y1, p1] = anchors[i];
+          const t = (year - y0) / Math.max(1, y1 - y0);
+          base = Object.fromEntries(AI_PERSONALITY_KEYS.map((k) => [k, p0[k] + (p1[k] - p0[k]) * t]));
+          break;
+        }
+      }
+    }
+    let scale = Number.isFinite(opts.scale) ? opts.scale : null;
+    if (scale === null) {
+      const playerSide = state?.playerSide || 'JP';
+      if (side === playerSide) scale = 0.5; // 委任・自軍側AIはミス幅を抑える
+      else if (getLogi().isAlliedFaction?.(side, playerSide)) scale = 0.6; // 同盟国AIは弱め
+      else scale = 1;
+    }
+    scale = Math.max(0, Math.min(1, scale));
+    const out = {};
+    AI_PERSONALITY_KEYS.forEach((k) => {
+      out[k] = neutral[k] + ((base[k] ?? neutral[k]) - neutral[k]) * scale;
+    });
+    out.scale = scale;
+    return out;
+  }
+  // 推定の偏り倍率: 過信で敵を小さく、慎重さで大きく見る（試作第2版の係数）。
+  // 既存の推定誤差（偵察スナップショット側の対称ノイズ）とは別に、
+  // AIの計画値へ方向のある平均シフトとして1回だけ掛ける（二重計上回避）。
+  // 表示・スナップショットへは入れないため、プレイヤー画面の推定は変わらない。
+  function aiEstimateBiasMul(personality) {
+    const p = personality || AI_PERSONALITY_NEUTRAL;
+    const mul = Math.exp(-0.20 * (p.overconfidence || 0) + 0.12 * (p.caution || 0));
+    return Math.max(0.82, Math.min(1.22, mul));
+  }
+  // 判断の揺れ: 上位候補からの重み付き選択（softmax）。
+  // 先頭が次点に温度×2以上差をつけていれば抽選せず先頭を採る
+  // （決定的な最善手が明確な場面で乱数を消費しない）。
+  // 温度は連携不足・攻勢意欲で上がり、委任・同盟スケーリングで下がる。
+  function aiWeightedPick(candidates, personality, scoreOf = (x) => x.score) {
+    if (!candidates?.length) return null;
+    if (candidates.length === 1) return candidates[0];
+    const p = personality || AI_PERSONALITY_NEUTRAL;
+    const scale = Number.isFinite(p.scale) ? p.scale : 1;
+    if (scale <= 0) return candidates[0]; // 個性なし（無効化・中立）は最善手で確定
+    const temp = (70 + 55 * (1 - ((p.coordination || 0) + 1) / 2)
+      + 18 * Math.max(0, p.aggression || 0)) * scale; // 委任0.5・同盟0.6倍で温度も比例縮小
+    const top = scoreOf(candidates[0]);
+    const pool = candidates.filter((c) => scoreOf(c) >= top - temp * 2).slice(0, 5);
+    if (pool.length === 1) return pool[0];
+    const weights = pool.map((c) => Math.exp((scoreOf(c) - top) / temp));
+    const total = weights.reduce((a, w) => a + w, 0);
+    let draw = rngRandom() * total;
+    for (let i = 0; i < pool.length; i++) {
+      draw -= weights[i];
+      if (draw <= 0) return pool[i];
+    }
+    return pool[pool.length - 1];
+  }
+  // 反応遅延ゲート: 新規作戦判断が立つたびに幾何分布で遅らせる。
+  // 平均遅延は概ね reactionDelay×0.8 ターン（日本0.7→約0.6、仏印2.6→約2.1）。
+  // 判断が立っていないターンは抽選しない（乱数消費を判断場面に限る）。
+  function aiReactionGate(personality) {
+    const p = personality || AI_PERSONALITY_NEUTRAL;
+    const delay = Math.max(0, p.reactionDelay ?? 1);
+    if (delay <= 0.05) return true;
+    const actProb = 1 / (1 + delay * 0.8);
+    return rngRandom() < actProb;
+  }
+  // 公知の地理による資源・象徴拠点の判定（敵の正確な工業・守備は読まない）。
+  // 資源: 蘭印・マラヤの油田／ゴム／錫、仏印の米、満州の石炭・鉄鉱、
+  // 中国・インドの資源地帯など。象徴: 首都・象徴的軍港・失地の要衝。
+  const AI_RESOURCE_BASE_IDS = new Set([
+    'batavia', 'medan', 'tarakan', 'balikpapan', 'miri', 'kuala_lumpur',
+    'ipoh', 'kuantan', 'bintan', 'saigon', 'hanoi', 'phnom_penh', 'bangkok',
+    'rangoon', 'yenangyaung', 'mukden', 'fushun', 'anzan', 'benxi', 'fuxin', 'dalian',
+    'tangshan', 'haiphong', 'dibrugarh', 'okha', 'legazpi', 'wuhan', 'chongqing', 'chengdu', 'kunming', 'guiyang',
+    'taiyuan', 'datong', 'calcutta', 'bombay', 'madras', 'karachi',
+    'lahore', 'delhi', 'soerabaja', 'jakarta', 'makassar', 'ambon',
+    'kendari', 'menado', 'davao', 'manila', 'cebu', 'iloilo',
+    'taipei', 'takao_tw', 'keijo', 'pyongyang', 'busan', 'wonsan',
+    'vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'ulan_ude', 'blagoveshchensk',
+    'brisbane', 'sydney', 'perth', 'darwin', 'port_moresby', 'lae',
+    'rabaul'
+  ]);
+  const AI_PRESTIGE_BASE_IDS = new Set([
+    'tokyo', 'singapore', 'manila', 'hong_kong', 'shanghai', 'nanjing',
+    'tianjin', 'chongqing', 'wuhan', 'canton', 'hanoi', 'saigon',
+    'bangkok', 'rangoon', 'jakarta', 'soerabaja', 'kuala_lumpur',
+    'penang', 'pearl_harbor', 'wake', 'midway', 'guam', 'truk',
+    'rabaul', 'port_moresby', 'darwin', 'brisbane', 'sydney', 'calcutta',
+    'bombay', 'madras', 'colombo', 'trincomalee', 'karachi', 'mukden',
+    'harbin', 'dalian', 'keijo', 'taipei', 'vladivostok', 'khabarovsk',
+    'chita', 'ulaanbaatar', 'lhasa', 'phnom_penh', 'vientiane', 'delhi',
+    'lahore'
+  ]);
+  // 拠点の種別重み（0〜1）。資源・象徴は公知リスト、本土は所有者を
+  // 判定対象陣営へ置き換えた地理判定で見る（現在の所有・守備は読まない）。
+  // 本土ゾーン定義の無い陣営（英・ソ・蘭・仏）の領土・植民地中核。
+  // 公知の地理の固定リストで、現在の所有・守備は読まない（監査2026-12-27:
+  // 本土防衛値が侵攻スコアで死に値になっていた是正。重みは本土より弱い0.7）。
+  const AI_TERRITORY_BASE_IDS = {
+    UK: new Set(['calcutta', 'bombay', 'madras', 'karachi', 'delhi', 'lahore', 'rangoon', 'singapore', 'kuala_lumpur', 'penang']),
+    SU: new Set(['vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'ulan_ude', 'blagoveshchensk', 'komsomolsk', 'nikolaevsk']),
+    NL: new Set(['jakarta', 'soerabaja', 'semarang', 'makassar', 'ambon', 'kendari', 'menado', 'tarakan', 'balikpapan', 'medan']),
+    FR: new Set(['hanoi', 'saigon', 'haiphong', 'phnom_penh', 'vientiane', 'da_nang', 'cam_ranh'])
+  };
+  function aiBaseKindWeights(base, side) {
+    if (!base) return { resource: 0, prestige: 0, homeland: 0 };
+    const homeland = getWorld().isHomelandBase?.({ ...base, owner: side }, side) ? 1
+      : AI_TERRITORY_BASE_IDS[side]?.has(base.id) ? 0.7 : 0;
+    return {
+      resource: AI_RESOURCE_BASE_IDS.has(base.id) ? 1 : 0,
+      prestige: AI_PRESTIGE_BASE_IDS.has(base.id) ? 1 : 0,
+      homeland
+    };
+  }
 
   function isFactionAtWarWithAnyone(side, eraYear, eraMonth) {
     const logi = getLogi();
@@ -432,6 +592,15 @@
     } else if (allyShip.option === 'transport') {
       roleTargets.TP += Math.round(3 * allyShip.mag);
     }
+    // 役割優先への個性: 補給配慮は給油・輸送・護衛、決戦／象徴は主力艦、
+    // 分散は駆逐艦・軽巡・潜水艦の不足評価へ小さく上乗せする
+    const personality = aiPersonality(strategicState, side);
+    const personalityRoleBonus = (r) => {
+      if (['AO', 'TP', 'DE', 'PB'].includes(r)) return personality.logisticsCare * 1.6;
+      if (['CV', 'CVL', 'BB', 'BC'].includes(r)) return (personality.decisive + personality.prestige) * 0.9;
+      if (['DD', 'CL', 'SS'].includes(r)) return personality.dispersion * 0.9;
+      return 0;
+    };
     const roleCounts = {};
     ownFleets.forEach((f) => (f.ships || []).filter((sh) => !sh.sunk)
       .forEach((sh) => { const r = shipApi.SHIP_CLASSES[sh.classKey]?.role; if (r) roleCounts[r] = (roleCounts[r] || 0) + 1; }));
@@ -522,6 +691,7 @@
         const priority = doctrine.shipPriority || ['DD', 'CL', 'CA', 'CV', 'BB'];
         const deficitUk = (r) => (roleTargets[r] ?? 2) - (roleCounts[r] || 0)
           + (r === 'AO' && aoNeed() ? 8 : 0) // AO保有0・交戦中は目標1隻を現実化
+          + personalityRoleBonus(r)
           + Math.max(0, 6 - priority.indexOf(r)) * 0.1;
         const roleOrder = [...new Set([...priority, ...Object.keys(roleTargets)])]
           .filter((r) => !['DE', 'APD'].includes(r)) // TPは本土建造・供与艦（Empire船・LCI）のみ後段で絞る
@@ -584,6 +754,7 @@
             // AO保有0・交戦中は役割不足へ上乗せし目標1隻を現実化する
             // （輸送不足・河川需要の次、駆逐艦不足より前）
             + (r === 'AO' && aoNeed() ? 8 : 0)
+            + personalityRoleBonus(r)
             + Math.max(0, 6 - priority.indexOf(r)) * 0.1;
           return deficit(b) - deficit(a);
         });
@@ -1853,13 +2024,23 @@
         .filter((x) => x.dist <= 950)
         .sort((a, b) => a.dist - b.dist)[0];
 
-      if (nearbyEnemy && !destStormy(nearbyEnemy.ef.lat, nearbyEnemy.ef.lon) && rngRandom() < 0.55) {
+      // 迎撃判断への個性: 攻勢意欲で上がり、慎重さ・反応遅延で下がる
+      const personality = aiPersonality(strategicState, side, { eraYear });
+      const interceptProb = Math.max(0.15, Math.min(0.85, 0.55
+        + personality.aggression * 0.18 - personality.caution * 0.12
+        - Math.max(0, personality.reactionDelay - 1) * 0.07
+        + personality.decisive * 0.06));
+      if (nearbyEnemy && !destStormy(nearbyEnemy.ef.lat, nearbyEnemy.ef.lon) && rngRandom() < interceptProb) {
         f.dockedBaseId = null;
         f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]) || [[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]];
         return;
       }
 
-      if (priorityZones.length && rngRandom() < 0.45) {
+      const sortieProb = Math.max(0.12, Math.min(0.8, 0.45
+        + personality.aggression * 0.15 - personality.caution * 0.10
+        - Math.max(0, personality.reactionDelay - 1) * 0.05
+        + personality.dispersion * 0.05));
+      if (priorityZones.length && rngRandom() < sortieProb) {
         const targetZone = priorityZones[Math.floor(rngRandom() * priorityZones.length)];
         if (targetZone && targetZone.id !== f.strategicZoneId && !destStormy(targetZone.lat, targetZone.lon)) {
           f.dockedBaseId = null;
@@ -1902,15 +2083,20 @@
   function estimatedEnemyBase(strategicState, side, base) {
     const logi = getLogi();
     const est = logi.estimateBaseForObserver?.(base, side, strategicState?.currentTurn || 1);
+    // 推定の偏り（AI人間らしさ第1段階）: 過信で守備を小さく、慎重さで
+    // 大きく見る計画値への平均シフト。既存の推定誤差（対称ノイズ）とは
+    // 別に1回だけ掛け、表示用の推定値（defMen等）は変えない。
+    const biasMul = aiEstimateBiasMul(aiPersonality(strategicState, side));
     if (est) {
-      return { ...est, defMenPlan: Math.round(est.defMen * (1 + 0.25 * est.uncertainty) + est.uncertainty * 150) };
+      return { ...est, biasMul,
+        defMenPlan: Math.round((est.defMen * (1 + 0.25 * est.uncertainty) + est.uncertainty * 150) * biasMul) };
     }
     // 推定関数が無い場合も正確値へ落とさず規模区分の事前推定だけを使う（監査）
     const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
     const portScale = scaleMid(base.portLv || 0), airScale = scaleMid(base.airbaseLv || 0);
     const defMen = Math.round(250 + portScale * 450 + airScale * 350);
-    return { friendly: false, inspected: false, freshness: 0, uncertainty: 1, defMen,
-      defMenPlan: Math.round(defMen * 1.25 + 150), coastal: Math.round(portScale * 10 + airScale * 4),
+    return { friendly: false, inspected: false, freshness: 0, uncertainty: 1, defMen, biasMul,
+      defMenPlan: Math.round((defMen * 1.25 + 150) * biasMul), coastal: Math.round(portScale * 10 + airScale * 4),
       portLv: portScale, airbaseLv: airScale, industrySum: 0, airCount: Math.round(airScale * 8),
       berthedShips: Math.round(portScale * 2), bunkerObserved: null };
   }
@@ -1932,6 +2118,8 @@
   }
   function estimatedEnemyFleetContacts(strategicState, side, ownerFilter = null) {
     const logi = getLogi(), turn = strategicState?.currentTurn || 1, out = [];
+    // 推定隻数にも同じ偏りを1回だけ掛ける（艦種誤認・推定誤差とは別層）
+    const biasMul = aiEstimateBiasMul(aiPersonality(strategicState, side));
     (strategicState?.fleets || []).forEach((ef) => {
       if (ef.owner === side || logi.isAlliedFaction?.(ef.owner, side)) return;
       if (ownerFilter && ef.owner !== ownerFilter) return;
@@ -1944,7 +2132,7 @@
       const freshness = intel.visible && age <= 0 ? 1 : (logi.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 0);
       if (freshness <= 0) return;
       out.push({ owner: ef.owner, lat: intel.lastLat, lon: intel.lastLon,
-        estCount: Math.max(1, intel.estimatedCount || 1) * freshness, freshness, visible: Boolean(intel.visible) && age <= 0 });
+        estCount: Math.max(1, intel.estimatedCount || 1) * freshness * biasMul, freshness, visible: Boolean(intel.visible) && age <= 0 });
     });
     return out;
   }
@@ -2142,6 +2330,7 @@
     if (!shipApi?.executeAmphibiousLanding || !shipApi.computeLandingLift) return;
     const turn = strategicState.currentTurn || 1;
     const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
+    const personality = aiPersonality(strategicState, side, { eraYear });
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type !== 'SS' && (f.ships || []).some((sh) => !sh.sunk));
 
     // --- 進行中の作戦: 準備砲撃 → 波状揚陸 → 完了/中止判定 ---
@@ -2290,7 +2479,12 @@
       }).slice(0, 3); // 主要拠点（守備15,000級）へ複数部隊で対抗できるよう最大3部隊から積載
       // 本拠地の守備を引き抜きすぎない（残留守備を確保して派遣隊を編成）
       const homeDefTotal = friendlyMenAt(home, side);
-      const reserveMen = Math.max(INVASION_BALANCE.reserveMin, Math.round(homeDefTotal * INVASION_BALANCE.reserveFrac));
+      // 本土防衛・維持固執の強い国は本拠地守備を厚く残す（上限+0.10）
+      const homeKind = aiBaseKindWeights(home, side);
+      const reserveFrac = INVASION_BALANCE.reserveFrac + Math.max(-0.05, Math.min(0.10,
+        personality.homeland * 0.06 * Math.max(homeKind.homeland, 0.4)
+        + personality.holdfast * 0.04 * Math.max(homeKind.resource, homeKind.prestige)));
+      const reserveMen = Math.max(INVASION_BALANCE.reserveMin, Math.round(homeDefTotal * reserveFrac));
       const capMen = logi.getFleetCargoCapacity?.(fleet)?.maxTroops ?? Infinity;
       const loadedMen = (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
       const reserveCap = Math.max(0, homeDefTotal - reserveMen);
@@ -2349,8 +2543,14 @@
           // 準備砲撃・航空/空母支援で必要比率を下げる（主要拠点で永久凍結しない）
           const supportBonus = (prepTurns * INVASION_BALANCE.prepBonusPerTurn) + ((airSupport >= 12 || carrierSupport) ? INVASION_BALANCE.airSupportBonus : 0);
           const ratioKey = fortified ? 'fortified' : defMen >= 1200 ? 'medium' : 'light';
+          // 必要戦力比への個性: 慎重な国は厚く、攻勢・過信の国は薄く踏み込む
+          // （下限は従来どおりで、無謀な突入までは許さない）
+          const ratioPersonalityMul = Math.max(0.88, Math.min(1.18,
+            // 推定偏りと重なるため係数は半分に抑える（三重計上の是正。監査2026-12-27）
+            1 + personality.caution * 0.05 - personality.aggression * 0.025
+            - personality.overconfidence * 0.02));
           const requiredRatio = Math.max(INVASION_BALANCE.requiredRatioFloor[ratioKey],
-            INVASION_BALANCE.requiredRatio[ratioKey] - supportBonus);
+            (INVASION_BALANCE.requiredRatio[ratioKey] - supportBonus) * ratioPersonalityMul);
           // 河川揚陸は受入量（港Lv×150名）が小さいため第一波の必要量も
           // 受入量の範囲で見る（波状揚陸で橋頭堡を太らせる前提）
           const firstWaveNeed = b.riverPort
@@ -2454,16 +2654,37 @@
             && cutInfo.cutScore < BLOCKADE_STAGE3.bypassCutScoreMax && theaterBonus <= 0;
           const bypassPenalty = bypass ? Math.min(420, 140 + defMen * 0.08) : 0;
           if (bypass && defMen >= BLOCKADE_STAGE3.bypassDefMenMin) feasible = false;
+          // 国家個性の重み（AI人間らしさ第1段階）: 資源地帯・象徴拠点・
+          // 本土奪回への執着、補給リスクの見方、分散・連携の癖を
+          // スコアへ加える。種別判定は公知の地理と推定値だけを使う。
+          const kind = aiBaseKindWeights(b, side);
+          const supplyRisk = Math.min(1, distStaging / 1300) * 0.7
+            + (cutInfo.isolated ? 0.3 : 0);
+          const secondaryNess = value < 6 && distStaging > 500 ? 1 : 0;
+          const personalityScore =
+            personality.resource * 150 * kind.resource
+            + personality.prestige * 95 * kind.prestige
+            + personality.decisive * 75 * Math.max(kind.prestige, fortified ? 0.6 : 0)
+            + personality.homeland * 130 * kind.homeland
+            - personality.caution * Math.min(defMen, 6000) * 0.02
+            - Math.max(0, personality.logisticsCare) * supplyRisk * 130
+            + Math.min(0, personality.logisticsCare) * supplyRisk * 70
+            + personality.dispersion * 55 * secondaryNess
+            - Math.max(0, -personality.coordination) * (enemyNavalNear > 0 ? 60 : 15);
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
             - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260
-            + cutInfo.cutScore - bypassPenalty;
-          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity, cutInfo, bypass };
+            + cutInfo.cutScore - bypassPenalty + personalityScore;
+          return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity, cutInfo, bypass, kind };
         })
         .filter((x) => x.feasible)
         .sort((a, b) => b.score - a.score);
-      const chosen = targets[0];
+      // 判断の揺れ: 上位候補からの重み付き選択（2番手の案も採り得る）
+      const chosen = aiWeightedPick(targets, personality);
       if (!chosen) continue;
+      // 反応遅延: 判断が立っても国ごとの遅れで出撃が数ターン遅れることがある
+      // （他艦隊で即再抽選せず、そのターンの侵攻判断自体を遅らせる）
+      if (!aiReactionGate(personality)) return;
       const target = chosen.b;
       // 目標に見合う兵力だけを積む（本拠地守備の過剰な引き抜き防止）
       const embarkMen = Math.round(Math.min(maxEmbark,
@@ -3054,6 +3275,7 @@
     const inTheater = (dst) => allyMil.option === 'burma_offensive'
       ? dst.id === 'lashio'
       : sovietBorderIds.has(dst.id);
+    const personality = aiPersonality(strategicState, side, { eraYear });
     let launched = 0;
     const ownBases = (strategicState.bases || []).filter((b) => b.owner === side && !b.groundBattle?.active)
       .sort((a, b) => friendlyMenAt(b, side) - friendlyMenAt(a, side));
@@ -3079,10 +3301,15 @@
           .reduce((a, u) => a + (u.manpower || 0), 0);
         const reserveMen = Math.max(800, Math.round(ownMen * 0.35));
         const available = ownMen - reserveMen;
-        // 効果量が小さい（軽い・条件付き）ほど慎重に、強い受諾ほど踏み込む
-        const ratio = allyMil.mag >= 1.6 ? 1.3 : allyMil.mag >= 1 ? 1.45 : 1.7;
+        // 効果量が小さい（軽い・条件付き）ほど慎重に、強い受諾ほど踏み込む。
+        // 国家個性（同盟国は弱め）でも必要兵力比が少し動く。
+        const ratio = (allyMil.mag >= 1.6 ? 1.3 : allyMil.mag >= 1 ? 1.45 : 1.7)
+          * Math.max(0.9, Math.min(1.15, 1 + personality.caution * 0.04
+            - personality.aggression * 0.02 - personality.overconfidence * 0.015));
         const needMen = Math.max(1200, Math.round(defMen * ratio));
         if (available < needMen) continue;
+        // 要請受諾済みの作戦は反応遅延の対象外（要請自体に受諾・準備の
+        // 遅れが既に入っているため二重に遅らせない）
         const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
         const units = (base.groundUnits || [])
           .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0 && (u.orgPct ?? 100) >= 50)
@@ -3143,6 +3370,8 @@
     if (!['JP', 'MAN'].some((o) => isWar(o))) return;
     if (!strategicState.aiLandOffensiveCooldown) strategicState.aiLandOffensiveCooldown = {};
     if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return;
+    const personality = aiPersonality(strategicState, side, { eraYear });
+    let reactionChecked = false;
     let launched = 0;
     const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye'; // 第4段階B: ボルジャ=ザバイカル、ビロビジャン=アムール、イマン・ポシェット=沿海（既定）
     const usedFronts = new Set();
@@ -3165,8 +3394,16 @@
         const ownMen = friendlyMenAt(base, side);
         const reserveMen = Math.max(800, Math.round(ownMen * 0.30));
         const available = ownMen - reserveMen;
-        const needMen = Math.max(1200, Math.round(defMen * 1.45));
+        const needMen = Math.max(1200, Math.round(defMen * 1.45
+          * Math.max(0.9, Math.min(1.15, 1 + personality.caution * 0.04
+            - personality.aggression * 0.02 - personality.overconfidence * 0.015))));
         if (available < needMen) continue;
+        if (!reactionChecked) {
+          reactionChecked = true;
+          // ソ連の陸上攻勢は長期準備済みの作戦として反応遅延の対象外
+          // （1945年8月攻勢のような計画作戦を確率で遅らせない）。
+          if (side !== 'SU' && !aiReactionGate(personality)) return;
+        }
         const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
         const units = (base.groundUnits || [])
           .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0)
@@ -3873,19 +4110,34 @@
     }
     const arrival = hist.seaSupplyArrival(strategicState, side);
     const rateOf = (b) => arrival?.byBase?.[b.id]?.rate ?? 1;
+    const personality = aiPersonality(strategicState, side);
+    // 維持固執（AI人間らしさ第1段階）: 資源・象徴拠点ほど撤収判断が遅れ、
+    // 通常拠点では弱く効く。第2版水準を上限とし、閾値は0.18〜0.45に収める。
+    const holdfastWeightOf = (b) => {
+      const kind = aiBaseKindWeights(b, side);
+      // 象徴固執パラメータ自体も重みに効かせる（監査2026-12-27）
+      return Math.max(kind.resource, kind.prestige, kind.homeland * 0.8, 0.35)
+        * (0.7 + 0.3 * Math.max(0, personality.prestige));
+    };
+    const evacThresholdOf = (b) => Math.max(0.18, Math.min(0.45,
+      BLOCKADE_STAGE3.evacRateMax - personality.holdfast * 0.10 * holdfastWeightOf(b)
+      - Math.max(0, personality.resource) * 0.03 * aiBaseKindWeights(b, side).resource));
     const routeFleetIds = new Set((strategicState.autoConvoys || [])
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const candidates = (strategicState.bases || [])
       .filter((b) => b.owner === side && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2
         && (b.airbaseLv || 0) <= 1 && !isHomelandTarget(b)
         && Object.values(b.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0) < 6
-        && rateOf(b) <= BLOCKADE_STAGE3.evacRateMax
+        && rateOf(b) <= evacThresholdOf(b)
         && (strategicState.aiEvacuationCooldown[`${side}:${b.id}`] || 0) <= turn)
       .map((b) => ({ b, men: (b.groundUnits || [])
         .filter((u) => u.owner === side && !u.marching)
         .reduce((a, u) => a + Math.max(0, u.manpower || 0), 0), rate: rateOf(b) }))
       .filter((x) => x.men >= 800
-        && (x.rate <= 0.2 || (x.b.ammo || 0) + (x.b.food || 0) < x.men * 0.08))
+        // 固執の弱い国は自国閾値を明確に下回れば早めに撤収し、強い国は
+        // 閾値自体が低いため遅れる（第二条件で個性が死なない形。監査2026-12-27）
+        && (x.rate <= Math.max(0.2, evacThresholdOf(x.b) - 0.1)
+          || (x.b.ammo || 0) + (x.b.food || 0) < x.men * 0.08))
       .sort((a, b2) => a.rate - b2.rate);
     for (const { b: base, men } of candidates) {
       const dest = (strategicState.bases || [])
@@ -3907,7 +4159,10 @@
       if (!fleet) continue;
       const room = (logi.getFleetCargoCapacity(fleet).maxTroops || 0)
         - (fleet.troopLoad || []).reduce((a, u) => a + (u.manpower || 0), 0);
-      const garrison = Math.max(400, Math.round(men * 0.25));
+      // 残留守備も固執する国・拠点ほど厚くする（0.12〜0.45、上限付き）
+      const garrisonFrac = Math.max(0.12, Math.min(0.45,
+        0.25 + personality.holdfast * 0.15 * holdfastWeightOf(base)));
+      const garrison = Math.max(400, Math.round(men * garrisonFrac));
       const evacMen = Math.min(room, men - garrison);
       if (evacMen < 400) continue;
       const groundSnapshot = JSON.stringify(base.groundUnits || []);
@@ -4079,6 +4334,8 @@
     runAiAllyLandOffensive,
     runAiLandOffensive,
     estimatedEnemyBase, estimatedEnemyFleetContacts,
+    aiPersonality, aiEstimateBiasMul, aiWeightedPick, aiReactionGate, aiBaseKindWeights,
+    AI_FACTION_DOCTRINES, AI_PERSONALITY_KEYS,
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
     startUkOffmapJob, ukOffmapArrivalPort, ukOffmapOrderCost,
