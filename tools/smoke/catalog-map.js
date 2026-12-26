@@ -80,6 +80,27 @@ try {
       && janCoral.filter((t) => t === 'サイクロンシーズン').length === 1
       && aleutian && aleutian.weights.length === 12 && aleutian.seasonFactor === 0.7;
   })());
+  // 渦巻き常時表示修正（2026-12-26）: シーズン帯だけでは渦を描かず、
+  // 個別ストーム発生時のみ渦＋階級ラベルが出る（下地・盛りラベルは従来どおり）
+  check('天候: 渦は個別ストーム発生時のみ（シーズン帯だけでは出ない）', (() => {
+    const strokes = [];
+    const origStroke = mockCtx.stroke;
+    mockCtx.stroke = function () { strokes.push([String(this.strokeStyle), this.lineWidth]); };
+    try {
+      wx.setDate(8, 15, 1935, wx.DEFAULT_SEED); // 前段の実行順に依らないよう日付・シード固定
+      strokes.length = 0;
+      const augTexts = drawAt(4, 8, 20, 137); // 台風シーズン盛り（下地＋ラベルは出る）
+      const seasonVortex = strokes.some(([c]) => c.includes('168,130,255') || c.includes('226,210,255'));
+      wx.setDate(1, 15, 1935, wx.DEFAULT_SEED);
+      strokes.length = 0;
+      const janTexts = drawAt(4, 1, -20, 150); // 珊瑚海・南太平洋に個別サイクロン発生中
+      const stormVortex = strokes.some(([c, lw]) => lw === 2.2
+        && (c.includes('248,113,113') || c.includes('192,132,252') || c.includes('147,197,253')));
+      const seasonVortexJan = strokes.some(([c]) => c.includes('168,130,255') || c.includes('226,210,255'));
+      return augTexts.includes('台風シーズン') && !seasonVortex && !seasonVortexJan
+        && janTexts.some((t) => /サイクロン\d+号/.test(t)) && stormVortex;
+    } finally { mockCtx.stroke = origStroke; }
+  })());
   wx.setDate(8, 15, 1938, 12345);
   const liftAug = globalThis.SolomonShips.computeLandingLift(st.fleets[0], st.bases.find((b) => b.id === 'saipan'), st.factions, 1);
   wx.setDate(1, 15, 1938, 12345);

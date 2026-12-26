@@ -1968,7 +1968,9 @@
     if ((env.weatherMode || 'normal') === 'off') return;
     // 3.4 季節天候（台風・モンスーン等の海域表示。月で変わるため静的背景には含めない）
     // B案質感刷新第4段階（4b季節表現）: 破線楕円の縁を消し、強度グラデーション＋
-    // 記号（台風=渦の腕3本、モンスーン/季節風=風の流線、梅雨=前線の波線）で表す。
+    // 記号（モンスーン/季節風=風の流線、梅雨=前線の波線）で表す。
+    // 台風・サイクロンの渦は個別ストーム発生時のみ（季節ゾーンだけでは描かない。
+    // 2026-12-26本人指摘。シーズン帯は下地と盛り時期ラベルのみ）。
     // アニメーションは天候アニメ設定ONのときだけ env.weatherTime（秒）で位相が進む。
     // パン/ピンチ中・非表示タブではアプリ側ループが止まるため位相も止まる。
     const wxZones = global.SolomonWeather?.getSeasonalZones?.(eraMonth, eraDay) || []; // 中心は季節で移動する
@@ -2031,33 +2033,14 @@
     };
     ctx.save(); if (clipToSea(ctx, w, h)) drawGradients(1); ctx.restore();
     ctx.save(); if (clipToLand(ctx, w, h)) drawGradients(0.38); else drawGradients(0.38); ctx.restore();
-    // 記号（渦・流線・前線）
+    // 記号（流線・前線。台風・サイクロンの渦は個別ストームのみ）
     prepared.forEach(({ z, c, rx, ry, col, displayMul }, zi) => {
       const symAlpha = lodAlpha(s, 2.2) * displayMul;
       if (symAlpha <= 0.01) return;
       ctx.save(); ctx.globalAlpha *= symAlpha;
       if (typeof global.Path2D !== 'undefined') { const ep = new global.Path2D(); if (typeof ep.ellipse === 'function') { ep.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.clip(ep); } } // 記号を影響範囲の外へ出さない
       if (z.kind === 'typhoon') {
-        // 渦の腕3本。回転は1回転約45秒（アニメOFF時は静止した一瞬として描く）。
-        // 北半球（台風・インド洋サイクロン）は反時計回り、南半球は時計回り（画面y軸は下向き）
-        const dir = z.lat >= 0 ? -1 : 1;
-        const rot = dir * phase * Math.PI * 2 / 45;
-        const rMax = Math.min(rx, ry * 1.35) * 0.72;
-        for (let arm = 0; arm < 3; arm++) {
-          const pts = [];
-          for (let k = 0; k <= 28; k++) {
-            const t = k / 28, ang = rot + arm * 2.1 + dir * t * 4.6, rr = 5 + t * rMax;
-            pts.push([c.x + Math.cos(ang) * rr, c.y + Math.sin(ang) * rr * 0.74]);
-          }
-          [[4.6, 0.16], [2.4, 0.34], [1.3, 0.62]].forEach(([lw, a]) => {
-            ctx.strokeStyle = `rgba(${col},${(a * (0.5 + 0.5 * z.intensity)).toFixed(3)})`;
-            ctx.lineWidth = lw; ctx.beginPath();
-            pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-            ctx.stroke();
-          });
-        }
-        ctx.strokeStyle = `rgba(226,210,255,${(0.75 * z.intensity).toFixed(3)})`; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.ellipse(c.x, c.y, 7, 5.2, 0, 0, Math.PI * 2); ctx.stroke();
+        // 渦は描かない（個別ストーム発生時のみ下の経路で描く）
       } else if (z.kind === 'rain') {
         // 梅雨前線: 東西に伸びる波線＋雨粒の点列（位相で東へ流れる）
         const drift = (phase * 6) % (Math.PI * 2 * 34); // 波長と一致させ位相の跳びをなくす
