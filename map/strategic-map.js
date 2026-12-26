@@ -3208,7 +3208,19 @@
     if (railAlpha > 0.01 && railways.length) {
       ctx.save(); ctx.globalAlpha *= railAlpha;
       const tieAlpha = lodAlpha(s, 5);
-      railways.filter((rw)=>(rw.openedYear||0)<=(eraYear||1935)).forEach((rw) => {
+      // 並行路線の重なり対策（2026-12-26）: 同一拠点ペアに鉄道と水運が並行する
+      // 3件（武漢—岳陽・ハルビン—佳木斯・ハバロフスク—コムソモリスク）は
+      // via が分かれても両端で重なるため、表示中の同ペア路線へ左右のレーン
+      // 横ずれ（最大1.8px、端点はテーパーで拠点へ戻す）を付けて分離する。
+      // 陸路と並行する海路は既に2.5px横ずれ済み、補給線は4pxで3層分離を維持。
+      const visibleRailways = railways.filter((rw)=>(rw.openedYear||0)<=(eraYear||1935));
+      const pairLane = new Map();
+      visibleRailways.forEach((rw) => {
+        const key = [rw.from, rw.to].sort().join('::');
+        if (!pairLane.has(key)) pairLane.set(key, []);
+        pairLane.get(key).push(rw);
+      });
+      visibleRailways.forEach((rw) => {
         const b1 = baseMap.get(rw.from), b2 = baseMap.get(rw.to);
         if (!b1 || !b2) return;
         const pts = [[b1.lat,b1.lon], ...(rw.via||[]), [b2.lat,b2.lon]];
@@ -3234,7 +3246,12 @@
         const intelAlpha = railIntel ? 0.45 + 0.55 * railIntel.weight : 1;
         // 詳細ズームほど細くし、地理・拠点名を主役に戻す（太さも連続的に変える）
         const zoomW = Math.max(0.68, Math.min(1.02, 1.02 - 0.18 * Math.log2(Math.max(1, s) / 8)));
-        const cmds = buildSmoothPathCommands(pxPts, Math.min(10, 2.5 * s));
+        const laneGroup = pairLane.get([rw.from, rw.to].sort().join('::')) || [rw];
+        const laneIdx = laneGroup.indexOf(rw);
+        const lane = laneGroup.length > 1 ? (laneIdx - (laneGroup.length - 1) / 2) * 2 : 0;
+        const laneSign = (rw.from <= rw.to ? 1 : -1) * Math.sign(lane);
+        const drawPx = lane ? offsetPolylinePoints(pxPts, Math.min(1.8, Math.abs(lane) * 1.8, s), laneSign) : pxPts;
+        const cmds = buildSmoothPathCommands(drawPx, Math.min(10, 2.5 * s));
         const strokeRoute = (style, width, dash) => {
           ctx.save(); ctx.globalAlpha *= intelAlpha;
           ctx.strokeStyle = style; ctx.lineWidth = width; ctx.setLineDash(dash);

@@ -1036,7 +1036,11 @@
     yenangyaung: null, mandalay: 'yenangyaung', kalewa: 'yenangyaung',
     komsomolsk: null, khabarovsk: 'komsomolsk',
     blagoveshchensk: 'khabarovsk', heihe: 'khabarovsk', jiamusi: 'khabarovsk',
-    pekanbaru: null
+    pekanbaru: null,
+    // フェアバンクス（タナナ川）: 下流はネナナ（鉄道接続）→ユーコン川→ベーリング海
+    // だが下流側に拠点が無いため連鎖なし（null）。河川辺も張らない（アンカレッジ
+    // とは水系が違い、直結すると地理錯誤になる）。下流拠点を足す場合はここへ繋ぐ。
+    fairbanks: null, sacramento: null
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
@@ -1047,13 +1051,18 @@
   // 封鎖側 RIVER_FROZEN_EDGE_IDS と同じ水系の河川港。遡航・艦砲射撃・
   // 停泊維持は止めない（逐次性と同じく揚陸・荷役だけに効かせる）。
   const RIVER_FROZEN_PORT_IDS = new Set(['heihe', 'blagoveshchensk',
-    'khabarovsk', 'jiamusi', 'komsomolsk']);
+    'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks']);
+  // 結氷月は水系別: アムール・松花江は11〜4月、タナナ川（フェアバンクス）は
+  // 航行期が概ね5月中旬〜10月初めのため10〜4月（外輪船ネナナ号の運航期）。
+  const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4] };
   function riverPortFrozen(state, base) {
     if (!base?.riverPort || !RIVER_FROZEN_PORT_IDS.has(base.id)) return false;
     const month = Number(state?.eraMonth);
-    return [11, 12, 1, 2, 3, 4].includes(month);
+    return (RIVER_FROZEN_MONTHS[base.id] || [11, 12, 1, 2, 3, 4]).includes(month);
   }
-  const riverFrozenReason = (base) => `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`;
+  const riverFrozenReason = (base) => (base.id === 'fairbanks'
+    ? `${base.short}はタナナ川の結氷期（10〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
+    : `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`);
   function riverDownstreamChain(base, baseList) {
     if (!base?.riverPort) return [];
     const byId = new Map((baseList || []).map((b) => [b.id, b]));

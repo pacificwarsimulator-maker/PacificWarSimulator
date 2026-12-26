@@ -303,10 +303,10 @@ try {
     const s2 = world.createStrategicScenarioState(sc, 'JP');
     const rp = s2.bases.filter((b) => b.riverPort);
     const riverEntries = s2.bases.flatMap((b) => b.routes.filter((r) => r.kind === 'river'));
-    return rp.length === 21 /* アメリカ本土追加でサクラメント河川港 */ && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
+    return rp.length === 22 /* フェアバンクス河川港2026-12-26 */ && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
       && riverEntries.length === 40 && riverEntries.every((r) => r.riverClass);
   });
-  check('河川港第1段階: 全シナリオで河川港21件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺20辺生成',
+  check('河川港第1段階: 全シナリオで河川港22件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺20辺生成',
     scenarioOk && byId.get('chongqing').portLv === 2 && byId.get('wuhan').portLv === 3
     && byId.get('nanjing').riverClass === 'lower' && byId.get('saigon').riverClass === 'lower'
     && byId.get('wuhan').riverClass === 'middle' && byId.get('chongqing').riverClass === 'upper');

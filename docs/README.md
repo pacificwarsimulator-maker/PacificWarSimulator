@@ -265,3 +265,6 @@
 - [fleet-intel-estimate-audit-2026-12-26.md](fleet-intel-estimate-audit-2026-12-26.md)
 - [weather-vortex-display-2026-12-26.md](weather-vortex-display-2026-12-26.md)
 - [typhoon-snow-render-2026-12-26.md](typhoon-snow-render-2026-12-26.md)
+- [terrain-geography-remaining-2026-12-26.md](terrain-geography-remaining-2026-12-26.md)
+- [catalog-alignment-2026-12-26.md](catalog-alignment-2026-12-26.md)
+- [catalog-alignment-audit-2026-12-26.md](catalog-alignment-audit-2026-12-26.md)

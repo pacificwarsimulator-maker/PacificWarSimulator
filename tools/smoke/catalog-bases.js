@@ -2597,7 +2597,7 @@ try {
         if (sr.isLand(a[0] + dLat * t, a[1] + dl * t)) { run += L / steps * 60; maxRun = Math.max(maxRun, run); } else run = 0; }
     }
     check('コロンバンガラ監査: ベララベラ海路は島横断直行にならない',
-      wp.length > 2 && maxRun < 8 && len > 40 && len < 75, `wp=${wp.length} len=${Math.round(len)} maxLand=${maxRun.toFixed(1)}`);
+      wp.length > 2 && maxRun < 8 && len > 35 && len < 75 /* 島影補完2026-12-26で経路短縮 */, `wp=${wp.length} len=${Math.round(len)} maxLand=${maxRun.toFixed(1)}`);
   }
   // 監査回帰: 改竄したmaxStock・工業・埋蔵上限・未知機種で在庫・産出を膨らませられない（全拠点共通）
   {
@@ -2927,7 +2927,7 @@ try {
     seaTo('los_angeles', 'san_diego') && seaTo('los_angeles', 'san_francisco') && seaTo('los_angeles', 'pearl_harbor')
     && !seaTo('san_francisco', 'san_diego')
     && seaTo('portland', 'seattle') && seaTo('portland', 'san_francisco') && seaTo('seattle', 'san_francisco')
-    && byId.get('portland').routes.find((r) => r.to === 'seattle').nm > 400
+    && byId.get('portland').routes.find((r) => r.to === 'seattle').nm > 300 && byId.get('portland').routes.find((r) => r.to === 'seattle').nm < 400 /* フアン・デ・フカ海峡経由2026-12-26 */
     && byId.get('los_angeles').routes.find((r) => r.to === 'san_francisco').nm < 450
     && seaTo('sitka', 'seattle') && seaTo('sitka', 'kodiak') && !seaTo('kodiak', 'seattle')
     && seaTo('cold_bay', 'dutch_harbor') && seaTo('cold_bay', 'kodiak') && !seaTo('dutch_harbor', 'kodiak')
@@ -3283,7 +3283,7 @@ try {
   // [id, tier, port1935, air1935, men, pop, maxPort, maxAir]
   const NEW10US = [
     ['phoenix', 3, 0, 1, 100, 5, 0, 3], ['salt_lake_city', 3, 0, 1, 200, 14, 0, 3],
-    ['anchorage', 3, 1, 1, 100, 0, 2, 3], ['fairbanks', 3, 0, 1, 100, 0, 0, 3],
+    ['anchorage', 3, 1, 1, 100, 0, 2, 3], ['fairbanks', 3, 1, 1, 100, 0, 1, 3],
     ['sacramento', 2, 1, 1, 300, 9, 2, 3], ['bakersfield', 3, 0, 1, 50, 3, 0, 2],
     ['boise', 3, 0, 1, 50, 2, 0, 2], ['spokane', 3, 0, 1, 100, 11, 0, 3], // ボイシ1935年Lv1はブース市営飛行場（1926年開設。現空港用地取得1936年と混同しない。監査2026-12-25担当2）
     ['reno', 3, 0, 1, 50, 2, 0, 2], ['las_vegas', 3, 0, 1, 50, 1, 0, 2],
@@ -3297,7 +3297,7 @@ try {
         && !b.isDockyard;
     })
     && byId.get('sacramento').riverPort && !byId.get('sacramento').canLand
-    && NEW10US.filter(([id]) => id !== 'sacramento' && id !== 'anchorage')
+    && NEW10US.filter(([id]) => id !== 'sacramento' && id !== 'anchorage' && id !== 'fairbanks') /* フェアバンクスはタナナ川河川港2026-12-26 */
       .every(([id]) => byId.get(id).portLv === 0 && byId.get(id).maxPortLv === 0 && byId.get(id).routes.length === 0)
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 639);
   check('米本土追加: 工業はサクラメント（民需2・軍需1）の純増とカーン郡油田の移転のみ、銅は抽象化しない',

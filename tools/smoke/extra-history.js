@@ -1651,7 +1651,7 @@ try {
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
-    st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0)
+    st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0 || b.id === 'fairbanks') /* フェアバンクスは下流拠点なしの河川港2026-12-26 */
     && ['jiujiang', 'xiangyang', 'jiamusi', 'blagoveshchensk', 'heihe', 'mandalay', 'phnom_penh', 'yenangyaung', 'kalewa']
       .every((id) => byId.get(id).routes.some((r) => r.kind === 'river')));
   check('海路是正: 回航辺（大阪—舞鶴）と直行置換辺（武漢—重慶・メダン—ペカンバル）が削除され陸路/河川連鎖で接続',
@@ -1774,8 +1774,8 @@ try {
   // NZ南島・タスマニアの手書き粗リングは実データへ置換され、オークランド拠点座標は
   // 実地形では陸判定になる（港湾座標として正しく、座標は動かさない）。
   check('海岸線第2段階: ハウラキ湾・ウェリントン港が海判定で北島/南島/タスマニア内陸は陸判定',
-    globalThis.SolomonCoastline.length === 1433 // 全球1424＋環礁・小島手書き補完9件（2026-12-24）
-    && globalThis.SolomonCoastline.reduce((acc, r) => acc + r.length / 2, 0) === 34117
+    globalThis.SolomonCoastline.length === 1454 // 全球1424＋環礁・小島手書き補完30件（2026-12-24＋2026-12-26）
+    && globalThis.SolomonCoastline.reduce((acc, r) => acc + r.length / 2, 0) === 34287
     && [[-36.84, 174.78], [-36.65, 174.95], [-36.78, 174.92], [-41.35, 174.85]]
       .every(([la, lo]) => !sr.isLand(la, lo))
     && [[-37.8, 175.3], [-43.6, 171.2], [-42.0, 146.6]].every(([la, lo]) => sr.isLand(la, lo))
@@ -1803,10 +1803,10 @@ try {
     // 第2段階でオークランドは陸判定になったため、ラベル陸側寄せは不要（null）になる
     && globalThis.SolomonStrategicMap?._auditLandwardLabelAngle?.(akl) === null,
     `aklEdgeMaxNm=${aklEdgeMaxNm.toFixed(2)}`);
-  // 海岸線監査: ゲート471点は全て海面上（地図東・北拡張2026-12-25でクック湾等6点追加。陸上ゲートは実行時に黙って除外されるため
+  // 海岸線監査: ゲート488点は全て海面上（地形・地理残り2026-12-26でフアン・デ・フカ・紀伊南岸・玄界灘17点追加。陸上ゲートは実行時に黙って除外されるため
   // データ側で固定する）。再生成ツールは未知の引数で生成物を上書きしない
   check('海岸線監査: ゲート全点が海面上で再生成ツールが未知の引数を拒否する',
-    (sr._auditGates || []).length === 471
+    (sr._auditGates || []).length === 488
     && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && fs.readFileSync(path.join(root, 'tools/build-coastline.js'), 'utf8').includes('未知の引数'));
   // 切り出し境界の是正（2026-12-22夜）: 全球化で旧境界（緯度61°/-49°・経度63°/249°）の
@@ -1833,8 +1833,8 @@ try {
       const a = globalThis.SolomonStrategicMap?._auditLandwardLabelAngle?.(byId.get(id));
       return typeof a === 'number' && Math.abs(a) < 0.7; // 東向き（画面角度0付近）
     }));
-  check('海路監査: 軌間（同蒲線762mm軽便軌・スマトラ狭軌・咸鏡線は1935年開通済み）',
-    byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.gauge === 'light'
+  check('海路監査: 軌間（同蒲線メートル軌・スマトラ狭軌・咸鏡線は1935年開通済み）',
+    byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.gauge === 'metre'
     && byId.get('taiyuan').landRoutes.find((r) => r.to === 'datong')?.openedYear === 1939
     && byId.get('medan').landRoutes.find((r) => r.to === 'pekanbaru')?.gauge === 'narrow'
     && (byId.get('konan').landRoutes.find((r) => r.to === 'seishin')?.openedYear || 0) === 0

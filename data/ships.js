@@ -322,11 +322,11 @@
   const AA_CONSISTENCY_OVERRIDES = {
     // 日本: 両方累積の解消、後期姿の分離艦級、護衛空母・水母・特殊船の基礎是正
     hiyo_cv: { aa: 14 },
-    taiyo_cve: { aa: 8, armament: { aaGun: '高角砲', mg: '12cm単装高角砲×4門・25mm連装機銃×2基・13mm四連装2基（竣工時）' } },
-    kaiyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '高角砲', mg: '12.7cm連装高角砲×4基・25mm三連装機銃×8基（竣工時）' } },
-    shinyo_cve: { aa: 12, refitOptions: [], armament: { aaGun: '高角砲', mg: '12.7cm連装高角砲×4基・25mm三連装機銃×10基（竣工時）' } },
-    unyo_cve: { aa: 9, armament: { aaGun: '高角砲', mg: '12cm単装高角砲×4門・25mm連装機銃×4基（竣工時）' } },
-    chuyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '高角砲', mg: '12.7cm連装高角砲×4基・25mm三連装機銃×10基（竣工時）' } },
+    taiyo_cve: { aa: 8, armament: { aaGun: '12cm単装高角砲×4門', mg: '25mm連装機銃×2基・13mm四連装機銃×2基（竣工時）' } },
+    kaiyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×8基（竣工時）' } },
+    shinyo_cve: { aa: 12, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×10基（竣工時）' } },
+    unyo_cve: { aa: 9, armament: { aaGun: '12cm単装高角砲×4門', mg: '25mm連装機銃×4基（竣工時）' } },
+    chuyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×10基（竣工時）' } },
     tachibana_dd: { armament: { main: '12.7cm連装砲×1基(2門)', aaGun: '主砲兼対空両用(2門)', mg: '25mm三連装機銃多数（竣工時）' } },
     agano_cl: { aa: 13, refitOptions: ['aa_1943', 'asw_upgrade'] },
     oyodo_cl: { aa: 17, refitOptions: ['aa_1943', 'asw_upgrade'] },
@@ -433,10 +433,10 @@
     oregon_city_ca: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm四連装・20mm機銃' } },
     fargo_cl: { armament: { aaGun: '12.7cm連装両用砲×6基(12門)', mg: '40mm・20mm機銃' } },
     sargo_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
-    tambor_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
-    gar_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
-    porpoise_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
-    salmon_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃' } },
+    tambor_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃', torp: '53cm魚雷発射管×10門（艦首6・艦尾4）' } },
+    gar_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃', torp: '53cm魚雷発射管×10門（艦首6・艦尾4）' } },
+    porpoise_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃', torp: '53cm魚雷発射管×6門（艦首4・艦尾2）' } },
+    salmon_ss: { armament: { aaGun: 'なし', mg: '12.7mm機銃', torp: '53cm魚雷発射管×8門（艦首4・艦尾4）' } },
     farragut_dd: { armament: { mg: '12.7mm機銃' } },
     gridley_dd: { armament: { mg: '12.7mm機銃', torp: '53cm四連装魚雷×4基(16門)' } },
     benham_dd: { armament: { mg: '12.7mm機銃', torp: '53cm四連装魚雷×4基(16門)' } },
@@ -497,8 +497,8 @@
     uk_indomitable_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
     uk_town_southampton_cl: { aa: 16, surfaceRadarNm: 10, airRadarNm: 35,
       armament: { mg: '12.7mm機銃' } },
-    uk_county_london_ca: { aa: 12, surfaceRadarNm: 0, airRadarNm: 0,
-      armament: { aaGun: '10.2cm単装高角砲・ポンポン砲', mg: '12.7mm機銃' } },
+    uk_county_london_ca: { aa: 14, surfaceRadarNm: 0, airRadarNm: 0,
+      armament: { aaGun: '10.2cm単装高角砲×4基・ポンポン砲', mg: '12.7mm機銃' } },
     uk_hawkins_ca: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃' } },
     uk_emerald_cl: { aa: 10, surfaceRadarNm: 0, airRadarNm: 0, armament: { mg: '12.7mm機銃', torp: '53cm三連装魚雷×4基(12門)' } },
     uk_dragonfly_gunboat: { surfaceRadarNm: 0, airRadarNm: 0 },
@@ -507,9 +507,9 @@
     uk_river_ff: { refitOptions: [] },
     au_leander_cl: { aa: 11, surfaceRadarNm: 0, airRadarNm: 0 },
     au_n_dd: { aa: 12, surfaceRadarNm: 12, airRadarNm: 35,
-      armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm単装高角砲・四連装ポンポン', mg: '20mm機銃' } },
+      armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm単装高角砲×1基・四連装ポンポン砲×1基', mg: '20mm機銃' } },
     au_tribal_dd: { aa: 14, surfaceRadarNm: 14, airRadarNm: 40,
-      armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm連装高角砲・四連装ポンポン', mg: '20mm機銃' } },
+      armament: { main: '12cm連装砲×3基(6門)', aaGun: '10.2cm連装高角砲×1基(2門)・四連装ポンポン砲×1基', mg: '20mm機銃' } },
     elan_aviso: { aa: 7 },
     // 監査是正（2026-12-20）: 1943年解禁艦の後期姿への上積み・序列逆転・文面追随
     taiho_cv: { aa: 26 },
@@ -578,7 +578,11 @@
     let refs = [...(cls.refitOptions || [])];
     // 建造解禁年が改装年以降の艦級は、諸元へ後期兵装が入っているため
     // 見積りで遮断される死んだ候補を残さない（信濃・大鳳・雲龍の前例）。
+    // 例外: バサースト級RIN型は基礎値が豪型の改装前値と同値（後期仕様を
+    // 含まない）ため、1942年解禁でも対潜改装候補を残し到達値を揃える
+    // （2026-12-26 カタログ整合監査）。
     refs = refs.filter((rk) => !(['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk)
+      && !(key === 'rin_bathurst_corvette' && rk === 'asw_upgrade')
       && Number.isFinite(buildMin) && buildMin >= (REFIT_PRESETS[rk]?.minYear || 0)));
     // 潜水艦へ対空・対潜の汎用改装を付けると、対潜値まで生えて意味が通らない。
     if (cls.role === 'SS') refs = refs.filter((rk) => !['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk));

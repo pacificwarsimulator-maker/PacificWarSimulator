@@ -717,7 +717,7 @@
       return fail(`「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。`, quote);
     }
     // 後期艦級は対空・対潜兵装が諸元へ焼き付け済みのため、同年代改装の二重計上を防ぐ
-    if (['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(presetKey) && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
+    if (['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(presetKey) && !(ship.classKey === 'rin_bathurst_corvette' && presetKey === 'asw_upgrade') && (sc.build?.minYear || 1935) >= (preset.minYear || 0)) {
       return fail(`${ship.name}（${sc.name}）は就役時から同水準の兵装を備えています。`, quote);
     }
     if (reqTechs.length) {

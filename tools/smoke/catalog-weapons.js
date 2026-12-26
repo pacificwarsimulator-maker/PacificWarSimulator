@@ -223,6 +223,7 @@ try {
       'tennessee_bb', 'wichita_ca', 'wyoming_bb', 'yorktown_cv'].sort();
     const deadRefs = Object.entries(classes).flatMap(([k, c]) => (c.refitOptions || [])
       .filter((rk) => ['aa_1943', 'aa_1944', 'asw_upgrade'].includes(rk)
+        && !(k === 'rin_bathurst_corvette' && rk === 'asw_upgrade')
         && Number.isFinite(c.build?.minYear) && c.build.minYear >= ships.REFIT_PRESETS[rk].minYear)
       .map((rk) => `${k}:${rk}`));
     check('対空整合: 両方累積は基礎が早期姿の大型艦20艦級だけ・死んだ改装候補と潜水艦の汎用改装なし',
@@ -2270,5 +2271,63 @@ try {
     && uiSrc.includes('soEditing = true') && mapSrc.includes('state?.reconPreview')
     && mapSrc.includes('設定中 ${pv.mission'));
 } catch (e) { check('表示監査回帰', false, e.stack); }
+
+
+// カタログ整合A案 2026-12-26 回帰: 同一型式は国が違っても同性能（国差は解禁年・日数・コスト・上限）
+try {
+  const airAll = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+  const groundAll2 = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+  const shipsAll2 = globalThis.SolomonShips.SHIP_CLASSES;
+  const sig = (o, fields) => fields.map((f) => {
+    const v = o?.[f];
+    return v && typeof v === 'object' ? JSON.stringify(Object.keys(v).sort().map((k) => [k, v[k]])) : String(v ?? 0);
+  }).join('|');
+  const airFields = ['category','isStrike','isCapFighter','canRecon','canTorpedo','isSeaplane','isLarge','speedKt','rangeNm','airCombat','defense','reconPower','reconWidthNm','attackKind','bombPower','penetration','antiShipHit','traits','strafePower','levelBombPower','levelBombPen','levelBombHit','reconPriority','reconFallbackOrder'];
+  const airPairs = [['b25c_mitchell_nl','b25_c'],['b25d_mitchell_nl','b25_c'],['uk_mitchell_2','b25_c'],['b25j_mitchell_nl','b25_j'],['in_hurricane','uk_hurricane_2b'],['th_ki30','ki30'],['th_ki21','ki21_1'],['th_ki27','ki27_97'],['th_ki43','ki43_2'],['au_mosquito','uk_mosquito_fb6'],['au_beaufighter','uk_beaufighter_10'],['in_lysander','uk_lysander_3'],['in_vengeance','uk_vengeance_2'],['p51d_mustang_nl','p51_mustang'],['p40n_warhawk_nl','p40_n'],['au_kittyhawk','p40_n'],['p40e_kittyhawk_nl','p40_e'],['i16_cn','i16'],['sbd5_fr','sbd_5'],['au_hudson','uk_hudson_6'],['uk_liberator_6','b24_j'],['pby5_catalina_nl','pby_5'],['pby_fr','pby_5'],['au_catalina','pby_5'],['uk_dakota_4','c47'],['dc3_c47_nl','c47'],['c47_fr','c47'],['th_hawk_3','hawk_3'],['in_wapiti','westland_wapiti'],['au_b24','b24_j'],['mosquito_fb6_fr','uk_mosquito_fb6'],['uk_catalina_4a','pby_5'],['fairey_firefly_fr1','uk_firefly_1']];
+  const airBad = airPairs.filter(([a,b]) => !airAll[a] || !airAll[b] || sig(airAll[a], airFields) !== sig(airAll[b], airFields)).map(([a,b]) => `${a}=${b}`);
+  check('カタログ整合A案: 航空同型33対が同性能（偵察優先順位含む）', airBad.length === 0, airBad.join(','));
+  const gFields = ['category','cargoWeight','speedMul','softAttack','hardAttack','airAttack','coastalAttack','armor','defense','towWeight','towCap','buildPower','needsEmplacement'];
+  const gGroups = [['m4_sherman','uk_sherman_5','cn_m4_sherman','in_sherman'],['bofors_40mm','uk_bofors_40mm','bofors_40_aa_nl','au_bofors_40','th_bofors_40_aa'],['cn_75mm_mountain','bofors_75_m21_mountain','th_bofors_75_mountain'],['uk_25pdr','au_25pdr','in_25pdr'],['uk_bren_lmg','au_bren_lmg'],['uk_2pdr_at','au_2pdr_at'],['uk_valentine_3','in_valentine'],['uk_universal_carrier','in_universal_carrier'],['thompson_smg','uk_thompson_smg'],['uk_vickers_berthier','in_vickers_berthier'],['uk_37in_mountain','in_37in_mountain'],['su_t26','cn_t26'],['m3_stuart','cn_m3_stuart','uk_stuart_1'],['m3_lee','uk_lee_grant'],['uk_vickers_mmg','au_vickers_mmg','th_vickers_hmg']];
+  const gBad = gGroups.filter((g) => g.some((k) => !groundAll2[k]) || new Set(g.map((k) => sig(groundAll2[k], gFields))).size !== 1).map((g) => g.join('='));
+  check('カタログ整合A案: 陸上同型15系統が同性能（シャーマン英印のコスト逆転も解消）',
+    gBad.length === 0 && JSON.stringify(groundAll2.in_sherman.build.cost) === JSON.stringify(groundAll2.uk_sherman_5.build.cost), gBad.join(','));
+  const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('カタログ整合A案: 砲撃力は斉射総量・貫通は口径の質（モンタナ124=大和124、貫通42<46）',
+    shipsAll2.montana_bb.gunPower === 124 && shipsAll2.yamato_bb.gunPower === 124
+    && shipsAll2.montana_bb.gunPen === 42 && shipsAll2.yamato_bb.gunPen === 46
+    && wikiSrc.includes('斉射総量'));
+  check('カタログ整合A案: トライバル級英型の逆転解消（砲撃22・魚雷42・36kt）',
+    shipsAll2.uk_tribal_dd.gunPower === 22 && shipsAll2.uk_tribal_dd.torpPower === 42 && shipsAll2.uk_tribal_dd.maxKt >= 36);
+  // 監査是正 2026-12-26: 艦艇10系統・スピットファイア混合・兵装文面の回帰固定
+  const shipSig = (k, fields) => sig(shipsAll2[k], fields);
+  const hullFields = ['ecoKt','cruiseKt','maxKt','buoyancy','gunPower','gunPen','torpPower'];
+  const shipGroups = [
+    ['uk_jkn_dd','n_class_destroyer_nl'], ['zwaardvisch_class','uk_t_ss'],
+    ['uk_colossus_cv','arromanches_cv'], ['bogue_cve','uk_ruler_cve'],
+  ];
+  const shipBad = shipGroups.filter((g) => g.some((k) => !shipsAll2[k])
+    || new Set(g.map((k) => shipSig(k, hullFields))).size !== 1).map((g) => g.join('='));
+  const mono = (keys, field) => keys.every((k, i) => i === 0 || shipsAll2[k][field] >= shipsAll2[keys[i - 1]][field]);
+  check('カタログ整合監査: 艦艇同型の船体・主砲・魚雷同値と対空単調（N級/ズワールトフィス/コロッサス/ボーグ系）',
+    shipBad.length === 0
+    && mono(['au_n_dd','n_class_destroyer_nl','uk_jkn_dd'], 'aa')
+    && shipsAll2.uk_county_london_ca.gunPower === shipsAll2.uk_county_kent_ca.gunPower
+    && shipsAll2.rin_river_ff.asw === shipsAll2.uk_river_ff.asw
+    && shipsAll2.ternate_class.asw === shipsAll2.au_bathurst_corvette.asw
+    && shipsAll2.uk_lst2.cargo === shipsAll2.lst_2.cargo
+    && shipsAll2.uk_lci_l.cargo === shipsAll2.lci_tp.cargo
+    && shipsAll2.uk_lci_l.airRadarNm === shipsAll2.lci_tp.airRadarNm, shipBad.join(',') + JSON.stringify({aa:[shipsAll2.au_n_dd.aa,shipsAll2.n_class_destroyer_nl.aa,shipsAll2.uk_jkn_dd.aa],county:[shipsAll2.uk_county_london_ca.gunPower,shipsAll2.uk_county_kent_ca.gunPower],river:[shipsAll2.rin_river_ff.asw,shipsAll2.uk_river_ff.asw],tern:[shipsAll2.ternate_class.asw,shipsAll2.au_bathurst_corvette.asw],lst:[shipsAll2.uk_lst2.cargo,shipsAll2.lst_2.cargo],lci:[shipsAll2.uk_lci_l.cargo,shipsAll2.lci_tp.cargo,shipsAll2.uk_lci_l.airRadarNm,shipsAll2.lci_tp.airRadarNm]}));
+  check('カタログ整合監査: スピットファイア混合型は両側型式の間・解禁年は後期型に寄せる',
+    airAll.uk_spitfire_5c.speedKt < airAll.au_spitfire.speedKt && airAll.au_spitfire.speedKt < airAll.uk_spitfire_8.speedKt
+    && airAll.uk_spitfire_8.speedKt < airAll.in_spitfire.speedKt && airAll.in_spitfire.speedKt < airAll.uk_spitfire_14.speedKt
+    && airAll.au_spitfire.build.minYear >= 1943 && airAll.in_spitfire.build.minYear >= 1945
+    && airAll.au_kittyhawk.build.minYear >= airAll.p40_n.build.minYear);
+  const armBad = Object.entries(shipsAll2).filter(([, c]) => /^高角砲/.test(c.armament?.aaGun || '')
+    || c.armament?.torp === '魚雷発射管' || /後部[^']*×\d+基/.test(c.weaponLabels?.mg2 || '')).map(([k]) => k);
+  check('カタログ整合監査: 兵装文面に門数なし高角砲・魚雷発射管・後部全基数ラベルが残らない',
+    armBad.length === 0, armBad.join(','));
+  check('カタログ整合監査: バサースト級RIN型に対潜改装候補が残り到達値を揃えられる',
+    (shipsAll2.rin_bathurst_corvette.refitOptions || []).includes('asw_upgrade'));
+} catch (e) { check('カタログ整合A案回帰', false, e.stack); }
 
 };

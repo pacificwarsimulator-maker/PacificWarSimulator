@@ -595,7 +595,7 @@
     ['phoenix', 'フェニックス（アリゾナ州都・航空訓練潜在地）', 'フェニックス', 'US', 33.45, -112.07, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 20, 10, 10], [], {}],
     ['salt_lake_city', 'ソルトレイクシティ（ユタ州都・オグデン兵器廠集約）', 'ソルトレイクシティ', 'US', 40.76, -111.89, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [15, 15, 30, 25, 15], [], {}],
     ['anchorage', 'アンカレッジ（アラスカ鉄道・クック湾）', 'アンカレッジ', 'US', 61.22, -149.90, 'zone_aleutians', 3, 'major_island', 'airfield', 1, 1, false, [10, 10, 8, 10, 10], ['kodiak', 'sitka'], {}],
-    ['fairbanks', 'フェアバンクス（アラスカ内陸・タナナ川）', 'フェアバンクス', 'US', 64.84, -147.72, 'zone_aleutians', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 8, 10, 10], [], {}],
+    ['fairbanks', 'フェアバンクス（アラスカ内陸・タナナ川河川港）', 'フェアバンクス', 'US', 64.84, -147.72, 'zone_aleutians', 3, 'major_island', 'airfield', 1, 1, false, [10, 10, 8, 10, 10], [], {}], // タナナ川河川港Lv1・上流区分（外輪船ネナナ号等がネナナで鉄道と接続しユーコン川へ運航。ただし下流のネナナ・ユーコン河口に拠点が無いため河川辺は張らず、入港制限・結氷・受入量だけモデル化。アンカレッジとは河川で繋がらない）
     ['sacramento', 'サクラメント（カリフォルニア州都・サザン・パシフィック鉄道工場）', 'サクラメント', 'US', 38.58, -121.49, 'zone_us_west_coast', 2, 'major_island', 'airfield', 1, 1, false, [20, 20, 80, 70, 30], ['san_francisco'], { militaryFactory: 1, civilianFactory: 2 }],
     ['bakersfield', 'ベーカーズフィールド（カーン郡油田）', 'ベーカーズフィールド', 'US', 35.37, -119.02, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [15, 10, 20, 15, 10], [], { oilField: 1 }],
     ['boise', 'ボイシ（アイダホ州都）', 'ボイシ', 'US', 43.62, -116.21, 'zone_us_west_coast', 3, 'major_island', 'airfield', 1, 0, false, [10, 10, 20, 15, 10], [], {}],
@@ -712,7 +712,7 @@
     ['zhengzhou', 'xiangyang', '平漢線連絡路（鄭州—信陽—襄陽）'], ['xiangyang', 'wuhan', '漢襄公路（襄陽—武漢）'], ['xiangyang', 'yichang', '襄宜公路（襄陽—宜昌）'],
     ['yichang', 'yueyang', '長江水運（宜昌—岳陽）'], ['yichang', 'chongqing', '長江水運・三峡航路（宜昌—重慶）'],
     ['hengyang', 'guilin', '湘桂線（衡陽—桂林、1938年開通）'], ['nanchang', 'ganzhou', '贛江連絡路（南昌—贛州）'],
-    ['ganzhou', 'shaoguan', '贛粤連絡路（贛州—韶関）'], ['hangzhou', 'wenzhou', '浙東沿岸連絡路（杭州—温州）'], ['wenzhou', 'fuzhou', '閩浙沿岸連絡路（温州—福州）'], ['fuzhou', 'xiamen', '福厦公路（福州—莆田—泉州—厦門）'],
+    ['ganzhou', 'shaoguan', '贛粤連絡路（贛州—韶関）'], ['hangzhou', 'wenzhou', '浙東沿岸連絡路（杭州—温州）'], ['wenzhou', 'fuzhou', '閩浙沿岸連絡路（温州—福州）'], ['fuzhou', 'xiamen', '福厦公路（福州—莆田—泉州—厦門、厦門島渡船含む）'],
     ['xian', 'baoji', '隴海線西段（西安—宝鶏、1936年開通）'], ['baoji', 'lanzhou', '西蘭公路西段（宝鶏—蘭州）'], ['baoji', 'hanzhong', '川陝公路・宝漢段（宝鶏—鳳県—留壩—漢中、1936年開通）'],
     ['lanzhou', 'yinchuan', '寧蘭公路（蘭州—銀川）'], ['yinchuan', 'baotou', '綏寧連絡路（銀川—包頭）'], ['yinchuan', 'yanan', '陝寧連絡路（銀川—延安）'],
     ['urumqi', 'yumen', '西北公路・西北ルート（迪化—吐魯番—哈密—玉門）'], ['yumen', 'zhangye', '西北公路・西北ルート（玉門—嘉峪関—酒泉—張掖）'], ['zhangye', 'lanzhou', '西北公路・西北ルート（張掖—武威—蘭州）'],
@@ -782,7 +782,7 @@
     'kamaishi|ominato':[[39.39,141.12],[39.7,141.15],[40.4,141.1],[40.85,141.3],[41.05,141.35],[41.18,141.28]],
     'bangkok|prachuap':[[13.82,100.06],[13.53,99.81],[13.11,99.94],[12.57,99.96]], 'prachuap|chumphon':[[11,99.35]], 'chumphon|nakhon_si_thammarat':[[9.8,98.95],[9.14,99.3]], 'nakhon_si_thammarat|hat_yai':[[7.62,100.07]], 'hat_yai|songkhla':[[7.1,100.55]], 'kota_bharu|kuala_lumpur':[[5.6,102.0],[4.9,102.0],[4.2,101.9],[3.6,101.8]], 'ipoh|kuala_lumpur':[[3.8,101.4]], 'kuala_lumpur|singapore':[[2.2,102.3],[1.8,103.4]],
     'bangkok|chiang_mai':[[15.7,100.1],[17.0,99.8]], 'bangkok|phnom_penh':[[13.7,101.4],[13.1,102.6],[13.1,103.2],[12.2,104.0]], 'phnom_penh|saigon':[[11.2,105.6],[11.0,106.7]], 'chiang_mai|lashio':[[19.9,99.8],[20.45,99.9],[21.3,99.6],[22.0,98.2]], 'bangkok|khorat':[[14.3,101.2]], 'rangoon|toungoo':[[17.8,96.2]], 'toungoo|meiktila':[[19.74,96.21],[20.85,96.03]], 'meiktila|mandalay':[[21.61,96.13]], 'mandalay|lashio':[[21.9,96.6],[22.6,97.2]], 'mandalay|myitkyina':[[23.6,96.2],[24.8,97.0]],
-    'hanoi|da_nang':[[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|qui_nhon':[[15.12,108.8],[14.3,109.0]], 'qui_nhon|cam_ranh':[[12.24,109.19]], 'cam_ranh|saigon':[[11.56,108.98],[10.93,108.10],[10.95,106.82]], 'hanoi|haiphong':[[20.94,106.3]], 'jakarta|semarang':[[-6.75,108.3],[-7.05,109.6]], 'semarang|soerabaja':[[-7.1,110.9],[-7.25,111.9]], 'medan|pekanbaru':[[1.8,100.2]], 'pekanbaru|batavia':[[-1.6,103.6]], 'kuala_lumpur|kuantan':[[3.5,102.0],[3.94,102.36]], 'pattani|kota_bharu':[[6.02,102.0]], 'moulmein|tavoy':[[15.25,97.85]], 'hat_yai|pattani':[[6.9,100.9]], 'aparri|lingayen':[[18.5,121.1],[18.55,120.85],[18.3,120.68],[17.65,120.48],[16.7,120.42],[16.45,120.46],[16.22,120.44]], 'imphal|kalewa':[[24.4,94.3],[24.0,94.3]], 'kalewa|mandalay':[[22.4,94.7],[22.1,95.4]], 'yenangyaung|meiktila':[[20.88,94.82],[21.46,95.39]],
+    'hanoi|da_nang':[[20.25,105.9],[19.81,105.7],[19.2,105.45],[18.68,105.65],[18,106.1],[17.47,106.45],[16.82,107],[16.46,107.45]], 'da_nang|qui_nhon':[[15.12,108.8],[14.3,109.0]], 'qui_nhon|cam_ranh':[[12.24,109.19]], 'cam_ranh|saigon':[[11.56,108.98],[10.93,108.10],[10.95,106.82]], 'hanoi|haiphong':[[20.94,106.3]], 'jakarta|semarang':[[-6.75,108.3],[-7.05,109.6]], 'semarang|soerabaja':[[-7.1,110.9],[-7.25,111.9]], 'medan|pekanbaru':[[1.8,100.2]], 'pekanbaru|batavia':[[-1.6,103.6]], 'kuala_lumpur|kuantan':[[3.5,102.0],[3.94,102.36]], 'pattani|kota_bharu':[[6.02,102.0]], 'moulmein|tavoy':[[15.25,97.85]], 'hat_yai|pattani':[[6.9,100.9]], 'aparri|lingayen':[[18.5,121.1],[18.55,120.85],[18.3,120.68],[17.65,120.48],[16.7,120.42],[16.45,120.46],[16.22,120.44]], 'imphal|kalewa':[[24.4,94.3],[24.0,94.3]], 'kalewa|mandalay':[[22.90,94.55],[22.11,95.13],[21.45,95.18],[21.87,95.98]], 'yenangyaung|meiktila':[[20.88,94.82],[21.46,95.39]],
     'guangzhou|shantou':[[23.4,114.5],[23.2,115.6]],
     'nanning|lang_son':[[22.10,106.75]], 'lang_son|hanoi':[[21.27,106.20]],
     'hanoi|kunming':[[21.8,105.8],[22.5,104.2],[23.4,103.2],[24.2,102.7]],
@@ -801,7 +801,7 @@
     'khorat|vientiane':[[16.4,102.8],[17.8,102.7]], 'hanoi|vientiane':[[19.8,105.0],[18.7,103.8]], 'vientiane|savannakhet':[[18.38,103.65],[17.40,104.80]], 'savannakhet|da_nang':[[16.62,106.60],[16.82,107.10]], 'savannakhet|khorat':[[16.43,103.51],[16.43,102.83]],
     'vientiane|luang_prabang':[[18.9,102.0],[19.4,101.9]], 'bangkok|kanchanaburi':[[13.8,100.0]],
     'manila|clark':[[14.9,120.75]], 'clark|lingayen':[[15.6,120.45]], 'lingayen|baguio':[[16.3,120.42]], 'buin|bougainville':[[-6.6,155.85],[-6.4,155.75]], 'cape_gloucester|rabaul':[[-5.6,148.8],[-5.75,149.5],[-5.75,150.5],[-5.6,151.2],[-5.3,151.6],[-4.9,151.9],[-4.5,152.05]], 'makassar|kendari':[[-4.5,119.7],[-3.8,120.0],[-3.0,120.2],[-2.6,120.6],[-2.6,121.3],[-3.0,121.6],[-3.5,121.9],[-3.9,122.2]], 'myitkyina|lashio':[[24.2,97.8],[23.4,97.9]],
-    'rangoon|moulmein':[[17.33,96.48],[17.2,97.1],[16.92,97.37]], 'rangoon|yenangyaung':[[17.9,95.6],[18.8,95.2],[19.8,94.9]], 'yenangyaung|mandalay':[[21.2,94.9]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]],
+    'rangoon|moulmein':[[17.33,96.48],[17.2,97.1],[16.92,97.37]], 'rangoon|yenangyaung':[[17.15,95.95],[17.64,95.46],[18.82,95.22],[20.15,94.92]], 'yenangyaung|mandalay':[[21.33,95.08]], 'jakarta|batavia':[[ -5.9,105.8],[-4.8,105.2],[-3.8,105.0]],
     'calcutta|delhi':[[25.6,85.1],[25.4,81.8],[26.8,80.9]], 'delhi|lahore':[[30.3,76.8]], 'lahore|karachi':[[30.2,71.5],[27.7,68.9]],
     'bombay|nagpur':[[20.9,75.6],[21.0,77.5]], 'nagpur|calcutta':[[21.2,81.6],[22.3,86.2]], 'hyderabad|madras':[[16.5,80.6],[15.51,80.05],[14.44,79.85],[14.15,79.85]],
     'calcutta|dimapur':[[25.2,89.7],[26.1,91.7],[26.2,92.8]], 'colombo|trincomalee':[[7.3,80.6]], 'madras|colombo':[[11.5,79.9],[9.3,79.3],[8.0,79.8]],
@@ -827,7 +827,7 @@
     'yokosuka|tokyo':[[35.32,139.55],[35.45,139.62]],
     'jinan|qingdao':[[36.7,117.9],[36.4,119.1],[36.27,120.03]],
     'fuzhou|xiamen':[[25.43,119.01],[24.87,118.68]], 'nanchang|jiujiang':[[29.04,115.81],[29.33,115.75]],
-    'jiujiang|wuhan':[[30.20,115.04],[30.39,114.88]], 'jiujiang|nanjing':[[30.53,117.06],[31.35,118.43]],
+    'jiujiang|wuhan':[[30.22,115.05]], 'jiujiang|nanjing':[[30.53,117.06],[31.35,118.43]],
     'lianyungang|xuzhou':[[34.60,119.22],[34.32,117.95]], 'baoji|hanzhong':[[33.91,106.52],[33.62,106.93]], 'hanzhong|chengdu':[[32.44,105.84],[31.47,104.68]],
     'hanzhong|chongqing':[[32.07,107.47],[31.21,107.47]], 'gwangju|mokpo':[[35.03,126.71]],
     'xuzhou|bengbu':[[33.65,116.96]], 'bengbu|nanjing':[[32.78,117.99],[32.30,118.32]], 'hefei|bengbu':[[32.63,117.02]], 'wuhan|yueyang':[[29.84,114.32]], 'yueyang|changsha':[[28.80,113.08]], 'yichang|yueyang':[[30.35,112.25],[29.85,112.85]], 'buna|kokoda':[[-8.95,148.05],[-9.05,147.85]], 'kokoda|port_moresby':[[-9.05,147.55],[-9.30,147.30]], 'adelaide|alice_springs':[[-34.5,138.7],[-33.8,138.6],[-33.2,138.2],[-32.49,137.77],[-31.5,137.9],[-30.5,137.8],[-29.65,138.06],[-28.5,136.8],[-27.55,135.45],[-26.5,135.0],[-25.58,134.58],[-24.7,134.2]], 'alice_springs|darwin':[[-19.65,134.19],[-14.46,132.26]],
@@ -853,8 +853,25 @@
     'reno|las_vegas':[[38.07,-117.23]],
     'anchorage|fairbanks':[[61.32,-149.57],[61.42,-149.45],[61.58,-149.44],[62.32,-150.11],[63.73,-148.91],[64.56,-149.09]], // クニック湾東岸（イーグルリバー・チュギアク）経由。直線だと湾を切る（統合2026-12-25）
     'saiki|kagoshima':[[32.55,131.67],[31.91,131.42],[31.60,130.95]],
-    'san_francisco|los_angeles':[[37.70,-122.10],[37.30,-121.90],[36.70,-121.50],[35.60,-120.60],[34.90,-120.20],[34.40,-119.30],[34.10,-118.30]], 'los_angeles|san_diego':[[33.70,-117.90],[33.35,-117.30]]
+    'san_francisco|los_angeles':[[37.70,-122.10],[37.30,-121.90],[36.70,-121.50],[35.60,-120.60],[34.90,-120.20],[34.40,-119.30],[34.10,-118.30]], 'los_angeles|san_diego':[[33.70,-117.90],[33.35,-117.30]],
+    // 河川水運辺のviaは geo-data.js の河川流路の該当点（直線で陸地を横切らない）
+    'yichang|chongqing':[[30.95,109.90],[30.82,108.42],[30.05,107.60],[29.72,107.39]],
+    'harbin|jiamusi':[[46.63,126.97],[46.90,128.50]] // 綏佳線（鉄道側。松花江水運は下の水運表で分ける）
   };
+  // 同一拠点ペアに鉄道と水運が並行する3件（武漢—岳陽・ハルビン—佳木斯・
+  // ハバロフスク—コムソモリスク）は RAIL_VIA がペア単位で共有され、水運側が
+  // 鉄道経由地（咸寧等）を辿って河川から外れていた。水運辺だけ河川流路viaへ分ける。
+  const RAIL_VIA_WATER = {
+    'wuhan|yueyang':[[30.05,113.75]], // 長江（鉄道側は咸寧経由 [[29.84,114.32]]）
+    'harbin|jiamusi':[[46.35,128.85],[46.60,129.55]], // 松花江
+    'khabarovsk|komsomolsk':[[49.55,136.65]], // アムール川
+    'komsomolsk|nikolaevsk':[[52.05,138.85]] // アムール川下流
+  };
+  // 要衝分類の判定メモ（2026-12-26再判定）: 福厦公路の 'ferry' は全区間が渡船
+  // という意味ではなく、厦門島への渡船（高集海堤は1955年完成で、それ以前は
+  // 島への固定連絡なし）と閩江・九龍江等の河口渡船を1つの隘路として抽象化した
+  // もの。沿岸公路本体は実在し kind='road' のまま、容量だけ要衝係数0.6で
+  // 160→96へ落とす現行仕様が史実・ゲーム仕様とも妥当なため維持する。
   const RAIL_CHOKEPOINTS = {
     'tianjin|jinan':'bridge', 'jinan|xuzhou':'bridge', 'zhengzhou|wuhan':'bridge',
     'baoji|hanzhong':'pass', 'hanzhong|chongqing':'pass', 'fuzhou|xiamen':'ferry',
@@ -864,9 +881,53 @@
     'hengyang|guilin':'pass', 'guilin|liuzhou':'pass', 'yichang|chongqing':'pass', 'hengyang|shaoguan':'pass', 'toyohara|ominato':'ferry', 'mandalay|lashio':'pass', 'calcutta|chittagong':'ferry', 'jakarta|batavia':'ferry', 'rangoon|moulmein':'ferry', 'ipoh|penang':'ferry', 'aomori|hakodate':'ferry', 'okayama|takamatsu':'ferry', 'ube|moji':'ferry', 'nagasaki|kumamoto':'ferry', 'blagoveshchensk|heihe':'ferry', 'birobidzhan|jiamusi':'ferry', 'posyet|rajin':'ferry', 'alexandrovsk_sakhalinsky|toyohara':'pass', 'sinuiju|andong':'bridge', 'takamatsu|hiroshima':'ferry', 'wellington|christchurch':'ferry', 'sydney|melbourne':'pass', 'dimapur|imphal':'pass', 'calcutta|dimapur':'ferry', 'imphal|kalewa':'pass', 'adelaide|perth':'pass', 'calcutta|madras':'bridge', 'bombay|madras':'pass', 'madras|colombo':'ferry'
   };
   // 軌間係数: 広軌が大容量、メートル軌・狭軌は小容量（改軌で標準軌容量へ寄る）
-  const RAIL_GAUGE_CAPACITY_MUL = { broad: 1.0, standard: 0.9, metre: 0.65, narrow: 0.7, light: 0.45 }; // light=762mm級軽便軌（同蒲線）
+  const RAIL_GAUGE_CAPACITY_MUL = { broad: 1.0, standard: 0.9, metre: 0.65, narrow: 0.7, light: 0.45 }; // light=762mm級軽便軌（岩手軽便鉄道区間）
+  // 混合軌間辺（2026-12-26）: 1辺の中に軌間境界（積替）がある路線。単一ラベルで
+  // 代表させると容量が過大/過小になるため、区間内の全軌間を mixedGauges に持ち、
+  // gauge（容量係数・枕木ティック・改軌対象判定に使う代表値）は隘路側＝係数が
+  // 最も小さい軌間とする。名称にも「軌間混在」を明記する。
+  // インド東部（カルカッタ側広軌＋アッサム側メートル軌・渡船）、南ジャワ
+  // （バンドン—クロヤ狭軌＋クロヤ—ジョグジャ—スマラン標準軌/三線軌）、
+  // ジャワ北岸・スマラン—スラバヤ（NIS標準軌区間＋狭軌）、豪州（シドニー—
+  // メルボルンはオールバリーで標準/広軌、アデレード—パースは広/標準/狭の三段、
+  // アデレード—アリスは広/狭）、東京—釜石（東北本線狭軌＋岩手軽便762mm・索道）。
+  const RAIL_MIXED_GAUGES = {
+    'calcutta|dimapur': ['broad', 'metre'], 'calcutta|chittagong': ['broad', 'metre'],
+    'bandung|semarang': ['narrow', 'standard'], 'jakarta|semarang': ['narrow', 'standard'],
+    'semarang|soerabaja': ['standard', 'narrow'],
+    'sydney|melbourne': ['standard', 'broad'],
+    'adelaide|perth': ['broad', 'standard', 'narrow'],
+    'adelaide|alice_springs': ['broad', 'narrow'],
+    'tokyo|kamaishi': ['narrow', 'light']
+  };
+  // 軌間の年代変化（史実メモ。自動改軌の仕組みは未実装で、代表軌間の選び方と
+  // プレイヤー改軌工事で吸収している。自動化する場合は historical-systems 側で
+  // 年月到達時に rec.gauge と容量係数を切り替える設計が要る＝判断事項）。
+  // 東清鉄道（浜綏・浜洲・京哈北段）は1935年3月買収後1935〜36年に広軌→標準軌へ
+  // 改軌済みのため代表値は標準軌（1935年1月時点の広軌は数か月の先取り）。
+  // 正太線はメートル軌→1939年標準軌、同蒲線（北同蒲）はメートル軌→1938〜40年
+  // 標準軌で、どちらも代表値は改軌前のメートル軌とし改軌工事で寄せられる。
+  // ジャワの標準軌区間は1942〜43年に狭軌へ改軌されたが隘路側は当初から狭軌。
+  // シャムは1920年代に標準軌→メートル軌改軌完了、ブリスベン—シドニーは1930年に
+  // 標準軌直通化済みで、どちらも開始時点で現行ラベルが正しい。
+  const RAIL_GAUGE_HISTORY = {
+    'hsinking|harbin': '1935年8月まで広軌（東清鉄道）→標準軌',
+    'harbin|botanko': '1936年6月まで広軌（浜綏線）→標準軌',
+    'suifenhe|botanko': '1936年6月まで広軌（浜綏線）→標準軌',
+    'harbin|tsitsihar': '1936年8月まで広軌（浜洲線）→標準軌',
+    'hailar|tsitsihar': '1936年8月まで広軌（浜洲線）→標準軌',
+    'manzhouli|hailar': '1936年8月まで広軌（浜洲線）→標準軌',
+    'shijiazhuang|taiyuan': 'メートル軌→1939年標準軌（正太線）',
+    'datong|taiyuan': 'メートル軌→1938〜40年標準軌（北同蒲線）',
+    'bandung|semarang': '標準軌区間は1942〜43年に狭軌へ改軌',
+    'jakarta|semarang': '標準軌区間は1942〜43年に狭軌へ改軌',
+    'semarang|soerabaja': '標準軌区間は1942〜43年に狭軌へ改軌'
+  };
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => {
-    const gauge = /同蒲/.test(name) ? 'light' // 同蒲線は762mm軽便級（1067mm狭軌ではない。2026-12-22監査）
+    const mixedGauges = RAIL_MIXED_GAUGES[`${from}|${to}`] || RAIL_MIXED_GAUGES[`${to}|${from}`] || null;
+    const gauge = mixedGauges
+      ? mixedGauges.slice().sort((a, b) => RAIL_GAUGE_CAPACITY_MUL[a] - RAIL_GAUGE_CAPACITY_MUL[b])[0] // 隘路側の軌間を代表値にする
+      : /同蒲/.test(name) ? 'metre' // 同蒲線は1,000mmメートル軌（762mm説は計画段階の話で、機関車・正太線接続ともメートル軌。2026-12-26是正）
       : /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
       : /台湾縦貫|東海道|山陽|北陸|上越|東北本線|奥羽|羽越|函館本線|山陰|宇高|関門|島原|福知山|岩手|大湊|青函|室蘭|鹿児島|日豊本線|長崎|佐世保線|横須賀線|クイーンズランド鉄道|西オーストラリア鉄道|ニュージーランド鉄道|中央豪州鉄道|ジャワ縦貫|南ジャワ線|ルソン|スマトラ縦貫/.test(name) ? 'narrow' // スマトラの鉄道も1067mm（鉄道化時にメートル軌で完成しないよう是正） // ジャワ・ルソンは1067mm狭軌（2026-12-22軌間監査でメートル軌から是正）
       : /マレー|滇越|仏印縦貫|ランソン|正太|ビルマ鉄道|シャム|ラジプターナ鉄道|アッサム・ベンガル鉄道|チャウパダウン|カボウ|チンドウィン|イラワジ|スマトラ|テナセリム/.test(name) ? 'metre' : 'standard';
@@ -889,15 +950,18 @@
       : /カボウ渓谷連絡路/.test(name) ? 60
       : /ボルネオ東岸連絡路|サラワク沿岸連絡路|北ボルネオ連絡路|セレベス縦貫連絡路|セレベス南東連絡路|ミンダナオ連絡路|ラオス連絡路|メコン上流連絡路|ビルマ北部連絡路|ブーゲンビル島沿岸連絡路|ニューブリテン北岸連絡路|ルソン山地連絡路|ルソン北岸連絡路|マレー東海岸連絡路|チャウパダウン連絡路|テナセリム連絡路|国道9号連絡路|メコン渡船・東北シャム連絡路|チャウク連絡路/.test(name) ? 70
       : kind === 'road' ? 160 : 550;
-    return { from, to, name,
+    return { from, to, name: mixedGauges ? name.replace(/）$/, '・軌間混在）') : name,
       id: `${from}|${to}`,
       kind,
       chokepoint,
       capacity: Math.round(baseCapacity * (kind === 'railway' ? (RAIL_GAUGE_CAPACITY_MUL[gauge] || 0.9) : 1) * (chokepoint ? 0.6 : 1)),
       openedYear: Number((name.match(/(\d{4})年開通/) || [])[1] || 0),
       gauge,
+      mixedGauges,
+      gaugeHistory: RAIL_GAUGE_HISTORY[`${from}|${to}`] || RAIL_GAUGE_HISTORY[`${to}|${from}`] || null,
       doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
-      via: RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] };
+      via: (/水運/.test(name) ? (RAIL_VIA_WATER[`${from}|${to}`] || RAIL_VIA_WATER[`${to}|${from}`]?.slice().reverse()) : null)
+        || RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] };
   });
 
   // === 海路辺の種別化（2026-12-22 海路データ是正一括） ===
@@ -931,8 +995,8 @@
     ['yichang', 'chongqing', [[30.95, 109.9], [30.82, 108.42], [30.05, 107.6], [29.72, 107.39]], 'upper'],
     ['xiangyang', 'wuhan', [[31.35, 113.15], [30.85, 113.85]], 'upper'],
     // メコン川
-    ['saigon', 'phnom_penh', [[10.35, 105.85], [11.56, 104.93]], 'upper'],
-    ['savannakhet', 'phnom_penh', [[15.12, 105.80], [13.52, 105.97], [12.49, 106.02]], 'upper'],
+    ['saigon', 'phnom_penh', [[10.35, 105.85], [10.70, 105.12], [11.25, 105.32]], 'upper'], // メコン本流（カントー—チャウドック—ネアックルオン）沿い。末点がプノンペン座標そのものだったのを是正
+    ['savannakhet', 'phnom_penh', [[15.12, 105.80], [13.95, 105.92], [13.52, 105.97], [12.49, 106.02], [12.00, 105.45]], 'upper'], // パクセ—コーン滝—ストゥントレン—クラチェ—カンポンチャム
     // イラワジ川・チンドウィン川
     ['rangoon', 'yenangyaung', [[17.15, 95.95], [17.64, 95.46], [18.82, 95.22], [20.15, 94.92]], 'middle'],
     ['yenangyaung', 'mandalay', [[21.33, 95.08]], 'upper'],
@@ -2265,13 +2329,13 @@
           const pts = [[lat, lon], ...(rw.from === id ? (rw.via || []) : [...(rw.via || [])].reverse()), [d[4], d[5]]];
           nm = Math.round(pts.reduce((acc, pt, i) => (i ? acc + logi.calcNauticalMiles(pts[i - 1][0], pts[i - 1][1], pt[0], pt[1]) : acc), 0));
         }
-        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gauge, doubleTrack: rw.doubleTrack, kind: rw.kind, nm };
+        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gauge, mixedGauges: rw.mixedGauges || null, gaugeHistory: rw.gaugeHistory || null, doubleTrack: rw.doubleTrack, kind: rw.kind, nm };
       });
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
-        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa','bengbu','yueyang','savannakhet','sacramento'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
-        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel', 'sitka'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1, los_angeles: 4, portland: 2, sitka: 2, cold_bay: 3, sovetskaya_gavan: 2, posyet: 2, iman: 2, borzya: 2, alexandrovsk_sakhalinsky: 2, birobidzhan: 2, ulaanbaatar: 2, lhasa: 1, phoenix: 3, salt_lake_city: 3, anchorage: 3, fairbanks: 3, sacramento: 3, bakersfield: 2, boise: 2, spokane: 3, reno: 2, las_vegas: 2, saiki: 3, zhangye: 2, nakhon_si_thammarat: 2, cagayan_de_oro: 2, shemya: 3, hilo: 2, howland_baker: 2 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0, los_angeles: 5, portland: 3, sitka: 2, cold_bay: 2, sovetskaya_gavan: 3, posyet: 2, iman: 0, borzya: 0, alexandrovsk_sakhalinsky: 3, birobidzhan: 0, ulaanbaatar: 0, lhasa: 0, phoenix: 0, salt_lake_city: 0, anchorage: 2, fairbanks: 0, sacramento: 2, bakersfield: 0, boise: 0, spokane: 0, reno: 0, las_vegas: 0, saiki: 2, zhangye: 0, nakhon_si_thammarat: 2, cagayan_de_oro: 3, shemya: 2, hilo: 3, howland_baker: 1 }[id]; if (cap == null && rawPortLv === 0) return 0; // 内陸拠点に港上限を持たせない（全拠点点検2026-12-25）
+        waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento','fairbanks'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa','bengbu','yueyang','savannakhet','sacramento','fairbanks'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento','fairbanks'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
+        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel', 'sitka'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1, los_angeles: 4, portland: 2, sitka: 2, cold_bay: 3, sovetskaya_gavan: 2, posyet: 2, iman: 2, borzya: 2, alexandrovsk_sakhalinsky: 2, birobidzhan: 2, ulaanbaatar: 2, lhasa: 1, phoenix: 3, salt_lake_city: 3, anchorage: 3, fairbanks: 3, sacramento: 3, bakersfield: 2, boise: 2, spokane: 3, reno: 2, las_vegas: 2, saiki: 3, zhangye: 2, nakhon_si_thammarat: 2, cagayan_de_oro: 2, shemya: 3, hilo: 2, howland_baker: 2 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0, los_angeles: 5, portland: 3, sitka: 2, cold_bay: 2, sovetskaya_gavan: 3, posyet: 2, iman: 0, borzya: 0, alexandrovsk_sakhalinsky: 3, birobidzhan: 0, ulaanbaatar: 0, lhasa: 0, phoenix: 0, salt_lake_city: 0, anchorage: 2, fairbanks: 1, sacramento: 2, bakersfield: 0, boise: 0, spokane: 0, reno: 0, las_vegas: 0, saiki: 2, zhangye: 0, nakhon_si_thammarat: 2, cagayan_de_oro: 3, shemya: 2, hilo: 3, howland_baker: 1 }[id]; if (cap == null && rawPortLv === 0) return 0; // 内陸拠点に港上限を持たせない（全拠点点検2026-12-25）
           return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,

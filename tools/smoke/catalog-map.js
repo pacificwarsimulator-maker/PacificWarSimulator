@@ -782,7 +782,7 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 124 // 地形・地理データ細部2026-12-22＋残り2026-12-24＋地図東・北拡張2026-12-25（アラスカ・ロッキー・シベリア北部等12件追加）
+    smap.TERRAIN_REGIONS.length === 125 // 地形・地理残り2026-12-26: ケープヨークsavanna付け替え＋東岸jungle小リージョン追加
     && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest', 'steppe', 'savanna', 'tundra'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
@@ -841,24 +841,37 @@ try {
       const bordersAt = (y) => gd.POLITICAL_BORDERS
         .filter((b) => (b.fromYear == null || y >= b.fromYear) && (b.toYear == null || y <= b.toYear)).length;
       return atollLand && bathyFree
-        && count('steppe') === 5 && count('savanna') === 5 && count('tundra') === 4 && count('plain') === 17 // 地図東・北拡張2026-12-25: ユーコンdeltaツンドラ・スネーク川平原
-        && gd.POLITICAL_BORDERS.length === 27 // 監査2026-12-24＋地図東・北拡張2026-12-25: アラスカ―カナダ141°W線追加（全年代+1）
-        && bordersAt(1935) === 16 && bordersAt(1941) === 19 && bordersAt(1945) === 20
-        && bordersAt(1946) === 17 && bordersAt(1947) === 20; })());
+        && count('steppe') === 5 && count('savanna') === 6 && count('tundra') === 4 && count('plain') === 17 // 地図東・北拡張2026-12-25: ユーコンdeltaツンドラ・スネーク川平原
+        && gd.POLITICAL_BORDERS.length === 31 // 地形・地理残り2026-12-26: シャン州併合線の複合線分割（27→31）
+        && bordersAt(1935) === 18 && bordersAt(1941) === 21 && bordersAt(1943) === 21 && bordersAt(1945) === 22
+        && bordersAt(1946) === 19 && bordersAt(1947) === 22; })());
   check('地形残り監査: 非渡船via全点陸上・補完リング生成物一致（2026-12-24）',
     (() => { const sr = globalThis.SolomonSeaRoute;
       const rail = globalThis.SolomonStrategicWorld.STRATEGIC_RAILWAYS;
       const viaLand = rail.filter((r) => r.chokepoint !== 'ferry')
         .every((r) => (r.via || []).every(([la, lo]) => sr.isLand(la, lo)));
-      // 補完表（tools/build-coastline.js）と生成物末尾9リングの一致をオフラインで固定する
+      // 補完表（tools/build-coastline.js）と生成物末尾30リングの一致をオフラインで固定する
       const fs2 = require('fs'); const path2 = require('path');
       const toolSrc = fs2.readFileSync(path2.join(__dirname, '..', 'build-coastline.js'), 'utf8');
       const m = toolSrc.match(/const SUPPLEMENT_RINGS = (\[[\s\S]*?\n\]);/);
       const supplement = m ? JSON.parse(m[1].replace(/\/\/[^\n]*/g, '').replace(/,\s*\]/g, ']')) : null;
       const coast = globalThis.SolomonCoastline;
-      const tail = coast.slice(-9).map((flat) => { const pts = [];
+      const tail = coast.slice(-30).map((flat) => { const pts = [];
         for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]); return pts; });
       return viaLand && supplement && JSON.stringify(supplement) === JSON.stringify(tail); })());
+  check('地形・地理残り2026-12-26: 環礁21件陸判定・シャン州併合線・ケープヨークsavanna・海路近道',
+    (() => { const gd = globalThis.SolomonGeoData; const sr = globalThis.SolomonSeaRoute;
+      const rows = globalThis.SolomonStrategicWorld.STRATEGIC_BASE_ROWS;
+      const isles = ['ulithi', 'jaluit', 'maloelap', 'mili', 'tarawa', 'makin', 'canton', 'majuro', 'abemama', 'kwajalein',
+        'ishigaki', 'chichijima', 'tulagi', 'santa_cruz', 'green_island', 'emirau', 'peleliu', 'kodiak', 'thursday_island', 'ternate', 'kolombangara'];
+      const isleLand = isles.every((id) => { const r = rows.find((x) => x[0] === id); return r && sr.isLand(r[4], r[5]); });
+      const annex = gd.POLITICAL_BORDERS.some((b) => b.fromYear === 1943 && b.toYear === 1945
+        && b.coords.some(([la, lo]) => la >= 21.5 && lo >= 97.9 && lo <= 98.4)); // サルウィン川以東・北端22N級の併合線
+      const cape = smap.TERRAIN_REGIONS.some((r) => r.kind === 'savanna' && r.lat === -13.0 && r.lon === 142.5)
+        && smap.TERRAIN_REGIONS.some((r) => r.kind === 'jungle' && r.lat === -13.8 && r.lon === 143.45);
+      const nm = globalThis.SolomonSeaRouteNm || {};
+      return isleLand && annex && cape
+        && nm['portland|seattle'] <= 360 && nm['nagoya|osaka'] <= 300; })());
   // Path2Dスタブを入れて海岸線クリップ経路を実際に実行し、clip引数とNaNを記録する
   const prevPath2D = globalThis.Path2D;
   globalThis.Path2D = class { moveTo() {} lineTo() {} closePath() {} rect() {} addPath() {} };
@@ -1048,10 +1061,10 @@ try {
       ['クック湾', false], ['プリンス・ウィリアム湾', false]]
       .every(([name, land]) => { const g = smap.GEO_LABELS.find((x) => x.label === name);
         return g && sr.isLand(g.lat, g.lon) === land; }));
-  check('東北拡張監査: 地形124件の新12件は全中心が陸上、国境27件は東108°W・北65°Nまで届く',
-    smap.TERRAIN_REGIONS.length === 124
-    && smap.TERRAIN_REGIONS.slice(-12).every((r) => sr.isLand(r.lat, r.lon))
-    && gd.POLITICAL_BORDERS.length === 27
+  check('東北拡張監査: 地形125件の東北拡張12件は全中心が陸上、国境31件は東108°W・北65°Nまで届く',
+    smap.TERRAIN_REGIONS.length === 125
+    && smap.TERRAIN_REGIONS.slice(-13, -1).every((r) => sr.isLand(r.lat, r.lon))
+    && gd.POLITICAL_BORDERS.length === 31
     && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 49 && lo === -108))
     && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 65 && lo === -141)));
   check('東北拡張監査: 河川148・湖36件、新規河川が北端・東端側へ届き合流点が一致する',
@@ -1063,8 +1076,8 @@ try {
       const tanana = smap.INLAND_WATERWAYS.find((w) => w.name === 'タナナ川');
       return yukon.coords.some(([la, lo]) => la === 65.2 && lo === -152.1)
         && JSON.stringify(tanana.coords[tanana.coords.length - 1]) === '[65.2,-152.1]'; })());
-  check('東北拡張監査: 海路ゲート471点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
-    sr._auditGates.length === 471 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
+  check('東北拡張監査: 海路ゲート488点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
+    sr._auditGates.length === 488 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && ['kodiak', 'sitka'].every((id) => {
       const a = byId.get('anchorage'), b = byId.get(id);
       const pts = [[a.lat, a.lon], ...sr.buildSeaWaypoints([a.lat, a.lon], [b.lat, b.lon])];

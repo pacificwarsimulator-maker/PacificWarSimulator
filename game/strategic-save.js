@@ -49,7 +49,8 @@
             || b.landRoutes.find((x) => !x.railwayId && x.to === lr.to);
           if (!existing) b.landRoutes.push({ ...lr });
           else Object.assign(existing, { railwayId: lr.railwayId, name: lr.name, nm: lr.nm,
-            capacity: lr.capacity, gauge: lr.gauge, chokepoint: lr.chokepoint,
+            capacity: lr.capacity, gauge: lr.gauge, mixedGauges: lr.mixedGauges || null,
+            gaugeHistory: lr.gaugeHistory || null, chokepoint: lr.chokepoint,
             kind: lr.kind, terrain: lr.terrain, openedYear: lr.openedYear });
         });
         if (!Array.isArray(b.routes)) b.routes = [];
@@ -60,6 +61,7 @@
         if (['kuala_lumpur', 'keijo', 'sapporo', 'gwangju', 'perth', 'clark', 'hat_yai', 'hanoi', 'beiping', 'bandung', 'dimapur', 'tangshan', 'yumen', 'baoshan', 'hanzhong', 'alice_springs'].includes(b.id)) { b.portLv = 0; b.isPort = false; b.canLand = false; } // 内陸都市（外港は仁川・小樽・木浦等で表現）
         if (b.id === 'mandalay' && (b.portLv || 0) < 2) b.portLv = 2;
         if (b.id === 'khabarovsk' && (b.portLv || 0) < 1) b.portLv = 1; // アムール川河川港化（2026-12-22） // イラワジ川河川港（旧セーブは港Lv0・拡張不可だったため引き上げてよい。守備隊は上書きしない）
+        if (b.id === 'fairbanks' && (b.portLv || 0) < 1) b.portLv = 1; // タナナ川河川港化（2026-12-26。旧セーブは港Lv0・上限0だったため引き上げてよい）
       }
 
       if (typeof b.heavyOil !== 'number' || typeof b.iron !== 'number' || !b.industry) {
