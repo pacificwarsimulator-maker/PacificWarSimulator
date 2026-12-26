@@ -661,10 +661,12 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
             : '部隊・物資を積んだ自軍艦隊がありません。自軍港で艦隊詳細の「積載」から部隊を乗せてください。';
           return `<div style="margin-top:4px;font-size:9.5px;color:#9bc5e8;">[上陸の進め方] 部隊を積んだ艦隊を出港させ、この拠点の45nm以内へ近づけると、艦隊詳細に「強襲上陸」ボタンが出ます。${riverNote}${nearNote}</div>`;
         })();
+        const facEst = api.estimateBaseForObserver?.(b, playerSide, curTurn);
+        const scaleLabel = (v) => !(v > 0) ? 'なしと推定' : v < 2.5 ? '小規模と推定' : v < 4.5 ? '中規模と推定' : '大規模と推定';
         det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${relLabel}]</span></div>`
           + (ui.formatBaseAccessOwnerHtml ? ui.formatBaseAccessOwnerHtml(b) : '')
-          + `<div class="base-actions-title">施設概算</div><div class="base-facts"><div class="base-fact"><span>航空</span><b>${(b.airbaseLv||0)<=0?'なし':(b.airbaseLv<=2?'小規模':b.airbaseLv<=4?'中規模':'大規模')}</b></div>`
-          + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : ((b.portLv||0)<=0?'なし':b.portLv<=2?'小規模':b.portLv<=4?'中規模':'大規模')}</b></div>`
+          + `<div class="base-actions-title">施設概算（推定）</div><div class="base-facts"><div class="base-fact"><span>航空</span><b>${scaleLabel(facEst?.airbaseLv)}</b></div>`
+          + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : scaleLabel(facEst?.portLv)}</b></div>`
           + (api.isDockyardKnownTo?.(b, playerSide) ? (() => { const est = api.estimateBaseForObserver?.(b, playerSide, curTurn); const act = est && est.dockyardActivityLv != null ? `／稼働${api.dockyardActivityLabel?.(est.dockyardActivityLv) || ''}（${est.dockyardActivityAge === 0 ? '今ターン確認' : `${est.dockyardActivityAge}ターン前確認`}）` : '／稼働不明（偵察で確認できます）'; return `<div class="base-fact"><span>造船工廠</span><b>あり（${api.dockyardIntelStatus?.(b, playerSide)?.source || '判明'}）${act}</b></div>`; })() : '')
           + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
           + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${contestedHere ? `${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '交戦中（詳細不明）'}</b></div>` : '')
@@ -976,10 +978,11 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         const rq = smap.reconQuality ? smap.reconQuality(f, strategicState.bases, strategicState.fleets, playerSide, dInfo.year, dInfo.month) : 0;
         const colF = smap.resolveDiplomaticColor(f.owner, playerSide, dInfo.year, dInfo.month);
         if (rq <= 0) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">未確認艦隊</b><br>接触を失いました。現在の位置・編成・状態は不明です（索敵で再び捉えてください）。</div>`; return; }
-        const approx = alive.length <= 2 ? '数隻' : `約${Math.max(5, Math.round(alive.length / 5) * 5)}隻`;
-        if (rq === 1) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">未確認艦隊</b> [${api.ownerLabel(f.owner)}]<br>推定規模: ${approx}（艦種・燃料・積載・進路は不明）<br><span style="color:#9bc5e8;">近づいて索敵すると、編成が詳しく分かります。</span></div>`; return; }
-        if (rq === 2) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">${api.ownerLabel(f.owner)}艦隊（推定）</b><br>推定隻数: ${approx}（艦名・燃料・弾薬・積載は不明）<br><span style="color:#9bc5e8;">索敵精度が上がると艦名まで分かります。</span></div>`; return; }
-        det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>確認艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br><span style="color:#9bc5e8;">燃料・弾薬・積載部隊・貨物・航路予定は不明です。</span></div>`;
+        // 敵艦隊表示A案: 艦種・隻数・針路・速力は推定のみ（正確な隻数は近接目視だけ）
+        const est = smap.fleetDisplayEstimate?.(f, rq, playerSide, dInfo.year, curTurn, strategicState);
+        if (rq === 1) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">未確認艦隊（規模：${est?.sizeBand || '不明'}）</b> [${api.ownerLabel(f.owner)}]<br>艦種・隻数・針路・速力・燃料・積載は不明です。<br><span style="color:#9bc5e8;">近づいて索敵すると、編成が詳しく分かります。</span></div>`; return; }
+        if (rq === 2) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">${api.ownerLabel(f.owner)}艦隊（推定）</b><br>${est?.topLabel ? `${est.topLabel}含む可能性・` : ''}約${est?.count || '?'}隻?（${est?.roles || ''}）<br>針路: ${est?.headingText || '不明'}／速力: ${est?.speedBandLabel || '不明'}（推定）<br><span style="color:#9bc5e8;">艦種・隻数には誤認・誤差の可能性があります。艦名・燃料・弾薬・積載は不明です。</span></div>`; return; }
+        det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>${est?.closeVisual ? `確認艦: <b>${est.count}隻</b>（${alive.map((sh) => sh.name).join('・')}）` : `推定隻数: <b>約${est?.count || '?'}隻?</b>（${est?.roles || ''}）<br>針路: ${est?.headingText || '不明'}／速力: ${est?.speedBandLabel || '不明'}（推定。正確な隻数は近接目視でのみ分かります）`}<br><span style="color:#9bc5e8;">燃料・弾薬・積載部隊・貨物・航路予定は不明です。</span></div>`;
         return;
       }
       const col = smap.resolveDiplomaticColor(f.owner, playerSide, dInfo.year, dInfo.month);

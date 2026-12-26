@@ -81,38 +81,268 @@
   }
 
   const getDetailLevelLabel = (lv) => lv >= 3
-    ? '精密識別（全艦名・損傷判別）'
+    ? '精密識別（艦名判別・隻数は概数）'
     : lv === 2
       ? '艦種・規模概算（誤認の可能性あり）'
-      : '艦影/電探/聴音反応（艦種・規模不明）';
+      : '艦影/電探/聴音反応（規模帯のみ）';
 
-  function generateEstimatedReport(targetFleet, detailLevel) {
+  // 敵艦隊表示A案＋艦種誤認（2026-12-26）: 位置・接触判定は真値のまま、
+  // 艦種・隻数・針路・速力の表示だけを索敵精度×年代×偵察ドクトリンで推定化する。
+  // 誤差・誤認の引きは拠点推定と同じ決定的ハッシュ（intelEstimateDraw/Noise）で、
+  // 表示やセーブ/ロードで揺れず、再偵察（新規発見・精度変化）で引き直す。
+  // ゲーム乱数列は消費しない。AIが読む推定値にも同じ結果を入れる。
+  const FLEET_SIZE_BANDS = [
+    { max: 3, label: '小', mid: 2 }, { max: 12, label: '中', mid: 7 },
+    { max: 19, label: '大', mid: 15 }, { max: Infinity, label: '特大', mid: 24 }
+  ];
+  const fleetSizeBand = (count) => FLEET_SIZE_BANDS.find((b) => (Number(count) || 0) <= b.max)
+    || FLEET_SIZE_BANDS[FLEET_SIZE_BANDS.length - 1];
+  // 艦種区分のはしご（一段階の誤認用）。潜水艦は区分外（精度1で潜水艦と
+  // 分からない現行仕様を壊さず、精度2以上でも潜水艦は潜水艦として読む）。
+  const FLEET_ROLE_CATEGORY = {
+    CV: 'CV', CVL: 'CV', CVE: 'CV', BB: 'BB', CA: 'CA', CL: 'CA', AMC: 'CA', CS: 'CA',
+    DD: 'DD', DE: 'DD', PB: 'DD', SS: 'SS'
+  };
+  const fleetRoleCategory = (role) => FLEET_ROLE_CATEGORY[role] || 'AUX';
+  const FLEET_CATEGORY_LABEL = { CV: '空母', BB: '戦艦', CA: '巡洋艦', DD: '駆逐艦', AUX: '補助艦', SS: '潜水艦' };
+  const FLEET_CATEGORY_RANK = { CV: 5, BB: 4, CA: 3, DD: 2, AUX: 1, SS: 0 };
+  const FLEET_MISID_LADDER = ['AUX', 'DD', 'CA', 'BB', 'CV'];
+  // 誤認で移す先の代表艦種（内訳表示・AIの文字列判定と整合させる）
+  const FLEET_CATEGORY_ROLE = { CV: 'CV', BB: 'BB', CA: 'CL', DD: 'DD', AUX: 'TP', SS: 'SS' };
+  // 年代アンカー間の線形補間（1935/1941/1944で仕様値、範囲外は端で固定）
+  const eraRate = (eraYear, anchors) => {
+    const y = Number.isFinite(eraYear) ? eraYear : 1942;
+    if (y <= anchors[0][0]) return anchors[0][1];
+    for (let i = 1; i < anchors.length; i++) {
+      if (y <= anchors[i][0]) {
+        const [y0, v0] = anchors[i - 1], [y1, v1] = anchors[i];
+        return v0 + (v1 - v0) * (y - y0) / (y1 - y0);
+      }
+    }
+    return anchors[anchors.length - 1][1];
+  };
+  const fleetMisidRate = (eraYear, lv) => lv >= 3
+    ? eraRate(eraYear, [[1935, 0.12], [1941, 0.07], [1944, 0.03]])
+    : eraRate(eraYear, [[1935, 0.35], [1941, 0.25], [1944, 0.15]]);
+  const fleetAuxCvFalseRate = (eraYear) =>
+    eraRate(eraYear, [[1935, 0.12], [1941, 0.08], [1944, 0.04]]);
+
+  function generateEstimatedReport(targetFleet, detailLevel, opts = {}) {
     const sum = global.SolomonShips?.summarizeFleetShips(targetFleet);
     const roleDefs = global.SolomonShips?.SHIP_ROLE_DEFS || {};
-    if (!sum) return { count: 0, roles: '不明', note: '' };
-    if (detailLevel >= 3) return { count: sum.count, roles: sum.roleSummary, note: '' };
-    if (detailLevel <= 1) {
-      const rough = sum.count <= 2 ? '少数' : sum.count <= 6 ? '数隻' : sum.count <= 15 ? '十数隻' : '大部隊';
-      return { count: Math.max(1, Math.round(sum.count / 3) * 3), roles: `艦影のみ（艦種不明・${rough}）`, note: '遠距離の艦影／電探反応のため艦種・隻数は不明' };
+    const lv = Math.max(1, Math.min(3, Math.floor(Number(detailLevel)) || 1));
+    if (!sum || !sum.count) {
+      return { count: 0, roles: '不明', note: '', roleCounts: {}, sizeBand: '小',
+        sizeBandLabel: '規模：小', topCategory: null, topLabel: '', misidentified: false,
+        closeVisual: false };
     }
+    const band = fleetSizeBand(sum.count);
+    const base = { sizeBand: band.label, sizeBandLabel: `規模：${band.label}` };
+    // 精度1: 規模帯のみ。艦種・隻数・針路・速力は出さない（潜水艦も分からない）。
+    // countは規模帯の代表値だけを残し、正確な隻数は記録しない。
+    if (lv <= 1 && !opts.closeVisual) {
+      return { ...base, count: band.mid, roles: `艦影のみ（${base.sizeBandLabel}）`,
+        note: '遠距離の艦影／電探／聴音反応のため艦種・隻数・針路・速力は不明',
+        roleCounts: {}, topCategory: null, topLabel: '', misidentified: false, closeVisual: false };
+    }
+    // 近接目視（触接・戦闘中など）だけ正確な隻数・内訳を出す。誤認も原則なし。
+    if (opts.closeVisual) {
+      const cats = {};
+      Object.entries(sum.roleCounts || {}).forEach(([r, c]) => {
+        const cat = fleetRoleCategory(r); cats[cat] = (cats[cat] || 0) + c;
+      });
+      const top = Object.keys(cats).sort((a, b) => FLEET_CATEGORY_RANK[b] - FLEET_CATEGORY_RANK[a])[0] || null;
+      return { ...base, count: sum.count, roles: sum.roleSummary, note: '',
+        roleCounts: { ...(sum.roleCounts || {}) }, topCategory: top,
+        topLabel: top ? FLEET_CATEGORY_LABEL[top] : '', misidentified: false, closeVisual: true };
+    }
+    const logi = getLogi();
+    const observer = opts.observer || 'JP';
+    const turn = Math.max(1, Math.floor(Number(opts.turn)) || 1);
+    const eraYear = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
+    const fleetKey = targetFleet.id || targetFleet.short || targetFleet.name || 'fleet';
+    const draw = (kind) => logi.intelEstimateDraw
+      ? logi.intelEstimateDraw(fleetKey, observer, turn, `fleet:${kind}`) : 0.5;
+    const noise = (kind) => logi.intelEstimateNoise
+      ? logi.intelEstimateNoise(fleetKey, observer, turn, `fleet:${kind}`) : 0;
+    const errModel = logi.estimateErrorModel ? logi.estimateErrorModel({
+      eraYear, detailLevel: lv >= 3 ? 2 : 1, observer,
+      reconDoctrine: opts.reconDoctrine, sigintBonus: opts.sigintBonus
+    }) : { mul: 1 };
+    const stage = Math.max(1, Math.min(4,
+      Math.floor(Number(opts.reconDoctrine?.stage)) || 1));
+    const doctrineMul = [1, 0.9, 0.8, 0.7][stage - 1];
 
     const est = { ...(sum.roleCounts || {}) };
-    let note = '遠距離視認のため隻数・艦種に誤差を含む可能性あり';
-    if (targetFleet.type === 'SS') {
-      note = '水中聴音・潜望鏡視認による推定（隻数・艦型に誤差あり）';
-    } else if (rngRandom() < 0.45) {
-      if ((est.CA || 0) >= 2 && !est.CV && rngRandom() < 0.5) { est.CA--; est.CV = 1; note = '大型巡洋艦の艦影を空母と誤認している可能性あり'; }
-      else if ((est.TP || 0) >= 2 && !est.CV && rngRandom() < 0.4) { est.TP--; est.CV = 1; note = '大型輸送船を空母と誤認している可能性あり'; }
-      else if ((est.DD || 0) >= 2) est.DD = Math.max(1, est.DD + (rngRandom() < 0.6 ? 1 : -1));
-    }
-    return {
-      count: Object.values(est).reduce((a, b) => a + b, 0),
-      roles: Object.entries(est).filter(([, c]) => c > 0).map(([r, c]) => `${roleDefs[r]?.short || r}${c}`).join('・'),
-      note
+    const catCounts = () => {
+      const cats = {};
+      Object.entries(est).forEach(([r, c]) => {
+        if (c > 0) { const cat = fleetRoleCategory(r); cats[cat] = (cats[cat] || 0) + c; }
+      });
+      return cats;
     };
+    // 主力区分: 潜水艦だけの艦隊は誤認対象外。それ以外は最上位区分を主力とする
+    // （駆逐艦主体→巡洋艦、巡洋艦主体→戦艦、戦艦→巡洋艦の各パターンに対応）。
+    let misidentified = false, misidNote = '';
+    const cats0 = catCounts();
+    const surfaceCats = Object.keys(cats0).filter((c) => c !== 'SS');
+    const hasCv = (cats0.CV || 0) > 0;
+    const moveShips = (fromCat, toCat, n) => {
+      let left = n;
+      const fromRoles = Object.keys(est)
+        .filter((r) => fleetRoleCategory(r) === fromCat && est[r] > 0)
+        .sort((a, b) => est[b] - est[a]);
+      for (const r of fromRoles) {
+        if (left <= 0) break;
+        const take = Math.min(est[r], left);
+        est[r] -= take; left -= take;
+        if (est[r] <= 0) delete est[r];
+      }
+      const moved = n - left;
+      if (moved > 0) {
+        const toRole = FLEET_CATEGORY_ROLE[toCat];
+        est[toRole] = (est[toRole] || 0) + moved;
+      }
+      return moved;
+    };
+    // 補助艦→空母誤報（珊瑚海型）: 精度2・空母不在時のみ別枠で引く
+    if (lv === 2 && !hasCv && (cats0.AUX || 0) > 0
+      && draw('auxCv') < fleetAuxCvFalseRate(eraYear) * doctrineMul) {
+      if (moveShips('AUX', 'CV', 1) > 0) {
+        misidentified = true;
+        misidNote = '大型補助艦の艦影を空母と誤認している可能性あり';
+      }
+    }
+    if (!misidentified && surfaceCats.length) {
+      const mainCat = surfaceCats
+        .sort((a, b) => FLEET_CATEGORY_RANK[b] - FLEET_CATEGORY_RANK[a])[0];
+      if (draw('misid') < fleetMisidRate(eraYear, lv) * doctrineMul) {
+        const idx = FLEET_MISID_LADDER.indexOf(mainCat);
+        // 一段階上：下 ≒ 7：3（過大寄せ）。はしごの端（空母・補助艦）では
+        // 行ける方向へ寄せ、誤認率そのものは年代×精度の表どおりに保つ
+        const up = idx >= FLEET_MISID_LADDER.length - 1 ? false
+          : idx <= 0 ? true : draw('misidDir') < 0.7;
+        const toIdx = up ? idx + 1 : idx - 1;
+        if (toIdx >= 0 && toIdx < FLEET_MISID_LADDER.length) {
+          const toCat = FLEET_MISID_LADDER[toIdx];
+          const mainCount = cats0[mainCat] || 0;
+          // 上方向は一部だけ移して「含む可能性」、下方向は主力区分を全部移して
+          // 「主体」が入れ替わる形にする（戦艦→巡洋艦主体の逆向き誤認）
+          const n = up ? Math.max(1, Math.round(mainCount / 3)) : mainCount;
+          if (moveShips(mainCat, toCat, n) > 0) {
+            misidentified = true;
+            misidNote = '艦影の読み違いで艦種を誤認している可能性あり';
+          }
+        }
+      }
+    }
+    // 隻数概数: 帯化前の真値へ三角分布ノイズを掛ける。精度3・1935年で
+    // 真値12隻→約8〜16隻、1944年→約10〜14隻に寄る振幅（errModel.mul連動）。
+    const countRate = (lv >= 3 ? 0.38 : 0.55) * errModel.mul;
+    const estCount = Math.max(1, Math.round(sum.count * (1 + noise('count') * countRate)));
+    // 内訳は推定合計へ比例配分し、合計と整合させる（内訳だけ真値が残らない）。
+    // 存在する艦種は推定合計が許す限り1隻以上残す。
+    const rolesPresent = Object.keys(est).filter((r) => est[r] > 0);
+    const scaled = {};
+    if (rolesPresent.length) {
+      const raw = rolesPresent.map((r) => [r, est[r] * estCount / sum.count]);
+      raw.forEach(([r, v]) => { scaled[r] = Math.floor(v); });
+      let rest = estCount - Object.values(scaled).reduce((a, b) => a + b, 0);
+      raw.sort((a, b) => (b[1] % 1) - (a[1] % 1)).forEach(([r]) => {
+        if (rest > 0) { scaled[r] += 1; rest -= 1; }
+      });
+      if (estCount >= rolesPresent.length) {
+        rolesPresent.forEach((r) => {
+          if (scaled[r] > 0) return;
+          const donor = rolesPresent.filter((x) => scaled[x] > 1)
+            .sort((a, b) => scaled[b] - scaled[a])[0];
+          if (donor) { scaled[donor] -= 1; scaled[r] = 1; }
+        });
+      }
+      // 最上位区分（空母誤報含む）は推定合計が小さくても消さない
+      const topRole = rolesPresent.slice()
+        .sort((a, b) => FLEET_CATEGORY_RANK[fleetRoleCategory(b)]
+          - FLEET_CATEGORY_RANK[fleetRoleCategory(a)])[0];
+      if (topRole && scaled[topRole] <= 0) {
+        const donor = rolesPresent.filter((x) => x !== topRole && scaled[x] > 0)
+          .sort((a, b) => scaled[b] - scaled[a])[0];
+        if (donor) { scaled[donor] -= 1; scaled[topRole] = 1; }
+      }
+      Object.keys(scaled).forEach((r) => { if (scaled[r] <= 0) delete scaled[r]; });
+    }
+    const cats = {};
+    Object.entries(scaled).forEach(([r, c]) => {
+      const cat = fleetRoleCategory(r); cats[cat] = (cats[cat] || 0) + c;
+    });
+    const top = Object.keys(cats).sort((a, b) => FLEET_CATEGORY_RANK[b] - FLEET_CATEGORY_RANK[a])[0] || null;
+    const roleOrder = ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'AMC', 'CS', 'DD', 'DE', 'PB',
+      'AO', 'TP', 'APD', 'AS', 'AR', 'AV', 'AF', 'LSV', 'SS'];
+    const rolesText = Object.entries(scaled)
+      .sort((a, b) => roleOrder.indexOf(a[0]) - roleOrder.indexOf(b[0]))
+      .map(([r, c]) => `${roleDefs[r]?.short || r}${c}`).join('・');
+    const note = targetFleet.type === 'SS'
+      ? '水中聴音・潜望鏡視認による推定（隻数に誤差あり）'
+      : (misidNote || '隻数・艦種は概算で、誤差を含む可能性あり');
+    return { ...base, count: estCount, roles: rolesText, note, roleCounts: scaled,
+      topCategory: top, topLabel: top ? FLEET_CATEGORY_LABEL[top] : '',
+      misidentified, closeVisual: false };
   }
 
-  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null, lvOverride = null) {
+  // 針路・速力の推定化（2026-12-26）: 精度1は不明、精度2・3は8方位＋速力帯。
+  // 8方位は隣の方位へずれる場合がある（年代・精度連動、決定的ハッシュ）。
+  // 近接目視だけ正確な針路・速力を返す。estSpeedKtは帯の代表値で真値を残さない。
+  const FLEET_SPEED_BANDS = [
+    { max: 14, label: '低速', mid: 10 }, { max: 22, label: '巡航', mid: 18 },
+    { max: Infinity, label: '高速', mid: 26 }
+  ];
+  const fleetSpeedBand = (kt) => FLEET_SPEED_BANDS.find((b) => (Number(kt) || 0) <= b.max)
+    || FLEET_SPEED_BANDS[FLEET_SPEED_BANDS.length - 1];
+  function estimateFleetCourse(targetFleet, detailLevel, trueHeadingDeg, trueSpeedKt, opts = {}) {
+    const lv = Math.max(1, Math.min(3, Math.floor(Number(detailLevel)) || 1));
+    const compass = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+    if (opts.closeVisual) {
+      const band = fleetSpeedBand(trueSpeedKt);
+      return {
+        headingDeg: typeof trueHeadingDeg === 'number' ? trueHeadingDeg : null,
+        headingText: typeof trueHeadingDeg === 'number'
+          ? `${compass[Math.round((((trueHeadingDeg % 360) + 360) % 360) / 45) % 8]}進` : '停泊/針路不明',
+        estSpeedKt: Number.isFinite(trueSpeedKt) ? trueSpeedKt : null,
+        speedBandLabel: band.label
+      };
+    }
+    if (lv <= 1) return { headingDeg: null, headingText: '針路不明', estSpeedKt: null, speedBandLabel: '' };
+    const logi = getLogi();
+    const observer = opts.observer || 'JP';
+    const turn = Math.max(1, Math.floor(Number(opts.turn)) || 1);
+    const eraYear = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
+    const fleetKey = targetFleet?.id || targetFleet?.short || 'fleet';
+    const draw = logi.intelEstimateDraw
+      ? logi.intelEstimateDraw(fleetKey, observer, turn, 'fleet:heading') : 0.5;
+    const errP = (lv >= 3 ? 0.10 : 0.25)
+      * eraRate(eraYear, [[1935, 1], [1941, 0.8], [1944, 0.55]]);
+    let headingDeg = null, headingText = '停泊/針路不明';
+    if (typeof trueHeadingDeg === 'number' && Number.isFinite(trueHeadingDeg)) {
+      let sector = Math.round((((trueHeadingDeg % 360) + 360) % 360) / 45) % 8;
+      if (draw < errP / 2) sector = (sector + 7) % 8;
+      else if (draw > 1 - errP / 2) sector = (sector + 1) % 8;
+      headingDeg = sector * 45;
+      headingText = `${compass[sector]}進（推定）`;
+    }
+    const band = fleetSpeedBand(trueSpeedKt);
+    return { headingDeg, headingText, estSpeedKt: band.mid, speedBandLabel: band.label };
+  }
+
+  // 鮮度表示の区分（拠点推定と統一）: 0=今ターン、1〜2=薄く併記、
+  // 3〜5=規模帯へ落としてさらに薄く、5超=失効。
+  const fleetIntelFreshnessTier = (ageTurns) => {
+    const age = Number(ageTurns);
+    if (!Number.isFinite(age) || age > 5) return 'expired';
+    if (age <= 0) return 'current';
+    if (age <= 2) return 'recent';
+    return 'stale';
+  };
+
+  function registerFleetSighting(observer, targetFleet, spotterName, distNm, maxRangeNm, sourceType, turn, phase, isRadarOnly = false, isSilent = false, isShadowing = false, intelCatalog = null, lvOverride = null, opts = {}) {
     const logi = getLogi();
     logi.ensureFleetIntel?.(targetFleet);
     const intel = targetFleet.intel[observer], wasVis = intel.visible, prevLv = intel.detailLevel;
@@ -124,36 +354,70 @@
     }
 
     let newLv = isShadowing ? 3 : (Number.isFinite(lvOverride) ? lvOverride : computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly));
+    // 近接目視（戦闘・対潜攻撃等）は距離比の精度が低くても精密識別として扱う
+    // （精度1のまま正確値を出す／出さないの不整合を作らない。監査2026-12-26）
+    if (opts.closeVisual && !isRadarOnly) newLv = 3;
     if (isRadarOnly) newLv = Math.min(newLv, 1);
     if (isSilent && newLv > 2) newLv = 2;
     const finalLv = Math.max(1, Math.min(3, newLv));
 
-    if (!wasVis || finalLv !== prevLv || intel.estimatedCount === 0) {
-      const est = generateEstimatedReport(targetFleet, finalLv);
+    // 近接目視（触接・戦闘中）は正確値、それ以外は決定的推定（2026-12-26）。
+    // 推定は新規発見・精度変化・近接目視への移行で引き直し、継続接触中は
+    // 同じ推定を保持する（表示のたびに揺れない）。
+    const closeVisual = Boolean((opts.closeVisual || isShadowing) && !isRadarOnly);
+    // 推定の引きは戦略ターン単位に束ねる。戦略の時間刻み（hourTurn=ターン×72+時）
+    // のまま引くと、同一ターン内の接触喪失・再発見や昼夜の精度往復で独立な推定を
+    // 何度も引けて平均化で真値へ寄せられる（監査2026-12-26）。
+    const estTurn = turn > 72 ? Math.floor(turn / 72) : turn;
+    const estOpts = {
+      observer, turn: estTurn, eraYear: opts.eraYear, reconDoctrine: opts.reconDoctrine,
+      sigintBonus: opts.sigintBonus, closeVisual
+    };
+    if (!wasVis || finalLv !== prevLv || intel.estimatedCount === 0
+      || (closeVisual && !intel.closeVisual)) {
+      const est = generateEstimatedReport(targetFleet, finalLv, estOpts);
       intel.estimatedCount = est.count;
       intel.estimatedRoles = est.roles;
       intel.misidentifiedNote = est.note;
+      intel.estimatedSizeBand = est.sizeBand;
+      intel.estimatedTopCategory = est.topCategory;
+      intel.estimatedTopLabel = est.topLabel;
+      intel.closeVisual = est.closeVisual;
     }
+    const course = estimateFleetCourse(targetFleet, finalLv, headingDeg,
+      logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18, estOpts);
     const sightData = {
       visible: true, everSpotted: true,
       lastLat: targetFleet.lat, lastLon: targetFleet.lon,
       lastTurn: turn, lastDateText: turn <= 72 ? (logi.getTurnInfo?.(turn)?.dateText || '') : '',
-      headingDeg, headingText: typeof headingDeg === 'number' ? `${logi.bearingToCompass(headingDeg)}進` : '停泊/針路不明',
-      estSpeedKt: logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18,
+      headingDeg: course.headingDeg, headingText: course.headingText,
+      estSpeedKt: course.estSpeedKt, estSpeedBand: course.speedBandLabel,
       detailLevel: finalLv, spotterName
     };
     Object.assign(intel, sightData);
     targetFleet.knownBy[observer] = true;
     (logi.getAlliedOwners?.(observer) || []).forEach((ally) => {
-      if (targetFleet.intel[ally]) Object.assign(targetFleet.intel[ally], sightData, { estimatedCount: intel.estimatedCount, estimatedRoles: intel.estimatedRoles, misidentifiedNote: intel.misidentifiedNote });
+      if (targetFleet.intel[ally]) Object.assign(targetFleet.intel[ally], sightData, {
+        estimatedCount: intel.estimatedCount, estimatedRoles: intel.estimatedRoles,
+        misidentifiedNote: intel.misidentifiedNote,
+        estimatedSizeBand: intel.estimatedSizeBand,
+        estimatedTopCategory: intel.estimatedTopCategory,
+        estimatedTopLabel: intel.estimatedTopLabel, closeVisual: intel.closeVisual
+      });
       targetFleet.knownBy[ally] = true;
     });
-    if (intelCatalog && !isRadarOnly && finalLv >= 2) {
+    // 艦級図鑑への真値記録は精密識別（精度3）だけ。精度2で全艦の真の艦級を
+    // 記録すると艦種誤認が図鑑経由で筒抜けになる（監査2026-12-26）。
+    if (intelCatalog && !isRadarOnly && finalLv >= 3) {
       (targetFleet.ships || []).filter((sh) => !sh.sunk).forEach((sh) =>
-        logi.recordCatalogIntel?.(intelCatalog, observer, 'ships', sh.classKey, finalLv >= 3 ? 2 : 1, finalLv >= 3 ? `${spotterName}による肉薄精密視認で艦型・兵装配置を確認` : null)
+        logi.recordCatalogIntel?.(intelCatalog, observer, 'ships', sh.classKey, 2, `${spotterName}による肉薄精密視認で艦型・兵装配置を確認`)
       );
     }
-    return { isNewDiscovery: !wasVis, isUpgraded: wasVis && finalLv > prevLv, detailLevel: finalLv, isRadarOnly, isSilentSpotter: isSilent };
+    return { isNewDiscovery: !wasVis, isUpgraded: wasVis && finalLv > prevLv, detailLevel: finalLv, isRadarOnly, isSilentSpotter: isSilent,
+      estimate: { count: intel.estimatedCount, roles: intel.estimatedRoles,
+        sizeBand: intel.estimatedSizeBand, topLabel: intel.estimatedTopLabel,
+        headingText: intel.headingText, speedBand: intel.estSpeedBand,
+        closeVisual: Boolean(intel.closeVisual) } };
   }
 
   function evaluateSigintInterceptions(fleets, baseList = null, playerSide = 'JP', factions = null) {
@@ -172,17 +436,24 @@
         .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < effProb)
         .map((x) => `${x.b.short}より${logi.bearingToCompass(logi.calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
       if (hits.length) {
-        reports.push(`【通信傍受】${hits.join('・')}に${ef.type === 'SS' ? `${logi.ownerLabel(ef.owner)}潜水艦` : `${logi.ownerLabel(ef.owner)}艦隊`}の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
+        reports.push(`【通信傍受】${hits.join('・')}に${logi.ownerLabel(ef.owner)}艦隊の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);
       }
     });
     return reports;
   }
 
   function formatReconEventText(ev) {
-    const name = (ev.detailLevel || 1) >= 2 ? (ev.targetFleet?.name || ev.targetFleet?.short || '敵艦隊') : '正体不明の敵反応';
-    if (ev.type === 'lost') return `【接触喪失】${name}を見失いました（最終確認位置・${ev.headingText || '針路不明'}）。`;
-    if (ev.type === 'upgraded') return `【識別精度向上】${ev.spotterName || '索敵部隊'}が${name}を${ev.distanceNm}nmで確認（${getDetailLevelLabel(ev.detailLevel)}）。`;
-    return `【敵発見】${ev.spotterName || '索敵部隊'}が${name}を${ev.distanceNm}nmで発見（${getDetailLevelLabel(ev.detailLevel)}）。`;
+    const lv = ev.detailLevel || 1, est = ev.estimate || null;
+    const name = lv >= 3 ? (ev.targetFleet?.name || ev.targetFleet?.short || '敵艦隊')
+      : lv === 2 ? '敵艦隊' : '正体不明の敵反応';
+    if (ev.type === 'lost') return `【接触喪失】${lv >= 2 ? name : '正体不明の敵反応'}を見失いました（最終確認位置・${ev.headingText || '針路不明'}）。`;
+    const detail = !est ? getDetailLevelLabel(lv)
+      : lv <= 1 ? `${getDetailLevelLabel(lv)}・規模：${est.sizeBand || '不明'}。針路・速力不明`
+        : lv === 2 ? `${est.topLabel ? `${est.topLabel}含む可能性・` : ''}約${est.count}隻?・${est.headingText || '針路不明'}・速力${est.speedBand || '不明'}と推定`
+          : est.closeVisual ? `${est.count}隻を近接目視で確認`
+            : `約${est.count}隻?・${est.headingText || '針路不明'}・速力${est.speedBand || '不明'}と推定（隻数は概数）`;
+    if (ev.type === 'upgraded') return `【識別精度向上】${ev.spotterName || '索敵部隊'}が${name}を${ev.distanceNm}nmで確認（${detail}）。`;
+    return `【敵発見】${ev.spotterName || '索敵部隊'}が${name}を${ev.distanceNm}nmで発見（${detail}）。`;
   }
 
   function evaluateReconVisibility(fleets, baseList = null, phase = 'day', turn = 1, airFlights = [], intelCatalog = null, factions = null, options = null) {
@@ -336,9 +607,11 @@
         }
 
         if (best) {
-          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing, intelCatalog, best.lv);
+          const res = registerFleetSighting(observer, ef, best.name, best.dist, best.rangeNm, best.srcType, turn, phase, best.isRadar, best.isSilent, best.isShadowing, intelCatalog, best.lv,
+            { eraYear: options?.eraYear, reconDoctrine: rdObs,
+              sigintBonus: factions?.[observer]?.techBonuses?.sigintBonus || 0 });
           if (res.isNewDiscovery || res.isUpgraded) {
-            const ev = { type: res.isNewDiscovery ? 'discovered' : 'upgraded', observer, targetFleet: ef, spotterName: best.name, distanceNm: Math.round(best.dist), detailLevel: res.detailLevel, isRadar: best.isRadar, isSilentSpotter: best.isSilent };
+            const ev = { type: res.isNewDiscovery ? 'discovered' : 'upgraded', observer, targetFleet: ef, spotterName: best.name, distanceNm: Math.round(best.dist), detailLevel: res.detailLevel, isRadar: best.isRadar, isSilentSpotter: best.isSilent, estimate: res.estimate };
             ev.text = formatReconEventText(ev);
             events.push(ev);
           }
@@ -384,7 +657,7 @@
           let subAttacked = false;
           if (subRange > 0 && dist <= subRange && (subF.subStrikeCooldown || 0) <= 0 && (subF.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0) && shipApi.resolveSubmarineAttack) {
             if (subF.waypoints?.length) { subF.waypoints = []; subF.collisionIsland = null; }
-            registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog);
+            registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog, null, { eraYear, closeVisual: true });
             const subLogs = shipApi.resolveSubmarineAttack(subF, surfF, dist, phase, factions, intelCatalog);
             subAttacked = true;
             if (factions?.[subF.owner]) factions[subF.owner].doctrinePoints = (factions[subF.owner].doctrinePoints || 0) + 10;
@@ -392,7 +665,7 @@
           }
 
           if ((surfF.ships || []).some((sh) => !sh.sunk) && (subF.ships || []).some((sh) => !sh.sunk) && (subAttacked || subF.subDepth === 'surface' || (dist <= sonarRange && rngRandom() < (surfF.aswSweepMode ? 0.85 : 0.65))) && shipApi.resolveAswCounterAttack) {
-            registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog);
+            registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog, null, { eraYear, closeVisual: true });
             const aswLogs = shipApi.resolveAswCounterAttack(surfF, subF, dist, phase, factions, intelCatalog, Boolean(surfF.aswSweepMode));
             if (aswLogs.length) {
               if (factions?.[surfF.owner]) factions[surfF.owner].doctrinePoints = (factions[surfF.owner].doctrinePoints || 0) + 8;
@@ -412,8 +685,8 @@
         } else if (dist <= engageLimit) {
           engagedFleetIds.add(jf.id); engagedFleetIds.add(uf.id);
           jf.waypoints = []; jf.collisionIsland = null; uf.waypoints = []; uf.collisionIsland = null;
-          registerFleetSighting(jf.owner, uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
-          registerFleetSighting(uf.owner, jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog);
+          registerFleetSighting(jf.owner, uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog, null, { eraYear });
+          registerFleetSighting(uf.owner, jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog, null, { eraYear });
           const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog);
           if (factions?.[jf.owner]) factions[jf.owner].doctrinePoints = (factions[jf.owner].doctrinePoints || 0) + 12;
           if (factions?.[uf.owner]) factions[uf.owner].doctrinePoints = (factions[uf.owner].doctrinePoints || 0) + 12;
@@ -466,6 +739,8 @@
     evaluateReconVisibility,
     formatReconEventText,
     generateEstimatedReport,
+    estimateFleetCourse, fleetSizeBand, fleetSpeedBand, fleetIntelFreshnessTier,
+    fleetMisidRate, fleetAuxCvFalseRate,
     evaluateSurfaceEngagements,
     resolveStrategicCommerceRaiding
   };

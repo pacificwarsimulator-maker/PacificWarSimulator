@@ -1557,7 +1557,7 @@
         if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.reconcileStandingFlights(strategicState, beforeFlights, soCtx));
       }
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
-      const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))], playerSide,
+      const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))], playerSide, eraYear: dateInfo.year,
         sharedCache: reconSharedCache, allyIntelMul: 1 + Math.min(0.05, 0.02 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'DE', 'intelligence') || 0)
           + 0.01 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'IT', 'intelligence') || 0)) }) || []);
       reconEvents.forEach((ev) => { if (ev?.text && (ev.observer === playerSide || logi.isAlliedFaction?.(ev.observer, playerSide))) logs.push(ev.text); }); // 敵が自軍を発見した事実は表示しない

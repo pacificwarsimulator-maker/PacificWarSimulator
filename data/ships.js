@@ -1121,6 +1121,18 @@
         }
         intel.estimatedRoles = '';
         intel.misidentifiedNote = '';
+        intel.estimatedTopCategory = null; intel.estimatedTopLabel = '';
+        intel.closeVisual = false;
+        if (intel.estimatedCount > 0) {
+          intel.estimatedSizeBand = global.SolomonLogistics?.fleetSizeBand?.(intel.estimatedCount)?.label
+            || intel.estimatedSizeBand || '中';
+          // 精度1は按分後の規模帯代表値だけを残す（按分比から隻数を逆算させない）
+          if ((intel.detailLevel || 0) <= 1) {
+            intel.estimatedCount = { '小': 2, '中': 7, '大': 15, '特大': 24 }[intel.estimatedSizeBand] || intel.estimatedCount;
+            intel.headingDeg = null; intel.headingText = '針路不明';
+            intel.estSpeedKt = null; intel.estSpeedBand = '';
+          }
+        }
       });
       scaleIntel(newFleet, ratio);
       scaleIntel(sourceFleet, 1 - ratio);
@@ -1185,6 +1197,32 @@
 
     targetFleet.ships = [...(targetFleet.ships || []), ...(donorFleet.ships || [])];
     targetFleet.type = inferFleetTypeFromShips(targetFleet.ships);
+    // 索敵推定の合算（監査2026-12-26）: 合流前の両推定を足し、内訳・最上位区分は
+    // 再索敵まで伏せる（本隊の旧推定だけ残ると隻数が過小に固定されるため）。
+    if (targetFleet.intel && donorFleet.intel) {
+      Object.keys(targetFleet.intel).forEach((side) => {
+        const a = targetFleet.intel[side], b = donorFleet.intel[side];
+        if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return;
+        const sumEst = (a.estimatedCount > 0 ? a.estimatedCount : 0)
+          + (b.estimatedCount > 0 ? b.estimatedCount : 0);
+        if (sumEst > 0) {
+          a.estimatedCount = sumEst;
+          a.estimatedSizeBand = global.SolomonLogistics?.fleetSizeBand?.(sumEst)?.label || a.estimatedSizeBand || '中';
+          if ((a.detailLevel || 0) <= 1 && (b.detailLevel || 0) <= 1) {
+            a.estimatedCount = { '小': 2, '中': 7, '大': 15, '特大': 24 }[a.estimatedSizeBand] || sumEst;
+          }
+        }
+        a.estimatedRoles = ''; a.misidentifiedNote = '';
+        a.estimatedTopCategory = null; a.estimatedTopLabel = ''; a.closeVisual = false;
+        a.detailLevel = Math.max(a.detailLevel || 0, b.detailLevel || 0);
+        a.visible = Boolean(a.visible || b.visible);
+        a.everSpotted = Boolean(a.everSpotted || b.everSpotted);
+        if ((b.lastTurn || 0) > (a.lastTurn || 0)) {
+          a.lastTurn = b.lastTurn; a.lastLat = b.lastLat; a.lastLon = b.lastLon;
+        }
+      });
+      targetFleet.knownBy = { ...(donorFleet.knownBy || {}), ...(targetFleet.knownBy || {}) };
+    }
 
     if (Array.isArray(battleState?.airFlights)) {
       battleState.airFlights.forEach((fl) => { if (fl.originType === 'fleet' && fl.originId === donorFleet.id) fl.originId = targetFleet.id; });
@@ -1577,30 +1615,30 @@
       const splash = pickRandomShip(ship.parts.filter((p) => p !== target && p.pos === target.pos && p.hp > 0));
       if (!splash) return;
       splash.hp = Math.max(0, splash.hp - Math.max(6, Math.round(baseDmg * (0.28 + rngRandom() * 0.20) * (PART_TYPES[splash.type]?.fragility || 1.0))));
-      if (splash.hp === 0) logs.push(`・爆風・破片により${ship.name}の${splash.label}も破壊！`);
+      if (splash.hp === 0) logs.push(`・爆風・破片により${ship.name}の船体各部にも被害拡大！`);
     };
 
     if (kind === 'torpedo' || kind === 'limpet') {
       const dmg = Math.max(24, Math.round(power * (1 - (base.torpedoDefense || 0) * 0.11) * hullScale * partFragility));
       target.hp = Math.max(0, target.hp - dmg);
       target.flood = Math.min(3, target.flood + (dmg >= 30 ? 2 : 1));
-      logs.push(`${ship.name}の${target.label}に${kind === 'limpet' ? '吸着爆雷が炸裂' : '魚雷命中'}（浸水発生・健全度${target.hp}%）！`);
+      logs.push(`${ship.name}に${kind === 'limpet' ? '吸着爆雷が炸裂' : '魚雷命中'}（浸水発生を確認）！`);
       spreadBlast(dmg);
       if (target.type === 'magazine' && dmg >= 44 && rngRandom() < 0.48) {
         ship.sunk = true; ship.sunkReason = '弾薬庫誘爆（雷撃）';
-        return finalizeHit([...logs, `【轟沈】${ship.name}の${target.label}が誘爆し大爆発！`]);
+        return finalizeHit([...logs, `【轟沈】${ship.name}で誘爆・大爆発を確認！`]);
       }
     } else if (kind === 'depthCharge') {
       const dmg = Math.max(20, Math.round(power * hullScale * partFragility));
       target.hp = Math.max(0, target.hp - dmg);
       target.flood = Math.min(2, target.flood + (dmg >= 34 ? 2 : 1));
-      logs.push(`${ship.name}の${target.label}付近で爆雷が至近炸裂（耐圧殻損傷・浸水発生／健全度${target.hp}%）！`);
+      logs.push(`${ship.name}付近で爆雷が至近炸裂（損傷・浸水の可能性）！`);
       spreadBlast(dmg);
     } else if (kind === 'nearMiss') {
       if (target.armor <= 5) {
         target.flood = Math.min(2, target.flood + 1);
         target.hp = Math.max(0, target.hp - Math.round(power * 0.48 * hullScale * partFragility));
-        logs.push(`${ship.name}の${target.label}付近に至近弾（破口より浸水・健全度${target.hp}%）！`);
+        logs.push(`${ship.name}付近に至近弾（破口・浸水の可能性）！`);
       }
     } else if (kind === 'shell' && hitSpec?.rangeNm !== undefined && (() => {
       // 免疫圏モデル: 近距離は舷側貫通力が高く、遠距離は落角で甲板貫通力が増す
@@ -1612,16 +1650,16 @@
       return effPen < target.armor * 0.65;
     })()) {
       target.hp = Math.max(0, target.hp - 6);
-      logs.push(`${ship.name}の${target.label}に距離${hitSpec._rangeNm}nmから砲弾命中するも、装甲（約${target.armor * 14}mm）が弾き返した【免疫圏】。`);
+      logs.push(`${ship.name}に砲弾命中するも、厚い装甲が弾き返した【免疫圏】。`);
     } else if (pen < target.armor * 0.65) {
       target.hp = Math.max(0, target.hp - 6);
-      logs.push(`${ship.name}の${target.label}に${kind === 'shell' ? '砲弾命中' : '命中'}するも装甲が弾き返した。`);
+      logs.push(`${ship.name}に${kind === 'shell' ? '砲弾命中' : '命中'}するも装甲が弾き返した。`);
     } else {
       const isOverPen = kind === 'shell' && pen >= 25 && target.armor <= 4;
       const effPenRatio = hitSpec?._effPen !== undefined ? hitSpec._effPen / Math.max(1, target.armor) : (pen >= target.armor ? 1.05 : 0.62);
       const dmg = Math.max(14, Math.round(power * (isOverPen ? 0.65 : Math.min(1.2, Math.max(0.5, effPenRatio))) * hullScale * partFragility));
       target.hp = Math.max(0, target.hp - dmg);
-      logs.push(`${ship.name}の${target.label}に${isOverPen ? '大口径弾が過貫通' : kind === 'shell' ? '徹甲弾が貫通' : '直撃貫通'}（健全度${target.hp}%）！`);
+      logs.push(`${ship.name}に${isOverPen ? '大口径弾が過貫通' : kind === 'shell' ? '徹甲弾が貫通' : '直撃貫通'}（損傷と推定）！`);
       spreadBlast(dmg);
 
       const zone = PART_TYPES[target.type]?.zone || 'upper';
@@ -1630,7 +1668,7 @@
         : (zone === 'lower' && (dmg >= 26 || (base.buoyancy || 35) <= 85) && rngRandom() < 0.76);
       if (canCauseFlood) {
         target.flood = Math.min(2, target.flood + (dmg >= 55 ? 2 : 1));
-        logs.push(`・被弾の衝撃で${ship.name}の${target.label}外板に破口が生じ浸水！`);
+        logs.push(`・被弾の衝撃で${ship.name}外板に破口が生じ浸水！`);
       }
 
       const isRearming = Boolean(hitSpec?.isRearming);
@@ -1638,15 +1676,15 @@
       const baseFireProb = target.type === 'hangar' ? (isRearming ? 0.96 : 0.80) : target.type === 'fuel' ? 0.78 : target.type === 'torpedo' ? 0.62 : (kind === 'shell' && pen < 14 ? 0.48 : 0.38);
       if (rngRandom() < Math.min(0.98, baseFireProb + isTankerFire + (hitSpec?.fireBonus || 0))) {
         target.fire = Math.min(2, target.fire + (isRearming && target.type === 'hangar' ? 2 : 1));
-        logs.push(isRearming && target.type === 'hangar' ? `【兵装誘爆】${ship.name}の${target.label}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `・${ship.name}の${target.label}で火災発生！`);
+        logs.push(isRearming && target.type === 'hangar' ? `【兵装誘爆】${ship.name}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `・${ship.name}で火災発生！`);
       }
       if (target.type === 'torpedo' && dmg >= 28 && rngRandom() < 0.16) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
-        return finalizeHit([...logs, `【轟沈】${ship.name}の${target.label}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`]);
+        return finalizeHit([...logs, `【轟沈】${ship.name}に被弾し${isAxisSide(base.owner) ? '搭載酸素魚雷' : '搭載魚雷'}が誘爆！`]);
       }
       if (target.type === 'magazine' && target.hp <= 48 && rngRandom() < 0.54) {
         ship.sunk = true; ship.sunkReason = '弾薬庫被弾大爆発';
-        return finalizeHit([...logs, `【爆沈】${ship.name}の${target.label}に直撃弾が貫通し大爆発！`]);
+        return finalizeHit([...logs, `【爆沈】${ship.name}に直撃弾が貫通し大爆発！`]);
       }
     }
 
@@ -2157,7 +2195,7 @@
     const troopMul = mode === 'amphib_prep' ? Number((1.45 * (prepSpec.efficiencyMul || 1.0)).toFixed(2)) : mode === 'troops' ? Number((1.95 + rngRandom() * 0.50).toFixed(2)) : Number((0.15 + rngRandom() * 0.40).toFixed(2));
     const modeTitle = mode === 'amphib_prep' ? '上陸準備砲撃・水際陣地制圧' : mode === 'airfield' ? '飛行場・施設集中' : '駐留兵力・陣地制圧';
     const logs = [`【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${modeTitle}】${fleet.name}（${form.name}）が${base.name}へ接近し艦砲射撃を開始！`];
-    if (ineligibleBigGuns > 0) logs.push(`・※現ドクトリン制約により戦艦${ineligibleBigGuns}隻は対地観測射撃に参加せず待機。`);
+    if (ineligibleBigGuns > 0) logs.push('・※現ドクトリン制約により戦艦の一部は対地観測射撃に参加せず待機。');
 
     const fireCounterAttack = (shots, prob, hitSpec, onHitMsg) => {
       for (let i = 0; i < shots; i++) {
@@ -2170,7 +2208,7 @@
 
     if (mode === 'amphib_prep' && sweeperCount > 0 && (base.facilities?.mines?.lv || 0) > 0 && (prepSpec.mineClearProb || 0) > 0 && rngRandom() < Math.min(0.75, prepSpec.mineClearProb * (1 + sweeperCount * 0.1))) {
       base.facilities.mines.lv = Math.max(0, base.facilities.mines.lv - 1);
-      logs.push(`・随伴駆逐艦隊の掃海作業により${base.short}沖の機雷原を一部啓開（機雷Lv→${base.facilities.mines.lv}）！`);
+      logs.push(`・随伴駆逐艦隊の掃海作業により${base.short}沖の機雷原を一部啓開！`);
     }
     if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', category: 'mine', penetration: 18, power: 46 }, (t) => `・接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
 
@@ -2181,7 +2219,7 @@
     if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0 && mode !== 'amphib_prep') {
       runwayDelta = Math.min(65, Math.max(1, Math.round((totalBombardPower / 11.5) * bunkerMit * afMul)));
       base.runwayDamage = Math.min(100, (base.runwayDamage || 0) + runwayDelta);
-      logs.push(`・${mode === 'airfield' ? '砲弾が滑走路・誘導路へ集中着弾！' : '流れ弾が滑走路にも波及し、'}${base.short}の滑走路被害+${runwayDelta}%（累計被害: ${base.runwayDamage}%）。`);
+      logs.push(`・${mode === 'airfield' ? '砲弾が滑走路・誘導路へ集中着弾！' : '流れ弾が滑走路にも波及し、'}${base.short}の滑走路は${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}と推定されます（被害は概算区分）。`);
     } else if (base.airType === 'seaplane' && (base.airbaseLv || 0) > 0 && mode === 'airfield') {
       logs.push(`・${base.short}は水上機基地のため滑走路破壊は無効（水上機係留施設・桟橋へ着弾）。`);
     }
@@ -2200,7 +2238,7 @@
         }
       });
     }
-    if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${destroyedPlanes}機（${destroyedDetail.join('・')}）を地上炎上撃破！`);
+    if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
 
     let totalCasualties = 0, destroyedWeapons = 0, friendlyFireCas = 0;
     const unitDamages = [];
@@ -2236,8 +2274,8 @@
       base.groundUnits = base.groundUnits.filter((u) => (u.manpower || 0) > 0 || u.marching);
     }
     if (totalCasualties > 0) {
-      const eqNote = destroyedWeapons > 0 ? `・沿岸砲/機関銃${destroyedWeapons}門破壊` : '';
-      logs.push(mode === 'amphib_prep' ? `・水際陣地への集中制圧砲撃により敵守備部隊へ計${totalCasualties}名の損害・指揮混乱（${unitDamages.join('・')}${eqNote}）！` : mode === 'troops' ? `・陣地・野営地への集中砲撃により駐留部隊へ計${totalCasualties}名の損害・混乱を与えた（${unitDamages.join('・')}${eqNote}）！` : `・飛行場周辺への弾片・爆風により駐留部隊にも計${totalCasualties}名の副次損害（${unitDamages.join('・')}${eqNote}）。`);
+      const eqNote = destroyedWeapons > 0 ? '・沿岸砲/機関銃の破壊も確認' : '';
+      logs.push(mode === 'amphib_prep' ? `・水際陣地への集中制圧砲撃により敵守備部隊へ${logistics?.approxMenText?.(totalCasualties) || '多数'}の損害・指揮混乱を与えたと推定（部隊別内訳は未確認${eqNote}）！` : mode === 'troops' ? `・陣地・野営地への集中砲撃により駐留部隊へ${logistics?.approxMenText?.(totalCasualties) || '多数'}の損害・混乱を与えたと推定（部隊別内訳は未確認${eqNote}）！` : `・飛行場周辺への弾片・爆風により駐留部隊にも${logistics?.approxMenText?.(totalCasualties) || '多数'}の副次損害と推定（部隊別内訳は未確認${eqNote}）。`);
     }
     if (friendlyFireCas > 0) logs.push(`・※地上混戦中のため友軍上陸部隊にも流れ弾による誤射損害（-${friendlyFireCas}名）が発生。`);
 
@@ -2245,7 +2283,7 @@
       const supPower = Math.min(72, Math.max(18, Math.round(totalBombardPower * 0.14 * (prepSpec.efficiencyMul || 1.0))));
       base.prepSuppressTurns = Math.max(base.prepSuppressTurns || 0, prepSpec.suppressHours || 3);
       base.prepSuppressPower = Math.max(base.prepSuppressPower || 0, supPower);
-      logs.push(`【水際陣地制圧完了】${base.short}の水際防御・沿岸砲火力を向こう${base.prepSuppressTurns}時間、約${Math.min(68, Math.round((supPower / 110) * 100))}%制圧しました（強襲上陸の好機）！`);
+      logs.push(`【水際陣地制圧完了】${base.short}の水際防御・沿岸砲火力を制圧したと推定（強襲上陸の好機）！`);
     }
 
     const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + rngRandom() * 0.25).toFixed(2));
@@ -2264,7 +2302,7 @@
     const burnFood = Math.min(base.food || 0, Math.round(totalBombardPower * 0.35 * bunkerMit * supMul));
     base.ammo = Math.max(0, (base.ammo || 0) - burnAmmo);
     base.food = Math.max(0, (base.food || 0) - burnFood);
-    if (burnFuel + burnAmmo + burnFood > 0) logs.push(`・集積所が炎上し物資焼失（燃料-${burnFuel}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
+    if (burnFuel + burnAmmo + burnFood > 0) logs.push('・集積所が炎上し物資焼失を確認（焼失量は未確認）。');
 
     const isDay = phase === 'day', coastalPower = (defSpec.coastalDefense || 0) * (isDay ? 1.45 : 0.75) * (mode === 'troops' || mode === 'amphib_prep' ? 0.80 : 1.0);
     let sawCoastalFire = false;
@@ -2283,13 +2321,13 @@
 
     const battleNotes = [
       mode === 'amphib_prep' ? `水際陣地制圧実施(${base.prepSuppressTurns}h有効)` : '',
-      runwayDelta > 0 ? `滑走路被害+${runwayDelta}%（累計${base.runwayDamage}%）` : '',
-      destroyedPlanes > 0 ? `地上機${destroyedPlanes}機炎上` : '',
+      runwayDelta > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}と推定` : '',
+      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}炎上と報告` : '',
       totalCasualties > 0 ? '守備陣地へ砲撃損害確認' : '',
       burnFuel + burnAmmo + burnFood > 0 ? '集積所炎上確認' : '',
       sawCoastalFire ? '沿岸砲台の反撃を確認' : ''
     ].filter(Boolean);
-    logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, phase, spotterName: `${fleet.short}(艦砲射撃)`, detailLevel: isDay ? 2 : 1, isCombatReport: true, runwayDamageKnown: runwayDelta > 0 ? base.runwayDamage : null, combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）' });
+    logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, intelTurn: battleState?.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : turn, eraYear: battleState?.eraYear, reconDoctrine: factions?.[fleet.owner]?.reconDoctrine || null, sigintBonus: factions?.[fleet.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: `${fleet.short}(艦砲射撃)`, detailLevel: isDay ? 2 : 1, isCombatReport: true, runwayDamageKnown: runwayDelta > 0 ? base.runwayDamage : null, combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）' });
 
     const spentAmmo = Math.min(ammoPct, Math.max(18, Math.round(24 * (form.gunMul || 1.0))));
     if (mode === 'amphib_prep') {
@@ -2522,7 +2560,7 @@
     if (factions?.[fleet.owner]) factions[fleet.owner].doctrinePoints = (factions[fleet.owner].doctrinePoints || 0) + 14;
     if (!isNeutral) {
       logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 2, 25, 'base', turn, phase, false, false, true, intelCatalog);
-      logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, phase, spotterName: `${fleet.short}(${riverLanding ? '河川揚陸' : '強襲上陸'})`, detailLevel: 2, isCombatReport: true, combatReportText: `${riverLanding ? '河川揚陸' : '強襲上陸'}実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）` });
+      logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, intelTurn: battleState?.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : turn, eraYear: battleState?.eraYear, reconDoctrine: factions?.[fleet.owner]?.reconDoctrine || null, sigintBonus: factions?.[fleet.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: `${fleet.short}(${riverLanding ? '河川揚陸' : '強襲上陸'})`, detailLevel: 2, isCombatReport: true, combatReportText: `${riverLanding ? '河川揚陸' : '強襲上陸'}実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）` });
     }
     return {
       ok: true, logs, totalLandedMen, totalWaterCas, lostCraft, captured,

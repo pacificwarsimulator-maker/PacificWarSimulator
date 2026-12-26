@@ -689,12 +689,19 @@
       const pos = geoToPixel(disp.lat, disp.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
       const isSel = f.id === selFleetId, isGhost = disp.mode === 'ghost', col = resolveOwnerColor(f.owner);
-      const isSub = f.type === 'SS', isSubmerged = isSub && f.subDepth !== 'surface', r = isSub ? 7.5 : 8.5;
+      // 敵の艦種は推定の範囲内だけ（精度1では潜水艦とも分からない。2026-12-26）
+      const isOwnFleet = f.owner === playerSide
+        || global.SolomonLogistics?.isAlliedFaction?.(f.owner, playerSide);
+      const estTop = disp.intel?.estimatedTopCategory || null;
+      const isSub = isOwnFleet ? f.type === 'SS'
+        : disp.detailLevel >= 2 && (estTop === 'SS'
+          || (disp.intel?.estimatedRoles || '').includes('潜水'));
+      const isSubmerged = isOwnFleet && f.type === 'SS' && f.subDepth !== 'surface', r = isSub ? 7.5 : 8.5;
 
       ctx.save();
       if (isGhost) ctx.globalAlpha = 0.68; else if (isSubmerged) ctx.globalAlpha = 0.78;
       if (isSel) { ctx.strokeStyle = isGhost ? '#ffb74d' : '#ffd166'; ctx.lineWidth = 2.4; if (isGhost || isSubmerged) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(pos.x, pos.y, 15, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
-      if (f.owner !== playerSide && typeof disp.intel?.headingDeg === 'number') {
+      if (!isOwnFleet && disp.detailLevel >= 2 && typeof disp.intel?.headingDeg === 'number') {
         const rad = ((disp.intel.headingDeg - 90) * Math.PI) / 180;
         ctx.strokeStyle = isGhost ? 'rgba(255, 183, 77, 0.7)' : 'rgba(255, 224, 130, 0.85)'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(pos.x + Math.cos(rad) * 20, pos.y + Math.sin(rad) * 20); ctx.stroke();
@@ -708,12 +715,21 @@
 
       ctx.fillStyle = (isGhost || isSubmerged) ? col : '#05101a';
       ctx.font = isSub ? 'bold 7px sans-serif' : 'bold 7.5px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(f.owner === playerSide || disp.detailLevel >= 2 ? (isSub ? (f.subDepth === 'deep' ? '深' : 'SS') : f.type) : '?', pos.x, pos.y + 2.5);
+      const typeMark = isOwnFleet ? (f.type === 'SS' ? (f.subDepth === 'deep' ? '深' : 'SS') : f.type)
+        : disp.detailLevel >= 2
+          ? ({ CV: '空', BB: '戦', CA: '巡', DD: '駆', AUX: '補', SS: '潜' }[estTop] || '?') : '?';
+      ctx.fillText(typeMark, pos.x, pos.y + 2.5);
       ctx.textAlign = 'left';
 
-      const subPrefix = isSub && f.owner === playerSide ? (f.subDepth === 'deep' ? '[深]' : f.subDepth === 'periscope' ? '[潜]' : '[浮]') : '';
-      const statusTags = f.owner === playerSide ? `${subPrefix}${(!isSub || f.subDepth === 'surface') && f.radioSilence === false ? '[電]' : ''}${f.aswSweepMode ? '[掃]' : ''}` : '';
-      const baseLabel = f.owner === playerSide ? `${statusTags}${f.short}` : (disp.detailLevel >= 2 ? f.short : (isSub ? '敵潜反応' : '敵艦影'));
+      const subPrefix = f.type === 'SS' && f.owner === playerSide ? (f.subDepth === 'deep' ? '[深]' : f.subDepth === 'periscope' ? '[潜]' : '[浮]') : '';
+      const statusTags = f.owner === playerSide ? `${subPrefix}${(f.type !== 'SS' || f.subDepth === 'surface') && f.radioSilence === false ? '[電]' : ''}${f.aswSweepMode ? '[掃]' : ''}` : '';
+      const estN = disp.intel?.estimatedCount > 0 ? disp.intel.estimatedCount : null;
+      const baseLabel = isOwnFleet ? `${statusTags}${f.short}`
+        : disp.detailLevel >= 3
+          ? `${f.short}（${disp.intel?.closeVisual && estN ? `${estN}隻` : `約${estN || '?'}隻?`}）`
+          : disp.detailLevel === 2
+            ? `敵艦隊（${disp.intel?.estimatedTopLabel ? `${disp.intel.estimatedTopLabel}?・` : ''}約${estN || '?'}隻）`
+            : `未確認艦隊（規模：${disp.intel?.estimatedSizeBand || '不明'}）`;
       const badgeLabel = isGhost ? `※${baseLabel}(T${disp.intel?.lastTurn || '?'})` : baseLabel, font = isSel ? 'bold 10.5px sans-serif' : '10px sans-serif';
       ctx.font = font;
       // 候補探索（横画面残り2026-12-26）: アイコン占有登録で単一候補が塞がれても

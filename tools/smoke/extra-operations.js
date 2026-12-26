@@ -167,7 +167,7 @@ try {
   const snap3 = sing3.intel.JP;
   check('情報公開第3段階: 索敵圏内では推定帯と工廠稼働区分を記録（正確値は残さない）',
     snap3.everInspected && [0, 150, 550, 1200, 2400, 4800, 9200, 16000, 26000, 40000].includes(snap3.estDefenderMen)
-    && snap3.estDefenderMen !== exactMen3 && snap3.dockyardActivityLv === 3
+    && snap3.estDefenderMen !== exactMen3 && snap3.dockyardActivityLv >= 2
     && api.dockyardActivityLabel(3) === '活発と推定',
     JSON.stringify({ exactMen3, snap3 }));
   check('情報レイヤー第3段階: 敵補給帯は到達率の帯だけ記録し失効で不明に戻る',
@@ -278,6 +278,51 @@ try {
     && capProbe3.intel.JP.confirmedAirKeys.length === 0
     && capProbe3.intel.US.estSupplyBand === null && capProbe3.intel.US.estAirCount === null,
     JSON.stringify({ probe: api.estimateBaseForObserver(probe3, 'JP', turn3 + 5), capProbe3: capProbe3.intel }));
+  // 真値漏れ修正2026-12-26: 拠点intel帯への誤差横展開・概数化・推定ビュー
+  let bandShifted3 = 0, bandMatched3 = 0;
+  const defenderBands3 = [[1, 0], [300, 150], [800, 550], [1600, 1200], [3200, 2400], [6400, 4800], [12000, 9200], [20000, 16000], [32000, 26000], [Infinity, 40000]];
+  for (let i = 0; i < 2000; i++) {
+    const men = 200 + ((i * 104729) % 20000);
+    const est = api.intelBandWithError(men, defenderBands3, err1935.airRate,
+      api.intelEstimateNoise(`base${i}`, 'JP', 100 + (i % 50), 'defender'),
+      api.intelEstimateDraw(`base${i}`, 'JP', 100 + (i % 50), 'defenderFalse'));
+    const trueMid = defenderBands3.find(([lim]) => men < lim)[1];
+    if (est === trueMid) bandMatched3++; else bandShifted3++;
+  }
+  const leakBase3 = { ...sing3, intel: {} };
+  api.recordBaseIntelSnapshot(leakBase3, 'JP', { turn: 20, detailLevel: 2,
+    eraYear: 1935, reconDoctrine: { stage: 1 }, berthedShipCount: 7, dockyardJobCount: 3 });
+  const leakSnap3 = { ...leakBase3.intel.JP };
+  api.clearBaseEstimateOnOwnerChange(leakBase3);
+  const tacAiSrc3 = fs.readFileSync(path.join(root, 'game/tactical-ai.js'), 'utf8');
+  check('真値漏れ修正: intel帯誤差・概数化・AI推定ビュー・perceivesSub条件',
+    bandShifted3 > 50 && bandMatched3 > bandShifted3
+    && api.intelBandWithError(0, defenderBands3, err1935.airRate, 0, 0.99) === 0
+    && [0, 150, 550, 1200, 2400, 4800, 9200, 16000, 26000, 40000].includes(leakSnap3.estDefenderMen)
+    && leakBase3.intel.JP.estDefenderMen === null
+    && leakBase3.intel.JP.estBerthedShips === null
+    && leakBase3.intel.JP.dockyardActivityLv === null
+    && api.approxAirLossText(1) === '数機' && api.approxAirLossText(23) === '約20機'
+    && api.approxMenText(40) === '数十名' && api.approxMenText(1234) === '約1,000名'
+    && api.runwayDamageBandLabel(73) === '大破・制限中'
+    && tacAiSrc3.includes('estimateBaseForObserver?.(b, aiSide, strategicTurn)')
+    && !tacAiSrc3.includes('(b.runwayDamage || 0) < 85')
+    && tacAiSrc3.includes("perceivesSub: lv >= 2 && rolesStr.includes('潜水艦')")
+    && !tacAiSrc3.includes("perceivesSub: ef.type === 'SS'"),
+    JSON.stringify({ bandShifted3, bandMatched3, leakSnap3 }));
+  const shipsSrc3 = fs.readFileSync(path.join(root, 'data/ships.js'), 'utf8');
+  const groundSrc3 = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const tacAiSrc3b = tacAiSrc3;
+  check('真値漏れ監査: 境界値・概数ヘルパー・ログ視点・時刻単位',
+    api.scaleMidWithError(2, 0.3, 0.5) === 1.5 && api.scaleMidWithError(4, 0.3, 0.5) === 3.5
+    && api.scaleMidWithError(2, 1, 1) === 3.5
+    && api.intelBandWithError(3, [[1, 0], [3, 2], [6, 4.5], [10, 8], [16, 13], [Infinity, 20]], 0.6, -0.1, 0.99) === 4.5
+    && api.approxMenText(5) === '数名' && api.approxMenText(NaN) === '不明'
+    && api.approxAirLossText(Infinity) === '不明' && api.runwayDamageBandLabel(NaN) === '不明'
+    && !shipsSrc3.includes('健全度${target.hp}')
+    && groundSrc3.includes('部隊・命令詳細は不明')
+    && tacAiSrc3b.includes('battleState.currentTurn || turn'),
+    JSON.stringify({ scale2: api.scaleMidWithError(2, 0.3, 0.5) }));
   const estFresh = api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1);
   const estStale = api.estimateBaseForObserver(sing3, 'JP', (st3.currentTurn || 1) + 6);
   check('情報公開第3段階: 鮮度で不確実性が増し工廠稼働は期限切れで不明',
@@ -331,8 +376,8 @@ try {
     [0, 3, 10, 22, 45, 90, 150].includes(snapA.estAirCount) && snapA.estAirCount !== 42
     && [0, 25, 65, 85, 95].includes(snapA.runwayDamageKnown) && snapA.runwayDamageKnown !== 73,
     JSON.stringify(snapA));
-  check('情報公開第3段階監査: 在泊・工廠ジョブは所有者側だけを数える',
-    snapA.dockyardActivityLv === 1,
+  check('情報公開第3段階監査: 在泊・工廠ジョブは所有者側だけを数える（稼働区分は誤差で隣へずれる場合あり）',
+    snapA.dockyardActivityLv >= 0 && snapA.dockyardActivityLv <= 2,
     JSON.stringify({ berthed: snapA.estBerthedShips, activity: snapA.dockyardActivityLv }));
   // 不正intelの正規化（未来ターン・負数・巨大値・未知項目・HTML文字列）
   singA.intel = { JP: { everInspected: true, lastTurn: 999999, detailLevel: 99,

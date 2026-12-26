@@ -1097,7 +1097,7 @@
       Object.entries(lossMap).forEach(([k, lost]) => { if (lost >= 2) logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 3, '護衛隊との空戦戦果により敵迎撃戦闘機の空戦特性を解明'); });
       consumeAirFromSource(targetType, targetUnit, lossMap);
     }
-    return `・${radarRangeNm >= 35 ? `${radarLabel}警戒下の` : ''}${targetType === 'base' ? targetUnit.short : ''}直掩戦闘機（${capCount}機）が迎撃！${flight.waveType === 'fighter_only' ? '攻撃戦闘機隊' : '攻撃隊'}${lostTotal}機撃墜・直掩機${capLoss}機喪失。`;
+    return `・${radarRangeNm >= 35 ? `${radarLabel}警戒下の` : ''}${targetType === 'base' ? targetUnit.short : ''}直掩戦闘機が迎撃！${flight.waveType === 'fighter_only' ? '攻撃戦闘機隊' : '攻撃隊'}${global.SolomonLogistics?.approxAirLossText?.(lostTotal) || '数機'}撃墜と報告・直掩機${global.SolomonLogistics?.approxAirLossText?.(capLoss) || '数機'}喪失と推定。`;
   }
 
   function applyAaAttrit(flight, aaPower, aaDivisor, maxRate, attFact = null, intelCatalog = null, ownerForIntel = null, intelNote = '', includeAllFighters = false) {
@@ -1124,8 +1124,8 @@
       const target = upperParts[Math.floor(rngRandom() * upperParts.length)];
       if (!target) return;
       { const beforeHp = target.hp; target.hp = Math.max(0, target.hp - Math.min(18, Math.max(4, Math.round(strafePow * (0.45 + rngRandom() * 0.35))))); shipApi.recordShipDamage?.(ship, 'strafe', 1, beforeHp - target.hp); }
-      logs.push(`${ship.name}の${target.label}に機銃掃射が命中（上部構造損傷・健全度${target.hp}%）！`);
-      if (rngRandom() < (target.type === 'torpedo' ? 0.14 : 0.12)) { target.fire = Math.min(2, target.fire + 1); logs.push(target.type === 'torpedo' ? `・掃射弾が${ship.name}の魚雷発射管付近へ被弾し火災発生！` : `・掃射により${ship.name}の${target.label}で小火災発生！`); }
+      logs.push(`${ship.name}の上部構造に機銃掃射が命中（損傷と推定）！`);
+      if (rngRandom() < (target.type === 'torpedo' ? 0.14 : 0.12)) { target.fire = Math.min(2, target.fire + 1); logs.push(`・掃射により${ship.name}で火災発生を確認！`); }
       return;
     }
     shipApi.applyHitToShip(ship, { kind: 'shell', category: 'strafe', penetration: pen, power: Math.min(16, strafePow), fireBonus: 0.06 }).forEach((m) => logs.push(m));
@@ -1144,7 +1144,7 @@
       base.ammo = Math.max(0, (base.ammo || 0) - burnAmmo);
       base.food = Math.max(0, (base.food || 0) - burnFood);
       if (burnFuelTotal + burnAmmo + burnFood > 0) {
-        logs.push(`・露出した燃料・弾薬集積所が銃爆撃で引火炎上（石油類-${burnFuelTotal}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
+        logs.push('・露出した燃料・弾薬集積所が銃爆撃で引火炎上（焼失量は未確認）。');
       }
       return burnFuelTotal + burnAmmo + burnFood > 0;
     }
@@ -1153,11 +1153,11 @@
       const k = ['fuel', 'ammo', 'food'][i], v = Math.min(base[k] || 0, Math.round(totalPower * r * bunkerMit * supScale));
       base[k] = Math.max(0, (base[k] || 0) - v); return v;
     });
-    if (burnFuel + burnAmmo + burnFood > 0) logs.push(`・露出した燃料・弾薬集積所が銃爆撃で引火炎上（燃料-${burnFuel}・弾薬-${burnAmmo}・糧食-${burnFood}）。`);
+    if (burnFuel + burnAmmo + burnFood > 0) logs.push('・露出した燃料・弾薬集積所が銃爆撃で引火炎上（焼失量は未確認）。');
     return burnFuel + burnAmmo + burnFood > 0;
   }
 
-  function resolveBaseAirStrike(flight, targetBase, originUnit, phase = 'day', factions = null, intelCatalog = null, turn = 1) {
+  function resolveBaseAirStrike(flight, targetBase, originUnit, phase = 'day', factions = null, intelCatalog = null, turn = 1, eraYear = null, intelTurn = null) {
     const logs = [], logistics = global.SolomonLogistics;
     if (!targetBase || targetBase.owner === flight.owner || logistics?.isAlliedFaction?.(flight.owner, targetBase.owner)) return [`${flight.name}が目標地点へ到達しましたが、攻撃対象の敵拠点が存在しません。`];
 
@@ -1167,7 +1167,7 @@
     const hasAirFac = ['airfield', 'seaplane'].includes(targetBase.airType) && (targetBase.airbaseLv || 0) > 0;
     const mode = (flight.baseStrikeMode === 'troops' || !hasAirFac) ? 'troops' : 'airfield';
 
-    logs.push(isFighterSweep ? `【拠点低空銃撃・制空掃討】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetBase.name}へ超低空突入！` : `【拠点空襲発生・${mode === 'airfield' ? '飛行場・駐機集中' : '港湾・守備陣地制圧'}】${bearing}方向より${flight.name}（${formatAirSummary(flight.squadrons)}）が${targetBase.name}上空へ突入！`);
+    logs.push(isFighterSweep ? `【拠点低空銃撃・制空掃討】${bearing}方向より${flight.name}（推定${logistics?.approxAirLossText?.(sumSquadrons(flight.squadrons)) || '多数'}）が${targetBase.name}へ超低空突入！` : `【拠点空襲発生・${mode === 'airfield' ? '飛行場・駐機集中' : '港湾・守備陣地制圧'}】${bearing}方向より${flight.name}（推定${logistics?.approxAirLossText?.(sumSquadrons(flight.squadrons)) || '多数'}）が${targetBase.name}上空へ突入！`);
     activeAirKeys(flight).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, targetBase.owner, 'aircraft', k, 2, `${targetBase.short}防空戦時の目撃報告により飛来機種を確認`));
 
     const capMsg = resolveCapInterception(flight, 'base', targetBase, defSpec.radarRangeNm || 0, 1.0, phase, intelCatalog, '防空電探', attFact, defFact, turn);
@@ -1176,7 +1176,7 @@
     const aaShotDown = applyAaAttrit(flight, defSpec.aaPower || 15, isFighterSweep ? 270 : 340, isFighterSweep ? 0.50 : 0.42, attFact, intelCatalog, targetBase.owner, `${targetBase.short}基地防空砲火での撃墜戦果から機体防御・弱点を解明`, isFighterSweep);
     if (aaShotDown > 0) {
       targetBase.ammo = Math.max(0, (targetBase.ammo || 0) - Math.min(targetBase.ammo || 0, Math.max(4, aaShotDown * 3)));
-      logs.push(`・${targetBase.short}の対空砲火により${isFighterSweep ? '低空銃撃機' : '攻撃隊'}${aaShotDown}機を撃墜！`);
+      logs.push(`・${targetBase.short}の対空砲火により${isFighterSweep ? '低空銃撃機' : '攻撃隊'}${logistics?.approxAirLossText?.(aaShotDown) || '数機'}を撃墜と報告！`);
       (targetBase.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && logistics?.GROUND_WEAPON_TYPES?.[wk]?.category === 'antiAir') logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'weapons', wk, 2, `${targetBase.short}空襲時の対空弾幕を受け高射火器を確認`); }));
     }
 
@@ -1193,7 +1193,7 @@
 
     let totalGroundStrike = totalBombPower + strafePower;
     if (totalGroundStrike <= 0) {
-      logistics?.recordBaseIntelSnapshot?.(targetBase, flight.owner, { turn, phase, spotterName: flight.shortName || flight.name, detailLevel: 1, isCombatReport: true, combatReportText: `上空突入するも迎撃により襲撃未遂（${capMsg ? '直掩機迎撃' : '対空砲火'}確認）` });
+      logistics?.recordBaseIntelSnapshot?.(targetBase, flight.owner, { turn, intelTurn: intelTurn ?? turn, eraYear: eraYear ?? undefined, reconDoctrine: factions?.[flight.owner]?.reconDoctrine || null, sigintBonus: factions?.[flight.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: flight.shortName || flight.name, detailLevel: 1, isCombatReport: true, combatReportText: `上空突入するも迎撃により襲撃未遂（${capMsg ? '直掩機迎撃' : '対空砲火'}確認）` });
       logs.push(`・${flight.name}は迎撃により有効な地上攻撃を実施できず離脱しました。`);
       return logs;
     }
@@ -1211,7 +1211,7 @@
     else if (targetBase.airType === 'airfield' && (targetBase.airbaseLv || 0) > 0) {
       rwAdd = Math.min(55, Math.max(1, Math.round((totalBombPower / 24) * bunkerMit * (mode === 'airfield' ? 1.0 : 0.25))));
       targetBase.runwayDamage = Math.min(100, (targetBase.runwayDamage || 0) + rwAdd);
-      logs.push(`・爆弾が滑走路・誘導路へ着弾し、${targetBase.short}の滑走路被害+${rwAdd}%（累計被害: ${targetBase.runwayDamage}%）。`);
+      logs.push(`・爆弾が滑走路・誘導路へ着弾し、${targetBase.short}の滑走路は${logistics?.runwayDamageBandLabel?.(targetBase.runwayDamage) || '損傷'}と推定されます（被害は概算区分）。`);
     } else if (targetBase.airType === 'seaplane' && (targetBase.airbaseLv || 0) > 0) logs.push(`・${targetBase.short}は水上機基地のため滑走路破壊は無効（水上機係留施設・桟橋へ着弾）。`);
 
     let destroyedPlanes = 0;
@@ -1224,7 +1224,7 @@
         if (lost > 0) { targetBase.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost; destroyedDetail.push(`${AIRCRAFT_TYPES[k]?.short || k} ${lost}機`); logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 2, `${targetBase.short}空襲時の地上炎上撃破報告により駐留機種を確認`); }
       });
     }
-    if (destroyedPlanes > 0) logs.push(`・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により敵駐機${destroyedPlanes}機（${destroyedDetail.join('・')}）を地上撃破！`);
+    if (destroyedPlanes > 0) logs.push(`・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上撃破と報告（機種内訳は未確認）！`);
 
     let totalCas = 0, destroyedEq = 0;
     if (Array.isArray(targetBase.groundUnits) && targetBase.groundUnits.length > 0) {
@@ -1243,11 +1243,11 @@
       });
       targetBase.groundUnits = targetBase.groundUnits.filter((u) => (u.manpower || 0) > 0 || u.marching);
     }
-    if (totalCas > 0) logs.push(`・地上施設・陣地への${isFighterSweep ? '機銃掃射' : '爆撃'}により守備部隊へ計${totalCas}名の損害・指揮混乱（士気低下${destroyedEq > 0 ? `・軽火器/機銃${destroyedEq}門破損` : ''}）。`);
+    if (totalCas > 0) logs.push(`・地上施設・陣地への${isFighterSweep ? '機銃掃射' : '爆撃'}により守備部隊へ${logistics?.approxMenText?.(totalCas) || '多数'}の損害・指揮混乱を与えたと推定（士気低下${destroyedEq > 0 ? '・軽火器/機銃の破損も確認' : ''}）。`);
 
     const burnedSup = burnBaseSupplies(targetBase, totalGroundStrike, bunkerMit, isFighterSweep ? 0.35 : 1.0, logs);
-    const strikeNotes = [rwAdd > 0 ? `滑走路被害+${rwAdd}%（累計${targetBase.runwayDamage}%）` : '', destroyedPlanes > 0 ? `地上駐機${destroyedPlanes}機撃破（${destroyedDetail.join('・')}）` : '', totalCas > 0 ? `地上部隊へ${isFighterSweep ? '機銃掃射' : '爆撃'}損害確認` : '', burnedSup ? '集積所炎上確認' : '', aaShotDown > 0 ? '対空砲火確認' : ''].filter(Boolean);
-    logistics?.recordBaseIntelSnapshot?.(targetBase, flight.owner, { turn, phase, spotterName: flight.shortName || flight.name, detailLevel: 2, isCombatReport: true, runwayDamageKnown: rwAdd > 0 ? targetBase.runwayDamage : null, combatReportText: strikeNotes.length ? strikeNotes.join('・') : `${isFighterSweep ? '銃撃' : '爆撃'}実施（地上被害詳細不明）` });
+    const strikeNotes = [rwAdd > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(targetBase.runwayDamage) || '損傷'}と推定` : '', destroyedPlanes > 0 ? `地上駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}撃破と報告` : '', totalCas > 0 ? `地上部隊へ${isFighterSweep ? '機銃掃射' : '爆撃'}損害確認` : '', burnedSup ? '集積所炎上確認' : '', aaShotDown > 0 ? '対空砲火確認' : ''].filter(Boolean);
+    logistics?.recordBaseIntelSnapshot?.(targetBase, flight.owner, { turn, intelTurn: intelTurn ?? turn, eraYear: eraYear ?? undefined, reconDoctrine: factions?.[flight.owner]?.reconDoctrine || null, sigintBonus: factions?.[flight.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: flight.shortName || flight.name, detailLevel: 2, isCombatReport: true, runwayDamageKnown: rwAdd > 0 ? targetBase.runwayDamage : null, combatReportText: strikeNotes.length ? strikeNotes.join('・') : `${isFighterSweep ? '銃撃' : '爆撃'}実施（地上被害詳細不明）` });
 
     if (sumSquadrons(flight.squadrons) > 0) logs.push(`・襲撃終了後、残存機は${bearing}方向へ離脱しました。`);
     return logs;
@@ -1333,7 +1333,7 @@
     return logs;
   }
 
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1, eraYear = 1942) {
+  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1, eraYear = 1942, intelTurnBase = null) {
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips, logs = [], remaining = [], combatMarkers = [];
     const isWarTarget = (owner, other) => Boolean(logistics?.areFactionsAtWar?.(owner, other));
     const findRescueBase = (fl, extraNm = 0) => (bases || [])
@@ -1377,7 +1377,7 @@
         if ((fl.reconBaseIds.includes(eb.id) && lv <= 1) || (lv >= 2 && fl.reconBaseIds.includes(`${eb.id}_lv2`))) return;
         fl.reconBaseIds.push(eb.id); if (lv >= 2) fl.reconBaseIds.push(`${eb.id}_lv2`);
 
-        const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false, eraYear, reconDoctrine: factions?.[fl.owner]?.reconDoctrine || null, sigintBonus: factions?.[fl.owner]?.techBonuses?.sigintBonus || 0 });
+        const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, intelTurn: intelTurnBase ?? (turn > 72 ? Math.floor(turn / 72) : turn), phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false, eraYear, reconDoctrine: factions?.[fl.owner]?.reconDoctrine || null, sigintBonus: factions?.[fl.owner]?.techBonuses?.sigintBonus || 0 });
         if (fl.owner === playerSide && snap) {
           const airSummary = snap.estAirCount === 0 ? '駐機影なし' : snap.confirmedAirKeys?.length ? `駐機約${snap.estAirCount}機（${snap.confirmedAirKeys.map((k) => AIRCRAFT_TYPES[k]?.short || k).join('・')}等）` : `駐機約${snap.estAirCount}機（機種不明）`;
           logs.push(`【拠点航空偵察】${fl.shortName || fl.name}が${eb.short}上空を${isCloseRecon ? '低空精密偵察' : '遠距離偵察'}（滑走路: ${snap.runwayStatus} / ${airSummary}${lv >= 2 && snap.observedDefenses?.length ? `／防空設備: ${snap.observedDefenses.join('・')}` : ''}）。`);
@@ -1397,7 +1397,7 @@
         const stealthDiv = Math.max(0.85, shipApi?.SHIP_CLASSES[subSh?.classKey]?.stealthBonus || 1.0);
         if (rngRandom() > Math.min(0.95, ((subF.subDepth === 'surface' ? 0.78 : 0.42) * (fl.mission === 'asw' ? 1.35 : 1.0)) / stealthDiv)) return;
 
-        logistics?.registerFleetSighting?.(fl.owner, subF, fl.shortName || fl.name, d, 18, 'flight', turn, phase, false, false, false, intelCatalog);
+        logistics?.registerFleetSighting?.(fl.owner, subF, fl.shortName || fl.name, d, 18, 'flight', turn, phase, false, false, false, intelCatalog, null, { eraYear, closeVisual: true });
         if (subSh) logistics?.recordCatalogIntel?.(intelCatalog, fl.owner, 'ships', subSh.classKey, 2, `${fl.shortName || fl.name}による対潜哨戒発見で艦型を確認`);
         if (!fl.aswAttackedIds) fl.aswAttackedIds = [];
         if (fl.aswAttackedIds.includes(subF.id)) return;
@@ -1486,7 +1486,7 @@
               if (isPlayer || strikeFleet.owner === playerSide) { logs.push(...sLogs); combatMarkers.push({ lat: strikeFleet.lat, lon: strikeFleet.lon, label: `${fl.waveType === 'fighter_only' ? '銃撃' : '空襲'}:${strikeFleet.short}`, kind: 'airstrike' }); }
             } else if (strikeBase) {
               if (strikeBase.knownBy) strikeBase.knownBy[fl.owner] = true;
-              const bLogs = resolveBaseAirStrike(fl, strikeBase, origin, phase, factions, intelCatalog, turn);
+              const bLogs = resolveBaseAirStrike(fl, strikeBase, origin, phase, factions, intelCatalog, turn, eraYear, intelTurnBase ?? (turn > 72 ? Math.floor(turn / 72) : turn));
               if (isPlayer || strikeBase.owner === playerSide) { logs.push(...bLogs); combatMarkers.push({ lat: strikeBase.lat, lon: strikeBase.lon, label: `${fl.waveType === 'fighter_only' ? '拠点銃撃' : '拠点空襲'}:${strikeBase.short}`, kind: 'airstrike' }); }
             } else if (isPlayer) logs.push(`・${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             fl.status = 'returning';

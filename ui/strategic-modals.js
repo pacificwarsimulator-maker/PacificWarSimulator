@@ -1357,14 +1357,20 @@ function renderBattleReportHtml(report) {
       return `<div style="margin-top:6px;"><b>【${label}】</b>${lines.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${l}</div>`).join('')}${lines.length > 6 ? `<div style="font-size:10px;color:#9bc5e8;">他${lines.length - 6}件（参謀報告ログに記録）</div>` : ''}</div>`;
     }).join('');
     const HIT_LABELS = { gun: '砲', torp: '雷', bomb: '爆', strafe: '掃射', depth: '爆雷', mine: '機雷', fire: '火災', flood: '浸水', explosion: '誘爆', other: '他' };
+    // 敵艦の損傷・被弾は区分・概数で報告し、自軍・同盟艦は正確値
+    // （戦果報告の数値ぼかし。2026-12-26。旧報告はfriendly欠落のため
+    // 区分表示へ寄せる）
+    const approxHits = (n) => n <= 2 ? `${n}` : n <= 5 ? '数発' : n <= 12 ? '十数発' : '多数';
     const hitText = (r) => Object.entries(HIT_LABELS)
       .filter(([cat]) => (r.hits?.[cat] || 0) > 0 || (r.damageBy?.[cat] || 0) > 0)
-      .map(([cat, label]) => (r.hits?.[cat] || 0) > 0 ? `${label}${r.hits[cat]}` : `${label}損傷${r.damageBy[cat]}`)
+      .map(([cat, label]) => r.friendly
+        ? ((r.hits?.[cat] || 0) > 0 ? `${label}${r.hits[cat]}` : `${label}損傷${r.damageBy[cat]}`)
+        : `${label}${approxHits(r.hits?.[cat] || 1)}`)
       .join(' ') || '―';
     const rows = (report.shipRows || []).slice(0, 24).map((r) =>
-      `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.dmgBefore}%→${r.dmgAfter}%</td>` +
+      `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.friendly ? `${r.dmgBefore}%→${r.dmgAfter}%` : (r.dmgBand || r.verdict)}</td>` +
       `<td>${hitText(r)}</td>` +
-      `<td class="state-cell">${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.worstParts || [])].filter(Boolean).join('・') || '―'}</td>` +
+      `<td class="state-cell">${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.friendly ? (r.worstParts || []) : [])].filter(Boolean).join('・') || '―'}</td>` +
       `<td><b>${r.verdict}</b></td></tr>`).join('');
     const sum = report.summary || {};
     return `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);max-height:62vh;overflow-y:auto;">` +
@@ -1383,7 +1389,7 @@ function renderBattleReportHtml(report) {
     const remaining = (strategicState.pendingEncounters || []).filter((e) => e.involvesPlayer).length;
     $('encounter-modal-title').textContent = `[海戦発生] ${enc.battleName || enc.zoneName} — 指揮方針の選択${remaining > 1 ? `（残り${remaining}件）` : ''}`;
     // 情報精度は地図・詳細パネルと同じ基準（索敵精度と識別記録の高い方）に揃える。
-    // 正確な隻数・空母数は精度3のみ、精度2以下は推定表示にする。
+    // 艦種・隻数は推定表示（正確な隻数は近接目視のみ。2026-12-26）。
     const fmtNames = (ids) => (ids || []).map((id) => {
       const f = strategicState.fleets.find((x) => x.id === id); if (!f) return null;
       const playerSide = strategicState.playerSide || 'JP';
@@ -1394,14 +1400,15 @@ function renderBattleReportHtml(report) {
         return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`;
       }
       const rq = global.SolomonStrategicMap?.reconQuality?.(f, strategicState.bases, strategicState.fleets, playerSide, strategicState.eraYear || 1935, strategicState.eraMonth || 1) || 0;
-      const lv = Math.max(f.intel?.[playerSide]?.detailLevel || 0, rq);
-      const approx = alive.length <= 2 ? '数隻' : `約${Math.max(5, Math.round(alive.length / 5) * 5)}隻`;
-      if (lv >= 3) {
-        const cv = alive.filter((sh) => global.SolomonShips?.isCarrierRole?.(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length;
-        return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`;
-      }
-      if (lv === 2) return `${api.ownerLabel(f.owner)}艦隊（推定${approx}）`;
-      if (lv === 1) return `正体不明の敵艦隊（推定規模${approx}）`;
+      const intelAge = api.intelAgeTurns ? api.intelAgeTurns(f.intel?.[playerSide]?.lastTurn, strategicState.currentTurn || 1) : 0;
+      const intelLv = (f.intel?.[playerSide]?.visible || intelAge <= 5) ? (f.intel?.[playerSide]?.detailLevel || 0) : 0;
+      const lv = Math.max(intelLv, rq);
+      const est = lv >= 1 ? global.SolomonStrategicMap?.fleetDisplayEstimate?.(f, lv, playerSide,
+        strategicState.eraYear || 1935, strategicState.currentTurn || 1, strategicState) : null;
+      if (lv >= 3) return est?.closeVisual ? `${f.short}（${est.count}隻）`
+        : `${f.short}（約${est?.count || '?'}隻?${est?.topLabel ? `・${est.topLabel}含む可能性` : ''}）`;
+      if (lv === 2) return `${api.ownerLabel(f.owner)}艦隊（${est?.topLabel ? `${est.topLabel}含む可能性・` : ''}約${est?.count || '?'}隻?）`;
+      if (lv === 1) return `正体不明の敵艦隊（規模：${est?.sizeBand || '不明'}）`;
       return '正体不明の敵艦隊';
     }).filter(Boolean).join('・') || 'なし';
     const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');

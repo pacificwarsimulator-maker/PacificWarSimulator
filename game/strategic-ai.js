@@ -1429,6 +1429,18 @@
           }
           intel.estimatedRoles = '';
           intel.misidentifiedNote = '';
+          intel.estimatedTopCategory = null; intel.estimatedTopLabel = '';
+          intel.closeVisual = false;
+          if (intel.estimatedCount > 0) {
+            // 按分後の規模帯を記録し、旧セーブ補完で推定が消えないようにする
+            intel.estimatedSizeBand = logi.fleetSizeBand?.(intel.estimatedCount)?.label
+              || intel.estimatedSizeBand || '中';
+            if ((intel.detailLevel || 0) <= 1) {
+              intel.estimatedCount = { '小': 2, '中': 7, '大': 15, '特大': 24 }[intel.estimatedSizeBand] || intel.estimatedCount;
+              intel.headingDeg = null; intel.headingText = '針路不明';
+              intel.estSpeedKt = null; intel.estSpeedBand = '';
+            }
+          }
         });
       };
       scaleIntel(riverFleet, ratio);

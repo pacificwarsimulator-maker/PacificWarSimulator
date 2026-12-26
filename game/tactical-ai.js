@@ -65,13 +65,17 @@
     }
     const perceivesCv = lv >= 2 && rolesStr.includes('空母');
     const perceivesBb = lv >= 2 && rolesStr.includes('戦艦');
-    const perceivesCa = lv >= 2 && rolesStr.includes('重巡');
-    const perceivesTp = lv >= 2 && (rolesStr.includes('輸送') || rolesStr.includes('高速輸送'));
-    const estCount = lv >= 2 ? (intel.estimatedCount || 3) : 3;
+    // 推定内訳（誤認込み）だけを読む。巡洋艦は重巡・軽巡の双方、補助艦も輸送として読む
+    const perceivesCa = lv >= 2 && ['重巡', '軽巡', '巡洋艦', '特設巡', '水母'].some((s) => rolesStr.includes(s));
+    const perceivesTp = lv >= 2 && ['輸送', '油槽船', '補助', '工作艦', '給糧艦', '特殊船', '特水母', '潜母'].some((s) => rolesStr.includes(s));
+    // 精度1は規模帯の代表値だけ（艦種は読まない）
+    const estCount = intel.estimatedCount > 0 ? intel.estimatedCount : 3;
     return {
       fleetRef: ef, visible: Boolean(intel.visible), ageTurns, lv, estLat, estLon, headingDeg: intel.headingDeg,
       perceivesCv, perceivesBb, perceivesCa, perceivesTp,
-      perceivesSub: ef.type === 'SS' || (lv >= 2 && rolesStr.includes('潜水')),
+      // 潜水艦と分かるのは艦種概算が取れるlv2以上だけ（lv1の艦影・聴音反応で
+      // 真値の艦隊種別を読まない。2026-12-26）
+      perceivesSub: lv >= 2 && rolesStr.includes('潜水艦'),
       hasHeavyArmor: perceivesBb || perceivesCa, estCount,
       threatScore: (perceivesCv ? 130 : 0) + (perceivesBb ? 80 : 0) + (perceivesTp ? 65 : 0) + (perceivesCa ? 50 : 0) + estCount * 7
     };
@@ -112,7 +116,18 @@
       const mem = battleState.aiMemory[aiSide];
       const doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
 
-      const enemyAirBases = (battleState.bases || []).filter((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && logi.isBaseKnownTo?.(b, aiSide) && (b.airbaseLv || 0) > 0 && (b.runwayDamage || 0) < 85);
+      // 敵飛行場の目標選定は推定ビューだけを使う（真値の飛行場Lv・滑走路
+      // 被害で候補・スコアを決めない。2026-12-26）。未偵察・期限切れは
+      // 規模区分の事前推定と「被害不明」で扱い、既知の飛行場は候補に残す。
+      // 拠点intelは戦略ターン単位。戦略経路のturnは時間刻み（hourTurn）のため
+      // currentTurnを使う（鮮度が5時間で切れる単位不整合の修正。監査2026-12-26）
+      const strategicTurn = battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72))
+        : (battleState.currentTurn || turn);
+      const enemyAirBases = (battleState.bases || [])
+        .filter((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && logi.isBaseKnownTo?.(b, aiSide))
+        .map((b) => ({ base: b, est: logi.estimateBaseForObserver?.(b, aiSide, strategicTurn) || null }))
+        .filter(({ est }) => est && est.airbaseLv > 0
+          && (est.runwayDamageEst == null || est.runwayDamageEst < 85));
       const allEnemyFleets = (battleState.fleets || []).filter((f) => logi.areFactionsAtWar?.(f.owner, aiSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
       const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
       const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
@@ -176,11 +191,15 @@
           }
         });
         if (!best) {
-          enemyAirBases.forEach((eb) => {
+          enemyAirBases.forEach(({ base: eb, est }) => {
             const d = logi.calcNauticalMiles(originUnit.lat, originUnit.lon, eb.lat, eb.lon);
             if (d <= maxRangeNm) {
-              const score = (eb.airbaseLv || 1) * 24 - d * 0.12;
-              if (!best || score > best.score) best = { kind: 'base', base: eb, dist: d, score };
+              // 推定規模＋推定駐機で評価し、被害が大きいと推定される飛行場は
+              // 優先度を下げる（被害不明は減点しない）
+              const dmgPenalty = est.runwayDamageEst == null ? 0 : est.runwayDamageEst * 0.35;
+              const score = est.airbaseLv * 24 + Math.min(60, est.airCount || 0) * 0.5
+                - dmgPenalty - d * 0.12;
+              if (!best || score > best.score) best = { kind: 'base', base: eb, est, dist: d, score };
             }
           });
         }
@@ -215,7 +234,7 @@
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
               airApi.startOrdnanceConversion('base', b); return;
             }
-            const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 2 ? c.fleetRef.short : '敵艦影');
+            const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 3 ? c.fleetRef.short : '敵艦隊');
             if (launchRes.ok && launchRes.flight) {
               battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastStrikeTurn = turn;
               if (stCap.strikeCount <= 6) mem.strikeCooldownUntil = turn + 2;
@@ -227,7 +246,7 @@
             }
             const useAtomicBomb = Boolean(airApi.isAtomicStrikeAvailable?.(battleState.factions, b.owner)
               && Object.entries(airApi.getReadyAirMap('base', b, false)).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k))
-              && ((targetPick.base.portLv || 0) >= 4 || (targetPick.base.airbaseLv || 0) >= 4));
+              && ((targetPick.est?.portLv || 0) >= 3.5 || (targetPick.est?.airbaseLv || 0) >= 3.5));
             const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb }, battleState.factions, targetPick.base.short, targetPick.base.id);
             if (launchRes.ok && launchRes.flight) {
               battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
@@ -367,7 +386,7 @@
                 airApi.startOrdnanceConversion('fleet', f);
               } else {
                 const prevSilence = f.radioSilence; f.radioSilence = false;
-                const launchRes = airApi.launchAirMission('fleet', f, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 2 ? c.fleetRef.short : '敵艦影');
+                const launchRes = airApi.launchAirMission('fleet', f, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 3 ? c.fleetRef.short : '敵艦隊');
                 if (launchRes.ok && launchRes.flight) {
                   battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); launchedAirThisTurn = true;
                   if (stCap.strikeCount <= 8) mem.strikeCooldownUntil = turn + 2;

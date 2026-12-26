@@ -1405,6 +1405,10 @@ try {
     const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     hist.ensureHistoricalSystems(st);
     st.eraYear = 1943; st.eraMonth = 8; st.currentTurn = 200;
+    // 鼠輸送見積もりは港湾天候倍率を使うため、前段テストが残した
+    // 天候日付・seed（新規ゲームでは時刻依存）に結果を左右されないよう固定する。
+    st.weatherSeed = globalThis.SolomonWeather.DEFAULT_SEED;
+    globalThis.SolomonWeather.setDate(8, 15, 1943, st.weatherSeed);
     for (const o of ['US', 'UK', 'AU', 'NL']) {
       const pair = st.historical.diplomacyPairs[['JP', o].sort().join('-')];
       if (pair) { pair.war = true; pair.alignment = 'hostile'; }

@@ -207,7 +207,10 @@ if (typeof order[k] === 'number') order[k] += delta;
 ['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => {
 if (typeof unit[k] === 'number') unit[k] += delta;
 });
-Object.values(unit.intel || {}).forEach((intel) => {
+// 拠点intelのlastTurnは戦略ターン単位（艦隊intelの時間刻みとは尺度が違う）
+// ため換算しない。換算すると負数化して鮮度が常に期限切れになる（2026-12-26）。
+const isBaseUnit = 'airbaseLv' in unit || 'portLv' in unit;
+if (!isBaseUnit) Object.values(unit.intel || {}).forEach((intel) => {
 if (intel && typeof intel.lastTurn === 'number' && intel.lastTurn > 0) intel.lastTurn += delta;
 });
 }
@@ -401,16 +404,23 @@ hits[cat] = 1; damageBy[cat] = Math.max(1, dmgAfter - b.dmg);
 const parts = a?.sh?.parts || [];
 const worst = parts.filter((p) => (p.hp ?? 100) < 70).sort((x, y) => (x.hp ?? 100) - (y.hp ?? 100)).slice(0, 2)
 .map((p) => shipApi?.PART_TYPES?.[p.type]?.label || p.type);
+const playerSide = tac.playerSide || 'JP';
+const friendlyRow = b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide);
+const approxHitBucket = (n) => n <= 0 ? 0 : n <= 2 ? n : n <= 5 ? 5 : n <= 12 ? 12 : 20;
 rows.push({
-name: b.name, fleetShort: b.fleetShort, owner: b.owner,
-dmgBefore: b.dmg, dmgAfter,
-hits, damageBy, sunkReason: sunk ? (a?.sh?.sunkReason || null) : null,
+name: b.name, fleetShort: b.fleetShort, owner: b.owner, friendly: Boolean(friendlyRow),
+// 敵損傷は%でなく区分で報告し、正確値は保存データにも残さない（監査2026-12-26）
+dmgBand: sunk ? '沈没' : dmgAfter >= 55 ? '大破級' : dmgAfter >= 30 ? '中破級' : dmgAfter > 0 ? '小破級' : '無傷',
+dmgBefore: friendlyRow ? b.dmg : null, dmgAfter: friendlyRow ? dmgAfter : null,
+hits: friendlyRow ? hits : Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, approxHitBucket(v)])),
+damageBy: friendlyRow ? damageBy : {}, sunkReason: friendlyRow && sunk ? (a?.sh?.sunkReason || null) : null,
 flood: parts.some((p) => (p.flood || 0) > 0), fire: parts.some((p) => (p.fire || 0) > 0),
-worstParts: worst,
+worstParts: friendlyRow ? worst : [],
 verdict: sunk ? '沈没' : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
 });
 });
-rows.sort((x, y) => y.dmgAfter - x.dmgAfter);
+const bandRank = (r) => ({ '沈没': 4, '大破級': 3, '中破級': 2, '小破級': 1, '無傷': 0 }[r.dmgBand] || 0);
+rows.sort((x, y) => bandRank(y) - bandRank(x) || String(x.name).localeCompare(String(y.name), 'ja'));
 // 航空機喪失: 離脱艦隊の搭載機と飛行中の機体は喪失に数えず、増援分で相殺もしない
 let airBefore = 0, airAfter = 0;
 Object.values(before?.air || {}).forEach((v) => { airBefore += v; });
@@ -656,7 +666,7 @@ const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx));
 if (global.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
 const beforeFlights = [...tac.airFlights];
-const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h, tac.eraYear);
+const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h, tac.eraYear, tac.timeBaseHour ? Math.max(1, Math.round(tac.timeBaseHour / 72)) : h);
 tac.airFlights = airRes.flights;
 if (airRes.logs?.length) logs.push(...airRes.logs);
 if (airRes.combatMarkers?.length) tac.combatMarkers.push(...airRes.combatMarkers);
@@ -676,7 +686,7 @@ tac.fleets = tac.fleets.filter((f) => f.ships.length > 0);
 }
 logs.push(...spawnDueReinforcements(tac));
 logs.push(...(logi.evaluateHiddenBaseDiscovery?.(tac.fleets, tac.airFlights, tac.bases, tac.playerSide, info.phase) || []));
-const reconEvents = logi.evaluateReconVisibility?.(tac.fleets, tac.bases, info.phase, h, tac.airFlights, tac.intelCatalog, tac.factions) || [];
+const reconEvents = logi.evaluateReconVisibility?.(tac.fleets, tac.bases, info.phase, h, tac.airFlights, tac.intelCatalog, tac.factions, { eraYear: tac.eraYear }) || [];
 reconEvents.forEach((ev) => {
 if (ev.observer !== tac.playerSide) return;
 if (ev.text) logs.push(ev.text);

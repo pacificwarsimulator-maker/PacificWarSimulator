@@ -466,7 +466,10 @@
 
     if (!isFr) {
       api.ensureBaseIntel?.(b); const snap = b.intel?.[ps], baseCur = api.AIRBASE_TYPES?.[b.airType] || { shortIcon: '[拠]', label: '拠点', summary: '' };
-      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${(b.airbaseLv || 0) >= 4 ? `${baseCur.label}（大規模）` : (b.airbaseLv || 0) > 0 ? `${baseCur.label}（小規模）` : '未設営'}</span></span><span>泊地: <b>${(b.portLv||0)>=4?'大規模':(b.portLv||0)>0?'小規模':'なし'}</b></span>` +
+      // 敵拠点の規模は推定ビュー（偵察記録の規模区分／事前推定）だけを使う
+      const estB = api.estimateBaseForObserver?.(b, ps, battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : (battleState.currentTurn || 1));
+      const estAirLv = estB?.airbaseLv ?? 0, estPortLv = estB?.portLv ?? 0;
+      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${estAirLv >= 3.5 ? `${baseCur.label}（大規模と推定）` : estAirLv > 0 ? `${baseCur.label}（小規模と推定）` : '航空施設なしと推定'}</span></span><span>泊地: <b>${estPortLv>=3.5?'大規模と推定':estPortLv>0?'小規模と推定':'なしと推定'}</b></span>` +
         `<div class="ship-list-box">${!snap?.everInspected ? '未偵察（開戦前情報のみ）' : `<b>滑走路:</b> ${snap.runwayStatus} / <b>推定駐機:</b> ${snap.estAirCount ?? '不明'}機`}</div>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();
@@ -524,15 +527,19 @@
     }
 
     const spec = api.getFleetMovementSpec(f, fState), sum = spec.summary, st = api.calcFleetRouteStats(f, undefined, fState), lv = disp.detailLevel || 1, isSub = f.type === 'SS';
-    $('detail-name').textContent = `${!isFr && disp.mode === 'ghost' ? '[見失い] ' : ''}${isFr || lv >= 2 ? f.name : '正体不明の敵反応'} [${api.ownerLabel(f.owner)}]`;
+    $('detail-name').textContent = `${!isFr && disp.mode === 'ghost' ? '[見失い] ' : ''}${isFr || lv >= 3 ? f.name : lv === 2 ? '敵艦隊（推定）' : '正体不明の敵反応'} [${api.ownerLabel(f.owner)}]`;
     $('detail-name').className = 'unit-name ' + ownerClass(f.owner);
     const meta = $('detail-meta');
 
     if (!isFr) {
+      // 艦種・隻数・針路・速力は推定のみ。艦名一覧と正確な隻数は近接目視だけ
+      const closeVis = Boolean(disp.intel?.closeVisual);
       meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${api.getDetailLevelLabel(lv)}</span></span>` +
-        (lv >= 2 ? `<span>推定規模: <b>${disp.intel?.estimatedCount || (sum?.count ? `約${Math.max(1, Math.round(sum.count / 2))}〜${sum.count * 2}` : '?')}隻</b>（${disp.intel?.estimatedRoles || ''}）${disp.intel?.misidentifiedNote ? ` ※${disp.intel.misidentifiedNote}` : ''}</span>` : '') +
-        (lv >= 3 ? `<div class="ship-list-box"><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` : '');
-      if (lv >= 3) renderShipChips($('fleet-ship-chips'), f, false);
+        (lv <= 1 ? `<span>規模：${disp.intel?.estimatedSizeBand || '不明'}（艦種・隻数・針路・速力は不明）</span>` : '') +
+        (lv >= 2 ? `<span>${closeVis ? '確認隻数' : '推定隻数'}: <b>${closeVis ? '' : '約'}${disp.intel?.estimatedCount || '?'}隻${closeVis ? '' : '?'}</b>（${disp.intel?.estimatedRoles || ''}）${disp.intel?.misidentifiedNote ? ` ※${disp.intel.misidentifiedNote}` : ''}</span>` +
+          `<span>針路: ${disp.intel?.headingText || '不明'}／速力: ${disp.intel?.estSpeedBand || '不明'}${closeVis ? '' : '（推定）'}</span>` : '') +
+        (lv >= 3 && closeVis ? `<div class="ship-list-box"><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` : '');
+      if (lv >= 3 && closeVis) renderShipChips($('fleet-ship-chips'), f, false);
       return updateUI();
     }
 
@@ -699,7 +706,7 @@
           const dispIntel = map.getFleetDisplayInfo(hitF.item, ps), lv = dispIntel?.detailLevel || 1;
           tLat = hitF.displayLat; tLon = hitF.displayLon;
           tfId = hitF.displayMode === 'visible' ? hitF.item.id : null;
-          tShort = lv >= 2 ? hitF.item.short : (hitF.item.type === 'SS' ? '敵潜反応' : '敵艦影');
+          tShort = lv >= 3 ? hitF.item.short : lv === 2 ? '敵艦隊' : '敵艦影';
         } else if (hitB) {
           tLat = hitB.item.lat; tLon = hitB.item.lon; tbId = hitB.item.id; tShort = hitB.item.short;
         }
@@ -729,9 +736,9 @@
 
   function runReconCheck(phase, turn) {
     const ps = getPlayerSide(), lines = [];
-    api.evaluateReconVisibility(battleState.fleets, battleState.bases, phase, turn, battleState.airFlights, battleState.intelCatalog, battleState.factions).forEach((ev) => {
+    api.evaluateReconVisibility(battleState.fleets, battleState.bases, phase, turn, battleState.airFlights, battleState.intelCatalog, battleState.factions, { eraYear: battleState.eraYear }).forEach((ev) => {
       if (ev.observer !== ps) return;
-      const lbl = ev.detailLevel >= 2 ? ev.targetFleet.name : '正体不明の敵反応';
+      const lbl = ev.detailLevel >= 3 ? ev.targetFleet.name : ev.detailLevel === 2 ? '敵艦隊' : '正体不明の敵反応';
       if (ev.type === 'discovered') lines.push(`【索敵発見】${ev.spotterName}が「${lbl}」を探知（${ev.distanceNm}nm）！`);
       else if (ev.type === 'lost') lines.push(`【接触喪失】「${lbl}」を見失いました。`);
     });
@@ -784,7 +791,7 @@
 
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
       const beforeFlights = [...battleState.airFlights];
-      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn, battleState.eraYear);
+      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn, battleState.eraYear, battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : nextTurn);
       battleState.airFlights = airRes.flights; battleState.combatMarkers.push(...(airRes.combatMarkers || []));
       addSectionLogs('航空作戦・空襲・哨戒', airRes.logs);
       if (window.SolomonAirStandingOrders) addSectionLogs('航空常設命令', window.SolomonAirStandingOrders.reconcileStandingFlights(battleState, beforeFlights, soCtx));

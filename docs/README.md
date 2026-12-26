@@ -259,3 +259,7 @@
 - [landscape-remaining-audit-2026-12-26.md](landscape-remaining-audit-2026-12-26.md)
 - [estimate-error-2026-12-26.md](estimate-error-2026-12-26.md)
 - [estimate-error-audit-2026-12-26.md](estimate-error-audit-2026-12-26.md)
+- [true-value-leak-fixes-2026-12-26.md](true-value-leak-fixes-2026-12-26.md)
+- [true-value-leak-fixes-audit-2026-12-26.md](true-value-leak-fixes-audit-2026-12-26.md)
+- [fleet-intel-estimate-2026-12-26.md](fleet-intel-estimate-2026-12-26.md)
+- [fleet-intel-estimate-audit-2026-12-26.md](fleet-intel-estimate-audit-2026-12-26.md)

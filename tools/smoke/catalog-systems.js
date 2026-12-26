@@ -885,6 +885,111 @@ try {
   check('監査: 基礎ノード詳細が空でない', tech.getNodeEffectDetails(firstNode, 'JP', st.factions.JP).lines.length > 0);
   const est1 = recon.generateEstimatedReport({ type: 'CV', ships: [] }, 1);
   check('監査: 接触lv1推定は艦種不明の粗い表示', typeof est1.roles === 'string');
+  // 敵艦隊表示A案＋艦種誤認（2026-12-26）回帰
+  {
+    const byRole = {};
+    Object.entries(ships.SHIP_CLASSES).forEach(([k, v]) => { if (!byRole[v.role]) byRole[v.role] = k; });
+    const mkFleet = (id, comp, type = 'CV') => ({
+      id, short: id, name: id, owner: 'US', type, lat: 0, lon: 0, waypoints: [[1, 1]],
+      ships: Object.entries(comp).flatMap(([role, n]) =>
+        Array.from({ length: n }, (_, i) => ({ name: `${role}${i}`, classKey: byRole[role], sunk: false })))
+    });
+    const opts = { observer: 'JP', turn: 77, eraYear: 1935 };
+    // 精度1: 規模帯のみで艦種・隻数・針路・速力が漏れない（潜水艦も分からない）
+    const sub1 = recon.generateEstimatedReport(mkFleet('fi_sub', { SS: 3 }, 'SS'), 1, opts);
+    const course1 = recon.estimateFleetCourse(mkFleet('fi_sub', { SS: 3 }, 'SS'), 1, 135, 24, opts);
+    check('艦隊推定: 精度1は規模帯のみで艦種・針路・速力が漏れない',
+      sub1.sizeBand === '小' && !sub1.roles.includes('潜水') && sub1.topCategory === null
+      && course1.headingDeg === null && course1.estSpeedKt === null,
+      JSON.stringify({ sub1, course1 }));
+    // 決定的: 同条件で同じ推定、ゲーム乱数列を消費しない
+    const f12 = mkFleet('fi_12', { CV: 2, CA: 2, DD: 8 });
+    const a3 = recon.generateEstimatedReport(f12, 3, opts);
+    const b3 = recon.generateEstimatedReport(f12, 3, opts);
+    check('艦隊推定: 同条件の推定は決定的で内訳合計が推定隻数と一致する',
+      JSON.stringify(a3) === JSON.stringify(b3)
+      && Object.values(a3.roleCounts).reduce((x, y) => x + y, 0) === a3.count,
+      JSON.stringify(a3));
+    // 近接目視だけ正確値・誤認なし
+    const close = recon.generateEstimatedReport(f12, 3, { ...opts, closeVisual: true });
+    check('艦隊推定: 近接目視は正確な隻数・内訳で誤認しない',
+      close.count === 12 && close.misidentified === false && close.roles.includes('空母2'));
+    // 誤認率の水準（決定的ハッシュで艦隊IDを変えて集計）
+    const rate = (comp, lv, era, n = 4000) => {
+      let mis = 0;
+      for (let i = 0; i < n; i++) {
+        if (recon.generateEstimatedReport(mkFleet(`fi_r${i}`, comp), lv,
+          { observer: 'JP', turn: 1000 + i, eraYear: era }).misidentified) mis++;
+      }
+      return mis / n;
+    };
+    const r35 = rate({ DD: 8 }, 2, 1935), r44 = rate({ DD: 8 }, 2, 1944), r35lv3 = rate({ DD: 8 }, 3, 1935);
+    check('艦隊推定: 誤認率は年代×精度で下がる（1935精度2約35%・1944精度2約15%・1935精度3約12%）',
+      r35 > 0.30 && r35 < 0.40 && r44 > 0.10 && r44 < 0.20 && r35lv3 > 0.08 && r35lv3 < 0.16,
+      `r35=${r35} r44=${r44} r35lv3=${r35lv3}`);
+    // 補助艦→空母誤報は精度2のみ
+    let cvFalse = 0;
+    for (let i = 0; i < 4000; i++) {
+      if (recon.generateEstimatedReport(mkFleet(`fi_a${i}`, { AO: 1, DD: 1 }), 2,
+        { observer: 'JP', turn: 1000 + i, eraYear: 1935 }).topCategory === 'CV') cvFalse++;
+    }
+    check('艦隊推定: 補助艦→空母誤報が精度2で約12%起こる', cvFalse / 4000 > 0.08 && cvFalse / 4000 < 0.16,
+      `cvFalse=${cvFalse / 4000}`);
+    // 真値12隻・精度3の分布は年代で寄る
+    const dist = (era) => {
+      let mn = 99, mx = 0;
+      for (let i = 0; i < 4000; i++) {
+        const c = recon.generateEstimatedReport(mkFleet(`fi_d${i}`, { CV: 2, CA: 2, DD: 8 }), 3,
+          { observer: 'JP', turn: 1000 + i, eraYear: era }).count;
+        mn = Math.min(mn, c); mx = Math.max(mx, c);
+      }
+      return [mn, mx];
+    };
+    const d35 = dist(1935), d44 = dist(1944);
+    check('艦隊推定: 真値12隻・精度3は1935年で広く1944年で10〜14隻に寄る',
+      d35[0] <= 8 && d35[1] >= 15 && d44[0] >= 10 && d44[1] <= 14,
+      `1935=${d35} 1944=${d44}`);
+    // 鮮度区分
+    check('艦隊推定: 鮮度は1〜2ターン前・3〜5ターン前・5超失効に分かれる',
+      recon.fleetIntelFreshnessTier(0) === 'current'
+      && recon.fleetIntelFreshnessTier(2) === 'recent'
+      && recon.fleetIntelFreshnessTier(5) === 'stale'
+      && recon.fleetIntelFreshnessTier(6) === 'expired');
+    // 旧セーブ補完: 規模帯記録の無い旧推定は無効化され項目が補完される
+    const oldFleet = mkFleet('fi_old', { DD: 4 }, 'DD');
+    oldFleet.intel = { JP: { visible: true, everSpotted: true, detailLevel: 3,
+      estimatedCount: 4, estimatedRoles: '駆逐4', headingDeg: 90, estSpeedKt: 33 } };
+    oldFleet.knownBy = {};
+    api.ensureFleetIntel(oldFleet);
+    check('艦隊推定: 旧セーブの正確値推定は無効化され新項目が補完される',
+      oldFleet.intel.JP.estimatedCount === 0 && oldFleet.intel.JP.estimatedRoles === ''
+      && oldFleet.intel.JP.estimatedSizeBand === '' && oldFleet.intel.JP.closeVisual === false);
+    // 監査2026-12-26: 近接目視は精度1でも正確値、精度1記録の真値残留は補完で落とす
+    const close1 = recon.generateEstimatedReport(mkFleet('fi_close1', { SS: 3 }, 'SS'), 1,
+      { ...opts, closeVisual: true });
+    const lv1Fleet = mkFleet('fi_lv1leak', { CV: 2, DD: 8 });
+    lv1Fleet.intel = { JP: { visible: true, everSpotted: true, detailLevel: 1,
+      estimatedCount: 10, estimatedRoles: '空母2・駆逐8', estimatedSizeBand: '中',
+      estimatedTopCategory: 'CV', estimatedTopLabel: '空母',
+      headingDeg: 135, headingText: '南東進', estSpeedKt: 33, estSpeedBand: '高速' } };
+    lv1Fleet.knownBy = {};
+    api.ensureFleetIntel(lv1Fleet);
+    check('艦隊推定監査: 近接目視は精度1でも正確値で、精度1記録の艦種・針路・速力は補完で落ちる',
+      close1.count === 3 && close1.closeVisual === true
+      && lv1Fleet.intel.JP.estimatedCount === 7
+      && lv1Fleet.intel.JP.estimatedTopCategory === null
+      && lv1Fleet.intel.JP.headingDeg === null
+      && lv1Fleet.intel.JP.estSpeedKt === null
+      && !lv1Fleet.intel.JP.estimatedRoles.includes('空母'),
+      JSON.stringify({ close1, intel: lv1Fleet.intel.JP }));
+    // 戦略ラベル短縮形
+    const smap = globalThis.SolomonStrategicMap;
+    const lbl2 = smap.fleetIntelLabel(mkFleet('fi_lbl', { CV: 2, DD: 8 }), 2, 'JP', 1942, 1, 10, st);
+    const lbl1 = smap.fleetIntelLabel(mkFleet('fi_lbl', { CV: 2, DD: 8 }), 1, 'JP', 1935, 1, 10, st);
+    check('艦隊推定: 戦略ラベルは精度1規模帯・精度2短縮形で艦隊名を出さない',
+      lbl1.includes('規模：') && /^(敵)?艦隊（/.test(lbl2) && !lbl2.includes('fi_lbl'),
+      `${lbl1} / ${lbl2}`);
+  }
   check('監査: 発見ログ整形でlv1は艦隊名を伏せる',
     recon.formatReconEventText({ type: 'discovered', detailLevel: 1, spotterName: '索敵隊', distanceNm: 100, targetFleet: { name: '秘密艦隊' } }).includes('正体不明'));
   const outcome = globalThis.SolomonTacticalAI.evaluateScenarioOutcome({
