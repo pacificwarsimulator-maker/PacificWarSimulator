@@ -90,6 +90,7 @@
       ['jp_air_emily', '二式大型飛行艇実用化', 1942, 225, 3, 6, ['jp_air_seaplane_1939'], [], { unlockAir: ['emily_2'] }, '重武装・防弾タンクを備えた世界最高峰の超長距離偵察飛行艇'],
       ['jp_air_seiran_tech', '特殊攻撃機「晴嵐」開発', 1943, 250, 3, 7, ['jp_air_emily'], [], { unlockAir: ['seiran_m6a'] }, '潜水艦格納筒収容・800kg爆弾/魚雷搭載の奇襲水上攻撃機'],
       ['jp_air_carrier_recon', '艦上偵察機運用・索敵線増強', 1943, 230, 3, 5, ['jp_wpn_zero_21'], [], { recon: { detectionMul: 1.04, shadowTurnsBonus: 1 } }, 'ミッドウェーの戦訓を踏まえ二式艦上偵察機・彩雲系の艦隊索敵運用を体系化'],
+      ['jp_air_cluster_bomb', '撒布弾（タ弾・三号爆弾）実用化', 1943, 200, 3, 4, ['jp_air_1936'], [], { clusterBombMul: 1.20 }, '陸軍撒布弾と海軍三号爆弾を零戦・隼・鍾馗・疾風・屠龍・司偵へ配備。水平爆撃機編隊への迎撃と飛行場・対地攻撃で効くが、護衛戦闘機が付くと上方占位が難しく効果は半減する'],
 
       // Tier 4 (1944)
 
@@ -205,7 +206,6 @@
   //   ノードキー・名称・説明は原則カタログから導出し、例外のみ上書きに書く。
   // 手書きに残すもの: 兵器カタログに対応物がない基礎技術・魚雷・原子爆弾・排他分岐は
   //   上の JP/US_TECH_ROWS 側に置く（兵器タブへは isWeaponNode で振り分けられる）。
-  //   if改修キットも改修型兵器の build.dev から生成し、効果に modKit を付ける。
   const WEAPON_CATALOG_SOURCES = [
     ['weapon_naval', 'unlockHulls', () => global.SolomonShips?.SHIP_CLASSES],
     ['weapon_army', 'unlockUnits', () => global.SolomonGround?.GROUND_WEAPON_TYPES],
@@ -223,7 +223,6 @@
         if (!key || seen.has(key)) continue;
         seen.add(key);
         const effect = { [unlockKey]: [itemKey] };
-        if (key.includes('_mod_')) effect.modKit = key;
         // 2026-12-16精査で追加した型式違い・派生型（seq>=146）は、基幹兵器と
         // 同じ研究負担にするとAI・プレイヤー双方で基幹開発を押しのけるため、
         // 派生開発として日数を圧縮する（生産工期・解禁年はカタログ側で別途制御）。
@@ -360,7 +359,7 @@
     return node.mutuallyExclusive.some((exKey) => unlocked.has(exKey));
   }
 
-  const isWeaponNode = (n) => { const e = n?.effect || {}; return Boolean(e.unlockHulls?.length || e.unlockAir?.length || e.unlockUnits?.length || e.torpedoKey || e.nukeUnlocked || e.modKit) || String(n?.tab || '').startsWith('weapon_'); };
+  const isWeaponNode = (n) => { const e = n?.effect || {}; return Boolean(e.unlockHulls?.length || e.unlockAir?.length || e.unlockUnits?.length || e.torpedoKey || e.nukeUnlocked) || String(n?.tab || '').startsWith('weapon_'); };
   const WEAPON_TAB_OF = { naval: 'weapon_naval', army: 'weapon_army', air: 'weapon_air' }; // 旧陸海空基礎技術は兵器開発タブへ統合（内部tab値は旧セーブ・前提参照のため保持）
   function getTreeNodesByTab(side = 'JP', tabKey = 'weapon_naval') {
     const baseSide = getTreeBaseSide(side);
@@ -413,76 +412,10 @@
     p40: ['p35', 'p36', 'p40_c', 'p40_e', 'p40_k', 'p40_n'], p39: ['p39', 'p400', 'p63'],
     ki46: ['ki15', 'ki46_1', 'ki46_2', 'ki46_3'],
     chiha: ['type89_iro', 'type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
-    sherman: ['m3_lee', 'm3_grant', 'm4_sherman', 'm4a1_sherman', 'm4a2_sherman', 'm4_105_sherman', 'm4a3_76', 'm4a3e8_sherman'],
+    sherman: ['m3_lee', 'm3_grant', 'm4_sherman', 'm4a1_sherman', 'm4a2_sherman', 'm4_105_sherman', 'm4a3e2_jumbo', 'm4a3_76', 'm4a3e8_sherman'],
     stuart: ['m1_combat_car', 'm2_light_tank', 'm3_stuart', 'm5_stuart', 'm24_chaffee'],
     tankDestroyer: ['m10_wolverine', 'm36_jackson']
   };
-  const WEAPON_MOD_KITS = {
-    jp_mod_zero_armor: { reqTech: 'jp_wpn_zero_52', ironPerUnit: 6, aluminumPerUnit: 14, from: 'zero_52', to: 'zero_armor', kind: 'air', label: '零戦 防弾・機銃増強', tradeoff: '防御増／速度・航続減' },
-    jp_mod_zero_engine: { reqTech: 'jp_wpn_zero_52', ironPerUnit: 6, aluminumPerUnit: 16, from: 'zero_52', to: 'zero_engine', kind: 'air', label: '零戦 エンジン換装', tradeoff: '速度・空戦増／航続減' },
-    jp_mod_chiha_long: { reqTech: 'jp_wpn_chiha', ironPerUnit: 18, aluminumPerUnit: 2, from: 'type97_chiha', to: 'type97_longgun', kind: 'ground', label: '九七式中戦車 長砲身換装', tradeoff: '対装甲増／機動性減' },
-    us_mod_f4u_rocket: { reqTech: 'us_wpn_f4u1d', ironPerUnit: 8, aluminumPerUnit: 16, from: 'f4u_corsair', to: 'f4u_rocket', kind: 'air', label: 'F4U ロケット・爆装強化', tradeoff: '対地・対艦増／速度減' },
-    us_mod_b29_inc: { reqTech: 'us_wpn_b29', ironPerUnit: 12, aluminumPerUnit: 28, from: 'b29_superfortress', to: 'b29_incendiary', kind: 'air', label: 'B-29 焼夷特化', tradeoff: '爆装増／防御減' },
-    us_mod_m4_jumbo: { reqTech: 'us_wpn_sherman', ironPerUnit: 26, aluminumPerUnit: 2, from: 'm4_sherman', to: 'm4_jumbo', kind: 'ground', label: 'M4 装甲増強', tradeoff: '装甲増／機動性減' }
-  };
-  // 現地改修: 旧型を改修型へ変換。鉄鋼・アルミを自軍拠点備蓄から消費し、
-  // 1回最大24・同一キットは5ターンに1回まで。対象は備蓄/拠点/部隊装備/艦載機/積載装備。
-  const FIELD_REFIT_COOLDOWN_TURNS = 5;
-  function applyFieldRefit(state, side, kitKey, maxCount = 24) {
-    const kit = WEAPON_MOD_KITS[kitKey];
-    if (!state || !kit) return { ok: false, reason: '改修キットが見つかりません。' };
-    if (state.playerSide && side !== state.playerSide) return { ok: false, reason: '現地改修は自軍（プレイヤー陣営）の装備にのみ実施できます。' };
-    const f = state.factions?.[side];
-    if (!(f?.unlockedTechs || []).includes(kitKey)) return { ok: false, reason: '改修キットが未開発です。' };
-    if (kit.reqTech && !(f?.unlockedTechs || []).includes(kit.reqTech)) return { ok: false, reason: '改修元となる旧型兵器が未開発です。' };
-    const turn = Math.floor(state.currentTurn || 1);
-    state.fieldRefitCooldowns = state.fieldRefitCooldowns || {};
-    const cdKey = `${side}:${kitKey}`;
-    const lastTurn = state.fieldRefitCooldowns[cdKey] || 0;
-    if (lastTurn > 0 && turn - lastTurn < FIELD_REFIT_COOLDOWN_TURNS) {
-      return { ok: false, reason: `現地改修の工廠整備期間中です（あと${FIELD_REFIT_COOLDOWN_TURNS - (turn - lastTurn)}ターン後に再実施可能）。` };
-    }
-    const bags = [];
-    const addBag = (bag) => { if (bag && typeof bag === 'object') bags.push(bag); };
-    if (state.stockpile) addBag(kit.kind === 'air' ? state.stockpile.aircraft : state.stockpile.weapons);
-    (state.bases || []).filter((b) => b.owner === side).forEach((b) => {
-      addBag(kit.kind === 'air' ? b.airUnits : null);
-      (b.groundUnits || []).filter((u) => u.owner === side).forEach((u) => addBag(u.equipment));
-    });
-    (state.fleets || []).filter((fl) => fl.owner === side).forEach((fl) => {
-      (fl.ships || []).filter((sh) => !sh.sunk).forEach((sh) => { if (kit.kind === 'air') addBag(sh.airUnits); });
-      if (kit.kind === 'ground') {
-        addBag(fl.equipmentCargo);
-        (fl.troopLoad?.units || []).filter((u) => !u.owner || u.owner === side).forEach((u) => addBag(u.equipment));
-      }
-    });
-    const available = bags.reduce((a, bag) => a + Math.max(0, Math.floor(bag[kit.from] || 0)), 0);
-    if (!available) return { ok: false, reason: '改修対象の旧型が備蓄・拠点・部隊・艦載機にありません。' };
-    const ownBases = (state.bases || []).filter((b) => b.owner === side);
-    const ironTotal = ownBases.reduce((a, b) => a + Math.max(0, Math.floor(b.iron || 0)), 0);
-    const aluTotal = ownBases.reduce((a, b) => a + Math.max(0, Math.floor(b.aluminum || 0)), 0);
-    const affordable = Math.min(
-      kit.ironPerUnit ? Math.floor(ironTotal / kit.ironPerUnit) : Infinity,
-      kit.aluminumPerUnit ? Math.floor(aluTotal / kit.aluminumPerUnit) : Infinity
-    );
-    let budget = Math.max(0, Math.min(24, Math.floor(maxCount) || 0, available, affordable));
-    if (!budget) return { ok: false, reason: `現地改修に必要な資材が不足しています（1単位あたり鉄鋼${kit.ironPerUnit}・アルミ${kit.aluminumPerUnit}、自軍拠点合計 鉄鋼${ironTotal}・アルミ${aluTotal}）。` };
-    const cost = { iron: budget * (kit.ironPerUnit || 0), aluminum: budget * (kit.aluminumPerUnit || 0) };
-    let remIron = cost.iron, remAlu = cost.aluminum;
-    ownBases.forEach((b) => {
-      const di = Math.min(Math.max(0, Math.floor(b.iron || 0)), remIron); b.iron = (b.iron || 0) - di; remIron -= di;
-      const da = Math.min(Math.max(0, Math.floor(b.aluminum || 0)), remAlu); b.aluminum = (b.aluminum || 0) - da; remAlu -= da;
-    });
-    let done = 0;
-    bags.forEach((bag) => {
-      if (budget <= 0) return;
-      const n = Math.min(budget, Math.max(0, Math.floor(bag[kit.from] || 0)));
-      if (n > 0) { bag[kit.from] = Math.floor(bag[kit.from]) - n; bag[kit.to] = Math.floor(bag[kit.to] || 0) + n; budget -= n; done += n; }
-    });
-    state.fieldRefitCooldowns[cdKey] = turn;
-    return { ok: true, converted: done, cost, summary: `【現地改修】${kit.label}: ${done}${kit.kind === 'air' ? '機' : '門・両'}を改修型へ変換（鉄鋼-${cost.iron}・アルミ-${cost.aluminum}／${kit.tradeoff}）` };
-  }
-
   function getMaxResearchSlots(factionState, side = 'JP') {
     // 基礎枠は陣営プロファイル（JP3/US3/UK2/DE2/SU2/他1）＋研究ボーナス、最大5枠。
     // 最低1枠を保証する（仏印も基礎1枠）。
@@ -666,7 +599,7 @@
       buildSpeedMul: 1, industryProdMul: 1, researchSlotsBonus: 0,
       surfaceRadarBonusNm: 0, airRadarBonusNm: 0, sigintBonus: 0, antiSigintBonus: 0,
       groundAttackMul: 1, groundDefenseMul: 1,
-      airRangeMul: 1, airEvasionMul: 1, airSurvivabilityMul: 1, bombHitMul: 1, guidedMunitionMul: 1,
+      airRangeMul: 1, airEvasionMul: 1, airSurvivabilityMul: 1, bombHitMul: 1, guidedMunitionMul: 1, clusterBombMul: 1,
       nukeUnlocked: false, nukeSealed: false
     };
     let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
@@ -678,7 +611,7 @@
         'shipAaMul', 'shipAaMulVt', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',
         'buildSpeedMul', 'industryProdMul', 'surfaceRadarBonusNm', 'airRadarBonusNm',
         'sigintBonus', 'antiSigintBonus', 'groundAttackMul', 'groundDefenseMul',
-        'airRangeMul', 'airEvasionMul', 'airSurvivabilityMul', 'bombHitMul', 'guidedMunitionMul'
+        'airRangeMul', 'airEvasionMul', 'airSurvivabilityMul', 'bombHitMul', 'guidedMunitionMul', 'clusterBombMul'
       ].forEach((k) => {
         if (ef[k]) tb[k] = Math.max(tb[k], ef[k]);
       });
@@ -835,7 +768,8 @@
     airEvasionMul:       { label: '全航空機 空戦機動・対空回避', kind: 'pctMul', group: '航空性能' },
     airSurvivabilityMul: { label: '全航空機 防弾生残・火災耐性', kind: 'pctMul', group: '航空性能' },
     bombHitMul:          { label: '爆撃機 対艦・対地爆撃命中精度', kind: 'pctMul', group: '航空性能' },
-    guidedMunitionMul:   { label: '誘導爆弾 対艦攻撃威力・命中', kind: 'pctMul', group: '航空性能' }
+    guidedMunitionMul:   { label: '誘導爆弾 対艦攻撃威力・命中', kind: 'pctMul', group: '航空性能' },
+    clusterBombMul:      { label: '撒布弾 水平爆撃機編隊への迎撃火力（対象機のみ・護衛ありで半減）', kind: 'pctMul', group: '航空性能' }
   };
 
   const DOC_BONUS_LABELS = {
@@ -1454,6 +1388,7 @@
     if (ef.industryProdMul || ef.buildSpeedMul) score += 30;
     if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
     if (ef.recon) score += 30;
+    if (ef.clusterBombMul) score += 28; // 撒布弾（1943年・対爆撃機編隊）
     if (ef.groundAttackMul || ef.groundDefenseMul) score += 34; // 陸軍基礎の飢餓解消
     if (ef.baseAaMul || ef.shipAaMul || ef.shipAaMulVt) score += 34; // 防空基礎
     if (ef.shipAswMul || ef.aswMul) score += 36; // 対潜基礎
@@ -1465,7 +1400,6 @@
     if (Array.isArray(ef.unlockHulls) && ef.unlockHulls.length) score += 38;
     if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && !atomicBombSealed()) score += 500;
     if (!atomicBombSealed() && NUKE_ALLOWED_SIDES.includes(side) && NUKE_ANCESTORS[baseSide]?.has(node.key)) score += 130; // 原爆前提チェーンを途切れさせない
-    if (ef.modKit) score += 8; // if改修キットは史実基幹兵器より優先しない
     // 史実基幹兵器（零戦・九九艦爆・九七艦攻・隼・F6F・SBD・B-29・シャーマン等）を優先
     if (CORE_WEAPON_NODES.has(node.key)) score += 110; // 400件追加後も基幹兵器が派生型に押しのけられないよう強化（2026-12-16監査）
     if (isWeapon) score += 42;
@@ -1616,7 +1550,7 @@
 
   global.SolomonTechTree = {
     TREE_TABS, TECH_TREE_DEFS, DOCTRINE_TREE_DEFS,
-    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, DOCTRINE_BALANCE, industryProdMulOf, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES, WEAPON_MOD_KITS, applyFieldRefit,
+    getTreeBaseSide, RESEARCH_SPEED, NUKE_ALLOWED_SIDES, DOCTRINE_BALANCE, industryProdMulOf, isNodeLockedByExclusion, getTreeNodesByTab, getMaxResearchSlots, isWeaponNode, getWeaponStage, WEAPON_LINEAGES,
     isItemUnlocked,
     getNodeEffectDetails, getFactionActiveSummary,
     ensureFactionProgression, recalculateFactionModifiers,

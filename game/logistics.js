@@ -3041,7 +3041,115 @@
     }
     return st;
   }
+  // if改修の廃止（2026-12-26）: 旧セーブで施工・生産済みの仮想改修型を
+  // 改修元へ寄せ、廃止キット技術の研究状態を除去する。M4ジャンボだけは
+  // 史実型式M4A3E2へ寄せ替え、旧キット技術も新開発ノードへ移す。
+  // 戦略セーブ読込（拠点・備蓄の未知キー除去より前）と戦術ハンドオフの
+  // 両経路から migrateRemovedShipClasses 経由で呼ぶ。冪等・形式v3不変。
+  const REMOVED_IF_ITEM_MIGRATIONS = {
+    zero_armor: 'zero_52', zero_engine: 'zero_52',
+    type97_longgun: 'type97_chiha', f4u_rocket: 'f4u_corsair',
+    b29_incendiary: 'b29_superfortress', m4_jumbo: 'm4a3e2_jumbo'
+  };
+  const REMOVED_IF_TECHS = [
+    'jp_mod_zero_armor', 'jp_mod_zero_engine', 'jp_mod_chiha_long',
+    'us_mod_f4u_rocket', 'us_mod_b29_inc'
+  ];
+  const REMOVED_IF_TECH_MIGRATIONS = { us_mod_m4_jumbo: 'us_wpn_m4a3e2' };
+  const ifRefitMigratedStates = new WeakSet();
+  function migrateRemovedIfRefits(st) {
+    if (!migObject(st) || ifRefitMigratedStates.has(st)) return st;
+    ifRefitMigratedStates.add(st);
+    const targetNameOf = (key) => global.SolomonAircraft?.AIRCRAFT_TYPES?.[key]?.name
+      || global.SolomonGround?.GROUND_WEAPON_TYPES?.[key]?.name || key;
+    const seen = new WeakSet();
+    const mergeIntel = (bag, oldKey, targetKey) => {
+      const oldV = migObject(bag[oldKey]) || {};
+      const cur = migObject(bag[targetKey]) || { lv: 0, notes: [] };
+      bag[targetKey] = {
+        lv: Math.max(Number(cur.lv) || 0, Number(oldV.lv) || 0),
+        notes: Array.from(new Set([...migArray(cur.notes), ...migArray(oldV.notes)]))
+      };
+      delete bag[oldKey];
+    };
+    const walk = (node) => {
+      if (!node || typeof node !== 'object' || seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        let replaced = false;
+        for (let i = node.length - 1; i >= 0; i--) {
+          if (REMOVED_IF_TECHS.includes(node[i])) node.splice(i, 1);
+          else if (REMOVED_IF_TECH_MIGRATIONS[node[i]]) { node[i] = REMOVED_IF_TECH_MIGRATIONS[node[i]]; replaced = true; }
+          else if (REMOVED_IF_ITEM_MIGRATIONS[node[i]]) { node[i] = REMOVED_IF_ITEM_MIGRATIONS[node[i]]; replaced = true; }
+          else walk(node[i]);
+        }
+        // 付け替えで生じた重複（優先順位リスト等）は先勝ちで畳む。
+        // 廃止キーを含まない配列（ログ・艦名列等）は一切触らない。
+        if (replaced) {
+          const dedup = [];
+          node.forEach((v) => { if (typeof v !== 'string' || !dedup.includes(v)) dedup.push(v); });
+          if (dedup.length !== node.length) node.splice(0, node.length, ...dedup);
+        }
+        return;
+      }
+      Object.keys(node).forEach((k) => {
+        if (REMOVED_IF_TECHS.includes(k)
+          || [...REMOVED_IF_TECHS, ...Object.keys(REMOVED_IF_TECH_MIGRATIONS)]
+            .some((t) => k.endsWith(`:${t}`))) {
+          delete node[k];
+          return;
+        }
+        if (REMOVED_IF_TECH_MIGRATIONS[k]) {
+          const targetKey = REMOVED_IF_TECH_MIGRATIONS[k];
+          const v = node[k];
+          delete node[k];
+          if (Number.isFinite(v)) {
+            node[targetKey] = Math.max(Number.isFinite(node[targetKey]) ? node[targetKey] : 0, v);
+          } else if (!(targetKey in node)) node[targetKey] = v;
+          return;
+        }
+        if (REMOVED_IF_ITEM_MIGRATIONS[k]) {
+          const targetKey = REMOVED_IF_ITEM_MIGRATIONS[k];
+          const v = node[k];
+          delete node[k];
+          if (Number.isFinite(v)) {
+            const cur = Number.isFinite(node[targetKey]) ? node[targetKey] : 0;
+            node[targetKey] = cur + v;
+          } else if (migObject(v) && ('lv' in v || 'notes' in v)) {
+            node[k] = v;
+            mergeIntel(node, k, targetKey);
+          }
+          return;
+        }
+        const ledgerMatch = Object.keys(REMOVED_IF_ITEM_MIGRATIONS).find((old) => k.endsWith(`:${old}`));
+        if (ledgerMatch && Number.isFinite(node[k])) {
+          const nk = `${k.slice(0, k.length - ledgerMatch.length)}${REMOVED_IF_ITEM_MIGRATIONS[ledgerMatch]}`;
+          node[nk] = (Number.isFinite(node[nk]) ? node[nk] : 0) + node[k];
+          delete node[k];
+          return;
+        }
+        const v = node[k];
+        if (typeof v === 'string' && REMOVED_IF_ITEM_MIGRATIONS[v]
+          && ['itemKey', 'airKey', 'typeKey', 'aircraftKey', 'weaponKey', 'groundKey', 'from', 'to'].includes(k)) {
+          node[k] = REMOVED_IF_ITEM_MIGRATIONS[v];
+          if (k === 'itemKey' && typeof node.itemName === 'string') node.itemName = targetNameOf(node[k]);
+          return;
+        }
+        if (typeof v === 'string' && REMOVED_IF_TECH_MIGRATIONS[v]
+          && ['techKey', 'researchKey', 'nodeKey'].includes(k)) {
+          node[k] = REMOVED_IF_TECH_MIGRATIONS[v];
+          return;
+        }
+        walk(v);
+      });
+    };
+    walk(st);
+    return st;
+  }
+  // 旧名称の互換エイリアス（零戦分だけを指していた呼び出し元向け）。
+  const migrateRemovedZeroIfRefits = migrateRemovedIfRefits;
   function migrateRemovedShipClasses(st) {
+    migrateRemovedIfRefits(st);
     migrateNationalRequisitionedTransports(st);
     migrateAuxGunboatSplit(st);
     migrateYamatoArmamentStages(st);
@@ -3134,7 +3242,9 @@
       options = { ...options };
       ['fleets', 'withdrawnFleets', 'pendingReinforcements', 'sunkShipRecords',
         'beforeSnapshot', 'intelCatalog', 'buildQueue', 'ukOffmap',
-        'limitedUnitLedger', 'bases', 'historical'].forEach((k) => {
+        'limitedUnitLedger', 'bases', 'historical', 'stockpile', 'stockpileBySide',
+        'factoryQueue', 'facilityQueue', 'airFlights', 'factions',
+        'fieldRefitCooldowns'].forEach((k) => {
         if (options[k] !== undefined) options[k] = JSON.parse(JSON.stringify(options[k]));
       });
       migrateRemovedShipClasses(options);
@@ -3449,7 +3559,7 @@
     processHourlyGroundOperations: (...a) => getGroundApi().processHourlyGroundOperations?.(...a),
     spawnReinforcementFleets, cloneFleetDef,
     createDefaultIntelCatalog, ensureIntelCatalog, recordCatalogIntel,
-    createBattleState, exportBattleState, importBattleState, migrateRemovedShipClasses, migrateYamatoArmamentStages,
+    createBattleState, exportBattleState, importBattleState, migrateRemovedShipClasses, migrateRemovedIfRefits, migrateRemovedZeroIfRefits, migrateYamatoArmamentStages,
     ensureFleetIntel, getFleetMovementSpec, getTurnInfo, getEffectiveReconRange, calcFleetRouteStats,
     ownerLabel, ownerColor,
     calcNauticalMiles, calcDestinationPoint, calcPointToSegmentNm, calcBearingDeg, bearingToCompass

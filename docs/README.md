@@ -277,3 +277,7 @@
 - [kongo-1944-art-register-2026-12-26.md](kongo-1944-art-register-2026-12-26.md)
 - [true-value-leak-fixes-4-6-2026-12-26.md](true-value-leak-fixes-4-6-2026-12-26.md)
 - [true-value-leak-fixes-4-6-audit-2026-12-26.md](true-value-leak-fixes-4-6-audit-2026-12-26.md)
+- [zero-if-refit-removal-2026-12-26.md](zero-if-refit-removal-2026-12-26.md)
+- [if-refit-removal-remaining-2026-12-26.md](if-refit-removal-remaining-2026-12-26.md)
+- [sherman-variants-ta-bomb-2026-12-26.md](sherman-variants-ta-bomb-2026-12-26.md)
+- [emcha-ta-bomb-implementation-2026-12-26.md](emcha-ta-bomb-implementation-2026-12-26.md)

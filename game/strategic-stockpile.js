@@ -49,6 +49,8 @@
   }
   function ensureStrategicStockpile(strategicState) {
     if (!strategicState) return { aircraft: {}, weapons: {} };
+    // if改修廃止（2026-12-26）: 未知キー除去で機数・車両数が消える前に改修元／史実型式へ寄せる
+    getLogi().migrateRemovedIfRefits?.(strategicState);
     migrateLegacyTruck(strategicState);
     if (!strategicState.stockpile || typeof strategicState.stockpile !== 'object') {
       const world = global.SolomonStrategicWorld;

@@ -55,8 +55,6 @@
     zero_52: mkAir('零式艦上戦闘機五二型', '零戦五二', 'JP', 'fighter', 2, 195, 500, 31, 16, 4, 14, 'bomb', 16, 2, 0.2, '排気管集合化で高速化', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 15, build: mkAirBuild(1943, 12, 24, [145, 165, 205], [40, 45, 60], 'jp_wpn_zero_52', [58,1943,150,7,6,'jp_wpn_zero_22']) }),
     zero_52c: mkAir('零式艦上戦闘機五二丙型', '零戦五二丙', 'JP', 'fighter', 2, 192, 480, 32, 18, 4, 14, 'bomb', 18, 3, 0.2, '13mm機銃・防弾ガラス追加', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 16, build: mkAirBuild(1944, 12, 24, [150, 170, 215], [40, 45, 60], 'jp_wpn_zero_52c', [59,1944,120,7,7,'jp_wpn_zero_52']) }),
     zero_62: mkAir('零式艦上戦闘機六二型', '零戦六二', 'JP', 'fighter', 3, 190, 470, 32, 18, 4, 14, 'bomb', 34, 6, 0.28, '爆装強化の戦闘爆撃型', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 16, build: mkAirBuild(1945, 12, 24, [160, 180, 225], [40, 45, 60], 'jp_wpn_zero_62', [60,1944,180,7,0,'jp_wpn_zero_52c']) }),
-    zero_armor: mkAir('零戦 防弾・機銃増強型（if改修）', '零戦改修', 'JP', 'fighter', 2, 186, 470, 32, 19, 4, 14, 'bomb', 18, 3, 0.2, '防弾鋼板・自動防漏タンク・13mm増強／速度・航続低下', { dogfightBonus: 1.12 }, { reconFallbackOrder: 8, strafePower: 16, build: mkAirBuild(1943, 12, 24, [145, 160, 205], [40, 45, 60], 'jp_mod_zero_armor', [30,1943,120,7,1,'jp_wpn_zero_52']) }),
-    zero_engine: mkAir('零戦 エンジン換装型（if改修）', '零戦換装', 'JP', 'fighter', 2, 208, 440, 34, 17, 4, 14, 'bomb', 16, 2, 0.2, '誉換装で高速化／整備性・航続低下', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 17, build: mkAirBuild(1944, 12, 24, [150, 165, 210], [40, 45, 60], 'jp_mod_zero_engine', [31,1944,150,7,2,'jp_wpn_zero_52']) }),
     ki27_97: mkAir('九七式戦闘機', '九七戦', 'JP', 'fighter', 2, 160, 380, 20, 10, 4, 13, 'bomb', 8, 1, 0.12, '陸軍単葉戦闘機・格闘戦重視', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 10, build: mkAirBuild(1937, 12, 24, [105, 120, 150], [40, 45, 60], 'jp_wpn_ki27', [41,1935,720,2,5,'jp_wpn_ki10']) }),
     ki43_1: mkAir('一式戦闘機 隼一型', '隼一型', 'JP', 'fighter', 3, 175, 520, 25, 12, 4, 14, 'bomb', 20, 4, 0.22, '長距離護衛・旋回性能', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 12, build: mkAirBuild(1941, 12, 24, [130, 150, 185], [40, 45, 60], 'jp_wpn_ki43', [42,1938,900,6,6,'jp_wpn_ki27']) }),
     ki43_2: mkAir('一式戦闘機 隼二型', '隼二型', 'JP', 'fighter', 3, 182, 500, 27, 14, 4, 14, 'bomb', 24, 5, 0.24, '発動機強化・防弾追加', { dogfightBonus: 1.14, fragile: true }, { reconFallbackOrder: 8, strafePower: 13, build: mkAirBuild(1943, 12, 24, [145, 165, 205], [40, 45, 60], 'jp_wpn_ki43_2', [43,1942,180,7,7,'jp_wpn_ki43']) }),
@@ -125,7 +123,6 @@
     f6f_3: mkAir('F6F-3 ヘルキャット', 'F6F-3', 'US', 'fighter', 3, 218, 520, 34, 20, 5, 15, 'bomb', 26, 5, 0.24, '2000馬力・防弾重武装', { rugged: true, dogfightBonus: 1.10 }, { reconFallbackOrder: 8, strafePower: 17, build: mkAirBuild(1943, 12, 24, [145, 165, 205], [40, 45, 60], 'us_wpn_f6f3', [119,1941,720,7,4,'us_wpn_f4f4']) }),
     f4u_1: mkAir('F4U-1 コルセア', 'F4U-1', 'US', 'fighter', 3, 215, 560, 35, 20, 5, 15, 'bomb', 28, 5, 0.25, '高速戦闘爆撃機', { rugged: true, dogfightBonus: 1.10 }, { reconFallbackOrder: 8, strafePower: 17, build: mkAirBuild(1942, 12, 24, [140, 155, 195], [40, 45, 60], 'us_wpn_f4u1', [117,1940,720,7,2,'us_air_monoplane_37']) }),
     f4u_4: mkAir('F4U-4 コルセア', 'F4U-4', 'US', 'fighter', 3, 248, 580, 38, 21, 5, 15, 'bomb', 34, 7, 0.28, '発動機強化型', { rugged: true, dogfightBonus: 1.10 }, { reconFallbackOrder: 8, strafePower: 19, build: mkAirBuild(1945, 12, 24, [160, 180, 225], [40, 45, 60], 'us_wpn_f4u4', [118,1944,360,7,3,'us_wpn_f4u1d']) }),
-    f4u_rocket: mkAir('F4U ロケット・爆装強化型（if改修）', 'F4U改修', 'US', 'fighter', 3, 230, 500, 35, 21, 5, 15, 'bomb', 44, 9, 0.34, 'ロケット弾・爆装増強／速度低下', { rugged: true, dogfightBonus: 1.10 }, { reconFallbackOrder: 8, strafePower: 17, build: mkAirBuild(1944, 12, 24, [195, 215, 265], [40, 45, 60], 'us_mod_f4u_rocket', [109,1944,120,7,2,'us_wpn_f4u1d']) }),
     f8f_1: mkAir('F8F-1 ベアキャット', 'F8F', 'US', 'fighter', 2, 240, 520, 39, 20, 5, 15, 'bomb', 16, 3, 0.2, '軽量高上昇艦戦', { rugged: true, dogfightBonus: 1.10 }, { reconFallbackOrder: 8, strafePower: 19, build: mkAirBuild(1945, 12, 24, [160, 180, 225], [40, 45, 60], 'us_wpn_f8f', [121,1944,720,7,6,'us_wpn_f6f5']) }),
     f7f_1: mkAir('F7F-1 タイガーキャット', 'F7F', 'US', 'fighter', 3, 245, 700, 36, 20, 6, 16, 'bomb', 36, 7, 0.28, '双発重戦闘爆撃機', { rugged: true, dogfightBonus: 1.10 }, { reconFallbackOrder: 8, strafePower: 18, build: mkAirBuild(1944, 12, 24, [150, 170, 215], [40, 45, 60], 'us_wpn_f7f', [120,1943,720,7,5,'us_wpn_f6f3']) }),
     sbd_5: mkAir('SBD-5 ドーントレス', 'SBD-5', 'US', 'diveBomber', 5, 165, 460, 11, 17, 9, 18, 'bomb', 64, 12, 0.48, '発動機・武装強化', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, build: mkAirBuild(1943, 6, 24, [215, 235, 295], [55, 60, 80], 'us_wpn_sbd5', [130,1943,150,7,7,'us_wpn_sbd3']) }),
@@ -143,7 +140,6 @@
     b26_b: mkAir('B-26B マローダー', 'B-26', 'US', 'levelBomber', 33, 205, 720, 11, 17, 7, 20, 'bomb', 54, 11, 0.28, '高速中型爆撃機', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, build: mkAirBuild(1942, 6, 24, [205, 225, 280], [55, 60, 80], 'us_wpn_b26', [115,1939,720,7,0,'us_sci_base_eng']) }),
     b17_g: mkAir('B-17G フライングフォートレス', 'B-17G', 'US', 'levelBomber', 33, 185, 1050, 16, 24, 9, 22, 'bomb', 64, 13, 0.22, '機首銃座・重防御', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, build: mkAirBuild(1943, 6, 24, [215, 235, 295], [55, 60, 80], 'us_wpn_b17g', [112,1943,150,7,5,'us_wpn_b17e']) }),
     b24_j: mkAir('B-24J リベレーター', 'B-24', 'US', 'levelBomber', 33, 190, 1250, 14, 21, 10, 24, 'bomb', 68, 13, 0.22, '長航続四発重爆', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, build: mkAirBuild(1943, 6, 24, [215, 235, 295], [55, 60, 80], 'us_wpn_b24', [113,1943,150,7,6,'us_wpn_b24d']) }),
-    b29_incendiary: mkAir('B-29 焼夷特化型（if改修）', 'B-29改修', 'US', 'levelBomber', 33, 235, 1600, 10, 22, 10, 24, 'bomb', 84, 10, 0.2, '機銃撤去・爆装増強／防御低下・対地特化', { rugged: true, heavyGunner: true }, { reconFallbackOrder: 3, build: mkAirBuild(1945, 6, 24, [330, 350, 450], [55, 60, 80], 'us_mod_b29_inc', [108,1945,90,7,1,'us_wpn_b29']) }),
     ki51: mkAir('九九式軍偵察機', '九九軍偵', 'JP', 'diveBomber', 5, 165, 450, 8, 11, 10, 20, 'bomb', 28, 6, 0.30, '陸軍直協・近距離偵察と軽爆撃を兼任', { fragile: true }, { reconPriority: 6, build: mkAirBuild(1940, 9, 21, [105, 115, 145], [35, 40, 50], 'jp_wpn_ki51', [65,1938,720,3,0,'jp_sci_base_eng',{'desc':'九九式軍偵察機の設計・量産体制を確立'}]) }),
     ki46_2: mkAir('一〇〇式司令部偵察機二型', '司偵二型', 'JP', 'recon', 4, 225, 850, 5, 12, 19, 27, 'bomb', 6, 1, 0.10, '高速長距離戦略偵察', { fragile: true }, { reconPriority: 3, build: mkAirBuild(1941, 6, 24, [150, 140, 200], [50, 45, 70], 'jp_wpn_ki46_2', [66,1940,720,5,0,'jp_wpn_ki48',{'desc':'一〇〇式司偵二型の設計・量産体制を確立'}]) }),
     l2d: mkAir('零式輸送機', '零式輸送機', 'JP', 'levelBomber', 32, 155, 850, 2, 10, 8, 20, 'bomb', 0, 1, 0.05, 'DC-3ライセンス生産の軍用輸送機（非武装輸送）', { fragile: true }, { reconFallbackOrder: 9, build: mkAirBuild(1939, 6, 27, [155, 120, 215], [50, 40, 75], 'jp_wpn_l2d', [67,1938,540,3,0,'jp_sci_base_eng',{'desc':'零式輸送機のライセンス生産体制を確立'}]) }),
@@ -485,6 +481,31 @@
   const isDedicatedRecon = (k) => Boolean(AIRCRAFT_TYPES[k]?.canRecon);
   const isCapFighter = (k) => Boolean(AIRCRAFT_TYPES[k]?.isCapFighter);
   const isEscortFighter = (k) => AIRCRAFT_TYPES[k]?.category === 'fighter';
+  // 撒布弾（タ弾・三号爆弾、2026-12-26）: 技術 jp_air_cluster_bomb（1943年）＋機体特性。
+  // 対象は零戦・キ43・44・84・45・46系の27キー（特性付与はカタログ定義後に明示集合で行う。
+  // 派生型への traits 継承で月光・キ74等へ漏らさないため）。効果は日本所有のみ
+  // （TH/MAN/IT/DEは日本技術ツリー共有のため所有者で絞る）。
+  const isLevelBomber = (k) => AIRCRAFT_TYPES[k]?.category === 'levelBomber' && Boolean(AIRCRAFT_TYPES[k]?.isStrike);
+  const hasClusterBombTech = (owner, fState) => owner === 'JP' && (fState?.techBonuses?.clusterBombMul || 1) > 1;
+  // 迎撃倍率: 水平爆撃機編隊への損失率だけに掛ける。対象機割合で按分し、
+  // 護衛戦闘機がいる場合は増分半減（上方占位困難）。キ46は迎撃機数に数えず
+  // extraCluster/extraTotal で割合の分子・分母にだけ算入する。
+  function clusterBombMulFor(owner, fState, poolMap, flightSquadrons, extraCluster = 0, extraTotal = 0) {
+    if (!hasClusterBombTech(owner, fState)) return 1;
+    const sq = flightSquadrons || {};
+    if (!Object.entries(sq).some(([k, c]) => c > 0 && isLevelBomber(k))) return 1;
+    let cluster = Math.max(0, extraCluster || 0), total = Math.max(0, extraTotal || 0);
+    Object.entries(poolMap || {}).forEach(([k, c]) => {
+      if (!(c > 0)) return;
+      total += c;
+      if (AIRCRAFT_TYPES[k]?.traits?.clusterBomb) cluster += c;
+    });
+    if (total <= 0 || cluster <= 0) return 1;
+    const share = Math.min(1, cluster / total);
+    const escorted = Object.entries(sq).some(([k, c]) => c > 0 && isEscortFighter(k));
+    return 1 + ((fState.techBonuses.clusterBombMul - 1) * share * (escorted ? 0.5 : 1));
+  }
+  const clusterGroundMulFor = (owner, fState) => (hasClusterBombTech(owner, fState) ? 1.10 : 1);
   const hasStrikeAircraft = (airMap) => Object.entries(airMap || {}).some(([k, v]) => v > 0 && isStrikeAircraft(k));
   const hasFighterAircraft = (airMap) => Object.entries(airMap || {}).some(([k, v]) => v > 0 && isEscortFighter(k));
   const RECON_KEYS_CACHE = {};
@@ -1014,10 +1035,19 @@
     man_ki43: mkAir('一式戦闘機・隼（満州国軍）','隼','MAN','fighter',3,182,500,27,14,4,14,'bomb',24,5,0.24,'1945年に数機だけ供与された最新鋭戦闘機',{dogfightBonus:1.14,fragile:true},{reconFallbackOrder:8,strafePower:13,procurement:{mode:'aid',supplier:'JP',routes:['aid_manchukuo_japan'],from:[1945,1]},build:mkAirBuild(1945,2,30,[24,28,34],[7,8,10])})
   });
 
+  // 撒布弾対象機27キーへ特性を明示付与（派生継承による誤付与を避ける）。
+  const CLUSTER_BOMB_KEYS = [
+    'zero_11', 'zero_21', 'zero_22', 'zero_22a', 'zero_32', 'zero_52', 'zero_52a', 'zero_52b', 'zero_52c', 'zero_53', 'zero_62',
+    'ki43_1', 'ki43_2', 'ki43_3', 'ki44_1', 'ki44_2', 'ki44_2c', 'ki44_3',
+    'ki84_1', 'ki84_1b', 'ki84_1c', 'ki45', 'ki45_kai_c', 'ki45_kai_d',
+    'ki46_1', 'ki46_2', 'ki46_3'
+  ];
+  CLUSTER_BOMB_KEYS.forEach((k) => { if (AIRCRAFT_TYPES[k]) AIRCRAFT_TYPES[k].traits = { ...(AIRCRAFT_TYPES[k].traits || {}), clusterBomb: true }; });
+
   // 原爆封印フラグ: 技術ツリーの研究ノードは残すが、生産・配備・実戦使用・AI使用は全経路で無効化する。
   // 将来解禁する場合はこの定数を false にするだけでよい（既存の同盟1回・戦略爆撃機条件が復活する）。
   const ATOMIC_BOMB_SEALED = true;
-  const STRATEGIC_BOMBER_KEYS = new Set(['b17_e', 'b17_g', 'b24_d', 'b24_j', 'au_b24', 'b29_superfortress', 'b29_incendiary', 'g8n_renzan']);
+  const STRATEGIC_BOMBER_KEYS = new Set(['b17_e', 'b17_g', 'b24_d', 'b24_j', 'au_b24', 'b29_superfortress', 'g8n_renzan']);
   const isStrategicBomber = (key) => STRATEGIC_BOMBER_KEYS.has(key);
   const atomicAllianceMembers = (owner) => (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner)
     ? ['JP', 'IT', 'DE', 'MAN', 'TH'] : ['US', 'UK', 'NL', 'AU', 'CN', 'CCP']);
@@ -1050,7 +1080,11 @@
     if (dist > minRange) return { ok: false, reason: `目標まで${Math.round(dist)}nmあり、現兵装の行動半径(${minRange}nm)を超えています。` };
 
     const fuelCost = Math.max(8, Math.round(sumSquadrons(sq) * (waveType === 'fighter_only' ? 2.5 : 3.5)));
-    const ammoCost = waveType === 'fighter_only' ? Math.max(6, Math.round(fCount * 1.5)) : Math.max(12, Math.round(strikeCount * 4 + fCount));
+    // 撒布弾の代償: 技術取得後の対象機出撃は弾薬消費増（基地+0.5/機、艦隊はammoPct追加減算）。
+    const clusterCount = hasClusterBombTech(sourceUnit.owner, fState)
+      ? Object.entries(sq).reduce((a, [k, c]) => a + (c > 0 && AIRCRAFT_TYPES[k]?.traits?.clusterBomb ? c : 0), 0) : 0;
+    const ammoCost = (waveType === 'fighter_only' ? Math.max(6, Math.round(fCount * 1.5)) : Math.max(12, Math.round(strikeCount * 4 + fCount)))
+      + Math.ceil(clusterCount * 0.5);
     if (sourceType === 'base') {
       const availAvgas = getBaseAvgas(sourceUnit);
       if (availAvgas < fuelCost) return { ok: false, reason: `${sourceUnit.short}の${hasAvgasField(sourceUnit) ? '航空機燃料' : '燃料'}不足（必要${fuelCost} / 現在${availAvgas}）。` };
@@ -1058,7 +1092,7 @@
       consumeBaseAvgas(sourceUnit, fuelCost);
       sourceUnit.ammo = Math.max(0, sourceUnit.ammo - ammoCost);
     } else if ((sourceUnit.ammoPct ?? 100) < (waveType === 'fighter_only' ? 8 : 15)) return { ok: false, reason: `${sourceUnit.short}の航空弾薬が欠乏しています（泊地補給が必要）。` };
-    else sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(18, Math.max(2, Math.round(strikeCount * (waveType === 'fighter_only' ? 0.25 : 0.6)))));
+    else sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(22, Math.max(2, Math.round(strikeCount * (waveType === 'fighter_only' ? 0.25 : 0.6))) + Math.min(4, Math.ceil(clusterCount * 0.15))));
 
     const takenStrike = consumeAirFromSource(sourceType, sourceUnit, sq);
     Object.keys(sq).forEach((k) => { sq[k] = takenStrike[k] || 0; if (!sq[k]) delete sq[k]; });
@@ -1086,13 +1120,19 @@
     const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => { const sp = AIRCRAFT_TYPES[k]; return (!sp || c <= 0) ? a : a + (isEscortFighter(k) ? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) * attEvasionMul : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0)); }, 0);
     const capPower = capCount * 26 * capFighters.reduce((m, k) => Math.max(m, AIRCRAFT_TYPES[k]?.traits?.dogfightBonus || 1.0), 1.0) * radarBonus * capMul * defEvasionMul;
     const attRate = Math.min(0.48, ((capPower / Math.max(80, capPower + escortPower)) * 0.43) / Math.sqrt(attEvasionMul));
+    // 撒布弾: 水平爆撃機への損失率だけ強化（護衛・急降下・雷撃・格闘戦には効かせない）。
+    const ki46Ready = CLUSTER_BOMB_KEYS.filter((k) => k.startsWith('ki46')).reduce((a, k) => a + (capReady[k] || 0), 0);
+    const capPoolMap = Object.fromEntries(capFighters.map((k) => [k, capReady[k] || 0]));
+    const clusterMul = clusterBombMulFor(targetUnit.owner, defFact, capPoolMap, flight.squadrons, ki46Ready, ki46Ready);
+    const capPowerLb = capPower * clusterMul;
+    const attRateLb = clusterMul > 1 ? Math.min(0.48, ((capPowerLb / Math.max(80, capPowerLb + escortPower)) * 0.43) / Math.sqrt(attEvasionMul)) : attRate;
     const capLoss = Math.min(capCount, Math.floor(((escortPower / Math.max(100, capPower + escortPower)) * capCount * 0.45 * (capFighters.some((k) => AIRCRAFT_TYPES[k]?.traits?.rugged) ? 0.78 : 1.0)) / (defFact?.techBonuses?.airSurvivabilityMul || 1.0)));
 
     let lostTotal = 0;
     Object.keys(flight.squadrons).forEach((k) => {
       const cur = flight.squadrons[k] || 0;
       if (cur <= 0) return;
-      const loss = Math.min(cur, Math.round(cur * attRate * vulnFactor(AIRCRAFT_TYPES[k]?.traits, attFact) * (0.7 + rngRandom() * 0.6)));
+      const loss = Math.min(cur, Math.round(cur * (isLevelBomber(k) ? attRateLb : attRate) * vulnFactor(AIRCRAFT_TYPES[k]?.traits, attFact) * (0.7 + rngRandom() * 0.6)));
       flight.squadrons[k] = cur - loss; lostTotal += loss;
       if (loss >= 2) logistics?.recordCatalogIntel?.(intelCatalog, targetUnit.owner, 'aircraft', k, 3, '防空空戦での撃墜戦果により機体防御・弱点を解明');
     });
@@ -1195,7 +1235,16 @@
     Object.entries(flight.squadrons).forEach(([k, cnt]) => {
       const sp = AIRCRAFT_TYPES[k], tr = sp?.traits || {};
       if (cnt <= 0 || !sp) return;
-      if (isEscortFighter(k)) { if (isFighterSweep || tr.strafeBonus) strafePower += cnt * (sp.strafePower || sp.bombPower || 12) * (tr.strafeBonus || 1.0) * (isFighterSweep ? 1.15 : 0.65); return; }
+      if (isEscortFighter(k)) {
+        // 撒布弾: 対象機の飛行場・対地掃射寄与×1.10。通常攻撃隊の護衛対象機も
+        // タ弾投下分だけ弱く寄与する（係数0.35）。対艦（resolveAirStrike）には効かせない。
+        const clusterActive = Boolean(tr.clusterBomb) && hasClusterBombTech(flight.owner, attFact);
+        if (isFighterSweep || tr.strafeBonus || clusterActive) {
+          const coef = isFighterSweep ? 1.15 : (tr.strafeBonus ? 0.65 : 0.35);
+          strafePower += cnt * (sp.strafePower || sp.bombPower || 12) * (tr.strafeBonus || 1.0) * coef * (clusterActive ? clusterGroundMulFor(flight.owner, attFact) : 1);
+        }
+        return;
+      }
       totalBombPower += cnt * (sp.levelBombPower ?? sp.bombPower) * (bombSpec.powerMul || 1.0) * techBombMul * (sp.category === 'diveBomber' ? 1.15 : sp.category === 'levelBomber' ? 0.95 : 0.90) * (0.82 + rngRandom() * 0.36);
     });
 
@@ -1532,6 +1581,7 @@
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
     getReadyAirMap, getAirStatusBreakdown, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,
-    ATOMIC_BOMB_SEALED, returnAirToSource, computeReconSectorLines, launchReconSector, launchAirMission, isStrategicBomber, isAtomicStrikeAvailable, processAirFlightsTurn, consumeAirFromSource
+    ATOMIC_BOMB_SEALED, returnAirToSource, computeReconSectorLines, launchReconSector, launchAirMission, isStrategicBomber, isAtomicStrikeAvailable, processAirFlightsTurn, consumeAirFromSource,
+    CLUSTER_BOMB_KEYS, isLevelBomber, hasClusterBombTech, clusterBombMulFor, clusterGroundMulFor
   };
 })(window);

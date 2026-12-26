@@ -81,3 +81,8 @@
 - 対象は真値漏れ4〜6実装＋監査修正の未push分（`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外）。前回残っていた `docs/kongo-1944-art-register-2026-12-26.md` のpush結果追記を含める。
 - push直前にスモーク全合格とESLintクリーン（`npm install` 後 `eslint data game map ui tools`）を再確認する。シード再現性の揺れが出た場合は再実行で切り分ける。
 - push後はmain先頭を読み戻し、公開ページへの新バージョン配信とCI緑化を確認する（確認できなければ未確認と明記）。
+
+## push結果（2026-12-26）
+- コミット `58f0f63575d67737b892b4dff03539fec385f23f`（main、承認カード承認済み）。push対象29ファイル。
+- push直前検証: ESLintクリーン、スモーク全セクション合格（exit 0、約2分41秒）。シード再現性の揺れなし。
+- 公開ページへの新バージョン `v=20261226-my4g0kt3` 配信とCI緑化は未確認。

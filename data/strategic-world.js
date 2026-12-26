@@ -1252,7 +1252,11 @@
       man_renault_ft:{total:12,mode:'lifetime'}, man_type94_tankette:{total:10,mode:'lifetime'},
       man_type92_tankette:{total:30,mode:'holding'}, man_type94_37mm_at:{total:56,mode:'holding'},
       man_type88_75mm_aa:{total:176,mode:'holding'}, man_type92_hmg:{total:120,mode:'holding'},
-      man_type89_grenade_discharger:{total:240,mode:'holding'}, man_truck:{total:240,mode:'holding'}
+      man_type89_grenade_discharger:{total:240,mode:'holding'}, man_truck:{total:240,mode:'holding'},
+      // M4A3E2ジャンボ（2026-12-26 if改修から史実型式へ寄せ替え）: 1944年生産254両。
+      m4a3e2_jumbo:{total:254,mode:'lifetime'},
+      // エムチャ（2026-12-26）: 史実総量約4,100両のうち極東配分の天井として生涯240両。
+      su_m4a2_76_sherman:{total:240,mode:'lifetime'}
     },
     ship: Object.fromEntries([...['uk_hermes_cv','uk_eagle_cv','uk_unicorn_cv','uk_indomitable_cv',
       'de_ruyter','soerabaia','pelikaan','karel_doorman_qh1','bearn_cv','dixmude_cve',

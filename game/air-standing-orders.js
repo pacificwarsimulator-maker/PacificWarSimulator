@@ -245,11 +245,17 @@ return (!sp || c <= 0)? a: a + (sp.category === 'fighter'? c * sp.airCombat: c *
 }, 0);
 const scramblePower = scrambleCount * 24 * (rdDef?.scrambleMul || 1);
 const attRate = Math.min(0.35, (scramblePower / Math.max(120, scramblePower + escortPower)) * 0.5);
+// 撒布弾（タ弾）: 水平爆撃機への損失率だけ強化（直掩迎撃と同じヘルパー、護衛ありで増分半減）。
+const ki46Ready = (air().CLUSTER_BOMB_KEYS || []).filter((k) => k.startsWith('ki46')).reduce((a, k) => a + (ready[k] || 0), 0);
+const poolMap = Object.fromEntries(fighterKeys.map((k) => [k, ready[k] || 0]));
+const clusterMul = air().clusterBombMulFor ? air().clusterBombMulFor(unit.owner, state.factions?.[unit.owner], poolMap, fl.squadrons, ki46Ready, ki46Ready) : 1;
+const scramblePowerLb = scramblePower * clusterMul;
+const attRateLb = clusterMul > 1 ? Math.min(0.35, (scramblePowerLb / Math.max(120, scramblePowerLb + escortPower)) * 0.5) : attRate;
 let lostTotal = 0;
 Object.keys(fl.squadrons).forEach((k) => {
 const cur = fl.squadrons[k] || 0;
 if (cur <= 0) return;
-const loss = Math.min(cur, Math.round(cur * attRate * (0.7 + rngRandom() * 0.6)));
+const loss = Math.min(cur, Math.round(cur * (air().isLevelBomber?.(k) ? attRateLb : attRate) * (0.7 + rngRandom() * 0.6)));
 fl.squadrons[k] = cur - loss; lostTotal += loss;
 });
 const defLoss = Math.min(scrambleCount, Math.round(scrambleCount * (escortPower / Math.max(120, scramblePower + escortPower)) * 0.35));

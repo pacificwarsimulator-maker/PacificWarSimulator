@@ -48,8 +48,8 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇433・航空機413・陸上装備387の全1233件を収録',
-    all.length === 1233 && byKind('ship') === 433 && byKind('air') === 413 && byKind('ground') === 387,
+  check('兵器図鑑: 艦艇433・航空機409・陸上装備387の全1229件を収録',
+    all.length === 1229 && byKind('ship') === 433 && byKind('air') === 409 && byKind('ground') === 387,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   // 自動生成の「ゲームでの働き」は諸元表の言い換えにすぎないため削除
   // （2026-12-25 解説文検証）。解説（desc）と史実エピソードは全件残す。
@@ -57,8 +57,8 @@ try {
     all.every((e) => e.name && e.desc && e.categoryLabel && !('commentary' in e)));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1233件で全キーが実在兵器',
-    epKeys.length === 1233 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1229件で全キーが実在兵器',
+    epKeys.length === 1229 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
   // 解説文検証の監査（2026-12-25）: 定型締め削除で文末が読点のまま
   // 切れた未完文（ka_tsu・a2n_90・d4y_4）と開発者用語「本型」の残存を防ぐ。
@@ -89,7 +89,7 @@ try {
     const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
     const allCats = flatCats('all');
     check('兵器図鑑: 種別は大分類見出し＋役割順で全33種別が一度ずつ出る',
-      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（433件）', '航空機（413件）', '陸上装備（387件）'])
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（433件）', '航空機（409件）', '陸上装備（387件）'])
       && allCats.length === 33 && new Set(allCats).size === 33
       && JSON.stringify(allCats) === JSON.stringify([
         'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
@@ -134,7 +134,7 @@ try {
     check('兵器図鑑: 種別ドロップダウン描画に見出しと選択状態が届く',
       allSelect.startsWith('<option value="all"')
       && allSelect.includes('<optgroup label="艦艇（433件）">')
-      && allSelect.includes('<optgroup label="航空機（413件）">')
+      && allSelect.includes('<optgroup label="航空機（409件）">')
       && allSelect.includes('<optgroup label="陸上装備（387件）">')
       && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
       && allSelect.indexOf('value="BB"') < allSelect.indexOf('value="fighter"')

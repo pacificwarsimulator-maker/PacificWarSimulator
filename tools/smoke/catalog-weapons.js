@@ -99,36 +99,149 @@ try {
       && pre('us_wpn_p51d').includes('us_wpn_p51b') && pre('us_wpn_f6f5').includes('us_wpn_f6f3') && pre('us_wpn_f4u1d').includes('us_wpn_f4u1')
       && pre('us_wpn_fm2').includes('us_wpn_f4f4') && pre('us_wpn_f8f').includes('us_wpn_f6f5') && pre('us_wpn_sbd5').includes('us_wpn_sbd3')
       && pre('us_wpn_b17g').includes('us_wpn_b17e') && pre('us_wpn_m4a3_76').includes('us_wpn_sherman'));
-    check('if改修キット前提に旧型ノードがある',
-      pre('jp_mod_chiha_long').includes('jp_wpn_chiha') && pre('us_mod_f4u_rocket').includes('us_wpn_f4u1d')
-      && pre('us_mod_b29_inc').includes('us_wpn_b29') && pre('us_mod_m4_jumbo').includes('us_wpn_sherman'));
-    const costSum = (x) => (x?.build?.cost || []).reduce((a, b) => a + b, 0);
-    const ground = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
-    check('改修型の生産コストが旧型以上',
-      costSum(ground.type97_longgun) >= costSum(ground.type97_chiha)
-      && costSum(air.f4u_rocket) >= costSum(air.f4u_corsair)
-      && costSum(air.b29_incendiary) >= costSum(air.b29_superfortress)
-      && costSum(ground.m4_jumbo) >= costSum(ground.m4_sherman));
   }
-  // 現地改修: 資源消費・対象拡大・所有者・クールダウン
-  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
-  st.factions.JP.unlockedTechs = [...(st.factions.JP.unlockedTechs || []), 'jp_wpn_zero_52', 'jp_mod_zero_armor'];
-  st.stockpile.aircraft.zero_52 = 10;
-  const ownBase = st.bases.find((b) => b.owner === 'JP');
-  ownBase.iron = 1000; ownBase.aluminum = 1000;
-  const ironBefore = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.iron || 0), 0);
-  const aluBefore = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.aluminum || 0), 0);
-  const carrierShip = st.fleets.find((fl) => fl.owner === 'JP')?.ships?.[0];
-  if (carrierShip) carrierShip.airUnits = { zero_52: 5 };
-  const refit = tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor');
-  const ironAfter = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.iron || 0), 0);
-  const aluAfter = st.bases.filter((b) => b.owner === 'JP').reduce((a, b) => a + (b.aluminum || 0), 0);
-  check('現地改修が備蓄+艦載機を変換し鉄鋼・アルミを消費',
-    refit.ok && refit.converted === 15 && st.stockpile.aircraft.zero_armor === 10 && carrierShip?.airUnits?.zero_armor === 5
-    && ironBefore - ironAfter === refit.cost.iron && aluBefore - aluAfter === refit.cost.aluminum && refit.cost.iron > 0,
-    JSON.stringify(refit));
-  check('現地改修は連打できず他陣営指定も不可',
-    tree.applyFieldRefit(st, 'JP', 'jp_mod_zero_armor').ok === false && tree.applyFieldRefit(st, 'US', 'jp_mod_zero_armor').ok === false);
+  // 零戦if改修廃止（2026-12-26）: カタログ・キット・技術ノードから消え、
+  // 旧セーブの施工済み機は五二型へ寄り、研究状態は除去される（冪等）
+  {
+    const jpNodes = tree.TECH_TREE_DEFS.JP.map((n) => n.key);
+    const oldSave = {
+      playerSide: 'JP', saveFormatVersion: 3,
+      stockpile: { aircraft: { zero_52: 3, zero_armor: 10, zero_engine: 4 }, weapons: {} },
+      stockpileBySide: { JP: { aircraft: { zero_armor: 2 }, weapons: {} } },
+      bases: [{ id: 'tokyo', owner: 'JP', airUnits: { zero_armor: 6, zero_21: 9 } }],
+      fleets: [{ id: 'f1', owner: 'JP', ships: [{ name: '赤城', classKey: 'akagi_cv', airUnits: { zero_engine: 5 } }],
+        equipmentCargo: { aircraft: { zero_armor: 1 }, weapons: {} } }],
+      airFlights: [{ id: 'fl1', squadrons: { zero_armor: 2, zero_52: 1 } }],
+      factoryQueue: [{ id: 'fq1', owner: 'JP', kind: 'aircraft', itemKey: 'zero_engine', itemName: '零戦 エンジン換装型（if改修）', lotSize: 6 }],
+      factions: { JP: { unlockedTechs: ['jp_wpn_zero_52', 'jp_mod_zero_armor'],
+        activeResearchKeys: ['jp_mod_zero_engine'], techProgress: { jp_mod_zero_armor: 50, jp_wpn_zero_52c: 10 } } },
+      fieldRefitCooldowns: { 'JP:jp_mod_zero_armor': 12, 'JP:jp_mod_chiha_long': 3 },
+      intelCatalog: { US: { aircraft: { zero_armor: { lv: 2, notes: ['防弾'] }, zero_52: { lv: 1, notes: [] } } } },
+      battleLog: ['同じ記録', '同じ記録']
+    };
+    globalThis.SolomonLogistics.migrateRemovedShipClasses(oldSave);
+    const snapshot = JSON.stringify(oldSave);
+    globalThis.SolomonLogistics.migrateRemovedShipClasses(oldSave); // 冪等
+    check('零戦if改修廃止: カタログ・キット・ノードから消え旧セーブは五二型へ移行（冪等）',
+      !air.zero_armor && !air.zero_engine
+      && !tree.WEAPON_MOD_KITS && !tree.applyFieldRefit
+      && !jpNodes.includes('jp_mod_zero_armor') && !jpNodes.includes('jp_mod_zero_engine')
+      && oldSave.stockpile.aircraft.zero_52 === 17 && !('zero_armor' in oldSave.stockpile.aircraft)
+      && oldSave.stockpileBySide.JP.aircraft.zero_52 === 2
+      && oldSave.bases[0].airUnits.zero_52 === 6 && oldSave.bases[0].airUnits.zero_21 === 9
+      && oldSave.fleets[0].ships[0].airUnits.zero_52 === 5
+      && oldSave.fleets[0].equipmentCargo.aircraft.zero_52 === 1
+      && oldSave.airFlights[0].squadrons.zero_52 === 3
+      && oldSave.factoryQueue[0].itemKey === 'zero_52'
+      && oldSave.factoryQueue[0].itemName === air.zero_52.name
+      && JSON.stringify(oldSave.factions.JP.unlockedTechs) === JSON.stringify(['jp_wpn_zero_52'])
+      && oldSave.factions.JP.activeResearchKeys.length === 0
+      && !('jp_mod_zero_armor' in oldSave.factions.JP.techProgress)
+      && oldSave.factions.JP.techProgress.jp_wpn_zero_52c === 10
+      && !('JP:jp_mod_zero_armor' in oldSave.fieldRefitCooldowns)
+      && !('JP:jp_mod_chiha_long' in oldSave.fieldRefitCooldowns)
+      && oldSave.intelCatalog.US.aircraft.zero_52.lv === 2
+      && !('zero_armor' in oldSave.intelCatalog.US.aircraft)
+      && oldSave.battleLog.length === 2
+      && JSON.stringify(oldSave) === snapshot,
+      snapshot);
+  }
+  // 残存if改修4件の廃止（2026-12-26）: 3件は削除、M4は史実型式M4A3E2へ寄せ替え。
+  // 旧セーブの施工・生産済みは改修元／史実型式へ移り、キット技術は消える（冪等）。
+  {
+    const ground = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+    const jpNodes = tree.TECH_TREE_DEFS.JP.map((n) => n.key);
+    const usNodes = tree.TECH_TREE_DEFS.US.map((n) => n.key);
+    const oldSave = {
+      playerSide: 'US', saveFormatVersion: 3,
+      stockpile: { aircraft: { f4u_corsair: 2, f4u_rocket: 10, b29_incendiary: 3 },
+        weapons: { type97_chiha: 1, type97_longgun: 7, m4_jumbo: 8 } },
+      stockpileBySide: {
+        JP: { aircraft: {}, weapons: { type97_longgun: 2 } },
+        US: { aircraft: { b29_incendiary: 2 }, weapons: { m4_jumbo: 4 } }
+      },
+      bases: [{ id: 'tokyo', owner: 'JP', airUnits: { f4u_rocket: 3 },
+        groundUnits: [{ id: 'u1', owner: 'JP', equipment: { type97_longgun: 5 } },
+          { id: 'u2', owner: 'US', equipment: { m4_jumbo: 6 } }] }],
+      fleets: [{ id: 'f1', owner: 'US', ships: [{ name: 'エセックス', classKey: 'essex_cv', airUnits: { f4u_rocket: 2 } }],
+        equipmentCargo: { aircraft: { b29_incendiary: 1 }, weapons: { m4_jumbo: 3 } },
+        troopLoad: [{ id: 't1', owner: 'US', equipment: { m4_jumbo: 2 } }] }],
+      airFlights: [{ id: 'fl1', owner: 'US', squadrons: { f4u_rocket: 2, b29_incendiary: 1 } }],
+      factoryQueue: [
+        { id: 'q1', owner: 'JP', kind: 'ground', itemKey: 'type97_longgun', itemName: '九七式中戦車 長砲身換装型（if改修）', lotSize: 6 },
+        { id: 'q2', owner: 'US', kind: 'aircraft', itemKey: 'f4u_rocket', itemName: 'F4U ロケット・爆装強化型（if改修）', lotSize: 12 },
+        { id: 'q3', owner: 'US', kind: 'aircraft', itemKey: 'b29_incendiary', itemName: 'B-29 焼夷特化型（if改修）', lotSize: 6 },
+        { id: 'q4', owner: 'US', kind: 'ground', itemKey: 'm4_jumbo', itemName: 'M4シャーマン 装甲増強型（if改修）', lotSize: 6 }
+      ],
+      factions: {
+        JP: { unlockedTechs: ['jp_wpn_chiha', 'jp_mod_chiha_long'],
+          activeResearchKeys: ['jp_mod_chiha_long'], techProgress: { jp_mod_chiha_long: 40 } },
+        US: { unlockedTechs: ['us_wpn_sherman', 'us_mod_f4u_rocket', 'us_mod_m4_jumbo'],
+          activeResearchKeys: ['us_mod_b29_inc', 'us_mod_m4_jumbo'],
+          techProgress: { us_mod_f4u_rocket: 30, us_mod_m4_jumbo: 70, us_wpn_m4a3e2: 20 } }
+      },
+      fieldRefitCooldowns: { 'JP:jp_mod_chiha_long': 3, 'US:us_mod_f4u_rocket': 4,
+        'US:us_mod_b29_inc': 5, 'US:us_mod_m4_jumbo': 6 },
+      intelCatalog: {
+        JP: { ground: { type97_longgun: { lv: 2, notes: ['長砲身'] }, type97_chiha: { lv: 1, notes: [] } } },
+        US: { aircraft: { f4u_rocket: { lv: 3, notes: ['ロケット'] } },
+          ground: { m4_jumbo: { lv: 2, notes: ['装甲'] }, m4a3e2_jumbo: { lv: 1, notes: [] } } }
+      },
+      limitedUnitLedger: { US: { 'ground:m4_jumbo': 100, 'ground:m4a3e2_jumbo': 20 } },
+      battleLog: ['同じ記録', '同じ記録']
+    };
+    globalThis.SolomonLogistics.migrateRemovedShipClasses(oldSave);
+    const snapshot = JSON.stringify(oldSave);
+    globalThis.SolomonLogistics.migrateRemovedShipClasses(oldSave); // 冪等
+    const m4Node = tree.TECH_TREE_DEFS.US.find((n) => n.key === 'us_wpn_m4a3e2');
+    check('残存if改修廃止: 3件削除・M4A3E2史実型式化・旧セーブ移行（冪等）',
+      !ground.type97_longgun && !air.f4u_rocket && !air.b29_incendiary && !ground.m4_jumbo
+      && ground.m4a3e2_jumbo?.name === 'M4A3E2シャーマン（ジャンボ）'
+      && ground.m4a3e2_jumbo.build.reqTech === 'us_wpn_m4a3e2'
+      && ground.m4a3e2_jumbo.build.maxYear === 1944
+      && world.limitedCapOf('ground', 'm4a3e2_jumbo')?.total === 254
+      && world.limitedCapOf('ground', 'm4a3e2_jumbo')?.mode === 'lifetime'
+      && world.getProductionWindow('ground', 'm4a3e2_jumbo', 'US')?.maxYear === 1944
+      && m4Node?.prereq.includes('us_wpn_sherman')
+      && !jpNodes.includes('jp_mod_chiha_long')
+      && !['us_mod_f4u_rocket', 'us_mod_b29_inc', 'us_mod_m4_jumbo'].some((k) => usNodes.includes(k))
+      && oldSave.stockpile.aircraft.f4u_corsair === 12
+      && oldSave.stockpile.aircraft.b29_superfortress === 3
+      && oldSave.stockpile.weapons.type97_chiha === 8
+      && oldSave.stockpile.weapons.m4a3e2_jumbo === 8
+      && oldSave.stockpileBySide.JP.weapons.type97_chiha === 2
+      && oldSave.stockpileBySide.US.aircraft.b29_superfortress === 2
+      && oldSave.stockpileBySide.US.weapons.m4a3e2_jumbo === 4
+      && oldSave.bases[0].airUnits.f4u_corsair === 3
+      && oldSave.bases[0].groundUnits[0].equipment.type97_chiha === 5
+      && oldSave.bases[0].groundUnits[1].equipment.m4a3e2_jumbo === 6
+      && oldSave.fleets[0].ships[0].airUnits.f4u_corsair === 2
+      && oldSave.fleets[0].equipmentCargo.aircraft.b29_superfortress === 1
+      && oldSave.fleets[0].equipmentCargo.weapons.m4a3e2_jumbo === 3
+      && oldSave.fleets[0].troopLoad[0].equipment.m4a3e2_jumbo === 2
+      && oldSave.airFlights[0].squadrons.f4u_corsair === 2
+      && oldSave.airFlights[0].squadrons.b29_superfortress === 1
+      && JSON.stringify(oldSave.factoryQueue.map((q) => q.itemKey))
+        === JSON.stringify(['type97_chiha', 'f4u_corsair', 'b29_superfortress', 'm4a3e2_jumbo'])
+      && oldSave.factoryQueue[3].itemName === ground.m4a3e2_jumbo.name
+      && JSON.stringify(oldSave.factions.JP.unlockedTechs) === JSON.stringify(['jp_wpn_chiha'])
+      && oldSave.factions.JP.activeResearchKeys.length === 0
+      && !('jp_mod_chiha_long' in oldSave.factions.JP.techProgress)
+      && JSON.stringify(oldSave.factions.US.unlockedTechs)
+        === JSON.stringify(['us_wpn_sherman', 'us_wpn_m4a3e2'])
+      && JSON.stringify(oldSave.factions.US.activeResearchKeys) === JSON.stringify(['us_wpn_m4a3e2'])
+      && oldSave.factions.US.techProgress.us_wpn_m4a3e2 === 70
+      && !('us_mod_f4u_rocket' in oldSave.factions.US.techProgress)
+      && Object.keys(oldSave.fieldRefitCooldowns).length === 0
+      && oldSave.intelCatalog.JP.ground.type97_chiha.lv === 2
+      && oldSave.intelCatalog.US.aircraft.f4u_corsair.lv === 3
+      && oldSave.intelCatalog.US.ground.m4a3e2_jumbo.lv === 2
+      && oldSave.limitedUnitLedger.US['ground:m4a3e2_jumbo'] === 120
+      && !('ground:m4_jumbo' in oldSave.limitedUnitLedger.US)
+      && oldSave.battleLog.length === 2
+      && JSON.stringify(oldSave) === snapshot,
+      snapshot);
+  }
   // 甲標的: 技術・距離・敵対・再搭載
   const ships = globalThis.SolomonShips;
   {
@@ -1368,7 +1481,7 @@ try {
       && ground.type97_20at.hardAttack >= 6 && ground.type97_20at.hardAttack <= 7
       && ships.SHIP_CLASSES.zuiho_cvl.airCap === 32 && ships.SHIP_CLASSES.oyodo_cl.gunPower === 30
       && ships.SHIP_CLASSES.sargo_ss.torpPower < ships.SHIP_CLASSES.gato_ss.torpPower
-      && air.b26_b.speedKt === 205 && air.zero_armor.defense === 19 && air.f4u_rocket.speedKt === 230);
+      && air.b26_b.speedKt === 205 && air.zero_52.defense === 16 && !air.zero_armor && !air.zero_engine && !air.f4u_rocket && !air.b29_incendiary);
   }
   // AI兵器開発進捗（1935→1948、15日刻み）
   {
@@ -1411,10 +1524,10 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が433/413/387（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が433/409/387（長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
       added.length === 394
       && Object.keys(ships.SHIP_CLASSES).length === 433
-      && Object.keys(air).length === 413
+      && Object.keys(air).length === 409
       && Object.keys(groundAll).length === 387,
       `added=${added.length}`);
     // 各国共通枠トラック削除（2026-12-23）: 国別トラックと旧セーブ付け替え
@@ -2280,6 +2393,8 @@ try {
   const shipsAll2 = globalThis.SolomonShips.SHIP_CLASSES;
   const sig = (o, fields) => fields.map((f) => {
     const v = o?.[f];
+    // 撒布弾特性は日本所有機のみの兵装特性のため同型同性能の比較から除く（2026-12-26）
+    if (f === 'traits' && v) return JSON.stringify(Object.keys(v).filter((k) => k !== 'clusterBomb').sort().map((k) => [k, v[k]]));
     return v && typeof v === 'object' ? JSON.stringify(Object.keys(v).sort().map((k) => [k, v[k]])) : String(v ?? 0);
   }).join('|');
   const airFields = ['category','isStrike','isCapFighter','canRecon','canTorpedo','isSeaplane','isLarge','speedKt','rangeNm','airCombat','defense','reconPower','reconWidthNm','attackKind','bombPower','penetration','antiShipHit','traits','strafePower','levelBombPower','levelBombPen','levelBombHit','reconPriority','reconFallbackOrder'];
@@ -2287,9 +2402,9 @@ try {
   const airBad = airPairs.filter(([a,b]) => !airAll[a] || !airAll[b] || sig(airAll[a], airFields) !== sig(airAll[b], airFields)).map(([a,b]) => `${a}=${b}`);
   check('カタログ整合A案: 航空同型33対が同性能（偵察優先順位含む）', airBad.length === 0, airBad.join(','));
   const gFields = ['category','cargoWeight','speedMul','softAttack','hardAttack','airAttack','coastalAttack','armor','defense','towWeight','towCap','buildPower','needsEmplacement'];
-  const gGroups = [['m4_sherman','uk_sherman_5','cn_m4_sherman','in_sherman'],['bofors_40mm','uk_bofors_40mm','bofors_40_aa_nl','au_bofors_40','th_bofors_40_aa'],['cn_75mm_mountain','bofors_75_m21_mountain','th_bofors_75_mountain'],['uk_25pdr','au_25pdr','in_25pdr'],['uk_bren_lmg','au_bren_lmg'],['uk_2pdr_at','au_2pdr_at'],['uk_valentine_3','in_valentine'],['uk_universal_carrier','in_universal_carrier'],['thompson_smg','uk_thompson_smg'],['uk_vickers_berthier','in_vickers_berthier'],['uk_37in_mountain','in_37in_mountain'],['su_t26','cn_t26'],['m3_stuart','cn_m3_stuart','uk_stuart_1'],['m3_lee','uk_lee_grant'],['uk_vickers_mmg','au_vickers_mmg','th_vickers_hmg']];
+  const gGroups = [['m4_sherman','uk_sherman_5','cn_m4_sherman','in_sherman'],['bofors_40mm','uk_bofors_40mm','bofors_40_aa_nl','au_bofors_40','th_bofors_40_aa'],['cn_75mm_mountain','bofors_75_m21_mountain','th_bofors_75_mountain'],['uk_25pdr','au_25pdr','in_25pdr'],['uk_bren_lmg','au_bren_lmg'],['uk_2pdr_at','au_2pdr_at'],['uk_valentine_3','in_valentine'],['uk_universal_carrier','in_universal_carrier'],['thompson_smg','uk_thompson_smg'],['uk_vickers_berthier','in_vickers_berthier'],['uk_37in_mountain','in_37in_mountain'],['su_t26','cn_t26'],['m3_stuart','cn_m3_stuart','uk_stuart_1'],['m3_lee','uk_lee_grant'],['uk_vickers_mmg','au_vickers_mmg','th_vickers_hmg'],['m4a3_76','su_m4a2_76_sherman']];
   const gBad = gGroups.filter((g) => g.some((k) => !groundAll2[k]) || new Set(g.map((k) => sig(groundAll2[k], gFields))).size !== 1).map((g) => g.join('='));
-  check('カタログ整合A案: 陸上同型15系統が同性能（シャーマン英印のコスト逆転も解消）',
+  check('カタログ整合A案: 陸上同型16系統が同性能（シャーマン英印のコスト逆転も解消）',
     gBad.length === 0 && JSON.stringify(groundAll2.in_sherman.build.cost) === JSON.stringify(groundAll2.uk_sherman_5.build.cost), gBad.join(','));
   const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
   check('カタログ整合A案: 砲撃力は斉射総量・貫通は口径の質（モンタナ124=大和124、貫通42<46）',
@@ -2329,5 +2444,52 @@ try {
   check('カタログ整合監査: バサースト級RIN型に対潜改装候補が残り到達値を揃えられる',
     (shipsAll2.rin_bathurst_corvette.refitOptions || []).includes('asw_upgrade'));
 } catch (e) { check('カタログ整合A案回帰', false, e.stack); }
+
+
+// エムチャ＋撒布弾 2026-12-26 回帰
+try {
+  const tree2 = globalThis.SolomonTechTree;
+  const airApi = globalThis.SolomonAircraft;
+  const ground2 = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+  const emcha = ground2.su_m4a2_76_sherman;
+  const catAt = (year) => world.getAvailableGroundCatalog({ eraYear: year, factions: { SU: { unlockedTechs: [] } } }, 'SU').some((c) => c.weaponKey === 'su_m4a2_76_sherman');
+  check('エムチャ: SU供与型・原機同値・1944〜45年のみ・生涯上限240・入手経路あり',
+    emcha?.owner === 'SU' && emcha.softAttack === 20 && emcha.hardAttack === 28 && emcha.armor === 14
+    && emcha.build.minYear === 1944 && emcha.build.maxYear === 1945 && emcha.build.buildDays === 30
+    && !emcha.build.reqTech && !emcha.build.dev && !emcha.procurement?.owner
+    && world.limitedCapOf('ground', 'su_m4a2_76_sherman')?.total === 240
+    && world.limitedCapOf('ground', 'su_m4a2_76_sherman')?.mode === 'lifetime'
+    && !catAt(1943) && catAt(1944) && catAt(1945) && !catAt(1946));
+  const node = tree2.TECH_TREE_DEFS.JP.find((n) => n.key === 'jp_air_cluster_bomb');
+  const fact = { unlockedTechs: ['jp_air_cluster_bomb'] };
+  tree2.recalculateFactionModifiers(fact, 'JP');
+  const traitKeys = Object.keys(airApi.AIRCRAFT_TYPES).filter((k) => airApi.AIRCRAFT_TYPES[k].traits?.clusterBomb).sort();
+  check('撒布弾: 1943年技術・効果1.20・対象27キーちょうど（派生継承漏れなし）',
+    node?.minYear === 1943 && node.effect.clusterBombMul === 1.20
+    && fact.techBonuses.clusterBombMul === 1.20
+    && JSON.stringify(traitKeys) === JSON.stringify([...airApi.CLUSTER_BOMB_KEYS].sort())
+    && traitKeys.length === 27
+    && !['j1n_gekko', 'ki74', 'c5m_98', 'ki15', 'th_ki43', 'man_ki43'].some((k) => traitKeys.includes(k)));
+  const lb = { b17_g: 20 }, lbEsc = { b17_g: 20, p51_mustang: 8 };
+  const mul = airApi.clusterBombMulFor;
+  check('撒布弾: 迎撃倍率は水平爆撃機のみ・護衛で半減・按分・所有者JP限定',
+    Math.abs(mul('JP', fact, { zero_52: 12 }, lb) - 1.20) < 1e-9
+    && Math.abs(mul('JP', fact, { zero_52: 12 }, lbEsc) - 1.10) < 1e-9
+    && Math.abs(mul('JP', fact, { zero_52: 6, a5m_96: 6 }, lb) - 1.10) < 1e-9
+    && mul('JP', fact, { zero_52: 12 }, { sbd_5: 12 }) === 1
+    && mul('JP', fact, { zero_52: 12 }, { p51_mustang: 12 }) === 1
+    && mul('JP', fact, { zero_52: 12 }, { c47: 12 }) === 1
+    && mul('JP', { techBonuses: {} }, { zero_52: 12 }, lb) === 1
+    && mul('TH', fact, { zero_52: 12 }, lb) === 1
+    && airApi.clusterGroundMulFor('JP', fact) === 1.10
+    && airApi.clusterGroundMulFor('US', fact) === 1);
+  const wikiSrc2 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const airSrc = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
+  const standingSrc = fs.readFileSync(path.join(root, 'game/air-standing-orders.js'), 'utf8');
+  check('撒布弾: 直掩・防空戦闘・対地・弾薬消費へ配線されwikiに明記',
+    airSrc.includes('attRateLb') && standingSrc.includes('clusterBombMulFor')
+    && airSrc.includes('clusterGroundMulFor') && airSrc.includes('clusterCount * 0.5')
+    && wikiSrc2.includes('撒布弾（タ弾・三号爆弾）') && wikiSrc2.includes('エムチャ'));
+} catch (e) { check('エムチャ＋撒布弾回帰', false, e.stack); }
 
 };

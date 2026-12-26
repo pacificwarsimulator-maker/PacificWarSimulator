@@ -257,8 +257,6 @@
       const details = treeApi?.getNodeEffectDetails ? treeApi.getNodeEffectDetails(selNode, side, fState) : { lines: [], exclusiveNames: [], leadsToNames: [] };
       const rowsHtml = details.lines.map((ln) => `<div class="hoi-insp-row"><div><span style="font-size:9px;color:#7dd3fc;">[${cleanLabel(ln.cat)}]</span> <b>${cleanLabel(ln.label)}</b></div><div style="font-size:9.5px;color:#cbd5e1;">${ln.detail}</div></div>`).join('') || `<div class="hoi-insp-row"><div style="font-size:9.5px;color:#cbd5e1;">${selNode.desc}</div></div>`;
       const exWarnHtml = details.exclusiveNames.length ? `<div class="hoi-insp-row warn" style="grid-column:1 / -1;"><b style="color:#fbbf24;">[注意] 排他分岐:</b> この${isDoc ? '戦訓' : '技術'}を選ぶと、「<b>${details.exclusiveNames.join('・')}</b>」は永久に選べなくなります。</div>` : '';
-      const kit = treeApi?.WEAPON_MOD_KITS?.[selNode.key];
-      const kitHtml = kit ? `<div style="font-size:9.5px;color:#fde68a;margin-top:4px;"><b>仮想改修:</b> ${kit.label}（${kit.tradeoff}）生産組み込み可 ${unl ? `<button type="button" class="chip ok" style="padding:2px 8px;" data-refit-kit="${selNode.key}">現地改修（最大24・鉄鋼/アルミ消費・5ターン間隔）</button>` : '（開発完了で現地改修可）'}</div>` : '';
       const prereqNames = (selNode.prereq || []).map((pk) => { const pn = nodes.find((x) => x.key === pk); const got = isDoc ? fState.unlockedDoctrines.includes(pk) : fState.unlockedTechs.includes(pk); return `${pn ? pn.name : '前提研究'}${got ? '（達成済）' : '（未達成）'}`; });
       const prereqHtml = prereqNames.length ? `<div style="font-size:9.5px;color:#fcd34d;margin-top:4px;"><b>前提:</b> ${prereqNames.join(' ／ ')}</div>` : '';
       const descHtml = `<div style="font-size:9.5px;color:#cbd5e1;margin-top:4px;">${selNode.desc || ''}</div>`;
@@ -271,7 +269,7 @@
         : (prereqOk && yearOk) ? `<button type="button" class="chip ${isFocused ? 'active' : 'ok'}" style="padding:4px 10px;" data-tech-focus="${selNode.key}">${isFocused ? '★ 研究中（解除する）' : '▶ この技術を研究枠に指定'}</button>`
         : `<span style="color:#94a3b8;font-size:10px;">開放条件: ${selNode.minYear}年以降・前提達成</span>`;
 
-      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${descHtml}${prereqHtml}${leadsHtml}${lineageHtml}${kitHtml}</div>`;
+      inspectorHtml = `<div class="hoi-inspector"><div class="hoi-insp-head"><div><b style="color:#fff3c4;font-size:11.5px;">[詳細] ${selNode.name}</b> <span style="font-size:9.5px;color:#7dd3fc;">（基準年: ${selNode.minYear}年〜 / ${isDoc ? `必要戦訓: ${selNode.costPts}pt` : `研究期間: ${selNode.requiredDays}日`}）</span></div><div>${inspActionHtml}</div></div><div class="hoi-insp-grid">${rowsHtml}${exWarnHtml}</div>${descHtml}${prereqHtml}${leadsHtml}${lineageHtml}</div>`;
     }
 
     const prevVp = $('hoi-tree-viewport'); if (prevVp) { treeScrollLeft = prevVp.scrollLeft || 0; treeScrollTop = prevVp.scrollTop || 0; }
@@ -284,7 +282,6 @@
     bindAll(body, 'data-doc-branch', (br, el) => { activeDoctrineBranch = br; const colIdx = Number(el?.dataset?.scrollCol || 0); treeScrollLeft = Math.max(0, colIdx * 208 - 20); treeScrollTop = 0; renderTechModal(ctxObj); const vp = $('hoi-tree-viewport'); if (vp) vp.scrollLeft = treeScrollLeft; });
     bindAll(body, 'data-torp-key', (k) => { treeNotice = ''; const r = api.setManualTorpedoType(fState, side, k); if (r.ok) { addStratLog(`航空魚雷の標準配備を「${r.spec.name}」へ切り替えました。`, 'tech'); renderTechModal(ctxObj); } });
     bindAll(body, 'data-doc-key', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.unlockDoctrineByPlayer(fState, side, k, strategicState.eraYear); if (!r.ok) { treeNotice = r.reason; renderTechModal(ctxObj); return; } addStratLog(`【戦訓確立】「${r.node.name}」を採用しました！`, 'tech'); renderTechModal(ctxObj); });
-    bindAll(body, 'data-refit-kit', (k) => { treeNotice = ''; const r = treeApi.applyFieldRefit(strategicState, side, k); if (!r.ok) treeNotice = r.reason; else addStratLog(r.summary, 'tech'); renderTechModal(ctxObj); });
     bindAll(body, 'data-tech-focus', (k) => { treeNotice = ''; selectedTreeNodeKey = k; const r = api.toggleResearchFocus(fState, side, k, strategicState.eraYear); if (!r.ok) treeNotice = r.reason; renderTechModal(ctxObj); ctxObj.updateAll?.(); });
 
     attachTreeDragScroll($('hoi-tree-viewport'));
