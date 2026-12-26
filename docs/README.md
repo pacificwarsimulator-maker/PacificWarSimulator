@@ -281,3 +281,6 @@
 - [if-refit-removal-remaining-2026-12-26.md](if-refit-removal-remaining-2026-12-26.md)
 - [sherman-variants-ta-bomb-2026-12-26.md](sherman-variants-ta-bomb-2026-12-26.md)
 - [emcha-ta-bomb-implementation-2026-12-26.md](emcha-ta-bomb-implementation-2026-12-26.md)
+- [strafing-parked-aircraft-check-2026-12-26.md](strafing-parked-aircraft-check-2026-12-26.md)
+
+- [strafing-parked-aircraft-fix-2026-12-26.md](strafing-parked-aircraft-fix-2026-12-26.md)

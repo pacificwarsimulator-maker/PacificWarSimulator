@@ -1205,7 +1205,7 @@
     return burnFuel + burnAmmo + burnFood > 0;
   }
 
-  function resolveBaseAirStrike(flight, targetBase, originUnit, phase = 'day', factions = null, intelCatalog = null, turn = 1, eraYear = null, intelTurn = null) {
+  function resolveBaseAirStrike(flight, targetBase, originUnit, phase = 'day', factions = null, intelCatalog = null, turn = 1, eraYear = null, intelTurn = null, playerSide = null) {
     const logs = [], logistics = global.SolomonLogistics;
     if (!targetBase || targetBase.owner === flight.owner || logistics?.isAlliedFaction?.(flight.owner, targetBase.owner)) return [`${flight.name}が目標地点へ到達しましたが、攻撃対象の敵拠点が存在しません。`];
 
@@ -1221,7 +1221,8 @@
     const capMsg = resolveCapInterception(flight, 'base', targetBase, defSpec.radarRangeNm || 0, 1.0, phase, intelCatalog, '防空電探', attFact, defFact, turn);
     if (capMsg) logs.push(capMsg);
 
-    const aaShotDown = applyAaAttrit(flight, defSpec.aaPower || 15, isFighterSweep ? 270 : 340, isFighterSweep ? 0.50 : 0.42, attFact, intelCatalog, targetBase.owner, `${targetBase.short}基地防空砲火での撃墜戦果から機体防御・弱点を解明`, isFighterSweep);
+    // 護衛戦闘機も掃射に寄与するため（2026-12-26）、標準編隊でも対空砲火の対象に含める。
+    const aaShotDown = applyAaAttrit(flight, defSpec.aaPower || 15, isFighterSweep ? 270 : 340, isFighterSweep ? 0.50 : 0.42, attFact, intelCatalog, targetBase.owner, `${targetBase.short}基地防空砲火での撃墜戦果から機体防御・弱点を解明`, true);
     if (aaShotDown > 0) {
       targetBase.ammo = Math.max(0, (targetBase.ammo || 0) - Math.min(targetBase.ammo || 0, Math.max(4, aaShotDown * 3)));
       logs.push(`・${targetBase.short}の対空砲火により${isFighterSweep ? '低空銃撃機' : '攻撃隊'}${logistics?.approxAirLossText?.(aaShotDown) || '数機'}を撃墜と報告！`);
@@ -1236,13 +1237,13 @@
       const sp = AIRCRAFT_TYPES[k], tr = sp?.traits || {};
       if (cnt <= 0 || !sp) return;
       if (isEscortFighter(k)) {
-        // 撒布弾: 対象機の飛行場・対地掃射寄与×1.10。通常攻撃隊の護衛対象機も
-        // タ弾投下分だけ弱く寄与する（係数0.35）。対艦（resolveAirStrike）には効かせない。
+        // 護衛戦闘機の掃射寄与（2026-12-26）: 標準編隊でも制空確保後・帰路の
+        // 飛行場掃射として係数0.35で寄与する。掃射特性持ちは0.65、戦闘機のみ
+        // 編隊は1.15。係数は最大の1つだけ適用し、撒布弾（タ弾）取得時の対象機は
+        // 寄与×1.10を1回だけ掛ける（二重計上しない）。対艦には効かせない。
         const clusterActive = Boolean(tr.clusterBomb) && hasClusterBombTech(flight.owner, attFact);
-        if (isFighterSweep || tr.strafeBonus || clusterActive) {
-          const coef = isFighterSweep ? 1.15 : (tr.strafeBonus ? 0.65 : 0.35);
-          strafePower += cnt * (sp.strafePower || sp.bombPower || 12) * (tr.strafeBonus || 1.0) * coef * (clusterActive ? clusterGroundMulFor(flight.owner, attFact) : 1);
-        }
+        const coef = isFighterSweep ? 1.15 : (tr.strafeBonus ? 0.65 : 0.35);
+        strafePower += cnt * (sp.strafePower || sp.bombPower || 12) * (tr.strafeBonus || 1.0) * coef * (clusterActive ? clusterGroundMulFor(flight.owner, attFact) : 1);
         return;
       }
       totalBombPower += cnt * (sp.levelBombPower ?? sp.bombPower) * (bombSpec.powerMul || 1.0) * techBombMul * (sp.category === 'diveBomber' ? 1.15 : sp.category === 'levelBomber' ? 0.95 : 0.90) * (0.82 + rngRandom() * 0.36);
@@ -1273,15 +1274,32 @@
 
     let destroyedPlanes = 0;
     const destroyedDetail = [];
+    const parkedBefore = targetBase.airUnits ? Object.values(targetBase.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0) : 0;
     if (targetBase.airUnits) {
-      const killProb = Math.min(0.45, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 1350) * (1 - (defSpec.bunkerBonus || 0)) * (mode === 'airfield' ? 1.15 : 0.45));
+      // 上限張り付き緩和（2026-12-26）: 上限0.45→0.30、除数1350→2400。
+      // 大規模攻撃でも掩体・撒布弾・対空砲火の差が残る水準にする。
+      const killProb = Math.min(0.30, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400) * (1 - (defSpec.bunkerBonus || 0)) * (mode === 'airfield' ? 1.15 : 0.45));
       Object.entries(targetBase.airUnits).forEach(([k, cnt]) => {
         let lost = 0;
         for (let i = 0; i < cnt; i++) if (rngRandom() < killProb) lost++;
         if (lost > 0) { targetBase.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost; destroyedDetail.push(`${AIRCRAFT_TYPES[k]?.short || k} ${lost}機`); logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 2, `${targetBase.short}空襲時の地上炎上撃破報告により駐留機種を確認`); }
       });
     }
-    if (destroyedPlanes > 0) logs.push(`・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上撃破と報告（機種内訳は未確認）！`);
+    // 駐機被害の報告（2026-12-26）: 撃破ゼロでも1行出す。攻撃側には駐機の有無を
+    // 漏らさない同一文面とし、防御側がプレイヤー（同盟含む）の場合は自軍損害として
+    // 正確な機数・内訳を出す。攻撃側の戦果は概数表示を維持する。
+    const defenderIsPlayerSide = Boolean(playerSide) && (targetBase.owner === playerSide || logistics?.isAlliedFaction?.(targetBase.owner, playerSide));
+    if (destroyedPlanes > 0) {
+      logs.push(defenderIsPlayerSide
+        ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機${destroyedPlanes}機（${destroyedDetail.join('、')}）を地上で喪失しました。`
+        : `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上撃破と報告（機種内訳は未確認）！`);
+    } else if (defenderIsPlayerSide) {
+      logs.push(parkedBefore > 0
+        ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}を受けましたが、駐機被害はありませんでした（駐機${parkedBefore}機は無事）。`
+        : `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}を受けましたが、駐機機がなく駐機被害はありませんでした。`);
+    } else {
+      logs.push(`・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}による駐機被害は確認されず（駐機の有無・被害の有無は未確認）。`);
+    }
 
     let totalCas = 0, destroyedEq = 0;
     if (Array.isArray(targetBase.groundUnits) && targetBase.groundUnits.length > 0) {
@@ -1303,7 +1321,7 @@
     if (totalCas > 0) logs.push(`・地上施設・陣地への${isFighterSweep ? '機銃掃射' : '爆撃'}により守備部隊へ${logistics?.approxMenText?.(totalCas) || '多数'}の損害・指揮混乱を与えたと推定（士気低下${destroyedEq > 0 ? '・軽火器/機銃の破損も確認' : ''}）。`);
 
     const burnedSup = burnBaseSupplies(targetBase, totalGroundStrike, bunkerMit, isFighterSweep ? 0.35 : 1.0, logs);
-    const strikeNotes = [rwAdd > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(targetBase.runwayDamage) || '損傷'}と推定` : '', destroyedPlanes > 0 ? `地上駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}撃破と報告` : '', totalCas > 0 ? `地上部隊へ${isFighterSweep ? '機銃掃射' : '爆撃'}損害確認` : '', burnedSup ? '集積所炎上確認' : '', aaShotDown > 0 ? '対空砲火確認' : ''].filter(Boolean);
+    const strikeNotes = [rwAdd > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(targetBase.runwayDamage) || '損傷'}と推定` : '', destroyedPlanes > 0 ? `地上駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}撃破と報告` : '駐機被害は確認されず', totalCas > 0 ? `地上部隊へ${isFighterSweep ? '機銃掃射' : '爆撃'}損害確認` : '', burnedSup ? '集積所炎上確認' : '', aaShotDown > 0 ? '対空砲火確認' : ''].filter(Boolean);
     logistics?.recordBaseIntelSnapshot?.(targetBase, flight.owner, { turn, intelTurn: intelTurn ?? turn, eraYear: eraYear ?? undefined, reconDoctrine: factions?.[flight.owner]?.reconDoctrine || null, sigintBonus: factions?.[flight.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: flight.shortName || flight.name, detailLevel: 2, isCombatReport: true, runwayDamageKnown: rwAdd > 0 ? targetBase.runwayDamage : null, combatReportText: strikeNotes.length ? strikeNotes.join('・') : `${isFighterSweep ? '銃撃' : '爆撃'}実施（地上被害詳細不明）` });
 
     if (sumSquadrons(flight.squadrons) > 0) logs.push(`・襲撃終了後、残存機は${bearing}方向へ離脱しました。`);
@@ -1543,7 +1561,7 @@
               if (isPlayer || strikeFleet.owner === playerSide || logistics?.isAlliedFaction?.(fl.owner, playerSide) || logistics?.isAlliedFaction?.(strikeFleet.owner, playerSide)) { logs.push(...sLogs); combatMarkers.push({ lat: strikeFleet.lat, lon: strikeFleet.lon, label: `${fl.waveType === 'fighter_only' ? '銃撃' : '空襲'}:${strikeFleet.short}`, kind: 'airstrike' }); }
             } else if (strikeBase) {
               if (strikeBase.knownBy) strikeBase.knownBy[fl.owner] = true;
-              const bLogs = resolveBaseAirStrike(fl, strikeBase, origin, phase, factions, intelCatalog, turn, eraYear, intelTurnBase ?? (turn > 72 ? Math.floor(turn / 72) : turn));
+              const bLogs = resolveBaseAirStrike(fl, strikeBase, origin, phase, factions, intelCatalog, turn, eraYear, intelTurnBase ?? (turn > 72 ? Math.floor(turn / 72) : turn), playerSide);
               if (isPlayer || strikeBase.owner === playerSide || logistics?.isAlliedFaction?.(fl.owner, playerSide) || logistics?.isAlliedFaction?.(strikeBase.owner, playerSide)) { logs.push(...bLogs); combatMarkers.push({ lat: strikeBase.lat, lon: strikeBase.lon, label: `${fl.waveType === 'fighter_only' ? '拠点銃撃' : '拠点空襲'}:${strikeBase.short}`, kind: 'airstrike' }); }
             } else if (isPlayer) logs.push(`・${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             fl.status = 'returning';

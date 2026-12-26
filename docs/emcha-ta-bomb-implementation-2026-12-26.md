@@ -62,3 +62,10 @@
 - push直前に `npm install` 後 `eslint data game map ui tools` とスモーク全件（`node tools/smoke-test.js`）を再実行する。スモークのシード再現性の揺れが出た場合は再実行で切り分ける。
 - push形式：`/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`（承認カードは本人が承認）。
 - push後にmain先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できない場合は未確認と明記する。
+
+### push結果（2026-12-26 23:24 JST）
+- コミット `0f5d54cbd5b8de709eaa6ca77e62f6844d921de3`（main、承認カード承認済み）。メッセージ：「if改修廃止とエムチャ・タ弾技術「撒布弾」の実装（カタログ1,229件）」。
+- push対象21ファイル（変更17＋新規4）。push前にmain先頭 `58f0f63` を確認し、push後にmain先頭が `0f5d54c` になっていることを読み戻して確認した。新バージョンは `v=20261226-my4hv9vn`、374拠点、カタログ全1,229件、登録済みイラスト85枚。
+- push直前検証：`npm install` 後 `eslint data game map ui tools` でESLintクリーン、スモーク全セクション合格（「全て合格」、実時間約3分）。シード再現性の揺れは出なかった。
+- 公開ページは応答しスタート画面が表示されるが、取得コピーにバージョン文字列が含まれないため、新バージョンの配信そのものは未確認。CI緑化もActions結果の読み取り手段がこの経路にないため未確認。実機・実ブラウザ目視も未確認。
+- 未pushで残るのは本記録のこのpush結果追記のみ（次回pushに含められる）。`.github/workflows/smoke-test.yml` の作業コピー側との乖離（GitHub側のESLintステップが作業コピーに無い）は従来どおり残る。

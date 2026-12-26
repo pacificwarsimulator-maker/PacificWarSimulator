@@ -2492,4 +2492,21 @@ try {
     && wikiSrc2.includes('撒布弾（タ弾・三号爆弾）') && wikiSrc2.includes('エムチャ'));
 } catch (e) { check('エムチャ＋撒布弾回帰', false, e.stack); }
 
+// 駐機機掃射被害の修正1〜3 2026-12-26 回帰
+try {
+  const airSrc3 = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
+  const wikiSrc3 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('駐機掃射: 護衛戦闘機は係数0.35で寄与し掃射特性0.65・戦闘機のみ1.15と二重計上しない',
+    airSrc3.includes("const coef = isFighterSweep ? 1.15 : (tr.strafeBonus ? 0.65 : 0.35);")
+    && airSrc3.includes('clusterActive ? clusterGroundMulFor(flight.owner, attFact) : 1'));
+  check('駐機掃射: 撃破率上限0.30・除数2400で上限張り付きを緩和',
+    airSrc3.includes('Math.min(0.30, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400)'));
+  check('駐機掃射: 撃破ゼロでも報告行・攻撃側は駐機有無を漏らさず防御側プレイヤーは正確表示',
+    airSrc3.includes('駐機被害は確認されず（駐機の有無・被害の有無は未確認）')
+    && airSrc3.includes('自軍駐機${destroyedPlanes}機（${destroyedDetail.join')
+    && airSrc3.includes('駐機被害はありませんでした')
+    && airSrc3.includes('playerSide);')
+    && wikiSrc3.includes('駐機被害は確認されず'));
+} catch (e) { check('駐機機掃射修正1〜3回帰', false, e.stack); }
+
 };
