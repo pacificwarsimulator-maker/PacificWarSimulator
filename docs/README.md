@@ -274,3 +274,4 @@
 - [manchukuo-army-audit-2026-12-26.md](manchukuo-army-audit-2026-12-26.md)
 - [kongo-art-register-2026-12-26.md](kongo-art-register-2026-12-26.md)
 - [kongo-refit2-art-register-2026-12-26.md](kongo-refit2-art-register-2026-12-26.md)
+- [kongo-1944-art-register-2026-12-26.md](kongo-1944-art-register-2026-12-26.md)

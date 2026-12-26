@@ -2129,8 +2129,8 @@ try {
     // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
     // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 31
-      && Object.keys(manifest.shipFire).length === 28
+      Object.keys(manifest.ship).length === 32
+      && Object.keys(manifest.shipFire).length === 29
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 2
       && Object.keys(manifest.shipRefitFire).length === 2
@@ -2172,9 +2172,9 @@ try {
         && !alfHtml.includes('<img'));
     }
     // 金剛型第一次改装イラスト登録（2026-12-26）: 図鑑は通常絵のみ、
-    // 艦艇詳細は火災あり・大破で火災絵。第二次改装後は別艦級で
-    // 別絵を登録し、1944年（対空強化）は未登録のため現行SVGへ
-    // フォールバックする。第一次改装絵が他時期へ漏れないことと
+    // 艦艇詳細は火災あり・大破で火災絵。第二次改装後・1944年
+    // （対空強化）は別艦級で別絵を登録済み。第一次改装絵が
+    // 他時期へ漏れないことと
     // 3時期の表示名も固定する
     {
       const kongo1935 = all.find((e) => e.kind === 'ship' && e.key === 'kongo_1935_bb');
@@ -2217,9 +2217,10 @@ try {
         && manifest.ship.kongo_bb && manifest.shipFire.kongo_bb
         && manifest.ship.kongo_1935_bb[2] !== manifest.ship.kongo_bb[2]
         && manifest.shipFire.kongo_1935_bb[2] !== manifest.shipFire.kongo_bb[2]
-        && !manifest.ship.kongo_1944_bb && !manifest.shipFire.kongo_1944_bb
+        && manifest.ship.kongo_1944_bb && manifest.shipFire.kongo_1944_bb
+        && manifest.ship.kongo_1935_bb[2] !== manifest.ship.kongo_1944_bb[2]
+        && manifest.shipFire.kongo_1935_bb[2] !== manifest.shipFire.kongo_1944_bb[2]
         && kongoLaterHtml.every((html) => !html.includes('kongo_1935_bb'))
-        && !kongoLaterHtml[1].includes('<img')
         && kongoCalm.includes('src="assets/weapon-art/ship/kongo_1935_bb.svg?v=')
         && kongoHit.includes('src="assets/weapon-art/ship/kongo_1935_bb.svg?v=')
         && kongoBurning.includes('src="assets/weapon-art/ship/kongo_1935_bb_fire.svg?v=')
@@ -2231,7 +2232,7 @@ try {
     }
     // 金剛型第二次改装イラスト登録（2026-12-26）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵。第一次改装・1944年対空強化へ
-    // 漏れず、1944年は未登録のため現行SVGへフォールバックする
+    // 漏れないこと（1944年も別絵を登録済み）
     {
       const kongoRefit2 = all.find((e) => e.kind === 'ship' && e.key === 'kongo_bb');
       const kongoRefit2Html = enc.detailHtml(kongoRefit2);
@@ -2271,10 +2272,11 @@ try {
         && manifest.ship.kongo_bb[2] !== manifest.shipFire.kongo_bb[2]
         && manifest.ship.kongo_bb[2] !== manifest.ship.kongo_1935_bb[2]
         && manifest.shipFire.kongo_bb[2] !== manifest.shipFire.kongo_1935_bb[2]
-        && !manifest.ship.kongo_1944_bb && !manifest.shipFire.kongo_1944_bb
+        && manifest.ship.kongo_1944_bb && manifest.shipFire.kongo_1944_bb
+        && manifest.ship.kongo_bb[2] !== manifest.ship.kongo_1944_bb[2]
+        && manifest.shipFire.kongo_bb[2] !== manifest.shipFire.kongo_1944_bb[2]
         && kongoOtherHtml.every((html) => !html.includes('ship/kongo_bb.svg')
           && !html.includes('ship/kongo_bb_fire.svg'))
-        && !kongoOtherHtml[1].includes('<img')
         && kongoRefit2Calm.includes('src="assets/weapon-art/ship/kongo_bb.svg?v=')
         && kongoRefit2Hit.includes('src="assets/weapon-art/ship/kongo_bb.svg?v=')
         && kongoRefit2Burning.includes('src="assets/weapon-art/ship/kongo_bb_fire.svg?v=')
@@ -2283,6 +2285,59 @@ try {
         && kongoRefit2Burning.includes('dataset.artFallback')
         && kongoRefit2Burning.includes("this.src='assets/weapon-art/ship/kongo_bb.svg?v=")
         && !kongoRefit2Catalog.includes('<img') && kongoRefit2Catalog.includes('<svg'));
+    }
+    // 金剛型1944年対空強化イラスト登録（2026-12-26）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵。第一次・第二次改装へ漏れない
+    {
+      const kongo1944 = all.find((e) => e.kind === 'ship' && e.key === 'kongo_1944_bb');
+      const kongo1944Html = enc.detailHtml(kongo1944);
+      const kongoEarlierHtml = ['kongo_1935_bb', 'kongo_bb']
+        .map((k) => enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === k)));
+      const mkKongo1944 = (hp, fire = 0) => ({ classKey: 'kongo_1944_bb',
+        parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+      const kongo1944Layout = kongo1944.spec.layout || 'bb';
+      const kongo1944Calm = ryujoUi.buildShipDetailArt(kongo1944Layout,
+        mkKongo1944(100), '金剛型高速戦艦（対空強化）');
+      const kongo1944Hit = ryujoUi.buildShipDetailArt(kongo1944Layout,
+        mkKongo1944(85), '金剛型高速戦艦（対空強化）');
+      const kongo1944Burning = ryujoUi.buildShipDetailArt(kongo1944Layout,
+        mkKongo1944(100, 1), '金剛型高速戦艦（対空強化）');
+      const kongo1944Heavy = ryujoUi.buildShipDetailArt(kongo1944Layout,
+        mkKongo1944(40), '金剛型高速戦艦（対空強化）');
+      const kongo1944Catalog = ryujoUi.buildShipCatalogArt(kongo1944Layout,
+        'kongo_1944_bb', '金剛型高速戦艦（対空強化）');
+      check('兵器イラスト: 金剛型（対空強化）は図鑑で通常絵のみ・他時期へ漏れない',
+        shipClasses.kongo_1944_bb.name === '金剛型高速戦艦（対空強化）'
+        && !shipClasses.kongo_1944_bb.artRefitMod
+        && kongo1944Html.includes('src="assets/weapon-art/ship/kongo_1944_bb.svg?v=')
+        && !kongo1944Html.includes('kongo_1944_bb_fire.svg')
+        && kongo1944Html.includes('36cm連装砲×4基(8門)')
+        && kongo1944Html.includes('15cm単装副砲×8')
+        && kongo1944Html.includes('12.7cm連装高角砲×6基(12門)')
+        && kongo1944Html.includes('25mm機銃群')
+        && kongo1944Html.includes('width="1280" height="480"')
+        && kongo1944Html.includes('alt="金剛型高速戦艦（対空強化）のイラスト"')
+        && (kongo1944Html.match(/<img/g) || []).length === 1
+        && manifest.path('ship', 'kongo_1944_bb', false)
+          === `assets/weapon-art/ship/kongo_1944_bb.svg?v=${manifest.ship.kongo_1944_bb[2]}`
+        && manifest.path('ship', 'kongo_1944_bb', true)
+          === `assets/weapon-art/ship/kongo_1944_bb_fire.svg?v=${manifest.shipFire.kongo_1944_bb[2]}`
+        && JSON.stringify(manifest.size('ship', 'kongo_1944_bb', false)) === '[1280,480]'
+        && JSON.stringify(manifest.size('ship', 'kongo_1944_bb', true)) === '[1280,480]'
+        && manifest.ship.kongo_1944_bb[2] !== manifest.shipFire.kongo_1944_bb[2]
+        && manifest.ship.kongo_1944_bb[2] !== manifest.ship.kongo_1935_bb[2]
+        && manifest.ship.kongo_1944_bb[2] !== manifest.ship.kongo_bb[2]
+        && manifest.shipFire.kongo_1944_bb[2] !== manifest.shipFire.kongo_1935_bb[2]
+        && manifest.shipFire.kongo_1944_bb[2] !== manifest.shipFire.kongo_bb[2]
+        && kongoEarlierHtml.every((html) => !html.includes('kongo_1944_bb'))
+        && kongo1944Calm.includes('src="assets/weapon-art/ship/kongo_1944_bb.svg?v=')
+        && kongo1944Hit.includes('src="assets/weapon-art/ship/kongo_1944_bb.svg?v=')
+        && kongo1944Burning.includes('src="assets/weapon-art/ship/kongo_1944_bb_fire.svg?v=')
+        && kongo1944Heavy.includes('src="assets/weapon-art/ship/kongo_1944_bb_fire.svg?v=')
+        && kongo1944Burning.includes('alt="金剛型高速戦艦（対空強化）のイラスト（火災・大破）"')
+        && kongo1944Burning.includes('dataset.artFallback')
+        && kongo1944Burning.includes("this.src='assets/weapon-art/ship/kongo_1944_bb.svg?v=")
+        && !kongo1944Catalog.includes('<img') && kongo1944Catalog.includes('<svg'));
     }
     // 型式コード併記41件の削除（2026-12-25）: 名称・詳細にコードを出さず、
     // 図鑑検索でだけ型式コードから引ける（表示しない検索用エイリアス）
