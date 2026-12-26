@@ -880,6 +880,51 @@
         ? `<span class="intel-pill lv3" style="border-color:#4ade80;color:#bbf7d0;">同盟軍公式諸元</span>`
         : `<span class="intel-pill ${lv >= 2 ? `lv${lv}` : ''}">${['', 'Lv1 視認確認', 'Lv2 交戦・精密識別', 'Lv3 戦訓解明'][lv] || 'Lv1 視認確認'}</span>`;
 
+    // 識別図譜の開示量（真値漏れ4〜6）: 敵lv1は帯、lv2は固定ハッシュの
+    // 決定的誤差込み概数、lv3・自軍・同盟だけ正確値。図譜は累積知識のため
+    // 誤差はターン・年代で引き直さず observer|分類|キー|項目 で固定する。
+    const estNum = (catKind, key, field, value, lv) => {
+      const v = Number(value) || 0;
+      if (isFr || lv >= 3) return `${v}`;
+      const noise = api.intelEstimateNoise
+        ? api.intelEstimateNoise(key, ps, 1, `catalog:${catKind}:${field}`) : 0;
+      // 小さい整数（8以下）は概数でも真値がほぼ割れるため帯表示にする。
+      // 0は「なし」と断定せず「なし〜小」の幅で出す（監査2026-12-26）。
+      if (v <= 8) {
+        const est = v * (1 + noise * 0.5);
+        return est < 0.5 ? 'なし〜小' : est < 2.5 ? '1〜3程度'
+          : est < 5.5 ? '3〜6程度' : '6〜9程度';
+      }
+      const est = v * (1 + noise * 0.25);
+      return `約${Math.max(0, Math.round(est))}`;
+    };
+    // lv1帯は固定ハッシュで隣帯へずれる場合がある（帯境界の真値漏れ防止）
+    const bandShift = (key, field) => {
+      const draw = api.intelEstimateDraw
+        ? api.intelEstimateDraw(key, ps, 1, `catalogBand:${field}`) : 0.5;
+      return draw < 0.125 ? -1 : draw > 0.875 ? 1 : 0;
+    };
+    const speedBand = (kt, key = '', field = 'speed') =>
+      `約${Math.max(0, (Math.floor((Number(kt) || 0) / 10) + bandShift(key, field)) * 10)}kt台`;
+    const airCapBand = (n, key = '') => {
+      const bands = ['なし', '小', '中', '大'];
+      const idx = !(n > 0) ? 0 : n >= 60 ? 3 : n >= 25 ? 2 : 1;
+      return bands[Math.max(0, Math.min(3, idx + bandShift(key, 'airCap')))];
+    };
+    const rangeBand = (nm, key = '') =>
+      `約${Math.max(0, (Math.round((Number(nm) || 0) / 100) + bandShift(key, 'range')) * 100)}nm級`;
+    // lv2兵装文字列は口径級だけの推定表記にし、正確な門数・基数を出さない
+    const estArm = (text, lv) => {
+      if (isFr || lv >= 3) return text || 'なし';
+      if (!text || text === 'なし') return 'なし〜小と推定';
+      const cal = Math.max(0, ...[...String(text).matchAll(/(\d+(?:\.\d+)?)cm/g)]
+        .map((m) => Number(m[1]) || 0));
+      return cal > 0 ? `${Math.max(5, Math.floor(cal / 5) * 5)}cm級と推定（門数未確認）`
+        : '装備ありと推定（詳細未確認）';
+    };
+    // 識別点ヒントの正確な口径・門数はlv3未満では伏せる
+    const estHint = (text, lv) => (!text ? ''
+      : (isFr || lv >= 3) ? text : String(text).replace(/\d+(?:\.\d+)?/g, '○'));
     const subTabs = CATALOG_SUBTABS[catalogState.category] || [];
     if (!subTabs.some(([k]) => k === catalogState.subFilter)) catalogState.subFilter = 'all';
     const subFilterHtml = `<div class="cat-subtabs">${subTabs.map(([rk, rl]) => `<button type="button" class="cat-subtab ${catalogState.subFilter === rk ? 'active' : ''}" data-cat-sub="${rk}">${rl}</button>`).join('')}</div>`;
@@ -887,8 +932,8 @@
     // 検索は生成前に絞り込む（全件の艦影・区画を生成してから捨てない）。
     const q = (catalogState.query || '').trim();
     // 未開示noteで検索できないよう、艦艇は表示条件（lv>=3）と揃える。
-    const matchesQuery = (sp, extra = '', includeNote = true) => !q
-      || `${sp?.name || ''} ${includeNote ? (sp?.note || '') : ''} ${sp?.traitLabel || ''} ${extra}`.includes(q);
+    const matchesQuery = (sp, extra = '', includeNote = true, includeTrait = true) => !q
+      || `${sp?.name || ''} ${includeNote ? (sp?.note || '') : ''} ${includeTrait ? (sp?.traitLabel || '') : ''} ${extra}`.includes(q);
 
     let listHtml = '';
     if (catalogState.category === 'ships') {
@@ -902,17 +947,17 @@
           && matchesQuery(sc, roleDefs[sc?.role]?.name || '', isFr || (cat.ships?.[ck]?.lv || 1) >= 3);
       }).map((ck) => {
         const sc = shipApi.SHIP_CLASSES[ck], lay = sc.role === 'CS' ? 'cs' : (sc.layout || 'dd'), lv = isFr ? 3 : (cat.ships?.[ck]?.lv || 1), arm = sc.armament || {};
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${sc.role === 'LSV' && sc.owner !== 'JP' ? '揚陸艦' : (roleDefs[sc.role]?.name || sc.role)})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name, { year: gameState?.eraYear || 1935 })}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]}</div>` : ''}</div><div class="spec-grid"><div><b>速力:</b> 経済${sc.ecoKt}/巡航${sc.cruiseKt}/最大${sc.maxKt}kt</div><div><b>搭載機:</b> ${sc.airCap}機</div>${lv >= 2 ? `<div><b>対空:</b> ${sc.aa} / <b>対潜:</b> ${shipApi.aswValueInYear ? shipApi.aswValueInYear(ck, gameState?.eraYear || 1935, []) : sc.asw}</div><div><b>輸送:</b> ${sc.cargo} / <b>水雷防御:</b> Lv${sc.torpedoDefense}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${lv >= 3 ? ARMOR_PROFILES[ck] : '装甲あり（厚さは未確認）'}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${arm.main || 'なし'}</div><div class="spec-full"><b>高角砲・副砲:</b> ${arm.aaGun || 'なし'} / <b>機銃:</b> ${arm.mg || 'なし'}</div><div class="spec-full"><b>魚雷:</b> ${arm.torp || 'なし'} / <b>爆雷:</b> ${arm.depthCharge || 'なし'}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="${lv >= 3 ? `装甲約${p.armor * 14}mm` : '装甲の厚さは未確認'}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">${lv >= 3 ? `装甲約${p.armor * 14}mm` : `装甲区分:${p.armor >= 10 ? '厚' : p.armor >= 5 ? '中' : '薄'}`}</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name} (${sc.role === 'LSV' && sc.owner !== 'JP' ? '揚陸艦' : (roleDefs[sc.role]?.name || sc.role)})</b>${lvBadge(lv)}</div><div class="cat-sil-box">${buildShipCatalogArt(lay, ck, sc.name, { year: gameState?.eraYear || 1935 })}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${estHint(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)], lv)}</div>` : ''}</div><div class="spec-grid">${lv >= 2 ? `<div><b>速力:</b> 経済${estNum('ships', ck, 'ecoKt', sc.ecoKt, lv)}/巡航${estNum('ships', ck, 'cruiseKt', sc.cruiseKt, lv)}/最大${estNum('ships', ck, 'maxKt', sc.maxKt, lv)}kt</div><div><b>搭載機:</b> ${estNum('ships', ck, 'airCap', sc.airCap, lv)}${lv >= 3 || isFr || sc.airCap > 8 ? '機' : ''}</div>` : `<div><b>最大速力:</b> ${speedBand(sc.maxKt, ck)}</div><div><b>搭載規模:</b> ${airCapBand(sc.airCap, ck)}</div>`}${lv >= 2 ? `<div><b>対空:</b> ${estNum('ships', ck, 'aa', sc.aa, lv)} / <b>対潜:</b> ${estNum('ships', ck, 'asw', shipApi.aswValueInYear ? shipApi.aswValueInYear(ck, gameState?.eraYear || 1935, []) : sc.asw, lv)}</div><div><b>輸送:</b> ${estNum('ships', ck, 'cargo', sc.cargo, lv)} / <b>水雷防御:</b> ${lv >= 3 || isFr ? `Lv${sc.torpedoDefense}` : `Lv${estNum('ships', ck, 'torpedoDefense', sc.torpedoDefense, lv)}`}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${lv >= 3 ? ARMOR_PROFILES[ck] : '装甲あり（厚さは未確認）'}</div>` : ''}<div class="spec-full"><b>主砲:</b> ${estArm(arm.main, lv)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${estArm(arm.aaGun, lv)} / <b>機銃:</b> ${estArm(arm.mg, lv)}</div><div class="spec-full"><b>魚雷:</b> ${estArm(arm.torp, lv)} / <b>爆雷:</b> ${estArm(arm.depthCharge, lv)}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="${lv >= 3 ? `装甲約${p.armor * 14}mm` : '装甲の厚さは未確認'}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${p.label} <span style="color:#8fb7d9;">${lv >= 3 ? `装甲約${p.armor * 14}mm` : `装甲区分:${p.armor >= 10 ? '厚' : p.armor >= 5 ? '中' : '薄'}`}</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
       }).join('');
     } else if (catalogState.category === 'aircraft') {
-      listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf) && matchesQuery(sp, '', isFr || (cat.aircraft?.[ak]?.lv || 1) >= 3)).map(([ak, sp]) => {
+      listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf) && matchesQuery(sp, '', isFr || (cat.aircraft?.[ak]?.lv || 1) >= 3, isFr || (cat.aircraft?.[ak]?.lv || 1) >= 2)).map(([ak, sp]) => {
         const lv = isFr ? 3 : (cat.aircraft?.[ak]?.lv || 1);
-        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="cat-sil-hint">${sp.traitLabel || ''}</div>${procLabel(sp)}<div class="spec-grid"><div><b>速度:</b> ${sp.speedKt}kt</div><div><b>行動半径:</b> ${sp.rangeNm}nm</div>${lv >= 2 ? `<div><b>空戦:</b> ${sp.airCombat} / <b>防御:</b> ${sp.defense}</div><div><b>攻撃:</b> ${sp.bombPower} / <b>貫通:</b> ${sp.penetration}</div><div><b>索敵:</b> ${sp.reconPower}（幅${sp.reconWidthNm}nm）</div><div><b>対艦命中:</b> ${Math.round((sp.antiShipHit || 0) * 100)}%</div>` : ''}</div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="cat-sil-hint">${lv >= 2 ? (sp.traitLabel || '') : ''}</div>${procLabel(sp)}<div class="spec-grid">${lv >= 2 ? `<div><b>速度:</b> ${estNum('aircraft', ak, 'speedKt', sp.speedKt, lv)}kt</div><div><b>行動半径:</b> ${estNum('aircraft', ak, 'rangeNm', sp.rangeNm, lv)}nm</div>` : `<div><b>速度:</b> ${speedBand(sp.speedKt, ak)}</div><div><b>行動半径:</b> ${rangeBand(sp.rangeNm, ak)}</div>`}${lv >= 2 ? `<div><b>空戦:</b> ${estNum('aircraft', ak, 'airCombat', sp.airCombat, lv)} / <b>防御:</b> ${estNum('aircraft', ak, 'defense', sp.defense, lv)}</div><div><b>攻撃:</b> ${estNum('aircraft', ak, 'bombPower', sp.bombPower, lv)} / <b>貫通:</b> ${estNum('aircraft', ak, 'penetration', sp.penetration, lv)}</div><div><b>索敵:</b> ${estNum('aircraft', ak, 'reconPower', sp.reconPower, lv)}（幅${estNum('aircraft', ak, 'reconWidthNm', sp.reconWidthNm, lv)}nm）</div><div><b>対艦命中:</b> ${lv >= 3 || isFr ? `${Math.round((sp.antiShipHit || 0) * 100)}%` : (() => { const n = api.intelEstimateNoise ? api.intelEstimateNoise(ak, ps, 1, 'catalog:aircraft:antiShipHit') : 0; const est = (sp.antiShipHit || 0) * (1 + n * 0.25); return est < 0.10 ? '低めと推定' : est < 0.20 ? '中程度と推定' : est < 0.35 ? '高めと推定' : '非常に高いと推定'; })()}</div>` : ''}</div></div>`;
       }).join('');
     } else {
       listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf)) && matchesQuery(sp, '', isFr || (cat.weapons?.[wk]?.lv || 1) >= 3)).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 1);
-        const specBits = [['対人火力', sp.softAttack], ['対装甲火力', sp.hardAttack], ['防御', sp.defense], ['装甲', sp.armor], ['対空', sp.airAttack], ['沿岸火力', sp.coastalAttack], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
+        const specBits = [['対人火力', sp.softAttack], ['対装甲火力', sp.hardAttack], ['防御', sp.defense], ['装甲', sp.armor], ['対空', sp.airAttack], ['沿岸火力', sp.coastalAttack], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${estNum('weapons', wk, k, v, lv)}</div>`).join('');
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}</b>${lvBadge(lv)}</div><div class="spec-grid">${lv >= 2 ? specBits : ''}${procLabel(sp)}${lv >= 3 ? `<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div>` : ''}</div></div>`;
       }).join('');
     }

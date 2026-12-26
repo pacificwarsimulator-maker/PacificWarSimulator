@@ -101,7 +101,10 @@
     const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
     const getBaseAvailAvgas = (b) => (typeof b?.avgas === 'number' ? b.avgas : (b?.fuel || 0));
 
-    allFactions.filter((s) => airOnly ? (s !== playerSide && (logi.areFactionsAtWar?.(s, playerSide, eraYear, eraMonth) || logi.isAlliedFaction?.(s, playerSide))) : logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => {
+    allFactions.filter((s) => airOnly
+      ? (s !== playerSide && (logi.isAlliedFaction?.(s, playerSide)
+        || allFactions.some((o) => o !== s && logi.areFactionsAtWar?.(s, o, eraYear, eraMonth))))
+      : logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => { // AI対AI戦争も発進判断する（真値漏れ4〜6）
       const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
       const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
       if (!aiBases.length && !aiFleets.length) return;
@@ -466,7 +469,13 @@
           } else if (hasTroops && enemyLandingTarget) {
             if (logi.calcNauticalMiles(f.lat, f.lon, enemyLandingTarget.lat, enemyLandingTarget.lon) <= 14 && shipApi.executeAmphibiousLanding) {
               const res = shipApi.executeAmphibiousLanding(f, enemyLandingTarget, phase, turn, battleState.factions, battleState.intelCatalog, battleState);
-              if (res.ok) { logs.push(...(res.logs || [])); if (res.combatMarker) combatMarkers.push(res.combatMarker); }
+              if (res.ok) {
+                // 上陸ログは自軍・同盟が関与する場合だけ表示する
+                const involvesPlayer = aiSide === playerSide || logi.isAlliedFaction?.(aiSide, playerSide)
+                  || enemyLandingTarget.owner === playerSide
+                  || logi.isAlliedFaction?.(enemyLandingTarget.owner, playerSide);
+                if (involvesPlayer) { logs.push(...(res.logs || [])); if (res.combatMarker) combatMarkers.push(res.combatMarker); }
+              }
               f.waypoints = []; f.collisionIsland = null;
             } else {
               f.speedMode = 'cruise';

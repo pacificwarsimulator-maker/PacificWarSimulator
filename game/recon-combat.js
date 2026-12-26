@@ -136,7 +136,22 @@
         sizeBandLabel: '規模：小', topCategory: null, topLabel: '', misidentified: false,
         closeVisual: false };
     }
-    const band = fleetSizeBand(sum.count);
+    const logi0 = getLogi();
+    const observer0 = opts.observer || 'JP';
+    const turn0 = Math.max(0, Math.floor(Number(opts.turn)) || 0);
+    const eraYear0 = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
+    const fleetKey0 = targetFleet.id || targetFleet.short || targetFleet.name || 'fleet';
+    // 規模帯は真値でなく誤差込み推定隻数から決める（真値帯漏れ防止。
+    // 監査2026-12-26）。近接目視だけ真の帯を出す。
+    const bandNoise = logi0.intelEstimateNoise
+      ? logi0.intelEstimateNoise(fleetKey0, observer0, turn0, 'fleet:count') : 0;
+    const bandErr = logi0.estimateErrorModel ? logi0.estimateErrorModel({
+      eraYear: eraYear0, detailLevel: lv >= 3 ? 2 : 1, observer: observer0,
+      reconDoctrine: opts.reconDoctrine, sigintBonus: opts.sigintBonus
+    }) : { mul: 1 };
+    const estCountForBand = Math.max(1, Math.round(sum.count
+      * (1 + bandNoise * (lv >= 3 ? 0.38 : 0.55) * bandErr.mul)));
+    const band = fleetSizeBand(opts.closeVisual ? sum.count : estCountForBand);
     const base = { sizeBand: band.label, sizeBandLabel: `規模：${band.label}` };
     // 精度1: 規模帯のみ。艦種・隻数・針路・速力は出さない（潜水艦も分からない）。
     // countは規模帯の代表値だけを残し、正確な隻数は記録しない。
@@ -158,7 +173,7 @@
     }
     const logi = getLogi();
     const observer = opts.observer || 'JP';
-    const turn = Math.max(1, Math.floor(Number(opts.turn)) || 1);
+    const turn = Math.max(0, Math.floor(Number(opts.turn)) || 0);
     const eraYear = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
     const fleetKey = targetFleet.id || targetFleet.short || targetFleet.name || 'fleet';
     const draw = (kind) => logi.intelEstimateDraw
@@ -283,7 +298,9 @@
     const note = targetFleet.type === 'SS'
       ? '水中聴音・潜望鏡視認による推定（隻数に誤差あり）'
       : (misidNote || '隻数・艦種は概算で、誤差を含む可能性あり');
-    return { ...base, count: estCount, roles: rolesText, note, roleCounts: scaled,
+    const estBand = fleetSizeBand(estCount);
+    return { sizeBand: estBand.label, sizeBandLabel: `規模：${estBand.label}`,
+      count: estCount, roles: rolesText, note, roleCounts: scaled,
       topCategory: top, topLabel: top ? FLEET_CATEGORY_LABEL[top] : '',
       misidentified, closeVisual: false };
   }
@@ -313,7 +330,7 @@
     if (lv <= 1) return { headingDeg: null, headingText: '針路不明', estSpeedKt: null, speedBandLabel: '' };
     const logi = getLogi();
     const observer = opts.observer || 'JP';
-    const turn = Math.max(1, Math.floor(Number(opts.turn)) || 1);
+    const turn = Math.max(0, Math.floor(Number(opts.turn)) || 0);
     const eraYear = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
     const fleetKey = targetFleet?.id || targetFleet?.short || 'fleet';
     const draw = logi.intelEstimateDraw
@@ -666,7 +683,7 @@
 
           if ((surfF.ships || []).some((sh) => !sh.sunk) && (subF.ships || []).some((sh) => !sh.sunk) && (subAttacked || subF.subDepth === 'surface' || (dist <= sonarRange && rngRandom() < (surfF.aswSweepMode ? 0.85 : 0.65))) && shipApi.resolveAswCounterAttack) {
             registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog, null, { eraYear, closeVisual: true });
-            const aswLogs = shipApi.resolveAswCounterAttack(surfF, subF, dist, phase, factions, intelCatalog, Boolean(surfF.aswSweepMode));
+            const aswLogs = shipApi.resolveAswCounterAttack(surfF, subF, dist, phase, factions, intelCatalog, Boolean(surfF.aswSweepMode), { playerSide, eraYear });
             if (aswLogs.length) {
               if (factions?.[surfF.owner]) factions[surfF.owner].doctrinePoints = (factions[surfF.owner].doctrinePoints || 0) + 8;
               if (involvesPlayer) { logs.push(...aswLogs); if (!subAttacked) combatMarkers.push({ lat: subF.lat, lon: subF.lon, label: `対潜:${surfF.short}→${surfF.short}`, kind: 'asw' }); }
@@ -714,7 +731,7 @@
         if (!targetConvoy) return;
         usedConvoyIds.add(targetConvoy.id);
         const combined = raider.type === 'SS'
-          ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false) || [])]
+          ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false, { playerSide: battleState.playerSide || 'JP', eraYear }) || [])]
           : (shipApi?.resolveSurfaceBattle?.(raider, targetConvoy, 10, 'day', battleState.factions, battleState.intelCatalog) || []);
         const playerSide = battleState.playerSide || 'JP';
         const involved = [raider.owner, targetConvoy.owner].some((o) => o === playerSide || logi.isAlliedFaction?.(o, playerSide));

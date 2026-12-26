@@ -1878,7 +1878,7 @@
     return logs;
   }
 
-  function resolveAswCounterAttack(escortFleet, subFleet, distanceNm, _phase = 'day', factions = null, intelCatalog = null, isSweep = false) {
+  function resolveAswCounterAttack(escortFleet, subFleet, distanceNm, _phase = 'day', factions = null, intelCatalog = null, isSweep = false, opts = null) {
     const logs = [], logistics = global.SolomonLogistics;
     ensureSubmarineState(subFleet);
     const subShips = getAliveShips(subFleet), escorts = getAliveShips(escortFleet);
@@ -1910,7 +1910,29 @@
     const aswPower = ((escSum.totalAsw || 0) + (escortFleet.aswAirCoverBonus || 0)) * (isSweep ? 1.32 : 1.0);
     if (aswPower <= 0) return logs;
     const deepAvoidMul = isDeep ? (hasDeepAswTech ? 0.54 : 0.24) / (subStats.deepDiveBonus || 1.0) : 1.0;
-    logs.push(`【対潜爆雷攻撃${isSweep ? '・掃討' : ''}】${escortFleet.short}（対潜値${aswPower}）が水中聴音で${subFleet.short}を捕捉し爆雷を投下！`);
+    // 対潜合計値は艦艇構成・改装・技術・陣形・航空支援の複合真値のため、
+    // 自軍・同盟の護衛艦隊だけ正確表示し、敵側は決定的誤差込みの帯表示にする
+    // （真値漏れ4〜6、2026-12-26）。観測条件未指定時は定性表示へ落とす。
+    const viewerSide = opts?.playerSide || null;
+    const escortFriendly = Boolean(viewerSide) && (escortFleet.owner === viewerSide
+      || logistics?.isAlliedFaction?.(escortFleet.owner, viewerSide));
+    let aswLabel;
+    if (escortFriendly) aswLabel = `対潜値${Math.round(aswPower)}`;
+    else {
+      const errModel = logistics?.estimateErrorModel ? logistics.estimateErrorModel({
+        eraYear: opts?.eraYear, detailLevel: 1, observer: viewerSide || subFleet.owner,
+        reconDoctrine: factions?.[viewerSide || subFleet.owner]?.reconDoctrine,
+        sigintBonus: factions?.[viewerSide || subFleet.owner]?.techBonuses?.sigintBonus || 0
+      }) : { airRate: 0.6 };
+      // 種は護衛艦隊ID＋観測者で固定し、ターンで引き直して平均化
+      // できないようにする（監査2026-12-26）
+      const noise = logistics?.intelEstimateNoise
+        ? logistics.intelEstimateNoise(escortFleet.id || escortFleet.short, viewerSide || subFleet.owner,
+          0, 'aswPower') : 0;
+      const estPower = aswPower * (1 + noise * (errModel.airRate || 0));
+      aswLabel = `対潜戦力は${estPower >= 90 ? '非常に大きい' : estPower >= 50 ? '大きい' : estPower >= 25 ? '中程度' : '小さい'}と推定`;
+    }
+    logs.push(`【対潜爆雷攻撃${isSweep ? '・掃討' : ''}】${escortFleet.short}（${aswLabel}）が水中聴音で${subFleet.short}を捕捉し爆雷を投下！`);
 
     const subTarget = pickRandomShip(subShips);
     if (subTarget && rngRandom() < Math.min(0.62, ((aswPower / 75) * 0.34 * deepAvoidMul) / stealthDiv)) {
@@ -2313,7 +2335,7 @@
     if (coastalPower > 10) {
       sawCoastalFire = true;
       (base.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
-        if (cnt > 0 && ['coastalArtillery', 'antiAir'].includes(logistics?.GROUND_WEAPON_TYPES?.[wk]?.category)) logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'weapons', wk, isDay ? 3 : 2, `${base.short}沖での艦砲射撃時に反撃砲火を受け砲種・射程を確認`);
+        if (cnt > 0 && ['coastalArtillery', 'antiAir'].includes(logistics?.GROUND_WEAPON_TYPES?.[wk]?.category)) logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'weapons', wk, 2, `${base.short}沖での艦砲射撃時に反撃砲火を受け砲種・射程を確認`);
       }));
       fireCounterAttack(isDay ? 3 : 2, Math.min(0.65, (coastalPower / 260) / Math.max(0.8, form.evasionMul || 1.0)), { kind: 'shell', penetration: 12, power: Math.round(22 + coastalPower * 0.14), fireBonus: 0.08 }, (t) => `・${base.short}の沿岸砲台が反撃！${t.name}に反撃弾命中！`);
     }
@@ -2375,7 +2397,7 @@
     // 物資だけが敵拠点備蓄へ入る事故も防ぐ（副作用の前に理由付きで失敗させる）。
     if (troops.length && maxLiftMen <= 0) {
       return { ok: false, code: 'throughput', reason: riverLanding
-        ? `${base.short}の河川揚陸受入量（港Lv${base.portLv || 0}×150名/ターン）が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。`
+        ? `${base.short}の河川揚陸受入量が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。`
         : `${base.short}の浜辺処理能力が尽きており、このターンは部隊を揚陸できません（次ターン以降に再試行してください）。` };
     }
     const isNeutral = base.owner === 'NEUTRAL';
@@ -2411,7 +2433,7 @@
       logs.push(`【無血上陸】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始（1回揚陸上限${maxLiftMen}名・${riverLanding ? `河川揚陸受入量 ${lift.beachCap}名/ターン` : `浜辺処理能力 約${lift.beachCap}名`}）！`);
     } else {
       logs.push(riverLanding
-        ? `・上陸準備度${lift.prepPoints}/5、河川揚陸受入量 ${lift.beachCap}名/ターン（港Lv${base.portLv || 0}×150名）。狭い河岸では機雷・沿岸砲の水際損害が通常上陸より重くなります。`
+        ? `・上陸準備度${lift.prepPoints}/5、河川揚陸受入量 約${lift.beachCap}名/ターン。狭い河岸では機雷・沿岸砲の水際損害が通常上陸より重くなります。`
         : `・上陸準備度${lift.prepPoints}/5、浜辺処理能力 約${lift.beachCap}名。準備不足では水際損害と揚陸遅延が増えます。`);
       logs.push(`【${riverLanding ? '河川揚陸作戦' : '強襲上陸作戦'}・${base.name}】${fleet.name}（上陸用舟艇計${lift.totalCraft}隻稼働／輸送・特殊船${lift.transportShips}隻／1回揚陸上限${maxLiftMen}名${lift.hasAssaultShip ? '・特殊船ウェルドック高速揚陸' : ''}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入開始！`);
       if (defSpec.isSuppressed) logs.push('・事前準備砲撃により敵水際陣地は制圧状態（反撃火力大幅低下中）！');
@@ -2556,7 +2578,7 @@
         phaseLabel: sameAttacker ? prevBattle.phaseLabel : '膠着',
         battleTerrain: global.SolomonGround?.getBattleTerrain?.(base)?.key || base.battleTerrain || 'plain'
       };
-      logs.push(`・${base.short}の敵守備隊（約${defMen}名）との間で拠点内地上戦に突入（以後、戦況が進行します）！`);
+      logs.push(`・${base.short}の敵守備隊（${logistics?.approxMenText ? logistics.approxMenText(defMen) : '規模不明'}と推定）との間で拠点内地上戦に突入（以後、戦況が進行します）！`);
     }
 
     if (!isNeutral) consumeLandingPrep(fleet, base, turn);

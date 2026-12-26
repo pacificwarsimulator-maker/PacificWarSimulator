@@ -82,7 +82,7 @@ const playerSide = state.playerSide || 'JP';
 (state.bases || []).forEach((b) => {
 if (b.owner === playerSide) { if (b.airStandingOrder?.auto) delete b.airStandingOrder; return;}
 if (b.owner === 'NEUTRAL' || (b.airbaseLv || 0) <= 0) return;
-const relevant = atWar(b.owner, playerSide, ctx) || logi()?.isAlliedFaction?.(b.owner, playerSide);
+const relevant = ownerAtWar(state, b.owner, ctx) || logi()?.isAlliedFaction?.(b.owner, playerSide);
 if (!relevant || b.airStandingOrder) return;
 const ready = air()?.getReadyAirMap('base', b, false) || {};
 const fighters = Object.entries(ready).filter(([k, v]) => v > 0 && air().AIRCRAFT_TYPES[k]?.category === 'fighter').reduce((a, [, v]) => a + v, 0);

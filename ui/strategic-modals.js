@@ -1258,7 +1258,12 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       // 判断8: 英国の貿易輸出枠（本土・帝国総量）と東洋補充の原資（東洋配分）は
       // 母集団の違う別勘定。全面統一はせず、前提差をここで明示する。
       const ukAccountHtml = fp.code === 'UK' ? '<div style="font-size:9.5px;color:#fde68a;margin:2px 0;">英国の勘定は二つあります。下の貿易の輸出枠は英国本土と帝国全体の輸出余力（日本が買える上限）で、「英国の東洋補充」欄の本土原資は、そのうち東洋へ回す配分だけを切り取った別勘定です。同じ工作機械でも数え方が違うため、枠の大きさと原資の潤沢さを直接比べないでください。</div>' : '';
-      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">国力指標（地図外本土含む）: <b>${fp.baseIndustry}</b> / 造船枠指標: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}${relation !== undefined && !isPlayer ? ` / 自国への態度: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div>${natPopHtml}${ukAccountHtml}<div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}${allyRows}</div>`;
+      // 静的プロフィールは観測量でないため誤差でなく定性化する（真値漏れ4〜6）。
+      // 自国・同盟だけ正確値、非友好は規模区分のみ。
+      const profileHtml = (isPlayer || isAlly)
+        ? `国力指標（地図外本土含む）: <b>${fp.baseIndustry}</b> / 造船枠指標: <b>${fp.dockyardSlots}</b> / 初期研究枠: <b>${fp.researchSlots}</b>`
+        : `国力規模: <b>${fp.baseIndustry >= 200 ? '巨大' : fp.baseIndustry >= 100 ? '大' : fp.baseIndustry >= 50 ? '中' : fp.baseIndustry >= 30 ? '小' : '小規模'}</b> / 造船能力: <b>${fp.dockyardSlots >= 5 ? '大' : fp.dockyardSlots >= 2 ? '中' : fp.dockyardSlots >= 1 ? '小' : 'なし'}</b> / 研究体制: <b>${fp.researchSlots >= 3 ? '厚い' : fp.researchSlots >= 2 ? '標準' : '限定的'}</b>`;
+      return `<div class="tree-node ${dInfo.year >= fp.activeFromYear ? 'unlocked' : ''}"><div style="display:flex;justify-content:space-between;"><b style="color:${smap.resolveDiplomaticColor(fp.code, playerSide, dInfo.year, dInfo.month)};">${fp.name}</b><span>${rel}</span></div><div style="font-size:10px;color:#cbd5e1;margin:2px 0;">${profileHtml}${relation !== undefined && !isPlayer ? ` / 自国への態度: <b>${relation >= 40 ? '良好' : relation >= 10 ? 'やや良好' : relation > -10 ? '中立' : relation > -40 ? 'やや悪化' : '悪化'}</b>` : ''}${alignment?` / 外交状態: <b>${{ally:'同盟',co_belligerent:'共同交戦',neutral:'中立',vichy:'ヴィシー',puppet:'傀儡',united_front:'統一戦線',hostile:'敵対'}[alignment]||'不明'}</b>`:''}${embargo?` / 禁輸Lv${embargo}`:''}</div>${natPopHtml}${ukAccountHtml}<div style="font-size:9.5px;color:#9bc5e8;">${fp.note}</div>${tradeRows ? `<div style="margin-top:5px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;">${tradeRows}</div>` : ''}${allyRows}</div>`;
     }).join('');
     // 再描画（配分・貿易・鉄道優先の操作）でスクロール位置が先頭へ戻らないよう保持する。
     // スクロール容器は body 自身ではなく親の .modal-card。初回表示（未open）は先頭から。
@@ -1373,10 +1378,18 @@ function renderBattleReportHtml(report) {
       `<td class="state-cell">${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.friendly ? (r.worstParts || []) : [])].filter(Boolean).join('・') || '―'}</td>` +
       `<td><b>${r.verdict}</b></td></tr>`).join('');
     const sum = report.summary || {};
+    // 戦果集計の敵側は概数化し、自軍・同盟側は正確値を維持する
+    const friendlyOwners = new Set((report.shipRows || []).filter((r) => r.friendly).map((r) => r.owner));
+    const approxShips = (n) => !(n > 0) ? 'なし' : n === 1 ? '1隻程度' : n <= 3 ? '数隻' : n <= 6 ? '5隻前後' : '多数';
+    const tally = (owners, sunk, heavy) => (owners || []).some((o) => friendlyOwners.has(o))
+      ? `沈没${sunk || 0}隻・大破${heavy || 0}隻`
+      : `沈没${approxShips(sunk)}・大破${approxShips(heavy)}（推定）`;
+    const airLossText = global.SolomonLogistics?.approxAirLossText
+      ? global.SolomonLogistics.approxAirLossText(report.airLoss || 0) : '不明';
     return `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);max-height:62vh;overflow-y:auto;">` +
       `<div style="font-size:14px;font-weight:bold;color:#fff3c4;">${report.battleName}</div>` +
       `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${report.verdict}</div>` +
-      `<div style="font-size:11px;">戦果集計: ${sideLabel(sum.sideAOwners, '枢軸')}喪失 沈没${sum.axisSunk || 0}隻・大破${sum.axisHeavy || 0}隻 ／ ${sideLabel(sum.sideBOwners, '連合')}喪失 沈没${sum.alliesSunk || 0}隻・大破${sum.alliesHeavy || 0}隻 ／ 航空機喪失 ${report.airLoss || 0}機</div>` +
+      `<div style="font-size:11px;">戦果集計: ${sideLabel(sum.sideAOwners, '枢軸')}喪失 ${tally(sum.sideAOwners, sum.axisSunk, sum.axisHeavy)} ／ ${sideLabel(sum.sideBOwners, '連合')}喪失 ${tally(sum.sideBOwners, sum.alliesSunk, sum.alliesHeavy)} ／ 航空機喪失 ${airLossText}</div>` +
       phaseHtml +
       (rows ? `<div class="report-table-wrap"><table class="report-table" style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table></div>${(report.shipRows || []).length > 24 ? `<div style="font-size:10px;color:#9bc5e8;">他${report.shipRows.length - 24}隻は省略</div>` : ''}` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
       `</div>`;
@@ -1405,8 +1418,10 @@ function renderBattleReportHtml(report) {
       const lv = Math.max(intelLv, rq);
       const est = lv >= 1 ? global.SolomonStrategicMap?.fleetDisplayEstimate?.(f, lv, playerSide,
         strategicState.eraYear || 1935, strategicState.currentTurn || 1, strategicState) : null;
-      if (lv >= 3) return est?.closeVisual ? `${f.short}（${est.count}隻）`
+      // 艦隊名は近接目視か鮮度内の精密識別記録がある場合だけ（距離だけで名指ししない）
+      if (lv >= 3 && (est?.closeVisual || (intelLv >= 3 && intelAge <= 5))) return est?.closeVisual ? `${f.short}（${est.count}隻）`
         : `${f.short}（約${est?.count || '?'}隻?${est?.topLabel ? `・${est.topLabel}含む可能性` : ''}）`;
+      if (lv >= 3) return `${api.ownerLabel(f.owner)}艦隊（${est?.topLabel ? `${est.topLabel}含む可能性・` : ''}約${est?.count || '?'}隻?）`;
       if (lv === 2) return `${api.ownerLabel(f.owner)}艦隊（${est?.topLabel ? `${est.topLabel}含む可能性・` : ''}約${est?.count || '?'}隻?）`;
       if (lv === 1) return `正体不明の敵艦隊（規模：${est?.sizeBand || '不明'}）`;
       return '正体不明の敵艦隊';

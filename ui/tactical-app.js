@@ -263,7 +263,7 @@
     const sel = $('quick-jump-select'); if (!sel) return;
     const ps = getPlayerSide(), myF = battleState.fleets.filter((f) => isFriendlyOwner(f.owner, ps)), kB = battleState.bases.filter((b) => !api.isBaseKnownTo || api.isBaseKnownTo(b, ps));
     const cur = selectedId ? `${selectedType}:${selectedId}` : '';
-    sel.innerHTML = `<option value="">-- 部隊・拠点へ移動 --</option><optgroup label="味方・同盟艦隊 (${myF.length})">${myF.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup><optgroup label="拠点・泊地 (${kB.length})">${kB.map((b) => `<option value="base:${b.id}">${b.groundBattle?.active ? '[戦]' : isFriendlyOwner(b.owner, ps) ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
+    sel.innerHTML = `<option value="">-- 部隊・拠点へ移動 --</option><optgroup label="味方・同盟艦隊 (${myF.length})">${myF.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup><optgroup label="拠点・泊地 (${kB.length})">${kB.map((b) => `<option value="base:${b.id}">${window.SolomonLogistics?.groundBattleViewForObserver?.(b, ps, battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : Number.MAX_SAFE_INTEGER)?.visible ? '[戦]' : isFriendlyOwner(b.owner, ps) ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
     if (cur && Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
   }
 
@@ -465,12 +465,17 @@
     const meta = $('detail-meta');
 
     if (!isFr) {
-      api.ensureBaseIntel?.(b); const snap = b.intel?.[ps], baseCur = api.AIRBASE_TYPES?.[b.airType] || { shortIcon: '[拠]', label: '拠点', summary: '' };
-      // 敵拠点の規模は推定ビュー（偵察記録の規模区分／事前推定）だけを使う
-      const estB = api.estimateBaseForObserver?.(b, ps, battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : (battleState.currentTurn || 1));
+      api.ensureBaseIntel?.(b); const snap = b.intel?.[ps];
+      // 敵拠点の規模・施設種別は推定ビューだけを使う（真の種別を出さない）。
+      // 駐機・滑走路状態は鮮度付きで、5ターン超は不明に戻す（監査2026-12-26）。
+      const stratTurnB = battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : null;
+      const estB = api.estimateBaseForObserver?.(b, ps, stratTurnB ?? Number.MAX_SAFE_INTEGER);
       const estAirLv = estB?.airbaseLv ?? 0, estPortLv = estB?.portLv ?? 0;
-      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">${baseCur.shortIcon} ${estAirLv >= 3.5 ? `${baseCur.label}（大規模と推定）` : estAirLv > 0 ? `${baseCur.label}（小規模と推定）` : '航空施設なしと推定'}</span></span><span>泊地: <b>${estPortLv>=3.5?'大規模と推定':estPortLv>0?'小規模と推定':'なしと推定'}</b></span>` +
-        `<div class="ship-list-box">${!snap?.everInspected ? '未偵察（開戦前情報のみ）' : `<b>滑走路:</b> ${snap.runwayStatus} / <b>推定駐機:</b> ${snap.estAirCount ?? '不明'}機`}</div>`;
+      const snapAge = snap?.everInspected && snap.lastTurn > 0 && stratTurnB != null
+        ? api.intelAgeTurns?.(snap.lastTurn, stratTurnB) : Infinity;
+      const snapFresh = snapAge <= 5;
+      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">[拠] ${estAirLv >= 3.5 ? '航空施設（大規模と推定）' : estAirLv > 0 ? '航空施設（小規模と推定）' : '航空施設なしと推定'}</span></span><span>泊地: <b>${estPortLv>=3.5?'大規模と推定':estPortLv>0?'小規模と推定':'なしと推定'}</b></span>` +
+        `<div class="ship-list-box">${!snap?.everInspected ? '未偵察（開戦前情報のみ）' : !snapFresh ? '滑走路・駐機: 不明（偵察記録が古いため。偵察で確認できます）' : `<b>滑走路:</b> ${snap.runwayStatus} / <b>推定駐機:</b> 約${snap.estAirCount ?? '不明'}機（${snapAge === 0 ? '今ターン' : `${snapAge}ターン前`}の偵察）`}</div>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();
     }

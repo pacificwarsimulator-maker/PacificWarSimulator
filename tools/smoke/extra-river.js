@@ -205,7 +205,7 @@ try {
     ['shanghai', 'nanjing', 'jiujiang', 'wuhan', 'yichang']
       .forEach((id) => { byIdOf(base).get(id).owner = 'CN'; });
     check('河川港2b: 敵艦隊近傍の河川辺通過率が下がり、最寄り1辺だけに効く',
-      Math.abs(e.pass - 0.776) < 0.01 && /河川哨戒/.test(e.cause || '')
+      Math.abs(e.pass - 0.776) < 0.01 && /敵河川艦隊圧（推定）/.test(e.cause || '')
       && edgeOf(st, 'CN', 'nanjing', 'jiujiang').pass === edgeOf(base, 'CN', 'nanjing', 'jiujiang').pass
       && edgeOf(st, 'CN', 'wuhan', 'yueyang').pass === edgeOf(base, 'CN', 'wuhan', 'yueyang').pass,
       JSON.stringify(e));

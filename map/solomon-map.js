@@ -588,6 +588,10 @@
 
   function drawMap(ctx, w, h, state) {
     const logistics = global.SolomonLogistics, playerSide = state?.playerSide || 'JP', factionState = state?.factionState || null;
+    // 戦術ターンは時間刻みのため、地上戦・拠点推定には戦略ターンを渡す。
+    // 戦略ターンが取れない場合は非表示側へ倒す（fail-closed。監査2026-12-26）。
+    const stratTurn = state?.timeBaseHour ? Math.max(1, Math.round(state.timeBaseHour / 72))
+      : Number.MAX_SAFE_INTEGER;
     const baseList = state?.bases || logistics?.bases || [], allFleets = state?.fleets || [];
     const friendlyFleets = allFleets.filter((f) => f.owner === playerSide), friendlyBases = baseList.filter((b) => b.owner === playerSide);
     const friendlyFlights = (state?.airFlights || []).filter((fl) => fl.owner === playerSide);
@@ -631,7 +635,13 @@
       }
       ctx.restore();
     } else if (selBaseObj && (!logistics?.isBaseKnownTo || logistics.isBaseKnownTo(selBaseObj, playerSide))) {
-      const airSpec = logistics?.getBaseAirSpec(selBaseObj);
+      // 敵拠点の行動半径リングは推定飛行場規模由来にする（真Lvで描かない）
+      const selFriendly = selBaseObj.owner === playerSide
+        || logistics?.isAlliedFaction?.(selBaseObj.owner, playerSide);
+      const estAirLv = selFriendly ? null
+        : logistics?.estimateBaseForObserver?.(selBaseObj, playerSide, stratTurn)?.airbaseLv;
+      const airSpec = selFriendly ? logistics?.getBaseAirSpec(selBaseObj)
+        : (estAirLv > 0 ? logistics?.getBaseAirSpec({ ...selBaseObj, airbaseLv: Math.round(estAirLv), maxAirbaseLv: Math.round(estAirLv), runwayDamage: 0 }) : null);
       if (airSpec?.rangeNm > 0) {
         ctx.save();
         drawRangeRing(ctx, geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h), airSpec.rangeNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash, `${airSpec.ringLabel}(${airSpec.rangeNm}nm)`, airSpec.ringText, ringLabels);
@@ -664,7 +674,7 @@
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
       const isSelB = selType === 'base' && b.id === selId;
-      const half = isSelB ? 16 : b.groundBattle?.active ? 13 : 8;
+      const half = isSelB ? 16 : logistics?.groundBattleViewForObserver?.(b, playerSide, stratTurn)?.visible ? 13 : 8;
       occupied.push({ x: pos.x - half, y: pos.y - half, w: half * 2, h: half * 2, ownerTag: `baseMarker:${b.id}` });
       if (view.scale >= 1.6 && b.owner === playerSide) {
         const airSpec = logistics?.getBaseAirSpec(b);
@@ -760,7 +770,9 @@
       const pos = geoToPixel(b.lat, b.lon, w, h);
       if (!isInsideView(pos.x, pos.y, w, h, 32)) return;
       const isSel = selType === 'base' && b.id === selId, airSpec = logistics?.getBaseAirSpec(b);
-      const isGroundBattle = Boolean(b.groundBattle?.active), isSuppressed = (b.prepSuppressTurns || 0) > 0;
+      const gbSol = logistics?.groundBattleViewForObserver?.(b, playerSide, stratTurn);
+      const isGroundBattle = Boolean(gbSol?.visible);
+      const isSuppressed = (b.prepSuppressTurns || 0) > 0 && Boolean(gbSol?.involved);
       ctx.save();
       if (isGroundBattle) {
         ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 2.0; ctx.setLineDash([3, 2]);
@@ -874,7 +886,10 @@
       ctx.fillStyle = col; ctx.strokeStyle = '#040b12'; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.moveTo(pos.x, pos.y - 6.5); ctx.lineTo(pos.x + 5.5, pos.y + 4.5); ctx.lineTo(pos.x, pos.y + 2); ctx.lineTo(pos.x - 5.5, pos.y + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
       const targetTag = fl.owner === playerSide && fl.mission === 'strike' && fl.status === 'outbound' && fl.targetShort ? `→${fl.targetShort}` : '';
-      const flLabel = `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '[触接]' : ''}(${totalPlanes})`;
+      const flOwn = fl.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(fl.owner, playerSide);
+      const flEst = flOwn ? totalPlanes : Math.max(1, Math.round(totalPlanes * (1 + (global.SolomonLogistics?.intelEstimateNoise?.(fl.id, playerSide, 0, 'flightPlanes') || 0) * 0.35) / 5) * 5);
+      const flLabel = flOwn ? `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '[触接]' : ''}(${totalPlanes})`
+        : `敵航空隊${fl.status === 'shadowing' ? '[触接]' : ''}(約${flEst}機と推定)`;
       ctx.font = 'bold 9px sans-serif';
       const flTw = ctx.measureText(flLabel).width;
       for (const [lx, ly] of [[pos.x + 8, pos.y + 3], [pos.x + 8, pos.y + 17], [pos.x - flTw - 8, pos.y + 3], [pos.x - flTw * 0.5, pos.y + 20], [pos.x - flTw * 0.5, pos.y - 12]]) {

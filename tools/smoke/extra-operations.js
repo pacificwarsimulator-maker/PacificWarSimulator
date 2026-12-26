@@ -135,7 +135,7 @@ try {
   histI.recordRailIntel(stI, 'JP', railDef.id, '索敵・偵察');
   const railSnap = histI.railIntelFor(stI, 'JP', railDef.id);
   check('情報公開: 確認済み敵鉄道は区分表示で鮮度付き',
-    railSnap?.conditionBand === '大破' && railSnap.age === 0 && railSnap.weight === 1);
+    ['不通','大破','一部損傷'].includes(railSnap?.conditionBand) && railSnap.age === 0 && railSnap.weight === 1);
   stI.currentTurn = (stI.currentTurn || 1) + 6;
   check('情報公開: 鉄道情報は期限切れで不明に戻る',
     histI.railIntelFor(stI, 'JP', railDef.id) === null);
@@ -2261,5 +2261,102 @@ try {
     && transitionSrc.includes('otherPendingFleetIds'));
 } catch (e) { check('海戦判断・セーブ整合回帰', false, e.stack); }
 
+
+try {
+  // 真値漏れ同種欠陥4〜6回帰（2026-12-26）
+  const hist46 = globalThis.SolomonHistorical;
+  const st46 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist46.ensureHistoricalSystems(st46); hist46.ensureRailways(st46);
+  const rngBefore46 = globalThis.SolomonRng.getState();
+  // 鉄道intel: 決定的・同ターン再記録で引き直さない・乱数列不変
+  const rail46 = hist46.allRailwayDefs(st46).find((rw) => {
+    const a = st46.bases.find((b) => b.id === rw.from), b = st46.bases.find((x) => x.id === rw.to);
+    return a && b && a.owner !== 'JP' && b.owner !== 'JP';
+  });
+  hist46.ensureRailways(st46)[rail46.id].condition = 20;
+  const snap46a = hist46.recordRailIntel(st46, 'JP', rail46.id, '索敵・偵察', { detailLevel: 1 });
+  const snap46b = hist46.recordRailIntel(st46, 'JP', rail46.id, '索敵・偵察', { detailLevel: 1 });
+  check('真値漏れ4-6: 鉄道intelは決定的で同ターン再記録でも揺れない',
+    snap46a === snap46b && ['不通','大破','一部損傷'].includes(snap46a.conditionBand)
+    && globalThis.SolomonRng.getState() === rngBefore46);
+  // 地上戦: 非関与・未偵察は不可視、偵察推定でのみ可視、関与時は正確
+  const gbBase = st46.bases.find((b) => b.owner === 'US');
+  gbBase.groundUnits = (gbBase.groundUnits || []).filter((u) => u.owner === 'US');
+  gbBase.groundBattle = { active: true, phaseLabel: '圧迫', breakthrough: 63 };
+  const gbNone = api.groundBattleViewForObserver(gbBase, 'JP', st46.currentTurn || 1);
+  api.recordBaseIntelSnapshot(gbBase, 'JP', { turn: st46.currentTurn || 1, detailLevel: 2, spotterName: '拠点偵察', noRandomEstimate: true });
+  const gbEst = api.groundBattleViewForObserver(gbBase, 'JP', st46.currentTurn || 1);
+  const gbOwn = api.groundBattleViewForObserver(gbBase, 'US', st46.currentTurn || 1);
+  check('真値漏れ4-6: 地上戦は非関与未偵察で不可視・推定可視・関与時正確',
+    !gbNone.visible && gbEst.visible && gbEst.estimated && gbEst.breakthrough === null
+    && gbOwn.visible && gbOwn.involved && gbOwn.breakthrough === 63,
+    JSON.stringify({ gbNone, gbEst, gbOwn }));
+  // 外交カード・図譜・天候・主因・対潜ログの静的配線
+  const mod46 = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const tacMod46 = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
+  const app46 = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const histSrc46 = fs.readFileSync(path.join(root, 'game/historical-systems.js'), 'utf8');
+  const ships46 = fs.readFileSync(path.join(root, 'data/ships.js'), 'utf8');
+  const map46 = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+  const ai46 = fs.readFileSync(path.join(root, 'game/tactical-ai.js'), 'utf8');
+  check('真値漏れ4-6: 外交定性・図譜帯化・天候不明・主因定性・対潜帯・艦隊推定針路・AI対AI配線',
+    mod46.includes('国力規模') && tacMod46.includes('speedBand') && tacMod46.includes('estNum')
+    && app46.includes('不明（偵察で確認できます）')
+    && histSrc46.includes('敵航空圧（推定）') && histSrc46.includes('敵艦隊圧（推定）')
+    && (ships46.includes('対潜の強さ') || ships46.includes('aswPower')),
+    '');
+  check('真値漏れ4-6: 地図地上戦ビュー・推定針路・精度1中立色・AI対AI発進',
+    map46.includes('groundBattleViewForObserver') && map46.includes('推定針路')
+    && map46.includes('#94a3b8') && ai46.includes('AI対AI戦争も発進判断する'));
+  check('真値漏れ4-6: 推定記録で乱数列を消費しない',
+    globalThis.SolomonRng.getState() === rngBefore46);
+  // 監査修正回帰（2026-12-26）: held近接目視の鮮度・種固定・天候鮮度・
+  // 鉄道intel保持/未知帯/未来記録・gb.ageTurns・対潜種固定・図譜帯化
+  const smap46 = globalThis.SolomonStrategicMap;
+  const enemyFleet46 = st46.fleets.find((f) => f.owner !== 'JP'
+    && (f.ships || []).some((sh) => !sh.sunk));
+  const cur46 = st46.currentTurn || 1;
+  enemyFleet46.intel = enemyFleet46.intel || {};
+  enemyFleet46.intel.JP = { visible: true, everSpotted: true, lastTurn: cur46 - 2,
+    detailLevel: 3, estimatedCount: 7, estimatedRoles: '駆逐艦7',
+    estimatedSizeBand: '中', estimatedTopCategory: 'DD', estimatedTopLabel: '駆逐艦',
+    misidentifiedNote: '', headingText: '北進（推定）', headingDeg: 0,
+    estSpeedKt: 18, estSpeedBand: '巡航', closeVisual: true };
+  const heldOld46 = smap46.fleetDisplayEstimate(enemyFleet46, 3, 'JP', 1935, cur46, st46);
+  enemyFleet46.intel.JP = { ...enemyFleet46.intel.JP, lastTurn: cur46 };
+  const heldNow46 = smap46.fleetDisplayEstimate(enemyFleet46, 3, 'JP', 1935, cur46, st46);
+  check('監査修正: held近接目視は今ターンだけ正確扱い（古い記録で艦名一覧を出さない）',
+    heldOld46 && heldOld46.closeVisual === false && heldNow46 && heldNow46.closeVisual === true,
+    JSON.stringify({ heldOld46, heldNow46 }));
+  // 鉄道intel: 鮮度内・詳細度不変なら再記録で引き直さず、詳細向上で更新。
+  // 未知帯はnull、未来記録は無効。
+  const railTurn46 = st46.currentTurn || 1;
+  hist46.ensureRailways(st46)[rail46.id].condition = 90;
+  st46.currentTurn = railTurn46 + 1;
+  const railKeep46 = hist46.recordRailIntel(st46, 'JP', rail46.id, '索敵・偵察', { detailLevel: 1 });
+  const railUp46 = hist46.recordRailIntel(st46, 'JP', rail46.id, '索敵・偵察', { detailLevel: 2 });
+  st46.historical.railIntel.JP[rail46.id] = { turn: st46.currentTurn, detailLevel: 1,
+    conditionBand: '未知の帯', congested: false, source: '索敵・偵察' };
+  const railUnknown46 = hist46.railIntelFor(st46, 'JP', rail46.id);
+  st46.historical.railIntel.JP[rail46.id] = { turn: st46.currentTurn + 10, detailLevel: 1,
+    conditionBand: '良好', congested: false, source: '索敵・偵察' };
+  const railFuture46 = hist46.railIntelFor(st46, 'JP', rail46.id);
+  st46.currentTurn = railTurn46;
+  check('監査修正: 鉄道intelは鮮度内保持・詳細向上で更新・未知帯null・未来記録無効',
+    railKeep46 === snap46a && railUp46 !== snap46a && railUp46.detailLevel === 2
+    && railUnknown46 && railUnknown46.conditionBand === null && railFuture46 === null,
+    JSON.stringify({ railKeep46, railUp46, railUnknown46, railFuture46 }));
+  const sol46 = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
+  const recon46 = fs.readFileSync(path.join(root, 'game/recon-combat.js'), 'utf8');
+  check('監査修正: 種固定・天候鮮度・ageTurns・対潜種・図譜帯化の配線',
+    map46.includes('seedTurn') && app46.includes('age >= 2')
+    && app46.includes('季節性の荒天・降雨の可能性（${age}ターン前')
+    && app46.includes('gb.ageTurns') && !app46.includes('${gb.age}')
+    && ships46.includes("0, 'aswPower'") && !recon46.includes("turn: turn > 72 ? Math.floor(turn / 72) : turn }")
+    && sol46.includes("'flightPlanes')") && sol46.includes('stratTurn')
+    && tacMod46.includes('estArm') && tacMod46.includes('なし〜小')
+    && tacMod46.includes('bandShift')
+    && histSrc46.includes("estimatedRoles||'').includes('潜水')"));
+} catch (e) { check('真値漏れ同種欠陥4〜6回帰', false, e.stack); }
 
 };

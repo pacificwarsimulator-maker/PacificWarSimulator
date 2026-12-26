@@ -797,10 +797,10 @@ try {
   const stDef = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   api.declareWar(stDef, 'JP', 'UK', []);
   const defBase = stDef.bases.find((b) => b.id === 'singapore') || stDef.bases.find((b) => b.owner === 'UK');
-  const beforeMen = ai.defenderMenOf(defBase, 'JP', stDef);
+  const beforeMen = ai.estimatedEnemyBase(stDef, 'JP', defBase).defMenPlan;
   defBase.groundUnits.push({ id: 'uk_extra', owner: 'UK', category: 'infantry', manpower: 5000, orgPct: 100, equipment: {} });
-  check('総点検: AI侵攻守備判定に交戦中外国駐留軍が含まれる',
-    ai.defenderMenOf(defBase, 'JP', stDef) === beforeMen + 5000);
+  check('総点検: AI侵攻守備判定は真値でなく推定守備を使う（未偵察の増援で変わらない）',
+    ai.estimatedEnemyBase(stDef, 'JP', defBase).defMenPlan === beforeMen);
 
   // 【マップ輸送】スケールバー・クラスタ上限・支援装備充足・新線候補
   const smap = globalThis.SolomonStrategicMap;

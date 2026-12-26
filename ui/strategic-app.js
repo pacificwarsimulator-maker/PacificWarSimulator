@@ -608,23 +608,50 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         : `${st.distanceNm != null ? `現在約${st.distanceNm}nm` : '現在は圏外'}${st.in3DaysNm != null ? `・3日後約${st.in3DaysNm}nm` : ''}`;
       return `${st.label}（${st.classLabel}）接近中: ${when}${st.precision < 1 ? '（中心は概略位置）' : ''}`;
     }
-    // 敵拠点の天候は、鮮度の高い偵察記録がある場合だけ正確値、無ければ帯表示
+    // 敵拠点の天候（真値漏れ4〜6）: 未偵察・鮮度切れは有無によらず不明。
+    // 種別・海域名は出さず、帯判定前に決定的誤差を加える。正確倍率は
+    // 今ターン詳細2偵察の場合だけ（過去の詳細2記録では出さない）。
     function enemyWeatherHtml(b, playerSide, dInfo, curTurn) {
+      const intel = b.intel?.[playerSide];
+      // 未来・欠落の記録は不明扱い。鮮度1ターン以内だけ現在の天候帯を出し、
+      // 2ターン以上古い記録では現在の真天候（好天確認含む）を出さず定性のみ。
+      const lastTurn = Number(intel?.lastTurn) || 0;
+      const age = intel?.everInspected && lastTurn > 0 && lastTurn <= curTurn
+        ? curTurn - lastTurn : Infinity;
+      if (!(age <= 5)) {
+        return '<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] 不明（偵察で確認できます）</div>';
+      }
+      if (age >= 2) {
+        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] 季節性の荒天・降雨の可能性（${age}ターン前の偵察のため現在の天候は不明。偵察で確認できます）</div>`;
+      }
       const wx = window.SolomonWeather?.getWeatherAt?.(b.lat, b.lon, dInfo.month, dInfo.day, dInfo.year,
         { seed: strategicState.weatherSeed });
-      if (!wx || wx.intensity <= 0) return '';
-      const intel = b.intel?.[playerSide];
-      const age = intel?.lastTurn ? curTurn - intel.lastTurn : Infinity;
-      if (age === 0 && (intel.detailLevel || 0) >= 1) {
-        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}・出撃×${wx.sortieMul ?? 1}・航行×${wx.navMul ?? 1}・港湾×${wx.portMul ?? 1}・飛行場×${wx.airfieldMul ?? 1}、今ターンの偵察で確認）</div>`;
+      if (!wx || wx.intensity <= 0) {
+        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] 好天を確認（${age === 0 ? '今ターン' : `${age}ターン前`}の偵察）</div>`;
+      }
+      // 正確倍率は今ターン詳細2偵察のみ。lastDetailLevel欠落時は
+      // detailLevelへフォールバックせず詳細1扱い（監査2026-12-26）。
+      const lastDetail = Number(intel.lastDetailLevel) || 1;
+      if (age === 0 && lastDetail >= 2) {
+        return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${wx.label}（索敵×${wx.reconMul}・上陸受入×${wx.landingMul}・出撃×${wx.sortieMul ?? 1}・航行×${wx.navMul ?? 1}・港湾×${wx.portMul ?? 1}・飛行場×${wx.airfieldMul ?? 1}、今ターンの詳細偵察で確認）</div>`;
       }
       const worstMul = Math.min(wx.reconMul ?? 1, wx.landingMul ?? 1, wx.sortieMul ?? 1,
         wx.navMul ?? 1, wx.supplyMul ?? 1, wx.portMul ?? 1, wx.airfieldMul ?? 1);
-      const band = worstMul >= 0.9 ? '影響は小さい見込み'
-        : worstMul >= 0.7 ? '索敵・上陸受入・航空出撃・航行・補給・港湾／飛行場機能に中程度の低下が見込まれます'
+      const errModel = api.estimateErrorModel ? api.estimateErrorModel({
+        eraYear: dInfo.year, detailLevel: lastDetail,
+        observer: playerSide,
+        reconDoctrine: strategicState.factions?.[playerSide]?.reconDoctrine,
+        sigintBonus: strategicState.factions?.[playerSide]?.techBonuses?.sigintBonus || 0
+      }) : { supplyAmp: 0.3 };
+      // ノイズ種は偵察記録ターンに固定し、現在ターンで引き直さない
+      const noise = api.intelEstimateNoise
+        ? api.intelEstimateNoise(b.id, playerSide, lastTurn, 'weather') : 0;
+      const estMul = worstMul + noise * (errModel.supplyAmp || 0);
+      const band = estMul >= 0.9 ? '影響は小さい見込み'
+        : estMul >= 0.7 ? '索敵・上陸受入・航空出撃・航行・補給・港湾／飛行場機能に中程度の低下が見込まれます'
         : '索敵・上陸受入・航空出撃・航行・補給・港湾／飛行場機能に大きな低下が見込まれます';
-      const kindLabel = wx.stormId ? '台風・サイクロン接近の可能性' : wx.label;
-      return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${kindLabel}: ${band}（正確な倍率は偵察で確認できます）</div>`;
+      const kindLabel = wx.stormId ? '台風・サイクロン接近の可能性' : '季節性の荒天・降雨の可能性';
+      return `<div style="margin-top:4px;font-size:9.5px;color:#7dd3fc;">[天候] ${kindLabel}: ${band}（正確な倍率は詳細偵察で確認できます）</div>`;
     }
 
     function renderBaseDetail(b, playerSide, dInfo, curTurn, det) {
@@ -669,10 +696,11 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
           + `<div class="base-fact"><span>${isInland ? '拠点種別' : (isRiverPort ? '河川港' : '港湾')}</span><b>${isInland ? '内陸拠点' : scaleLabel(facEst?.portLv)}</b></div>`
           + (api.isDockyardKnownTo?.(b, playerSide) ? (() => { const est = api.estimateBaseForObserver?.(b, playerSide, curTurn); const act = est && est.dockyardActivityLv != null ? `／稼働${api.dockyardActivityLabel?.(est.dockyardActivityLv) || ''}（${est.dockyardActivityAge === 0 ? '今ターン確認' : `${est.dockyardActivityAge}ターン前確認`}）` : '／稼働不明（偵察で確認できます）'; return `<div class="base-fact"><span>造船工廠</span><b>あり（${api.dockyardIntelStatus?.(b, playerSide)?.source || '判明'}）${act}</b></div>`; })() : '')
           + `<div class="base-fact"><span>地形</span><b>${window.SolomonGround?.getBattleTerrain?.(b)?.label || '平原'}</b></div>`
-          + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${contestedHere ? `${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}）` : '交戦中（詳細不明）'}</b></div>` : '')
+          + (() => { const gb = api.groundBattleViewForObserver?.(b, playerSide, curTurn);
+              return gb?.visible ? `<div class="base-fact wide"><span>戦況</span><b>${gb.involved ? `${gb.phaseLabel}（突破度${Math.round(gb.breakthrough || 0)}）` : `交戦中と推定（${gb.phaseLabel}・${gb.ageTurns}ターン前の偵察）`}</b></div>` : ''; })()
           + `</div>`
           + (b.landRoutes || []).map((lr) => ({ lr, intel: window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId) }))
-            .filter((x) => x.intel && x.intel.conditionBand !== '良好' || x.intel?.congested)
+            .filter((x) => x.intel && ((x.intel.conditionBand && x.intel.conditionBand !== '良好') || x.intel.congested))
             .map(({ lr, intel }) => `<div style="font-size:9.5px;color:#fbbf24;">[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}${intel.congested ? '・混雑' : ''}（${intel.age}ターン前の${intel.source}）</div>`).join('')
           + (api.isTreatyPortBase?.(b) ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,64,175,0.35);border:1px solid #3b82f6;font-size:9.5px;color:#bfdbfe;">[条約港] 平時は停泊と最低限の補給（燃料は最大の半分まで・弾薬50%まで）のみ。修理・改装・積載・揚陸・定期輸送の宛先には使えず、交戦が始まると失効します。</div>` : '')
           + (() => { const ownTreaty = (strategicState.fleets || []).filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && api.canFleetTreatyDock?.(strategicState, f, b)); return ownTreaty.length ? `<div style="margin-top:4px;font-size:9.5px;color:#bfdbfe;">自軍艦隊が条約港停泊中: ${ownTreaty.map((f) => f.short).join('・')}（艦隊詳細から出港できます）</div>` : ''; })()
@@ -774,7 +802,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           return cond < 100 ? { lr, cond, text: `${cond <= 0 ? '[不通]' : '[破損]'} ${lr.name} 状態${Math.round(cond)}（工兵500名以上で自動復旧）`, color: cond <= 0 ? '#94a3b8' : '#f87171' } : null;
         }
         const intel = window.SolomonHistorical?.railIntelFor?.(strategicState, playerSide, lr.railwayId);
-        return intel && intel.conditionBand !== '良好'
+        return intel && intel.conditionBand && intel.conditionBand !== '良好'
           ? { lr, text: `[鉄道情報] ${lr.name} 状態: ${intel.conditionBand}（${intel.age}ターン前の${intel.source}）`, color: '#fbbf24' } : null;
       }).filter(Boolean);
       const railHtml = (railPeers.length ? `<div style="font-size:9.5px;color:#fbbf24;margin-top:2px;">[鉄道・陸路直結] ${railPeers.join('・')}</div>` : '')
@@ -927,7 +955,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + (isInland ? '' : isRiverPort
           ? `<div class="base-fact wide"><span>河川揚陸受入量</span><b>${(b.portLv || 0) * 150}名/ターン（港Lv×150名・下流河川港の確保が前提）</b></div>`
           : `<div class="base-fact wide"><span>上陸受入能力</span><b>約${Math.round((b.beachThroughput || 0) * 2 * 0.7 * (wxHere?.landingMul ?? 1))}〜${Math.round((b.beachThroughput || 0) * 2 * 1.2 * (wxHere?.landingMul ?? 1))}名/ターン（準備度・天候で変動）</b></div>`)
-        + (b.groundBattle?.active ? `<div class="base-fact wide"><span>戦況</span><b>${b.groundBattle.phaseLabel || '膠着'}（突破度${Math.round(b.groundBattle.breakthrough || 0)}/100）</b></div>` : '')
+        + (() => { const gb = api.groundBattleViewForObserver?.(b, playerSide, curTurn);
+            return gb?.visible ? `<div class="base-fact wide"><span>戦況</span><b>${gb.involved ? `${gb.phaseLabel}（突破度${Math.round(gb.breakthrough || 0)}/100）` : `交戦中と推定（${gb.phaseLabel}・${gb.ageTurns}ターン前の偵察）`}</b></div>` : ''; })()
         + `</div>`;
       det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${arrivalHtml}${facQueueHtml}${depositHintHtml}${railHtml}${seaHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站拠点情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
@@ -980,7 +1009,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         if (rq <= 0) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">未確認艦隊</b><br>接触を失いました。現在の位置・編成・状態は不明です（索敵で再び捉えてください）。</div>`; return; }
         // 敵艦隊表示A案: 艦種・隻数・針路・速力は推定のみ（正確な隻数は近接目視だけ）
         const est = smap.fleetDisplayEstimate?.(f, rq, playerSide, dInfo.year, curTurn, strategicState);
-        if (rq === 1) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">未確認艦隊（規模：${est?.sizeBand || '不明'}）</b> [${api.ownerLabel(f.owner)}]<br>艦種・隻数・針路・速力・燃料・積載は不明です。<br><span style="color:#9bc5e8;">近づいて索敵すると、編成が詳しく分かります。</span></div>`; return; }
+        if (rq === 1) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">未確認艦隊（規模：${est?.sizeBand || '不明'}）</b><br>艦種・隻数・針路・速力・燃料・積載は不明です。<br><span style="color:#9bc5e8;">近づいて索敵すると、編成が詳しく分かります。</span></div>`; return; }
         if (rq === 2) { det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">${api.ownerLabel(f.owner)}艦隊（推定）</b><br>${est?.topLabel ? `${est.topLabel}含む可能性・` : ''}約${est?.count || '?'}隻?（${est?.roles || ''}）<br>針路: ${est?.headingText || '不明'}／速力: ${est?.speedBandLabel || '不明'}（推定）<br><span style="color:#9bc5e8;">艦種・隻数には誤認・誤差の可能性があります。艦名・燃料・弾薬・積載は不明です。</span></div>`; return; }
         det.innerHTML = `<div class="box"><b style="color:${colF};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]<br>${est?.closeVisual ? `確認艦: <b>${est.count}隻</b>（${alive.map((sh) => sh.name).join('・')}）` : `推定隻数: <b>約${est?.count || '?'}隻?</b>（${est?.roles || ''}）<br>針路: ${est?.headingText || '不明'}／速力: ${est?.speedBandLabel || '不明'}（推定。正確な隻数は近接目視でのみ分かります）`}<br><span style="color:#9bc5e8;">燃料・弾薬・積載部隊・貨物・航路予定は不明です。</span></div>`;
         return;
@@ -1472,7 +1501,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if ((strategicState.currentTurn || 0) % 5 === 0) autosaveNow('オートセーブ失敗');
       const markers = [];
       (strategicState.pendingEncounters || []).forEach((e) => { if (typeof e.lat === 'number') markers.push({ lat: e.lat, lon: e.lon, label: '交戦' }); });
-      strategicState.bases.filter((b) => b.groundBattle?.active).forEach((b) => markers.push({ lat: b.lat, lon: b.lon, label: b.short }));
+      strategicState.bases.filter((b) => window.SolomonLogistics?.groundBattleViewForObserver?.(b, strategicState.playerSide, strategicState.currentTurn || 1)?.visible).forEach((b) => markers.push({ lat: b.lat, lon: b.lon, label: b.short }));
       window.__stratAnim = { t0: Date.now(), duration: 1000, from: prevPos, markers };
       updateAll();
       const animStep = () => { if (Date.now() - window.__stratAnim.t0 < 1050) { drawMapOnly(); requestAnimationFrame(animStep); } else { window.__stratAnim = null; updateAll(); } };
@@ -1552,7 +1581,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
               refreshAirPanel(); return;
             }
             const dInfo2 = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-            const hit2 = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo2.year, dInfo2.month, { selectedType, selectedId, anim: window.__stratAnim || null });
+            const hit2 = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo2.year, dInfo2.month, { selectedType, selectedId, anim: window.__stratAnim || null, curTurn: strategicState.currentTurn || 1 });
             let tLat = g.lat, tLon = g.lon, tfId = null, tbId = null, tShort = '';
             if (hit2?.type === 'fleet' && hit2.item.owner !== strategicState.playerSide) { tLat = hit2.item.lat; tLon = hit2.item.lon; tfId = hit2.item.id; tShort = hit2.item.short; }
             else if (hit2?.type === 'base' && hit2.item.owner !== strategicState.playerSide && hit2.item.owner !== 'NEUTRAL') { tLat = hit2.item.lat; tLon = hit2.item.lon; tbId = hit2.item.id; tShort = hit2.item.short; }
@@ -1571,7 +1600,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           if (f) {
             // 拠点タップは目的地指定（河川辺viaを含む経路探索。遡航区分・河川艦艇の外洋航行不可を判定）
             const dInfoR = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-            const hitR = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfoR.year, dInfoR.month, { selectedType, selectedId, anim: window.__stratAnim || null });
+            const hitR = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfoR.year, dInfoR.month, { selectedType, selectedId, anim: window.__stratAnim || null, curTurn: strategicState.currentTurn || 1 });
             if (hitR?.type === 'base') {
               // 自港・港なし拠点は無効目標（監査2026-12-24: 自港タップで0nm出港したり、
               // 内陸拠点タップが海図処理へ落ちて最寄り海面への出港になっていた）。
@@ -1619,7 +1648,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           }
         }
         const dInfo = world.getStrategicDateInfo(strategicState.currentTurn, 3);
-        const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month, { selectedType, selectedId, anim: window.__stratAnim || null });
+        const hit = smap.findHitUnit(sx, sy, viewW, viewH, strategicState.bases, strategicState.fleets, strategicState.playerSide, dInfo.year, dInfo.month, { selectedType, selectedId, anim: window.__stratAnim || null, curTurn: strategicState.currentTurn || 1 });
         if (hit) {
           selectedType = hit.type; selectedId = hit.item.id; routeAssignMode = false; airOrderMode = null; soEditing = false;
           if (hit.cluster?.length > 1) smap.focusGeo(hit.item.lat, hit.item.lon, smap.DETAIL_SCALE, viewW, viewH); // 代表拠点を中心に詳細表示まで拡大（選択拠点が画面外へ消えないように。構成員は周囲に広がる）

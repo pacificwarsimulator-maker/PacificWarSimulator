@@ -2246,7 +2246,7 @@ mix(wxSeed);
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
 mixStr(b.owner);mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
 mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));
-mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);}
+mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);mix(b.intel?.[side]?.everInspected?1:0);mix(b.intel?.[side]?.lastTurn||0);}
 // 辺の種別・via・接続も署名に含める（移行再適用や動的変更で古い封鎖結果を返さない）。
 // 辺構成は通常不変のため状態ごとに1回だけハッシュ化し、辺数が変わったら再計算する。
 {let edgeCount=0,edgeSig=0;
@@ -2275,7 +2275,7 @@ emixStr(lr.to);emix(blockadeNum(lr.openedYear));emixStr(lr.name||'');}}
 seaBlockadeEdgeHashCache.set(state,{edgeCount,baseCount,edgeSig,hash:eh});mix(eh);}}
 {const fleetList=Array.isArray(state.fleets)?state.fleets:[];
 for(let i=0;i<fleetList.length;i++){const f=fleetList[i];if(!f||f.dockedBaseId)continue;
-mixStr(f.owner);mixStr(f.mission||'patrol');
+mixStr(f.owner);mixStr(f.mission||'patrol');mix(f.intel?.[side]?.visible?1:0);mix(f.intel?.[side]?.detailLevel||0);
 // 位置は0.1度刻み（河川封鎖の45nm境界を跨ぐ移動を同ターンで拾うため。
 // 旧0.5度刻みでは境界跨ぎが署名に現れず古い到達率を返し得た）
 mix(Math.round(blockadeNum(f.lat)*100));mix(Math.round(blockadeNum(f.lon)*100));
@@ -2328,7 +2328,17 @@ let strength=0,hasSub=false,hasFast=false;
 ships.forEach(sh=>{const role=global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role;
 strength+=roleW[role]??0.08;if(role==='SS')hasSub=true;if(role==='APD'||role==='DD')hasFast=true;});
 return{owner:f.owner,mission:f.mission||'patrol',lat:blockadeNum(f.lat),lon:blockadeNum(f.lon),
-strength:Math.min(2.5,strength),hasSub,hasFast};}).filter(Boolean);
+strength:Math.min(2.5,strength),hasSub,hasFast,
+intelKnown:Boolean(f.intel?.[side]?.visible&&(f.intel?.[side]?.detailLevel||0)>=2
+&&(f.intel?.[side]?.estimatedRoles||'').includes('潜水'))};}).filter(Boolean);
+// 主因表示の定性化（真値漏れ4〜6、2026-12-26）: 圧力計算は真値のまま、
+// 表示用causeだけを分離する。拠点名は鮮度内（5ターン以内）の偵察記録が
+// ある場合だけ、潜水艦の名指しは推定内訳に潜水艦が含まれる場合だけ出す。
+const causeBaseKnown=(x)=>{const snap=x?.intel?.[side];const last=Number(snap?.lastTurn)||0;
+const age=global.SolomonLogistics?.intelAgeTurns?global.SolomonLogistics.intelAgeTurns(last,state.currentTurn||1):Infinity;
+return Boolean(snap?.everInspected&&last>0&&last<=(state.currentTurn||1)&&age<=5);};
+const causeAirLabel=(x,suffix)=>causeBaseKnown(x)?`${x.short||x.id}${suffix}`:'敵航空・守備圧（推定）';
+const causeFleetLabel=(f)=>f.hasSub&&f.intelKnown?'敵潜水艦・哨戒艦隊（推定）':'敵艦隊圧（推定）';
 // 定期輸送の護衛加算は航路の全区間辺へ効かせる（2026-12-23第2段階2c。
 // 従来は両端直結辺のみで、上海⇔武漢のような多区間河川航路に効かなかった）。
 // pathNodeIds が無い旧セーブは両端直結として扱う。
@@ -2427,7 +2437,7 @@ const p=bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.po
 +Math.min(bal.enemyAirCap,blockadeAirCount(x)/bal.enemyAirPer)
 +Math.min(bal.enemyMenCap,blockadeMen(x)/bal.enemyMenPer)
 +0.3*blockadeNum(x.fortLevel);
-if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}の敵航空・守備`]);}
+if(p>0.05){P+=p;causes.push([p,causeAirLabel(x,'の敵航空・守備')]);}
 }else if(allySet.has(x.owner)){
 E+=bal.allyAirLv*blockadeNum(x.airbaseLv)+Math.min(bal.allyAirCap,blockadeAirCount(x)/bal.allyAirPer);}});
 nearbyAirBases(midLat,midLon).forEach(x=>{
@@ -2437,7 +2447,7 @@ if(d>=bal.nearbyNm)return;
 const fade=1-d/bal.nearbyNm;
 if(enemySet.has(x.owner)){
 const p=(0.25*blockadeNum(x.airbaseLv)+Math.min(1,blockadeAirCount(x)/50))*fade;
-if(p>0.05){P+=p;causes.push([p,`${x.short||x.id}からの敵航空圧`]);}
+if(p>0.05){P+=p;causes.push([p,causeBaseKnown(x)?`${x.short||x.id}からの敵航空圧`:'敵航空圧（推定）']);}
 }else if(allySet.has(x.owner)){
 E+=(0.12*blockadeNum(x.airbaseLv)+Math.min(0.7,blockadeAirCount(x)/80))*fade;}});
 if(e.kind==='sea'||e.kind==='ferry'||e.seaSegment)fleetPressure.forEach(f=>{ // 洋上艦隊圧は辺中点250nm。純河川辺は下の河川封鎖で別に扱う
@@ -2450,7 +2460,7 @@ if(enemySet.has(f.owner)){
 if(f.mission==='avoid'||f.mission==='transport')return;
 const mul=f.mission==='decisive'?0.5:1;
 const p=f.strength*mul*fade;
-if(p>0.03){P+=p;causes.push([p,f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊']);}
+if(p>0.03){P+=p;causes.push([p,causeFleetLabel(f)]);}
 }else if(allySet.has(f.owner)){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')E+=f.strength*fade+(f.hasFast&&f.mission==='escort'?0.3*fade:0);}});
 // 河川封鎖: 最寄り1辺へ割り当てられた艦隊だけが効く。河川は狭窄で
@@ -2466,7 +2476,7 @@ if(riverFleets&&!frozenSeason)riverFleets.forEach(f=>{
 if(enemySet.has(f.owner)){
 if(f.mission==='avoid'||f.mission==='transport')return;
 const p=f.strength*(f.mission==='decisive'?0.5:1)*bal.riverNarrowMul;
-if(p>0.03){P+=p;causes.push([p,'敵河川哨戒艦隊']);}
+if(p>0.03){P+=p;causes.push([p,'敵河川艦隊圧（推定）']);}
 }else if(allySet.has(f.owner)){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')
 E+=(f.strength+(f.hasFast&&f.mission==='escort'?0.3:0))*bal.riverNarrowMul;}});
@@ -2552,7 +2562,7 @@ const p=(bal.enemyAirLv*blockadeNum(x.airbaseLv)+bal.enemyPortLv*blockadeNum(x.p
 +Math.min(bal.enemyAirCap,blockadeAirCount(x)/bal.enemyAirPer)
 +Math.min(bal.enemyMenCap,blockadeMen(x)/bal.enemyMenPer)
 +0.3*blockadeNum(x.fortLevel))*fade;
-if(p>0.03){P+=p;if(p>topP){topP=p;topCause=`${x.short||x.id}からの敵航空・守備圧`;}}
+if(p>0.03){P+=p;if(p>topP){topP=p;topCause=causeBaseKnown(x)?`${x.short||x.id}からの敵航空・守備圧`:'敵航空・守備圧（推定）';}}
 }else if(allySet.has(x.owner)||x.owner===b.owner){
 E+=(bal.allyAirLv*blockadeNum(x.airbaseLv)
 +Math.min(bal.allyAirCap,blockadeAirCount(x)/bal.allyAirPer))*fade;}});
@@ -2564,7 +2574,7 @@ const fade=1-d/bal.fleetNm;
 if(enemySet.has(f.owner)){
 if(f.mission==='avoid'||f.mission==='transport')return;
 const p=f.strength*(f.mission==='decisive'?0.5:1)*fade;
-if(p>0.03){P+=p;if(p>topP){topP=p;topCause=f.hasSub?'敵潜水艦・哨戒艦隊':'敵哨戒艦隊';}}
+if(p>0.03){P+=p;if(p>topP){topP=p;topCause=causeFleetLabel(f);}}
 }else if(allySet.has(f.owner)||f.owner===b.owner){
 if(f.mission==='escort'||f.mission==='patrol'||f.mission==='asw')
 E+=(f.strength+(f.hasFast&&f.mission==='escort'?0.3:0))*fade;}});
@@ -2634,7 +2644,7 @@ distArr[vi]=cand;dist.set(v,cand);heapPush([cand,vi]);
 prev.set(v,{from:u,sourceId:prev.get(u)?.sourceId||u,
 bottleneck:(prevBottleneck&&prevBottleneck.factor<=bottleneckFactor)?prevBottleneck
 :{factor:bottleneckFactor,from:u,to:v,kind:e.kind,
-cause:leave<e.pass?`${ub.short||u}（${enemySet.has(ub.owner)?'敵支配下':'中立国'}）の中継`:e.cause||''}});}});}
+cause:leave<e.pass?(enemySet.has(ub.owner)?'敵支配下の中継（推定）':`${ub.short||u}（中立国）の中継`):e.cause||''}});}});}
 uniq.forEach(b=>{
 const d=dist.get(b.id);
 const hasGraph=(adj.get(b.id)||[]).length>0;
@@ -4002,14 +4012,47 @@ function railwayCondition(state,id){if(!id)return 100;return ensureRailways(stat
 // 路線の存在・経路・初期軌間は公知として常時表示する。
 function railConditionBand(condition){const c=Number(condition)??100;return c<=0?'不通':c<50?'大破':c<100?'一部損傷':'良好';}
 function ensureRailIntel(state,observer){const h=ensureHistoricalSystems(state);if(!h.railIntel||typeof h.railIntel!=='object')h.railIntel={};if(!h.railIntel[observer]||typeof h.railIntel[observer]!=='object')h.railIntel[observer]={};return h.railIntel[observer];}
-function recordRailIntel(state,observer,railwayId,source='索敵・偵察'){
+function recordRailIntel(state,observer,railwayId,source='索敵・偵察',opts={}){
 if(!state||!observer||!railwayId)return null;const rec=ensureRailways(state)[railwayId];if(!rec)return null;
+const turn=state.currentTurn||1,store=ensureRailIntel(state,observer),prev=store[railwayId];
+const detailLevel=Math.max(1,Math.min(2,opts.detailLevel||1));
+// 鮮度内（5ターン以内）の既存記録があり詳細度が向上していない場合は
+// 再記録で推定を引き直さない（ターンごとの平均化防止。監査2026-12-26）。
+// 未来ターンの既存記録は無効として上書きする。
+if(prev&&!opts.force&&Number.isFinite(prev.turn)&&prev.turn>0&&prev.turn<=turn
+&&turn-prev.turn<=5&&detailLevel<=(prev.detailLevel||1))return prev;
+const logi=global.SolomonLogistics;
+const errModel=logi?.estimateErrorModel?logi.estimateErrorModel({eraYear:state.eraYear,detailLevel,observer,
+reconDoctrine:state.factions?.[observer]?.reconDoctrine,sigintBonus:state.factions?.[observer]?.techBonuses?.sigintBonus||0}):{mul:1,airRate:0.6};
+const draw=(kind)=>logi?.intelEstimateDraw?logi.intelEstimateDraw(railwayId,observer,turn,`rail:${kind}`):0.5;
+const noise=(kind)=>logi?.intelEstimateNoise?logi.intelEstimateNoise(railwayId,observer,turn,`rail:${kind}`):0;
+// 状態帯は隣接帯への決定的ずらし（境界ちょうどで約50%ずれる形にしない）
+const bands=['不通','大破','一部損傷','良好'];
+let bandIdx=bands.indexOf(railConditionBand(rec.condition??100));
+const shiftP=opts.noRandomEstimate?0:Math.min(0.30,errModel.airRate*0.45),sd=draw('condition');
+if(sd<shiftP/2)bandIdx=Math.max(0,bandIdx-1);else if(sd>1-shiftP/2)bandIdx=Math.min(bands.length-1,bandIdx+1);
 const usage=railUsageInfo(state,railwayId,observer);
-const snap={turn:state.currentTurn||1,conditionBand:railConditionBand(rec.condition??100),
-congested:usage.ratio>=0.85,gauge:rec.gauge||null,doubleTrack:Boolean(rec.doubleTrack),kind:rec.kind||'railway',source};
-ensureRailIntel(state,observer)[railwayId]=snap;return snap;}
+const estRatio=(usage.ratio||0)+(opts.noRandomEstimate?0:noise('congested')*(detailLevel>=2?0.12:0.20)*errModel.mul);
+// 改軌・複線化・種別変更は見落として公知の初期値のままになる場合がある
+const def=allRailwayDefs(state).find(rw=>rw.id===railwayId);
+const missP=opts.noRandomEstimate?0:(detailLevel>=2?Math.min(0.35,0.30*errModel.mul):1);
+const missed=draw('structure')<missP;
+const snap={turn,detailLevel,conditionBand:bands[bandIdx],congested:estRatio>=0.85,
+gauge:missed?(def?.gauge||rec.gauge||null):(rec.gauge||null),
+doubleTrack:missed?Boolean(def?.doubleTrack):Boolean(rec.doubleTrack),
+kind:missed?(def?.kind||rec.kind||'railway'):(rec.kind||'railway'),source};
+store[railwayId]=snap;return snap;}
 function railIntelFor(state,observer,railwayId){
-const snap=state?.historical?.railIntel?.[observer]?.[railwayId];if(!snap)return null;
+const raw=state?.historical?.railIntel?.[observer]?.[railwayId];if(!raw||typeof raw!=='object')return null;
+// 旧セーブ・破損データの正規化（未知帯・巨大文字列を残さない）
+const snap={turn:Number.isFinite(raw.turn)?Math.min(100000,Math.floor(raw.turn)):0,
+detailLevel:Math.max(1,Math.min(2,Number(raw.detailLevel)||1)),
+// 未知の状態帯は「一部損傷」に化けさせず不明（null）にする
+conditionBand:['不通','大破','一部損傷','良好'].includes(raw.conditionBand)?raw.conditionBand:null,
+congested:raw.congested===true,gauge:typeof raw.gauge==='string'?raw.gauge.slice(0,20):null,
+doubleTrack:raw.doubleTrack===true,kind:typeof raw.kind==='string'?raw.kind.slice(0,20):'railway',
+source:typeof raw.source==='string'?raw.source.slice(0,40):'索敵・偵察'};
+if(!(snap.turn>0)||snap.turn>(state.currentTurn||1))return null; // 未来・欠落記録は無効
 const logi=global.SolomonLogistics;const age=logi?.intelAgeTurns?logi.intelAgeTurns(snap.turn,state.currentTurn||1):Math.max(0,(state.currentTurn||1)-(snap.turn||1));
 const weight=logi?.intelFreshnessWeight?logi.intelFreshnessWeight(age):(age>5?0:Math.pow(0.5,age/2));
 return weight>0?{...snap,age,weight}:null;}
@@ -4021,14 +4064,18 @@ const sources=[];
 bases.forEach(b=>{if(friendly(b.owner))sources.push({lat:b.lat,lon:b.lon,airbaseLv:b.airbaseLv||1,kind:'base'});});
 (state.fleets||[]).forEach(f=>{if(friendly(f.owner)&&(f.ships||[]).some(sh=>!sh.sunk))sources.push({lat:f.lat,lon:f.lon,kind:'fleet'});});
 const covered=(lat,lon,war)=>sources.some(src=>calc(src.lat,src.lon,lat,lon)<=(src.kind==='base'?Math.max(260,src.airbaseLv*(war?130:90)):(war?360:280)));
+const coveredClose=(lat,lon,war)=>sources.some(src=>calc(src.lat,src.lon,lat,lon)<=(src.kind==='base'?Math.max(260,src.airbaseLv*(war?130:90)):(war?360:280))*0.45);
 let recorded=0;
 allRailwayDefs(state).forEach(rw=>{
 const b1=baseById.get(rw.from),b2=baseById.get(rw.to);if(!b1||!b2)return;
 if(friendly(b1.owner)&&friendly(b2.owner))return; // 自軍・同盟区間は正確表示のため記録不要
 const war=isWarPair(b1.owner,observer,state)||isWarPair(b2.owner,observer,state);
 const pts=[[b1.lat,b1.lon],...(rw.via||[]),[b2.lat,b2.lon]];
-const freshBase=[b1,b2].some(b=>{const snap=b.intel?.[observer];return snap?.everInspected&&logi.intelFreshnessWeight(logi.intelAgeTurns(snap.lastTurn,state.currentTurn||1))>0;});
-if(freshBase||pts.some(([lat,lon])=>covered(lat,lon,war))){recordRailIntel(state,observer,rw.id);recorded++;}
+const freshDetail=Math.max(0,...[b1,b2].map(b=>{const snap=b.intel?.[observer];
+return snap?.everInspected&&logi.intelFreshnessWeight(logi.intelAgeTurns(snap.lastTurn,state.currentTurn||1))>0?(snap.lastDetailLevel||snap.detailLevel||1):0;}));
+if(freshDetail>0||pts.some(([lat,lon])=>covered(lat,lon,war))){
+const detailLevel=(freshDetail>=2||pts.some(([lat,lon])=>coveredClose(lat,lon,war)))?2:1;
+recordRailIntel(state,observer,rw.id,'索敵・偵察',{detailLevel});recorded++;}
 });
 // 期限切れ記録を掃除してセーブを膨らませない
 const store=ensureRailIntel(state,observer);
@@ -4073,13 +4120,13 @@ function processRailways(state,logs){const railways=ensureRailways(state),defs=a
 // （同じ工兵部隊が無制限に複数路線を同時復旧しない。優先路線を先に処理する）
 const engineerBudget=new Map();
 const budgetOf=(b)=>{if(!engineerBudget.has(b.id))engineerBudget.set(b.id,engineerManpower(b,b.owner));return engineerBudget.get(b.id);};
-[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);if(ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、状態${Math.round(rec.condition)}になりました。`);}
-if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50&&ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道復旧】${rw.name}が再開しました（状態${Math.round(rec.condition)}）。`);}}});}
+[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);if(ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、${ends.every(b=>visibleToPlayer(state,b.owner))?`状態${Math.round(rec.condition)}`:`損傷ありと推定`}になりました。`);}
+if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50&&ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道復旧】${rw.name}が再開しました（${ends.every(b=>visibleToPlayer(state,b.owner))?`状態${Math.round(rec.condition)}`:`復旧が進んでいると推定`}）。`);}}});}
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});
 // 自軍が与えた損傷は戦果報告として確認情報になる（以後は鮮度劣化し、復旧は見えない）
-const ps=state?.playerSide||'JP';if(base&&base.owner!==ps&&!isAlliedPair(base.owner,ps,state)&&isWarPair(base.owner,ps,state)){(base.landRoutes||[]).forEach(lr=>{if(lr.railwayId)recordRailIntel(state,ps,lr.railwayId,'戦果報告');});}
-return worst?`鉄道損傷（最低状態${Math.round(worst.condition)}）`:'';}
+const ps=state?.playerSide||'JP';if(base&&base.owner!==ps&&!isAlliedPair(base.owner,ps,state)&&isWarPair(base.owner,ps,state)){(base.landRoutes||[]).forEach(lr=>{if(lr.railwayId)recordRailIntel(state,ps,lr.railwayId,'戦果報告',{detailLevel:2});});}
+return worst?'鉄道損傷ありと推定':'';}
 const NEW_LINE_CANDIDATES=[
 {from:'kanchanaburi',to:'moulmein',name:'泰緬鉄道（カンチャナブリ—三塔峠—タンビュザヤ）',gauge:'metre',via:[[14.6,99.2],[15.3,98.4],[15.9,97.9]]},
 {from:'bangkok',to:'rangoon',name:'泰緬鉄道（バンコク—ラングーン、旧候補）',gauge:'metre',via:[[15.5,99.5],[16.5,98.5],[17.5,97.5]],legacyOnly:true},

@@ -349,6 +349,13 @@
     const best = strategicReconRatio(fleet, bases, fleets, playerSide, eraYear, eraMonth);
     return best <= 0.45 ? 3 : best <= 0.75 ? 2 : best <= 1 ? 1 : 0;
   }
+  // 地上戦表示ビュー（真値漏れ4〜6）: 非関与の地上戦は偵察推定がある場合だけ
+  // turn不明時は年齢0にせず非表示側へ倒す（fail-closed。監査2026-12-26）
+  const gbView = (b, playerSide, turn) => global.SolomonLogistics?.groundBattleViewForObserver
+    ? global.SolomonLogistics.groundBattleViewForObserver(b, playerSide,
+      turn || Number.MAX_SAFE_INTEGER)
+    : { visible: false, involved: false, estimated: false };
+  const gbVisible = (b, playerSide, turn) => gbView(b, playerSide, turn).visible;
 
   // 敵艦隊表示A案（2026-12-26）: 戦略表示の推定は決定的ハッシュで作る純関数。
   // 同じターン・精度では描画のたびに同じ推定になり、ターンが進む（再偵察相当）
@@ -367,24 +374,43 @@
     const aliveN = (f.ships || []).filter((sh) => !sh.sunk).length;
     const compSig = (f.ships || []).map((sh) => sh.sunk ? '' : sh.classKey).join(',');
     const doc = state?.factions?.[playerSide]?.reconDoctrine || {};
-    const key = `${f.id}|${rq}|${playerSide}|${eraYear}|${curTurn}|${aliveN}|${closeVisual ? 1 : 0}|${compSig}|${doc.stage || 1}|${doc.contactDetailBonus || 0}|${state?.factions?.[playerSide]?.techBonuses?.sigintBonus || 0}|${f.speedMode || ''}|${f.waypoints?.[0]?.join(',') || ''}`;
+    // 推定の種は接触開始相当（intel.lastTurn）に固定し、現在ターンで
+    // 引き直して平均化できないようにする。記録が無ければ艦隊ID固定
+    // （種0）。キャッシュキーも同じ種で整合させる（監査2026-12-26）。
+    const seedTurn = intel?.lastTurn > 0 ? intel.lastTurn : 0;
+    const key = `${f.id}|${rq}|${playerSide}|${eraYear}|seed${seedTurn}|${aliveN}|${closeVisual ? 1 : 0}|${compSig}|${doc.stage || 1}|${doc.contactDetailBonus || 0}|${state?.factions?.[playerSide]?.techBonuses?.sigintBonus || 0}|${f.speedMode || ''}|${f.waypoints?.[0]?.join(',') || ''}`;
     let hit = fleetEstCache.get(key);
     if (hit) return hit;
     if (fleetEstCache.size > 600) fleetEstCache.clear();
     const opts = {
-      observer: playerSide, turn: curTurn, eraYear, closeVisual,
+      observer: playerSide, turn: seedTurn, eraYear, closeVisual,
       reconDoctrine: state?.factions?.[playerSide]?.reconDoctrine || null,
       sigintBonus: state?.factions?.[playerSide]?.techBonuses?.sigintBonus || 0
     };
-    const est = logi.generateEstimatedReport(f, rq, opts);
+    // 継続接触中はintelスナップショットの推定を保持し、ターンごとの
+    // 引き直し平均化で真値へ寄せられないようにする（真値漏れ4〜6）。
+    const heldAge = intel?.lastTurn != null && logi.intelAgeTurns
+      ? logi.intelAgeTurns(intel.lastTurn, curTurn) : 99;
+    const held = intel?.visible && heldAge <= 5 && intel.estimatedCount > 0
+      && (intel.detailLevel || 0) >= rq;
+    const est = held ? {
+      count: intel.estimatedCount, roles: intel.estimatedRoles || '',
+      sizeBand: intel.estimatedSizeBand || '', topCategory: intel.estimatedTopCategory || '',
+      topLabel: intel.estimatedTopLabel || '', note: intel.misidentifiedNote || '',
+      // held推定でも近接目視は今ターン（intelAge<=0）の場合だけ正確扱い
+      closeVisual
+    } : logi.generateEstimatedReport(f, rq, opts);
     let trueHeading = null;
     if (f.waypoints?.length) {
       trueHeading = logi.calcBearingDeg(f.lat, f.lon, f.waypoints[0][0], f.waypoints[0][1]);
     }
-    const course = logi.estimateFleetCourse
-      ? logi.estimateFleetCourse(f, rq, trueHeading,
-        logi.getFleetMovementSpec?.(f)?.speedKt || 18, opts)
-      : { headingDeg: null, headingText: '針路不明', estSpeedKt: null, speedBandLabel: '' };
+    const course = held && intel.headingText
+      ? { headingDeg: intel.headingDeg ?? null, headingText: intel.headingText,
+          estSpeedKt: intel.estSpeedKt ?? null, speedBandLabel: intel.estSpeedBand || '' }
+      : logi.estimateFleetCourse
+        ? logi.estimateFleetCourse(f, rq, trueHeading,
+          logi.getFleetMovementSpec?.(f)?.speedKt || 18, opts)
+        : { headingDeg: null, headingText: '針路不明', estSpeedKt: null, speedBandLabel: '' };
     hit = { ...est, ...course, detailLevel: rq };
     fleetEstCache.set(key, hit);
     return hit;
@@ -412,11 +438,19 @@
   // 艦隊の進路表示判定（船体向き・航跡・アニメーション線・占有登録で共用。監査2026-12-21）。
   // 精度3未満の敵は固定向き・航跡なし。方位は散らした表示位置でなく真位置から取る。
   // ウェイポイントが近距離（到着直前・停止相当）なら航跡を出さない。
-  function fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets) {
+  function fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets, opts = {}) {
     const logi = global.SolomonLogistics;
     const rq = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
-    const known = Boolean(f.waypoints?.length)
-      && (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide) || rq >= 3);
+    const friendly = f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide);
+    if (!friendly) {
+      // 敵の船体向き・航跡は推定針路（8方位）のみ。真のウェイポイント方位は出さない
+      if (rq < 2 || !f.waypoints?.length) return { rq, courseKnown: false, heading: -Math.PI / 2, wake: false };
+      const est = fleetDisplayEstimate(f, rq, playerSide, eraYear, opts.curTurn || 1, opts.state);
+      if (est?.headingDeg == null) return { rq, courseKnown: false, heading: -Math.PI / 2, wake: false };
+      // headingDegは北=0・時計回り。画面角へ変換（北=上）
+      return { rq, courseKnown: true, heading: (est.headingDeg - 90) * Math.PI / 180, wake: true };
+    }
+    const known = Boolean(f.waypoints?.length);
     if (!known) return { rq, courseKnown: false, heading: -Math.PI / 2, wake: false };
     const wpGeo = f.waypoints[0];
     const geoDist = Math.hypot(wpGeo[0] - f.lat, (wpGeo[1] - f.lon) * Math.cos(f.lat * Math.PI / 180));
@@ -730,11 +764,11 @@
   }
 
   // 拠点ラベル優先度: 選択中・主要拠点・自軍・交戦中・規模の大きい拠点を先に描いて場所を確保する
-  function baseLabelPriority(b, playerSide, selId, dockedBaseId) {
+  function baseLabelPriority(b, playerSide, selId, dockedBaseId, turn) {
     let p = (4 - Math.min(3, b.tier || 2)) * 30;
     if (b.id === selId || b.id === dockedBaseId) p += 200;
     if (b.owner === playerSide) p += 18;
-    if (b.groundBattle?.active) p += 60;
+    if (gbVisible(b, playerSide, turn)) p += 60;
     // 非友好拠点は正確な施設Lv・人口を優先度へ入れない（どの名前が残るかで規模が漏れる。監査2026-12-21）
     const friendly = b.owner === playerSide || Boolean(global.SolomonLogistics?.isAlliedFaction?.(b.owner, playerSide));
     if (friendly) {
@@ -781,7 +815,7 @@
     const posByBase = new Map(), prioByBase = new Map();
     const items = (bases || []).map((b) => {
       const pos = geoToPixel(b.lat, b.lon, w, h);
-      const basePrio = baseLabelPriority(b, opts.playerSide, opts.selId, opts.dockedBaseId);
+      const basePrio = baseLabelPriority(b, opts.playerSide, opts.selId, opts.dockedBaseId, opts.curTurn);
       if (s < 3.2) { posByBase.set(b, pos); prioByBase.set(b, basePrio); } // 統合パス（広域）でのみ使う
       return { base: b, baseX: pos.x, baseY: pos.y, x: pos.x, y: pos.y, cluster: null,
         priority: basePrio
@@ -868,14 +902,14 @@
             // 代表は優先度に長い名前の加点をして選び直す
             const hasTier1 = members.some((x) => (x.tier || 2) === 1);
             const repBase = members.reduce((best, m) => {
-              const score = (prioByBase.get(m) ?? baseLabelPriority(m, opts.playerSide, opts.selId, opts.dockedBaseId))
+              const score = (prioByBase.get(m) ?? baseLabelPriority(m, opts.playerSide, opts.selId, opts.dockedBaseId, opts.curTurn))
                 + (hasTier1 && (m.tier || 2) > 1 ? 0 : Math.min(80, (m.short || '').length * 9));
               return !best || score > best.score ? { base: m, score } : best;
             }, null).base;
             nodes.splice(j, 1);
             const repPos = posByBase.get(repBase);
             nodes[i] = { ...rep, base: repBase, baseX: repPos.x, baseY: repPos.y,
-              priority: prioByBase.get(repBase) ?? baseLabelPriority(repBase, opts.playerSide, opts.selId, opts.dockedBaseId),
+              priority: prioByBase.get(repBase) ?? baseLabelPriority(repBase, opts.playerSide, opts.selId, opts.dockedBaseId, opts.curTurn),
               x: cx, y: cy, cluster: members };
             merged = true;
             break outer;
@@ -928,10 +962,10 @@
     };
     return { animT, animPos: pos };
   }
-  function visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier) {
+  function visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier, playerSide, curTurn) {
     // tier3は作戦段階への移行で薄れて消え、詳細表示で薄く現れるため、フェード帯では含める
     const t3 = tier3Alpha(view.scale);
-    return (bases || []).filter((b) => (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id || b.groundBattle?.active
+    return (bases || []).filter((b) => (selType === 'base' && selId === b.id) || selectedDockedBaseId === b.id || gbVisible(b, playerSide, curTurn)
       || (b.tier || 2) <= maxVisibleTier || ((b.tier || 2) >= 3 && t3 > 0.01));
   }
 
@@ -3492,8 +3526,8 @@
     const { ctx, w, h, logi, bases, allFleets, seaFleets, animPos, playerSide, eraYear, eraMonth, selType, selId, s, dockedCountByBase, maxVisibleTier, occupied, state, curTurn, layers, supplyArrival } = env;
     // 6. 拠点マーカー（ズーム段階の情報密度: 広域=クラスタ、標準=主要拠点、詳細=施設・守備・兵科）
     const selectedDockedBaseId = selType === 'fleet' ? (allFleets.find((x) => x.id === selId)?.dockedBaseId || null) : null;
-    const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
-    const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId });
+    const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier, playerSide, curTurn);
+    const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId, curTurn });
     // 原料不足判定は占有登録と描画で同じ拠点へ複数回呼ばれる。1回の描画内では
     // 入力（拠点状態・ターン）が変わらないため、署名生成ごとメモ化する
     // （描画をまたぐ鮮度は従来どおり shortageStatesOf の署名キャッシュが担う）
@@ -3515,7 +3549,7 @@
     // マーカーを先行登録し、後から描く拠点のマーカーが先行ラベル・詳細文を上書きしないようにする
     const nodeAlphaOf = (node) => (node.cluster || (node.base.tier || 2) < 3
       || (selType === 'base' && selId === node.base.id) || selectedDockedBaseId === node.base.id
-      || node.base.groundBattle?.active) ? 1 : tier3Alpha(s);
+      || gbVisible(node.base, playerSide, curTurn)) ? 1 : tier3Alpha(s);
     baseNodes.forEach((node) => {
       if (nodeAlphaOf(node) <= 0.2) return; // ほぼ見えないtier3は占有も当たり判定も止める（境界を一致させる）
       const mr = node.cluster ? 9 + Math.min(6, node.cluster.length) : (node.base.tier || 2) === 1 ? 10.5 : 8; // 第5段階: 意匠マーカー＋二重環の分
@@ -3532,11 +3566,10 @@
       const decorMinor = (x, y, dw, dh) => occupied.push({ x, y, w: dw, h: dh, ownerTag: `baseDecorMinor:${b.id}` });
       const ticksShown = friendly && lodAlpha(s, 5) > 0.01 && ((b.portLv || 0) > 0 || (b.airbaseLv || 0) > 0);
       if (ticksShown) decorMinor(node.x - 6.4, node.y + radius + 1.8, 12.8, 3.0);
-      if (b.groundBattle?.active) {
+      const gbDecor = gbView(b, playerSide, curTurn);
+      if (gbDecor.visible) {
         decor(node.x + radius + 1.5, node.y - 4.6, 9.2, 9.2); // ⚔バッジ（右中）
-        const involved = friendly || (b.groundUnits || []).some((u) => !u.marching && (u.manpower || 0) > 0
-          && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide)));
-        if (involved) decor(node.x - 11.5, node.y + radius + (ticksShown ? 6.5 : 1.5), 23, 5.5);
+        if (gbDecor.involved) decor(node.x - 11.5, node.y + radius + (ticksShown ? 6.5 : 1.5), 23, 5.5);
       }
       if (friendly && isolatedBaseIds?.has(b.id)) decor(node.x + radius + 1.5, node.y + radius - 2.5, 9.2, 9.2); // 「孤」バッジ（右下）
       if (friendly && (dockedCountByBase.get(b.id) || 0) > 0) decor(node.x + radius - 2.5, node.y - radius - 7.5, 10, 10);
@@ -3549,7 +3582,7 @@
     computeFleetScreenNodes(seaFleets || [], w, h, animPos, { playerSide, selType, selId }).forEach(({ fleet: f, baseX, baseY, x, y }) => {
       if (x < -60 || x > w + 60 || y < -60 || y > h + 60) return;
       occupied.push({ x: x - 15, y: y - 15, w: 30, h: 30, ownerTag: `fleetMarker:${f.id}` });
-      const course = fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets);
+      const course = fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets, { curTurn, state });
       const wakeScale = lodAlpha(s, 2.2);
       if (course.wake && wakeScale > 0.01) {
         for (let k = 1; k <= 4; k++) {
@@ -3587,7 +3620,7 @@
         ctx.fillText(String(node.cluster.length), pos.x, pos.y + 3.5); ctx.textAlign = 'left';
         // クラスタ内訳の警告を集約バッジで出す（交戦・原料不足・停泊が広域で消えないように）
         const cFriendly = (cb) => cb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(cb.owner, playerSide));
-        if (node.cluster.some((cb) => cb.groundBattle?.active)) drawBadgeDot(ctx, pos.x + r - 1, pos.y + r - 1, 4.6, '#7f1d1d', '⚔');
+        if (node.cluster.some((cb) => gbVisible(cb, playerSide, curTurn))) drawBadgeDot(ctx, pos.x + r - 1, pos.y + r - 1, 4.6, '#7f1d1d', '⚔');
         if (node.cluster.some((cb) => cFriendly(cb) && (cb.id === b.id ? hasShortage : shortageOf(cb).length))) drawBadgeDot(ctx, pos.x - r + 1, pos.y - r + 1, 4.3, '#f59e0b', '!');
         const cDocked = node.cluster.reduce((a, cb) => a + (cFriendly(cb) ? (dockedCountByBase.get(cb.id) || 0) : 0), 0);
         if (cDocked > 0) drawBadgeDot(ctx, pos.x + r - 1, pos.y - r + 1, 4.6, '#ffffff', String(cDocked), '#0b2239');
@@ -3675,11 +3708,10 @@
       if (isolatedBaseIds && isFriendlyBase && isolatedBaseIds.has(b.id)) {
         drawBadgeDot(ctx, pos.x + radius + 6, pos.y + radius + 2, 4.6, '#7f1d1d', '孤');
       }
-      if (b.groundBattle?.active) {
-        // 突破度の正確値は自軍・同盟が関与する戦闘だけ。自軍が関与しない交戦は⚔バッジのみ
-        const battleInvolved = isFriendlyBase || (b.groundUnits || []).some((u) => !u.marching && (u.manpower || 0) > 0
-          && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide)));
-        if (battleInvolved) {
+      const gbMain = gbView(b, playerSide, curTurn);
+      if (gbMain.visible) {
+        // 突破度の正確値は自軍・同盟が関与する戦闘だけ。推定交戦は⚔バッジのみ
+        if (gbMain.involved) {
           const bt = Math.max(0, Math.min(100, b.groundBattle.breakthrough || 0));
           const barY = pos.y + radius + (ticksShown ? 7 : 2); // 施設刻みと重ねない
           ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, barY, 22, 4.5);
@@ -3696,7 +3728,7 @@
       }
 
       // ラベル表示可否はズーム段階で決める（広域は主要拠点のみ、詳細で全拠点）
-      const labelAlpha = (isSel || b.groundBattle?.active || bTier === 1) ? 1 : lodAlpha(s, 6.5);
+      const labelAlpha = (isSel || gbMain.visible || bTier === 1) ? 1 : lodAlpha(s, 6.5);
       const showLabel = (pos.x >= -4 && pos.x <= w + 4 && pos.y >= -4 && pos.y <= h + 4) // マーカーが画面外のラベルは占有を取らせない
         && labelAlpha > 0.02;
       if (showLabel) {
@@ -3833,11 +3865,11 @@
       }
       // 詳細表示の段階分け: 選択中・交戦中・主要拠点のみ施設+守備の全文。
       // それ以外は超詳細ズームでも港/空の簡略表示だけにし、文字の氾濫を防ぐ（敵の正確値は出さない）
-      deferredBaseDetails.push({ prio: (isSel || b.groundBattle?.active) ? 0 : bTier === 1 ? 1 : 2, draw: () => {
+      deferredBaseDetails.push({ prio: (isSel || gbMain.visible) ? 0 : bTier === 1 ? 1 : 2, draw: () => {
         ctx.save();
-      const detailFull = isSel || Boolean(b.groundBattle?.active) || bTier === 1;
+      const detailFull = isSel || gbMain.visible || bTier === 1;
       // 選択中・交戦中は初期倍率（詳細表示開始）でも詳細を出す。主要拠点の全文は14以上、簡略は20以上
-      const detailThreshold = (isSel || b.groundBattle?.active) ? DETAIL_SCALE : 14;
+      const detailThreshold = (isSel || gbMain.visible) ? DETAIL_SCALE : 14;
       const detailTextAlpha = lodAlpha(s, detailThreshold) * (detailFull ? 1 : lodAlpha(s, 20));
       if (detailTextAlpha > 0.01) {
         ctx.globalAlpha *= detailTextAlpha;
@@ -3847,8 +3879,9 @@
           if ((b.airbaseLv || 0) > 0) parts.push(`空${b.airbaseLv}`);
           if (detailFull && (b.fortLevel || 0) > 0) parts.push(`要塞${b.fortLevel}`);
         } else if (detailFull) {
-          const scaleScore = (b.portLv || 0) + (b.airbaseLv || 0); // 要塞Lvは規模区分に滲ませない
-          parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模`); // 敵施設は概算のみ
+          const estScale = logi?.estimateBaseForObserver?.(b, playerSide, curTurn);
+          const scaleScore = (estScale?.portLv || 0) + (estScale?.airbaseLv || 0);
+          parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模と推定`); // 敵施設は推定ビューのみ
         }
         const friendlyUnits = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide))); // 行軍中・0名は守備に数えない
         if (detailFull && isFriendlyBase && friendlyUnits.length) {
@@ -3874,7 +3907,7 @@
           }
         }
         // 兵科アイコンは選択中・交戦中のみ（関西圏等の過密解消）
-        if ((isSel || b.groundBattle?.active) && friendlyUnits.length) { // 敵拠点で交戦中でも自軍攻撃部隊の兵科は出す
+        if ((isSel || gbMain.visible) && friendlyUnits.length) { // 敵拠点で交戦中でも自軍攻撃部隊の兵科は出す
           const byBranch = {};
           friendlyUnits.forEach((u) => { const g = BRANCH_GLYPH[u.category] || '他'; byBranch[g] = (byBranch[g] || 0) + Math.max(0, u.manpower || 0); });
           const glyphs = Object.entries(byBranch).sort((a, b2) => b2[1] - a[1]).slice(0, 5).map(([g]) => g);
@@ -3916,8 +3949,9 @@
     const lastContactMaxAge = state?.factions?.[playerSide]?.reconDoctrine?.lastContactTurns || 5; // 接触残像の技術効果（6〜8ターン）は残像表示だけの例外。推定値の鮮度は5ターンで失効
     lastContacts.forEach((c, fid) => {
       const age = curTurn - c.turn;
-      const srcFleet = allFleets.find((f) => f.id === fid);
-      if (!srcFleet || srcFleet.dockedBaseId || !(srcFleet.ships || []).some((sh) => !sh.sunk) || age < 0) { lastContacts.delete(fid); return; }
+      // 入港・沈没など真状態で残像を消すと、その消失から入港/沈没が推測できるため
+      // 年齢だけで消す（真値漏れ4〜6）
+      if (age < 0) { lastContacts.delete(fid); return; }
       if (age <= 0 || age > lastContactMaxAge) { if (age > lastContactMaxAge) lastContacts.delete(fid); return; }
       if (visibleFleets.some((f) => f.id === fid)) return;
       const p = geoToPixel(c.lat, c.lon, w, h);
@@ -3967,7 +4001,10 @@
     fleetNodes.sort((a, b2) => fleetLabelPrio(a) - fleetLabelPrio(b2));
     fleetNodes.forEach(({ fleet: f, baseX, baseY, x: ox, y: oy }) => {
       if (ox < -30 || ox > w + 30 || oy < -30 || oy > h + 30) return;
-      const alive = (f.ships || []).filter((sh) => !sh.sunk), isSel = selType === 'fleet' && selId === f.id, col = resolveDiplomaticColor(f.owner, playerSide, eraYear, eraMonth);
+      const alive = (f.ships || []).filter((sh) => !sh.sunk), isSel = selType === 'fleet' && selId === f.id;
+      const rqCol = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
+      const col = (f.owner !== playerSide && !logi?.isAlliedFaction?.(f.owner, playerSide) && rqCol <= 1)
+        ? '#94a3b8' : resolveDiplomaticColor(f.owner, playerSide, eraYear, eraMonth); // 精度1では所属色で陣営を漏らさない
       const rq0 = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
       const isFriendlyFleet = f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide);
       const est0 = isFriendlyFleet ? null
@@ -3991,7 +4028,7 @@
       const mR = 5 + Math.min(4.5, Math.sqrt(sizeCount) * 1.15) + (hasBB ? 1 : 0);
       // 第5段階5a: 船体シルエット＋航跡。進路（艦首の向き・航跡）は精度3未満の敵には
       // 出さず固定向きにする。描き分けも接触精度の範囲内のみ（従来ルール維持）。
-      const course = fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets);
+      const course = fleetCourse(f, baseX, baseY, w, h, playerSide, eraYear, eraMonth, bases, allFleets, { curTurn, state });
       const heading = course.heading;
       const hullKind = isSubFleet ? 'sub' : isConvoy ? 'convoy' : hasCV ? 'cv' : hasBB ? 'bb' : 'dd';
       const halfLen = mR + 4.5;
@@ -4107,7 +4144,7 @@
         const from = anim.from?.[f.id]; if (!from) return;
         // 移動線も船体向き・航跡と同じ接触精度ゲートを通す（精度1・2で進路を漏らさない。監査2026-12-21）
         const cur0 = animPos(f), truePos = geoToPixel(f.lat, f.lon, w, h);
-        if (!fleetCourse(f, truePos.x, truePos.y, w, h, playerSide, eraYear, eraMonth, bases, allFleets).courseKnown) return;
+        if (!fleetCourse(f, truePos.x, truePos.y, w, h, playerSide, eraYear, eraMonth, bases, allFleets, { curTurn: state?.currentTurn || 1, state }).courseKnown) return;
         const a = geoToPixel(from[0], from[1], w, h), cur = cur0, b = geoToPixel(cur.lat, cur.lon, w, h);
         if (Math.hypot(b.x - a.x, b.y - a.y) < 4) return;
         const dc = DIPLOMATIC_PALETTE[resolveDiplomaticClass(f.owner, playerSide, eraYear, eraMonth)]; ctx.strokeStyle = `rgba(${dc[0]},${dc[1]},${dc[2]},0.55)`;
@@ -4432,13 +4469,13 @@
     computeFleetScreenNodes(seaFleets, w, h, animPos, { playerSide, selType, selId }).forEach(({ fleet, x, y }) => {
       const d = Math.hypot(x - cx, y - cy); if (d < 24) consider(d, { type: 'fleet', item: fleet });
     });
-    const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier);
-    const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId });
+    const visibleBases = visibleBaseList(bases, selType, selId, selectedDockedBaseId, maxVisibleTier, playerSide, opts.curTurn);
+    const baseNodes = computeBaseScreenNodes(visibleBases, w, h, { playerSide, selId: selType === 'base' ? selId : null, dockedBaseId: selectedDockedBaseId, curTurn: opts.curTurn });
     baseNodes.forEach((node) => {
       // フェード中でほぼ見えない小拠点は当たり判定も止める（選択中・停泊先・交戦中・クラスタは除く。監査2026-12-21）
       if (!node.cluster && (node.base.tier || 2) >= 3 && tier3Alpha(s) <= 0.2
         && !(selType === 'base' && selId === node.base.id) && selectedDockedBaseId !== node.base.id
-        && !node.base.groundBattle?.active) return;
+        && !gbVisible(node.base, playerSide, opts.curTurn)) return;
       const d = Math.hypot(node.x - cx, node.y - cy);
       if (d < (node.cluster ? 30 : 24)) {
         consider(d, node.cluster

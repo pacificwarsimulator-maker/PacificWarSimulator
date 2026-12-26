@@ -1656,10 +1656,17 @@
         const info = hist.railUsageInfo(strategicState, rw, playerSide);
         if (info.capacity > 0 && info.ratio >= 0.9 && !reportedRailIds.has(rw.id)) {
           const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
+          const friendlyEnd = (x) => x?.owner === playerSide
+            || getLogi().isAlliedFaction?.(x?.owner, playerSide);
           if (a?.owner === playerSide || b?.owner === playerSide) {
-            railItems.push({ kind: 'railCapacity', priority: 0, ratio: info.ratio, railwayId: rw.id,
+            // 片端だけ自軍の区間は全陣営合計の正確使用量/容量を出さず帯表示
+            const bothFriendly = friendlyEnd(a) && friendlyEnd(b);
+            railItems.push({ kind: 'railCapacity', priority: 0,
+              ratio: bothFriendly ? info.ratio : (info.ratio >= 1 ? 1 : 0.9), railwayId: rw.id,
               bottleneckKey: `${rw.id}:capacity`,
-              text: `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.used)}/${info.capacity}使用（残${Math.max(0, info.capacity - Math.round(info.used))}）` });
+              text: bothFriendly
+                ? `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.used)}/${info.capacity}使用（残${Math.max(0, info.capacity - Math.round(info.used))}）`
+                : `${a?.short || rw.from}―${b?.short || rw.to}鉄道: ${info.ratio >= 1 ? '容量超過と推定' : '容量逼迫（使用率9割以上と推定）'}` });
           }
         }
       });

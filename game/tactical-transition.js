@@ -410,6 +410,8 @@ const approxHitBucket = (n) => n <= 0 ? 0 : n <= 2 ? n : n <= 5 ? 5 : n <= 12 ? 
 rows.push({
 name: b.name, fleetShort: b.fleetShort, owner: b.owner, friendly: Boolean(friendlyRow),
 // 敵損傷は%でなく区分で報告し、正確値は保存データにも残さない（監査2026-12-26）
+// 潜在記録（report等）の保持方針: 敵側は区分・概数のみを保持し、正確値は
+// 記録しない方針を維持する（保持期間・集計範囲の再設計は残課題。監査2026-12-26）
 dmgBand: sunk ? '沈没' : dmgAfter >= 55 ? '大破級' : dmgAfter >= 30 ? '中破級' : dmgAfter > 0 ? '小破級' : '無傷',
 dmgBefore: friendlyRow ? b.dmg : null, dmgAfter: friendlyRow ? dmgAfter : null,
 hits: friendlyRow ? hits : Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, approxHitBucket(v)])),

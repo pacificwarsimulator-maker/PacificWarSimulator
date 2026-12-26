@@ -46,7 +46,8 @@
       // 敵兵力の実数は表示・予測に使わない（推定値のみ）
       const assaultMen = mine.filter((u) => ['attack','encircle'].includes(selectedOrders.get(u.id)) && ground?.getUnitBranchProfile?.(u)?.isScreenBranch).reduce((a, u) => a + (u.manpower || 0), 0);
       const reconAcc=global.SolomonHistorical?.reconAccuracy?.(base,playerSide)||0.6;
-      const estimateMen=(u)=>{let hash=0;const seed=String(u.id||u.name)+(strategicState.currentTurn||1);for(let i=0;i<seed.length;i++)hash=(hash*31+seed.charCodeAt(i))%997;const err=(hash/997-0.5)*2*(1-reconAcc);return Math.max(100,Math.round(u.manpower*(1+err)/100)*100);};
+      // 部隊ID固定の種（ターン引き直し平均化防止）
+      const estimateMen=(u)=>{let hash=0;const seed=String(u.id||u.name); for(let i=0;i<seed.length;i++)hash=(hash*31+seed.charCodeAt(i))%997;const err=(hash/997-0.5)*2*(1-reconAcc);return Math.max(100,Math.round(u.manpower*(1+err)/100)*100);};
       const forecast = isDefender
         ? (reserveMen > 0 ? '予備隊で突破口を塞ぐ構えです。' : breakthrough >= 50 ? '突破口が開いています。予備隊の指定を検討してください。' : '防衛線を維持する構えです。')
         : assaultMen <= 0 ? '歩兵・機甲の突入がないため、突破口は開きません。'
@@ -77,7 +78,17 @@
         <div style="font-size:12px;margin:6px 0;">${isDefender ? '守備側' : '攻撃側'}として、部隊ごとに命令を設定します。命令は変更した時点で保存されます。「閉じる」だけでも次回戦略ターン（3日）で自動解決されます。</div>
         <div style="font-size:12px;background:#020617;border:1px solid #1e3a5f;border-radius:7px;padding:8px;">
           敵軍（偵察精度${Math.round(reconAcc*100)}%）：${enemy.length ? enemy.map((u) => `${reconAcc>=0.85?esc(u.name):'敵部隊'}（${ground?.getUnitBranchProfile?.(u)?.branchLabel || ''}・約${estimateMen(u)}名${reconAcc>=0.85&&u.reserve?'・予備隊':''}）`).join('・') : '確認できる敵部隊なし'}<br>
-          拠点防御：要塞${(base.fortLevel||0)>=3?'堅固':(base.fortLevel||0)>0?'あり':'確認できず'}／地雷原${(base.minefields||0)>0?'あり':'確認できず'}（詳細は偵察で判明）<br>
+          拠点防御：${(() => {
+            // 自軍部隊が同居している場合は直接観測できる範囲として正確表示。
+            // 同居が無ければ偵察記録（observedDefenses）経由か「確認できず」。
+            const directObs = isDefender || mine.length > 0;
+            const observed = base.intel?.[playerSide]?.observedDefenses || [];
+            const fort = directObs ? ((base.fortLevel || 0) >= 3 ? '要塞堅固' : (base.fortLevel || 0) > 0 ? '要塞あり' : '要塞なし')
+              : observed.some((x) => /掩体|沿岸砲/.test(x)) ? '陣地ありと推定' : '要塞確認できず';
+            const mineF = directObs ? ((base.minefields || 0) > 0 ? '地雷原あり' : '地雷原なし')
+              : observed.some((x) => /機雷/.test(x)) ? '機雷原警戒と推定' : '地雷原確認できず';
+            return `${fort}／${mineF}`;
+          })()}（詳細は偵察で判明）<br>
           地形：${esc(terrain.label)}（${esc(terrain.desc)}）<br>
           戦況：${esc(phase.label)}／${esc(forecast)}
           <div style="height:9px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:5px;"><div style="height:100%;width:${breakthrough}%;background:${breakthrough >= 75 ? '#ef4444' : breakthrough >= 50 ? '#f59e0b' : breakthrough >= 25 ? '#38bdf8' : '#64748b'};"></div></div>

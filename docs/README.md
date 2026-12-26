@@ -275,3 +275,5 @@
 - [kongo-art-register-2026-12-26.md](kongo-art-register-2026-12-26.md)
 - [kongo-refit2-art-register-2026-12-26.md](kongo-refit2-art-register-2026-12-26.md)
 - [kongo-1944-art-register-2026-12-26.md](kongo-1944-art-register-2026-12-26.md)
+- [true-value-leak-fixes-4-6-2026-12-26.md](true-value-leak-fixes-4-6-2026-12-26.md)
+- [true-value-leak-fixes-4-6-audit-2026-12-26.md](true-value-leak-fixes-4-6-audit-2026-12-26.md)

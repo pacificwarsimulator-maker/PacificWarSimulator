@@ -1549,7 +1549,7 @@
       const phase = (hour === 5 || hour === 18) ? 'twilight' : (hour >= 19 || hour <= 4) ? 'night' : 'day';
       const hourTurn = nextTurn * 72 + h;
       // 敵AIの発進判断は1日3回（06/10/14時）。毎時回すと全陣営分で重すぎるため
-      const anyAirWar = (logi.ALL_FACTIONS || []).some((fc) => fc !== playerSide && logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month));
+      const anyAirWar = (logi.ALL_FACTIONS || []).some((fc) => (logi.ALL_FACTIONS || []).some((o) => o !== fc && logi.areFactionsAtWar?.(fc, o, dateInfo.year, dateInfo.month))); // AI対AI戦争でも航空戦を進める
       if (anyAirWar && phase !== 'night' && [6, 10, 14].includes(hour)) {
         const aiRes = logi.runEnemyAI?.(strategicState, { phase }, { airOnly: true, turnOverride: hourTurn });
         if (aiRes?.logs?.length) logs.push(...aiRes.logs);
@@ -1565,7 +1565,7 @@
         if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.reconcileStandingFlights(strategicState, beforeFlights, soCtx));
       }
       if ((strategicState.bases || []).some((b) => b.ordnanceState?.rearmTurnsLeft > 0) || (strategicState.fleets || []).some((f) => f.ordnanceState?.rearmTurnsLeft > 0)) logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(strategicState.fleets, strategicState.bases, playerSide) || []));
-      const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => logi.areFactionsAtWar?.(fc, playerSide, dateInfo.year, dateInfo.month))], playerSide, eraYear: dateInfo.year,
+      const reconEvents = (logi.evaluateReconVisibility?.(strategicState.fleets, strategicState.bases, phase, hourTurn, strategicState.airFlights, strategicState.intelCatalog, strategicState.factions, { observers: [playerSide, ...(logi.ALL_FACTIONS || []).filter((fc) => fc !== playerSide && (logi.isAlliedFaction?.(fc, playerSide) || (logi.ALL_FACTIONS || []).some((o) => o !== fc && logi.areFactionsAtWar?.(fc, o, dateInfo.year, dateInfo.month))))], playerSide, eraYear: dateInfo.year,
         sharedCache: reconSharedCache, allyIntelMul: 1 + Math.min(0.05, 0.02 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'DE', 'intelligence') || 0)
           + 0.01 * (global.SolomonHistorical?.allyRequestEffect?.(strategicState, 'IT', 'intelligence') || 0)) }) || []);
       reconEvents.forEach((ev) => { if (ev?.text && (ev.observer === playerSide || logi.isAlliedFaction?.(ev.observer, playerSide))) logs.push(ev.text); }); // 敵が自軍を発見した事実は表示しない

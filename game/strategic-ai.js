@@ -1780,19 +1780,8 @@
     homelandRatio: 1.7, homelandFirstWaveRatio: 0.55, homelandMinYear: 1944, homelandMaxStagingNm: 1000
   };
   const JP_HOMELAND_IDS = new Set(['tokyo', 'yokosuka', 'nagoya', 'osaka', 'kure', 'ube', 'kitakyushu', 'sasebo', 'maizuru', 'niigata', 'kamaishi', 'ominato', 'muroran', 'sendai', 'hiroshima', 'kagoshima', 'sapporo', 'hakodate', 'asahikawa', 'aomori', 'akita', 'kanazawa', 'kyoto', 'kobe', 'okayama', 'takamatsu', 'moji', 'nagasaki', 'kumamoto', 'toyohara', 'etorofu', 'amami_oshima', 'saiki']);
-  function defenderMenOf(base, attackerSide = null, state = null) {
-    const logi = getLogi(), hist = global.SolomonHistorical;
-    return (base.groundUnits || [])
-      .filter((u) => {
-        if (u.marching || (u.manpower || 0) <= 0) return false;
-        if (u.owner === base.owner || logi.isAlliedFaction?.(u.owner, base.owner)) return true;
-        // 攻撃側と交戦中の外国駐留軍も守備に数える（同盟でなくても上陸時に抵抗するため）
-        return Boolean(attackerSide && u.owner !== attackerSide
-          && !logi.isAlliedFaction?.(u.owner, attackerSide)
-          && hist?.isWarPair?.(u.owner, attackerSide, state));
-      })
-      .reduce((a, u) => a + (u.manpower || 0), 0);
-  }
+  // 守備の有無・規模は真値でなく推定ビューで判定する（estimatedEnemyBase）。
+  // 真値集計関数をAI判断経路に残さない（監査2026-12-26）。
   function friendlyMenAt(base, side) {
     const logi = getLogi();
     return (base.groundUnits || [])
@@ -2081,9 +2070,9 @@
         return;
       }
       f.dockedBaseId = null; f.waypoints = [];
-      const defMen = defenderMenOf(target, side, strategicState);
+      const defMen = estimatedEnemyBase(strategicState, side, target).defMenPlan;
       // 守備が固ければ先に準備砲撃で水際陣地を制圧してから上陸する
-      if ((op.prepTurnsLeft || 0) > 0 && defMen > 0 && (f.ammoPct ?? 100) >= 30 && f.portOpDoneTurn !== turn) {
+      if ((op.prepTurnsLeft || 0) > 0 && defMen >= 300 && (f.ammoPct ?? 100) >= 30 && f.portOpDoneTurn !== turn) {
         const r = shipApi.bombardBase?.(f, target, 'day', turn, strategicState.factions, 'amphib_prep', null, strategicState);
         if (r?.ok) {
           op.prepTurnsLeft -= 1;
@@ -2847,7 +2836,7 @@
         const enemyNeedEst = (b) => {
           const est = estimatedEnemyBase(strategicState, side, b);
           const scale = est.portLv * 90 + est.airbaseLv * 60 + est.industrySum * 40
-            + (b.groundBattle?.active && est.freshness > 0 ? 300 : 0);
+            + (logi.groundBattleViewForObserver?.(b, side, strategicState.currentTurn || 1)?.visible ? 300 : 0);
           return scale >= 750 ? 900 : scale >= 450 ? 600 : scale >= 200 ? 300 : 0;
         };
         const enemyNeed = Math.max(...enemyEnds.map(enemyNeedEst));
@@ -3844,7 +3833,7 @@
     runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding, runAiShipRefits,
     runAiAllyLandOffensive,
     runAiLandOffensive,
-    defenderMenOf, estimatedEnemyBase, estimatedEnemyFleetContacts,
+    estimatedEnemyBase, estimatedEnemyFleetContacts,
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,
     startUkOffmapJob, ukOffmapArrivalPort, ukOffmapOrderCost,

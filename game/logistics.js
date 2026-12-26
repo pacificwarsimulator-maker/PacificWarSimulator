@@ -217,7 +217,7 @@
     const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= 72) ? Math.floor(last / 72) : last;
     return Math.max(0, cur - lastStrategic);
   }
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, lastDetailLevel: 0, estGroundBattle: null, estGroundBattlePhase: '', groundBattleTurn: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
   // 情報公開範囲第3段階: 推定は正確値を残さず帯の中点だけを記録する。
   const intelBandMid = (value, bands) => {
     const v = Math.max(0, Number(value) || 0);
@@ -367,6 +367,10 @@
     out.lastDateText = cleanIntelText(raw.lastDateText, 40);
     out.spotterName = cleanIntelText(raw.spotterName);
     out.detailLevel = Math.max(0, Math.min(2, Math.floor(Number(raw.detailLevel)) || 0));
+    out.lastDetailLevel = Math.max(0, Math.min(2, Math.floor(Number(raw.lastDetailLevel)) || 0));
+    out.estGroundBattle = raw.estGroundBattle === true ? true : raw.estGroundBattle === false ? false : null;
+    out.estGroundBattlePhase = ['膠着', '圧迫', '突破口形成', '崩壊寸前', '防衛線崩壊'].includes(raw.estGroundBattlePhase) ? raw.estGroundBattlePhase : '';
+    out.groundBattleTurn = turnOf(raw.groundBattleTurn);
     out.runwayStatus = cleanIntelText(raw.runwayStatus, 80) || '未確認';
     out.runwayDamageKnown = Number.isFinite(raw.runwayDamageKnown)
       ? snapToBandMid(Math.max(0, Math.min(100, raw.runwayDamageKnown)), [[1, 0], [45, 25], [80, 65], [90, 85], [Infinity, 95]]) : null;
@@ -419,6 +423,7 @@
       // 物理的に残るため保持する（監査2026-12-26）
       snap.runwayDamageKnown = null; snap.runwayDamageTurn = 0; snap.runwayStatus = '未確認';
       snap.dockyardActivityLv = null; snap.dockyardActivityTurn = 0;
+      snap.estGroundBattle = null; snap.estGroundBattlePhase = ''; snap.groundBattleTurn = 0;
       snap.combatReportText = '';
     });
   }
@@ -438,7 +443,7 @@
     if (!base || !observer || base.owner === observer || isAlliedFaction(base.owner, observer)) return null;
     ensureBaseIntel(base);
     const prev = base.intel[observer], turn = Math.max(1, Math.floor(Number(opts.intelTurn ?? opts.turn)) || 1), lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
-    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= 72 ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv) };
+    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= 72 ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv), lastDetailLevel: lv };
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
     const errModel = estimateErrorModel({
       eraYear: opts.eraYear, detailLevel: lv, observer,
@@ -448,6 +453,27 @@
       : intelEstimateNoise(base.id, observer, turn, kind);
     const drawOf = (kind) => opts.noRandomEstimate ? undefined
       : intelEstimateDraw(base.id, observer, turn, kind);
+    // 地上戦存在の推定記録（真値漏れ4〜6）: 現在真値を表示で直接読まず、
+    // 偵察時点の推定だけを残す。見落とし・誤認・局面ずれは決定的誤差。
+    {
+      const gbActive = Boolean(base.groundBattle?.active);
+      const missP = opts.noRandomEstimate ? 0 : Math.min(0.35, 0.30 * errModel.mul * (lv >= 2 ? 0.55 : 1));
+      const falseP = opts.noRandomEstimate ? 0 : Math.min(0.12, errModel.airRate / 6);
+      const draw = drawOf('groundBattle');
+      snap.estGroundBattle = gbActive ? !(Number.isFinite(draw) && draw < missP)
+        : Boolean(Number.isFinite(draw) && draw < falseP);
+      const phases = ['膠着', '圧迫', '突破口形成', '崩壊寸前', '防衛線崩壊'];
+      let phaseIdx = phases.indexOf(base.groundBattle?.phaseLabel);
+      if (phaseIdx < 0) phaseIdx = 0;
+      if (!opts.noRandomEstimate && snap.estGroundBattle) {
+        const shiftP = Math.min(0.30, errModel.airRate * 0.45);
+        const sd = drawOf('groundBattlePhase');
+        if (Number.isFinite(sd) && sd < shiftP / 2) phaseIdx = Math.max(0, phaseIdx - 1);
+        else if (Number.isFinite(sd) && sd > 1 - shiftP / 2) phaseIdx = Math.min(phases.length - 1, phaseIdx + 1);
+      }
+      snap.estGroundBattlePhase = snap.estGroundBattle ? phases[phaseIdx] : '';
+      snap.groundBattleTurn = turn;
+    }
     // 施設規模は正確値でなく概算区分の中点で記録する（制海レイヤーの敵飛行場入力など）。
     // 規模区分自体にも推定誤差が乗り、隣の区分へずれる場合がある（2026-12-26）。
     const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
@@ -534,8 +560,8 @@
         if (lv >= 2) { snap.runwayDamageKnown = runwayBandEst(estDmg)[0]; snap.runwayDamageTurn = turn; }
         snap.runwayStatus = estDmg >= 90 ? (lv >= 2 ? '使用不能（被害は概算区分）' : '滑走路使用不能') : estDmg >= 80 ? (lv >= 2 ? '閉鎖・戦闘機のみ可（被害は概算区分）' : '滑走路大破（戦闘機のみ発進可）') : estDmg >= 45 ? (lv >= 2 ? '大破・制限中（被害は概算区分）' : '滑走路損傷・発着制限') : estDmg > 0 ? (lv >= 2 ? '一部損傷（被害は概算区分）' : '滑走路に一部弾痕あり') : '滑走路異常なし';
       }
-    } else if ((base.airbaseLv || 0) > 0) snap.runwayStatus = `${(AIRBASE_TYPES[base.airType] || AIRBASE_TYPES.seaplane).label}稼働中`;
-    else snap.runwayStatus = '航空施設なし';
+    } else if ((base.airbaseLv || 0) > 0) snap.runwayStatus = '航空施設稼働中と推定';
+    else snap.runwayStatus = '航空施設なしと推定';
 
     if (!opts.isCombatReport) {
       const actualAir = Object.values(base.airUnits || {}).reduce((a, c) => a + c, 0);
@@ -566,6 +592,31 @@
     return snap;
   }
 
+
+  // 地上戦の表示・AI共用ビュー（真値漏れ4〜6）: 自軍・同盟が所有/交戦当事者/
+  // 同居している場合だけ正確表示。非関与は鮮度内（5ターン）の偵察推定だけ。
+  function groundBattleViewForObserver(base, observer, turn = 1) {
+    if (!base || !observer) return { visible: false, involved: false, estimated: false, phaseLabel: '', breakthrough: null, ageTurns: Infinity };
+    const friendly = (own) => own === observer || isAlliedFaction(own, observer);
+    const gb = base.groundBattle;
+    const involved = Boolean(gb?.active) && (friendly(base.owner)
+      || friendly(gb.attackerSide) || friendly(gb.defenderSide)
+      || (base.groundUnits || []).some((u) => friendly(u.owner) && !u.marching && (u.manpower || 0) > 0));
+    if (involved) {
+      return { visible: true, involved: true, estimated: false,
+        phaseLabel: gb.phaseLabel || '膠着',
+        breakthrough: Number.isFinite(gb.breakthrough) ? Math.round(gb.breakthrough) : null,
+        ageTurns: 0 };
+    }
+    const snap = base.intel?.[observer];
+    const recTurn = snap?.groundBattleTurn || 0;
+    const age = recTurn ? intelAgeTurns(recTurn, Math.max(1, Math.floor(Number(turn)) || 1)) : Infinity;
+    if (snap?.estGroundBattle === true && age <= 5) {
+      return { visible: true, involved: false, estimated: true,
+        phaseLabel: snap.estGroundBattlePhase || '膠着', breakthrough: null, ageTurns: age };
+    }
+    return { visible: false, involved: false, estimated: false, phaseLabel: '', breakthrough: null, ageTurns: age };
+  }
 
   // 情報公開範囲第3段階: 観測者から見た拠点の推定ビュー。
   // 自軍・同盟は正確値。非友好は偵察記録の推定帯を鮮度で重み付けし、
@@ -2143,6 +2194,12 @@
   function captureBase(base, winnerSide, battleState = null, logs = []) {
     if (!winnerSide || winnerSide === 'NEUTRAL') return; // 判断5: NEUTRAL守備隊が自拠点を「占領」しない
     const prevOwner = base.owner, airApi = global.SolomonAircraft, baseList = battleState?.bases || bases;
+    // 占領付随ログ（脱出/破壊機数・接収量・鹵獲内訳）は自軍・同盟が
+    // 関与する場合だけ概数で出す。占領完了自体の公開は既存意図として維持。
+    const playerSideCap = battleState?.playerSide || 'JP';
+    const capInvolved = [winnerSide, prevOwner].some((o) => o === playerSideCap
+      || isAlliedFaction(o, playerSideCap));
+    const approxQty = (v) => v < 10 ? '少量' : `約${Math.round(v / 10) * 10}`;
     // 占領は交戦中（または無主拠点）のみ。敵対・平時進駐では所有権は移らない
     if (prevOwner !== 'NEUTRAL' && prevOwner !== winnerSide
       && !areFactionsAtWar(winnerSide, prevOwner, battleState?.eraYear || 1935, battleState?.eraMonth || 1)) return;
@@ -2157,16 +2214,16 @@
         if (escCnt > 0 && rescueBase) { airApi?.initBaseAirUnits?.(rescueBase); rescueBase.airUnits[k] = (rescueBase.airUnits[k] || 0) + escCnt; escaped += escCnt; }
         destroyed += cnt - escCnt; base.airUnits[k] = 0;
       });
-      if (escaped > 0) logs.push(`・${base.short}の残存航空機${escaped}機が${rescueBase.short}へ緊急脱出しました。`);
-      if (destroyed > 0) logs.push(`・逃げ遅れた敵機${destroyed}機は地上自爆・破壊されました。`);
+      if (escaped > 0 && capInvolved) logs.push(`・${base.short}の残存航空機${approxAirLossText(escaped)}が${rescueBase.short}へ緊急脱出しました。`);
+      if (destroyed > 0 && capInvolved) logs.push(`・逃げ遅れた敵機${approxAirLossText(destroyed)}は地上自爆・破壊されました。`);
     }
 
     if (prevOwner !== 'NEUTRAL') {
       const capturedItems = [];
       const resKeys = is12ResourceBase(base) ? getAllResourceTypes().map((r) => r.key) : SUPPLY_TYPES.map((s) => s.key);
-      resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * 0.55); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${kept}`); } });
+      resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * 0.55); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${approxQty(kept)}`); } });
       syncBaseFuelTotal(base);
-      if (capturedItems.length) logs.push(`・拠点内の集積物資を接収（${capturedItems.join('・')}）。`);
+      if (capturedItems.length && capInvolved) logs.push(`・拠点内の集積物資を接収（${capturedItems.join('・')}）。`);
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
     }
 
@@ -2250,7 +2307,7 @@
         if (received > 0 && battleState) {
           Object.entries(receivedEq).forEach(([k, v]) => global.SolomonStrategicWorld?.commitLimitedCap?.(battleState, 'CCP', 'ground', k, v));
         }
-        if (received > 0) logs.push(`・共産党軍が鹵獲装備${received}門/両（${Object.entries(receivedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${v}`).join('・')}）を接収しました。`);
+        if (received > 0 && capInvolved) logs.push(`・共産党軍が鹵獲装備${approxQty(received)}門/両（${Object.entries(receivedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${approxQty(v)}`).join('・')}）を接収しました。`);
       }
     }
 
@@ -3370,7 +3427,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,
