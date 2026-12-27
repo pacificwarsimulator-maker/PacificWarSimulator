@@ -267,7 +267,7 @@ if (split.damaged > 0) air().addDamagedToFlight?.(fl, { [k]: split.damaged });
 });
 const defLossExact = scrambleCount * (escortPower / Math.max(120, scramblePower + escortPower)) * 0.35;
 const defLoss = Math.min(scrambleCount, Math.floor(defLossExact) + (defLossExact % 1 > 0 && rngRandom() < defLossExact % 1 ? 1 : 0));
-let defKilled = 0, defDamaged = 0;
+let defKilled = 0, defDamaged = 0, defScrapped = 0;
 if (defLoss > 0 && air().applyAirCombatDamageToSource) {
 const readyWeights = Object.fromEntries(fighterKeys.map((k) => [k, ready[k] || 0]));
 const participantMap = air().allocateAirCountByWeight
@@ -275,20 +275,21 @@ const participantMap = air().allocateAirCountByWeight
 const lossMap = air().allocateAirCountByWeight
 ? air().allocateAirCountByWeight(defLoss, participantMap) : {};
 const defSplit = air().applyAirCombatDamageToSource(type, unit, lossMap, participantMap);
-defKilled = defSplit.killed; defDamaged = defSplit.damaged;
+defKilled = defSplit.killed; defDamaged = defSplit.damaged; defScrapped = defSplit.scrapped || 0;
 // 次編隊への迎撃規模は実除去（撃破＋損傷）で更新する
 Object.entries(defSplit.killedByKey || {}).forEach(([k, n]) => { ready[k] = Math.max(0, (ready[k] || 0) - n); });
 Object.entries(defSplit.damagedByKey || {}).forEach(([k, n]) => { ready[k] = Math.max(0, (ready[k] || 0) - n); });
+Object.entries(defSplit.scrappedByKey || {}).forEach(([k, n]) => { ready[k] = Math.max(0, (ready[k] || 0) - n); });
 }
 order.stats.sorties += 1;
 order.stats.launched += scrambleCount;
-order.stats.lost += defKilled; // 損傷帰還機は喪失に数えない
+order.stats.lost += defKilled + defScrapped; // 損傷帰還機は喪失に数えないが廃棄機は永久損失
 const defFriendly = isPlayer || logi().isAlliedFaction?.(unit.owner, ctx.playerSide);
 const attFriendly = fl.owner === ctx.playerSide || logi().isAlliedFaction?.(fl.owner, ctx.playerSide);
 if (defFriendly || attFriendly) {
 // 敵損害・敵迎撃規模は概数、自軍・同盟は正確（監査2026-12-26）
 const attLossText = attFriendly ? `${lostTotal}機${damagedTotal > 0 ? `・損傷${damagedTotal}機` : ''}` : `${logi().approxAirLossText?.(lostTotal) || '数機'}${damagedTotal > 0 ? '・損傷機もある模様' : ''}`;
-const defLossText = defFriendly ? `${defKilled}機${defDamaged > 0 ? `・損傷${defDamaged}機` : ''}` : `${logi().approxAirLossText?.(defKilled) || '数機'}${defDamaged > 0 ? '・損傷機もある模様' : ''}`;
+const defLossText = defFriendly ? `${defKilled}機${defScrapped > 0 ? `・廃棄${defScrapped}機` : ''}${defDamaged > 0 ? `・損傷${defDamaged}機` : ''}` : `${logi().approxAirLossText?.(defKilled) || '数機'}${defDamaged + defScrapped > 0 ? '・損傷機もある模様' : ''}`;
 const scrambleText = defFriendly ? `${scrambleCount}機` : `推定${logi().approxAirLossText?.(scrambleCount) || '多数'}`;
 logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleText}が緊急発進し、接近中の${fl.name}を迎撃！攻撃隊${attLossText}撃墜と報告・迎撃機${defLossText}喪失。`);
 }

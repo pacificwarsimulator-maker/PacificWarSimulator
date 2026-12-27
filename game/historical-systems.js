@@ -3085,6 +3085,18 @@ const aircraftBySide={},crewBySide={};
 aircraftBySide[f.owner]=(aircraftBySide[f.owner]||0)+(global.SolomonLogistics?.shipAirHeldCount?.(sh)??Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));
 crewBySide[f.owner]=(crewBySide[f.owner]||0)+shipCrewNeed(sh.classKey);});});
 (state.airFlights||[]).forEach((fl)=>{if(fl&&fl.owner)aircraftBySide[fl.owner]=(aircraftBySide[fl.owner]||0)+Object.values(fl.squadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0)+Object.values(fl.damagedSquadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);}); // 損傷帰還中も保有（搭乗員損失にしない）
+// 廃棄機（帰還したが修理不能）は搭乗員が帰還済みのため、保有総数の減少を
+// 搭乗員損失に数えない。艦上修理キュー投入時に記録された廃棄分を、照合前に
+// 基準値 lastAircraft から引く（所有陣営は記録値、無ければ艦名・艦級で解決）。
+(global.SolomonLogistics?.takePendingAirScrap?.() || []).forEach((e)=>{
+let owner=e.owner;
+if(!owner && e.shipName) {
+const fleet=(state.fleets||[]).find((f)=>(f.ships||[]).some((sh)=>sh.name===e.shipName && (!e.classKey || sh.classKey===e.classKey)));
+owner=fleet?.owner || null;
+}
+const mob=h.mobilization[owner];
+if(mob && Number.isFinite(mob.lastAircraft)) mob.lastAircraft=Math.max(0,mob.lastAircraft-(e.count||0));
+});
 FACTIONS.forEach((side)=>{
 const mob=h.mobilization[side]; if(!mob)return;
 const base=MOBILIZATION_BASE[side]||{};

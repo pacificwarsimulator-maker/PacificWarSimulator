@@ -329,3 +329,7 @@
 - [carrier-damage-repair-2026-12-27.md](carrier-damage-repair-2026-12-27.md)
 
 - [carrier-damage-repair-audit-2026-12-27.md](carrier-damage-repair-audit-2026-12-27.md)
+
+- [damage-scrap-prototype-2026-12-28.md](damage-scrap-prototype-2026-12-28.md)
+
+- [damage-scrap-2026-12-28.md](damage-scrap-2026-12-28.md)

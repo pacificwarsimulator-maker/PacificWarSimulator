@@ -2519,7 +2519,7 @@ try {
     && bal.lightCost.aluminum === 1 && bal.heavyCost.aluminum === 3 && bal.heavyCost.iron === 2
     && logiDR.airRepairCapacityOf({ airbaseLv: 1 }) === 3
     && logiDR.airRepairCapacityOf({ airbaseLv: 5 }) === 7);
-  // 決定的分け方: p=0.2で撃破帯0.13・損傷帯0.21。ロール0.15は損傷、軽重ロール0.15は軽損傷
+  // 決定的分け方: p=0.2で撃破帯0.13・損傷帯0.21。ロール0.15は損傷、軽重ロール0.15は小破
   const bLight = { owner: 'JP', short: '試験', airbaseLv: 1, airUnits: { zero_52: 10 }, aluminum: 10, iron: 10 };
   const rLight = logiDR.applyParkedAirDamage(bLight, 0.2, () => 0.15);
   check('損傷修理: 損傷機はairUnitsから修理キューへ移り稼働機のみ残る',
@@ -2527,15 +2527,15 @@ try {
     && bLight.airUnits.zero_52 === 0 && logiDR.airRepairQueueCount(bLight) === 10
     && logiDR.baseAirHeldCount(bLight) === 10);
   const logsDR = logiDR.processAirRepairTurn([bLight], 'JP');
-  check('損傷修理: 同時修理上限（Lv1=3機）で軽損傷が1ターン復帰しアルミを消費',
+  check('損傷修理: 同時修理上限（Lv1=3機）で小破が1ターン復帰しアルミを消費',
     bLight.airUnits.zero_52 === 3 && logiDR.airRepairQueueCount(bLight) === 7
     && bLight.aluminum === 7 && logsDR.some((l) => l.includes('修理が完了')));
-  // 重損傷: ロール列0.15（損傷）→0.9（重）→0.5（3ターン）
+  // 中破: ロール列0.15（損傷）→0.9（重）→0.5（3ターン）
   const seq = [0.15, 0.9, 0.5]; let si = 0;
   const bHeavy = { owner: 'JP', short: '試験', airbaseLv: 2, airUnits: { zero_52: 4 }, aluminum: 0, iron: 0 };
   const rHeavy = logiDR.applyParkedAirDamage(bHeavy, 0.2, () => seq[si++ % 3]);
   logiDR.processAirRepairTurn([bHeavy], 'JP');
-  check('損傷修理: 重損傷は2〜4ターン・部品不足では着手待ちで進まない',
+  check('損傷修理: 中破は2〜4ターン・部品不足では着手待ちで進まない',
     rHeavy.heavy === 4 && bHeavy.airRepairQueue[0].turnsLeft === 3
     && bHeavy.airRepairQueue[0].started === false && bHeavy.airUnits.zero_52 === 0);
   bHeavy.aluminum = 20; bHeavy.iron = 20;
@@ -2609,7 +2609,7 @@ try {
     && bStarted.airRepairQueue.some((e) => e.severity === 'light' && e.count === 2)
     && bStarted.airRepairQueue.some((e) => e.severity === 'heavy' && e.turnsLeft === 4 && e.count === 8)
     && bStarted.airRepairQueue.some((e) => e.severity === 'heavy' && e.turnsLeft === 2 && e.count === 4));
-  // 次ターン復帰見込み: 整備能力・部品・軽損傷優先を反映し状態を変えない
+  // 次ターン復帰見込み: 整備能力・部品・小破優先を反映し状態を変えない
   const bNext = { airbaseLv: 1, aluminum: 1, iron: 0, airUnits: {}, airRepairQueue: [
     { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 10, started: false },
     { key: 'zero_52', severity: 'heavy', turnsLeft: 1, count: 1, started: true }] };
@@ -2764,8 +2764,10 @@ try {
   const logiCD = globalThis.SolomonLogistics;
   const airCD = globalThis.SolomonAircraft;
   const balCD = logiCD.CARRIER_AIR_REPAIR_BALANCE;
-  check('艦載損傷: 案A2定数（撃破0.70p・損傷0.55p・軽70%・重2ターン・アルミ2+鉄鋼1）',
-    balCD.killShare === 0.70 && balCD.damageShare === 0.55 && balCD.lightShare === 0.70
+  check('艦載損傷: 案A2定数（撃破0.70p・損傷0.55p・小破60%・中破25%・廃棄15%・中破2ターン・アルミ2+鉄鋼1）',
+    balCD.killShare === 0.70 && balCD.damageShare === 0.55 && balCD.lightShare === 0.60
+    && balCD.heavyShare === 0.25 && balCD.scrapShare === 0.15
+    && balCD.deckFireLightShare === 0.40 && balCD.deckFireHeavyShare === 0.35 && balCD.deckFireScrapShare === 0.25
     && balCD.lightTurns === 1 && balCD.heavyTurns === 2
     && balCD.heavyCost.aluminum === 2 && balCD.heavyCost.iron === 1
     && balCD.deckFire1.kill === 0.05 && balCD.deckFire1.damage === 0.10
@@ -2810,7 +2812,7 @@ try {
     capCD > 0 && logiCD.shipAirRepairCapacityOf(shipCD) === 1 + Math.floor(capCD / 24)
     && logiCD.shipAirSparePartsCap(shipCD).aluminum === Math.floor(capCD / 6)
     && logiCD.shipAirSparePartsCap(shipCD).iron === Math.floor(capCD / 12));
-  // 軽損傷は枠外で1ターン復帰、重損傷は枠・部品で2ターン
+  // 小破は枠外で1ターン復帰、中破は枠・部品で2ターン
   shipCD.airRepairQueue = [
     { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 5, started: false },
     { key: 'zero_52', severity: 'heavy', turnsLeft: 2, count: 3, started: false }];
@@ -2823,10 +2825,10 @@ try {
     && shipCD.airSpareParts.aluminum === 6 - 2 * Math.min(3, logiCD.shipAirRepairCapacityOf(shipCD))
     && logsCD1.some((l) => l.includes('艦載機修理完了')));
   logiCD.processShipAirRepairTurn([fleetCD], [], 'JP', 3);
-  check('艦載損傷: 重損傷は2ターン目に復帰しキューが消える',
+  check('艦載損傷: 中破は2ターン目に復帰しキューが消える',
     logiCD.airRepairQueueCount(shipCD) === 0 && !('airRepairQueue' in shipCD)
     && shipCD.airUnits.zero_52 === 18);
-  // 部品不足では重損傷が着手待ち、入港補充で解消
+  // 部品不足では中破が着手待ち、入港補充で解消
   shipCD.airRepairQueue = [{ key: 'zero_52', severity: 'heavy', turnsLeft: 2, count: 1, started: false }];
   shipCD.airSpareParts = { aluminum: 0, iron: 0 };
   logiCD.processShipAirRepairTurn([fleetCD], [], 'JP', 4);
@@ -2847,7 +2849,7 @@ try {
     deckCD.destroyed === 10 && deckCD.damaged === 10
     && shipDeckCD.airUnits.zero_52 === 0
     && logiCD.shipAirHeldCount(shipDeckCD) === 10);
-  // 正規化: 重損傷ターンは2へ丸め、総量は搭載上限連動で頭打ち
+  // 正規化: 中破ターンは2へ丸め、総量は搭載上限連動で頭打ち
   const shipNormCD = { name: '試験', classKey: 'akagi_cv', airUnits: {}, airRepairQueue: [
     { key: 'zero_52', severity: 'heavy', turnsLeft: 99, count: 3, started: true },
     { key: 'unknown_key', severity: 'light', turnsLeft: 1, count: 5 }] };
@@ -2862,12 +2864,14 @@ try {
   globalThis.SolomonShips.ensureShipState(shipRetCD);
   const fleetRetCD = { owner: 'JP', short: '試験', type: 'CV', ships: [shipRetCD] };
   const dmgMapCD = { zero_52: 4 };
-  const landedCD = airCD.returnDamagedAirToSource('fleet', fleetRetCD, dmgMapCD);
-  check('艦載損傷: 損傷帰還機は母艦修理キューへ着陸し保有に数える',
+  const scrapOutCD = { scrapped: 0 };
+  const landedCD = airCD.returnDamagedAirToSource('fleet', fleetRetCD, dmgMapCD, scrapOutCD);
+  check('艦載損傷: 損傷帰還機は母艦修理キューへ着陸し保有に数える（廃棄分は保有から外れる）',
     landedCD === true && dmgMapCD.zero_52 === 0
-    && logiCD.airRepairQueueCount(shipRetCD) === 4
-    && logiCD.shipAirHeldCount(shipRetCD) === 4);
-  // 監査2026-12-27: 小搭載艦でも重損傷1機分の予備部品を積める
+    && logiCD.airRepairQueueCount(shipRetCD) + scrapOutCD.scrapped === 4
+    && logiCD.shipAirHeldCount(shipRetCD) === logiCD.airRepairQueueCount(shipRetCD),
+    JSON.stringify({ scrapOutCD, queue: shipRetCD.airRepairQueue }));
+  // 監査2026-12-27: 小搭載艦でも中破1機分の予備部品を積める
   const smallShipCD = { name: '試験特設空母', classKey: 'yamashio_maru_cve', airUnits: {}, parts: [] };
   globalThis.SolomonShips.ensureShipState(smallShipCD);
   const smallCapCD = logiCD.shipAirSparePartsCap(smallShipCD);
@@ -2876,7 +2880,7 @@ try {
   const smallFleetCD = { owner: 'JP', short: '試験', dockedBaseId: 'test_port', ships: [smallShipCD] };
   const smallPortCD = { id: 'test_port', owner: 'NEUTRAL', accessOwner: 'JP', aluminum: 99, iron: 99 };
   logiCD.processShipAirRepairTurn([smallFleetCD], [smallPortCD], 'JP', 6);
-  check('艦載損傷監査: 小搭載艦の予備部品下限と使用権港補充で重損傷が着手できる',
+  check('艦載損傷監査: 小搭載艦の予備部品下限と使用権港補充で中破が着手できる',
     smallCapCD.aluminum >= 2 && smallCapCD.iron >= 1
     && smallShipCD.airRepairQueue[0].started === true,
     JSON.stringify({ smallCapCD, queue: smallShipCD.airRepairQueue, parts: smallShipCD.airSpareParts }));
@@ -2916,6 +2920,54 @@ try {
     && !flightNormCD.damagedSquadrons.zero_52 && flightNormCD.damagedSquadrons.val_11 === 2
     && flightNormCD.launchedCount === 4000 && flightNormCD.returnedCount === 0,
     JSON.stringify(flightNormCD));
+  // 廃棄枠（2026-12-28）: 艦キュー投入の内訳・甲板火災寄せ・基地は廃棄なし
+  const shipScrapCD = { name: '試験空母6', classKey: 'akagi_cv', airUnits: {}, parts: [] };
+  globalThis.SolomonShips.ensureShipState(shipScrapCD);
+  const rollsScrapCD = [0.10, 0.70, 0.90, 0.59, 0.84, 0.85];
+  let rollIdxScrapCD = 0;
+  const enqScrapCD = logiCD.enqueueAirRepairDamage(shipScrapCD, { zero_52: 6 }, 'ship',
+    () => rollsScrapCD[rollIdxScrapCD++], { owner: 'JP' });
+  check('廃棄枠: 艦上損傷は小破60%・中破25%・廃棄15%へ分かれ廃棄はキューへ入らない',
+    enqScrapCD.minor === 2 && enqScrapCD.moderate === 2 && enqScrapCD.scrapped === 2
+    && enqScrapCD.damaged === 4 && logiCD.airRepairQueueCount(shipScrapCD) === 4,
+    JSON.stringify(enqScrapCD));
+  const shipDeckScrapCD = { name: '試験空母7', classKey: 'akagi_cv', airUnits: { zero_52: 20 }, parts: [] };
+  globalThis.SolomonShips.ensureShipState(shipDeckScrapCD);
+  let deckScrapSeqCD = 0;
+  // 前半20ロールは全機損傷帯（0.10）、後半は小破0.10・中破0.50・廃棄0.90の循環
+  const deckScrapCD = logiCD.applyCarrierDeckDamage(shipDeckScrapCD, 1,
+    () => (deckScrapSeqCD++ < 20 ? 0.10 : [0.10, 0.50, 0.90][deckScrapSeqCD % 3]));
+  check('廃棄枠: 甲板火災損傷は小破40%・中破35%・廃棄25%へ寄る',
+    deckScrapCD.destroyed === 0 && deckScrapCD.damaged + deckScrapCD.scrapped === 20
+    && deckScrapCD.scrapped >= 5 && deckScrapCD.minor >= 5 && deckScrapCD.moderate >= 5
+    && logiCD.shipAirHeldCount(shipDeckScrapCD) === deckScrapCD.damaged,
+    JSON.stringify(deckScrapCD));
+  const baseScrapCD = { airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99 };
+  const enqBaseScrapCD = logiCD.enqueueAirRepairDamage(baseScrapCD, { zero_52: 20 }, 'base', () => 0.99);
+  check('廃棄枠: 基地キュー行き損傷は廃棄なし（小破60%・中破40%維持）',
+    enqBaseScrapCD.scrapped === 0 && enqBaseScrapCD.damaged === 20 && enqBaseScrapCD.moderate === 20,
+    JSON.stringify(enqBaseScrapCD));
+  // 内訳の期待値（艦上・甲板火災）
+  let seedScrapCD = 987654321;
+  const rngScrapCD = () => { seedScrapCD = (seedScrapCD * 1103515245 + 12345) % 2147483648; return seedScrapCD / 2147483648; };
+  const shipExpectCD = { name: '試験空母8', classKey: 'akagi_cv', airUnits: {}, parts: [] };
+  globalThis.SolomonShips.ensureShipState(shipExpectCD);
+  let minorSumCD = 0, moderateSumCD = 0, scrapSumCD = 0;
+  for (let i = 0; i < 2000; i++) {
+    delete shipExpectCD.airRepairQueue;
+    const r = logiCD.enqueueAirRepairDamage(shipExpectCD, { zero_52: 10 }, 'ship', rngScrapCD, { owner: 'JP' });
+    minorSumCD += r.minor; moderateSumCD += r.moderate; scrapSumCD += r.scrapped;
+  }
+  check('廃棄枠: 艦上内訳の期待値は小破60%・中破25%・廃棄15%（永久損失約0.78pの前提）',
+    Math.abs(minorSumCD / 20000 - 0.60) < 0.015 && Math.abs(moderateSumCD / 20000 - 0.25) < 0.015
+    && Math.abs(scrapSumCD / 20000 - 0.15) < 0.015,
+    `minor=${minorSumCD / 20000} moderate=${moderateSumCD / 20000} scrap=${scrapSumCD / 20000}`);
+  // 廃棄分のペンディングは動員照合で消費され、搭乗員損失に数えない前提の記録になる
+  const pendingScrapCD = logiCD.takePendingAirScrap();
+  check('廃棄枠: 廃棄機は搭乗員基準調整用に記録される',
+    pendingScrapCD.length > 0
+    && pendingScrapCD.reduce((a, e) => a + e.count, 0) > 0
+    && pendingScrapCD.some((e) => e.owner === 'JP'));
   // 配線の存在確認（3経路・甲板・wiki・セーブ・戦術）
   const airSrcCD = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
   const standingSrcCD = fs.readFileSync(path.join(root, 'game/air-standing-orders.js'), 'utf8');
@@ -2934,7 +2986,9 @@ try {
     && tacSrcCD.includes('shipAirHeld')
     && standingSrcCD.includes('participantMap')
     && saveSrcCD.includes('normalizeAirFlightCounts')
-    && wikiSrcCD.includes('1〜5機まで'));
+    && wikiSrcCD.includes('1〜5機まで')
+    && wikiSrcCD.includes('小破') && wikiSrcCD.includes('廃棄')
+    && !wikiSrcCD.includes('軽損傷') && !wikiSrcCD.includes('重損傷（修理'));
 } catch (e) { check('艦載機損傷第2段階回帰', false, e.stack); }
 
 

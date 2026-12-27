@@ -1707,10 +1707,10 @@
         // 甲板・格納被弾（第2段階）: 格納火災が進んだ時点で艦内搭載機へ被害
         if (target.type === 'hangar' && target.fire > fireBefore) {
           const deck = global.SolomonLogistics?.applyCarrierDeckDamage?.(ship, target.fire, rngRandom);
-          if (deck && (deck.destroyed > 0 || deck.damaged > 0)) {
+          if (deck && (deck.destroyed > 0 || deck.damaged > 0 || deck.scrapped > 0)) {
             logs.push(hitSpec?.reportFriendly
-              ? `・${ship.name}の格納火災により搭載機${deck.destroyed}機が炎上し、損傷${deck.damaged}機が修理へ回りました。`
-              : `・${ship.name}の格納火災により搭載機${deck.destroyed > 0 ? `${global.SolomonLogistics?.approxAirLossText?.(deck.destroyed) || '数機'}炎上と報告` : 'の炎上は確認されず'}${deck.damaged > 0 ? '・損傷機もある模様' : ''}。`);
+              ? `・${ship.name}の格納火災により搭載機${deck.destroyed}機が炎上${deck.scrapped > 0 ? `・廃棄${deck.scrapped}機（修理不能）` : ''}し、損傷${deck.damaged}機が修理へ回りました。`
+              : `・${ship.name}の格納火災により搭載機${deck.destroyed > 0 ? `${global.SolomonLogistics?.approxAirLossText?.(deck.destroyed) || '数機'}炎上と報告` : 'の炎上は確認されず'}${deck.damaged + (deck.scrapped || 0) > 0 ? '・損傷機もある模様' : ''}。`);
           }
         }
       }
@@ -1745,7 +1745,7 @@
         p.fire = 1; logs.push(`・${ship.name}の${p.label}へ火災が延焼！`);
         if (p.type === 'hangar') {
           const deck = global.SolomonLogistics?.applyCarrierDeckDamage?.(ship, 1, rngRandom);
-          if (deck && (deck.destroyed > 0 || deck.damaged > 0)) logs.push(`・${ship.name}の格納火災により搭載機${deck.destroyed}機が炎上し、損傷${deck.damaged}機が修理へ回りました。`); // この経路のログは呼び出し側で自軍・同盟のみ表示
+          if (deck && (deck.destroyed > 0 || deck.damaged > 0 || deck.scrapped > 0)) logs.push(`・${ship.name}の格納火災により搭載機${deck.destroyed}機が炎上${deck.scrapped > 0 ? `・廃棄${deck.scrapped}機（修理不能）` : ''}し、損傷${deck.damaged}機が修理へ回りました。`); // この経路のログは呼び出し側で自軍・同盟のみ表示
         }
         if (p.type === 'magazine' && rngRandom() < 0.40) {
           ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発'; recordShipDamage(ship, 'explosion', 1, partsHpTotal(ship));
@@ -2302,7 +2302,7 @@
       if (defenderIsPlayerSide) {
         const det = (byKey) => Object.entries(byKey).map(([k, v]) => `${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k} ${v}機`).join('、');
         if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により自軍駐機${destroyedPlanes}機（${det(parkedDmg.destroyedByKey)}）を地上で喪失しました。`);
-        if (damagedPlanes > 0) logs.push(`・損傷機${damagedPlanes}機（${det(parkedDmg.damagedByKey)}・軽損傷${parkedDmg.light}機／重損傷${parkedDmg.heavy}機）は修理へ回りました。`);
+        if (damagedPlanes > 0) logs.push(`・損傷機${damagedPlanes}機（${det(parkedDmg.damagedByKey)}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）は修理へ回りました。`);
       } else {
         if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
         if (damagedPlanes > 0) logs.push(destroyedPlanes > 0

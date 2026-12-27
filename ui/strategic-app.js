@@ -874,9 +874,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         const byKey = {};
         q.forEach((e) => { byKey[e.key] = (byKey[e.key] || 0) + e.count; });
         const detail = Object.entries(byKey).map(([k, v]) => `${airApi?.AIRCRAFT_TYPES?.[k]?.short || k} ${v}機`).join('・');
-        const nextTurn = api.airRepairNextTurnReturnCount ? api.airRepairNextTurnReturnCount(b) : 0; // 整備能力・部品・軽損傷優先を反映
+        const nextTurn = api.airRepairNextTurnReturnCount ? api.airRepairNextTurnReturnCount(b) : 0; // 整備能力・部品・小破優先を反映
         const cap = api.airRepairCapacityOf ? api.airRepairCapacityOf(b) : 2 + (b.airbaseLv || 0);
-        return `<div style="margin-top:2px;font-size:10px;color:#fcd34d;">修理中: ${total}機（軽損傷${light}機／重損傷${total - light}機: ${detail}）・整備能力 同時${cap}機まで${nextTurn ? `・次ターン復帰見込み${nextTurn}機` : ''}（部品不足時は着手待ち）</div>`;
+        return `<div style="margin-top:2px;font-size:10px;color:#fcd34d;">修理中: ${total}機（小破${light}機／中破${total - light}機: ${detail}）・整備能力 同時${cap}機まで${nextTurn ? `・次ターン復帰見込み${nextTurn}機` : ''}（部品不足時は着手待ち）</div>`;
       })();
       const allyNoteHtml = ownBase ? '' : `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟国の拠点です。産業建設・訓練・同盟部隊／同盟機の運用は同盟国が担当します。自軍部隊の入港・補給・駐留・空輸受入は可能です。</div>`;
       // 行軍見積もりで地形のため置いていかれる部隊（blockedWeapons）があれば事前に警告する。
@@ -1220,7 +1220,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
           const nextTurn = api.shipAirRepairNextTurnReturnCount ? api.shipAirRepairNextTurnReturnCount(sh) : 0;
           const parts = sh.airSpareParts || {};
           const partsCap = api.shipAirSparePartsCap ? api.shipAirSparePartsCap(sh) : { aluminum: 0, iron: 0 };
-          return `<div style="margin-top:2px;font-size:10px;color:#fcd34d;">${sh.name} 修理中: ${total}機（軽損傷${light}機／重損傷${total - light}機: ${detail}）・重損傷の同時修理${cap}機まで${nextTurn ? `・次ターン復帰見込み${nextTurn}機` : ''}・予備部品 アルミ${parts.aluminum ?? partsCap.aluminum}/${partsCap.aluminum}・鉄鋼${parts.iron ?? partsCap.iron}/${partsCap.iron}（入港時に港在庫から補充）</div>`;
+          return `<div style="margin-top:2px;font-size:10px;color:#fcd34d;">${sh.name} 修理中: ${total}機（小破${light}機／中破${total - light}機: ${detail}）・中破の同時修理${cap}機まで${nextTurn ? `・次ターン復帰見込み${nextTurn}機` : ''}・予備部品 アルミ${parts.aluminum ?? partsCap.aluminum}/${partsCap.aluminum}・鉄鋼${parts.iron ?? partsCap.iron}/${partsCap.iron}（入港時に港在庫から補充）</div>`;
         }).filter(Boolean);
         return rows.join('');
       })();

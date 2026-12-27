@@ -888,9 +888,11 @@
   }
   const isFriendlyToPlayer = (owner, playerSide) => Boolean(playerSide)
     && (owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(owner, playerSide));
-  const airLossReportText = (killed, damaged, friendly) => friendly
-    ? `${killed}機${damaged > 0 ? `・損傷${damaged}機` : ''}`
-    : `${global.SolomonLogistics?.approxAirLossText?.(killed) || '数機'}${damaged > 0 ? '・損傷機もある模様' : ''}`;
+  // 自軍・同盟は撃破・廃棄・損傷を正確表示。敵は概数＋損傷の有無までで
+  // 廃棄機数は足さない（真値漏れ防止。2026-12-28 廃棄枠）。
+  const airLossReportText = (killed, damaged, friendly, scrapped = 0) => friendly
+    ? `${killed}機${scrapped > 0 ? `・廃棄${scrapped}機` : ''}${damaged > 0 ? `・損傷${damaged}機` : ''}`
+    : `${global.SolomonLogistics?.approxAirLossText?.(killed) || '数機'}${damaged + scrapped > 0 ? '・損傷機もある模様' : ''}`;
   function addDamagedToFlight(flight, damagedByKey) {
     if (!flight) return 0;
     if (!flight.damagedSquadrons || typeof flight.damagedSquadrons !== 'object') flight.damagedSquadrons = {};
@@ -908,7 +910,7 @@
   // （consumeAirFromSource の艦順バイアスを引き継がない）。
   function applyAirCombatDamageToSource(sourceType, unit, lossMap, participantMap = null) {
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips;
-    const result = { killed: 0, damaged: 0, killedByKey: {}, damagedByKey: {} };
+    const result = { killed: 0, damaged: 0, scrapped: 0, killedByKey: {}, damagedByKey: {}, scrappedByKey: {} };
     if (!unit || !logistics?.splitAirCombatLossCount) return result;
     Object.entries(lossMap || {}).forEach(([k, lossRaw]) => {
       const loss = Math.max(0, Math.floor(Number(lossRaw)) || 0);
@@ -936,16 +938,18 @@
       const avail = ships.reduce((a, sh) => a + Math.max(0, Math.floor(Number(sh.airUnits?.[k])) || 0), 0);
       const participants = Number.isFinite(participantsRaw) ? Math.max(0, Math.floor(participantsRaw)) : avail;
       const split = logistics.splitAirCombatLossCount(loss, avail, rngRandom, participants);
-      let actualDamaged = 0;
-      // 損傷機は搭載機数の多い艦から均してキューへ。1艦でキュー上限に
+      let actualDamaged = 0, actualScrapped = 0;
+      // 損傷機は搭載機数の多い艦から均してキューへ。廃棄判定（15%）に
+      // 当たった機は帰還したが修理不能として保有から外す。1艦でキュー上限に
       // 当たったら同機種を持つ他艦を試し、それでも入らなければ稼働機へ残す。
       for (let i = 0; i < split.damaged; i++) {
         const candidates = ships.filter((x) => (x.airUnits?.[k] || 0) > 0)
           .sort((a, b) => (b.airUnits[k] || 0) - (a.airUnits[k] || 0));
         let placed = false;
         for (const sh of candidates) {
-          const enq = logistics.enqueueAirRepairDamage(sh, { [k]: 1 }, 'ship', rngRandom);
+          const enq = logistics.enqueueAirRepairDamage(sh, { [k]: 1 }, 'ship', rngRandom, { owner: unit.owner });
           if ((enq.damaged || 0) > 0) { sh.airUnits[k] -= 1; actualDamaged++; placed = true; break; }
+          if ((enq.scrapped || 0) > 0) { sh.airUnits[k] -= 1; actualScrapped++; placed = true; break; }
         }
         if (!placed) break;
       }
@@ -957,15 +961,16 @@
         sh.airUnits[k] -= 1; killedLeft--;
       }
       const actualKilled = split.killed - killedLeft;
-      result.killed += actualKilled; result.damaged += actualDamaged;
+      result.killed += actualKilled; result.damaged += actualDamaged; result.scrapped += actualScrapped;
       if (actualKilled) result.killedByKey[k] = actualKilled;
       if (actualDamaged) result.damagedByKey[k] = actualDamaged;
+      if (actualScrapped) result.scrappedByKey[k] = actualScrapped;
     });
     return result;
   }
   // 損傷帰還機の着陸。収容空きは保有（稼働＋修理中）基準で数え、
   // 入り切らない分は damagedMap に残す（呼び出し側が退避先を探す）。
-  function returnDamagedAirToSource(sourceType, unit, damagedMap) {
+  function returnDamagedAirToSource(sourceType, unit, damagedMap, out = null) {
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips;
     if (!unit || !damagedMap) return false;
     if (sourceType === 'base') {
@@ -982,8 +987,9 @@
         if (!Object.hasOwn(AIRCRAFT_TYPES, k)) { damagedMap[k] = 0; return; }
         if (cnt <= 0) { damagedMap[k] = 0; return; }
         const take = Math.min(cnt, room);
-        const enq = take > 0 ? logistics?.enqueueAirRepairDamage(unit, { [k]: take }, 'base', rngRandom) : { damaged: 0 };
-        const landed = enq?.damaged || 0;
+        const enq = take > 0 ? logistics?.enqueueAirRepairDamage(unit, { [k]: take }, 'base', rngRandom, { owner: unit.owner }) : { damaged: 0 };
+        const landed = (enq?.damaged || 0) + (enq?.scrapped || 0);
+        if (out && enq?.scrapped) out.scrapped = (out.scrapped || 0) + enq.scrapped;
         room -= landed;
         damagedMap[k] = cnt - landed;
         if (damagedMap[k] > 0) allLanded = false;
@@ -1015,8 +1021,12 @@
         let placed = false;
         for (const sh of candidates) {
           initShipAirUnits(sh, unit.owner, false);
-          const enq = logistics?.enqueueAirRepairDamage(sh, { [k]: 1 }, 'ship', rngRandom);
-          if ((enq?.damaged || 0) > 0) { placed = true; break; }
+          const enq = logistics?.enqueueAirRepairDamage(sh, { [k]: 1 }, 'ship', rngRandom, { owner: unit.owner });
+          // 廃棄機も着陸扱い（帰還したが修理不能）。保有からは外れる。
+          if ((enq?.damaged || 0) > 0 || (enq?.scrapped || 0) > 0) {
+            if (out && enq?.scrapped) out.scrapped = (out.scrapped || 0) + enq.scrapped;
+            placed = true; break;
+          }
         }
         if (!placed) break;
         rem--;
@@ -1329,18 +1339,18 @@
       if (split.killed >= 2) logistics?.recordCatalogIntel?.(intelCatalog, targetUnit.owner, 'aircraft', k, 3, '防空空戦での撃墜戦果により機体防御・弱点を解明');
     });
 
-    let capKilled = 0, capDamaged = 0;
+    let capKilled = 0, capDamaged = 0, capScrapped = 0;
     if (capLoss > 0 && capFighters.length > 0) {
       const readyWeights = Object.fromEntries(capFighters.map((k) => [k, capReady[k] || 0]));
       const participantMap = allocateAirCountByWeight(capCount, readyWeights);
       const lossMap = allocateAirCountByWeight(capLoss, participantMap);
       Object.entries(lossMap).forEach(([k, lost]) => { if (lost >= 2) logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 3, '護衛隊との空戦戦果により敵迎撃戦闘機の空戦特性を解明'); });
       const capSplit = applyAirCombatDamageToSource(targetType, targetUnit, lossMap, participantMap);
-      capKilled = capSplit.killed; capDamaged = capSplit.damaged;
+      capKilled = capSplit.killed; capDamaged = capSplit.damaged; capScrapped = capSplit.scrapped || 0;
     }
     const attFriendly = isFriendlyToPlayer(flight.owner, playerSide);
     const defFriendly = isFriendlyToPlayer(targetUnit.owner, playerSide);
-    return `・${radarRangeNm >= 35 ? `${radarLabel}警戒下の` : ''}${targetType === 'base' ? targetUnit.short : ''}直掩戦闘機が迎撃！${flight.waveType === 'fighter_only' ? '攻撃戦闘機隊' : '攻撃隊'}${airLossReportText(lostTotal, damagedTotal, attFriendly)}${attFriendly ? '喪失' : '撃墜と報告'}・直掩機${airLossReportText(capKilled, capDamaged, defFriendly)}${defFriendly ? '喪失' : '喪失と推定'}。`;
+    return `・${radarRangeNm >= 35 ? `${radarLabel}警戒下の` : ''}${targetType === 'base' ? targetUnit.short : ''}直掩戦闘機が迎撃！${flight.waveType === 'fighter_only' ? '攻撃戦闘機隊' : '攻撃隊'}${airLossReportText(lostTotal, damagedTotal, attFriendly)}${attFriendly ? '喪失' : '撃墜と報告'}・直掩機${airLossReportText(capKilled, capDamaged, defFriendly, capScrapped)}${defFriendly ? '喪失' : '喪失と推定'}。`;
   }
 
   function applyAaAttrit(flight, aaPower, aaDivisor, maxRate, attFact = null, intelCatalog = null, ownerForIntel = null, intelNote = '', includeAllFighters = false) {
@@ -1492,11 +1502,11 @@
         ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機${destroyedPlanes}機（${destroyedDetail.join('、')}）を地上で喪失しました。`
         : `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上撃破と報告（機種内訳は未確認）！`);
       if (damagedPlanes > 0) logs.push(defenderIsPlayerSide
-        ? `・損傷機${damagedPlanes}機（${damagedDetail.join('、')}・軽損傷${parkedDmg.light}機／重損傷${parkedDmg.heavy}機）は修理へ回りました。`
+        ? `・損傷機${damagedPlanes}機（${damagedDetail.join('、')}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）は修理へ回りました。`
         : '・損傷を与えた機体もある模様（機数・修理状況は未確認）。');
     } else if (damagedPlanes > 0) {
       logs.push(defenderIsPlayerSide
-        ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機の撃破はありませんでしたが、損傷機${damagedPlanes}機（${damagedDetail.join('、')}・軽損傷${parkedDmg.light}機／重損傷${parkedDmg.heavy}機）が修理へ回りました。`
+        ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機の撃破はありませんでしたが、損傷機${damagedPlanes}機（${damagedDetail.join('、')}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）が修理へ回りました。`
         : `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}による撃破は確認されず、損傷を与えた機体もある模様（機数・修理状況は未確認）。`);
     } else if (defenderIsPlayerSide) {
       logs.push(parkedBefore > 0
@@ -1784,17 +1794,20 @@
         } else {
           const left = sumSquadrons(fl.squadrons) + damagedSumOf(fl), damagedLeft = damagedSumOf(fl);
           if (origin && origin.type === 'SS' && origin.subDepth !== 'surface' && (origin.suppressedTurns || 0) <= 0) { origin.subDepth = 'surface'; if (isPlayer) logs.push(`・${origin.short}が帰投機の収容作業のため一時浮上しました。`); }
-          const originRecoveredDamaged = origin && fl.damagedSquadrons ? returnDamagedAirToSource(fl.originType, origin, fl.damagedSquadrons) : damagedLeft <= 0;
+          const scrapOut = { scrapped: 0 };
+          const originRecoveredDamaged = origin && fl.damagedSquadrons ? returnDamagedAirToSource(fl.originType, origin, fl.damagedSquadrons, scrapOut) : damagedLeft <= 0;
           const originRecoveredHealthy = origin ? returnAirToSource(fl.originType, origin, fl.squadrons) : false;
           const originRecovered = originRecoveredHealthy && originRecoveredDamaged;
-          fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, left - sumSquadrons(fl.squadrons) - damagedSumOf(fl));
-          if (originRecovered) { if (isPlayer) logs.push(`【帰還】${fl.name}（残存${left}機${damagedLeft > 0 ? `・うち損傷${damagedLeft}機は修理へ` : ''}）が${origin.short}へ帰還しました。`); return; }
+          // 廃棄機は機体永久損失として常設命令の損耗統計へ数える（搭乗員は帰還済み）
+          fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, left - sumSquadrons(fl.squadrons) - damagedSumOf(fl) - scrapOut.scrapped);
+          if (originRecovered) { if (isPlayer) logs.push(`【帰還】${fl.name}（残存${left}機${damagedLeft > 0 ? `・うち損傷${damagedLeft - scrapOut.scrapped}機は修理へ${scrapOut.scrapped > 0 ? `・廃棄${scrapOut.scrapped}機（修理不能）` : ''}` : ''}）が${origin.short}へ帰還しました。`); return; }
           const rb = findRescueBase(fl, 60);
           const leftAfterOrigin = sumSquadrons(fl.squadrons) + damagedSumOf(fl);
-          const recoveredDamaged = rb && rb.airType !== 'emergency' && fl.damagedSquadrons ? returnDamagedAirToSource('base', rb, fl.damagedSquadrons) : damagedSumOf(fl) <= 0;
+          const scrapOut2 = { scrapped: 0 };
+          const recoveredDamaged = rb && rb.airType !== 'emergency' && fl.damagedSquadrons ? returnDamagedAirToSource('base', rb, fl.damagedSquadrons, scrapOut2) : damagedSumOf(fl) <= 0;
           const recoveredHealthy = rb && rb.airType !== 'emergency' ? returnAirToSource('base', rb, fl.squadrons) : false;
           const recovered = recoveredHealthy && recoveredDamaged;
-          fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, leftAfterOrigin - sumSquadrons(fl.squadrons) - damagedSumOf(fl));
+          fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, leftAfterOrigin - sumSquadrons(fl.squadrons) - damagedSumOf(fl) - scrapOut2.scrapped);
           const landedAfterOrigin = leftAfterOrigin - sumSquadrons(fl.squadrons) - damagedSumOf(fl);
           const stillOut = sumSquadrons(fl.squadrons) + damagedSumOf(fl);
           if (isPlayer) logs.push(recovered ? `【退避帰還】${fl.name}（${left}機）は帰投先発着不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。` : landedAfterOrigin > 0 ? `【一部帰還】${fl.name}は${rb ? `${rb.short}へ` : ''}${landedAfterOrigin}機が着陸しましたが、残り${stillOut}機は収容先がなく海上不時着しました。` : `【未帰還】${fl.name}（${left}機）は帰投先発着不能のうえ収容可能な航空基地がなく海上不時着しました。`);
