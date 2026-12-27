@@ -1914,6 +1914,8 @@ try {
     const airArt = silUi.buildCatalogEntryArt('air', 'type92_fighter', '九二式戦闘機', { allowArt: true });
     const groundArt = silUi.buildCatalogEntryArt('ground', 'type95_hago', '九五式軽戦車（ハ号）', { allowArt: true });
     const airHidden = silUi.buildCatalogEntryArt('air', 'type92_fighter', '九二式戦闘機', { allowArt: false });
+    const ki2Art = silUi.buildCatalogEntryArt('air', 'ki2_93_twinlight', '九三式双発軽爆撃機', { allowArt: true });
+    const ki2Hidden = silUi.buildCatalogEntryArt('air', 'ki2_93_twinlight', '九三式双発軽爆撃機', { allowArt: false });
     const unregistered = silUi.buildCatalogEntryArt('ship', 'hosho_cv', '鳳翔型軽空母',
       { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
     const refitOnly = silUi.buildCatalogEntryArt('ship', 'mamiya_af', '給糧艦 間宮',
@@ -1930,6 +1932,9 @@ try {
       && shipHidden === '<svg data-fallback="1"></svg>'
       && airArt.includes('src="assets/weapon-art/air/type92_fighter.svg?v=')
       && airArt.includes('width="1280" height="720"') && !airArt.includes('<span class="cat-art-fallback"')
+      && ki2Art.includes('src="assets/weapon-art/air/ki2_93_twinlight.svg?v=')
+      && ki2Art.includes('width="1280" height="720"') && ki2Art.includes('loading="lazy"')
+      && ki2Art.includes('alt="九三式双発軽爆撃機のイラスト"') && ki2Hidden === ''
       && groundArt.includes('src="assets/weapon-art/ground/type95_hago.svg?v=')
       && airHidden === '' && unregistered === '<svg data-fallback="1"></svg>'
       && refitOnly.includes('src="assets/weapon-art/ship/mamiya_af.svg?v=')

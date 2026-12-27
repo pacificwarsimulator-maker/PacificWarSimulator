@@ -1635,7 +1635,8 @@ try {
       && manifest.size('air', 'type92_fighter', 'bogus') === null
       && manifest.path('air', 'TYPE92_FIGHTER', false) === null);
     // 九三式単発軽爆撃機登録（2026-12-23）: 図鑑は通常絵のみ、
-    // 火災絵・潜行絵なし、九三式双発軽爆撃機・九七式軽爆撃機へ漏れない
+    // 火災絵・潜行絵なし、九七式軽爆撃機へ漏れない
+    // （九三式双発軽爆撃機は2026-12-27に登録済み）
     const ki3Entry = all.find((e) => e.kind === 'air' && e.key === 'ki3_93_light');
     const ki3Html = enc.detailHtml(ki3Entry);
     check('兵器イラスト: 九三式単発軽爆撃機は図鑑で通常絵のみ・隣接機種へ漏れない',
@@ -1663,10 +1664,7 @@ try {
       && manifest.path('air', 'ki3_93_light', 'submerged') === null
       && JSON.stringify(manifest.size('air', 'ki3_93_light', false)) === '[1280,720]'
       && manifest.air.ki3_93_light[2] !== manifest.air.type92_fighter[2]
-      && manifest.path('air', 'ki2_93_twinlight', false) === null
       && manifest.path('air', 'ki30', false) === null
-      && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki2_93_twinlight'))
-        .includes('<img')
       && !enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki30'))
         .includes('<img'));
     // 八九式艦上攻撃機登録（2026-12-23）: 図鑑は通常絵のみ、
@@ -2134,14 +2132,14 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 2
       && Object.keys(manifest.shipRefitFire).length === 2
-      && Object.keys(manifest.air).length === 8
+      && Object.keys(manifest.air).length === 9
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
     {
       const ki1 = all.find((e) => e.kind === 'air' && e.key === 'ki1_93_heavy');
       const ki1Html = enc.detailHtml(ki1);
-      const ki2Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki2_93_twinlight'));
+      const ki30Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki30'));
       check('兵器イラスト: 九三式重爆は二型の通常絵のみ・単葉文面・未登録機はフォールバック',
         ki1Html.includes('src="assets/weapon-art/air/ki1_93_heavy.svg?v=')
         && (ki1Html.match(/<img/g) || []).length === 1
@@ -2152,7 +2150,37 @@ try {
         && manifest.path('air', 'ki1_93_heavy', false).startsWith('assets/weapon-art/air/ki1_93_heavy.svg?v=')
         && manifest.path('air', 'ki1_93_heavy', true) === null
         && JSON.stringify(manifest.size('air', 'ki1_93_heavy', false)) === '[1280,720]'
-        && !ki2Html.includes('<img'));
+        && !ki30Html.includes('<img'));
+    }
+    // 九三式双発軽爆撃機イラスト登録（2026-12-27）: 一型の絵・通常絵のみ・
+    // 隣接機種（九三式単軽・九七式軽爆）へ漏れない
+    {
+      const ki2 = all.find((e) => e.kind === 'air' && e.key === 'ki2_93_twinlight');
+      const ki2Html = enc.detailHtml(ki2);
+      const ki30Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'ki30'));
+      check('兵器イラスト: 九三式双発軽爆撃機は一型の通常絵のみ・隣接機種へ漏れない',
+        all.filter((e) => e.key === 'ki2_93_twinlight').length === 1
+        && enc.filterEntries({ query: '九三式双発軽爆撃機' })
+          .some((e) => e.key === 'ki2_93_twinlight')
+        && ki2Html.includes('src="assets/weapon-art/air/ki2_93_twinlight.svg?v=')
+        && !ki2Html.includes('ki2_93_twinlight_fire.svg')
+        && !ki2Html.includes('ki2_93_twinlight_submerged.svg')
+        && !ki2Html.includes('ki3_93_light.svg')
+        && !ki2Html.includes('ki1_93_heavy.svg')
+        && (ki2Html.match(/<img/g) || []).length === 1
+        && ki2Html.includes('width="1280" height="720"')
+        && ki2Html.includes('class="enc-art enc-art-air"')
+        && ki2Html.includes('alt="九三式双発軽爆撃機のイラスト"')
+        && ki2Html.includes('7.7mm旋回機銃2挺・爆弾最大500kg（図鑑絵は一型）')
+        && ki2Html.includes('ユンカースK37')
+        && manifest.path('air', 'ki2_93_twinlight', false)
+          === `assets/weapon-art/air/ki2_93_twinlight.svg?v=${manifest.air.ki2_93_twinlight[2]}`
+        && /^[0-9a-f]{8}$/.test(manifest.air.ki2_93_twinlight[2])
+        && manifest.path('air', 'ki2_93_twinlight', true) === null
+        && manifest.path('air', 'ki2_93_twinlight', 'submerged') === null
+        && JSON.stringify(manifest.size('air', 'ki2_93_twinlight', false)) === '[1280,720]'
+        && manifest.air.ki2_93_twinlight[2] !== manifest.air.ki3_93_light[2]
+        && !ki30Html.includes('<img'));
     }
     // 九五式水上偵察機イラスト登録（2026-12-25）: 通常絵のみ・単フロート文面・未登録機はフォールバック
     {
