@@ -1068,6 +1068,36 @@
   // 商船・タンカーの抽象生産: 造船所の中小型船台を占有し、鉄鋼・セメント・重油・
   // 工作機械・熟練工を消費する。完成時に船腹トン数へ加算される（個別艦にはならない）。
   // 軍艦建造と同じ buildQueue を使うため、船台と鉄鋼を実際に奪い合う。
+  // 商船建造の実工期見積もり（副作用なし。2026-12-27 保守性・軽量化）。
+  // 軍艦の quoteShipConstructionDays と同じ方式で、工作機械・造船熟練工を
+  // 控除した後の係数で評価し、起工側と表示側で共有する（実工期・資源消費は
+  // 不変で、表示の「名目約○日」が実工期に一致する）。
+  // 起工側は控除済みの状態で呼ぶため options で二重に引かない。
+  function quoteMerchantConstructionDays(strategicState, base, spec, options = {}) {
+    if (!base || !spec) return null;
+    const hist = global.SolomonHistorical;
+    const owner = base.owner;
+    const buildSpeedMul = strategicState?.factions?.[owner]?.techBonuses?.buildSpeedMul || 1.0;
+    const machineBefore = base.machineTools || 0;
+    const mob = strategicState?.historical?.mobilization?.[owner];
+    const skilledBefore = mob?.skilled || 0;
+    if (!options.machineToolsConsumed) {
+      base.machineTools = Math.max(0, machineBefore - (spec.machineTools || 0));
+    }
+    if (mob && !options.skilledConsumed) {
+      mob.skilled = Math.max(0, skilledBefore - (spec.skilled || 0));
+    }
+    try {
+      return Math.max(30, Math.round(spec.days
+        / (buildSpeedMul * getMachineToolFactor(base)
+          * (hist?.productionMultiplier?.(strategicState, owner, 'merchant') || 1)
+          * occupationWorkRate(base))));
+    } finally {
+      base.machineTools = machineBefore;
+      if (mob) mob.skilled = skilledBefore;
+    }
+  }
+
   function startMerchantConstruction(strategicState, base, kind, actorSide = null) {
     if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の工廠です。商船・タンカーの起工は同盟国が担当します。` };
     const hist = global.SolomonHistorical;
@@ -1138,10 +1168,8 @@
     base.cement -= rc.cement; base.heavyOil -= rc.heavyOil;
     syncBaseFuelTotal(base);
     base.machineTools = Math.max(0, (base.machineTools || 0) - spec.machineTools);
-    const buildSpeedMul = strategicState.factions?.[owner]?.techBonuses?.buildSpeedMul || 1.0;
-    const effectiveDays = Math.max(30, Math.round(spec.days
-      / (buildSpeedMul * getMachineToolFactor(base) * (hist.productionMultiplier?.(strategicState, owner, 'merchant') || 1)
-        * occupationWorkRate(base))));
+    const effectiveDays = quoteMerchantConstructionDays(strategicState, base, spec,
+      { machineToolsConsumed: true, skilledConsumed: true });
     const seq = (strategicState.buildSeq = (strategicState.buildSeq || 1) + 1);
     const job = {
       id: `merchant_${Date.now()}_${seq}`, kind, baseId: base.id, baseShort: base.short, owner,
@@ -1932,7 +1960,7 @@
         ...(job.paidShippingTonnage ? { paidShippingTonnage: job.paidShippingTonnage } : {}),
         ...(job.paidTankerTonnage ? { paidTankerTonnage: job.paidTankerTonnage } : {}) });
       const maxShips = logi.getEraMaxShips(dateInfo.year, isSub, strategicState.factions?.[job.owner]);
-      const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
+      const isTransportShip = global.SolomonConstants.TRANSPORT_SHIP_ROLES.includes(sc?.role);
       // 輸送船は戦闘艦隊へ自動編入せず、港で待機する単艦船団として就役する。
       // 定期輸送・都度輸送への配備は定期輸送画面から明示的に行う。
       const hostCandidates = isTransportShip ? [] : (strategicState.fleets || []).filter((f) => f.owner === job.owner
@@ -2077,7 +2105,7 @@
               // （2026-12-24 日本戦闘艦の年代粒度。球磨型→北上型・多摩型、
               // 長良型→五十鈴型等で残ると二重計上になる）。
               absorbed.push('aa_defense');
-              ['mods', 'refits', 'fieldMods'].forEach((k) => {
+              global.SolomonConstants.SHIP_MOD_KEYS.forEach((k) => {
                   if (Array.isArray(sh[k])) sh[k] = sh[k].filter((m) =>!absorbed.includes(m));
                 });
               // 旧艦級の電探装備値を消し、変換先諸元の電探へ寄せる
@@ -2091,8 +2119,8 @@
               // 変換先の搭載定数を超える艦載機・空母では運用できない水上機は
               // 国家備蓄へ戻す（大和型1945年最終形の搭載機0・空母化転換用）。
               const newSc = shipApi.SHIP_CLASSES[sh.classKey];
-              const newCap = Math.max(0, newSc?.airCap || 0);
-              const isCarrier = ['CV', 'CVL', 'CVE'].includes(newSc?.role);
+              const newCap = shipApi.shipAirCap(sh);
+              const isCarrier = global.SolomonConstants.CARRIER_ROLES.includes(newSc?.role);
               let aboard = Object.values(sh.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0);
               const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, f.owner);
               Object.keys(sh.airUnits).forEach((ak) => {
@@ -2864,7 +2892,7 @@
     getDockedRepairShipBonus, getDockedProvisionShipMul,
     processBaseIndustryAndRefining, processOffmapResourceInflow, simulateBaseIndustry, occupationProductionMul, occupationWorkRate, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
-    shippingFloorBlocker, quoteShipRefit, startShipRefit, startShipRepair, quoteShipConstructionDays, startShipConstruction, startMerchantConstruction, cancelMerchantConstruction,
+    shippingFloorBlocker, quoteShipRefit, startShipRefit, startShipRepair, quoteShipConstructionDays, startShipConstruction, quoteMerchantConstructionDays, startMerchantConstruction, cancelMerchantConstruction,
     requisitionedTransportQuote, startRequisitionedTransport, cancelRequisitionedTransport, ensureUsedShipNames, nextPooledShipName,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
     facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet, disbandFleetQuote,

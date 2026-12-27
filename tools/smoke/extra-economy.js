@@ -1423,6 +1423,23 @@ try {
       r.ok && tokyo.iron === iron0 - r.spec.cost.iron
       && st.buildQueue.some((q) => q.kind === 'merchantCargo' && q.tonnage === 30000),
       JSON.stringify(r));
+    // 商船・鉄道の実工期見積もり（2026-12-27 保守性・軽量化）:
+    // 表示側見積もりが起工直後の daysLeft と一致し、状態を変えない
+    const stQ = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    hist.ensureHistoricalSystems(stQ);
+    const tokyoQ = stQ.bases.find((b) => b.id === 'tokyo');
+    const mSpec = hist.abstractProductionSpec(stQ, 'JP', 'merchantCargo');
+    const rSpec = hist.abstractProductionSpec(stQ, 'JP', 'railLocomotive');
+    const mt0 = tokyoQ.machineTools, sk0 = stQ.historical.mobilization.JP.skilled;
+    const mQuote = econ.quoteMerchantConstructionDays(stQ, tokyoQ, mSpec);
+    const rQuote = stock.quoteRailVehicleProductionDays(stQ, tokyoQ, rSpec, 'JP');
+    const mStart = econ.startMerchantConstruction(stQ, tokyoQ, 'merchantCargo');
+    const rStart = stock.startRailVehicleProduction(stQ, tokyoQ, 'railLocomotive');
+    check('抽象生産: 商船・鉄道の見積もり工期が実工期と一致し見積もりは無副作用',
+      mStart.ok && rStart.ok && mQuote === mStart.job.daysLeft && rQuote === rStart.job.daysLeft
+      && tokyoQ.machineTools === mt0 - mSpec.machineTools - rSpec.machineTools
+      && stQ.historical.mobilization.JP.skilled <= sk0,
+      `merchant quote=${mQuote} actual=${mStart.job?.daysLeft} rail quote=${rQuote} actual=${rStart.job?.daysLeft}`);
     const rail = stock.startRailVehicleProduction(st, tokyo, 'railLocomotive');
     check('抽象生産: 機関車発注が工場キューへ入る',
       rail.ok && st.factoryQueue.some((q) => q.kind === 'railLocomotive' && q.lotSize === 42),

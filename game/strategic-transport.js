@@ -1333,7 +1333,7 @@
   // 定期航路船団へ増強配備したり、都度輸送（片道）・新規定期航路へ配備したり、
   // 配備を解除して待機へ戻したりできる。船団が不在の港で配備した場合は
   // 「配備予約」となり、船団がその港へ入港したときに合流する。
-  const TRANSPORT_SHIP_ROLES = ['TP', 'AO', 'LSV', 'APD', 'AF'];
+  const TRANSPORT_SHIP_ROLES = global.SolomonConstants.TRANSPORT_SHIP_ROLES; // 正本: game/constants.js
   const ESCORT_SHIP_ROLES = ['DD', 'DE', 'PB'];
   const shipRoleOf = (sh) => global.SolomonShips?.SHIP_CLASSES?.[sh?.classKey]?.role || 'DD';
   const isTransportShip = (sh) => TRANSPORT_SHIP_ROLES.includes(shipRoleOf(sh));
@@ -1346,7 +1346,7 @@
     const roles = (ships || []).filter((sh) => !sh.sunk).map(shipRoleOf);
     if (!roles.length) return 'TP';
     if (roles.every((r) => r === 'SS')) return 'SS';
-    if (roles.some((r) => ['CV', 'CVL', 'CVE'].includes(r))) return 'CV';
+    if (roles.some((r) => global.SolomonConstants.CARRIER_ROLES.includes(r))) return 'CV';
     if (roles.every((r) => TRANSPORT_SHIP_ROLES.includes(r))) return 'TP';
     for (const r of ['BB', 'CA', 'CL', 'DD']) if (roles.includes(r)) return r;
     return 'TP';

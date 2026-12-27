@@ -919,7 +919,7 @@
         if (!sh || typeof sh !== 'object') return sh;
         const shipOut = { ...sh };
         // 空コンテナは保存しない（読込時に既定値で補完。河川艦艇・艦隊追加分の容量相殺。2026-12-22）
-        ['mods', 'refits', 'fieldMods'].forEach((k) => { if (Array.isArray(shipOut[k]) && !shipOut[k].length) delete shipOut[k]; });
+        global.SolomonConstants.SHIP_MOD_KEYS.forEach((k) => { if (Array.isArray(shipOut[k]) && !shipOut[k].length) delete shipOut[k]; });
         if (shipOut.airUnits && !Object.keys(shipOut.airUnits).length) delete shipOut.airUnits;
         // 既定値（0・false・null）も保存しない（読込時に補完。初期配備追加分の容量相殺。2026-12-23監査）
         ['landingCraftLost', 'listDeg', 'counterFloodCount'].forEach((k) => { if (!shipOut[k]) delete shipOut[k]; });
@@ -1234,7 +1234,7 @@
           sh.paidTankerTonnage = reqTankerCap
             ? Math.min(Math.max(0, numOr(sh.paidTankerTonnage, 0)), reqTankerCap) : 0;
         }
-        ['mods', 'refits', 'fieldMods'].forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
+        global.SolomonConstants.SHIP_MOD_KEYS.forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
         if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
         // 保存省略した既定値を再補完する（2026-12-23監査）
         ['landingCraftLost', 'listDeg', 'counterFloodCount'].forEach((k) => { if (typeof sh[k] !== 'number') sh[k] = 0; });

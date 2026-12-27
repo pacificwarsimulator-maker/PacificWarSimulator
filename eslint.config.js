@@ -15,7 +15,7 @@ const browserGlobals = {
 // Solomon* はモジュール間共有グローバル（各モジュールが window へ公開する）。
 const solomonGlobals = Object.fromEntries([
   'SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
-  'SolomonHistorical', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI',
+  'SolomonHistorical', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI',
   'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicSave', 'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
   'SolomonStrategicOffmap', 'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers', 'SolomonGeoData',

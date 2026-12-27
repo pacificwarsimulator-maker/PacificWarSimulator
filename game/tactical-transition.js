@@ -5,7 +5,7 @@
 const CONTACT_RADIUS_NM = 420; // 敵対艦隊同士がこの距離以内で海戦発生
 const BASE_AIR_RADIUS_NM = 600; // 基地航空の参加半径
 const REINFORCE_RADIUS_NM = 1000; // 増援合流の対象半径
-const TACTICAL_MAX_TURN = 72; // 1時間刻み72ターン＝戦略1ターン分
+const TACTICAL_MAX_TURN = global.SolomonConstants.TACTICAL_MAX_TURN; // 正本: game/constants.js
 const getLogi = () => global.SolomonLogistics || {};
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const normalizeLon = (lon) => ((lon + 540) % 360) - 180;
@@ -392,7 +392,7 @@ const dmgAfter = sunk ? 100 : shipDamagePct(a.sh);
 if (b.sunk) return; // 戦闘前から沈没していた艦は報告対象外
 // 被弾内訳は艦の damageLedger の戦闘前後差分（厳密記録）。
 // 修理・丸めで損傷率が増えていなくても、台帳差分がある艦は報告に載せる。
-const CATS = ['gun','torp','bomb','strafe','depth','mine','fire','flood','explosion','other'];
+const CATS = global.SolomonConstants.DAMAGE_CATEGORIES; // 正本: game/constants.js
 const hits = {}, damageBy = {};
 CATS.forEach((cat) => {
 const beforeRec = b.ledger?.[cat] || {}, afterRec = a?.sh?.damageLedger?.[cat] || {};

@@ -749,7 +749,7 @@ const occupiedLines = allQueue.filter((q) => q.baseId === activeBase.id).length;
         const ratio = Math.round(spec.current / Math.max(1, spec.base) * 100);
         return `<div class="tree-node"><div style="display:flex;justify-content:space-between;align-items:center;"><b>${spec.label}</b><span style="font-size:10px;color:#7dd3fc;">保有 <b>${Math.round(spec.current).toLocaleString()}</b>両（初期比${ratio}%）${spec.queued ? `・生産中${spec.queued}両` : ''}</span></div>` +
           `<div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">1ロット${spec.lotSize}両。完成分が鉄道輸送能力へ反映されます（上限${spec.cap.toLocaleString()}両）。摩耗で少しずつ減るため、定期的な補充が必要です。</div>` +
-          `<div class="chip-row"><button type="button" class="chip ok" data-order-rail="${kind}" ${isHomeland && milLv > 0 ? '' : `disabled title="${!isHomeland ? '外地拠点では発注できません（本土拠点を選択）' : '軍需工場がありません'}"`}>${isHomeland && milLv > 0 ? '' : (!isHomeland ? '発注不可（外地拠点）: ' : '発注不可（軍需工場なし）: ')}${spec.lotSize}両 生産発注（名目約${spec.days}日・工作機械等で変動 / 鉄鋼${spec.cost.iron}・石炭${spec.cost.coal || 0}・工作機械${spec.machineTools}・熟練工${spec.skilled}・人的資源${spec.manpower}）</button></div></div>`;
+          `<div class="chip-row"><button type="button" class="chip ok" data-order-rail="${kind}" ${isHomeland && milLv > 0 ? '' : `disabled title="${!isHomeland ? '外地拠点では発注できません（本土拠点を選択）' : '軍需工場がありません'}"`}>${isHomeland && milLv > 0 ? '' : (!isHomeland ? '発注不可（外地拠点）: ' : '発注不可（軍需工場なし）: ')}${spec.lotSize}両 生産発注（工期約${api.quoteRailVehicleProductionDays?.(strategicState, activeBase, spec, side) ?? spec.days}日 / 鉄鋼${spec.cost.iron}・石炭${spec.cost.coal || 0}・工作機械${spec.machineTools}・熟練工${spec.skilled}・人的資源${spec.manpower}）</button></div></div>`;
       }).join('');
       contentHtml = `${queueHtml}<div style="font-size:10px;color:#bde0fe;margin-bottom:6px;">機関車・貨車は航空機・陸軍兵器と同じ軍需工場の生産枠を使います。鉄道が隘路のときに優先してください。</div><div class="grid-2">${cards}</div>`;
     } else if (activeFactoryTab === 'aircraft' || activeFactoryTab === 'ground') {
@@ -790,10 +790,10 @@ const occupiedLines = allQueue.filter((q) => q.baseId === activeBase.id).length;
       contentHtml = `${queueHtml}${filterBarHtml}${cardsHtml}`;
     } else {
       const dockedFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.dockedBaseId === activeBase.id);
-      const carrierShips = dockedFleets.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk && (shipApi?.SHIP_CLASSES?.[sh.classKey]?.airCap || 0) > 0).map((sh) => ({ fleet: f, ship: sh, sc: shipApi.SHIP_CLASSES[sh.classKey] })));
+      const carrierShips = dockedFleets.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk && (shipApi?.shipAirCap?.(sh) || 0) > 0).map((sh) => ({ fleet: f, ship: sh, sc: shipApi.SHIP_CLASSES[sh.classKey], airCap: shipApi.shipAirCap(sh) })));
       const targetOptions = [
         `<option value="base">${activeBase.short} 基地航空隊（現在 ${Object.values(activeBase.airUnits || {}).reduce((a, c) => a + c, 0)}/${(activeBase.airbaseLv || 0) * (activeBase.airType === 'airfield' ? 24 : 12)}機）</option>`,
-        ...carrierShips.map(({ fleet, ship, sc }) => `<option value="ship:${fleet.id}:${ship.name}">[艦載] ${ship.name}（${fleet.short} / ${Object.values(ship.airUnits || {}).reduce((a, c) => a + c, 0)}/${sc.airCap}機）</option>`)
+        ...carrierShips.map(({ fleet, ship, airCap }) => `<option value="ship:${fleet.id}:${ship.name}">[艦載] ${ship.name}（${fleet.short} / ${Object.values(ship.airUnits || {}).reduce((a, c) => a + c, 0)}/${airCap}機）</option>`)
       ];
       if (!['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)].includes(poolTargetSpec)) poolTargetSpec = 'base';
 
@@ -903,7 +903,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
     const rawCatalog = (world.getAvailableBuildCatalog?.(strategicState, side) || [])
       .filter((c) => side !== 'UK' || window.SolomonStrategicAI?.isUkLocalShipClass?.(c.classKey));
     const shipRoleTabs = [['all', 'すべて'], ['BB', '戦艦'], ['CV', '空母'], ['CA_CL', '巡洋艦'], ['DD', '駆逐・海防'], ['SS', '潜水艦'], ['TP', '輸送・特務・補助']];
-    const roleGroups = { BB: ['BB', 'BC'], CV: ['CV', 'CVL', 'CVE'], CA_CL: ['CA', 'CL', 'CLT'], DD: ['DD', 'DE', 'PB'], SS: ['SS'] };
+    const roleGroups = { BB: ['BB', 'BC'], CV: [...global.SolomonConstants.CARRIER_ROLES], CA_CL: ['CA', 'CL', 'CLT'], DD: ['DD', 'DE', 'PB'], SS: ['SS'] };
     const mainRoles = Object.values(roleGroups).flat();
     const filteredShips = activeDockShipFilter === 'all' ? rawCatalog : rawCatalog.filter((c) => {
       const role = shipApi.SHIP_CLASSES[c.classKey]?.role || c.role || 'DD';
@@ -916,7 +916,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
       ? `<div class="box" style="border-color:#2dd4bf;"><b>商船・タンカー建造（船腹を増やす）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">中小型船台と鉄鋼を使います。完成分は船腹に加わり、貿易輸入・前線補給などの輸送能力になります。</div><div class="chip-row">${['merchantCargo', 'merchantTanker'].map((kind) => {
           const spec = histApi.abstractProductionSpec(strategicState, targetBase.owner, kind);
           if (!spec) return '';
-          return `<button type="button" class="chip ok" data-build-merchant="${kind}">${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン建造（名目約${spec.days}日・配分等で変動 / 鉄${spec.cost.iron}・セ${spec.cost.cement}・重${spec.cost.heavyOil}・工作機械${spec.machineTools}・熟練工${spec.skilled}）現在${Math.round(spec.current / 10000)}万トン${spec.queued ? `・建造中${Math.round(spec.queued / 10000)}万トン` : ''}</button>`;
+          return `<button type="button" class="chip ok" data-build-merchant="${kind}">${spec.label} ${Math.round(spec.lotSize / 10000 * 10) / 10}万トン建造（工期約${api.quoteMerchantConstructionDays?.(strategicState, targetBase, spec) ?? spec.days}日 / 鉄${spec.cost.iron}・セ${spec.cost.cement}・重${spec.cost.heavyOil}・工作機械${spec.machineTools}・熟練工${spec.skilled}）現在${Math.round(spec.current / 10000)}万トン${spec.queued ? `・建造中${Math.round(spec.queued / 10000)}万トン` : ''}</button>`;
         }).join('')}</div></div>`
       : '';
     // 国別徴用輸送船（2026-12-20）: 工廠が無くても港湾Lv2以上で使える転換経路。

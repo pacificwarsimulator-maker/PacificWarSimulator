@@ -2398,13 +2398,13 @@ try {
       let generatorOk = false;
       let generatorDetail = '';
       try {
-        ['tools/build-weapon-art-manifest.js', 'game/rng.js', 'data/ships.js',
+        ['tools/build-weapon-art-manifest.js', 'game/rng.js', 'game/constants.js', 'data/ships.js',
           'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js', 'data/ground.js',
           'assets/weapon-art', 'ui/weapon-art-manifest.js'].forEach(copyRel);
         const manifestFile = path.join(tmp, 'ui/weapon-art-manifest.js');
         const manifestBefore = fs.readFileSync(manifestFile);
-        const runTool = () => spawnSync(process.execPath,
-          [path.join(tmp, 'tools/build-weapon-art-manifest.js')],
+        const runTool = (args = []) => spawnSync(process.execPath,
+          [path.join(tmp, 'tools/build-weapon-art-manifest.js'), ...args],
           { cwd: tmp, encoding: 'utf8' });
         const artBytes = (kind, key) => {
           const webp = path.join(tmp, 'assets/weapon-art', kind, `${key}.webp`);
@@ -2483,6 +2483,24 @@ try {
             fs.writeFileSync(jpFile, jpBefore);
           }
         }
+        // 保守性・軽量化（2026-12-27）: --check は書き込まず検証のみで、
+        // 生成物が一致していれば成功・陳腐化していれば失敗する。
+        const checkRun = runTool(['--check']);
+        if (checkRun.status !== 0
+          || !fs.readFileSync(manifestFile).equals(manifestBefore)) failures.push('--check正常系');
+        const staleSvg = path.join(tmp, 'assets/weapon-art/air/a2n_90.svg');
+        const staleBefore = fs.readFileSync(staleSvg);
+        try {
+          fs.writeFileSync(staleSvg, Buffer.concat([staleBefore, Buffer.from(' ')]));
+          const staleRun = runTool(['--check']);
+          if (staleRun.status === 0) failures.push('--check陳腐化検知');
+          if (!fs.readFileSync(staleSvg).equals(Buffer.concat([staleBefore, Buffer.from(' ')]))) {
+            failures.push('--check書き込みなし');
+          }
+        } finally {
+          fs.writeFileSync(staleSvg, staleBefore);
+        }
+        if (runTool(['--bogus']).status === 0) failures.push('不明引数');
         generatorOk = failures.length === 0;
         generatorDetail = failures.join(',');
       } catch (e) {

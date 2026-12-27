@@ -15,6 +15,19 @@
   const RESOURCE_KEYS = Object.freeze(['crudeOil', 'heavyOil', 'diesel', 'avgas', 'ironOre', 'scrapIron',
     'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'machineTools', 'ammo', 'food', 'water']);
   const FUEL_KEYS = Object.freeze(RESOURCE_KEYS.slice(0, 4)); // 原油・重油・軽油・航燃
+  // 空母ロール（2026-12-27 保守性: 直書き15箇所の単一化）。
+  // 意味が違う上位集合（+BB等）や優先順リストは対象外として残す。
+  const CARRIER_ROLES = Object.freeze(['CV', 'CVL', 'CVE']);
+  // 艦艇の改装コンテナキー（順序は改装適用順に効くため変えない）。
+  const SHIP_MOD_KEYS = Object.freeze(['mods', 'refits', 'fieldMods']);
+  // 被弾内訳カテゴリ（順序は作戦報告の表示順）。
+  const DAMAGE_CATEGORIES = Object.freeze(['gun', 'torp', 'bomb', 'strafe', 'depth', 'mine', 'fire', 'flood', 'explosion', 'other']);
+  // 輸送・特務艦ロール（港待機・定期輸送配備の対象）。
+  const TRANSPORT_SHIP_ROLES = Object.freeze(['TP', 'AO', 'LSV', 'APD', 'AF']);
+  // 戦略1ターン=72時間、戦術は1時間刻み72ターンで戦略1ターン分。
+  // 同値だが別概念のため名前を分け、戦術最大ターンは戦略時間から導く。
+  const STRATEGIC_TURN_HOURS = 72;
+  const TACTICAL_MAX_TURN = STRATEGIC_TURN_HOURS;
   // キャッシュ上限超過時の間引き（2026-12-25 軽量化）。
   // 従来は上限で全消去しており、直後の再計算が集中していた（海路経路など
   // 1件の再計算が重いキャッシュで顕著）。古い順（Mapの挿入順）に上限の
@@ -32,5 +45,7 @@
       if (++n >= drop) break;
     }
   }
-  global.SolomonConstants = { ALL_FACTIONS, STOCK_CAP_FALLBACK, RESOURCE_KEYS, FUEL_KEYS, trimCache };
+  global.SolomonConstants = { ALL_FACTIONS, STOCK_CAP_FALLBACK, RESOURCE_KEYS, FUEL_KEYS,
+    CARRIER_ROLES, SHIP_MOD_KEYS, DAMAGE_CATEGORIES, TRANSPORT_SHIP_ROLES,
+    STRATEGIC_TURN_HOURS, TACTICAL_MAX_TURN, trimCache };
 })(window);

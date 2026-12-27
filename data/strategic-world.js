@@ -17,7 +17,7 @@
 
   // === 15物資カテゴリー＆マスタ定義（屑鉄・工作機械を含む） ===
   const RESOURCE_CATEGORIES = [
-    { key: 'fuel', label: '燃料・石油', keys: ['crudeOil', 'heavyOil', 'diesel', 'avgas'] },
+    { key: 'fuel', label: '燃料・石油', keys: [...global.SolomonConstants.FUEL_KEYS] },
     { key: 'industry', label: '鉱物・工業資材', keys: ['ironOre', 'scrapIron', 'iron', 'bauxite', 'aluminum', 'cement', 'coal', 'machineTools'] },
     { key: 'logistics', label: '兵站・作戦物資', keys: ['ammo', 'food', 'water'] }
   ];

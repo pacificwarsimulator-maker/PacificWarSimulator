@@ -2187,6 +2187,30 @@ try {
     && uiBadRestored.tacticalUi === null
     && uiModeBadRestored.tacticalUi.activeMode === 'inspect'
     && uiNoneRestored.tacticalUi.selectedId === null);
+  // 索敵諸元・兵装の保存（2026-12-27 保守性・軽量化）: 往復と不正値クランプ
+  const uiFullBs = JSON.parse(JSON.stringify(bsExported));
+  uiFullBs.tacticalUi = { selectedType: 'fleet', selectedId: bsFleet.id, activeMode: 'air_strike',
+    reconParams: { bearingDeg: 725, rangeNm: 99999, spreadDeg: -5, lineCount: 99, twoStage: true },
+    strikeOrdnance: { waveType: 'fighter_only', bombType: 'ap', baseTargetMode: 'troops', ordnance: 'bomb' } };
+  const uiFullRestored = api.importBattleState(JSON.stringify(uiFullBs));
+  const uiJunkBs = JSON.parse(JSON.stringify(bsExported));
+  uiJunkBs.tacticalUi = { selectedType: 'fleet', selectedId: bsFleet.id, activeMode: 'inspect',
+    reconParams: 'bogus', strikeOrdnance: { waveType: 'bogus', bombType: 42 } };
+  const uiJunkRestored = api.importBattleState(JSON.stringify(uiJunkBs));
+  check('戦術再開保存: 索敵諸元・兵装が往復し不正値は初期値・範囲内へ寄せられる',
+    uiFullRestored.tacticalUi.reconParams.bearingDeg === 5
+    && uiFullRestored.tacticalUi.reconParams.rangeNm === 3000
+    && uiFullRestored.tacticalUi.reconParams.spreadDeg === 0
+    && uiFullRestored.tacticalUi.reconParams.lineCount === 8
+    && uiFullRestored.tacticalUi.reconParams.twoStage === true
+    && uiFullRestored.tacticalUi.strikeOrdnance.waveType === 'fighter_only'
+    && uiFullRestored.tacticalUi.strikeOrdnance.bombType === 'ap'
+    && uiFullRestored.tacticalUi.strikeOrdnance.baseTargetMode === 'troops'
+    && uiFullRestored.tacticalUi.strikeOrdnance.ordnance === 'bomb'
+    && uiJunkRestored.tacticalUi.reconParams === undefined
+    && uiJunkRestored.tacticalUi.strikeOrdnance.waveType === 'standard'
+    && uiJunkRestored.tacticalUi.strikeOrdnance.bombType === 'gp'
+    && uiRestored.tacticalUi.reconParams === undefined);
 
   // 配線の静的確認（実クリックは ui.js 側）
   const stratAppSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');

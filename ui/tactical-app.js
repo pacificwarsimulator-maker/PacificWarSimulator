@@ -37,7 +37,7 @@
     const rngSeed = (Date.now() ^ 0x9e3779b9) >>> 0;
     battleState = api.createBattleState({
       scenarioId: 'short_1942_08_24', eraYear: 1942, eraMonth: 8, eraDay: 24,
-      playerSide: 'JP', currentTurn: 1, maxTurn: 72, bases: api.bases,
+      playerSide: 'JP', currentTurn: 1, maxTurn: window.SolomonConstants.TACTICAL_MAX_TURN, bases: api.bases,
       rngSeed, weatherSeed: (rngSeed ^ 0x51ab3c9d) >>> 0
     });
     // 新規開始は前ゲームの乱数列を引き継がない（シードを状態へ持たせて初期化）
@@ -129,7 +129,8 @@
     try {
       const exported = api.exportBattleState(battleState);
       // 選択部隊・操作モードも途中保存へ含め、再開時に戻す（任意項目・互換維持）
-      exported.tacticalUi = { selectedType, selectedId, activeMode };
+      exported.tacticalUi = { selectedType, selectedId, activeMode,
+        reconParams: { ...reconParams }, strikeOrdnance: { ...strikeOrdnance } };
       text = JSON.stringify(exported);
     } catch (e) {
       if (!battleSaveWarned) { battleSaveWarned = true; addLog('【警告】戦闘の途中経過を保存できませんでした。画面を再読み込みすると途中経過が失われます。'); }
@@ -165,7 +166,7 @@
 
   const getPlayerSide = () => battleState.playerSide || 'JP', getFactionOf = (side) => battleState.factions?.[side] || null;
   // 作戦期間終了後は閲覧のみ（最終判定後に戦果を変えられないようにする）
-  const isBattleOver = () => (battleState.currentTurn || 1) >= (battleState.maxTurn || 72);
+  const isBattleOver = () => (battleState.currentTurn || 1) >= (battleState.maxTurn || window.SolomonConstants.TACTICAL_MAX_TURN);
   const lockDetailActionsIfOver = (meta) => {
     if (!isBattleOver() || !meta) return;
     meta.querySelectorAll('#btn-manual-withdraw,#btn-split-fleet,#btn-port-resupply,#btn-unload-cargo,#btn-bombard-base,#btn-amphib-landing,#btn-radio-toggle,#unit-rearm-btn,#unit-recon-btn,#unit-strike-btn,[data-merge-id],[data-sub-depth],[data-land-march],[data-cap-ratio],[data-rendezvous-refuel],[data-so-mission],[data-so-target],[data-so-set],[data-so-clear],[id^="spd-"]')
@@ -880,6 +881,11 @@
   else if (savedUi?.selectedType === 'none') { selectedType = 'none'; selectedId = null; updateUI(); }
   else if (selectedType === 'fleet' && getSelectedFleet()) selectFleet(getSelectedFleet());
   else if (selectedType === 'base' && getSelectedBase()) selectBase(getSelectedBase());
+  // 索敵諸元・兵装は選択復元の後に適用する（選択時に編隊区分が
+  // standard へリセットされるため）。保存選択が消えていた場合は
+  // 代替の初期選択へ適用しない（モードと同じ扱い）。
+  if (savedSelectionRestored && savedUi?.reconParams) Object.assign(reconParams, savedUi.reconParams);
+  if (savedSelectionRestored && savedUi?.strikeOrdnance) Object.assign(strikeOrdnance, savedUi.strikeOrdnance);
   // 保存選択が消えていた場合は代替の初期選択へモードを適用しない
   if (savedSelectionRestored && savedUi?.activeMode && savedUi.activeMode !== 'inspect') { setMode(savedUi.activeMode); updateUI(); }
   if (isBattleOver()) ui.openOutcomeModal(battleState, true, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic);

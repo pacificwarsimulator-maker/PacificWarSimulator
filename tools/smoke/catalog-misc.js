@@ -391,6 +391,25 @@ try {
     && Object.isFrozen(consts.ALL_FACTIONS)
     && trimProbe.size === 76 && !trimProbe.has(0) && trimProbe.has(100)
     && trimHuge.size <= 4 && trimInvalid.size === 2);
+  // 保守性・軽量化（2026-12-27）: 空母ロール・改装キー・損傷カテゴリの正本化
+  check('保守性: 空母ロール・改装キー・損傷カテゴリの正本が凍結され順序不変',
+    consts.CARRIER_ROLES.join() === 'CV,CVL,CVE'
+    && consts.SHIP_MOD_KEYS.join() === 'mods,refits,fieldMods'
+    && consts.DAMAGE_CATEGORIES.join() === 'gun,torp,bomb,strafe,depth,mine,fire,flood,explosion,other'
+    && Object.isFrozen(consts.CARRIER_ROLES) && Object.isFrozen(consts.SHIP_MOD_KEYS)
+    && Object.isFrozen(consts.DAMAGE_CATEGORIES)
+    && world.RESOURCE_CATEGORIES[0].keys.join() === consts.FUEL_KEYS.join()
+    && consts.TRANSPORT_SHIP_ROLES.join() === 'TP,AO,LSV,APD,AF'
+    && Object.isFrozen(consts.TRANSPORT_SHIP_ROLES)
+    && consts.STRATEGIC_TURN_HOURS === 72 && consts.TACTICAL_MAX_TURN === 72);
+  // 保守性・軽量化（2026-12-27）: 艦載機上限参照の一本化
+  const shipApiC = globalThis.SolomonShips;
+  check('保守性: shipAirCap は全艦級で艦級値と一致し実効0・負値で艦級値へ戻らない',
+    Object.entries(shipApiC.SHIP_CLASSES).every(([ck, sc]) =>
+      shipApiC.shipAirCap({ classKey: ck }) === Math.max(0, sc.airCap || 0))
+    && shipApiC.shipAirCap({ classKey: 'yamato_1945_bb' }) === 0
+    && shipApiC.shipAirCap({ classKey: 'yamato_1945_bb', mods: ['yamato_final_refit_1945'] }) === 0
+    && shipApiC.shipAirCap({ classKey: 'akagi_cv' }) === shipApiC.SHIP_CLASSES.akagi_cv.airCap);
   check('保守性: 分割モジュール（参謀TODO・セーブ・英米オフマップ）が公開APIを維持',
     typeof globalThis.SolomonStrategicStaffTodo.buildStaffTodoItems === 'function'
     && typeof globalThis.SolomonStrategicUI.buildStaffTodoItems === 'function'

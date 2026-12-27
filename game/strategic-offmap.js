@@ -520,7 +520,7 @@
       const sc = shipApi.SHIP_CLASSES[job.classKey], isSub = sc?.role === 'SS';
       const newShip = shipApi.ensureShipState({ name: job.shipName || job.itemName, classKey: job.classKey, mods: [], airUnits: job.historicalRedeploy === 'eagle' ? { uk_osprey: 9 } : {} });
       const maxShips = logi.getEraMaxShips ? logi.getEraMaxShips(st.eraYear || 1935, isSub, st.factions?.UK) : 10;
-      const isTransportShip = ['TP', 'AO', 'LSV', 'APD', 'AF'].includes(sc?.role);
+      const isTransportShip = global.SolomonConstants.TRANSPORT_SHIP_ROLES.includes(sc?.role);
       const host = isTransportShip ? null : (st.fleets || []).find((f) => f.owner === 'UK' && f.dockedBaseId === port.id
         && (isSub ? f.type === 'SS' : f.type !== 'SS' && f.type !== 'TP')
         && (f.ships || []).filter((sh) => !sh.sunk).length < maxShips

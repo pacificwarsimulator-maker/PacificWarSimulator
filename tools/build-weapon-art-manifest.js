@@ -1,5 +1,6 @@
 // 兵器図鑑イラストの登録一覧（manifest）を生成・検証する。
-// 実行: node tools/build-weapon-art-manifest.js
+// 実行: node tools/build-weapon-art-manifest.js（生成）
+//       node tools/build-weapon-art-manifest.js --check（書き込まず検証のみ。CI用）
 // 画像の置き場所（カタログキーそのままの命名）:
 //   assets/weapon-art/ship/<艦級キー>.webp       艦艇の通常絵（1280x480）
 //   assets/weapon-art/ship/<艦級キー>_fire.webp  艦艇の火災絵（1280x480）
@@ -43,7 +44,7 @@ const MAX_BYTES = 256 * 1024;
 // カタログキーを実データから読む（harness と同じ vm 方式の最小セット）
 function loadCatalogKeys() {
   global.window = globalThis;
-  ['game/rng.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js',
+  ['game/rng.js', 'game/constants.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js',
     'data/aircraft.js', 'data/ground.js'].forEach((f) => {
     vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
   });
@@ -192,6 +193,13 @@ function decodeCheckWebps(targets) {
 }
 
 function main() {
+  const args = process.argv.slice(2);
+  const checkOnly = args.includes('--check');
+  const unknown = args.filter((a) => a !== '--check');
+  if (unknown.length) {
+    console.error(`不明な引数です: ${unknown.join(' ')}（使い方: node tools/build-weapon-art-manifest.js [--check]）`);
+    process.exit(2);
+  }
   const catalogs = loadCatalogKeys();
   const errors = [];
   const found = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], air: [], ground: [] };
@@ -354,7 +362,7 @@ function main() {
       : '警告: WebPデコーダ（dwebp / python3+Pillow）が無いため、'
         + '本体破損のデコード検証は未実施です。ブラウザでの目視確認を必ず行ってください。');
   }
-  pendingSvg.forEach(([file, svg]) => fs.writeFileSync(file, svg));
+  if (!checkOnly) pendingSvg.forEach(([file, svg]) => fs.writeFileSync(file, svg));
   const table = (bucket) => `{${[...found[bucket]].sort().map((k) => `'${k}':[${sizes[bucket][k][0]},${sizes[bucket][k][1]},'${sizes[bucket][k][2]}']`).join(',')}}`;
   const body = `// 生成ファイル: 手で編集しないでください。
 // 再生成: node tools/build-weapon-art-manifest.js
@@ -414,6 +422,27 @@ function main() {
   global.SolomonWeaponArtManifest = manifest;
 })(window);
 `;
+  if (checkOnly) {
+    // 書き込まず、生成物が現行ファイルと一致するかだけ照合する（CI用。
+    // 2026-12-27 保守性・軽量化）。不一致は再生成漏れとして失敗させる。
+    const stale = [];
+    pendingSvg.forEach(([file, svg]) => {
+      const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      if (cur !== svg) stale.push(path.relative(root, file));
+    });
+    const curManifest = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null;
+    if (curManifest !== body) stale.push(path.relative(root, OUT));
+    if (stale.length) {
+      console.error('兵器イラスト生成物が現行ファイルと一致しません。再生成してください: node tools/build-weapon-art-manifest.js');
+      stale.forEach((f) => console.error(`  NG  ${f}`));
+      process.exit(1);
+    }
+    console.log('兵器イラスト検証OK（--check: 書き込みなし・生成物一致）'
+      + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}・潜行絵 ${found.shipSubmerged.length}`
+      + `・改装後絵 ${found.shipRefit.length}・改装後火災絵 ${found.shipRefitFire.length}`
+      + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}）`);
+    return;
+  }
   fs.writeFileSync(OUT, body);
   console.log(`ui/weapon-art-manifest.js を生成しました`
     + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}・潜行絵 ${found.shipSubmerged.length}`

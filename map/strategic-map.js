@@ -4014,7 +4014,7 @@
       const roles = isFriendlyFleet
         ? alive.map((sh) => global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role || 'DD') : [];
       const hasCV = isFriendlyFleet
-        ? roles.some((r) => ['CV', 'CVL', 'CVE'].includes(r))
+        ? roles.some((r) => global.SolomonConstants.CARRIER_ROLES.includes(r))
         : rq0 >= 2 && est0?.topCategory === 'CV';
       const hasBB = isFriendlyFleet ? roles.includes('BB')
         : rq0 >= 3 && est0?.topCategory === 'BB';

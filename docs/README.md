@@ -223,6 +223,7 @@
 - [info-layer-stage3-audit-2026-12-25.md](info-layer-stage3-audit-2026-12-25.md)
 - [maintainability-perf-next-2026-12-25.md](maintainability-perf-next-2026-12-25.md)
 - [maintainability-perf-next-audit-2026-12-25.md](maintainability-perf-next-audit-2026-12-25.md)
+- [maintainability-lightweight-2026-12-27.md](maintainability-lightweight-2026-12-27.md)
 - [shinshumaru-art-replace-2026-12-25.md](shinshumaru-art-replace-2026-12-25.md)
 - [shinshumaru-art-replace-audit-2026-12-25.md](shinshumaru-art-replace-audit-2026-12-25.md)
 - [base-expansion-candidates-2026-12-25.md](base-expansion-candidates-2026-12-25.md)

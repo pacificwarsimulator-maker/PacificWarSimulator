@@ -4,7 +4,7 @@
   // 作戦報告は戦闘前スナップショットとの差分で内訳を出す（ログ推定は使わない）。
   // カテゴリ: gun砲撃 torp魚雷 bomb爆弾 strafe機銃掃射 depth爆雷 mine機雷
   //           fire火災 flood浸水 explosion誘爆・爆発 otherその他
-  const DAMAGE_CATEGORIES = ['gun','torp','bomb','strafe','depth','mine','fire','flood','explosion','other'];
+  const DAMAGE_CATEGORIES = global.SolomonConstants.DAMAGE_CATEGORIES; // 正本: game/constants.js
   const HIT_KIND_CATEGORY = { shell:'gun', torpedo:'torp', limpet:'torp', bomb:'bomb', nearMiss:'bomb', depthCharge:'depth', strafe:'strafe', mine:'mine' };
   function recordShipDamage(ship, category, hits, dmg) {
     if (!ship) return;
@@ -1002,7 +1002,7 @@
     return ak ? ak === 'AXIS' : ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner);
   };
   const canRoleCounterFlood = (role) => Boolean(SHIP_ROLE_DEFS[role]?.canCounterFlood);
-  const CARRIER_ROLES = ['CV', 'CVL', 'CVE'];
+  const CARRIER_ROLES = global.SolomonConstants.CARRIER_ROLES; // 正本: game/constants.js
   const isCarrierRole = (role) => CARRIER_ROLES.includes(role);
   const isAdjacentPos = (a, b) => (a === 'fore' && b === 'mid') || (a === 'mid' && (b === 'fore' || b === 'aft')) || (a === 'aft' && b === 'mid');
   const getStructuralSinkThreshold = (buoyancy) => (buoyancy || 35) <= 30 ? 60 : (buoyancy || 35) <= 55 ? 48 : 38;
@@ -1591,6 +1591,15 @@
       activeMainGuns, totalMainGuns, activeSecGuns, totalSecGuns,
       activeTorps, totalTorps, canOperateAircraft, armament, condition, severity, bridgeDamaged
     };
+  }
+
+  // 艦単位の搭載上限（2026-12-27 保守性・軽量化: 上限参照経路の一本化）。
+  // 運用系は艦級 airCap を直接読まず必ずここを通す。改装デルタ込みの
+  // 実効値を返し、実効0（大和型1945年最終形等）や負値（旧セーブで
+  // 変換プリセットが残った場合）でも艦級値へ戻らない。
+  // 図鑑・技術ツリー・AIの艦級評価は艦級仕様として class 値を読む（意図的）。
+  function shipAirCap(ship) {
+    return Math.max(0, getShipEffectiveStats(ship).airCap || 0);
   }
 
   function checkAndApplySinking(ship, base, stats, logs, pastTense = true) {
@@ -2328,7 +2337,7 @@
     const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + rngRandom() * 0.25).toFixed(2));
     let burnFuel = 0;
     if (typeof base.avgas === 'number') {
-      ['crudeOil', 'heavyOil', 'diesel', 'avgas'].forEach((fk) => {
+      global.SolomonConstants.FUEL_KEYS.forEach((fk) => {
         const v = Math.min(base[fk] || 0, Math.round(totalBombardPower * 0.16 * bunkerMit * supMul));
         if (v > 0) { base[fk] = Math.max(0, base[fk] - v); burnFuel += v; }
       });
@@ -2672,7 +2681,7 @@
     getShipAppliedMods, getRefitAaDelta, getAaRefitDeltaTotal, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     vtCapableKeys: [...VT_CAPABLE_CLASSES], isVtEffective,
     splitFleet, mergeFleets,
-    getShipEffectiveStats, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf, aswEraFactor, aswValueInYear,
+    getShipEffectiveStats, shipAirCap, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf, aswEraFactor, aswValueInYear,
     radarNeverKeys: [...RADAR_NEVER],
     applyHitToShip, processShipTurnDamage, summarizeFleetShips, recordShipDamage, resolveSubmarineAttack, resolveAswCounterAttack, resolveSurfaceBattle, bombardBase, executeAmphibiousLanding, computeLandingLift, getLandingPrepPoints, recordSharedLandingPrep, launchMidgetStrike, replenishMidgets
   };

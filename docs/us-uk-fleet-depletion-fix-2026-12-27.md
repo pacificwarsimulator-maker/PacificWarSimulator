@@ -95,3 +95,10 @@
 - push直前にスモーク全合格とESLintクリーン（`npm install` 後 `eslint data game map ui tools`）を再確認する。シード再現性の揺れが出たら再実行で切り分ける。
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`
 - push後、main先頭を読み戻して確認する。公開ページへの新バージョン配信とCI緑化を確認し、確認できなければ未確認と明記する。
+
+## push結果（2026-12-27）
+
+- コミット `10b237f480696f18ea808ccaf8bcf2b72ac7350a`（main、承認カード承認済み）。
+- メッセージ：「AI人間らしさ第3段階＋米英AI欠陥修正案A・案B（疲労・士気・難易度NORMAL/EASY・輸送船編入と帰投再候補化）」
+- push対象15ファイル（変更13＋新規2）。push直前にスモーク全合格・ESLintクリーンを再確認した。
+- 公開ページへの新バージョン配信とCI緑化は未確認。

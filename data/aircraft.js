@@ -802,7 +802,7 @@
       strikeCount = fCount = allocateGroup(isEscortFighter,
         scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail), sortieMul));
     } else {
-      const rawCap = sourceType === 'fleet' ? Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => a + (shipApi?.getShipEffectiveStats(sh).canOperateAircraft ? (shipApi.SHIP_CLASSES[sh.classKey]?.airCap || 0) : 0), 0) * 0.34) : (unit.airbaseLv || 1) * 6;
+      const rawCap = sourceType === 'fleet' ? Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => { const st = shipApi?.getShipEffectiveStats(sh); return a + (st?.canOperateAircraft ? Math.max(0, st.airCap || 0) : 0); }, 0) * 0.34) : (unit.airbaseLv || 1) * 6;
       const maxStrikeCap = sourceType === 'fleet' ? (unit.type === 'SS' ? Math.max(3, rawCap) : Math.max(12, Math.min(48, rawCap))) : Math.max(12, Math.min(30, rawCap));
       strikeCount = allocateGroup(isStrikeAircraft, scaleSortieCap(maxStrikeCap, sortieMul));
       fCount = strikeCount > 0 ? allocateGroup(isEscortFighter,
@@ -894,7 +894,7 @@
     if (unit.type === 'SS' && unit.subDepth !== 'surface') return false;
     const activeShips = (unit.ships || []).filter((sh) => !sh.sunk && (!shipApi || shipApi.getShipEffectiveStats(sh).canOperateAircraft));
     if (!activeShips.length) return false;
-    const cvList = activeShips.filter((sh) => ['CV', 'CVL', 'CVE'].includes(shipApi?.SHIP_CLASSES[sh.classKey]?.role));
+    const cvList = activeShips.filter((sh) => global.SolomonConstants.CARRIER_ROLES.includes(shipApi?.SHIP_CLASSES[sh.classKey]?.role));
     const seaList = activeShips.filter((sh) => {
       const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role;
       return shipApi?.SHIP_ROLE_DEFS ? Boolean(shipApi.SHIP_ROLE_DEFS[role]?.canOperateSeaplanes) : ['BB', 'CA', 'CL', 'CS', 'AV', 'SS'].includes(role);
@@ -908,8 +908,8 @@
       destList.forEach((sh) => {
         if (rem <= 0) return;
         initShipAirUnits(sh, unit.owner, false);
-        const cap = shipApi?.SHIP_CLASSES[sh.classKey]?.airCap || 0;
-        const room = cap > 0 ? Math.max(0, cap - Object.values(sh.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0)) : rem;
+        const cap = shipApi?.shipAirCap ? shipApi.shipAirCap(sh) : (shipApi?.SHIP_CLASSES[sh.classKey]?.airCap || 0);
+        const room = Math.max(0, cap - Object.values(sh.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
         const take = Math.min(rem, room);
         if (take > 0) { sh.airUnits[k] = (sh.airUnits[k] || 0) + take; rem -= take; }
       });
@@ -1182,7 +1182,7 @@
   function burnBaseSupplies(base, totalPower, bunkerMit, supScale, logs) {
     if (hasAvgasField(base)) {
       let burnFuelTotal = 0;
-      ['crudeOil', 'heavyOil', 'diesel', 'avgas'].forEach((fk) => {
+      global.SolomonConstants.FUEL_KEYS.forEach((fk) => {
         const v = Math.min(base[fk] || 0, Math.round(totalPower * 0.12 * bunkerMit * supScale));
         if (v > 0) { base[fk] = Math.max(0, base[fk] - v); burnFuelTotal += v; }
       });
@@ -1355,7 +1355,7 @@
     const weightedTargets = [], strafeTargets = [];
     targetShips.forEach((sh) => {
       const role = shipApi?.SHIP_CLASSES[sh.classKey]?.role || 'DD';
-      const w = ['CV', 'CVL', 'CVE'].includes(role) ? 6 : role === 'BB' ? 4 : ['CA', 'CS', 'AV', 'TP'].includes(role) ? 3 : 1;
+      const w = global.SolomonConstants.CARRIER_ROLES.includes(role) ? 6 : role === 'BB' ? 4 : ['CA', 'CS', 'AV', 'TP'].includes(role) ? 3 : 1;
       for (let i = 0; i < w; i++) weightedTargets.push(sh);
       if (isLightStrafeTargetRole(role)) { const sw = ['TP', 'PB', 'APD'].includes(role) ? 5 : 3; for (let i = 0; i < sw; i++) strafeTargets.push(sh); }
     });
@@ -1394,7 +1394,7 @@
             const victimRole = shipApi.SHIP_CLASSES[victim.classKey]?.role;
             if (victimRole === 'TP') tpHits++;
             const effPen = (!useTorp && tr.lightBombVsHeavyArmor && (victimRole === 'BB' || victimRole === 'CA')) ? Math.max(1, Math.round(basePen * 0.78)) : basePen;
-            const victimHasTorpPlanes = ['CV', 'CVL', 'CVE'].includes(victimRole) && Object.entries(victim.airUnits || {}).some(([tk, tv]) => tv > 0 && isTorpedoCapable(tk));
+            const victimHasTorpPlanes = global.SolomonConstants.CARRIER_ROLES.includes(victimRole) && Object.entries(victim.airUnits || {}).some(([tk, tv]) => tv > 0 && isTorpedoCapable(tk));
             shipApi.applyHitToShip(victim, { kind, penetration: effPen, power: basePow, fireBonus: useTorp ? 0 : bombSpec.fireBonus, isRearming: fleetRearming && victimHasTorpPlanes }).forEach((m) => logs.push(m));
             if (victim.sunk) logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'ships', victim.classKey, 3, '航空攻撃による撃沈戦果を通じ防空・装甲弱点を解明');
           }

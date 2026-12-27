@@ -374,7 +374,7 @@
           return;
         }
 
-        const cvShips = (f.ships || []).filter((sh) => !sh.sunk && ['CV', 'CVL', 'CVE'].includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
+        const cvShips = (f.ships || []).filter((sh) => !sh.sunk && global.SolomonConstants.CARRIER_ROLES.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
         const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
         if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
           logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);

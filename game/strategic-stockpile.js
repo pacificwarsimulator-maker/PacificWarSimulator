@@ -316,6 +316,29 @@
   // 鉄道車両（機関車・貨車）の抽象生産: 軍需工場ラインを占有し、鉄鋼・軽油・
   // 工作機械・熟練工・労働力を消費する。完成時に車両保有へ加算され、
   // railCapacityFactor 経由で鉄道輸送能力へ反映される。
+  // 鉄道車両生産の実工期見積もり（副作用なし。2026-12-27 保守性・軽量化）。
+  // 工作機械を控除した後の係数で評価し、発注側と表示側で共有する
+  // （実工期・資源消費は不変で、表示の「名目約○日」が実工期に一致する）。
+  // 配分係数は熟練工残量を読まないため、熟練工の仮控除は不要。
+  // 発注側は控除済みの状態で呼ぶため options で二重に引かない。
+  function quoteRailVehicleProductionDays(strategicState, base, spec, owner, options = {}) {
+    if (!base || !spec) return null;
+    const hist = global.SolomonHistorical;
+    const machineBefore = base.machineTools || 0;
+    if (!options.machineToolsConsumed) {
+      base.machineTools = Math.max(0, machineBefore - (spec.machineTools || 0));
+    }
+    try {
+      const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState?.factions, owner) || 1.0;
+      const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
+      const allocMul = hist?.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
+      const occRate = global.SolomonStrategicEconomy?.occupationWorkRate?.(base) ?? 1;
+      return Math.max(15, Math.round(spec.days / (Math.sqrt(prodMul) * machineFactor * allocMul * occRate)));
+    } finally {
+      base.machineTools = machineBefore;
+    }
+  }
+
   function startRailVehicleProduction(strategicState, base, kind, ownerSide = null) {
     const hist = global.SolomonHistorical;
     if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '工場この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
@@ -375,11 +398,8 @@
     }
     [...new Set([base, ...deducted.map(([b]) => b)])].forEach((b) => syncBaseFuelTotal(b));
     base.machineTools = Math.max(0, (base.machineTools || 0) - spec.machineTools);
-    const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, owner) || 1.0;
-    const machineFactor = global.SolomonStrategicEconomy?.getMachineToolFactor?.(base) ?? 1;
-    const allocMul = hist.allocationFactor?.(strategicState, owner, 'civilian') ?? 1;
-    const occRate = global.SolomonStrategicEconomy?.occupationWorkRate?.(base) ?? 1;
-    const effectiveDays = Math.max(15, Math.round(spec.days / (Math.sqrt(prodMul) * machineFactor * allocMul * occRate)));
+    const effectiveDays = quoteRailVehicleProductionDays(strategicState, base, spec, owner,
+      { machineToolsConsumed: true });
     const job = {
       id: `rail_${Date.now()}_${Math.floor(rngRandom() * 9999)}`, baseId: base.id, baseShort: base.short, owner,
       kind, itemKey: kind, itemName: spec.label, lotSize: spec.lotSize, unitLabel: '両',
@@ -534,11 +554,11 @@
         const ship = resolveDockedShip(strategicState, base, chk.playerSide, targetSpec);
         if (!ship || !shipApi) return { ok: false, reason: '対象艦艇がこの本土泊地に入港していません。' };
         const sc = shipApi.SHIP_CLASSES[ship.classKey];
-        const airCap = shipApi.getShipEffectiveStats(ship).airCap || sc?.airCap || 0;
+        const airCap = shipApi.shipAirCap(ship);
         if (airCap <= 0) return { ok: false, reason: `${ship.name}は航空機を搭載できません。` };
         if (sp.isLarge) return { ok: false, reason: `大型機（${sp.name}）は艦艇に搭載できません。` };
-        if (['CV', 'CVL', 'CVE'].includes(sc?.role) && sp.isSeaplane) return { ok: false, reason: `正規空母・軽空母（${ship.name}）には水上機を配備できません。` };
-        if (!['CV', 'CVL', 'CVE'].includes(sc?.role) && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
+        if (global.SolomonConstants.CARRIER_ROLES.includes(sc?.role) && sp.isSeaplane) return { ok: false, reason: `正規空母・軽空母（${ship.name}）には水上機を配備できません。` };
+        if (!global.SolomonConstants.CARRIER_ROLES.includes(sc?.role) && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
 
         airApi?.initShipAirUnits?.(ship, chk.playerSide);
         const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
@@ -991,7 +1011,7 @@
     };
   }
 
-  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, effectiveAirCap, startFactoryProduction, startRailVehicleProduction, cancelRailVehicleProduction, cancelFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
+  const exportsObj = { ensureStrategicStockpile, getFactionStockpile, recalcEquipmentFill, EQUIP_UNIT_CATEGORIES, equipUnitCap, equipHeldTotal, aircrewSupportedDeploy, effectiveAirCap, startFactoryProduction, quoteRailVehicleProductionDays, startRailVehicleProduction, cancelRailVehicleProduction, cancelFactoryProduction, deployFromStockpile, retrieveToStockpile, scrapFromStockpile, donateFromStockpile, loadPoolEquipmentToFleet, unloadFleetEquipmentToBase, transferCarrierAirToBase, ferryAircraftBetweenBases };
   global.SolomonStrategicStockpile = exportsObj;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, exportsObj);
   if (global.SolomonStrategicEconomy) Object.assign(global.SolomonStrategicEconomy, exportsObj);

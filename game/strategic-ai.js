@@ -1211,8 +1211,8 @@
             (f.ships || []).filter((sh) => !sh.sunk).forEach((sh) => {
               if (left <= 0 || factionAirRoom <= 0) return;
               const sc = global.SolomonShips?.SHIP_CLASSES?.[sh.classKey];
-              if (!['CV', 'CVL', 'CVE'].includes(sc?.role)) return;
-              const cap = global.SolomonShips?.getShipEffectiveStats?.(sh)?.airCap || sc?.airCap || 0;
+              if (!global.SolomonConstants.CARRIER_ROLES.includes(sc?.role)) return;
+              const cap = global.SolomonShips?.shipAirCap?.(sh) ?? Math.max(0, sc?.airCap || 0);
               const cur = Object.values(sh.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
               const move = Math.min(left, Math.max(0, cap - cur), factionAirRoom);
               if (move > 0) {
@@ -1934,7 +1934,7 @@
     const isRiverine = (sh) => Boolean(shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
     const oceanFleetType = (ships) => {
       const roles = ships.map((sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.role || 'DD');
-      if (roles.some((r) => ['CV', 'CVL', 'CVE'].includes(r))) return 'CV';
+      if (roles.some((r) => global.SolomonConstants.CARRIER_ROLES.includes(r))) return 'CV';
       if (roles.includes('TP')) return 'TP';
       for (const r of ['BB', 'CA', 'CL', 'DD']) if (roles.includes(r)) return r;
       if (roles.some((r) => ['AMC', 'CS', 'AV'].includes(r))) return 'CA';
@@ -3162,7 +3162,7 @@
           const distStaging = ownBases.reduce((m, ob) => Math.min(m, logi.calcNauticalMiles(ob.lat, ob.lon, b.lat, b.lon)), Infinity);
           const coastal = est.coastal;
           const airSupport = airSupportNear(strategicState, side, b);
-          const carrierSupport = (fleet.ships || []).some((sh) => !sh.sunk && ['CV', 'CVL', 'CVE'].includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
+          const carrierSupport = (fleet.ships || []).some((sh) => !sh.sunk && global.SolomonConstants.CARRIER_ROLES.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
           // 守備規模に応じた準備砲撃計画（航空支援があれば1回分を代替）
           let prepTurns = (defMen >= 700 || coastal >= 45) ? 2 : (defMen >= 350 || coastal >= 25) ? 1 : 0;
           if (airSupport >= 12 || carrierSupport) prepTurns = Math.max(0, prepTurns - 1);
