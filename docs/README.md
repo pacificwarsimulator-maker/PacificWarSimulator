@@ -319,3 +319,7 @@
 - [ki2-art-register-2026-12-27.md](ki2-art-register-2026-12-27.md)
 
 - [ki2-art-audit-2026-12-27.md](ki2-art-audit-2026-12-27.md)
+
+- [a4n-art-register-2026-12-27.md](a4n-art-register-2026-12-27.md)
+
+- [a4n-art-audit-2026-12-27.md](a4n-art-audit-2026-12-27.md)

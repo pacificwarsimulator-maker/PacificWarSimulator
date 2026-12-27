@@ -1557,7 +1557,7 @@ try {
     // 読み込み失敗時は画像の枠だけを隠して本文（enc-lead）を残す。
     // 種別違い・不正variant・大文字キーでも登録絵を引けない。
     const type91Render = enc.renderHtml({ query: '九一式戦闘機', selected: 'air:type91_fighter' });
-    const type91NeighborHtml = ['ki10_95', 'a4n_95']
+    const type91NeighborHtml = ['ki10_95', 'a5m_96']
       .map((k) => enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === k)));
     check('九一式監査: 短縮名検索・選択描画・正確なハッシュURL・隣接詳細と失敗時表示',
       enc.filterEntries({ query: '九一戦' }).some((e) => e.key === 'type91_fighter')
@@ -2132,7 +2132,7 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 2
       && Object.keys(manifest.shipRefitFire).length === 2
-      && Object.keys(manifest.air).length === 9
+      && Object.keys(manifest.air).length === 10
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
@@ -2181,6 +2181,38 @@ try {
         && JSON.stringify(manifest.size('air', 'ki2_93_twinlight', false)) === '[1280,720]'
         && manifest.air.ki2_93_twinlight[2] !== manifest.air.ki3_93_light[2]
         && !ki30Html.includes('<img'));
+    }
+    // 九五式艦上戦闘機イラスト登録（2026-12-27）: 通常絵のみ・
+    // 隣接機種（九〇式艦戦・九六式艦戦）へ漏れない
+    {
+      const a4n = all.find((e) => e.kind === 'air' && e.key === 'a4n_95');
+      const a4nHtml = enc.detailHtml(a4n);
+      const a5mHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'a5m_96'));
+      check('兵器イラスト: 九五式艦上戦闘機は通常絵のみ・隣接機種へ漏れない',
+        all.filter((e) => e.key === 'a4n_95').length === 1
+        && enc.filterEntries({ query: '九五式艦上戦闘機' })
+          .some((e) => e.key === 'a4n_95')
+        && enc.filterEntries({ query: '九五艦戦' })
+          .some((e) => e.key === 'a4n_95')
+        && a4nHtml.includes('src="assets/weapon-art/air/a4n_95.svg?v=')
+        && !a4nHtml.includes('a4n_95_fire.svg')
+        && !a4nHtml.includes('a4n_95_submerged.svg')
+        && !a4nHtml.includes('a2n_90.svg')
+        && (a4nHtml.match(/<img/g) || []).length === 1
+        && a4nHtml.includes('width="1280" height="720"')
+        && a4nHtml.includes('class="enc-art enc-art-air"')
+        && a4nHtml.includes('alt="九五式艦上戦闘機のイラスト"')
+        && a4nHtml.includes('日本海軍最後の複葉艦戦・九〇式の後継機／7.7mm機銃2挺')
+        && a4nHtml.includes('221機級')
+        && manifest.path('air', 'a4n_95', false)
+          === `assets/weapon-art/air/a4n_95.svg?v=${manifest.air.a4n_95[2]}`
+        && /^[0-9a-f]{8}$/.test(manifest.air.a4n_95[2])
+        && manifest.path('air', 'a4n_95', true) === null
+        && manifest.path('air', 'a4n_95', 'submerged') === null
+        && JSON.stringify(manifest.size('air', 'a4n_95', false)) === '[1280,720]'
+        && manifest.air.a4n_95[2] !== manifest.air.a2n_90[2]
+        && manifest.path('air', 'a5m_96', false) === null
+        && !a5mHtml.includes('<img'));
     }
     // 九五式水上偵察機イラスト登録（2026-12-25）: 通常絵のみ・単フロート文面・未登録機はフォールバック
     {
