@@ -2388,6 +2388,76 @@ try {
     && histSrc46.includes("estimatedRoles||'').includes('潜水')"));
 } catch (e) { check('真値漏れ同種欠陥4〜6回帰', false, e.stack); }
 
+try {
+  // 真値漏れ残課題回帰（2026-12-28）: 推定脅威ビュー・潜在上限帯・
+  // 使用権開示・突破度段階化・潜在記録の真値除去
+  const unit28 = { id: 'yokosuka', lat: 35, lon: 140 };
+  const mkFlight28 = (over) => ({ id: 'raid28', owner: 'US', mission: 'strike',
+    name: '敵攻撃隊', lat: 35.5, lon: 140, prevLat: 36, prevLon: 140,
+    targetLat: 35, targetLon: 140, targetBaseId: 'yokosuka',
+    squadrons: { sbd_3: 18 }, ...over });
+  const threatA28 = api.perceivedAirThreat(mkFlight28({}), 'JP', unit28,
+    { phase: 'day', eraYear: 1942, sensorNm: 117 });
+  const threatB28 = api.perceivedAirThreat(mkFlight28({ mission: 'recon',
+    name: '索敵隊', targetLat: 0, targetLon: 0, targetBaseId: null }),
+    'JP', unit28, { phase: 'day', eraYear: 1942, sensorNm: 117 });
+  const threatSmall28 = api.perceivedAirThreat(
+    mkFlight28({ squadrons: { sbd_3: 1 } }), 'JP', unit28,
+    { phase: 'day', eraYear: 1942, sensorNm: 117 });
+  const threatAway28 = api.perceivedAirThreat(
+    mkFlight28({ prevLat: 35.2 }), 'JP', unit28,
+    { phase: 'day', eraYear: 1942, sensorNm: 117 });
+  check('真値漏れ残課題: 推定脅威は任務・目標不変で規模と接近だけで決まる',
+    threatA28.likelyStrike && JSON.stringify(threatA28) === JSON.stringify(threatB28)
+    && !threatSmall28.likelyStrike && !threatAway28.closing
+    && !threatAway28.likelyStrike,
+    JSON.stringify({ threatA28, threatSmall28, threatAway28 }));
+  const st28 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const capBase28 = st28.bases.find((b) => b.owner === 'US');
+  capBase28.maxPortLv = 3;
+  const cap3_28 = api.estimateBaseForObserver(capBase28, 'JP', 1).estPortCap;
+  capBase28.maxPortLv = 4;
+  const cap4_28 = api.estimateBaseForObserver(capBase28, 'JP', 1).estPortCap;
+  check('真値漏れ残課題: 潜在上限は規模帯で同帯内の正確値を漏らさない',
+    cap3_28 === cap4_28 && cap3_28 === 3.5, `${cap3_28}/${cap4_28}`);
+  const ui28 = globalThis.SolomonStrategicUI;
+  const third28 = { owner: 'US', accessOwner: 'UK', intel: {} };
+  const thirdSeen28 = { owner: 'US', accessOwner: 'UK',
+    intel: { JP: { everInspected: true, detailLevel: 2, lastTurn: 10 } } };
+  const ownAccess28 = { owner: 'TH', accessOwner: 'JP', intel: {} };
+  check('真値漏れ残課題: 使用権は自国・同盟か確認済みの場合だけ開示',
+    ui28.formatBaseAccessOwnerHtml(third28, 'JP', 10) === ''
+    && ui28.formatBaseAccessOwnerHtml(thirdSeen28, 'JP', 12).includes('詳細不明')
+    && ui28.formatBaseAccessOwnerHtml(thirdSeen28, 'JP', 20) === ''
+    && !ui28.formatBaseAccessOwnerHtml(thirdSeen28, 'JP', 12).includes('英国')
+    && ui28.formatBaseAccessOwnerHtml(ownAccess28, 'JP').includes('使用権'));
+  const tacAi28 = fs.readFileSync(path.join(root, 'game/tactical-ai.js'), 'utf8');
+  const airSo28 = fs.readFileSync(path.join(root, 'game/air-standing-orders.js'), 'utf8');
+  const ground28 = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const battleUi28 = fs.readFileSync(path.join(root, 'ui/tactical-battle.js'), 'utf8');
+  const stratAi28 = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('真値漏れ残課題: 任務種別・真目標・defenderMenOf・報告真値の静的除去',
+    !tacAi28.includes('eraMonth) && fl.mission')
+    && !airSo28.includes('fl.targetBaseId') && !airSo28.includes('fl.targetFleetId === unit.id')
+    && !airSo28.includes("fl.mission!== 'strike'")
+    && !stratAi28.includes('defenderMenOf')
+    && !ground28.includes('attMen: menOf(currentSides')
+    && battleUi28.includes('btSegW') && !battleUi28.includes('width:${breakthrough}%'));
+  // 監査2026-12-28: 単機は推定3機にならず、接線・静止は接近でない
+  const threatStill28 = api.perceivedAirThreat(
+    mkFlight28({ prevLat: 35.5, prevLon: 140 }), 'JP', unit28,
+    { phase: 'day', eraYear: 1942, sensorNm: 117 });
+  const recon28 = fs.readFileSync(path.join(root, 'game/recon-combat.js'), 'utf8');
+  const trans28 = fs.readFileSync(path.join(root, 'game/tactical-transition.js'), 'utf8');
+  const solMap28 = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
+  check('真値漏れ残課題監査: 小編隊推定・接近判定・監視哨探知・戦果伏せ',
+    threatSmall28.estCount < 3 && !threatStill28.closing
+    && recon28.includes('if (!threat.detected) return;')
+    && trans28.includes('maskPhaseLine')
+    && solMap28.includes('perceivedAirThreat(fl, playerSide, unit')
+    && !solMap28.includes("敵航空隊${fl.status === 'shadowing'"));
+} catch (e) { check('真値漏れ残課題回帰', false, e.stack); }
+
 // AI細部5件（2026-12-26）: 港1→2枠予約・資材航路、特設艦艇/AO造船、
 // 大改装レーン、AI洋上給油、燃料会計統一の回帰
 console.log('[AI細部5件] 回帰');

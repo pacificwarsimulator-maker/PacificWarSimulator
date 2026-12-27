@@ -550,7 +550,7 @@ module.exports = async (ctx) => {
         const anchHtml = selectStrat('base', 'anchorage');
         check('米本土追加UI: wikiは374拠点・ALSIBフェアバンクス保持・マガダン/ヤクーツク集約を明記し旧文面が残らない',
           wikiAll.includes('374拠点') && !wikiAll.includes('367拠点')
-          && wikiAll.includes('引渡し地点のフェアバンクス（ラッド飛行場）を米国が保持')
+          && wikiAll.includes('空輸は引渡し地点を米国が保持している間だけ続きます')
           && wikiAll.includes('マガダン（ダリストロイ金鉱）とヤクーツク（ALSIB空路）は拠点としては置かず')
           && !wikiAll.includes('地図北限の外')
           && fairHtml.includes('フェアバンクス') && anchHtml.includes('アンカレッジ')

@@ -2252,8 +2252,14 @@
         if (claimed.has(enc.id)) return;
         if (enc.involvesPlayer) pendingEncounters.push(enc);
         else {
-          const res = transition.resolveDelegated(strategicState, enc);
-          logs.push(`【海戦自動解決・${enc.battleName}】判定: ${res.report?.verdict || '戦闘終了'}（枢軸喪失${res.report?.summary.axisSunk || 0}隻 / 連合喪失${res.report?.summary.alliesSunk || 0}隻）`);
+          transition.resolveDelegated(strategicState, enc);
+          // 第三者同士は観測できている場合だけ要約を出す（監査2026-12-28）
+          const ps = strategicState.playerSide || 'JP';
+          const observable = (enc.fleetIds || []).some((id) => {
+            const f = (strategicState.fleets || []).find((x) => x.id === id);
+            return f?.intel?.[ps]?.visible;
+          });
+          if (observable) logs.push(`【海戦自動解決・${enc.battleName}】交戦があった模様です（損害は不明）。`);
         }
       });
     }

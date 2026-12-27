@@ -484,7 +484,11 @@
     // 第3段階: 守備・沿岸防御・工業は帯の中点だけを記録する（正確値は残さない）。
     // 帯化前に推定誤差を加えるため、真値の帯とはずれる場合がある（2026-12-26）。
     const defenderMen = (base.groundUnits || [])
-      .filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === base.owner || isAlliedFaction(u.owner, base.owner)))
+      .filter((u) => !u.marching && (u.manpower || 0) > 0
+        && (u.owner === base.owner || isAlliedFaction(u.owner, base.owner)
+          // 使用権保持者の駐留部隊も守備として帯へ反映する（2026-12-28）
+          || (base.accessOwner && (u.owner === base.accessOwner
+            || isAlliedFaction(u.owner, base.accessOwner)))))
       .reduce((a, u) => a + (u.manpower || 0), 0);
     snap.estDefenderMen = intelBandWithError(defenderMen, INTEL_BANDS.defenderMen,
       errModel.airRate, noiseOf('defender'), drawOf('defenderFalse'));
@@ -635,6 +639,8 @@
         friendly: true, inspected: true, detailLevel: 3, ageTurns: 0, freshness: 1, uncertainty: 0,
         defMen, coastal: summarizeBaseDefense(base).coastalDefense || 0,
         portLv: base.portLv || 0, airbaseLv: base.airbaseLv || 0,
+        estPortCap: base.maxPortLv || base.portLv || 0,
+        estAirCap: base.maxAirbaseLv || base.airbaseLv || 0,
         industrySum: Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0),
         airCount: Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0),
         berthedShips: null, supplyBand: null, airThreatLevel: null, bunkerObserved: (base.facilities?.bunker?.lv || 0) >= 2,
@@ -677,6 +683,10 @@
       coastal: Math.round(blend(snap?.estCoastalDefense, prior.coastal)),
       portLv: blend(snap?.estPortLv, portScale),
       airbaseLv: blend(snap?.estAirbaseLv, airScale),
+      // 潜在上限も正確値でなく規模帯だけ（真値漏れ残課題2026-12-28）。
+      // 水上機専用か否かは推定では持たず、飛行場化の余地あり得る側に倒す
+      estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
+      estAirCap: scaleMid(base.maxAirbaseLv || base.airbaseLv || 0),
       industrySum: blend(snap?.estIndustryLv, prior.industrySum),
       airCount: Math.round(blend(snap?.estAirCount, prior.airCount)),
       berthedShips: Math.round(Number.isFinite(snap?.estBerthedShips)
@@ -696,12 +706,12 @@
         && Number.isFinite(snap?.estAirCount) && snap.estAirCount > 0
         ? (snap.estAirCount >= 90 ? 3 : snap.estAirCount >= 45 ? 2 : snap.estAirCount >= 15 ? 1 : 0)
         : null,
-      bunkerObserved: intelFreshnessWeight(intelAgeTurns(snap?.observedTurn || snap?.lastTurn, turn)) > 0 && Array.isArray(snap?.observedDefenses)
+      bunkerObserved: intelFreshnessWeight(intelAgeTurns(snap?.observedTurn, turn)) > 0 && Array.isArray(snap?.observedDefenses)
         ? snap.observedDefenses.includes('掩体壕・トーチカ群') : null,
       // 滑走路被害推定は偵察記録の概算区分だけから決める。未偵察・期限切れは
       // 「被害なしとみなす」0ではなく不明（null）で、AIは未知として扱う
       // （真値の滑走路被害で目標を外す漏れの防止。2026-12-26）。
-      runwayDamageEst: intelFreshnessWeight(intelAgeTurns(snap?.runwayDamageTurn || snap?.lastTurn, turn)) > 0 && Number.isFinite(snap?.runwayDamageKnown)
+      runwayDamageEst: intelFreshnessWeight(intelAgeTurns(snap?.runwayDamageTurn, turn)) > 0 && Number.isFinite(snap?.runwayDamageKnown)
         ? snap.runwayDamageKnown : null,
       dockyardKnown: isDockyardKnownTo(base, observer),
       dockyardActivityLv: (isDockyardKnownTo(base, observer) && snap?.dockyardKnown === true && Number.isFinite(snap?.dockyardActivityLv)

@@ -807,7 +807,7 @@ try {
   so.setStandingOrder(yoko, { mission: 'airDefense', maxLossPct: 0 });
   globalThis.SolomonAircraft.ensureUnitOrdnance('base', yoko).capRatio = 0.5;
   const raid = { id: 'test_raid', name: '敵攻撃隊', shortName: '敵攻撃', owner: 'US', mission: 'strike', status: 'outbound',
-    originType: 'base', originId: enemyBase.id, lat: yoko.lat + 0.5, lon: yoko.lon, prevLat: yoko.lat + 0.5, prevLon: yoko.lon,
+    originType: 'base', originId: enemyBase.id, lat: yoko.lat + 0.5, lon: yoko.lon, prevLat: yoko.lat + 1.2, prevLon: yoko.lon,
     targetLat: yoko.lat, targetLon: yoko.lon, targetBaseId: 'yokosuka', targetFleetId: null, speedKt: 150, maxRangeNm: 400, flownNm: 0,
     squadrons: { sbd_3: 12, f4f_4: 6 } };
   st.airFlights = [raid];

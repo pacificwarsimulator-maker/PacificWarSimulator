@@ -56,15 +56,33 @@
   // 使用権の表示（監査修正2026-12-25）: ウランバートルのソ連使用権など、
   // 所有者と異なる使用権保持陣営を拠点詳細に出す。使用権の有無は公知の
   // 外交事実として扱い、守備兵力などの真値は出さない。
-  function formatBaseAccessOwnerHtml(base) {
+  function formatBaseAccessOwnerHtml(base, observer = null, currentTurn = null) {
     if (!base?.accessOwner || base.accessOwner === base.owner) return '';
+    // 開示範囲（真値漏れ残課題2026-12-28）: 使用権保持者・所有者が
+    // 自国・同盟の場合だけ保持国名を出す。第三国同士の使用権は、
+    // 鮮度内の詳細偵察で確認済みの場合に限り「外国軍の基地使用権が
+    // ある模様（詳細不明）」に留める（対象範囲の即時完全開示を避ける）
+    if (observer) {
+      const logi = global.SolomonLogistics;
+      const friendly = (o) => o === observer || logi?.isAlliedFaction?.(o, observer);
+      if (!friendly(base.accessOwner) && !friendly(base.owner)) {
+        const snap = base.intel?.[observer];
+        const age = snap?.lastTurn && currentTurn != null
+          ? currentTurn - snap.lastTurn : Infinity;
+        const freshDetail = snap?.everInspected && (snap.detailLevel || 0) >= 2
+          && age >= 0 && age <= 5;
+        return freshDetail
+          ? '<div style="color:#7dd3fc;font-size:11px;">外国軍の基地使用権がある模様（詳細不明）</div>'
+          : '';
+      }
+    }
     const label = global.SolomonLogistics?.ownerLabel?.(base.accessOwner) || '他国';
     const shortLabel = label.replace(/軍$/, '');
     return `<div style="color:#7dd3fc;font-size:11px;">使用権: ${shortLabel}（所有は${base.owner === 'NEUTRAL' ? '中立' : (global.SolomonLogistics?.ownerLabel?.(base.owner) || '他国')}のまま）</div>`;
   }
 
   // 拠点詳細に「1ターン（3日）の資源収支」を産出・消費・純増減・備蓄上限つきで表示する
-  function formatBaseProductionSummary(base, factions) {
+  function formatBaseProductionSummary(base, factions, observer = null) {
     const api = global.SolomonLogistics;
     if (!base || !api?.getAllResourceTypes) return '';
     const breakdown = api.getBaseResourceBreakdown
@@ -78,7 +96,7 @@
     // この欄が出るため、敵拠点の真値は出さない既存の推定表示は壊れない。
     const tierLabel = (base.tier || 2) <= 1 ? '主要拠点' : (base.tier || 2) === 2 ? '中規模拠点' : '小拠点';
     const popMan = Math.max(0, Math.round(base.population || 0));
-    const popNote = `${formatBaseAccessOwnerHtml(base)}<div style="color:#9bc5e8;font-size:11px;">規模: ${tierLabel}（1935〜37年の開始時規模で、戦時潜在力ではありません）／都市人口: ${popMan > 0 ? `約${popMan.toLocaleString()}万人` : 'ほぼなし（前進基地など）'}（都市人口で、国家人口ではありません。糧食・真水消費と地方建材の目安）</div>`;
+    const popNote = `${formatBaseAccessOwnerHtml(base, observer)}<div style="color:#9bc5e8;font-size:11px;">規模: ${tierLabel}（1935〜37年の開始時規模で、戦時潜在力ではありません）／都市人口: ${popMan > 0 ? `約${popMan.toLocaleString()}万人` : 'ほぼなし（前進基地など）'}（都市人口で、国家人口ではありません。糧食・真水消費と地方建材の目安）</div>`;
     const tierNote0 = (base.tier || 2) >= 3 ? '<div style="color:#fbbf24;font-size:11px;">小拠点：工業系の固有産出はありません（糧食・真水と、人口の多い都市ではセメントが少量のみ）。不足分は輸送か施設工事で賄います。</div>' : '';
     if (!rows.length) return `<div class="prod-summary"><div class="prod-summary-title">1ターンの資源収支（3日）</div>${popNote}${tierNote0}<div style="color:#8fb7d9;">この拠点では資源の産出・消費がありません。</div></div>`;
 
@@ -1350,12 +1368,19 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     if (keepScroll!=null&&factionCard) factionCard.scrollTop=keepScroll;
   }
 
-  function renderSunkSummaryHtml(outcome) {
+  function renderSunkSummaryHtml(outcome, playerSide = 'JP') {
     const sunkOf = (owners, fb) => owners?.length ? owners.flatMap((o) => outcome.stats[o]?.sunk || []) : fb;
     const axisSunk = sunkOf(outcome.sideAOwners, outcome.stats.AXIS?.sunk || outcome.stats.JP.sunk);
     const alliesSunk = sunkOf(outcome.sideBOwners, outcome.stats.ALLIES?.sunk || outcome.stats.US.sunk);
     const lbl = (owners, fb) => owners?.length ? owners.map((o) => global.SolomonLogistics?.ownerLabel?.(o) || '他国').join('・') : fb;
-    return `<div>${lbl(outcome.sideAOwners, '枢軸')}撃沈: ${axisSunk.join('・') || 'なし'}</div><div>${lbl(outcome.sideBOwners, '連合')}撃沈: ${alliesSunk.join('・') || 'なし'}</div>`;
+    // 敵側の沈没艦名は出さず概数だけ（真値漏れ残課題2026-12-28）
+    const mask = (owners, list) => {
+      const friendly = (owners || []).some((o) => o === playerSide
+        || global.SolomonLogistics?.isAlliedFaction?.(o, playerSide));
+      if (friendly) return list.join('・') || 'なし';
+      return list.length ? `${list.length <= 3 ? '数隻' : '多数'}（推定）` : 'なし（推定）';
+    };
+    return `<div>${lbl(outcome.sideAOwners, '枢軸')}撃沈: ${mask(outcome.sideAOwners, axisSunk)}</div><div>${lbl(outcome.sideBOwners, '連合')}撃沈: ${mask(outcome.sideBOwners, alliesSunk)}</div>`;
   }
 
   const PHASE_LABELS = { recon: '索敵', air: '航空戦', surface: '砲雷撃戦', pursuit: '追撃・離脱' };
@@ -1365,7 +1390,8 @@ function renderBattleReportHtml(report) {
     const phaseHtml = Object.entries(PHASE_LABELS).map(([key, label]) => {
       const lines = report.phases?.[key] || [];
       if (!lines.length) return '';
-      return `<div style="margin-top:6px;"><b>【${label}】</b>${lines.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${l}</div>`).join('')}${lines.length > 6 ? `<div style="font-size:10px;color:#9bc5e8;">他${lines.length - 6}件（参謀報告ログに記録）</div>` : ''}</div>`;
+      const safe = lines.map((l) => String(l).replace(/命中\d+発/g, '命中数発').replace(/\d+発命中/g, '数発命中'));
+      return `<div style="margin-top:6px;"><b>【${label}】</b>${safe.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${l}</div>`).join('')}${safe.length > 6 ? '<div style="font-size:10px;color:#9bc5e8;">他数件（参謀報告ログに記録）</div>' : ''}</div>`;
     }).join('');
     const HIT_LABELS = { gun: '砲', torp: '雷', bomb: '爆', strafe: '掃射', depth: '爆雷', mine: '機雷', fire: '火災', flood: '浸水', explosion: '誘爆', other: '他' };
     // 敵艦の損傷・被弾は区分・概数で報告し、自軍・同盟艦は正確値
@@ -1378,11 +1404,23 @@ function renderBattleReportHtml(report) {
         ? ((r.hits?.[cat] || 0) > 0 ? `${label}${r.hits[cat]}` : `${label}損傷${r.damageBy[cat]}`)
         : `${label}${approxHits(r.hits?.[cat] || 1)}`)
       .join(' ') || '―';
-    const rows = (report.shipRows || []).slice(0, 24).map((r) =>
-      `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.friendly ? `${r.dmgBefore}%→${r.dmgAfter}%` : (r.dmgBand || r.verdict)}</td>` +
+    // 敵行は集約し行数から正確な損害数を数えられないようにする。
+    // 旧報告（friendly欠落・敵艦名残存）も表示側で伏せる（監査2026-12-28）
+    const allRows = report.shipRows || [];
+    const friendlyRows = allRows.filter((r) => r.friendly);
+    const enemyAgg = {};
+    allRows.filter((r) => !r.friendly).forEach((r) => {
+      const k = r.dmgBand || r.verdict || '損傷';
+      enemyAgg[k] = (enemyAgg[k] || 0) + 1;
+    });
+    const approxN = (n) => n <= 1 ? '1隻程度' : n <= 3 ? '数隻' : n <= 6 ? '5隻前後' : '多数';
+    const rows = friendlyRows.slice(0, 24).map((r) =>
+      `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.dmgBefore}%→${r.dmgAfter}%</td>` +
       `<td>${hitText(r)}</td>` +
-      `<td class="state-cell">${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.friendly ? (r.worstParts || []) : [])].filter(Boolean).join('・') || '―'}</td>` +
-      `<td><b>${r.verdict}</b></td></tr>`).join('');
+      `<td class="state-cell">${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.worstParts || [])].filter(Boolean).join('・') || '―'}</td>` +
+      `<td><b>${r.verdict}</b></td></tr>`).join('')
+      + Object.entries(enemyAgg).map(([band, n]) =>
+        `<tr><td>不明艦（推定）</td><td>敵艦隊（推定）</td><td>${band}</td><td>―</td><td>―</td><td><b>${approxN(n)}</b></td></tr>`).join('');
     const sum = report.summary || {};
     // 戦果集計の敵側は概数化し、自軍・同盟側は正確値を維持する
     const friendlyOwners = new Set((report.shipRows || []).filter((r) => r.friendly).map((r) => r.owner));
@@ -1397,7 +1435,7 @@ function renderBattleReportHtml(report) {
       `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${report.verdict}</div>` +
       `<div style="font-size:11px;">戦果集計: ${sideLabel(sum.sideAOwners, '枢軸')}喪失 ${tally(sum.sideAOwners, sum.axisSunk, sum.axisHeavy)} ／ ${sideLabel(sum.sideBOwners, '連合')}喪失 ${tally(sum.sideBOwners, sum.alliesSunk, sum.alliesHeavy)} ／ 航空機喪失 ${airLossText}</div>` +
       phaseHtml +
-      (rows ? `<div class="report-table-wrap"><table class="report-table" style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table></div>${(report.shipRows || []).length > 24 ? `<div style="font-size:10px;color:#9bc5e8;">他${report.shipRows.length - 24}隻は省略</div>` : ''}` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
+      (rows ? `<div class="report-table-wrap"><table class="report-table" style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table></div>${friendlyRows.length > 24 ? '<div style="font-size:10px;color:#9bc5e8;">他数隻は省略</div>' : ''}` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
       `</div>`;
   }
 
@@ -1432,7 +1470,11 @@ function renderBattleReportHtml(report) {
       if (lv === 1) return `正体不明の敵艦隊（規模：${est?.sizeBand || '不明'}）`;
       return '正体不明の敵艦隊';
     }).filter(Boolean).join('・') || 'なし';
-    const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id)?.short).filter(Boolean).join('・');
+    const baseNames = (enc.baseIds || []).map((id) => strategicState.bases.find((b) => b.id === id))
+      .filter((b) => b && (b.owner === (strategicState.playerSide || 'JP')
+        || api.isAlliedFaction?.(b.owner, strategicState.playerSide || 'JP')
+        || b.intel?.[strategicState.playerSide || 'JP']?.everInspected))
+      .map((b) => b.short).join('・');
     $('encounter-modal-body').innerHTML =
       `<div class="box" style="border-color:#ff7875;background:rgba(48,18,16,0.85);"><div style="font-size:12px;font-weight:bold;color:#fff3c4;">交戦海域: ${enc.zoneName}</div>` +
       `<div style="margin-top:4px;"><b>${sideLabel(enc.sideAOwners, '枢軸軍')}:</b> ${fmtNames(enc.axisFleets)}</div><div><b>${sideLabel(enc.sideBOwners, '連合軍')}:</b> ${fmtNames(enc.alliesFleets)}</div>` +
@@ -1503,8 +1545,9 @@ function renderBattleReportHtml(report) {
       setEncounterButtonsDisabled(true);
       const res = api.resolveDelegatedBattle(strategicState, enc);
       if (res.ok && res.report) {
-        addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（${sideLabel(res.report.summary.sideAOwners, '枢軸')}喪失${res.report.summary.axisSunk}隻 / ${sideLabel(res.report.summary.sideBOwners, '連合')}喪失${res.report.summary.alliesSunk}隻）`, 'combat');
-        (res.logs || []).slice(0, 40).forEach((l) => addStratLog(l, 'combat'));
+        addStratLog(`【委任戦闘決着・${res.report.battleName}】判定: ${res.report.verdict}（喪失は作戦報告の推定集計を参照）`, 'combat');
+        // 生ログ40行の戦略ログ転載は敵艦名・正確損害が漏れるため行わない
+        // （監査2026-12-28。詳細は伏せ済み作戦報告で見る）
         $('encounter-modal-title').textContent = `作戦報告 — ${res.report.battleName}`;
         const next = (strategicState.pendingEncounters || [])[0];
         $('encounter-modal-body').innerHTML = renderBattleReportHtml(res.report) +
@@ -1531,7 +1574,7 @@ function renderBattleReportHtml(report) {
     $('encounter-modal-title').textContent = `作戦報告 — ${report.syncInfo?.report?.battleName || `${zName}沖海戦`}`;
     const next = ctxObj?.strategicState?.pendingEncounters?.[0];
     $('encounter-modal-body').innerHTML = (report.syncInfo?.report ? renderBattleReportHtml(report.syncInfo.report)
-      : `<div class="box"><b>総合判定: ${o.verdict}</b>${renderSunkSummaryHtml(o)}</div>`) +
+      : `<div class="box"><b>総合判定: ${o.verdict}</b>${renderSunkSummaryHtml(o, ctxObj?.strategicState?.playerSide || 'JP')}</div>`) +
       (next ? `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-next">次の海戦へ（残り${ctxObj.strategicState.pendingEncounters.length}件）</button></div>` : '');
     if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
     openModal('encounter-modal');

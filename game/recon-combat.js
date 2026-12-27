@@ -39,7 +39,65 @@
     return logs;
   }
 
-  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day') {
+  // 敵航空隊の推定脅威ビュー（真値漏れ残課題2026-12-28）: 任務種別・
+  // 真の目標・編隊名・機種内訳は読まず、現在位置と移動ベクトル、総機数の
+  // 推定帯、自軍センサー性能だけで「接近する大編隊か」を判定する。
+  // 探知の引きは飛行隊・観測者・観測点で固定し、接近して探知率が上がる
+  // につれ一度だけ閾値を跨ぐ（毎時引き直しの平均化なし、乱数列不消費）。
+  function perceivedAirThreat(fl, observer, unit, opts = {}) {
+    const logi = getLogi();
+    const none = { detected: false, closing: false, estCount: 0, likelyStrike: false,
+      headingText: '針路不明', distanceNm: Infinity };
+    if (!fl || !unit || !Number.isFinite(fl.lat) || !Number.isFinite(unit.lat)) return none;
+    const total = Object.values(fl.squadrons || {})
+      .reduce((a, c) => a + Math.max(0, Number(c) || 0), 0);
+    if (total <= 0 || (fl.delayTurns || 0) > 0) return none;
+    const phase = opts.phase || 'day';
+    const dist = Number.isFinite(opts.distanceOverrideNm) ? opts.distanceOverrideNm
+      : logi.calcNauticalMiles(unit.lat, unit.lon, fl.lat, fl.lon);
+    const sensorNm = Math.max(1, Number(opts.sensorNm) || 60);
+    if (dist > sensorNm) return { ...none, distanceNm: dist };
+    const prevLat = Number.isFinite(fl.prevLat) ? fl.prevLat : fl.lat;
+    const prevLon = Number.isFinite(fl.prevLon) ? fl.prevLon : fl.lon;
+    const movedNm = logi.calcNauticalMiles(prevLat, prevLon, fl.lat, fl.lon);
+    const prevDist = logi.calcNauticalMiles(unit.lat, unit.lon, prevLat, prevLon);
+    // 移動不明（発進直後・滞空・旧セーブ）は接近と断定しない。接近は
+    // 半径方向の距離短縮を必須とし、針路角は補助に留める（監査2026-12-28）
+    let headingText = '針路不明', closing = false;
+    if (movedNm > 1) {
+      const heading = logi.calcBearingDeg(prevLat, prevLon, fl.lat, fl.lon);
+      headingText = `${logi.bearingToCompass(heading)}進中と推定`;
+      const toUnit = logi.calcBearingDeg(fl.lat, fl.lon, unit.lat, unit.lon);
+      const diff = Math.abs(((heading - toUnit + 540) % 360) - 180);
+      closing = prevDist > dist + 0.5 && diff <= 75;
+    }
+    const errModel = logi.estimateErrorModel
+      ? logi.estimateErrorModel({ eraYear: opts.eraYear, detailLevel: 1, observer,
+        reconDoctrine: opts.reconDoctrine, sigintBonus: opts.sigintBonus })
+      : { airRate: 0.6 };
+    const noise = logi.intelEstimateNoise
+      ? logi.intelEstimateNoise(fl.id || 'flight', observer, 0, 'flightPlanes') : 0;
+    // 小編隊は帯中点（1〜5機→3）だと単機索敵まで「推定3機」になり
+    // 防空閾値を常に満たすため、低規模だけ細分して推定する（監査2026-12-28）
+    const estCount = total <= 5
+      ? Math.max(1, Math.min(6, Math.round(total * (1 + noise * errModel.airRate * 0.5))))
+      : logi.airCountWithError
+        ? logi.airCountWithError(total, errModel.airRate, noise,
+          logi.intelEstimateDraw(fl.id || 'flight', observer, 0, 'flightPlanesFalse'))
+        : total;
+    const wxMul = Number.isFinite(opts.weatherReconMul)
+      ? Math.max(0.2, Math.min(1, opts.weatherReconMul)) : 1;
+    const chance = Math.max(0.05, Math.min(0.98,
+      calcDetectionChance(dist, sensorNm, 'base', phase) * wxMul));
+    const draw = logi.intelEstimateDraw
+      ? logi.intelEstimateDraw(fl.id || 'flight', observer, 0,
+        `airDetect:${unit.id || 'unit'}`) : 0;
+    const detected = draw < chance;
+    return { detected, closing, estCount, headingText, distanceNm: dist,
+      likelyStrike: detected && closing && estCount >= 10 };
+  }
+
+  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day', eraYear = null) {
     const logi = getLogi();
     const list = baseList || logi.bases || [];
     const reports = [];
@@ -49,14 +107,22 @@
     (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0).forEach((fl) => watchtowers.forEach((wt) => {
       if (!logi.isEnemyFaction?.(wt.owner, fl.owner)) return;
       const dist = logi.calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
-      if (dist <= Math.round((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul)) {
+      const sensorNm = Math.round((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul);
+      if (dist <= sensorNm) {
+        // 編隊名・真の目標方位は出さない。針路は移動ベクトル、距離は
+        // 10nm刻みの概数、規模は推定帯だけを報告する（2026-12-28）
+        const threat = perceivedAirThreat(fl, wt.owner, wt,
+          { phase, eraYear, sensorNm, distanceOverrideNm: dist });
+        if (!threat.detected) return;
         reports.push({
           watchtowerId: wt.id,
           watchtowerName: wt.name,
           reporterOwner: wt.owner,
-          targetName: fl.name || '敵編隊',
-          distanceNm: Math.round(dist),
-          headingText: `${logi.bearingToCompass(logi.calcBearingDeg(wt.lat, wt.lon, fl.targetLat, fl.targetLon))}進中`
+          targetName: '敵編隊',
+          estCount: threat.estCount, closing: threat.closing,
+          likelyStrike: threat.likelyStrike,
+          distanceNm: Math.max(10, Math.round(dist / 10) * 10),
+          headingText: threat.headingText
         });
       }
     }));
@@ -707,9 +773,29 @@
           const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog);
           if (factions?.[jf.owner]) factions[jf.owner].doctrinePoints = (factions[jf.owner].doctrinePoints || 0) + 12;
           if (factions?.[uf.owner]) factions[uf.owner].doctrinePoints = (factions[uf.owner].doctrinePoints || 0) + 12;
-          if (involvesPlayer || jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) {
+          if (involvesPlayer) {
             logs.push(...battleLogs);
             combatMarkers.push({ lat: Number(((jf.lat + uf.lat) * 0.5).toFixed(3)), lon: Number(((jf.lon + uf.lon) * 0.5).toFixed(3)), label: isNight ? `夜戦:${jf.short}×${uf.short}` : `砲雷撃戦:${jf.short}×${uf.short}`, kind: 'surface' });
+          } else if (jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) {
+            // 第三者同士の水上戦闘は要約だけ（真値漏れ残課題2026-12-28）。
+            // 艦隊名・陣形・距離・命中艦名・正確な損害は出さず、既存の
+            // 艦隊intel推定（精度・推定規模）だけから文面を作る。
+            const seen = [jf, uf].filter((f) => f.intel?.[playerSide]?.visible);
+            const lv = Math.max(...seen.map((f) => f.intel[playerSide].detailLevel || 1));
+            const estText = lv >= 2
+              ? seen.map((f) => {
+                const it = f.intel[playerSide];
+                return it.estimatedRoles
+                  ? `敵艦隊（${it.estimatedRoles}と推定）` : '敵艦隊（規模不明）';
+              }).join('と')
+              : '艦影同士';
+            logs.push(lv >= 2
+              ? `【第三者水上戦闘】${estText}が交戦中と推定。損害は確認できません。`
+              : '【水上戦闘の兆候】艦影同士の交戦と推定。規模・所属・損害は不明です。');
+            combatMarkers.push({
+              lat: Math.round((jf.lat + uf.lat) * 0.5 * 2) / 2,
+              lon: Math.round((jf.lon + uf.lon) * 0.5 * 2) / 2,
+              label: '水上戦闘と推定', kind: 'surface' });
           }
         }
       });
@@ -736,11 +822,17 @@
         const playerSide = battleState.playerSide || 'JP';
         const involved = [raider.owner, targetConvoy.owner].some((o) => o === playerSide || logi.isAlliedFaction?.(o, playerSide));
         if (involved) logs.push(...combined);
-        reports.push({
+        // 非関与の通商破壊は潜在記録にも艦隊名・生ログを残さない
+        // （真値漏れ残課題2026-12-28。表示ログは従来どおり関与時のみ）
+        reports.push(involved ? {
           zoneId: zone.id, zoneName: zone.name || zone.id,
           raiderName: raider.name, convoyName: targetConvoy.name,
           tacticalCommand: Boolean(targetConvoy.tacticalCommand && logi.hasConvoyEscortShip?.(targetConvoy)),
           logs: combined
+        } : {
+          zoneId: zone.id, zoneName: zone.name || zone.id,
+          raiderName: '不明', convoyName: '不明',
+          tacticalCommand: false, logs: []
         });
       });
     });
@@ -749,6 +841,7 @@
 
   const reconCombatExports = {
     evaluateHiddenBaseDiscovery,
+    perceivedAirThreat,
     checkWatchtowerDetections,
     getDetailLevelLabel,
     registerFleetSighting,

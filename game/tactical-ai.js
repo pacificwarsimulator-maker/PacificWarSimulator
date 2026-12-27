@@ -151,12 +151,19 @@
       const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn);
 
       const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase) || []).filter((rep) => rep.reporterOwner === aiSide);
+      // 警戒は任務種別・真の目標を読まず、接近する大編隊の推定だけで決める
+      // （真値漏れ残課題2026-12-28。警戒圏は防空警戒網として哨戒圏+60nm）
       const detectedIncomingAir = (battleState.airFlights || []).some((fl) =>
-        logi.areFactionsAtWar?.(fl.owner, aiSide, eraYear, eraMonth) && fl.mission === 'strike' &&
-        (aiBases.some((b) => (b.airbaseLv || 0) > 0 && logi.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logi.getBaseAirSpec?.(b)?.rangeNm || 0))
-          || aiFleets.some((f) => logi.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= (logi.getFleetSensors?.(f, phase, aiFact)?.airEffNm || 24)))
+        logi.areFactionsAtWar?.(fl.owner, aiSide, eraYear, eraMonth)
+        && (aiBases.some((b) => (b.airbaseLv || 0) > 0
+            && logi.perceivedAirThreat?.(fl, aiSide, b, { phase, eraYear,
+              reconDoctrine: aiFact?.reconDoctrine,
+              sensorNm: (logi.getBaseAutoGuardRange?.(b, phase) || 0) + 60 })?.likelyStrike)
+          || aiFleets.some((f) => logi.perceivedAirThreat?.(fl, aiSide, f,
+            { phase, eraYear, reconDoctrine: aiFact?.reconDoctrine,
+              sensorNm: (logi.getFleetSensors?.(f, phase, aiFact)?.airEffNm || 24) + 40 })?.likelyStrike))
       );
-      mem.alertLevel = (detectedIncomingAir || watchtowerAlerts.length > 0) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
+      mem.alertLevel = (detectedIncomingAir || watchtowerAlerts.some((r) => r.likelyStrike)) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
 
       const perceivedContacts = buildPerceivedContacts(logi, allEnemyFleets, aiSide, turn);
 
@@ -405,7 +412,7 @@
           if (preferExit) {
             if (logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) <= (nearestExit.radiusNm || 32)) {
               const wRes = logi.withdrawFleetFromTheater?.(f, battleState, nearestExit, damagedShips.length > 0 || cvInoperable ? '損傷退避' : '作戦完了帰投');
-              if (wRes?.ok) logs.push(`【敵艦隊戦域離脱】${f.name}は${wRes.destLabel}方面へ離脱しました。`);
+              if (wRes?.ok) logs.push('【敵艦隊戦域離脱】敵艦隊が戦域から離脱した模様です。');
             } else {
               assignSeaRoute(f, nearestExit.lat, nearestExit.lon);
             }
@@ -584,7 +591,9 @@
       }
       if (logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) <= (targetZone.radiusNm || 32)) {
         const wRes = logi.withdrawFleetFromTheater?.(f, battleState, targetZone, `戦域離脱指令（${f.withdrawDest}）`);
-        if (wRes?.ok) logs.push(`【戦域離脱】${f.name}は${wRes.destLabel}へ向けて戦域から離脱しました（生還${wRes.shipCount}隻）。`);
+        if (wRes?.ok) logs.push((f.owner === battleState.playerSide || logi.isAlliedFaction?.(f.owner, battleState.playerSide))
+          ? `【戦域離脱】${f.name}は${wRes.destLabel}へ向けて戦域から離脱しました（生還${wRes.shipCount}隻）。`
+          : '【戦域離脱】敵艦隊が戦域から離脱した模様です。');
       }
     });
 

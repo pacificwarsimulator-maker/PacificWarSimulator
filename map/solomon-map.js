@@ -579,11 +579,20 @@
   }
 
   function isFlightVisible(fl, fleets, baseList, playerSide, phase = 'day') {
-    if (fl.owner === playerSide) return true;
+    if (fl.owner === playerSide
+      || global.SolomonLogistics?.isAlliedFaction?.(fl.owner, playerSide)) return true;
     const logistics = global.SolomonLogistics;
-    if (!logistics) return false;
-    return (baseList || []).some((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0 && logistics.calcNauticalMiles(b.lat, b.lon, fl.lat, fl.lon) <= (logistics.getBaseAirSpec(b)?.rangeNm || 0))
-      || (fleets || []).some((f) => f.owner === playerSide && logistics.calcNauticalMiles(f.lat, f.lon, fl.lat, fl.lon) <= (logistics.getFleetSensors ? logistics.getFleetSensors(f, phase).airEffNm : 24));
+    if (!logistics?.perceivedAirThreat) return false;
+    // 敵航空隊は探知判定を通った場合だけ表示する（監査2026-12-28。
+    // 圏内なら無条件・真位置常時追跡だった）
+    const sensors = [
+      ...(baseList || []).filter((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0)
+        .map((b) => ({ unit: b, nm: Math.min(180, logistics.getBaseAirSpec(b)?.rangeNm || 0) })),
+      ...(fleets || []).filter((f) => f.owner === playerSide)
+        .map((f) => ({ unit: f, nm: logistics.getFleetSensors ? logistics.getFleetSensors(f, phase).airEffNm : 24 }))
+    ];
+    return sensors.some(({ unit, nm }) => nm > 0
+      && logistics.perceivedAirThreat(fl, playerSide, unit, { phase, sensorNm: nm }).detected);
   }
 
   function drawMap(ctx, w, h, state) {
@@ -638,13 +647,21 @@
       // 敵拠点の行動半径リングは推定飛行場規模由来にする（真Lvで描かない）
       const selFriendly = selBaseObj.owner === playerSide
         || logistics?.isAlliedFaction?.(selBaseObj.owner, playerSide);
-      const estAirLv = selFriendly ? null
-        : logistics?.estimateBaseForObserver?.(selBaseObj, playerSide, stratTurn)?.airbaseLv;
+      // 敵拠点リングは鮮度内の偵察記録がある場合だけ、真の施設種別を
+      // 保持しない合成オブジェクトで汎用表示する（2026-12-28）
+      const snapRing = selFriendly ? null : selBaseObj.intel?.[playerSide];
+      const ringAge = snapRing?.everInspected && stratTurn != null
+        ? logistics?.intelAgeTurns?.(snapRing.lastTurn, stratTurn) : Infinity;
+      const estAirLv = ringAge <= 5 ? snapRing.estAirbaseLv : null;
       const airSpec = selFriendly ? logistics?.getBaseAirSpec(selBaseObj)
-        : (estAirLv > 0 ? logistics?.getBaseAirSpec({ ...selBaseObj, airbaseLv: Math.round(estAirLv), maxAirbaseLv: Math.round(estAirLv), runwayDamage: 0 }) : null);
+        : (estAirLv > 0 ? logistics?.getBaseAirSpec({ airType: 'airfield',
+            airbaseLv: Math.round(estAirLv), maxAirbaseLv: Math.round(estAirLv),
+            runwayDamage: 0 }) : null);
       if (airSpec?.rangeNm > 0) {
         ctx.save();
-        drawRangeRing(ctx, geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h), airSpec.rangeNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash, `${airSpec.ringLabel}(${airSpec.rangeNm}nm)`, airSpec.ringText, ringLabels);
+        const ringNm = selFriendly ? airSpec.rangeNm
+          : Math.max(10, Math.round(airSpec.rangeNm / 10) * 10);
+        drawRangeRing(ctx, geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h), ringNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash, selFriendly ? `${airSpec.ringLabel}(${airSpec.rangeNm}nm)` : `航空施設の行動半径（推定・約${ringNm}nm）`, airSpec.ringText, ringLabels);
         ctx.restore();
       }
     }
@@ -887,9 +904,14 @@
       ctx.beginPath(); ctx.moveTo(pos.x, pos.y - 6.5); ctx.lineTo(pos.x + 5.5, pos.y + 4.5); ctx.lineTo(pos.x, pos.y + 2); ctx.lineTo(pos.x - 5.5, pos.y + 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
       const targetTag = fl.owner === playerSide && fl.mission === 'strike' && fl.status === 'outbound' && fl.targetShort ? `→${fl.targetShort}` : '';
       const flOwn = fl.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(fl.owner, playerSide);
-      const flEst = flOwn ? totalPlanes : Math.max(1, Math.round(totalPlanes * (1 + (global.SolomonLogistics?.intelEstimateNoise?.(fl.id, playerSide, 0, 'flightPlanes') || 0) * 0.35) / 5) * 5);
+      const flEst = flOwn ? totalPlanes
+        : (global.SolomonLogistics?.airCountWithError
+          ? global.SolomonLogistics.airCountWithError(totalPlanes, 0.6,
+            global.SolomonLogistics.intelEstimateNoise?.(fl.id, playerSide, 0, 'flightPlanes'),
+            global.SolomonLogistics.intelEstimateDraw?.(fl.id, playerSide, 0, 'flightPlanesFalse'))
+          : totalPlanes);
       const flLabel = flOwn ? `${fl.shortName || fl.name}${targetTag}${fl.status === 'shadowing' ? '[触接]' : ''}(${totalPlanes})`
-        : `敵航空隊${fl.status === 'shadowing' ? '[触接]' : ''}(約${flEst}機と推定)`;
+        : `敵航空隊(約${flEst}機と推定)`;
       ctx.font = 'bold 9px sans-serif';
       const flTw = ctx.measureText(flLabel).width;
       for (const [lx, ly] of [[pos.x + 8, pos.y + 3], [pos.x + 8, pos.y + 17], [pos.x - flTw - 8, pos.y + 3], [pos.x - flTw * 0.5, pos.y + 20], [pos.x - flTw * 0.5, pos.y - 12]]) {

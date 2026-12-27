@@ -376,7 +376,31 @@ return 'surface';
 function buildBattleReport(enc, before, tac, logs, outcome) {
 const logi = getLogi(), shipApi = global.SolomonShips;
 const phases = { recon: [], air: [], surface: [], pursuit: []};
-(logs || []).forEach((line) => { const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(String(line));});
+// フェーズ文は生ログのまま保存しない。敵艦名・艦隊名と正確な命中数を
+// 伏せてから保存する（監査2026-12-28。旧報告は表示側でも伏せる）
+const playerSide0 = tac.playerSide || 'JP';
+const enemyNames = [];
+Object.values(before?.ships || {}).forEach((b) => {
+if (b.owner !== playerSide0 && !logi.isAlliedFaction?.(b.owner, playerSide0)) {
+if (b.name) enemyNames.push([b.name, '不明艦']);
+if (b.fleetShort) enemyNames.push([b.fleetShort, '敵艦隊']);
+}
+});
+(tac.fleets || []).concat(tac.withdrawnFleets || []).forEach((f) => {
+if (f.owner !== playerSide0 && !logi.isAlliedFaction?.(f.owner, playerSide0)) {
+if (f.name) enemyNames.push([f.name, '敵艦隊']);
+if (f.short) enemyNames.push([f.short, '敵艦隊']);
+(f.ships || []).forEach((sh) => { if (sh.name) enemyNames.push([sh.name, '不明艦']); });
+}
+});
+const maskPhaseLine = (line) => {
+let out = String(line);
+enemyNames.sort((a, b) => b[0].length - a[0].length)
+.forEach(([name, rep]) => { if (name) out = out.split(name).join(rep); });
+return out.replace(/命中\d+発/g, '命中数発').replace(/\d+発命中/g, '数発命中')
+.replace(/魚雷\d+本/g, '魚雷数本').replace(/沈没理由[:：][^）)]*/g, '沈没推定');
+};
+(logs || []).forEach((line) => { const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(maskPhaseLine(line));});
 const rows = [];
 // 増援艦隊は戦闘前スナップショットにいないため、沈没・航空機喪失の集計から除外する
 const reinforcementIds = new Set(tac.reinforcementFleetIds || []);
@@ -418,20 +442,23 @@ const playerSide = tac.playerSide || 'JP';
 const friendlyRow = b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide);
 const approxHitBucket = (n) => n <= 0 ? 0 : n <= 2 ? n : n <= 5 ? 5 : n <= 12 ? 12 : 20;
 rows.push({
-name: b.name, fleetShort: b.fleetShort, owner: b.owner, friendly: Boolean(friendlyRow),
+// 敵艦名・艦隊名は伏せ、沈没は推定として記録する（2026-12-28）
+name: friendlyRow ? b.name : '不明艦（推定）',
+fleetShort: friendlyRow ? b.fleetShort : '敵艦隊（推定）',
+owner: b.owner, friendly: Boolean(friendlyRow),
 // 敵損傷は%でなく区分で報告し、正確値は保存データにも残さない（監査2026-12-26）
 // 潜在記録（report等）の保持方針: 敵側は区分・概数のみを保持し、正確値は
 // 記録しない方針を維持する（保持期間・集計範囲の再設計は残課題。監査2026-12-26）
-dmgBand: sunk ? '沈没' : dmgAfter >= 55 ? '大破級' : dmgAfter >= 30 ? '中破級' : dmgAfter > 0 ? '小破級' : '無傷',
+dmgBand: sunk ? (friendlyRow ? '沈没' : '沈没推定') : dmgAfter >= 55 ? '大破級' : dmgAfter >= 30 ? '中破級' : dmgAfter > 0 ? '小破級' : '無傷',
 dmgBefore: friendlyRow ? b.dmg : null, dmgAfter: friendlyRow ? dmgAfter : null,
 hits: friendlyRow ? hits : Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, approxHitBucket(v)])),
 damageBy: friendlyRow ? damageBy : {}, sunkReason: friendlyRow && sunk ? (a?.sh?.sunkReason || null) : null,
-flood: parts.some((p) => (p.flood || 0) > 0), fire: parts.some((p) => (p.fire || 0) > 0),
+flood: friendlyRow && parts.some((p) => (p.flood || 0) > 0), fire: friendlyRow && parts.some((p) => (p.fire || 0) > 0),
 worstParts: friendlyRow ? worst : [],
-verdict: sunk ? '沈没' : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
+verdict: sunk ? (friendlyRow ? '沈没' : '沈没推定') : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
 });
 });
-const bandRank = (r) => ({ '沈没': 4, '大破級': 3, '中破級': 2, '小破級': 1, '無傷': 0 }[r.dmgBand] || 0);
+const bandRank = (r) => ({ '沈没': 4, '沈没推定': 4, '大破級': 3, '中破級': 2, '小破級': 1, '無傷': 0 }[r.dmgBand] || 0);
 rows.sort((x, y) => bandRank(y) - bandRank(x) || String(x.name).localeCompare(String(y.name), 'ja'));
 // 航空機喪失: 離脱艦隊の搭載機と飛行中の機体は喪失に数えず、増援分で相殺もしない
 let airBefore = 0, airAfter = 0;
@@ -456,15 +483,24 @@ airAfter += airCount(fl.squadrons) + airCount(fl.damagedSquadrons);
 airAfter = Math.min(airAfter, airBefore);
 const sideA = enc.sideAOwners?.length ? enc.sideAOwners : null, sideB = enc.sideBOwners?.length ? enc.sideBOwners : null;
 const inSide = (r, owners, alliance) => owners ? owners.includes(r.owner) : logi.getAllianceKey(r.owner) === alliance;
-const sunkBy = (owners, alliance) => rows.filter((r) => r.verdict === '沈没' && inSide(r, owners, alliance)).length;
+const sunkBy = (owners, alliance) => rows.filter((r) => (r.verdict === '沈没' || r.verdict === '沈没推定') && inSide(r, owners, alliance)).length;
 const heavyBy = (owners, alliance) => rows.filter((r) => r.verdict === '大破' && inSide(r, owners, alliance)).length;
+// 集計・航空機喪失も敵側は概数バケットだけを保存する（2026-12-28）
+const playerSideR = tac.playerSide || 'JP';
+const sideFriendly = (owners) => (owners || []).some((o) =>
+o === playerSideR || logi.isAlliedFaction?.(o, playerSideR));
+const bucketCount = (n) => n <= 0 ? 0 : n === 1 ? 1 : n <= 3 ? 3 : n <= 6 ? 5 : 10;
+const tallyVal = (owners, n) => sideFriendly(owners) ? n : bucketCount(n);
 return {
 battleName: enc.battleName || `${enc.zoneName}沖海戦`, zoneName: enc.zoneName,
 verdict: outcome?.verdict || '戦闘終了', phases, shipRows: rows,
-airLoss: Math.max(0, airBefore - airAfter),
+airLoss: bucketCount(Math.max(0, airBefore - airAfter)) === 0 ? 0
+: Math.max(1, Math.round(Math.max(0, airBefore - airAfter) / 5) * 5),
 summary: {
-axisSunk: sunkBy(sideA, 'AXIS'), alliesSunk: sunkBy(sideB, 'ALLIES'),
-axisHeavy: heavyBy(sideA, 'AXIS'), alliesHeavy: heavyBy(sideB, 'ALLIES'),
+axisSunk: tallyVal(sideA, sunkBy(sideA, 'AXIS')),
+alliesSunk: tallyVal(sideB, sunkBy(sideB, 'ALLIES')),
+axisHeavy: tallyVal(sideA, heavyBy(sideA, 'AXIS')),
+alliesHeavy: tallyVal(sideB, heavyBy(sideB, 'ALLIES')),
 sideAOwners: sideA || [], sideBOwners: sideB || []
 }
 };

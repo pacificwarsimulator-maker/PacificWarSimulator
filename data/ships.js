@@ -2602,7 +2602,7 @@
       } else {
         base.groundBattle = {
           active: true, attackerSide: fleet.owner, defenderSide: base.owner,
-          attPct: 100, defPct: 0, attMen: friendlyAtBase.reduce((a, u) => a + (u.manpower || 0), 0), defMen: 0,
+          attPct: 100, defPct: 0,
           awaitingOccupation: true, breakthrough: 0, phase: 'stalemate', phaseLabel: '占領部隊不足',
           battleTerrain: global.SolomonGround?.getBattleTerrain?.(base)?.key || base.battleTerrain || 'plain'
         };
@@ -2617,7 +2617,7 @@
       base.groundBattle = {
         active: true, attackerSide: fleet.owner, defenderSide: base.owner,
         attPct: attPct0,
-        defPct: 100 - attPct0, attMen, defMen,
+        defPct: 100 - attPct0,
         breakthrough: sameAttacker ? (prevBattle.breakthrough || 0) : 0,
         phase: sameAttacker ? prevBattle.phase : 'stalemate',
         phaseLabel: sameAttacker ? prevBattle.phaseLabel : '膠着',

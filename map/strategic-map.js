@@ -3713,10 +3713,11 @@
         // 突破度の正確値は自軍・同盟が関与する戦闘だけ。推定交戦は⚔バッジのみ
         if (gbMain.involved) {
           const bt = Math.max(0, Math.min(100, b.groundBattle.breakthrough || 0));
+          const btSeg = bt >= 75 ? 0.87 : bt >= 50 ? 0.62 : bt >= 25 ? 0.37 : 0.12;
           const barY = pos.y + radius + (ticksShown ? 7 : 2); // 施設刻みと重ねない
           ctx.fillStyle = 'rgba(4,12,20,0.9)'; ctx.fillRect(pos.x - 11, barY, 22, 4.5);
           ctx.fillStyle = bt >= 75 ? '#ef4444' : bt >= 50 ? '#f59e0b' : '#eab308';
-          ctx.fillRect(pos.x - 10, barY + 1, 20 * bt / 100, 2.5);
+          ctx.fillRect(pos.x - 10, barY + 1, 20 * btSeg, 2.5);
         }
         drawBadgeDot(ctx, pos.x + radius + 6, pos.y, 4.3, '#7f1d1d', '⚔'); // 空刻みと重ねない（右中）
       }
@@ -3880,8 +3881,11 @@
           if (detailFull && (b.fortLevel || 0) > 0) parts.push(`要塞${b.fortLevel}`);
         } else if (detailFull) {
           const estScale = logi?.estimateBaseForObserver?.(b, playerSide, curTurn);
-          const scaleScore = (estScale?.portLv || 0) + (estScale?.airbaseLv || 0);
-          parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模と推定`); // 敵施設は推定ビューのみ
+          if (estScale?.inspected && estScale.ageTurns <= 5) {
+            const snapS = b.intel?.[playerSide];
+            const scaleScore = (snapS?.estPortLv || 0) + (snapS?.estAirbaseLv || 0);
+            parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模と推定`);
+          }
         }
         const friendlyUnits = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide))); // 行軍中・0名は守備に数えない
         if (detailFull && isFriendlyBase && friendlyUnits.length) {

@@ -22,6 +22,12 @@
     return global.SolomonWeather?.getWeatherAt?.(lat, lon, month, day, year, { seed: global.SolomonWeather?.normalizeSeed?.(state?.weatherSeed) })
       || { navMul: 1, sortieMul: 1, supplyMul: 1, hazard: 0, intensity: 0 };
   };
+  // 非自軍地点の天候は0.1刻みの帯だけを見る（正確値の閾値オラクル防止）
+  const aiWeatherBandAt = (state, lat, lon) => {
+    const wx = aiWeatherAt(state, lat, lon);
+    return { navBand: Math.ceil((wx.navMul ?? 1) * 10) / 10,
+      hazardBand: Math.ceil((wx.hazard || 0) * 10) / 10 };
+  };
 
   // AI人間らしさ第1段階（2026-12-27）: 国家個性パラメータ13個。
   // 能力値ではなく評価の重み・推定の偏り・判断の揺れ・反応遅延へ掛ける。
@@ -2555,8 +2561,8 @@
         if (submergedAi) return false;
         let midLon2 = (f.lon + lon) / 2;
         if (Math.abs(f.lon - lon) > 180) midLon2 += midLon2 < 0 ? 180 : -180;
-        return (aiWeatherAt(strategicState, lat, lon).hazard || 0) >= 0.5
-          || (aiWeatherAt(strategicState, (f.lat + lat) / 2, midLon2).hazard || 0) >= 0.5;
+        return aiWeatherBandAt(strategicState, lat, lon).hazardBand > 0.5
+          || aiWeatherBandAt(strategicState, (f.lat + lat) / 2, midLon2).hazardBand > 0.5;
       };
       // 戦力温存・防衛の要請中は、輸送船の任意移動も控える
       const allyDefensive = ['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMilOps.option);
@@ -2722,7 +2728,10 @@
     const defMen = Math.round(250 + portScale * 450 + airScale * 350);
     return { friendly: false, inspected: false, freshness: 0, uncertainty: 1, defMen, biasMul,
       defMenPlan: Math.round((defMen * 1.25 + 150) * biasMul), coastal: Math.round(portScale * 10 + airScale * 4),
-      portLv: portScale, airbaseLv: airScale, industrySum: 0, airCount: Math.round(airScale * 8),
+      portLv: portScale, airbaseLv: airScale,
+      estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
+      estAirCap: scaleMid(base.maxAirbaseLv || base.airbaseLv || 0),
+      industrySum: 0, airCount: Math.round(airScale * 8),
       berthedShips: Math.round(portScale * 2), bunkerObserved: null };
   }
   // 索敵で発見済みの敵艦隊だけを接触情報として返す（現在接触中、または
@@ -3256,10 +3265,9 @@
           // 無守備で足場にできる点を数える。従来は港1・飛行場0・工業なしが
           // value=2 で距離減点に埋もれ、島伝いの前進がほぼ選ばれなかった。
           // ただし主要拠点の価値差（数百点）を覆すほどにはしない。
-          const terrainCap = { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[b.terrainSize] || 5;
-          const portCap = Math.min(b.maxPortLv || terrainCap, terrainCap);
-          const airCap = b.maxAirType && b.maxAirType !== 'airfield' ? (b.airbaseLv || 0)
-            : Math.min(b.maxAirbaseLv || terrainCap, terrainCap);
+          // 潜在上限は推定帯だけを使う（正確な上限・水上機専用判定は読まない）
+          const portCap = est.estPortCap ?? est.portLv;
+          const airCap = est.estAirCap ?? est.airbaseLv;
           const expansionPotential = Math.min(4,
             Math.max(0, portCap - est.portLv) + Math.max(0, airCap - est.airbaseLv));
           const steppingStone = est.portLv >= 1 && est.defMen < 100 ? 1.2 : 0;
@@ -3282,9 +3290,9 @@
           const targetNav = bandNav(aiWeatherAt(strategicState, b.lat, b.lon));
           const midNav = bandNav(aiWeatherAt(strategicState, (home.lat + b.lat) / 2, midLon));
           const wxSeverity = Math.max(1 - (homeWx.navMul ?? 1), 1 - targetNav, (1 - midNav) * 0.7);
-          const targetWx = aiWeatherAt(strategicState, b.lat, b.lon);
           if ((homeWx.navMul ?? 1) <= 0.70 || targetNav <= 0.70
-            || (homeWx.hazard || 0) >= 0.3 || (targetWx.hazard || 0) >= 0.5) feasible = false;
+            || (homeWx.hazard || 0) >= 0.3
+            || aiWeatherBandAt(strategicState, b.lat, b.lon).hazardBand > 0.5) feasible = false;
           // 封鎖第3段階: 補給中継を奪って敵の補給を切る価値を加算し、
           // 既に孤立した低価値・固守拠点は封鎖して放置する判断を入れる。
           // 河川目標は下流確保の逐次性が優先するため放置判定の対象外。
@@ -3803,9 +3811,8 @@
     // 敵側拠点の価値は推定ビューで見る（第3段階）
     const enemyBaseValue = (b) => {
       const est = estimatedEnemyBase(strategicState, side, b);
-      const terrainCap = { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[b.terrainSize] || 5;
-      const portCap = Math.min(b.maxPortLv || terrainCap, terrainCap);
-      const airCap = Math.min(b.maxAirbaseLv || terrainCap, terrainCap);
+      const portCap = est.estPortCap ?? est.portLv;
+      const airCap = est.estAirCap ?? est.airbaseLv;
       const expansion = Math.min(4, Math.max(0, portCap - est.portLv)
         + Math.max(0, airCap - est.airbaseLv));
       return est.portLv * 2 + est.airbaseLv * 2 + est.industrySum + expansion * 0.7;
@@ -3879,7 +3886,7 @@
     if (!best || best.score < bal.scoreThreshold) return [];
     // 荒天中心級では新規封鎖出撃を見送る（進行中作戦は止めない）
     if ((aiWeatherAt(strategicState, best.fleet.lat, best.fleet.lon).hazard || 0) >= 0.3
-      || (aiWeatherAt(strategicState, best.edge.mid[0], best.edge.mid[1]).hazard || 0) >= 0.5) return [];
+      || aiWeatherBandAt(strategicState, best.edge.mid[0], best.edge.mid[1]).hazardBand > 0.5) return [];
     const { fleet, edge, route, mode } = best;
     const dockBase = fleet.dockedBaseId
       ? (strategicState.bases || []).find((b) => b.id === fleet.dockedBaseId) : null;

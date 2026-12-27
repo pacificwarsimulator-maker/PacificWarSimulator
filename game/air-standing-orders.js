@@ -222,18 +222,21 @@ if (scramblePool <= 0) return;
 let committedThisHour = 0;
 
 (state.airFlights || []).forEach((fl) => {
-if (fl.mission!== 'strike' || sumSq(fl.squadrons) <= 0) return;
+if (sumSq(fl.squadrons) <= 0) return;
 if (!atWar(unit.owner, fl.owner, ctx)) return;
-const targeted = (type === 'base' && fl.targetBaseId === unit.id)
-|| (type === 'fleet' && fl.targetFleetId === unit.id)
-|| logi().calcNauticalMiles(fl.targetLat, fl.targetLon, unit.lat, unit.lon) <= 30;
-if (!targeted) return;
-const dist = logi().calcNauticalMiles(fl.lat, fl.lon, unit.lat, unit.lon);
+// 任務種別・真の目標は読まない。探知圏内で接近する編隊（推定3機以上）
+// へ緊急発進する（真値漏れ残課題2026-12-28。索敵1機では発進しない）
+const threat = logi().perceivedAirThreat?.(fl, unit.owner, unit,
+{ phase: ctx.phase, eraYear: ctx.year, reconDoctrine: rdDef,
+sensorNm: detectionNm,
+weatherReconMul: global.SolomonWeather?.getWeatherAt?.(unit.lat, unit.lon)?.reconMul });
+if (!threat?.detected || !threat.closing || threat.estCount < 3) return;
+const dist = threat.distanceNm;
 if (dist > detectionNm || dist <= 5) return;
 fl.scrambledBy = fl.scrambledBy || {};
 if (fl.scrambledBy[unit.id]) return;
 
-const warningHours = dist / Math.max(60, fl.speedKt || 140);
+const warningHours = dist / 140; // 敵編隊の正確な速力は読まず標準値で見積もる
 const readiness = Math.max(0.35, Math.min(1, 0.35 + warningHours * 0.5));
 const scrambleCount = Math.min(24, scramblePool - committedThisHour, Math.max(1, Math.round(scramblePool * readiness)));
 if (scrambleCount <= 0) return; // 迎撃できなかった編隊へ済みマークを付けない
@@ -291,7 +294,7 @@ if (defFriendly || attFriendly) {
 const attLossText = attFriendly ? `${lostTotal}機${damagedTotal > 0 ? `・損傷${damagedTotal}機` : ''}` : `${logi().approxAirLossText?.(lostTotal) || '数機'}${damagedTotal > 0 ? '・損傷機もある模様' : ''}`;
 const defLossText = defFriendly ? `${defKilled}機${defScrapped > 0 ? `・廃棄${defScrapped}機` : ''}${defDamaged > 0 ? `・損傷${defDamaged}機` : ''}` : `${logi().approxAirLossText?.(defKilled) || '数機'}${defDamaged + defScrapped > 0 ? '・損傷機もある模様' : ''}`;
 const scrambleText = defFriendly ? `${scrambleCount}機` : `推定${logi().approxAirLossText?.(scrambleCount) || '多数'}`;
-logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleText}が緊急発進し、接近中の${fl.name}を迎撃！攻撃隊${attLossText}撃墜と報告・迎撃機${defLossText}喪失。`);
+logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleText}が緊急発進し、接近中の${attFriendly ? fl.name : `敵航空隊（推定約${threat.estCount}機）`}を迎撃！攻撃隊${attLossText}撃墜と報告・迎撃機${defLossText}喪失。`);
 }
 });
 if (order.maxLossPct > 0 && order.stats.launched > 0 && (order.stats.lost / order.stats.launched) * 100 >= order.maxLossPct) {

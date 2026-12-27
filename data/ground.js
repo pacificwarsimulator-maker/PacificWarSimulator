@@ -1222,10 +1222,10 @@
 
     const attMen = menOf(attNow), defMen = menOf(defNow);
     const attOrg = orgOf(attNow), defOrg = orgOf(defNow);
-    const frontPct = attMen + defMen > 0 ? Math.max(0, Math.min(100, Math.round(attMen / (attMen + defMen) * 100))) : 0;
+    const frontPct = attMen + defMen > 0 ? Math.max(0, Math.min(100, Math.round(attMen / (attMen + defMen) * 10) * 10)) : 0; // 兵力比は10刻み帯で保存（監査2026-12-28）
     const phase = getBreakthroughPhase(breakthrough);
     base.groundBattle = attNow.length && defNow.length
-      ? { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen, breakthrough: Math.round(breakthrough), phase: phase.key, phaseLabel: phase.label, battleTerrain: terrain.key }
+      ? { active: true, attackerSide: attSide, defenderSide: defSide, attPct: frontPct, defPct: 100 - frontPct, breakthrough: Math.round(breakthrough), phase: phase.key, phaseLabel: phase.label, battleTerrain: terrain.key }
       : null;
     report.breakthroughAfter = Math.round(breakthrough);
     report.breakthroughDelta = Number(breakthroughDelta.toFixed(1));
@@ -1243,7 +1243,7 @@
       } else {
         breakthrough = Math.min(breakthrough, 85);
         report.breakthroughAfter = Math.round(breakthrough);
-        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen, defMen, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
+        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
         if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊は壊滅・崩壊したが、砲撃部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
       }
     } else if (attNow.length && !attackerReserveCommitted && ((attOrg <= 12 && defMen > attMen * 1.8) || (attOrg <= 22 && defMen > attMen * 3.5))) {
@@ -1262,13 +1262,14 @@
       }
     }
 
+    // 潜在記録の保持方針（真値漏れ残課題2026-12-28）: 表示用報告には
+    // ログと局面名だけを残し、正確な兵力・要塞・地雷原・突破度は保存しない。
+    // 非関与戦闘のログも残さない
     base.lastOperationReport = {
       turn: battleState?.currentTurn || null,
-      logs: logs.slice(-12),
-      attMen: menOf(currentSides().att), defMen: menOf(currentSides().def),
-      fortLevel: base.fortLevel || 0, fortIntegrity: base.fortIntegrity == null ? 100 : Math.round(base.fortIntegrity),
-      minefields: base.minefields || 0,
-      battleTerrain: terrain.key, breakthrough: Math.round(breakthrough), phaseLabel: getBreakthroughPhase(breakthrough).label
+      logs: showLog ? logs.slice(-12) : [],
+      battleTerrain: terrain.key,
+      phaseLabel: getBreakthroughPhase(breakthrough).label
     };
     return { logs, combatMarkers, report };
   }
@@ -1354,8 +1355,8 @@
         }
         const attMen = occupiers.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
         const defMen = others.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
-        const frontPct = attMen + defMen > 0 ? Math.round(attMen / (attMen + defMen) * 100) : 50;
-        base.groundBattle = { active: true, contested: true, attackerSide: winnerSide, defenderSide: otherSide, attPct: frontPct, defPct: 100 - frontPct, attMen, defMen, breakthrough: Math.round(breakthrough), phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: terrain.key };
+        const frontPct = attMen + defMen > 0 ? Math.round(attMen / (attMen + defMen) * 10) * 10 : 50;
+        base.groundBattle = { active: true, contested: true, attackerSide: winnerSide, defenderSide: otherSide, attPct: frontPct, defPct: 100 - frontPct, breakthrough: Math.round(breakthrough), phase: 'stalemate', phaseLabel: '中立拠点で対峙', battleTerrain: terrain.key };
         if (isAllied(winnerSide, playerSide) || isAllied(otherSide, playerSide)) logs.push(neutralDefenders.length
           ? `【中立侵犯・守備隊抵抗】${base.short}の現地守備隊が抵抗しており、占領は完了していません。`
           : `【中立拠点対峙】${base.short}では敵対部隊が同居しているため占領できず、${atWar ? '交戦が続いています' : '対峙状態です'}。`);
@@ -1374,7 +1375,7 @@
         logistics?.captureBase?.(base, winnerSide, battleState, logs);
         report.captured = base.owner === winnerSide;
       } else {
-        base.groundBattle = { active: true, attackerSide: winnerSide, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, attMen: units.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0), defMen: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
+        base.groundBattle = { active: true, attackerSide: winnerSide, defenderSide: 'NEUTRAL', attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
         if (isAllied(winnerSide, playerSide)) logs.push(`【占領部隊不足】${base.short}は無人だが、砲兵・後方部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
       }
       return { logs, combatMarkers, report };
@@ -1434,7 +1435,7 @@
         logistics?.captureBase?.(base, attSide, battleState, logs);
         report.captured = base.owner === attSide;
       } else {
-        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, attMen: menOf(attUnitsAll), defMen: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
+        base.groundBattle = { active: true, attackerSide: attSide, defenderSide: defSide, attPct: 100, defPct: 0, awaitingOccupation: true, breakthrough: Math.round(breakthrough), phase: getBreakthroughPhase(breakthrough).key, phaseLabel: getBreakthroughPhase(breakthrough).label, battleTerrain: terrain.key };
         if (showLog) logs.push(`【占領部隊不足】${base.short}の守備隊はいないが、砲兵・後方部隊だけでは占領できない。歩兵・機甲などの占領戦力が必要。`);
       }
       return { logs, combatMarkers, report };

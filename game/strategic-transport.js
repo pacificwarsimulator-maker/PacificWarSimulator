@@ -1754,19 +1754,23 @@
       const baseMap = new Map((strategicState?.bases || []).map((b) => [b.id, b]));
       (hist.allRailwayDefs?.(strategicState) || []).forEach((rw) => {
         const info = hist.railUsageInfo(strategicState, rw, playerSide);
-        if (info.capacity > 0 && info.ratio >= 0.9 && !reportedRailIds.has(rw.id)) {
-          const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
-          const friendlyEnd = (x) => x?.owner === playerSide
-            || getLogi().isAlliedFaction?.(x?.owner, playerSide);
+        const a = baseMap.get(rw.from), b = baseMap.get(rw.to);
+        const friendlyEnd = (x) => x?.owner === playerSide
+          || getLogi().isAlliedFaction?.(x?.owner, playerSide);
+        const bothFriendly = friendlyEnd(a) && friendlyEnd(b);
+        // 片端だけ自軍の区間は真ratioの境界をそのまま出さず、決定的誤差を
+        // 通した推定率で判定する（真値漏れ残課題2026-12-28）
+        const estRatio = bothFriendly ? info.ratio
+          : info.ratio + (getLogi().intelEstimateNoise?.(rw.id, playerSide,
+            0, 'railBottleneck') || 0) * 0.08;
+        if (info.capacity > 0 && estRatio >= 0.9 && !reportedRailIds.has(rw.id)) {
           if (a?.owner === playerSide || b?.owner === playerSide) {
-            // 片端だけ自軍の区間は全陣営合計の正確使用量/容量を出さず帯表示
-            const bothFriendly = friendlyEnd(a) && friendlyEnd(b);
             railItems.push({ kind: 'railCapacity', priority: 0,
-              ratio: bothFriendly ? info.ratio : (info.ratio >= 1 ? 1 : 0.9), railwayId: rw.id,
+              ratio: bothFriendly ? info.ratio : (estRatio >= 1 ? 1 : 0.9), railwayId: rw.id,
               bottleneckKey: `${rw.id}:capacity`,
               text: bothFriendly
                 ? `${a?.short || rw.from}―${b?.short || rw.to}鉄道: 容量${Math.round(info.used)}/${info.capacity}使用（残${Math.max(0, info.capacity - Math.round(info.used))}）`
-                : `${a?.short || rw.from}―${b?.short || rw.to}鉄道: ${info.ratio >= 1 ? '容量超過と推定' : '容量逼迫（使用率9割以上と推定）'}` });
+                : `${a?.short || rw.from}―${b?.short || rw.to}鉄道: ${estRatio >= 1 ? '容量超過の可能性（他国側の使用状況は推定）' : '容量逼迫の模様（他国側の使用状況は推定）'}` });
           }
         }
       });
@@ -1804,9 +1808,28 @@
     // 容量逼迫（railCapacity）も前倒し候補に含めるため、今ターンの鉄道使用記録を
     // 軽く見て逼迫路線があるかだけ先に判定する（実報告対象は集約側で確定する）。
     const playerSide = strategicState.playerSide || 'JP';
-    const capacityPressure = Object.values(strategicState.historical?.railUsage?.turns?.[turn]?.routes || {})
-      .some((rec) => rec && Number.isFinite(rec.used) && Number.isFinite(rec.capacity)
-        && rec.capacity > 0 && rec.used / rec.capacity >= 0.9);
+    // 前倒し判定の走査は報告対象になり得る自軍関与区間だけに限定する
+    // （敵同士区間の逼迫で報告時期が早まる間接漏れの防止。2026-12-28）
+    const railDefMap = new Map((global.SolomonHistorical?.allRailwayDefs?.(strategicState) || [])
+      .map((rw) => [rw.id, rw]));
+    const railBaseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+    const capacityPressure = Object.entries(strategicState.historical?.railUsage?.turns?.[turn]?.routes || {})
+      .some(([routeKey, rec]) => {
+        if (!rec || !Number.isFinite(rec.used) || !Number.isFinite(rec.capacity)
+          || rec.capacity <= 0) return false;
+        const rw = railDefMap.get(routeKey);
+        if (!rw) return false;
+        const aEnd = railBaseMap.get(rw.from), bEnd = railBaseMap.get(rw.to);
+        if (aEnd?.owner !== playerSide && bEnd?.owner !== playerSide) return false;
+        // 前倒し判定も集約側と同じ推定率（固定ノイズ）で見る（監査2026-12-28）
+        const friendlyEnd = (x) => x?.owner === playerSide
+          || getLogi().isAlliedFaction?.(x?.owner, playerSide);
+        const estRatio = friendlyEnd(aEnd) && friendlyEnd(bEnd)
+          ? rec.used / rec.capacity
+          : rec.used / rec.capacity + (getLogi().intelEstimateNoise?.(rw.id, playerSide,
+            0, 'railBottleneck') || 0) * 0.08;
+        return estRatio >= 0.9;
+      });
     const railCandidate = capacityPressure
       || (strategicState.railAutoBottlenecks || []).some((r) => r && Number.isFinite(r.shortfall) && r.shortfall > 0)
       || (strategicState.landConvoys || []).some((lc) => lc.active && !lc.inTransitCargo && lc.owner === playerSide

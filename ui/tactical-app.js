@@ -470,13 +470,32 @@
       // 敵拠点の規模・施設種別は推定ビューだけを使う（真の種別を出さない）。
       // 駐機・滑走路状態は鮮度付きで、5ターン超は不明に戻す（監査2026-12-26）。
       const stratTurnB = battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : null;
-      const estB = api.estimateBaseForObserver?.(b, ps, stratTurnB ?? Number.MAX_SAFE_INTEGER);
-      const estAirLv = estB?.airbaseLv ?? 0, estPortLv = estB?.portLv ?? 0;
-      const snapAge = snap?.everInspected && snap.lastTurn > 0 && stratTurnB != null
-        ? api.intelAgeTurns?.(snap.lastTurn, stratTurnB) : Infinity;
+      // 未偵察・失効では事前推定（現在の真規模由来）を表示しない。
+      // 鮮度内の偵察記録の帯だけを出し、駐機は範囲、滑走路は項目別鮮度で見る
+      // （真値漏れ残課題2026-12-28）
+      const ageOf = (t) => t > 0 && stratTurnB != null
+        ? api.intelAgeTurns?.(t, stratTurnB) : Infinity;
+      const snapAge = snap?.everInspected ? ageOf(snap.lastTurn) : Infinity;
       const snapFresh = snapAge <= 5;
-      meta.innerHTML = `<span style="width:100%;"><span class="facility-badge">[拠] ${estAirLv >= 3.5 ? '航空施設（大規模と推定）' : estAirLv > 0 ? '航空施設（小規模と推定）' : '航空施設なしと推定'}</span></span><span>泊地: <b>${estPortLv>=3.5?'大規模と推定':estPortLv>0?'小規模と推定':'なしと推定'}</b></span>` +
-        `<div class="ship-list-box">${!snap?.everInspected ? '未偵察（開戦前情報のみ）' : !snapFresh ? '滑走路・駐機: 不明（偵察記録が古いため。偵察で確認できます）' : `<b>滑走路:</b> ${snap.runwayStatus} / <b>推定駐機:</b> 約${snap.estAirCount ?? '不明'}機（${snapAge === 0 ? '今ターン' : `${snapAge}ターン前`}の偵察）`}</div>`;
+      const scaleTxt = (v) => v == null ? '不明' : v >= 3.5 ? '大規模と推定'
+        : v > 0 ? '小〜中規模と推定' : 'なしと推定';
+      const airRangeTxt = (v) => v == null ? '不明' : v <= 0 ? '駐機影なしと推定'
+        : v <= 3 ? '1〜5機と推定' : v <= 10 ? '6〜14機と推定'
+        : v <= 22 ? '15〜29機と推定' : v <= 45 ? '30〜59機と推定'
+        : v <= 90 ? '60〜119機と推定' : '120機以上と推定';
+      const airAge = ageOf(snap?.estAirTurn || snap?.lastTurn || 0);
+      const rwAge = ageOf(snap?.runwayDamageTurn || 0);
+      const rwTxt = rwAge > 5 || snap?.runwayDamageKnown == null
+        ? '航空施設の状態は未確認'
+        : snap.runwayDamageKnown >= 90 ? '滑走路使用不能と推定'
+        : snap.runwayDamageKnown >= 80 ? '滑走路閉鎖・戦闘機のみ可と推定'
+        : snap.runwayDamageKnown >= 45 ? '滑走路大破・制限中と推定'
+        : snap.runwayDamageKnown > 0 ? '滑走路一部損傷と推定' : '滑走路異常なしと推定';
+      meta.innerHTML = snapFresh
+        ? `<span style="width:100%;"><span class="facility-badge">[拠] 航空施設: ${scaleTxt(snap.estAirbaseLv)}</span></span><span>泊地: <b>${scaleTxt(snap.estPortLv)}</b></span>`
+          + `<div class="ship-list-box"><b>施設状態:</b> ${rwTxt} / <b>推定駐機:</b> ${airAge <= 5 ? airRangeTxt(snap.estAirCount) : '不明（記録が古い）'}（${snapAge === 0 ? '今ターン' : `${snapAge}ターン前`}の偵察）</div>`
+        : `<span style="width:100%;"><span class="facility-badge">[拠] 航空施設: 不明（偵察で確認できます）</span></span><span>泊地: <b>不明</b></span>`
+          + `<div class="ship-list-box">${snap?.everInspected ? '偵察記録が古いため、施設・駐機は不明です（偵察で確認できます）' : '未偵察です（偵察で確認できます）'}</div>`;
       if (focus) map.focusGeo(b.lat, b.lon, Math.max(1.1, map.getView().scale), viewW, viewH);
       return updateUI();
     }

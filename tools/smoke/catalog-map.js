@@ -911,6 +911,7 @@ try {
   // 敵tier1拠点の施設・要塞の正確値が地図に出ない（概算のみ）。陽性対照として自軍詳細は出る
   const manila = st.bases.find((b) => b.id === 'manila');
   manila.fortLevel = 3;
+  manila.intel = { JP: { everInspected: true, lastTurn: 1, detailLevel: 1, estPortLv: 3.5, estAirbaseLv: 3.5 } };
   const enemyTexts = drawRec(20, manila.lat, manila.lon, {}).filter((c) => c[0] === 'fillText').map((c) => c[1]);
   const homeTexts2 = drawRec(20, 35.62, 139.78, {}).filter((c) => c[0] === 'fillText').map((c) => c[1]);
   check('マップ監査: 敵拠点の港/空/要塞の正確値が漏れず概算のみ（自軍は詳細表示）',

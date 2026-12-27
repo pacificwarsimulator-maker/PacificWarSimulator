@@ -333,3 +333,7 @@
 - [damage-scrap-prototype-2026-12-28.md](damage-scrap-prototype-2026-12-28.md)
 
 - [damage-scrap-2026-12-28.md](damage-scrap-2026-12-28.md)
+
+- [true-value-leak-remaining-2026-12-28.md](true-value-leak-remaining-2026-12-28.md)
+
+- [true-value-leak-remaining-audit-2026-12-28.md](true-value-leak-remaining-audit-2026-12-28.md)
