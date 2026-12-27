@@ -561,7 +561,7 @@
         if (!global.SolomonConstants.CARRIER_ROLES.includes(sc?.role) && !sp.isSeaplane) return { ok: false, reason: `${ship.name}（${sc?.name}）には水上偵察機・観測機のみ搭載可能です。` };
 
         airApi?.initShipAirUnits?.(ship, chk.playerSide);
-        const room = Math.max(0, airCap - Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
+        const room = Math.max(0, airCap - (global.SolomonLogistics?.shipAirHeldCount ? global.SolomonLogistics.shipAirHeldCount(ship) : Object.values(ship.airUnits || {}).reduce((a, c) => a + (c || 0), 0))); // 修理中機も保有に数える
         if (room <= 0) return { ok: false, reason: `${ship.name}の搭載上限（実運用数${airCap}機）が満杯です（先に旧式機を備蓄へ戻ししてください）。` };
 
         const crewCap = aircrewSupportedDeploy(strategicState, chk.playerSide);

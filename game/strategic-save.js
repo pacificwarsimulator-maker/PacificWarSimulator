@@ -1076,10 +1076,15 @@
       if (!Array.isArray(parsed[k])) parsed[k] = [];
       parsed[k] = parsed[k].filter((x) => x && typeof x === 'object');
     });
-    // 飛行中編隊の機数も有限非負へ（異常値のまま帰還加算で在庫が膨らむのを防ぐ）
+    // 飛行中編隊の機数も有限非負へ（異常値のまま帰還加算で在庫が膨らむのを防ぐ）。
+    // 損傷帰還機・発進/帰還記録も同じ正規化を通す（監査2026-12-27）。
     (parsed.airFlights || []).forEach((fl) => {
-      if (!fl.squadrons || typeof fl.squadrons !== 'object') fl.squadrons = {};
-      Object.keys(fl.squadrons).forEach((k) => { fl.squadrons[k] = Math.max(0, Math.round(numOr(fl.squadrons[k], 0))); if (!fl.squadrons[k]) delete fl.squadrons[k]; });
+      if (global.SolomonLogistics?.normalizeAirFlightCounts) global.SolomonLogistics.normalizeAirFlightCounts(fl);
+      else {
+        if (!fl.squadrons || typeof fl.squadrons !== 'object') fl.squadrons = {};
+        Object.keys(fl.squadrons).forEach((k) => { fl.squadrons[k] = Math.max(0, Math.min(2000, Math.round(numOr(fl.squadrons[k], 0)))); if (!fl.squadrons[k]) delete fl.squadrons[k]; });
+        fl.damagedSquadrons = {};
+      }
     });
     parsed.eraYear = Math.max(1935, Math.min(1949, Math.round(numOr(parsed.eraYear, 1935))));
     global.SolomonShips?.setEraYear?.(parsed.eraYear);
@@ -1246,13 +1251,48 @@
             ? Math.min(Math.max(0, numOr(sh.paidTankerTonnage, 0)), reqTankerCap) : 0;
         }
         global.SolomonConstants.SHIP_MOD_KEYS.forEach((k) => { if (!Array.isArray(sh[k])) sh[k] = []; });
-        if (!sh.airUnits || typeof sh.airUnits !== 'object') sh.airUnits = {};
+        if (!sh.airUnits || typeof sh.airUnits !== 'object' || Array.isArray(sh.airUnits)) sh.airUnits = {};
         // 保存省略した既定値を再補完する（2026-12-23監査）
         ['landingCraftLost', 'listDeg', 'counterFloodCount'].forEach((k) => { if (typeof sh[k] !== 'number') sh[k] = 0; });
         sh.sunk = Boolean(sh.sunk);
         if (!sh.sunkReason) sh.sunkReason = null;
         if (!sh.equipment || typeof sh.equipment !== 'object') sh.equipment = { surfaceRadar: null, airRadar: null };
-        Object.keys(sh.airUnits).forEach((k) => { sh.airUnits[k] = Math.max(0, Math.round(numOr(sh.airUnits[k], 0))); });
+        const aircraftTypes = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
+        Object.keys(sh.airUnits).forEach((k) => {
+          if (aircraftTypes && !Object.hasOwn(aircraftTypes, k)) { delete sh.airUnits[k]; return; }
+          sh.airUnits[k] = Math.min(2000, Math.max(0, Math.round(numOr(sh.airUnits[k], 0))));
+          if (!sh.airUnits[k]) delete sh.airUnits[k];
+        });
+        // 外国機種の修理中機も所有者整合を取る
+        global.SolomonAircraft?.initShipAirUnits?.(sh, f.owner, false);
+        // 艦載機修理キュー・予備部品（第2段階）: 旧セーブは欠落＝修理中なし・
+        // 部品満載。異常値は正規化し、空キューは項目を消す（形式v3不変）。
+        global.SolomonLogistics?.normalizeShipAirRepairQueue?.(sh);
+        // 保有（稼働＋修理中）が搭載上限を超える改竄状態は、修理中機を
+        // 優先して残し稼働機側から上限へ寄せる。改装工事中は完了時の
+        // 備蓄退避で解消するため寄せない。
+        if (!sh.refitJob && global.SolomonShips?.shipAirCap) {
+          const airCap = global.SolomonShips.shipAirCap(sh);
+          if (airCap > 0) {
+            let held = global.SolomonLogistics?.shipAirHeldCount?.(sh) || 0;
+            Object.keys(sh.airUnits).forEach((k) => {
+              if (held <= airCap) return;
+              const cut = Math.min(sh.airUnits[k] || 0, held - airCap);
+              sh.airUnits[k] -= cut; held -= cut;
+              if (!sh.airUnits[k]) delete sh.airUnits[k];
+            });
+          }
+        }
+        if (Array.isArray(sh.airSpareParts)) sh.airSpareParts = { aluminum: 0, iron: 0 };
+        else if (sh.airSpareParts && typeof sh.airSpareParts === 'object') {
+          const partsCap = global.SolomonLogistics?.shipAirSparePartsCap?.(sh) || { aluminum: 0, iron: 0 };
+          ['aluminum', 'iron'].forEach((k) => { sh.airSpareParts[k] = Math.min(partsCap[k], Math.max(0, Math.round(numOr(sh.airSpareParts[k], partsCap[k])))); });
+        } else delete sh.airSpareParts;
+        if (sh.airDeckFireStageApplied !== undefined) {
+          const stage = Math.round(numOr(sh.airDeckFireStageApplied, 0));
+          if (stage > 0) sh.airDeckFireStageApplied = Math.min(2, stage);
+          else delete sh.airDeckFireStageApplied;
+        }
         {
           const shipApi = global.SolomonShips;
           const savedParts = Array.isArray(sh.parts) ? sh.parts.filter((p) => p && typeof p === 'object') : [];

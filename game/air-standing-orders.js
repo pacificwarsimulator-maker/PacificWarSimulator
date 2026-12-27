@@ -72,7 +72,7 @@ order.stats.launched += flights.reduce((a, fl) => a + fl.launchedCount, 0);
 }
 
 function hasActiveStandingFlight(state, source, mission) {
-return (state.airFlights || []).some((fl) => fl.standingOrder && fl.originId === source.unit.id && (!mission || fl.standingMission === mission) && sumSq(fl.squadrons) > 0);
+return (state.airFlights || []).some((fl) => fl.standingOrder && fl.originId === source.unit.id && (!mission || fl.standingMission === mission) && sumSq(fl.squadrons) + sumSq(fl.damagedSquadrons) > 0);
 }
 
 // 敵・同盟AIへ防空・対潜の常設命令を自動付与（プレイヤー一方有利の防止）。
@@ -232,16 +232,19 @@ const dist = logi().calcNauticalMiles(fl.lat, fl.lon, unit.lat, unit.lon);
 if (dist > detectionNm || dist <= 5) return;
 fl.scrambledBy = fl.scrambledBy || {};
 if (fl.scrambledBy[unit.id]) return;
-fl.scrambledBy[unit.id] = ctx.hourTurn;
 
 const warningHours = dist / Math.max(60, fl.speedKt || 140);
 const readiness = Math.max(0.35, Math.min(1, 0.35 + warningHours * 0.5));
 const scrambleCount = Math.min(24, scramblePool - committedThisHour, Math.max(1, Math.round(scramblePool * readiness)));
-if (scrambleCount <= 0) return;
+if (scrambleCount <= 0) return; // 迎撃できなかった編隊へ済みマークを付けない
+fl.scrambledBy[unit.id] = ctx.hourTurn;
 committedThisHour += scrambleCount;
 const escortPower = Object.entries(fl.squadrons).reduce((a, [k, c]) => {
 const sp = air().AIRCRAFT_TYPES[k];
-return (!sp || c <= 0)? a: a + (sp.category === 'fighter'? c * sp.airCombat: c * sp.airCombat * 0.45);
+if (!sp || c <= 0) return a;
+return a + (sp.category === 'fighter'
+? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0)
+: c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0));
 }, 0);
 const scramblePower = scrambleCount * 24 * (rdDef?.scrambleMul || 1);
 const attRate = Math.min(0.35, (scramblePower / Math.max(120, scramblePower + escortPower)) * 0.5);
@@ -251,29 +254,41 @@ const poolMap = Object.fromEntries(fighterKeys.map((k) => [k, ready[k] || 0]));
 const clusterMul = air().clusterBombMulFor ? air().clusterBombMulFor(unit.owner, state.factions?.[unit.owner], poolMap, fl.squadrons, ki46Ready, ki46Ready) : 1;
 const scramblePowerLb = scramblePower * clusterMul;
 const attRateLb = clusterMul > 1 ? Math.min(0.35, (scramblePowerLb / Math.max(120, scramblePowerLb + escortPower)) * 0.5) : attRate;
-let lostTotal = 0;
+let lostTotal = 0, damagedTotal = 0;
 Object.keys(fl.squadrons).forEach((k) => {
 const cur = fl.squadrons[k] || 0;
 if (cur <= 0) return;
-const loss = Math.min(cur, Math.round(cur * (air().isLevelBomber?.(k) ? attRateLb : attRate) * (0.7 + rngRandom() * 0.6)));
-fl.squadrons[k] = cur - loss; lostTotal += loss;
+const rate = (air().isLevelBomber?.(k) ? attRateLb : attRate) * (air().vulnFactor?.(air().AIRCRAFT_TYPES[k]?.traits, state.factions?.[fl.owner]) || 1) * (0.7 + rngRandom() * 0.6);
+const split = logi().splitAirCombatLoss ? logi().splitAirCombatLoss(cur, rate, rngRandom)
+: { killed: Math.min(cur, Math.round(cur * rate)), damaged: 0 };
+fl.squadrons[k] = cur - split.killed - split.damaged;
+lostTotal += split.killed; damagedTotal += split.damaged;
+if (split.damaged > 0) air().addDamagedToFlight?.(fl, { [k]: split.damaged });
 });
-const defLoss = Math.min(scrambleCount, Math.round(scrambleCount * (escortPower / Math.max(120, scramblePower + escortPower)) * 0.35));
-if (defLoss > 0 && air().consumeAirFromSource) {
-const lossMap = {};
-let rem = defLoss;
-fighterKeys.forEach((k) => { const take = Math.min(ready[k] || 0, rem); if (take > 0) { lossMap[k] = take; ready[k] -= take; rem -= take;}});
-air().consumeAirFromSource(type, unit, lossMap);
+const defLossExact = scrambleCount * (escortPower / Math.max(120, scramblePower + escortPower)) * 0.35;
+const defLoss = Math.min(scrambleCount, Math.floor(defLossExact) + (defLossExact % 1 > 0 && rngRandom() < defLossExact % 1 ? 1 : 0));
+let defKilled = 0, defDamaged = 0;
+if (defLoss > 0 && air().applyAirCombatDamageToSource) {
+const readyWeights = Object.fromEntries(fighterKeys.map((k) => [k, ready[k] || 0]));
+const participantMap = air().allocateAirCountByWeight
+? air().allocateAirCountByWeight(scrambleCount, readyWeights) : readyWeights;
+const lossMap = air().allocateAirCountByWeight
+? air().allocateAirCountByWeight(defLoss, participantMap) : {};
+const defSplit = air().applyAirCombatDamageToSource(type, unit, lossMap, participantMap);
+defKilled = defSplit.killed; defDamaged = defSplit.damaged;
+// 次編隊への迎撃規模は実除去（撃破＋損傷）で更新する
+Object.entries(defSplit.killedByKey || {}).forEach(([k, n]) => { ready[k] = Math.max(0, (ready[k] || 0) - n); });
+Object.entries(defSplit.damagedByKey || {}).forEach(([k, n]) => { ready[k] = Math.max(0, (ready[k] || 0) - n); });
 }
 order.stats.sorties += 1;
 order.stats.launched += scrambleCount;
-order.stats.lost += defLoss;
+order.stats.lost += defKilled; // 損傷帰還機は喪失に数えない
 const defFriendly = isPlayer || logi().isAlliedFaction?.(unit.owner, ctx.playerSide);
 const attFriendly = fl.owner === ctx.playerSide || logi().isAlliedFaction?.(fl.owner, ctx.playerSide);
 if (defFriendly || attFriendly) {
 // 敵損害・敵迎撃規模は概数、自軍・同盟は正確（監査2026-12-26）
-const attLossText = attFriendly ? `${lostTotal}機` : (logi().approxAirLossText?.(lostTotal) || '数機');
-const defLossText = defFriendly ? `${defLoss}機` : (logi().approxAirLossText?.(defLoss) || '数機');
+const attLossText = attFriendly ? `${lostTotal}機${damagedTotal > 0 ? `・損傷${damagedTotal}機` : ''}` : `${logi().approxAirLossText?.(lostTotal) || '数機'}${damagedTotal > 0 ? '・損傷機もある模様' : ''}`;
+const defLossText = defFriendly ? `${defKilled}機${defDamaged > 0 ? `・損傷${defDamaged}機` : ''}` : `${logi().approxAirLossText?.(defKilled) || '数機'}${defDamaged > 0 ? '・損傷機もある模様' : ''}`;
 const scrambleText = defFriendly ? `${scrambleCount}機` : `推定${logi().approxAirLossText?.(scrambleCount) || '多数'}`;
 logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleText}が緊急発進し、接近中の${fl.name}を迎撃！攻撃隊${attLossText}撃墜と報告・迎撃機${defLossText}喪失。`);
 }

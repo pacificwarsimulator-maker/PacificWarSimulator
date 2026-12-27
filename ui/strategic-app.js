@@ -1204,6 +1204,27 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         }
       }
 
+      // 艦載機修理中機の表示（第2段階）: 自軍艦隊のみ正確表示。敵・同盟の
+      // 修理状況は出さない（真値漏れ防止）。
+      const shipAirRepairHtml = (() => {
+        if (!isOwn) return '';
+        const rows = alive.map((sh) => {
+          const q = Array.isArray(sh.airRepairQueue) ? sh.airRepairQueue.filter((e) => (e.count || 0) > 0) : [];
+          if (!q.length) return '';
+          const total = q.reduce((a, e) => a + e.count, 0);
+          const light = q.filter((e) => e.severity !== 'heavy').reduce((a, e) => a + e.count, 0);
+          const byKey = {};
+          q.forEach((e) => { byKey[e.key] = (byKey[e.key] || 0) + e.count; });
+          const detail = Object.entries(byKey).map(([k, v]) => `${airApi?.AIRCRAFT_TYPES?.[k]?.short || k} ${v}機`).join('・');
+          const cap = api.shipAirRepairCapacityOf ? api.shipAirRepairCapacityOf(sh) : 1;
+          const nextTurn = api.shipAirRepairNextTurnReturnCount ? api.shipAirRepairNextTurnReturnCount(sh) : 0;
+          const parts = sh.airSpareParts || {};
+          const partsCap = api.shipAirSparePartsCap ? api.shipAirSparePartsCap(sh) : { aluminum: 0, iron: 0 };
+          return `<div style="margin-top:2px;font-size:10px;color:#fcd34d;">${sh.name} 修理中: ${total}機（軽損傷${light}機／重損傷${total - light}機: ${detail}）・重損傷の同時修理${cap}機まで${nextTurn ? `・次ターン復帰見込み${nextTurn}機` : ''}・予備部品 アルミ${parts.aluminum ?? partsCap.aluminum}/${partsCap.aluminum}・鉄鋼${parts.iron ?? partsCap.iron}/${partsCap.iron}（入港時に港在庫から補充）</div>`;
+        }).filter(Boolean);
+        return rows.join('');
+      })();
+
       let actionsHtml = '';
       if (isOwn) {
         const btns = [
@@ -1239,7 +1260,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       };
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:9.5px;margin-top:3px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}</div>` : '';
 
-      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]${landingBadgeHtml}<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${landingGuideHtml}${oilerBadge}${convoyRouteBadge}${ratBadge}${f.aiEvacuation ? `<br><span style="color:#fda4af;">[孤立拠点撤収] ${strategicState.bases.find((b) => b.id === f.aiEvacuation.toId)?.short || '撤収先'}へ引き揚げ中</span>` : ''}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${ratHtml}${mergeHtml}`;
+      det.innerHTML = `<div class="box"><b style="color:${col};font-size:12px;">${f.name}</b> [${api.ownerLabel(f.owner)}]${landingBadgeHtml}<br>稼働艦: <b>${alive.length}隻</b>（${alive.map((sh) => sh.name).join('・')}）<br>燃料(${fuelTypeLabel}): <b style="${(f.fuel || 0) <= 0 ? 'color:#f87171;' : ''}">${Math.round(f.fuel)}/${f.maxFuel}</b> ｜ 弾薬: ${f.ammoPct ?? 100}%<br>${statusText}${fleetStormHtml}${blockedRiverDockHtml}${blockedRiverLandingHtml}${landingGuideHtml}${oilerBadge}${convoyRouteBadge}${ratBadge}${f.aiEvacuation ? `<br><span style="color:#fda4af;">[孤立拠点撤収] ${strategicState.bases.find((b) => b.id === f.aiEvacuation.toId)?.short || '撤収先'}へ引き揚げ中</span>` : ''}${cargoBannerHtml}${eqCargoText}${speedModeHtml}${missionHtml}${isOwn ? buildAirPanelHtml('fleet', f) : ''}${shipAirRepairHtml}${actionsHtml}${isOwn ? '' : '<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟艦隊です。航行・作戦の運用は同盟国が担当します。</div>'}</div>${rendezvousHtml}${carrierTransferHtml}${convoyFlagHtml}${ratHtml}${mergeHtml}`;
 
       bindAll(det, 'data-speed-mode', (mk) => { f.speedMode = mk; updateAll(); });
       bindAll(det, 'data-fleet-mission', (mk) => { f.mission = mk; addStratLog(`${f.short}: 作戦任務を「${{decisive:'決戦',patrol:'哨戒',escort:'護衛',raiding:'通商破壊',avoid:'回避'}[mk]}」に設定。`); updateAll(); });

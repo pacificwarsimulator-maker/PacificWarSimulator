@@ -793,7 +793,7 @@ const occupiedLines = allQueue.filter((q) => q.baseId === activeBase.id).length;
       const carrierShips = dockedFleets.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk && (shipApi?.shipAirCap?.(sh) || 0) > 0).map((sh) => ({ fleet: f, ship: sh, sc: shipApi.SHIP_CLASSES[sh.classKey], airCap: shipApi.shipAirCap(sh) })));
       const targetOptions = [
         `<option value="base">${activeBase.short} 基地航空隊（現在 ${global.SolomonLogistics?.baseAirHeldCount?.(activeBase) ?? Object.values(activeBase.airUnits || {}).reduce((a, c) => a + c, 0)}/${(activeBase.airbaseLv || 0) * (activeBase.airType === 'airfield' ? 24 : 12)}機・修理中含む）</option>`,
-        ...carrierShips.map(({ fleet, ship, airCap }) => `<option value="ship:${fleet.id}:${ship.name}">[艦載] ${ship.name}（${fleet.short} / ${Object.values(ship.airUnits || {}).reduce((a, c) => a + c, 0)}/${airCap}機）</option>`)
+        ...carrierShips.map(({ fleet, ship, airCap }) => `<option value="ship:${fleet.id}:${ship.name}">[艦載] ${ship.name}（${fleet.short} / ${global.SolomonLogistics?.shipAirHeldCount ? global.SolomonLogistics.shipAirHeldCount(ship) : Object.values(ship.airUnits || {}).reduce((a, c) => a + c, 0)}/${airCap}機・修理中含む）</option>`)
       ];
       if (!['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)].includes(poolTargetSpec)) poolTargetSpec = 'base';
 

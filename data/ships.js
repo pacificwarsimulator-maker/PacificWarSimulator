@@ -1701,8 +1701,18 @@
       const isTankerFire = base.role === 'AO' ? 0.25 : 0;
       const baseFireProb = target.type === 'hangar' ? (isRearming ? 0.96 : 0.80) : target.type === 'fuel' ? 0.78 : target.type === 'torpedo' ? 0.62 : (kind === 'shell' && pen < 14 ? 0.48 : 0.38);
       if (rngRandom() < Math.min(0.98, baseFireProb + isTankerFire + (hitSpec?.fireBonus || 0))) {
+        const fireBefore = target.fire;
         target.fire = Math.min(2, target.fire + (isRearming && target.type === 'hangar' ? 2 : 1));
         logs.push(isRearming && target.type === 'hangar' ? `【兵装誘爆】${ship.name}で転換作業中の魚雷・爆弾が誘爆し大火災！` : `・${ship.name}で火災発生！`);
+        // 甲板・格納被弾（第2段階）: 格納火災が進んだ時点で艦内搭載機へ被害
+        if (target.type === 'hangar' && target.fire > fireBefore) {
+          const deck = global.SolomonLogistics?.applyCarrierDeckDamage?.(ship, target.fire, rngRandom);
+          if (deck && (deck.destroyed > 0 || deck.damaged > 0)) {
+            logs.push(hitSpec?.reportFriendly
+              ? `・${ship.name}の格納火災により搭載機${deck.destroyed}機が炎上し、損傷${deck.damaged}機が修理へ回りました。`
+              : `・${ship.name}の格納火災により搭載機${deck.destroyed > 0 ? `${global.SolomonLogistics?.approxAirLossText?.(deck.destroyed) || '数機'}炎上と報告` : 'の炎上は確認されず'}${deck.damaged > 0 ? '・損傷機もある模様' : ''}。`);
+          }
+        }
       }
       if (target.type === 'torpedo' && dmg >= 28 && rngRandom() < 0.16) {
         ship.sunk = true; ship.sunkReason = '甲板魚雷誘爆による船体切断';
@@ -1733,12 +1743,17 @@
         if (rngRandom() < (ship.dcPriority === 'fire' ? 0.38 : ship.dcPriority === 'flood' || ship.dcPriority === 'repair' ? 0.08 : 0.18) && --p.fire === 0) logs.push(`・${ship.name}の${p.label}の火災を鎮火。`);
       } else if (snapshotFires.some((f) => f.fire > 0 && (f.pos === p.pos || isAdjacentPos(f.pos, p.pos))) && rngRandom() < 0.13) {
         p.fire = 1; logs.push(`・${ship.name}の${p.label}へ火災が延焼！`);
+        if (p.type === 'hangar') {
+          const deck = global.SolomonLogistics?.applyCarrierDeckDamage?.(ship, 1, rngRandom);
+          if (deck && (deck.destroyed > 0 || deck.damaged > 0)) logs.push(`・${ship.name}の格納火災により搭載機${deck.destroyed}機が炎上し、損傷${deck.damaged}機が修理へ回りました。`); // この経路のログは呼び出し側で自軍・同盟のみ表示
+        }
         if (p.type === 'magazine' && rngRandom() < 0.40) {
           ship.sunk = true; ship.sunkReason = '火災延焼による弾薬庫大爆発'; recordShipDamage(ship, 'explosion', 1, partsHpTotal(ship));
           logs.push(`【大爆発】${ship.name}の${p.label}に火災が延焼し大爆発！`);
         }
       }
     });
+    if (!parts.some((p) => p.type === 'hangar' && p.fire > 0)) delete ship.airDeckFireStageApplied;
     if (ship.sunk) return logs;
 
     // 浸水の区画伝播: 水密隔壁を越えて隣接区画へ漏水（応急指揮所が生きていれば抑制）

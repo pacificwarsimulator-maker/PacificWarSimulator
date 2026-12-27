@@ -1345,11 +1345,11 @@
       (st.bases || []).forEach((b) => { if (b && mine(b.owner)) { keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); (b.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key)) n += finiteCount(e.count); }); } });
       (st.fleets || []).forEach((f) => {
         if (!f || !mine(f.owner)) return;
-        (f.ships || []).forEach((sh) => { if (sh && !sh.sunk) keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); });
+        (f.ships || []).forEach((sh) => { if (sh && !sh.sunk) { keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); (sh.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key)) n += finiteCount(e.count); }); } }); // 艦上修理中機も保有
         keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.aircraft?.[k]); });
       });
       // squadrons は {機種キー: 機数} オブジェクト（配列ではない）
-      (st.airFlights || []).forEach((fl) => { if (fl && mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]); }); });
+      (st.airFlights || []).forEach((fl) => { if (fl && mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]) + finiteCount(fl.damagedSquadrons?.[k]); }); }); // 損傷帰還中も保有
     } else if (kind === 'ship') {
       const shipFleets = [...(st.fleets || []), ...(st.withdrawnFleets || []),
         ...(st.pendingReinforcements || []).map((r) => r?.fleet).filter(Boolean)];

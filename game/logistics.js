@@ -853,7 +853,7 @@
       landRoutes: (landRouteTargets || []).map(([to, terrain, nm]) => ({ to, terrain: terrain || 'coastal_track', nm: nm || 15 }))
     };
     b.battleTerrain = global.SolomonGround?.getBattleTerrain?.(b)?.key || 'plain';
-    b.facilities = createDefaultFacilities(b); b.maxStock = getBaseMaxStock(b); ensureBaseIntel(b); global.SolomonAircraft?.initBaseAirUnits(b);
+    b.facilities = createDefaultFacilities(b); b.maxStock = getBaseMaxStock(b); ensureBaseIntel(b); global.SolomonAircraft?.initBaseAirUnits(b, true);
     return b;
   });
 
@@ -916,7 +916,7 @@
       landRoutes: Array.isArray(rawBase.landRoutes) ? rawBase.landRoutes.map((lr) => ({ ...lr })) : []
     };
     if (!b.battleTerrain) b.battleTerrain = global.SolomonGround?.getBattleTerrain?.(b)?.key || 'plain';
-    b.maxStock = getBaseMaxStock(b); ensureBaseIntel(b); global.SolomonAircraft?.initBaseAirUnits(b);
+    b.maxStock = getBaseMaxStock(b); ensureBaseIntel(b); global.SolomonAircraft?.initBaseAirUnits(b, Boolean(rawBase.seedInitialAir));
     normalizeAirRepairQueue(b); // 戦術ハンドオフ読込でも異常キューを持ち込まない
     return b;
   }
@@ -1004,25 +1004,28 @@
 
   // 修理キューの正規化（旧セーブ欠落・異常値・改竄対策）。同一
   // （機種・軽重・残りターン・着手済み）は集約し、空なら項目自体を消す。
-  function normalizeAirRepairQueue(base) {
+  function normalizeAirRepairQueue(base, opts = null) {
+    const queueMaxTotal = Math.max(1, Math.floor(Number(opts?.queueMaxTotal)) || AIR_REPAIR_BALANCE.queueMaxTotal);
+    const heavyTurnsMin = Math.max(1, Math.floor(Number(opts?.heavyTurnsMin)) || AIR_REPAIR_BALANCE.heavyTurnsMin);
+    const heavyTurnsMax = Math.max(heavyTurnsMin, Math.floor(Number(opts?.heavyTurnsMax)) || AIR_REPAIR_BALANCE.heavyTurnsMax);
     if (!base || typeof base !== 'object') return [];
     const raw = Array.isArray(base.airRepairQueue) ? base.airRepairQueue : [];
     const types = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
     const merged = new Map();
     let total = 0;
     for (const e of raw.slice(0, 20000)) {
-      if (total >= AIR_REPAIR_BALANCE.queueMaxTotal) break;
+      if (total >= queueMaxTotal) break;
       if (!e || typeof e !== 'object' || typeof e.key !== 'string') continue;
       // '__proto__' 等の継承プロパティを機種と誤認しない
       if (types && !Object.hasOwn(types, e.key)) continue;
       const severity = e.severity === 'heavy' ? 'heavy' : 'light';
-      const maxTurns = severity === 'heavy' ? AIR_REPAIR_BALANCE.heavyTurnsMax : AIR_REPAIR_BALANCE.lightTurns;
+      const maxTurns = severity === 'heavy' ? heavyTurnsMax : AIR_REPAIR_BALANCE.lightTurns;
       // 異常な残りターンは最速復帰へ寄せず最大値へ寄せる（負数・0・非数値・小数）
       const rawTurns = Number(e.turnsLeft);
       let turnsLeft = Number.isFinite(rawTurns) && rawTurns > 0
         ? Math.min(maxTurns, Math.max(1, Math.ceil(rawTurns))) : maxTurns;
       // 1項目だけでなくキュー総量にも上限を掛ける（監査2026-12-27）
-      const count = Math.min(AIR_REPAIR_BALANCE.queueMaxTotal - total,
+      const count = Math.min(queueMaxTotal - total,
         Math.max(0, Math.floor(Number(e.count)) || 0));
       if (count <= 0) continue;
       total += count;
@@ -1030,11 +1033,12 @@
       // 回避できない側へ倒す。軽損傷は着手ターンに完了するので着手済みで残らず、
       // 重損傷は着手時に1ターン進むため残り4の着手済み・残り1の未着手は生じない。
       let started = e.started === true && (e.severity === 'light' || e.severity === 'heavy');
-      if (severity === 'light') started = false;
-      else if (started && turnsLeft >= AIR_REPAIR_BALANCE.heavyTurnsMax) started = false;
-      else if (!started && turnsLeft < AIR_REPAIR_BALANCE.heavyTurnsMin) turnsLeft = AIR_REPAIR_BALANCE.heavyTurnsMin;
-      const id = `${e.key}|${severity}|${turnsLeft}|${started ? 1 : 0}`;
-      const cur = merged.get(id) || { key: e.key, severity, turnsLeft, count: 0, started };
+      const shipTransferred = e.shipTransferred === true;
+      if (severity === 'light' && !shipTransferred) started = false;
+      else if (started && turnsLeft >= heavyTurnsMax) started = false;
+      else if (!started && turnsLeft < heavyTurnsMin) turnsLeft = heavyTurnsMin;
+      const id = `${e.key}|${severity}|${turnsLeft}|${started ? 1 : 0}|${shipTransferred ? 1 : 0}`;
+      const cur = merged.get(id) || { key: e.key, severity, turnsLeft, count: 0, started, ...(shipTransferred ? { shipTransferred: true } : {}) };
       cur.count += count;
       merged.set(id, cur);
     }
@@ -1140,7 +1144,7 @@
       if (!queue.length) { delete b.airRepairPartsWarnTurn; return; }
       // 個別機へ展開して優先順に割り当てる（集約エントリの部分着手に対応）
       const planes = [];
-      queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started }); });
+      queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started, shipTransferred: e.shipTransferred === true }); });
       planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
       let capLeft = airRepairCapacityOf(b);
       const remaining = [], doneByKey = {};
@@ -1170,8 +1174,8 @@
       // 残りを再集約して保存（空なら項目を消す）
       const merged = new Map();
       remaining.forEach((pl) => {
-        const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}`;
-        const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started };
+        const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}|${pl.shipTransferred ? 1 : 0}`;
+        const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started, ...(pl.shipTransferred ? { shipTransferred: true } : {}) };
         cur.count++; merged.set(id, cur);
       });
       const next = [...merged.values()];
@@ -1189,6 +1193,333 @@
       } else if (partsWaiting <= 0) {
         delete b.airRepairPartsWarnTurn;
       }
+    });
+    return logs;
+  }
+
+  // === 艦載機・空戦帰還機の損傷第2段階（2026-12-27 案A2） ===
+  // 空戦・対空の現行撃破率 p を撃破0.70p・損傷帰還0.55pへ分ける。
+  // 損傷は軽70%（修理1ターン・部品不要・同時修理枠外）／重30%
+  // （修理2ターン・アルミ2＋鉄鋼1・枠1＋floor(搭載上限/24)）。
+  // 部品は艦の予備部品ストックから消費し、入港時に港在庫から補充する。
+  // キューは艦に持たせ airUnits は稼働機のみ。発着不能艦は修理停止、
+  // 戦術では修理を進めない。国別・機種別の寄せは入れない。
+  const CARRIER_AIR_REPAIR_BALANCE = Object.freeze({
+    killShare: 0.70, damageShare: 0.55, lightShare: 0.70,
+    lightTurns: 1, heavyTurns: 2,
+    heavyCost: Object.freeze({ aluminum: 2, iron: 1 }),
+    deckFire1: Object.freeze({ kill: 0.05, damage: 0.10 }),
+    deckFire2: Object.freeze({ kill: 0.12, damage: 0.25 })
+  });
+  // 1機ごとの排他抽選で撃破／損傷帰還を分ける。独立した確率的丸めを
+  // 損傷側だけ残機数で頭打ちすると、少数編隊で損傷期待値が大きく崩れる
+  // （1機p=0.6で期待0.33に対し0.19。監査2026-12-27）。
+  function splitExclusiveAirLoss(n, killProb, damageProb, rng) {
+    let killed = 0, damaged = 0;
+    const kp = Math.min(1, Math.max(0, Number(killProb) || 0));
+    const dp = Math.min(1 - kp, Math.max(0, Number(damageProb) || 0));
+    for (let i = 0; i < n; i++) {
+      const r = rng();
+      if (r < kp) killed++;
+      else if (r < kp + dp) damaged++;
+    }
+    return { killed, damaged };
+  }
+  // 編隊機数 cur・現行撃破率 rate から撃破／損傷帰還を分ける。
+  // 期待値は撃破0.70p・損傷0.55p（直後不可1.25倍）。rate は呼び出し側の
+  // 揺らぎ込みの値で、pが0.8を超える極端値では損傷側が残りへ寄る。
+  function splitAirCombatLoss(cur, rate, rngFn = null) {
+    const rng = typeof rngFn === 'function' ? rngFn : global.SolomonRng.randomOrFallback;
+    const n = Math.max(0, Math.floor(Number(cur)) || 0);
+    const p = Math.min(1, Math.max(0, Number(rate) || 0));
+    if (!n || p <= 0) return { killed: 0, damaged: 0 };
+    return splitExclusiveAirLoss(n,
+      p * CARRIER_AIR_REPAIR_BALANCE.killShare,
+      p * CARRIER_AIR_REPAIR_BALANCE.damageShare, rng);
+  }
+  // 既に機数で出ている損失（直掩側・防空側）への分け方。迎撃に参加した
+  // 機だけが被弾し得るため、参加機数 participants を分母にする。損失判定が
+  // 参加機数と同数なら撃破0.70・損傷0.30（全機がどちらか）へ寄り、参加して
+  // いない予備機まで損傷させない（監査2026-12-27）。participants 省略時は
+  // 従来どおり capCount を参加機数とみなす。
+  function splitAirCombatLossCount(lossCount, capCount, rngFn = null, participantCount = null) {
+    const rng = typeof rngFn === 'function' ? rngFn : global.SolomonRng.randomOrFallback;
+    const loss = Math.max(0, Math.floor(Number(lossCount)) || 0);
+    const cap = Math.max(0, Math.floor(Number(capCount)) || 0);
+    const participants = participantCount === null || participantCount === undefined
+      ? cap : Math.max(0, Math.floor(Number(participantCount)) || 0);
+    const n = Math.min(cap, participants);
+    if (!loss || !n || !participants) return { killed: 0, damaged: 0 };
+    return splitExclusiveAirLoss(n,
+      (loss / participants) * CARRIER_AIR_REPAIR_BALANCE.killShare,
+      (loss / participants) * CARRIER_AIR_REPAIR_BALANCE.damageShare, rng);
+  }
+  // 損傷機を修理キューへ入れる。kind='ship' は案A2、'base' は第1段階の値。
+  function enqueueAirRepairDamage(holder, damagedByKey, kind = 'ship', rngFn = null) {
+    const result = { damaged: 0, light: 0, heavy: 0, rejected: 0, rejectedByKey: {} };
+    if (!holder || typeof holder !== 'object') return result;
+    const rng = typeof rngFn === 'function' ? rngFn : global.SolomonRng.randomOrFallback;
+    const isShip = kind === 'ship';
+    const queue = isShip ? normalizeShipAirRepairQueue(holder) : normalizeAirRepairQueue(holder);
+    const queueMaxTotal = isShip ? shipAirRepairQueueMaxTotal(holder) : AIR_REPAIR_BALANCE.queueMaxTotal;
+    let queueTotal = queue.reduce((a, e) => a + e.count, 0);
+    const types = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
+    const lightShare = isShip ? CARRIER_AIR_REPAIR_BALANCE.lightShare : AIR_REPAIR_BALANCE.lightShare;
+    Object.entries(damagedByKey || {}).forEach(([k, cntRaw]) => {
+      const rawN = Number(cntRaw);
+      const cnt = Number.isFinite(rawN) ? Math.max(0, Math.floor(rawN)) : 0;
+      if (!cnt) return;
+      // 未知機種・総量上限超過は投入せず呼び出し側へ返す。投入後に次回
+      // 正規化で無言で消える形にしない（監査2026-12-27）。
+      if (types && !Object.hasOwn(types, k)) {
+        result.rejected += cnt; result.rejectedByKey[k] = (result.rejectedByKey[k] || 0) + cnt;
+        return;
+      }
+      for (let i = 0; i < cnt; i++) {
+        if (queueTotal >= queueMaxTotal) {
+          result.rejected++; result.rejectedByKey[k] = (result.rejectedByKey[k] || 0) + 1;
+          continue;
+        }
+        const light = rng() < lightShare;
+        const severity = light ? 'light' : 'heavy';
+        const turnsLeft = light ? 1 : (isShip ? CARRIER_AIR_REPAIR_BALANCE.heavyTurns
+          : AIR_REPAIR_BALANCE.heavyTurnsMin + Math.floor(rng() * (AIR_REPAIR_BALANCE.heavyTurnsMax - AIR_REPAIR_BALANCE.heavyTurnsMin + 1)));
+        result.damaged++; if (light) result.light++; else result.heavy++;
+        queueTotal++;
+        const hit = queue.find((e) => e.key === k && e.severity === severity && e.turnsLeft === turnsLeft && !e.started);
+        if (hit) hit.count++; else queue.push({ key: k, severity, turnsLeft, count: 1, started: false });
+      }
+    });
+    if (queue.length) holder.airRepairQueue = queue; else delete holder.airRepairQueue;
+    return result;
+  }
+  const shipAirCapOf = (ship) => {
+    const api = global.SolomonShips;
+    const cap = api?.shipAirCap ? api.shipAirCap(ship) : (api?.SHIP_CLASSES?.[ship?.classKey]?.airCap || 0);
+    return Math.max(0, Math.floor(Number(cap)) || 0);
+  };
+  // 艦キューの総量上限。搭載上限が正の艦は搭載上限まで（上限1の艦に
+  // 修理中24機が残る改竄状態を許さない）。改装工事中は変換完了時の
+  // 備蓄退避で超過分を解消するため、工事中だけ下限24で保持する。
+  // 搭載上限0（諸元未確定・特殊艦）は従来の下限24を残す。
+  const shipAirRepairQueueMaxTotal = (ship) => {
+    const cap = shipAirCapOf(ship);
+    if (cap <= 0 || ship?.refitJob) return Math.max(24, cap);
+    return cap;
+  };
+  function normalizeShipAirRepairQueue(ship) {
+    if (!ship || typeof ship !== 'object') return [];
+    return normalizeAirRepairQueue(ship, {
+      queueMaxTotal: shipAirRepairQueueMaxTotal(ship),
+      heavyTurnsMin: CARRIER_AIR_REPAIR_BALANCE.heavyTurns,
+      heavyTurnsMax: CARRIER_AIR_REPAIR_BALANCE.heavyTurns
+    });
+  }
+  const shipAirHeldCount = (ship) => Object.values(ship?.airUnits || {})
+    .reduce((a, c) => a + airCountOf(c), 0) + airRepairQueueCount(ship);
+  const shipAirRepairCapacityOf = (ship) => 1 + Math.floor(shipAirCapOf(ship) / 24);
+  const shipAirSparePartsCap = (ship) => {
+    const cap = shipAirCapOf(ship);
+    if (cap <= 0) return { aluminum: 0, iron: 0 };
+    // 小搭載艦でも重損傷1機分（アルミ2・鉄鋼1）は積める下限を付ける。
+    // 下限がないと搭載上限11以下の104艦級で重損傷が永久に着手できない
+    // （監査2026-12-27）。
+    return {
+      aluminum: Math.max(CARRIER_AIR_REPAIR_BALANCE.heavyCost.aluminum, Math.floor(cap / 6)),
+      iron: Math.max(CARRIER_AIR_REPAIR_BALANCE.heavyCost.iron, Math.floor(cap / 12))
+    };
+  };
+  // 予備部品ストックの正規化。欠落（旧セーブ・新規艦）は満載として扱う
+  // （出港時に積み込んだ予備部品）。異常値は上限へ丸める。
+  function ensureShipAirSpareParts(ship) {
+    const cap = shipAirSparePartsCap(ship);
+    if (!ship.airSpareParts || typeof ship.airSpareParts !== 'object') {
+      ship.airSpareParts = { ...cap };
+    } else if (Array.isArray(ship.airSpareParts)) {
+      // 配列は旧セーブの欠落ではなく破損値。満載へ戻さず空として扱う。
+      ship.airSpareParts = { aluminum: 0, iron: 0 };
+    } else {
+      ['aluminum', 'iron'].forEach((k) => {
+        const v = Number(ship.airSpareParts[k]);
+        ship.airSpareParts[k] = Number.isFinite(v) ? Math.min(cap[k], Math.max(0, Math.floor(v))) : cap[k];
+      });
+    }
+    return ship.airSpareParts;
+  }
+  // 入港時の自動補充: 港在庫から上限まで移す（港在庫が無ければその分だけ）。
+  function replenishShipAirSpareParts(ship, base) {
+    if (!ship || ship.sunk || !base) return { aluminum: 0, iron: 0 };
+    const stock = ensureShipAirSpareParts(ship), cap = shipAirSparePartsCap(ship), moved = {};
+    ['aluminum', 'iron'].forEach((k) => {
+      const need = Math.max(0, cap[k] - stock[k]);
+      const take = Math.min(need, Math.max(0, Math.floor(Number(base[k])) || 0));
+      if (take > 0) { base[k] = Math.max(0, (base[k] || 0) - take); stock[k] += take; }
+      moved[k] = take;
+    });
+    return moved;
+  }
+  // 甲板・格納被弾: 格納火災の段階に応じて艦内搭載機（稼働機のみ。
+  // 修理中機は再攻撃対象外の第1段階方針を継承）を撃破／損傷へ分ける。
+  function applyCarrierDeckDamage(ship, fireStage, rngFn = null) {
+    const result = { destroyed: 0, damaged: 0, light: 0, heavy: 0, onboardBefore: 0, rejected: 0 };
+    if (!ship || ship.sunk || !ship.airUnits || typeof ship.airUnits !== 'object') return result;
+    const stage = Math.min(2, Math.max(0, Math.floor(Number(fireStage)) || 0));
+    if (stage <= 0) return result;
+    // 格納区画は前後2つあり、区画ごとに全搭載機へ判定すると仕様の約2倍に
+    // なる。艦単位で適用済み最大段階を保持し、1→2へ進んだ場合は累計
+    // （撃破12%・損傷25%）へ届く増分だけを無事な残機へ判定する。
+    // 鎮火で適用済み段階は消える（data/ships.js の鎮火・修理完了側）。
+    const appliedRaw = Number(ship.airDeckFireStageApplied);
+    const applied = Number.isFinite(appliedRaw) ? Math.min(2, Math.max(0, Math.floor(appliedRaw))) : 0;
+    if (stage <= applied) return result;
+    const rates = applied >= 1 && stage >= 2
+      ? {
+          kill: (CARRIER_AIR_REPAIR_BALANCE.deckFire2.kill - CARRIER_AIR_REPAIR_BALANCE.deckFire1.kill)
+            / (1 - CARRIER_AIR_REPAIR_BALANCE.deckFire1.kill - CARRIER_AIR_REPAIR_BALANCE.deckFire1.damage),
+          damage: (CARRIER_AIR_REPAIR_BALANCE.deckFire2.damage - CARRIER_AIR_REPAIR_BALANCE.deckFire1.damage)
+            / (1 - CARRIER_AIR_REPAIR_BALANCE.deckFire1.kill - CARRIER_AIR_REPAIR_BALANCE.deckFire1.damage)
+        }
+      : stage >= 2 ? CARRIER_AIR_REPAIR_BALANCE.deckFire2 : CARRIER_AIR_REPAIR_BALANCE.deckFire1;
+    ship.airDeckFireStageApplied = stage;
+    const rng = typeof rngFn === 'function' ? rngFn : global.SolomonRng.randomOrFallback;
+    const damagedByKey = {};
+    Object.entries(ship.airUnits).forEach(([k, cntRaw]) => {
+      const cnt = airCountOf(cntRaw);
+      result.onboardBefore += cnt;
+      let lost = 0, hurt = 0;
+      for (let i = 0; i < cnt; i++) {
+        const r = rng();
+        if (r < rates.kill) lost++;
+        else if (r < rates.kill + rates.damage) hurt++;
+      }
+      if (lost + hurt > 0) {
+        const rawN = Number(cntRaw);
+        ship.airUnits[k] = Number.isFinite(rawN) ? Math.max(0, rawN - lost - hurt) : Math.max(0, cnt - lost - hurt);
+      }
+      result.destroyed += lost;
+      if (hurt > 0) damagedByKey[k] = hurt;
+    });
+    const enq = enqueueAirRepairDamage(ship, damagedByKey, 'ship', rng);
+    result.damaged = enq.damaged; result.light = enq.light; result.heavy = enq.heavy;
+    result.rejected = enq.rejected || 0;
+    // キュー上限・未知機種で入れられなかった分は艦内へ戻し、無言で消さない。
+    Object.entries(enq.rejectedByKey || {}).forEach(([k, n]) => {
+      if (n > 0) ship.airUnits[k] = (ship.airUnits[k] || 0) + n;
+    });
+    return result;
+  }
+  // 次ターン復帰見込み（UI用・状態は変えない）。軽は枠外で全機、
+  // 重は枠・部品の範囲で残り1ターンの着手済み分のみ。
+  function shipAirRepairNextTurnReturnCount(ship) {
+    if (!ship || ship.sunk || !Array.isArray(ship.airRepairQueue)) return 0;
+    // 発着不能艦は修理が止まるため復帰見込みも出さない（実処理と一致）。
+    const shipApi = global.SolomonShips;
+    if (shipApi?.getShipEffectiveStats && !shipApi.getShipEffectiveStats(ship).canOperateAircraft) return 0;
+    // 正規化済みキューの写しで模擬し、未着手・残り1ターンの重損傷など
+    // 通常経路で生じない状態も実処理と同じ形へ寄せる。元の状態は変えない。
+    const probe = { ...ship, airRepairQueue: ship.airRepairQueue.map((e) => (e && typeof e === 'object' ? { ...e } : e)) };
+    const queue = normalizeShipAirRepairQueue(probe);
+    const capParts = shipAirSparePartsCap(ship);
+    const rawParts = ship.airSpareParts;
+    const stock = rawParts && typeof rawParts === 'object' && !Array.isArray(rawParts)
+      ? {
+          aluminum: Number.isFinite(Number(rawParts.aluminum)) ? Math.min(capParts.aluminum, Math.max(0, Math.floor(Number(rawParts.aluminum)))) : capParts.aluminum,
+          iron: Number.isFinite(Number(rawParts.iron)) ? Math.min(capParts.iron, Math.max(0, Math.floor(Number(rawParts.iron)))) : capParts.iron
+        }
+      : Array.isArray(rawParts) ? { aluminum: 0, iron: 0 } : { ...capParts };
+    let capLeft = shipAirRepairCapacityOf(ship), done = 0;
+    const planes = [];
+    queue.forEach((e) => {
+      for (let i = 0; i < e.count; i++) planes.push({ severity: e.severity, turnsLeft: e.turnsLeft, started: e.started });
+    });
+    planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
+    planes.forEach((pl) => {
+      if (pl.severity === 'light') { if (pl.turnsLeft - 1 <= 0) done++; return; }
+      if (capLeft <= 0) return;
+      if (!pl.started) {
+        const cost = CARRIER_AIR_REPAIR_BALANCE.heavyCost;
+        if (!Object.entries(cost).every(([rk, v]) => stock[rk] >= v)) return;
+        Object.entries(cost).forEach(([rk, v]) => { stock[rk] -= v; });
+      }
+      capLeft--;
+      if (pl.turnsLeft - 1 <= 0) done++;
+    });
+    return done;
+  }
+  // 戦略ターン開始時の艦上修理進行。入港中は先に予備部品を補充する。
+  // 発着不能艦（格納潰れ・大傾斜等）は修理も止まる。戦術では進めない。
+  function processShipAirRepairTurn(fleets, baseList = bases, playerSide = 'JP', currentTurn = null) {
+    const logs = [], shipApi = global.SolomonShips;
+    const baseById = new Map((baseList || []).map((b) => [b.id, b]));
+    (fleets || []).forEach((fleet) => {
+      const docked = fleet.dockedBaseId ? baseById.get(fleet.dockedBaseId) : null;
+      (fleet.ships || []).forEach((ship) => {
+        if (!ship || ship.sunk) return;
+        if (shipAirCapOf(ship) > 0) {
+          ensureShipAirSpareParts(ship);
+          if (docked && (docked.owner === fleet.owner || docked.accessOwner === fleet.owner || isAlliedFaction(docked.owner, fleet.owner))) {
+            replenishShipAirSpareParts(ship, docked);
+          }
+        }
+        const queue = normalizeShipAirRepairQueue(ship);
+        if (!queue.length) return;
+        if (shipApi && !shipApi.getShipEffectiveStats(ship).canOperateAircraft) return; // 発着不能艦は修理停止
+        const planes = [];
+        queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started }); });
+        planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
+        let capLeft = shipAirRepairCapacityOf(ship);
+        const stock = ensureShipAirSpareParts(ship);
+        const remaining = [], doneByKey = {};
+        let done = 0, partsWaiting = 0;
+        planes.forEach((pl) => {
+          if (pl.severity === 'light') {
+            pl.turnsLeft--;
+            if (pl.turnsLeft <= 0) { done++; doneByKey[pl.key] = (doneByKey[pl.key] || 0) + 1; }
+            else remaining.push(pl);
+            return;
+          }
+          if (capLeft <= 0) { remaining.push(pl); return; }
+          if (!pl.started) {
+            const cost = CARRIER_AIR_REPAIR_BALANCE.heavyCost;
+            if (!Object.entries(cost).every(([rk, v]) => stock[rk] >= v)) { partsWaiting++; remaining.push(pl); return; }
+            Object.entries(cost).forEach(([rk, v]) => { stock[rk] -= v; });
+            pl.started = true;
+          }
+          capLeft--;
+          pl.turnsLeft--;
+          if (pl.turnsLeft <= 0) { done++; doneByKey[pl.key] = (doneByKey[pl.key] || 0) + 1; }
+          else remaining.push(pl);
+        });
+        if (done > 0) {
+          if (!ship.airUnits || typeof ship.airUnits !== 'object') ship.airUnits = {};
+          Object.entries(doneByKey).forEach(([k, v]) => { ship.airUnits[k] = (ship.airUnits[k] || 0) + v; });
+          if (fleet.owner === playerSide || isAlliedFaction(fleet.owner, playerSide)) {
+            const detail = Object.entries(doneByKey).map(([k, v]) => `${global.SolomonAircraft?.AIRCRAFT_TYPES?.[k]?.short || k} ${v}機`).join('・');
+            logs.push(`【艦載機修理完了】${ship.name}で損傷機${done}機（${detail}）の修理が完了し、稼働機へ復帰しました。`);
+          }
+        }
+        const merged = new Map();
+        remaining.forEach((pl) => {
+          const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}`;
+          const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started };
+          cur.count++; merged.set(id, cur);
+        });
+        const next = [...merged.values()];
+        if (next.length) ship.airRepairQueue = next; else delete ship.airRepairQueue;
+        const turn = Number.isFinite(Number(currentTurn)) && currentTurn !== null
+          ? Math.max(0, Math.floor(Number(currentTurn))) : null;
+        if (partsWaiting > 0 && (fleet.owner === playerSide || isAlliedFaction(fleet.owner, playerSide))) {
+          const last = Number.isFinite(Number(ship.airRepairPartsWarnTurn))
+            && ship.airRepairPartsWarnTurn !== null && ship.airRepairPartsWarnTurn !== undefined
+            ? Math.floor(Number(ship.airRepairPartsWarnTurn)) : null;
+          if (last === null || (turn !== null && (turn - last >= 5 || turn < last))) {
+            logs.push(`【艦載機修理部品不足】${ship.name}で重損傷${partsWaiting}機が予備部品不足で着手待ちです（予備部品 アルミ${stock.aluminum}・鉄鋼${stock.iron}）。アルミ・鉄鋼在庫のある自軍・同盟・使用権港へ入港すると自動補充されます。`);
+            ship.airRepairPartsWarnTurn = turn ?? 0;
+          }
+        } else if (partsWaiting <= 0) {
+          delete ship.airRepairPartsWarnTurn;
+        }
+      });
     });
     return logs;
   }
@@ -2870,8 +3201,8 @@
 
   const cloneFleetDef = (def, maxShips) => {
     const ships = (def.ships || []).map((sh) => {
-      const c = { ...sh, mods: [...(Array.isArray(sh.mods) ? sh.mods : (typeof sh.mods === 'string' && sh.mods ? [sh.mods] : []))], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, damageLedger: sh.damageLedger ? JSON.parse(JSON.stringify(sh.damageLedger)) : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
-      global.SolomonShips?.ensureShipState(c); global.SolomonAircraft?.initShipAirUnits(c, def.owner);
+      const c = { ...sh, mods: [...(Array.isArray(sh.mods) ? sh.mods : (typeof sh.mods === 'string' && sh.mods ? [sh.mods] : []))], refits: Array.isArray(sh.refits) ? [...sh.refits] : undefined, fieldMods: Array.isArray(sh.fieldMods) ? [...sh.fieldMods] : undefined, equipment: sh.equipment ? JSON.parse(JSON.stringify(sh.equipment)) : undefined, airUnits: sh.airUnits ? { ...sh.airUnits } : undefined, airRepairQueue: Array.isArray(sh.airRepairQueue) ? sh.airRepairQueue.map((e) => ({ ...e })) : undefined, airSpareParts: sh.airSpareParts && typeof sh.airSpareParts === 'object' && !Array.isArray(sh.airSpareParts) ? { ...sh.airSpareParts } : (Array.isArray(sh.airSpareParts) ? { aluminum: 0, iron: 0 } : undefined), damageLedger: sh.damageLedger ? JSON.parse(JSON.stringify(sh.damageLedger)) : undefined, parts: (sh.parts || []).map((p) => ({ ...p })) };
+      global.SolomonShips?.ensureShipState(c); global.SolomonAircraft?.initShipAirUnits(c, def.owner, def.seedInitialAir !== false); normalizeShipAirRepairQueue(c); if (c.airSpareParts) ensureShipAirSpareParts(c);
       return c;
     });
     const rawTroops = def.troopLoad !== undefined ? def.troopLoad : DEFAULT_TROOP_LOADS[def.id];
@@ -2895,6 +3226,31 @@
   const migrateRemovedIfRefits = (...a) => global.SolomonSaveMigrations.migrateRemovedIfRefits(...a);
   const migrateRemovedZeroIfRefits = migrateRemovedIfRefits;
   const migrateYamatoArmamentStages = (...a) => global.SolomonSaveMigrations.migrateYamatoArmamentStages(...a);
+  // 戦術ハンドオフの飛行中編隊・艦隊複製でも、セーブ読込と同じ正規化を通す。
+  function normalizeAirFlightCounts(fl) {
+    if (!fl || typeof fl !== 'object') return fl;
+    const types = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
+    ['squadrons', 'damagedSquadrons'].forEach((field) => {
+      const raw = fl[field];
+      const out = {};
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        Object.entries(raw).forEach(([k, v]) => {
+          if (types && !Object.hasOwn(types, k)) return;
+          const n = Number(v);
+          const count = Number.isFinite(n) ? Math.min(2000, Math.max(0, Math.floor(n))) : 0;
+          if (count > 0) out[k] = count;
+        });
+      }
+      fl[field] = out;
+    });
+    ['launchedCount', 'returnedCount'].forEach((field) => {
+      if (fl[field] !== undefined) {
+        const n = Number(fl[field]);
+        fl[field] = Number.isFinite(n) ? Math.min(4000, Math.max(0, Math.floor(n))) : 0;
+      }
+    });
+    return fl;
+  }
   function createBattleState(options = {}) {
     // 旧ハンドオフの廃止艦級は、艦隊複製時の区画生成より前に移行する。
     // 先に複製すると、未知艦級として駆逐艦layoutの区画が作られてしまう。
@@ -2911,7 +3267,7 @@
     }
     const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
     global.SolomonShips?.setEraYear?.(eraYear);
-    const nextBases = Array.isArray(options.bases) ? options.bases.map(cloneBaseObj) : createInitialBases();
+    const nextBases = Array.isArray(options.bases) ? options.bases.map((b) => cloneBaseObj({ ...b, seedInitialAir: b.seedInitialAir === true })) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);
     const factions = {};
     ALL_FACTIONS.forEach((side) => {
@@ -2924,15 +3280,15 @@
       eraYear, eraMonth, playerSide, strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN, factions,
       intelCatalog: ensureIntelCatalog(options.intelCatalog), bases,
       withdrawalZones: Array.isArray(options.withdrawalZones) ? JSON.parse(JSON.stringify(options.withdrawalZones)) : JSON.parse(JSON.stringify(DEFAULT_WITHDRAWAL_ZONES)),
-      fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef(f, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : createInitialFleets(eraYear, factions),
-      withdrawnFleets: Array.isArray(options.withdrawnFleets) ? JSON.parse(JSON.stringify(options.withdrawnFleets)) : [],
-      airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)) : [],
+      fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef({ ...f, seedInitialAir: f.seedInitialAir === true }, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : createInitialFleets(eraYear, factions),
+      withdrawnFleets: Array.isArray(options.withdrawnFleets) ? options.withdrawnFleets.map((f) => cloneFleetDef({ ...f, seedInitialAir: false }, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : [],
+      airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)).map(normalizeAirFlightCounts) : [],
       combatMarkers: Array.isArray(options.combatMarkers) ? JSON.parse(JSON.stringify(options.combatMarkers)) : [],
       aiMemory: options.aiMemory ? JSON.parse(JSON.stringify(options.aiMemory)) : {},
       // 戦術マップ移行（docs/tactical-battle-transition-design.md）用。欠落しても動作する
       encounter: options.encounter ? JSON.parse(JSON.stringify(options.encounter)) : null,
       tacticalCenter: options.tacticalCenter ? { ...options.tacticalCenter } : null,
-      pendingReinforcements: Array.isArray(options.pendingReinforcements) ? JSON.parse(JSON.stringify(options.pendingReinforcements)) : [],
+      pendingReinforcements: Array.isArray(options.pendingReinforcements) ? options.pendingReinforcements.map((f) => cloneFleetDef({ ...f, seedInitialAir: false }, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : [],
       battleLog: Array.isArray(options.battleLog) ? [...options.battleLog] : [],
       beforeSnapshot: options.beforeSnapshot ? JSON.parse(JSON.stringify(options.beforeSnapshot)) : null,
       // 戦略時刻⇔戦術時刻の換算基準（戦略 currentTurn*72）と増援艦隊ID（作戦報告の除外用）
@@ -3226,7 +3582,7 @@
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
-    AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn,
+    AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,
     RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck, riverPortFrozen, riverFrozenReason,

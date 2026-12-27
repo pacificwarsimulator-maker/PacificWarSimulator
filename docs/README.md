@@ -323,3 +323,9 @@
 - [a4n-art-register-2026-12-27.md](a4n-art-register-2026-12-27.md)
 
 - [a4n-art-audit-2026-12-27.md](a4n-art-audit-2026-12-27.md)
+
+- [carrier-damage-repair-prototype-2026-12-27.md](carrier-damage-repair-prototype-2026-12-27.md)
+
+- [carrier-damage-repair-2026-12-27.md](carrier-damage-repair-2026-12-27.md)
+
+- [carrier-damage-repair-audit-2026-12-27.md](carrier-damage-repair-audit-2026-12-27.md)

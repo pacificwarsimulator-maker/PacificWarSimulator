@@ -1213,7 +1213,7 @@
               const sc = global.SolomonShips?.SHIP_CLASSES?.[sh.classKey];
               if (!global.SolomonConstants.CARRIER_ROLES.includes(sc?.role)) return;
               const cap = global.SolomonShips?.shipAirCap?.(sh) ?? Math.max(0, sc?.airCap || 0);
-              const cur = Object.values(sh.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+              const cur = global.SolomonLogistics?.shipAirHeldCount ? global.SolomonLogistics.shipAirHeldCount(sh) : Object.values(sh.airUnits || {}).reduce((a, c) => a + (c || 0), 0); // 修理中機も保有
               const move = Math.min(left, Math.max(0, cap - cur), factionAirRoom);
               if (move > 0) {
                 if (!sh.airUnits) sh.airUnits = {};
@@ -1314,10 +1314,15 @@
     const poolAir = Object.values(pool.aircraft || {}).reduce((a, c) => a + (c || 0), 0);
     const obsoleteAge = side === 'UK'
       ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5) : 7;
+    const isObsoleteAirKey = (k) => ((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge);
     const obsoleteAir = (strategicState.bases || []).filter((b) => b.owner === side)
       .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
-        x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge) ? Math.max(0, n || 0) : 0), 0)
-        + (b.airRepairQueue || []).reduce((x, e) => x + (((airApi?.AIRCRAFT_TYPES?.[e.key]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge) ? Math.max(0, e.count || 0) : 0), 0), 0); // 修理中の旧式機も置換需要に数える
+        x + (isObsoleteAirKey(k) ? Math.max(0, n || 0) : 0), 0)
+        + (b.airRepairQueue || []).reduce((x, e) => x + (isObsoleteAirKey(e.key) ? Math.max(0, e.count || 0) : 0), 0), 0)
+      + (strategicState.fleets || []).filter((f) => f.owner === side)
+        .reduce((a, f) => a + (f.ships || []).filter((sh) => !sh.sunk).reduce((x, sh) =>
+          x + Object.entries(sh.airUnits || {}).reduce((y, [k, n]) => y + (isObsoleteAirKey(k) ? Math.max(0, n || 0) : 0), 0)
+          + (sh.airRepairQueue || []).reduce((y, e) => y + (isObsoleteAirKey(e.key) ? Math.max(0, e.count || 0) : 0), 0), 0), 0); // 基地・艦上とも修理中の旧式機を置換需要に数える
     const replacementCap = side === 'UK'
       ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementDemandCap ?? 36) : 24;
     let airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(replacementCap, obsoleteAir);
@@ -1342,7 +1347,7 @@
     (strategicState.bases || []).filter((b) => b.owner === side)
       .forEach((b) => { Object.entries(b.airUnits || {}).forEach(([k, n]) => addAirCount(k, n)); (b.airRepairQueue || []).forEach((e) => addAirCount(e.key, e.count)); }); // 修理中機も保有として数え過剰生産を防ぐ
     (strategicState.fleets || []).filter((f) => f.owner === side)
-      .forEach((f) => (f.ships || []).forEach((sh) => Object.entries(sh.airUnits || {}).forEach(([k, n]) => addAirCount(k, n))));
+      .forEach((f) => (f.ships || []).filter((sh) => !sh.sunk).forEach((sh) => { Object.entries(sh.airUnits || {}).forEach(([k, n]) => addAirCount(k, n)); (sh.airRepairQueue || []).forEach((e) => addAirCount(e.key, e.count)); })); // 艦上修理中機も保有（沈没艦は除く）
     Object.entries(pool.aircraft || {}).forEach(([k, n]) => addAirCount(k, n));
     queued.filter((q) => q.kind === 'aircraft').forEach((q) => addAirCount(q.itemKey, q.lotSize));
     ukQueued.filter((j) => j.kind === 'aircraft').forEach((j) => addAirCount(j.itemKey, j.lotSize));

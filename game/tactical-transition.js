@@ -108,10 +108,11 @@ if (!parts.length) return sh?.sunk? 100: 0;
 const avg = parts.reduce((s, p) => s + Math.max(0, Math.min(100, p.hp?? 100)), 0) / parts.length;
 return Math.round(100 - avg);
 }
-function airCount(units) { return Object.values(units || {}).reduce((s, c) => s + (c || 0), 0);}
+function airCount(units) { return Object.values(units || {}).reduce((s, c) => s + (Number.isFinite(c) ? Math.min(2000, Math.max(0, c)) : 0), 0); }
 // 拠点の保有機数（稼働＋修理中）。作戦報告の喪失差分では、戦闘中に損傷して
 // 修理キューへ移った機を喪失と数えないよう前後とも保有で数える（監査2026-12-27）
 function baseAirHeld(b) { return airCount(b?.airUnits) + (Array.isArray(b?.airRepairQueue) ? b.airRepairQueue : []).reduce((s, e) => s + (Number.isFinite(e?.count) ? Math.max(0, e.count) : 0), 0); }
+function shipAirHeld(sh) { return airCount(sh?.airUnits) + (Array.isArray(sh?.airRepairQueue) ? sh.airRepairQueue : []).reduce((s, e) => s + (Number.isFinite(e?.count) ? Math.max(0, e.count) : 0), 0); } // 艦も保有基準（第2段階）
 
 // 艦の突き合わせキー。艦隊IDを含めないため分離・統合でも沈没誤判定にならず、
 // 同名同艦級は出現順の連番で区別する
@@ -131,7 +132,7 @@ return out;
 // 誤判定される。同名同艦級は出現順の連番で対応付ける）。
 function snapshotEncounter(fleets, bases, enc) {
 const ships = {}, air = {};
-(fleets || []).forEach((f) => { air[`fleet:${f.id}`] = (f.ships || []).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
+(fleets || []).forEach((f) => { air[`fleet:${f.id}`] = (f.ships || []).filter((sh) => !sh.sunk).reduce((sum, sh) => sum + shipAirHeld(sh), 0); }); // 戦闘前から沈没していた艦は損失に数えない
 keyedShips(fleets).forEach(({ key, fleet, sh }) => {
 ships[key] = { fleetShort: fleet.short, owner: fleet.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk), ledger: clone(sh.damageLedger || {}) };
 });
@@ -434,17 +435,25 @@ const bandRank = (r) => ({ '沈没': 4, '大破級': 3, '中破級': 2, '小破�
 rows.sort((x, y) => bandRank(y) - bandRank(x) || String(x.name).localeCompare(String(y.name), 'ja'));
 // 航空機喪失: 離脱艦隊の搭載機と飛行中の機体は喪失に数えず、増援分で相殺もしない
 let airBefore = 0, airAfter = 0;
-Object.values(before?.air || {}).forEach((v) => { airBefore += v; });
+Object.values(before?.air || {}).forEach((v) => { airBefore += Number.isFinite(v) ? Math.max(0, v) : 0; });
 const beforeFleetIds = new Set(before?.fleetIds || enc.fleetIds || []);
 const beforeBaseIds = new Set(before?.baseIds || enc.baseIds || []);
-afterFleets.forEach((f) => { airAfter += (f.ships || []).filter((sh) => !sh.sunk).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
-(tac.bases || []).filter((b) => beforeBaseIds.has(b.id)).forEach((b) => { airAfter += baseAirHeld(b); });
-const afterFleetIds = new Set(afterFleets.map((f) => f.id));
+// 増援機が参加基地・艦隊へ着陸しても参加部隊の損失を相殺しないよう、
+// 部隊ごとに戦闘前保有を上限として数える（監査2026-12-27）。
+afterFleets.filter((f) => beforeFleetIds.has(f.id)).forEach((f) => {
+const after = (f.ships || []).filter((sh) => !sh.sunk).reduce((sum, sh) => sum + shipAirHeld(sh), 0);
+airAfter += Math.min(after, before?.air?.[`fleet:${f.id}`] ?? after);
+});
+(tac.bases || []).filter((b) => beforeBaseIds.has(b.id)).forEach((b) => {
+const after = baseAirHeld(b);
+airAfter += Math.min(after, before?.air?.[`base:${b.id}`] ?? after);
+});
 (tac.airFlights || []).forEach((fl) => {
-if (beforeFleetIds.has(fl.originId) || beforeBaseIds.has(fl.originId) || afterFleetIds.has(fl.originId)) {
-airAfter += airCount(fl.squadrons);
+if (beforeFleetIds.has(fl.originId) || beforeBaseIds.has(fl.originId)) {
+airAfter += airCount(fl.squadrons) + airCount(fl.damagedSquadrons);
 }
 });
+airAfter = Math.min(airAfter, airBefore);
 const sideA = enc.sideAOwners?.length ? enc.sideAOwners : null, sideB = enc.sideBOwners?.length ? enc.sideBOwners : null;
 const inSide = (r, owners, alliance) => owners ? owners.includes(r.owner) : logi.getAllianceKey(r.owner) === alliance;
 const sunkBy = (owners, alliance) => rows.filter((r) => r.verdict === '沈没' && inSide(r, owners, alliance)).length;
@@ -474,7 +483,7 @@ if (!base || (base.airbaseLv || 0) <= 0) return false;
 if (airApi?.returnAirToSource) return airApi.returnAirToSource('base', base, squadrons);
 if (!base.airUnits) base.airUnits = {};
 let room = Math.max(0, (base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : 12)
-  - Object.values(base.airUnits).reduce((a, c) => a + Math.max(0, c || 0), 0));
+  - baseAirHeld(base)); // 修理中機も保有に数える
 let all = true;
 Object.entries(squadrons || {}).forEach(([k, cnt]) => {
   if (cnt <= 0) return;
@@ -490,20 +499,30 @@ if (airApi?.returnAirToSource) return airApi.returnAirToSource('fleet', fleet, s
 return false;
 };
 flights.forEach((fl) => {
-if (airCount(fl.squadrons) <= 0) return;
+if (airCount(fl.squadrons) + airCount(fl.damagedSquadrons) <= 0) return;
 const originFleet = fl.originType === 'fleet' ? tacFleets.find((f) => f.id === fl.originId) : null;
 const originBase = fl.originType === 'base' ? (tac.bases || []).find((b) => b.id === fl.originId) : null;
-if (originFleet && addToFleet(originFleet, fl.squadrons)) return;
-if (originBase && originBase.owner === fl.owner && addToBase(originBase, fl.squadrons)) return;
+const landDamaged = (type, unit) => !fl.damagedSquadrons || airCount(fl.damagedSquadrons) <= 0
+  || Boolean(airApi?.returnDamagedAirToSource?.(type, unit, fl.damagedSquadrons));
+// 損傷機を先に収容し、稼働機が溢れても損傷機の着陸機会を失わない。
+// 短絡評価で片方だけ試す形にしない（監査2026-12-27）。
+const tryLand = (type, unit) => {
+const damagedOk = landDamaged(type, unit);
+const healthyOk = type === 'fleet' ? addToFleet(unit, fl.squadrons) : addToBase(unit, fl.squadrons);
+return damagedOk && healthyOk;
+};
+if (originFleet && tryLand('fleet', originFleet)) return;
+if (originBase && originBase.owner === fl.owner && tryLand('base', originBase)) return;
 // 母艦喪失・基地陥落時は最寄りの味方航空基地へ退避帰還
 const logi = getLogi();
 const rescue = (tac.bases || [])
 .filter((b) => (b.owner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (b.airbaseLv || 0) > 0)
 .sort((a, b) => logi.calcNauticalMiles(fl.lat, fl.lon, a.lat, a.lon) - logi.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon))[0];
-if (rescue && addToBase(rescue, fl.squadrons)) return;
+if (rescue && tryLand('base', rescue)) return;
 // 収容先が戦域内にない場合は戦略側の飛行中リストへ引き継ぐ（消滅させない）
 if (!Array.isArray(state.airFlights)) state.airFlights = [];
 const carried = clone(fl);
+getLogi().normalizeAirFlightCounts?.(carried);
 carried.status = 'returning';
 state.airFlights.push(carried);
 });
@@ -526,6 +545,15 @@ const nearestZoneId = (lat, lon) => (global.SolomonStrategicWorld?.STRATEGIC_SEA
 .map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) })).sort((a, b) => a.d - b.d)[0]?.z.id || null;
 // 戦術艦隊の状態を戦略艦隊へ写す（時刻は戦略スケールへ逆換算）
 const writeFleet = (sf, tf, alive) => {
+(alive || []).forEach((sh) => {
+getLogi().normalizeShipAirRepairQueue?.(sh); // 戦術側改竄・破損でも異常キューを持ち込まない
+if (sh.airSpareParts) getLogi().ensureShipAirSpareParts?.(sh);
+if (sh.airDeckFireStageApplied !== undefined) {
+const stage = Math.floor(Number(sh.airDeckFireStageApplied));
+if (Number.isFinite(stage) && stage > 0) sh.airDeckFireStageApplied = Math.min(2, stage);
+else delete sh.airDeckFireStageApplied;
+}
+});
 const c = clone(tf);
 convertUnitTimesToStrategic(c, state, timeBaseHour, tacEndTurn);
 Object.assign(sf, {
