@@ -2826,5 +2826,191 @@ try {
     && kindOf('jakarta').prestige === 1);
 } catch (e) { check('AI人間らしさ第1段階回帰', false, e.stack); }
 
+try {
+  // AI人間らしさ第2段階回帰（2026-12-27）: 学習・戦訓接続・推定偏りの勝敗連動
+  const aiL = globalThis.SolomonStrategicAI;
+  const stL = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stL.eraYear = 1942; stL.currentTurn = 500;
+  const jpBefore = aiL.aiPersonality(stL, 'JP', { eraYear: 1942, scale: 1 });
+  // 失敗を重ねると慎重さ・補給配慮・連携が増え、過信・分散・反応遅延が減る
+  for (let i = 0; i < 6; i++) aiL.recordAiLearning(stL, 'JP', 'failure', 1);
+  const jpAfterFail = aiL.aiPersonality(stL, 'JP', { eraYear: 1942, scale: 1 });
+  check('AI学習: 失敗で慎重さ・補給配慮・連携が増え過信と推定過小が和らぐ',
+    jpAfterFail.caution > jpBefore.caution
+    && jpAfterFail.logisticsCare > jpBefore.logisticsCare
+    && jpAfterFail.coordination > jpBefore.coordination
+    && jpAfterFail.overconfidence < jpBefore.overconfidence
+    && jpAfterFail.dispersion < jpBefore.dispersion
+    && jpAfterFail.reactionDelay < jpBefore.reactionDelay
+    && aiL.aiEstimateBiasMul(jpAfterFail) > aiL.aiEstimateBiasMul(jpBefore),
+    JSON.stringify({ before: jpBefore, after: jpAfterFail }));
+  // 学習上限: 何度失敗しても補正は上限内・国らしさ（資源執着等）は残る
+  for (let i = 0; i < 40; i++) aiL.recordAiLearning(stL, 'JP', 'failure', 2);
+  const jpCapped = aiL.aiPersonality(stL, 'JP', { eraYear: 1942, scale: 1 });
+  check('AI学習: 補正に上限があり国らしさが消えない',
+    stL.aiLearning.JP.caution <= aiL.AI_LEARNING_CAPS.caution + 1e-9
+    && stL.aiLearning.JP.logistics <= aiL.AI_LEARNING_CAPS.logistics + 1e-9
+    && jpCapped.resource === 0.85 && jpCapped.holdfast === 0.70
+    && jpCapped.logisticsCare < 0.1,
+    JSON.stringify({ entry: stL.aiLearning.JP, p: jpCapped }));
+  // 成功で勢いと過信が増え、推定は過小寄りになる
+  const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stW.eraYear = 1942; stW.currentTurn = 500;
+  const usBefore = aiL.aiPersonality(stW, 'US', { eraYear: 1942, scale: 1 });
+  for (let i = 0; i < 6; i++) aiL.recordAiLearning(stW, 'US', 'success', 1);
+  const usAfterWin = aiL.aiPersonality(stW, 'US', { eraYear: 1942, scale: 1 });
+  check('AI学習: 成功で勢いと過信が増え推定が過小寄りになる',
+    usAfterWin.learningMomentum > 0.3
+    && usAfterWin.overconfidence > usBefore.overconfidence
+    && aiL.aiEstimateBiasMul(usAfterWin) < aiL.aiEstimateBiasMul(usBefore),
+    JSON.stringify({ before: usBefore, after: usAfterWin }));
+  // 学習速度: 米国（速い）は満州国（遅い）より1回の失敗で大きく動く
+  const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stS.eraYear = 1942; stS.currentTurn = 500;
+  aiL.recordAiLearning(stS, 'US', 'failure', 1);
+  aiL.recordAiLearning(stS, 'MAN', 'failure', 1);
+  check('AI学習: 学習速度の高い国ほど経験で大きく動く',
+    stS.aiLearning.US.caution > stS.aiLearning.MAN.caution * 1.5,
+    JSON.stringify({ us: stS.aiLearning.US, man: stS.aiLearning.MAN }));
+  // 戦訓接続と自軍損害の検出（初回は基準記録のみ、二重記録しない）
+  const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stD.eraYear = 1942; stD.currentTurn = 500;
+  aiL.observeAiLearning(stD);
+  const baseDoc = stD.aiLearning.US.seenDoctrines;
+  stD.factions.US.unlockedDoctrines = [...(stD.factions.US.unlockedDoctrines || []), 'test_doc_1'];
+  aiL.observeAiLearning(stD);
+  const coordAfterDoc = stD.aiLearning.US.coordination;
+  aiL.observeAiLearning(stD); // 再呼び出しで二重記録しない
+  const coordNoDouble = stD.aiLearning.US.coordination;
+  stD.sunkShipRecords = [...(stD.sunkShipRecords || []),
+    { owner: 'US', ship: { classKey: 't2_tanker_ao' } }];
+  aiL.observeAiLearning(stD);
+  check('AI学習: 戦訓取得と自軍輸送船損失を検出して学び二重記録しない',
+    coordAfterDoc > 0 && coordNoDouble === coordAfterDoc
+    && stD.aiLearning.US.seenDoctrines === baseDoc + 1
+    && stD.aiLearning.US.logistics > 0 && stD.aiLearning.US.losses >= 1,
+    JSON.stringify(stD.aiLearning.US));
+  // 委任側は学習補正も偏差スケーリングの内側で抑えられる
+  const jpDelegatedLearned = aiL.aiPersonality(stL, 'JP', { eraYear: 1942 });
+  check('AI学習: 委任側は学習による変化も敵側より小さい',
+    Math.abs(jpDelegatedLearned.caution - jpBefore.caution * 0.5)
+      < Math.abs(jpCapped.caution - jpBefore.caution),
+    JSON.stringify({ delegated: jpDelegatedLearned, enemy: jpCapped }));
+  // 時間経過で勢いは薄れる
+  const stT = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stT.eraYear = 1942; stT.currentTurn = 500;
+  for (let i = 0; i < 6; i++) aiL.recordAiLearning(stT, 'US', 'success', 1);
+  const momNow = aiL.aiPersonality(stT, 'US', { eraYear: 1942, scale: 1 }).learningMomentum;
+  stT.currentTurn = 500 + 120;
+  const momLater = aiL.aiPersonality(stT, 'US', { eraYear: 1942, scale: 1 }).learningMomentum;
+  check('AI学習: 直近の勝敗ほど効き古い勢いは薄れる',
+    momLater < momNow * 0.4 && momLater > 0, `now=${momNow} later=${momLater}`);
+  // セーブ往復で学習状態が残り形式v3不変・異常値は正規化される
+  const rawL = api.exportStrategicSaveData(stL);
+  const backL = api.importStrategicSaveData(rawL);
+  check('AI学習: セーブ往復で学習状態が維持され形式v3が不変',
+    backL.saveFormatVersion === 3
+    && Math.abs(backL.aiLearning.JP.caution - stL.aiLearning.JP.caution) < 1e-9
+    && backL.aiLearning.JP.losses === stL.aiLearning.JP.losses,
+    JSON.stringify(backL.aiLearning?.JP));
+  const wikiSrcL = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('AI学習: wikiに学習の説明がある', wikiSrcL.includes('経験からも学びます'));
+  // 監査2026-12-27: 沈没学習の実経路（戦術抽出→沈没→書き戻し→観測）
+  const ttL = globalThis.SolomonTacticalTransition;
+  const stR = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stR.eraYear = 1942; stR.eraMonth = 8; stR.currentTurn = 500;
+  globalThis.SolomonHistorical.setPair(stR, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
+  const jpR = stR.fleets.find((f) => f.owner === 'JP' && f.type !== 'TP' && (f.ships || []).some((sh) => !sh.sunk));
+  const usR = stR.fleets.find((f) => f.owner === 'US' && f.type !== 'TP' && (f.ships || []).filter((sh) => !sh.sunk).length >= 2);
+  jpR.dockedBaseId = null; jpR.lat = 0; jpR.lon = 160; jpR.waypoints = [];
+  usR.dockedBaseId = null; usR.lat = 0.5; usR.lon = 160.5; usR.waypoints = [];
+  aiL.observeAiLearning(stR); // 基準記録
+  const encR = ttL.detectEncounters(stR).find((e) => e.fleetIds.includes(jpR.id) && e.fleetIds.includes(usR.id));
+  const tacR = ttL.extractEncounter(stR, encR);
+  const tacUsR = tacR.fleets.find((f) => f.id === usR.id);
+  tacUsR.ships[0].sunk = true;
+  ttL.recordSunkShips(tacR, tacUsR);
+  tacUsR.ships = tacUsR.ships.filter((sh) => !sh.sunk);
+  ttL.applyOutcome(stR, tacR);
+  aiL.observeAiLearning(stR);
+  check('AI学習監査: 戦術沈没が台帳へ統合され損害学習が発火する',
+    (stR.sunkShipRecords || []).some((r) => r.owner === 'US' && r.encounterId === encR.id)
+    && stR.aiLearning.US.losses >= 1 && stR.aiLearning.US.caution > 0,
+    JSON.stringify({ records: stR.sunkShipRecords, us: stR.aiLearning.US }));
+  check('AI学習監査: 学習状態が戦術状態へ引き継がれる',
+    Boolean(tacR.aiLearning) && tacR.aiLearningTurnBase === 500,
+    JSON.stringify({ base: tacR.aiLearningTurnBase }));
+  // 戦略側沈没（空襲・火災進行）の同期
+  const ukFleetR = stR.fleets.find((f) => f.owner === 'UK' && (f.ships || []).some((sh) => !sh.sunk));
+  ukFleetR.ships.find((sh) => !sh.sunk).sunk = true;
+  aiL.observeAiLearning(stR);
+  check('AI学習監査: 戦略側で沈んだ艦も台帳へ同期され学ぶ',
+    (stR.sunkShipRecords || []).some((r) => r.owner === 'UK')
+    && stR.aiLearning.UK.losses >= 1,
+    JSON.stringify(stR.aiLearning.UK));
+  // 部分エントリのNaN汚染・無効化バースト・戦訓再取得
+  const stP2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stP2.eraYear = 1942; stP2.currentTurn = 500;
+  stP2.aiLearning = { US: { caution: 0.1 } };
+  aiL.recordAiLearning(stP2, 'US', 'failure', 1);
+  check('AI学習監査: 部分エントリでもNaNにならない',
+    Number.isFinite(stP2.aiLearning.US.logistics) && Number.isFinite(stP2.aiLearning.US.losses),
+    JSON.stringify(stP2.aiLearning.US));
+  aiL.observeAiLearning(stP2);
+  const coordBase = stP2.aiLearning.US.coordination;
+  stP2.factions.US.unlockedDoctrines = [...(stP2.factions.US.unlockedDoctrines || []), 'audit_doc'];
+  aiL.observeAiLearning(stP2);
+  const coordOnce = stP2.aiLearning.US.coordination;
+  stP2.factions.US.unlockedDoctrines = stP2.factions.US.unlockedDoctrines.filter((k) => k !== 'audit_doc');
+  aiL.observeAiLearning(stP2);
+  stP2.factions.US.unlockedDoctrines = [...stP2.factions.US.unlockedDoctrines, 'audit_doc'];
+  aiL.observeAiLearning(stP2);
+  check('AI学習監査: 戦訓の再取得で二重に学ばない',
+    coordOnce > coordBase && stP2.aiLearning.US.coordination === coordOnce,
+    JSON.stringify(stP2.aiLearning.US));
+  stP2.aiPersonalityDisabled = true;
+  stP2.sunkShipRecords = [...(stP2.sunkShipRecords || []),
+    { owner: 'US', ship: { name: '無効化中沈没', classKey: 'fletcher_dd' } }];
+  aiL.observeAiLearning(stP2);
+  const lossesDisabled = stP2.aiLearning.US.losses;
+  delete stP2.aiPersonalityDisabled;
+  aiL.observeAiLearning(stP2);
+  check('AI学習監査: 無効化中の損害が再有効化で一括記録されない',
+    stP2.aiLearning.US.losses === lossesDisabled,
+    JSON.stringify(stP2.aiLearning.US));
+  // 全滅侵攻艦隊の任務終了処理
+  const stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stA.eraYear = 1942; stA.currentTurn = 500;
+  stA.fleets.push({ id: 'audit_dead_invasion', owner: 'US', short: '全滅侵攻部隊', type: 'TP',
+    lat: 0, lon: 160, dockedBaseId: null, waypoints: [[1, 161]], fuel: 0, maxFuel: 1000,
+    ships: [{ name: '沈没輸送船', classKey: 'us_requisitioned_tp', sunk: true }],
+    aiInvasionTargetId: stA.bases.find((b) => b.owner === 'JP')?.id,
+    aiInvasion: { targetId: stA.bases.find((b) => b.owner === 'JP')?.id, phase: 'sail', landedOnce: false },
+    troopLoad: [{ manpower: 2000 }], cargoLoad: { ammo: 100 } });
+  aiL.processStrategicAITurn(stA, []);
+  const deadA = stA.fleets.find((f) => f.id === 'audit_dead_invasion');
+  check('AI学習監査: 全滅侵攻は失敗学習・再準備期間・積載喪失になる',
+    !deadA.aiInvasionTargetId && deadA.troopLoad.length === 0
+    && (stA.aiInvasionCooldown.US || 0) > 500 && stA.aiLearning.US.losses >= 1,
+    JSON.stringify({ dead: deadA, cooldown: stA.aiInvasionCooldown, us: stA.aiLearning.US }));
+  // 任務中艦隊への給油（救援到着後に燃料が回復する）
+  const stF = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stF.eraYear = 1942; stF.eraMonth = 1; stF.currentTurn = 501; // 米国艦隊運用の輪番ターン
+  globalThis.SolomonHistorical.setPair(stF, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
+  const invF = stF.fleets.find((f) => f.owner === 'US' && (f.ships || []).some((sh) => !sh.sunk));
+  invF.dockedBaseId = null; invF.lat = 0; invF.lon = 160; invF.waypoints = [];
+  invF.fuel = 0; invF.maxFuel = 1000; invF.cargoLoad = {};
+  const jpBaseF = stF.bases.find((b) => b.owner === 'JP');
+  invF.aiInvasionTargetId = jpBaseF.id;
+  invF.aiInvasion = { targetId: jpBaseF.id, phase: 'sail', prepTurnsLeft: 0, launchedTurn: 501, landedOnce: false };
+  const oilerShipF = globalThis.SolomonShips.ensureShipState({ name: '監査給油艦', classKey: 't2_tanker_ao' });
+  stF.fleets.push({ id: 'audit_oiler', owner: 'US', short: '監査給油部隊', type: 'TP',
+    lat: 0.1, lon: 160.1, dockedBaseId: null, waypoints: [], fuel: 1000, maxFuel: 1000,
+    ammoPct: 100, waterPct: 100, ships: [oilerShipF], cargoLoad: { heavyOil: 2000 }, troopLoad: [] });
+  aiL.processStrategicAITurn(stF, []);
+  check('AI学習監査: 任務中の燃料切れ艦隊も給油を受けられる',
+    invF.fuel > 0, `fuel=${invF.fuel}`);
+} catch (e) { check('AI人間らしさ第2段階回帰', false, e.stack); }
+
 
 };

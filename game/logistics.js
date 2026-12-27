@@ -1460,6 +1460,44 @@
     return supWeight + airWeight + wpWeight;
   }
 
+  // 沈没台帳の同期（監査2026-12-27）: 戦略側で沈んだ艦（空襲・火災進行等で
+  // 艦隊内に sunk のまま残る艦）を state.sunkShipRecords へ軽量記録で追記する。
+  // 同一艦隊・同名・同艦級は出現数で数え、記録済み分は二重に足さない。
+  // 戦術海戦の沈没は applyOutcome が同じ台帳へ統合する。AI学習の損害検出と
+  // 生涯上限・艦名プールの正本はこの台帳。
+  function syncSunkShipRecords(state) {
+    if (!state) return 0;
+    if (!Array.isArray(state.sunkShipRecords)) state.sunkShipRecords = [];
+    const keyOf = (owner, fleetId, name, classKey) => `${owner}|${fleetId || ''}|${name || ''}|${classKey || ''}`;
+    const recorded = new Map();
+    state.sunkShipRecords.forEach((r) => {
+      const k = keyOf(r?.owner, r?.fleetId, r?.ship?.name, r?.ship?.classKey);
+      recorded.set(k, (recorded.get(k) || 0) + 1);
+    });
+    let added = 0;
+    [...(state.fleets || []), ...(state.withdrawnFleets || [])].forEach((f) => {
+      if (!f) return;
+      const sunkByKey = new Map();
+      (f.ships || []).filter((sh) => sh?.sunk).forEach((sh) => {
+        const k = keyOf(f.owner, f.id, sh.name, sh.classKey);
+        if (!sunkByKey.has(k)) sunkByKey.set(k, []);
+        sunkByKey.get(k).push(sh);
+      });
+      sunkByKey.forEach((ships, k) => {
+        const missing = ships.length - (recorded.get(k) || 0);
+        for (let i = 0; i < missing; i++) {
+          const sh = ships[ships.length - 1 - i];
+          state.sunkShipRecords.push({ owner: f.owner, fleetId: f.id, fleetShort: f.short,
+            sunkTurn: state.currentTurn || 1,
+            ship: { name: sh.name, classKey: sh.classKey, sunkReason: sh.sunkReason || null } });
+          added += 1;
+        }
+        recorded.set(k, Math.max(recorded.get(k) || 0, ships.length));
+      });
+    });
+    return added;
+  }
+
   // === タンカー・油槽船（AO）および積載燃料による洋上補給・ランデブー給油 ===
   // 燃料会計の統一（2026-12-26）: 同一艦隊の移動で使えるのは艦隊燃料＋
   // 積載燃料（重油・軽油・燃料）だけ。随伴油槽船のタンク余剰
@@ -1651,11 +1689,12 @@
     // プレイヤー所有（自軍でない場合）と任務中（定期航路・侵攻・鼠輸送・
     // 封鎖・撤収）の艦隊からは無断で吸わない（監査2026-12-27）
     const busyOiler = (f) => f.aiInvasionTargetId || f.ratTransport
-      || f.aiRiverBlockade || f.aiEvacuation
+      || f.aiRiverBlockade || f.aiEvacuation || f.aiRescueTargetId
       || (f.ships || []).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach);
     const candidates = findNearbyOilerFleets(fleet, fleets, 45)
       .filter((x) => !hasRiverine(x.fleet) && !submerged(x.fleet)
-        && !x.fleet.withdrawDest && !busyOiler(x.fleet)
+        && !x.fleet.withdrawDest
+        && (!busyOiler(x.fleet) || x.fleet.aiRescueTargetId === fleet.id)
         && !(opts.playerSide && x.fleet.owner === opts.playerSide
           && fleet.owner !== opts.playerSide));
     let totalTransferred = 0;
@@ -3714,6 +3753,7 @@
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,
+    syncSunkShipRecords,
     fleetUsableFuel, consumeFleetUsableFuel, aiRefuelFromNearbyOiler,
     AIRBASE_TYPES, get LAND_TERRAIN_TYPES() { return getGroundApi().LAND_TERRAIN_TYPES || {}; },
     get GROUND_WEAPON_TYPES() { return getGroundApi().GROUND_WEAPON_TYPES || {}; },

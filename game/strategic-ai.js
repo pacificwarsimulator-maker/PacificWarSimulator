@@ -26,7 +26,7 @@
   // AI人間らしさ第1段階（2026-12-27）: 国家個性パラメータ13個。
   // 能力値ではなく評価の重み・推定の偏り・判断の揺れ・反応遅延へ掛ける。
   // 値は試作第2版（docs/ai-human-like-prototype-2026-12-27.md）の表に従い、
-  // 年代アンカーで補間する。学習速度は第2段階用に表へ含めるが今回は使わない。
+  // 年代アンカーで補間する。学習速度は第2段階（学習補正）で使う。
   // 引数順: 攻勢意欲, 決戦志向, 分散傾向, 補給配慮, 過信, 慎重さ,
   // 反応遅延(ターン), 連携, 学習速度, 象徴固執, 資源執着, 本土防衛, 維持固執
   const AI_PERSONALITY_KEYS = ['aggression', 'decisive', 'dispersion', 'logisticsCare',
@@ -65,7 +65,7 @@
       shipPriority: ['CA', 'CL', 'DD', 'TP'],
       desiredFleetCount: 3,
       mobilizationYear: 1939,
-      personality: [[1942, pers13(.25,.15,.25,.35,.10,.25,.9,.55,.70,.25,.10,.85,.25)]]
+      personality: [[1942, pers13(.25,.15,.25,.35,.10,.25,.9,.55,.65,.25,.10,.85,.25)]]
     },
     CN: {
       priorityZones: ['zone_east_china_sea', 'zone_yellow_sea', 'zone_china_inland'],
@@ -79,7 +79,7 @@
       shipPriority: [],
       desiredFleetCount: 0,
       mobilizationYear: 1937,
-      personality: [[1942, pers13(-.45,-.40,.30,.25,-.25,.70,1.7,-.20,.70,-.35,.10,.70,-.30)]]
+      personality: [[1942, pers13(-.45,-.40,.30,.25,-.25,.70,1.7,-.20,.60,-.35,.10,.70,-.30)]]
     },
     MAN: {
       priorityZones: ['zone_yellow_sea', 'zone_manchuria'],
@@ -100,21 +100,21 @@
       shipPriority: ['SS', 'CA'],
       desiredFleetCount: 2,
       mobilizationYear: 1939,
-      personality: [[1942, pers13(.30,-.25,.45,-.10,.35,-.05,1.2,-.35,.45,.25,.30,-.20,0)]]
+      personality: [[1942, pers13(.30,-.25,.45,-.10,.35,-.05,1.2,-.35,.55,.25,.30,-.20,0)]]
     },
     IT: {
       priorityZones: ['zone_indian_ocean'],
       shipPriority: ['SS', 'CL', 'DD'],
       desiredFleetCount: 2,
       mobilizationYear: 1940,
-      personality: [[1942, pers13(.10,-.25,.45,-.10,.35,-.05,1.2,-.35,.45,.25,.30,-.20,0)]]
+      personality: [[1942, pers13(.10,-.25,.45,-.10,.35,-.05,1.2,-.35,.35,.25,.30,-.20,0)]]
     },
     SU: {
       priorityZones: ['zone_sea_of_japan', 'zone_kurils'],
       shipPriority: ['CL', 'DD', 'SS', 'CA', 'TP'],
       desiredFleetCount: 3,
       mobilizationYear: 1941,
-      personality: [[1942, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.55,.50,.30,.70,.55)], [1944, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.60,.50,.30,.70,.55)], [1945, pers13(.80,.65,-.40,.50,.40,-.05,.8,.40,.70,.50,.35,.40,.35)]]
+      personality: [[1941, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.40,.50,.30,.70,.55)], [1942, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.55,.50,.30,.70,.55)], [1944, pers13(-.15,.15,-.15,.20,.30,.40,2.4,-.50,.60,.50,.30,.70,.55)], [1945, pers13(.80,.65,-.40,.50,.40,-.05,.8,.40,.70,.50,.35,.40,.35)]]
     },
     FR: {
       priorityZones: ['zone_south_china_sea', 'zone_gulf_of_thailand'],
@@ -128,10 +128,191 @@
       shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'PB', 'SS', 'TP'],
       desiredFleetCount: 6,
       mobilizationYear: 1937,
-      personality: [[1938, pers13(.45,.55,.35,-.35,.35,-.15,.9,-.20,.30,.35,.55,.45,.50)], [1942, pers13(.70,.75,.45,-.35,.60,-.35,.9,-.20,.35,.45,.85,.35,.70)], [1944, pers13(.30,.55,.30,-.20,.30,.25,1.1,-.10,.45,.45,.80,.80,.85)]]
+      personality: [[1938, pers13(.45,.55,.35,-.35,.35,-.15,.9,-.20,.30,.35,.55,.45,.50)], [1942, pers13(.70,.75,.45,-.35,.60,-.35,.9,-.20,.35,.45,.85,.35,.70)], [1944, pers13(.30,.55,.30,-.20,.30,.25,1.1,-.10,.35,.45,.80,.80,.85)]]
     }
   };
 
+
+  // AI人間らしさ第2段階（2026-12-27）: 学習（失敗・成功の記憶）。
+  // 学習状態は陣営ごとに state.aiLearning[side] へ保持する。入力は自軍の
+  // 作戦結果・自軍損害・自軍の戦訓取得だけを使い、敵の真値は読まない。
+  // 成功で勢い（momentum）が上がり過信・攻勢意欲が少し増え、失敗・損害で
+  // 慎重さ・補給配慮・連携が少し増えて分散・反応遅延が少し減る。
+  // 補正量には上限があり年代アンカーの個性（国らしさ）を消しすぎない。
+  // 時間経過で勢いは約60ターン、補正は約240ターンの半減期で薄れる。
+  // 学習更新は決定的で乱数を消費しない（セーブ＆ロードで引き直せない）。
+  const AI_LEARNING_CAPS = { caution: 0.28, logistics: 0.28, coordination: 0.22, dispersion: -0.18 };
+  const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 0));
+  function normalizeAiLearningEntry(raw, turn = 1) {
+    const e = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    return {
+      momentum: clampNum(e.momentum, -1, 1),
+      caution: clampNum(e.caution, 0, AI_LEARNING_CAPS.caution),
+      logistics: clampNum(e.logistics, 0, AI_LEARNING_CAPS.logistics),
+      coordination: clampNum(e.coordination, 0, AI_LEARNING_CAPS.coordination),
+      dispersion: clampNum(e.dispersion, AI_LEARNING_CAPS.dispersion, 0),
+      wins: Math.min(100000, Math.max(0, Math.round(Number.isFinite(e.wins) ? e.wins : 0))),
+      losses: Math.min(100000, Math.max(0, Math.round(Number.isFinite(e.losses) ? e.losses : 0))),
+      lastTurn: Math.max(0, Math.min(turn, Math.round(Number.isFinite(e.lastTurn) ? e.lastTurn : turn))),
+      seenSunk: Number.isFinite(e.seenSunk) ? Math.max(0, Math.round(e.seenSunk)) : null,
+      seenDoctrines: Number.isFinite(e.seenDoctrines) ? Math.max(0, Math.round(e.seenDoctrines)) : null,
+      seenDoctrineKeys: Array.isArray(e.seenDoctrineKeys)
+        ? [...new Set(e.seenDoctrineKeys.filter((k) => typeof k === 'string'))].slice(0, 200) : null
+    };
+  }
+  function aiLearningEntry(state, side, create = false) {
+    if (!state || !side) return null;
+    if (!state.aiLearning || typeof state.aiLearning !== 'object' || Array.isArray(state.aiLearning)) {
+      if (!create) return null;
+      state.aiLearning = {};
+    }
+    if (!state.aiLearning[side] || typeof state.aiLearning[side] !== 'object'
+      || Array.isArray(state.aiLearning[side])) {
+      if (!create) return null;
+      state.aiLearning[side] = normalizeAiLearningEntry(null, state.currentTurn || 1);
+    } else {
+      // 部分・異常エントリは取得時に補完する（NaN汚染の固定化防止。監査2026-12-27）
+      const turn = state.aiLearningTurnBase ?? state.currentTurn ?? 1;
+      Object.assign(state.aiLearning[side],
+        normalizeAiLearningEntry(state.aiLearning[side], turn));
+    }
+    return state.aiLearning[side];
+  }
+  // 年代アンカーの素の個性（学習補正・スケーリング前）
+  function aiBasePersonality(side, year) {
+    const anchors = AI_FACTION_DOCTRINES[side]?.personality;
+    if (!anchors?.length) return null;
+    if (year <= anchors[0][0]) return { ...anchors[0][1] };
+    if (year >= anchors[anchors.length - 1][0]) return { ...anchors[anchors.length - 1][1] };
+    for (let i = 1; i < anchors.length; i++) {
+      if (year <= anchors[i][0]) {
+        const [y0, p0] = anchors[i - 1], [y1, p1] = anchors[i];
+        const t = (year - y0) / Math.max(1, y1 - y0);
+        return Object.fromEntries(AI_PERSONALITY_KEYS.map((k) => [k, p0[k] + (p1[k] - p0[k]) * t]));
+      }
+    }
+    return { ...anchors[anchors.length - 1][1] };
+  }
+  // 学習補正を素の個性へ適用する（スケーリング前。委任・同盟では
+  // 偏差スケーリングの内側で効くためミス幅も学習分だけ抑えられる）。
+  function applyAiLearning(base, state, side) {
+    const entry = aiLearningEntry(state, side);
+    if (!entry) return { ...base, learningMomentum: 0 };
+    const turn = state?.aiLearningTurnBase ?? state?.currentTurn ?? 1;
+    const dt = Math.max(0, turn - (entry.lastTurn || turn));
+    const momentum = clampNum(entry.momentum, -1, 1) * Math.pow(0.5, dt / 60);
+    const fade = Math.pow(0.5, dt / 240);
+    const out = { ...base };
+    // 勝敗連動: 連勝で過信・攻勢意欲が増え推定が過小寄りになり、
+    // 連敗で過信が減って推定が過大寄りになる（aiEstimateBiasMul へ1回だけ効く）
+    out.overconfidence = clampNum(out.overconfidence + momentum * 0.18, -1, 1);
+    out.aggression = clampNum(out.aggression + momentum * 0.10, -1, 1);
+    out.caution = clampNum(out.caution + clampNum(entry.caution, 0, AI_LEARNING_CAPS.caution) * fade, -1, 1);
+    out.logisticsCare = clampNum(out.logisticsCare + clampNum(entry.logistics, 0, AI_LEARNING_CAPS.logistics) * fade, -1, 1);
+    out.coordination = clampNum(out.coordination + clampNum(entry.coordination, 0, AI_LEARNING_CAPS.coordination) * fade, -1, 1);
+    out.dispersion = clampNum(out.dispersion + clampNum(entry.dispersion, AI_LEARNING_CAPS.dispersion, 0) * fade, -1, 1);
+    if (out.reactionDelay > 0) {
+      out.reactionDelay = Math.max(0.4, out.reactionDelay
+        - clampNum(entry.coordination, 0, AI_LEARNING_CAPS.coordination) * fade * 0.8);
+    }
+    out.learningMomentum = momentum;
+    return out;
+  }
+  // 学習イベントの記録。kind: success / failure / loss / supplyFailure / doctrine。
+  // 学習速度が高い国ほど1回の経験で大きく動き、上限へ漸近する。
+  function recordAiLearning(state, side, kind, magnitude = 1) {
+    if (!state || !side || state.aiPersonalityDisabled) return null;
+    if (!['success', 'failure', 'loss', 'supplyFailure', 'doctrine'].includes(kind)) return null;
+    if (!Number.isFinite(magnitude) || magnitude <= 0) return null;
+    const entry = aiLearningEntry(state, side, true);
+    const turn = state.currentTurn || 1;
+    // 経過時間ぶんを先に薄めてから記録する（古い補正を引きずらない）
+    const dt = Math.max(0, turn - (entry.lastTurn || turn));
+    if (dt > 0) {
+      entry.momentum *= Math.pow(0.5, dt / 60);
+      const fade = Math.pow(0.5, dt / 240);
+      entry.caution *= fade; entry.logistics *= fade;
+      entry.coordination *= fade; entry.dispersion *= fade;
+    }
+    entry.lastTurn = turn;
+    const lr = clampNum(aiBasePersonality(side, state.eraYear || 1942)?.learningRate ?? 0.5, 0, 1);
+    const rate = (0.25 + 0.75 * lr) * clampNum(magnitude, 0, 2);
+    const toward = (cur, cap, k) => cur + (cap - cur) * Math.min(1, k * rate);
+    if (kind === 'success') {
+      entry.momentum = toward(entry.momentum, 1, 0.18);
+      // 成功からも手順習熟として小さく学ぶ（敗北だけが組織改善になる
+      // 非対称性の緩和。歴史考証2026-12-27）
+      entry.coordination = toward(entry.coordination, AI_LEARNING_CAPS.coordination, 0.04);
+      entry.logistics = toward(entry.logistics, AI_LEARNING_CAPS.logistics, 0.03);
+      entry.wins += 1;
+    } else if (kind === 'doctrine') {
+      // 戦訓接続: 戦訓自体の具体的効果との二重取りを抑え、個性補正は
+      // 小さめにし勢いは上げない（歴史考証2026-12-27）
+      entry.coordination = toward(entry.coordination, AI_LEARNING_CAPS.coordination, 0.07);
+      entry.logistics = toward(entry.logistics, AI_LEARNING_CAPS.logistics, 0.05);
+      entry.caution = toward(entry.caution, AI_LEARNING_CAPS.caution, 0.03);
+      entry.dispersion = toward(entry.dispersion, AI_LEARNING_CAPS.dispersion, 0.04);
+    } else if (kind === 'failure' || kind === 'loss' || kind === 'supplyFailure') {
+      const k = kind === 'failure' ? 1 : kind === 'supplyFailure' ? 0.7 : 0.55;
+      entry.momentum = toward(entry.momentum, -1, 0.22 * k);
+      entry.caution = toward(entry.caution, AI_LEARNING_CAPS.caution, 0.16 * k);
+      entry.logistics = toward(entry.logistics, AI_LEARNING_CAPS.logistics,
+        (kind === 'supplyFailure' ? 0.22 : 0.12) * k);
+      // 輸送船喪失は補給配慮を主とし、連携・分散の改善は控えめにする
+      entry.coordination = toward(entry.coordination, AI_LEARNING_CAPS.coordination,
+        kind === 'failure' ? 0.05 : kind === 'loss' ? 0.03 : 0.02);
+      entry.dispersion = toward(entry.dispersion, AI_LEARNING_CAPS.dispersion,
+        kind === 'failure' ? 0.08 : kind === 'loss' ? 0.05 : 0.03);
+      entry.losses += 1;
+    }
+    entry.momentum = clampNum(entry.momentum, -1, 1);
+    return entry;
+  }
+  // 自軍損害（沈没記録の増加）と戦訓取得の増加を検出して学習へ記録する。
+  // 初回観測時は現在数を基準として記録するだけにし、旧セーブや初期戦訓で
+  // 遡って学習させない。同じターンの再呼び出しでも二重記録しない。
+  function observeAiLearning(state) {
+    if (!state) return;
+    // 戦略側で沈んだ艦を台帳へ同期してから差分を見る（監査2026-12-27）
+    getLogi().syncSunkShipRecords?.(state);
+    const disabled = Boolean(state.aiPersonalityDisabled);
+    const sides = getLogi().ALL_FACTIONS || Object.keys(AI_FACTION_DOCTRINES);
+    const shipApi = global.SolomonShips;
+    sides.forEach((side) => {
+      const entry = aiLearningEntry(state, side, true);
+      const sunk = (state.sunkShipRecords || []).filter((r) => r?.owner === side);
+      if (disabled || entry.seenSunk === null || entry.seenSunk === undefined) {
+        // 無効化中も基準だけ追随させ、再有効化時の一括バーストを防ぐ
+        entry.seenSunk = sunk.length;
+      } else if (sunk.length > entry.seenSunk) {
+        let mag = 0, supplyMag = 0;
+        sunk.slice(entry.seenSunk).forEach((r) => {
+          const role = shipApi?.SHIP_CLASSES?.[r?.ship?.classKey]?.role || '';
+          if (['TP', 'AO', 'AF', 'LSV', 'APD'].includes(role)) supplyMag += 0.8;
+          else if (['CV', 'CVL', 'CVE', 'BB'].includes(role)) mag += 1.2;
+          else mag += 0.5;
+        });
+        entry.seenSunk = sunk.length;
+        if (mag > 0) recordAiLearning(state, side, 'loss', Math.min(2, mag));
+        if (supplyMag > 0) recordAiLearning(state, side, 'supplyFailure', Math.min(2, supplyMag));
+      } else if (sunk.length < entry.seenSunk) {
+        entry.seenSunk = sunk.length; // 記録整理で減った場合は基準だけ追随
+      }
+      // 戦訓は件数でなくキー集合の差分で見る（減って再取得しても二重に学ばない）
+      const docKeys = [...new Set((state.factions?.[side]?.unlockedDoctrines || [])
+        .filter((k) => typeof k === 'string'))];
+      if (disabled || !Array.isArray(entry.seenDoctrineKeys)) {
+        entry.seenDoctrineKeys = docKeys;
+        entry.seenDoctrines = docKeys.length;
+      } else {
+        const seen = new Set(entry.seenDoctrineKeys);
+        const fresh = docKeys.filter((k) => !seen.has(k));
+        entry.seenDoctrineKeys = [...new Set([...entry.seenDoctrineKeys, ...docKeys])].slice(0, 200);
+        entry.seenDoctrines = docKeys.length;
+        if (fresh.length) recordAiLearning(state, side, 'doctrine', Math.min(2, fresh.length));
+      }
+    });
+  }
 
   // 個性の取得: 年代アンカー補間＋偏差スケーリング。
   // 敵AIは偏差そのまま、同盟国AIは0.6倍、委任AI（自軍側）は0.5倍に抑える。
@@ -139,25 +320,15 @@
   // state.aiPersonalityDisabled が真なら中立（長期比較・回帰切り分け用。
   // 通常プレイでは立てない。セーブに残っても中立AIになるだけ）。
   function aiPersonality(state, side, opts = {}) {
-    const neutral = { ...AI_PERSONALITY_NEUTRAL, scale: 0 };
+    const neutral = { ...AI_PERSONALITY_NEUTRAL, scale: 0, learningMomentum: 0 };
     if (!side || state?.aiPersonalityDisabled) return neutral;
-    const anchors = AI_FACTION_DOCTRINES[side]?.personality;
-    if (!anchors?.length) return neutral;
     const year = Number.isFinite(opts.eraYear) ? opts.eraYear
       : (Number.isFinite(state?.eraYear) ? state.eraYear : 1942);
-    let base;
-    if (year <= anchors[0][0]) base = anchors[0][1];
-    else if (year >= anchors[anchors.length - 1][0]) base = anchors[anchors.length - 1][1];
-    else {
-      for (let i = 1; i < anchors.length; i++) {
-        if (year <= anchors[i][0]) {
-          const [y0, p0] = anchors[i - 1], [y1, p1] = anchors[i];
-          const t = (year - y0) / Math.max(1, y1 - y0);
-          base = Object.fromEntries(AI_PERSONALITY_KEYS.map((k) => [k, p0[k] + (p1[k] - p0[k]) * t]));
-          break;
-        }
-      }
-    }
+    const rawBase = aiBasePersonality(side, year);
+    if (!rawBase) return neutral;
+    // 学習補正（第2段階）はスケーリング前に適用し、委任・同盟では
+    // 偏差スケーリングの内側で効かせてミス幅を抑える
+    const base = applyAiLearning(rawBase, state, side);
     let scale = Number.isFinite(opts.scale) ? opts.scale : null;
     if (scale === null) {
       const playerSide = state?.playerSide || 'JP';
@@ -171,6 +342,7 @@
       out[k] = neutral[k] + ((base[k] ?? neutral[k]) - neutral[k]) * scale;
     });
     out.scale = scale;
+    out.learningMomentum = (base.learningMomentum || 0) * scale;
     return out;
   }
   // 推定の偏り倍率: 過信で敵を小さく、慎重さで大きく見る（試作第2版の係数）。
@@ -1920,8 +2092,19 @@
     const convoyFleets = (strategicState.fleets || []).filter((cf) => routeFleetIds.has(cf.id)
       && (cf.owner === side || cf.owner === (strategicState.playerSide || 'JP')));
     (strategicState.fleets || []).forEach((f) => {
-      if (f.owner !== side || f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport || f.aiEvacuation) return; // 侵攻・河川封鎖・鼠輸送作戦中の艦隊は通常運用で転進させない
-      if (routeFleetIds.has(f.id)) return; // 定期・都度輸送船団は航路処理が運航する（二重指揮防止）
+      if (f.owner !== side) return;
+      if (f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport || f.aiEvacuation
+        || routeFleetIds.has(f.id)) {
+        // 任務中艦隊は転進させないが、給油を受けるだけは許可する
+        // （救援艦が到着しても燃料0のままになる経路の是正。監査2026-12-27）
+        if (!f.dockedBaseId && (f.ships || []).some((sh) => !sh.sunk)
+          && !fleetHasRiverineShips(f)) {
+          logi.aiRefuelFromNearbyOiler?.(f, strategicState.fleets, {
+            threshold: 0.42, playerSide: strategicState.playerSide || 'JP'
+          });
+        }
+        return;
+      }
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
       if (!alive.length) return;
       // 河川艦艇を含む艦隊（純河川・混成とも）は通常出撃・護衛・迎撃・
@@ -1940,7 +2123,6 @@
         return;
       }
       if (alive.some((sh) => sh.refitJob || sh.repairJob)) return;
-      if (f.waypoints?.length) return;
 
       // AI洋上給油（2026-12-26）: 燃料帰港判定の前に、燃料比52%未満で
       // 45nm以内に友軍給油艦隊が既にいる場合だけ給油を受ける
@@ -1953,6 +2135,10 @@
           playerSide: strategicState.playerSide || 'JP'
         });
       }
+      // 航路保持中でも上の給油判定を先に行う（燃料0で航路だけ残り、近くに
+      // 給油艦がいても受けられず長期滞留する経路の是正。第1段階残課題）。
+      // 航行中は転進させないが、燃料切れで動けない艦隊は帰投再計画へ落とす
+      if (f.waypoints?.length && (f.fuel || 0) > 0) return;
       // 損傷艦や弾薬・燃料低下時は最寄り味方軍港へ帰投して自動補給
       // （洋上給油で42%以上へ回復すれば燃料理由の帰港は取り消される）
       const needsResupply = (f.fuel || 0) < (f.maxFuel || 1000) * 0.42 || (f.ammoPct ?? 100) < 55;
@@ -1990,6 +2176,59 @@
       const allyDefensive = ['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMilOps.option);
       // 戦時：輸送船団は自軍拠点間を移動、戦闘艦隊・潜水艦は重点海域または敵艦隊海域へ出撃
       if (f.type === 'TP') {
+        // 燃料切れ救援（第1段階残課題＋監査2026-12-27）: 積載燃料のある
+        // 給油艦隊は、使用可能燃料0で滞留する自軍・同盟艦隊（1500nm以内）
+        // へ救援に向かい、対象を保持して給油成立まで留まる。潜航中・
+        // 敵接触近傍・他艦隊が救援中の対象は除き、遠距離は帰投燃料も見る。
+        const hasOiler = alive.some((sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.role === 'AO');
+        const oilerAvail = hasOiler ? (logi.getFleetAvailableOilerFuel?.(f)?.total || 0) : 0;
+        const usableOf = (sf) => logi.fleetUsableFuel?.(sf)?.total ?? (sf.fuel || 0);
+        const isStranded = (sf) => sf && sf.id !== f.id && !sf.dockedBaseId && !sf.withdrawDest
+          && (sf.owner === side || logi.isAlliedFaction?.(sf.owner, side))
+          && usableOf(sf) <= 0 && (sf.ships || []).some((sh) => !sh.sunk)
+          && !fleetHasRiverineShips(sf)
+          && !(sf.type === 'SS' && sf.subDepth !== 'surface');
+        if (hasOiler && oilerAvail > 20) {
+          // 救援中の対象が回復・喪失したら保持を解く。到着後は留まる。
+          const held = (strategicState.fleets || []).find((sf) => sf.id === f.aiRescueTargetId);
+          if (f.aiRescueTargetId && (!held || held.dockedBaseId
+            || !(held.ships || []).some((sh) => !sh.sunk)
+            || (held.fuel || 0) >= (held.maxFuel || 1000) * 0.25)) {
+            delete f.aiRescueTargetId;
+          } else if (held) {
+            const dist = logi.calcNauticalMiles(f.lat, f.lon, held.lat, held.lon);
+            if (dist <= 45) {
+              // 同盟・プレイヤー艦隊は自軍側ループで給油判定が走らないため
+              // 救援側から成立させる。給油成立までその場に留まる。
+              logi.aiRefuelFromNearbyOiler?.(held, strategicState.fleets, {
+                threshold: 0.42, playerSide: strategicState.playerSide || 'JP'
+              });
+              f.waypoints = []; return;
+            }
+            f.dockedBaseId = null;
+            f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+              [f.lat, f.lon], [held.lat, held.lon]) || [[held.lat, held.lon]];
+            return;
+          }
+          const claimed = new Set((strategicState.fleets || [])
+            .filter((x) => x.id !== f.id && x.aiRescueTargetId).map((x) => x.aiRescueTargetId));
+          const fuelRatio = (f.fuel || 0) / Math.max(1, f.maxFuel || 1000);
+          const stranded = (strategicState.fleets || [])
+            .filter((sf) => isStranded(sf) && !claimed.has(sf.id)
+              && !enemyContacts.some((c) => logi.calcNauticalMiles(c.lat, c.lon, sf.lat, sf.lon) <= 150))
+            .map((sf) => ({ sf, dist: logi.calcNauticalMiles(f.lat, f.lon, sf.lat, sf.lon) }))
+            .filter((x) => x.dist > 45 && x.dist <= 1500 && (x.dist <= 800 || fuelRatio >= 0.55))
+            .sort((a, b) => a.dist - b.dist)[0];
+          if (stranded && !destStormy(stranded.sf.lat, stranded.sf.lon)) {
+            f.aiRescueTargetId = stranded.sf.id;
+            f.dockedBaseId = null;
+            f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+              [f.lat, f.lon], [stranded.sf.lat, stranded.sf.lon]) || [[stranded.sf.lat, stranded.sf.lon]];
+            return;
+          }
+        } else if (f.aiRescueTargetId) {
+          delete f.aiRescueTargetId;
+        }
         if (allyDefensive && f.dockedBaseId) return;
         const tpMoveP = 0.35 + (allyShipOps.option === 'transport' ? 0.3 * Math.min(1, allyShipOps.mag) : 0);
         if (ownPorts.length >= 2 && rngRandom() < tpMoveP) {
@@ -2280,8 +2519,20 @@
         logs.push(`【諜報】${getLogi().ownerLabel?.(side) || side}の輸送船団の動きが途絶えた模様です（目標不明）。`);
       }
     }
+    const landedOnce = Boolean(fleet.aiInvasion?.landedOnce);
     fleet.aiInvasion = null;
     fleet.aiInvasionTargetId = null;
+    // 学習（第2段階）: 自軍作戦の結果だけを記録する。停戦・目標喪失など
+    // 判断の成否によらない終了は学習材料にしない。同盟国の占領・既存
+    // 橋頭堡だけでは成功にせず、自軍が揚陸した場合に限る。揚陸後の
+    // 損傷打ち切りは襲撃成功として扱う（監査2026-12-27）。
+    if (!/停戦|目標喪失|上陸不可|河川揚陸条件/.test(reason || '')) {
+      if (outcome === 'success' && landedOnce) recordAiLearning(strategicState, side, 'success', 1);
+      else if (outcome === 'raid' && landedOnce) recordAiLearning(strategicState, side, 'success', 0.6);
+      else if (outcome === 'failure' && landedOnce && /艦隊損傷|弾薬不足/.test(reason || '')) {
+        recordAiLearning(strategicState, side, 'success', 0.6);
+      } else if (outcome === 'failure') recordAiLearning(strategicState, side, 'failure', 1);
+    }
   }
   function abortInvasion(strategicState, side, fleet, target, logs, reason) {
     const logi = getLogi();
@@ -4260,6 +4511,42 @@
     const eraMonth = strategicState.eraMonth || 1;
     const aiFactions = (logi.ALL_FACTIONS || []).filter((code) => code !== playerSide);
 
+    // 学習（第2段階）: 自軍損害・戦訓取得の増加を検出して記録する
+    observeAiLearning(strategicState);
+    // 全滅艦隊の任務終了処理（第1段階残課題＋監査2026-12-27）:
+    // 生存艦のない艦隊の任務と航路を解き、侵攻は失敗学習と再準備期間へ
+    // 反映し、鼠輸送は姿勢を復元し、海上全滅時は積載部隊・貨物を喪失とする。
+    (strategicState.fleets || []).forEach((f) => {
+      if (!f || (f.ships || []).some((sh) => !sh.sunk)) return;
+      const hadMission = Boolean(f.aiInvasionTargetId || f.aiRiverBlockade
+        || f.ratTransport || f.aiEvacuation);
+      if (f.aiInvasionTargetId && f.owner !== playerSide) {
+        if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
+        strategicState.aiInvasionCooldown[f.owner] = turn + INVASION_COOLDOWN_TURNS.failure;
+        recordAiLearning(strategicState, f.owner, 'failure', 1);
+        if (f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide)) {
+          logs.push(`【侵攻作戦】${logi.ownerLabel?.(f.owner) || f.owner}の${f.short}は全滅し、作戦は失敗に終わりました（次作戦まで再準備期間）。`);
+        }
+      }
+      if (f.ratTransport) {
+        if (logi.cancelRatTransport) logi.cancelRatTransport(f);
+        else {
+          f.mission = f.ratTransport.prevMission || 'patrol';
+          f.speedMode = f.ratTransport.prevSpeedMode || 'cruise';
+          f.stance = f.ratTransport.prevStance || 'cautious';
+          f.ratTransport = null;
+        }
+      }
+      f.aiInvasion = null; f.aiInvasionTargetId = null;
+      f.aiRiverBlockade = null; f.aiEvacuation = null;
+      delete f.aiRescueTargetId;
+      f.waypoints = [];
+      if (hadMission && !f.dockedBaseId) {
+        f.troopLoad = []; f.cargoLoad = {}; f.equipmentCargo = {};
+        delete f.airStandingOrder;
+      }
+    });
+
     aiFactions.forEach((side, idx) => {
       // 情報公開範囲第3段階: 交戦中のAI陣営も索敵圏内の非友好拠点を
       // intelへ記録し、以後の判断は推定ビューだけを使う
@@ -4335,6 +4622,7 @@
     runAiLandOffensive,
     estimatedEnemyBase, estimatedEnemyFleetContacts,
     aiPersonality, aiEstimateBiasMul, aiWeightedPick, aiReactionGate, aiBaseKindWeights,
+    recordAiLearning, observeAiLearning, normalizeAiLearningEntry, AI_LEARNING_CAPS,
     AI_FACTION_DOCTRINES, AI_PERSONALITY_KEYS,
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,

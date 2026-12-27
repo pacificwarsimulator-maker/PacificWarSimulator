@@ -320,6 +320,9 @@ timeBaseHour,
 reinforcementFleetIds: pendingReinforcements.map((r) => r.fleet.id)
 });
 if (state.aiPersonalityDisabled) tac.aiPersonalityDisabled = true; // 比較用無効化を委任海戦へも引き継ぐ
+// AI学習（第2段階監査2026-12-27）: 学習状態を戦術AIへ引き継ぐ。減衰基準は
+// 戦術ターン（1〜72）でなく戦略ターンを使うため基準ターンを別に保持する。
+if (state.aiLearning) { tac.aiLearning = clone(state.aiLearning); tac.aiLearningTurnBase = state.currentTurn || 1; }
 tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
 tac.pendingReinforcements = pendingReinforcements;
@@ -558,7 +561,16 @@ const prevAlive = (sf.ships || []).filter((sh) => !sh.sunk).length;
 if (!tf) { lost += prevAlive; return; }
 const alive = (tf.ships || []).filter((sh) => !sh.sunk);
 lost += Math.max(0, prevAlive - alive.length); surviving += alive.length;
-if (!alive.length) return;
+if (!alive.length) {
+// 全滅した侵攻艦隊は最大の失敗として学習・再準備期間へ反映する
+// （艦隊ごと消えるため通常の finishInvasion に到達しない。監査2026-12-27）
+if (sf.aiInvasionTargetId && sf.owner !== (state.playerSide || 'JP')) {
+if (!state.aiInvasionCooldown) state.aiInvasionCooldown = {};
+state.aiInvasionCooldown[sf.owner] = (state.currentTurn || 1) + 40;
+global.SolomonStrategicAI?.recordAiLearning?.(state, sf.owner, 'failure', 1);
+}
+return;
+}
 updated.push(writeFleet(sf, tf, alive));
 });
 tacMap.forEach((tf, id) => {
@@ -606,6 +618,36 @@ if (ownerChanged) { sb.operationResolvedTurn = 0; sb.operationExecutedTurn = 0; 
 }
 if (tac.factions) state.factions = clone(tac.factions);
 if (tac.intelCatalog) state.intelCatalog = clone(tac.intelCatalog);
+// 沈没台帳の統合（監査2026-12-27）: 戦術側の沈没記録と、記録前に残った
+// 沈没艦を戦略側台帳へ軽量記録で移す。AI学習の損害検出・生涯上限・
+// 艦名プールはこの台帳が正本。同一海戦の二重適用は encounterId で防ぐ。
+if (!Array.isArray(state.sunkShipRecords)) state.sunkShipRecords = [];
+{
+const keyOf = (r) => `${r.owner}|${r.fleetId || ''}|${r.ship?.name || ''}|${r.ship?.classKey || ''}`;
+const tacRecords = [...(tac.sunkShipRecords || [])];
+[...(tac.fleets || []), ...(tac.withdrawnFleets || [])].forEach((f) => {
+(f.ships || []).filter((sh) => sh.sunk).forEach((sh) => {
+const rec = { owner: f.owner, fleetId: f.id, fleetShort: f.short, ship: { name: sh.name, classKey: sh.classKey, sunkReason: sh.sunkReason || null } };
+const have = tacRecords.filter((r) => keyOf(r) === keyOf(rec)).length;
+const sunkCount = (f.ships || []).filter((x) => x.sunk && x.name === sh.name && x.classKey === sh.classKey).length;
+if (have < sunkCount) tacRecords.push(rec);
+});
+});
+const already = new Map();
+state.sunkShipRecords.filter((r) => enc.id && r.encounterId === enc.id)
+.forEach((r) => already.set(keyOf(r), (already.get(keyOf(r)) || 0) + 1));
+const seenTac = new Map();
+tacRecords.forEach((r) => {
+if (!r?.owner || !r.ship?.classKey) return;
+const k = keyOf(r);
+const nth = (seenTac.get(k) || 0) + 1;
+seenTac.set(k, nth);
+if (nth <= (already.get(k) || 0)) return;
+state.sunkShipRecords.push({ owner: r.owner, fleetId: r.fleetId || null, fleetShort: r.fleetShort || null,
+encounterId: enc.id || null, sunkTurn: state.currentTurn || 1,
+ship: { name: r.ship.name, classKey: r.ship.classKey, sunkReason: r.ship.sunkReason || null } });
+});
+}
 state.pendingEncounters = (state.pendingEncounters || []).filter((e) => e.id !== enc.id);
 return { survivingCount: surviving, lostCount: lost, zoneId: enc.zoneId || tac.sourceZoneId };
 }

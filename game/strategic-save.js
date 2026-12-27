@@ -1129,6 +1129,20 @@
     // AI人間らしさ第1段階: 個性無効化は比較・検証専用で、セーブからは
     // 常に除く（通常プレイへ無言で持ち込まれないように。監査2026-12-27）
     delete parsed.aiPersonalityDisabled;
+    // AI人間らしさ第2段階: 学習状態の正規化（旧セーブは欠落＝未学習。
+    // 異常値は上限・範囲へ丸め、形式v3は不変）
+    if (!parsed.aiLearning || typeof parsed.aiLearning !== 'object' || Array.isArray(parsed.aiLearning)) {
+      parsed.aiLearning = {};
+    } else {
+      const normalize = global.SolomonStrategicAI?.normalizeAiLearningEntry;
+      const knownSides = new Set(global.SolomonConstants?.ALL_FACTIONS || []);
+      Object.keys(parsed.aiLearning).forEach((side) => {
+        if (knownSides.size && !knownSides.has(side)) { delete parsed.aiLearning[side]; return; }
+        parsed.aiLearning[side] = normalize
+          ? normalize(parsed.aiLearning[side], parsed.currentTurn || 1)
+          : {};
+      });
+    }
     ['aiEvacuationCooldown', 'aiRatCooldown', 'aiInvasionCooldown',
       'aiLandOffensiveCooldown', 'aiAllyOffensiveCooldown'].forEach((k) => {
       if (!parsed[k] || typeof parsed[k] !== 'object' || Array.isArray(parsed[k])) { parsed[k] = {}; return; }

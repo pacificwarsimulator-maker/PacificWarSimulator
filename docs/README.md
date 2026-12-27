@@ -296,3 +296,7 @@
 - [ai-human-like-stage1-2026-12-27.md](ai-human-like-stage1-2026-12-27.md)
 
 - [ai-human-like-stage1-audit-2026-12-27.md](ai-human-like-stage1-audit-2026-12-27.md)
+
+- [ai-human-like-stage2-2026-12-27.md](ai-human-like-stage2-2026-12-27.md)
+
+- [ai-human-like-stage2-audit-2026-12-27.md](ai-human-like-stage2-audit-2026-12-27.md)
