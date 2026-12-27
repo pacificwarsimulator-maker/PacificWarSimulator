@@ -305,3 +305,7 @@
 - [ai-human-like-stage3-2026-12-27.md](ai-human-like-stage3-2026-12-27.md)
 
 - [us-uk-fleet-depletion-fix-2026-12-27.md](us-uk-fleet-depletion-fix-2026-12-27.md)
+
+- [identification-chart-art-check-2026-12-27.md](identification-chart-art-check-2026-12-27.md)
+
+- [identification-chart-art-2026-12-27.md](identification-chart-art-2026-12-27.md)

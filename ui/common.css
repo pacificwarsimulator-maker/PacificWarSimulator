@@ -305,6 +305,17 @@ canvas:active { cursor: grabbing; }
 .cat-sil-box { background: linear-gradient(180deg, #07192b 0%, #09243d 68%, #04101c 68%, #030b14 100%); border: 1px solid #193854; border-radius: 4px; padding: 4px 6px; margin-bottom: 5px; }
 .cat-sil-box svg { width: 100%; height: auto; max-height: 170px; display: block; }
 .cat-sil-hint { font-size: 9.5px; color: #93c5fd; margin-top: 2px; border-top: 1px dashed rgba(56, 189, 248, 0.25); padding-top: 2px; }
+/* 識別図譜イラスト（案A）: 登録通常絵を全幅表示し、高さ上限で一覧の長さを抑える */
+.cat-art-wrap { display: block; }
+.cat-entry > .cat-art-wrap { background: #0a1420; border: 1px solid #1e4366; border-radius: 4px; padding: 4px; margin-bottom: 5px; overflow: hidden; }
+.cat-art-img { display: block; width: 100%; height: auto; object-fit: contain; background: #0a1420; border-radius: 3px; }
+.cat-art-ship .cat-art-img { aspect-ratio: 8 / 3; max-height: 200px; }
+.cat-art-air .cat-art-img, .cat-art-ground .cat-art-img { aspect-ratio: 16 / 9; max-height: 280px; }
+.cat-art-caption { display: block; font-size: 9.5px; color: #8fb7d9; margin-top: 2px; }
+.cat-art-fallback svg { width: 100%; height: auto; max-height: 170px; display: block; }
+@media (max-height: 500px) {
+  .cat-art-img { max-height: 38dvh; }
+}
 /* === 横画面・低高さ端末ではパネルを細くしてマップを確保 === */
 @media (orientation: landscape) and (max-height: 500px) {
     #workspace #left-panel { min-width: 168px; }

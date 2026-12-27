@@ -1904,6 +1904,39 @@ try {
       && again.replace(/u[0-9a-z]+/g, 'U')
         === silUi.buildShipCatalogArt('cvl', 'hosho_cv', '鳳翔型軽空母').replace(/u[0-9a-z]+/g, 'U');
   })(), (els['catalog-body']?.innerHTML || '').slice(0, 120));
+  check('識別図譜イラスト案A: 登録通常絵・敵Lv1/Lv2は現行表示・失敗時フォールバック', (() => {
+    if (ui && ui.renderCatalogModal) ui.renderCatalogModal(state);
+    const html = els['catalog-body']?.innerHTML || '';
+    const shipArt = silUi.buildCatalogEntryArt('ship', 'kongo_bb', '金剛型高速戦艦（第二次改装後）',
+      { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
+    const shipHidden = silUi.buildCatalogEntryArt('ship', 'kongo_bb', '金剛型高速戦艦（第二次改装後）',
+      { allowArt: false, fallbackHtml: '<svg data-fallback="1"></svg>' });
+    const airArt = silUi.buildCatalogEntryArt('air', 'type92_fighter', '九二式戦闘機', { allowArt: true });
+    const groundArt = silUi.buildCatalogEntryArt('ground', 'type95_hago', '九五式軽戦車（ハ号）', { allowArt: true });
+    const airHidden = silUi.buildCatalogEntryArt('air', 'type92_fighter', '九二式戦闘機', { allowArt: false });
+    const unregistered = silUi.buildCatalogEntryArt('ship', 'hosho_cv', '鳳翔型軽空母',
+      { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
+    const refitOnly = silUi.buildCatalogEntryArt('ship', 'mamiya_af', '給糧艦 間宮',
+      { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
+    const escaped = silUi.buildCatalogEntryArt('air', 'type92_fighter', 'x" onerror="y', { allowArt: true });
+    const tacticalSrc = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
+    return html.includes('cat-art-img') && html.includes('登録イラスト（通常絵）')
+      && html.includes('登録イラストがある艦艇は通常絵（時期固定）')
+      && shipArt.includes('src="assets/weapon-art/ship/kongo_bb.svg?v=')
+      && !shipArt.includes('kongo_bb_fire') && !shipArt.includes('kongo_bb_refit')
+      && shipArt.includes('loading="lazy"') && shipArt.includes('width="1280" height="480"')
+      && shipArt.includes('cat-art-fallback') && shipArt.includes('data-fallback="1"')
+      && shipArt.includes('onerror=') && shipArt.includes('naturalWidth')
+      && shipHidden === '<svg data-fallback="1"></svg>'
+      && airArt.includes('src="assets/weapon-art/air/type92_fighter.svg?v=')
+      && airArt.includes('width="1280" height="720"') && !airArt.includes('<span class="cat-art-fallback"')
+      && groundArt.includes('src="assets/weapon-art/ground/type95_hago.svg?v=')
+      && airHidden === '' && unregistered === '<svg data-fallback="1"></svg>'
+      && refitOnly.includes('src="assets/weapon-art/ship/mamiya_af.svg?v=')
+      && !refitOnly.includes('mamiya_af_refit')
+      && escaped.includes('&quot;') && !escaped.includes('onerror="y"')
+      && (tacticalSrc.match(/allowArt: isFr \|\| lv >= 3/g) || []).length === 3;
+  })(), '');
   let createdModal = null;
   global.document.createElement = () => (createdModal = fakeEl());
   global.document.body = { appendChild: () => {} };

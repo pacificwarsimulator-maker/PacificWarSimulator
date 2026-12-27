@@ -163,3 +163,12 @@
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`
 - push後、main先頭を読み戻して確認する。公開ページへの新バージョン配信と
   CI緑化を確認し、確認できなければ未確認と明記する。
+
+## push結果（2026-12-27）
+
+- コミット `e6619bc0603ff203ecf3bef723e0bd08f6c94b7b`（main、承認カード承認済み）。
+- メッセージ：「保守性・軽量化の次段階（定数集約・logistics移行群切り出し・戦術再開保存拡張・実工期表示・艦載機上限一本化・WebP --check）」
+- push対象31ファイル（変更29＋新規2）。対象はリモート `10b237f` との
+  blob SHA照合で確定し、manifest・SVGは内容不変のため対象外。
+  push直前にスモーク全合格（実時間約3分5秒）・ESLintクリーンを再確認した。
+- 公開ページへの新バージョン `v=20261227-my5e4gur` の配信とCI緑化は未確認。

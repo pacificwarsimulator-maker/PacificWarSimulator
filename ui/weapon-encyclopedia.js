@@ -402,7 +402,7 @@
           ? ui.buildShipArt(e.spec.layout || 'dd', e.key, { year: artYear, detail: 'full', className: e.name })
           : window.SolomonShipParametricArt?.renderSvg(e.spec.layout || 'dd', e.key, { spec: e.spec, year: artYear, detail: 'full' });
         if (svg) art += `<div class="enc-art${artPath ? ' enc-art-fallback" style="display:none' : ''}">${svg}`
-          + `<div class="enc-art-caption">艦影は${artYearLabel}の姿です。電探などの装備は年代によって変わります（識別図譜では表示年代の姿になります）。</div></div>`;
+          + `<div class="enc-art-caption">艦影は${artYearLabel}の姿です。電探などの装備は年代によって変わります（識別図譜では登録イラスト通常絵、未登録・敵Lv1・Lv2では表示年代の艦影になります）。</div></div>`;
       } catch (err) { if (!artPath) art = ''; }
     }
     const rows = specRows(e).map(([k, v]) => `<div class="enc-spec-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
