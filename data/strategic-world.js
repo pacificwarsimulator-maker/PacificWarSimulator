@@ -2626,7 +2626,43 @@
     ];
   }
 
-  function createStrategicScenarioState(scenarioId = 'long_1935_01_01', playerSide = 'JP') {
+  // 難易度（2026-12-27 ユーザーの決定）: NORMAL / EASY の2つ。
+  // EASYはプレイヤー陣営の初期資源（15物資）が多い状態でスタートする。
+  // 開始画面で選び途中変更不可。セーブへ保存し、旧セーブはNORMAL。
+  const DIFFICULTY_MODES = ['NORMAL', 'EASY'];
+  const EASY_INITIAL_RESOURCE_BONUS_RATE = 0.5; // 初期資源+50%
+  const normalizeDifficulty = (v) => (v === 'EASY' ? 'EASY' : 'NORMAL');
+  // EASY初期資源: プレイヤー所有拠点の各物資へ初期総量の+50%を、
+  // 現在在庫の割合で配分し保管上限（maxStock）を超えない範囲で置く。
+  // 上限で置き切れない分は余地のある拠点へ回す。他陣営は変えない。
+  function applyEasyInitialResources(state) {
+    const owned = (state.bases || []).filter((b) => b && b.owner === (state.playerSide || 'JP'));
+    const added = {};
+    RESOURCE_TYPES.forEach(({ key }) => {
+      const total = owned.reduce((a, b) => a + (Number.isFinite(b[key]) ? Math.max(0, b[key]) : 0), 0);
+      let remaining = Math.round(total * EASY_INITIAL_RESOURCE_BONUS_RATE);
+      const target = remaining;
+      for (let pass = 0; pass < 6 && remaining > 0; pass++) {
+        const open = owned.filter((b) => (b[key] || 0) < (b.maxStock?.[key] || 0));
+        if (!open.length) break;
+        const weightOf = (b) => (pass === 0 ? Math.max(0, b[key] || 0) : (b.maxStock?.[key] || 0));
+        const wTotal = open.reduce((a, b) => a + weightOf(b), 0);
+        if (!wTotal) break;
+        let placed = 0;
+        open.forEach((b) => {
+          const want = pass === 5 ? remaining : Math.round(remaining * weightOf(b) / wTotal);
+          const add = Math.max(0, Math.min((b.maxStock?.[key] || 0) - (b[key] || 0), want, remaining - placed));
+          if (add > 0) { b[key] = (b[key] || 0) + add; placed += add; }
+        });
+        if (!placed) break;
+        remaining -= placed;
+      }
+      added[key] = target - remaining;
+    });
+    return added;
+  }
+
+  function createStrategicScenarioState(scenarioId = 'long_1935_01_01', playerSide = 'JP', difficulty = 'NORMAL') {
     const logi = global.SolomonLogistics;
     const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled) || STRATEGIC_SCENARIOS[0];
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
@@ -2688,6 +2724,7 @@
 
     const state = {
       mode: 'strategic', scenarioId: sc.id, scenarioTitle: sc.title, eraYear: sc.startYear, eraMonth: sc.startMonth, playerSide,
+      difficulty: normalizeDifficulty(difficulty),
       strategicTurnDays: 3, currentTurn: startTurn, bases: stratBases, fleets: createScenarioInitialFleets(sc.id, stratBases), factions,
       stockpile: createInitialStockpile(playerSide, sc.startYear),
       factoryQueue: [], facilityQueue: [], autoConvoys: initialAutoConvoys, landConvoys: [],
@@ -2747,6 +2784,7 @@
       // セーブ読込のたびに変換・転送しない。旧セーブは移行時に立てる。
       manArmyMigration20261226: true
     };
+    if (state.difficulty === 'EASY') applyEasyInitialResources(state);
     global.SolomonHistorical?.ensureHistoricalSystems?.(state);
     seedLimitedUnitLedger(state); // 初期配備を原資として確定（損失でlifetime枠を復活させない）
     return state;
@@ -2760,6 +2798,7 @@
     STRATEGIC_BASE_ROWS, STRATEGIC_RAILWAYS, RIVER_ROUTE_EDGES, SEA_ROUTE_FERRY, SEA_ROUTE_DELETED, seaRouteKindOf, BASE_PRODUCTION_BALANCE, PRIMARY_PRODUCTION_RATES, primaryProductionOf, buildMaxStockOf, AID_CHIANG_ROUTES, createInitialAidRouteStates,
     isHomelandBase,
     STRATEGIC_SEA_ZONES, SHIP_BUILD_CATALOG, AIRCRAFT_BUILD_CATALOG, GROUND_BUILD_CATALOG,
+    DIFFICULTY_MODES, EASY_INITIAL_RESOURCE_BONUS_RATE, normalizeDifficulty, applyEasyInitialResources,
     createInitialStockpile, isCatalogEntryUnlocked, manSharedShipClass, getAvailableBuildCatalog, getAvailableAircraftCatalog, getAvailableGroundCatalog,
     isProductionOpen, getProductionWindow, procurementProductionOpen,
     LIMITED_UNIT_CAPS, limitedCapOf, countLimitedHoldings, limitedCapRoom, commitLimitedCap, seedLimitedUnitLedger, limitedKeysOf,

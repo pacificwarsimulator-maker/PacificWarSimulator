@@ -153,3 +153,11 @@ ESLintクリーン、海路nm照合OK（全476辺）。未push・push承認待�
 - スモーク全合格とESLintクリーン（`npm install` 後 `eslint data game map ui tools`）をpush直前に再確認する。スモークのシード再現性の揺れが知られているため、失敗した場合は再実行で切り分ける。
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`
 - push後はmain先頭を読み戻して確認し、公開ページへの新バージョン `v=20261227-my548zsw` 配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-27）
+
+- コミット `d17c48efd81b2db4af31f2d5e3e161462ad3a27a`（main、承認カード承認済み）。メッセージ「AI人間らしさ第2段階＋バグチェック・歴史考証の修正（学習・推定偏りの勝敗連動）」。push前にGitHub main先頭が `dfaea10` のままであることを確認し、競合なし。push後、main先頭が `d17c48e` になっていることを読み戻して確認した。
+- push対象12ファイル（変更10＋新規2）。新バージョン `v=20261227-my548zsw`、374拠点、カタログ全1,230件、登録済みイラスト85枚。
+- 検証（push直前に再実行）: `npm install` 後 `eslint data game map ui tools` でESLintクリーン、スモーク全セクション合格（「全て合格」、実時間約4分10秒。シード再現性の揺れは出なかった）。
+- 公開ページは応答しスタート画面が表示されるが、取得コピー（2026-12-27 04:13 UTC取得）にバージョン文字列が含まれないため、新バージョン `v=20261227-my548zsw` の配信そのものは未確認。再読み込みで新版になるはず。CI緑化もActions結果の読み取り手段がこの経路にないため未確認。実機・実ブラウザでの目視確認も未確認。
+- 本節（push結果追記）のみ作業コピー側に残り、次回pushに含められる。

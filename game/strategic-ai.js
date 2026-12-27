@@ -266,6 +266,9 @@
       entry.losses += 1;
     }
     entry.momentum = clampNum(entry.momentum, -1, 1);
+    // 士気（第3段階）: 学習と同じ自軍結果を短期の勢いへも反映する。
+    // 学習は長期の個性変化、士気は約12ターンの半減期で薄れる短期分。
+    recordAiMorale(state, side, kind, magnitude);
     return entry;
   }
   // 自軍損害（沈没記録の増加）と戦訓取得の増加を検出して学習へ記録する。
@@ -314,13 +317,160 @@
     });
   }
 
+  // AI人間らしさ第3段階（2026-12-27）: 疲労と士気。指揮官は入れない
+  // （ユーザーの決定）。状態は陣営ごとに state.aiCondition[side] へ保持する。
+  // 疲労は自軍艦隊・航空部隊の作戦継続率から上がり、帰投・休養で回復する。
+  // 士気は自軍の勝敗・損害で短期に動き、約12ターンの半減期で薄れる
+  // （第2段階の学習＝長期の個性変化とは分ける）。入力は自軍のものだけで、
+  // 敵の真値は読まない。更新は決定的で乱数を消費しない。
+  function normalizeAiConditionEntry(raw, turn = 1) {
+    const e = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    return {
+      fatigue: clampNum(e.fatigue, 0, 1),
+      morale: clampNum(e.morale, -1, 1),
+      lastTurn: Math.max(0, Math.min(turn, Math.round(Number.isFinite(e.lastTurn) ? e.lastTurn : turn))),
+      fatigueTurn: Math.max(0, Math.min(turn, Math.round(Number.isFinite(e.fatigueTurn) ? e.fatigueTurn : turn))),
+      seenWins: Number.isFinite(e.seenWins) ? Math.max(0, Math.round(e.seenWins)) : null,
+      seenLosses: Number.isFinite(e.seenLosses) ? Math.max(0, Math.round(e.seenLosses)) : null
+    };
+  }
+  function aiConditionEntry(state, side, create = false) {
+    if (!state || !side) return null;
+    if (!state.aiCondition || typeof state.aiCondition !== 'object' || Array.isArray(state.aiCondition)) {
+      if (!create) return null;
+      state.aiCondition = {};
+    }
+    if (!state.aiCondition[side] || typeof state.aiCondition[side] !== 'object'
+      || Array.isArray(state.aiCondition[side])) {
+      if (!create) return null;
+      state.aiCondition[side] = normalizeAiConditionEntry(null, state.currentTurn || 1);
+    } else {
+      const turn = state.aiConditionTurnBase ?? state.currentTurn ?? 1;
+      Object.assign(state.aiCondition[side],
+        normalizeAiConditionEntry(state.aiCondition[side], turn));
+    }
+    return state.aiCondition[side];
+  }
+  // 士気の記録。kind は学習と同じ success / failure / loss / supplyFailure。
+  // 戦訓取得（doctrine）は士気を動かさない。
+  function recordAiMorale(state, side, kind, magnitude = 1) {
+    if (!state || !side || state.aiPersonalityDisabled) return null;
+    const k = { success: 0.30, failure: -0.35, loss: -0.20, supplyFailure: -0.18 }[kind];
+    if (!k || !Number.isFinite(magnitude) || magnitude <= 0) return null;
+    const entry = aiConditionEntry(state, side, true);
+    const turn = state.currentTurn || 1;
+    const dt = Math.max(0, turn - (entry.lastTurn || turn));
+    if (dt > 0) entry.morale *= Math.pow(0.5, dt / 12);
+    entry.lastTurn = turn;
+    const toward = k > 0 ? 1 : -1;
+    entry.morale = clampNum(entry.morale
+      + (toward - entry.morale) * Math.min(1, Math.abs(k) * clampNum(magnitude, 0, 2)), -1, 1);
+    // 学習カウンタ経由の二重反映を防ぐため観測基準を現在値へ合わせる
+    const learn = aiLearningEntry(state, side);
+    if (learn) { entry.seenWins = learn.wins; entry.seenLosses = learn.losses; }
+    return entry;
+  }
+  // 自軍の作戦継続率（0〜1）。任務中・航行中・常設航空命令の艦隊と
+  // 飛行中の航空部隊を艦数・機数で重み付けする。入港して任務のない
+  // 艦隊は休養として数える。平時の哨戒航行は軽く数える。
+  function aiActivityRatio(state, side) {
+    const atWar = isFactionAtWarWithAnyone(side, state?.eraYear || 1935, state?.eraMonth || 1);
+    let active = 0, total = 0;
+    (state?.fleets || []).forEach((f) => {
+      if (!f || f.owner !== side) return;
+      const ships = (f.ships || []).filter((sh) => sh && !sh.sunk).length;
+      if (!ships) return;
+      total += ships;
+      const onMission = Boolean(f.aiInvasionTargetId || f.aiRiverBlockade
+        || f.ratTransport || f.aiEvacuation || f.airStandingOrder);
+      if (onMission) active += ships;
+      else if (!f.dockedBaseId && (f.waypoints || []).length) active += ships * (atWar ? 0.8 : 0.3);
+      else if (!f.dockedBaseId) active += ships * (atWar ? 0.5 : 0.15);
+    });
+    (state?.bases || []).forEach((b) => {
+      if (!b || b.owner !== side || !b.airStandingOrder) return;
+      const planes = Object.values(b.airUnits || {}).reduce((a, v) => a + (Number.isFinite(v) ? Math.max(0, v) : 0), 0);
+      if (planes > 0) { total += planes * 0.2; active += planes * 0.2; }
+    });
+    (state?.airFlights || []).forEach((fl) => {
+      if (!fl || fl.owner !== side) return;
+      const planes = Object.values(fl.squadrons || {}).reduce((a, v) => a + (Number.isFinite(v) ? Math.max(0, v) : 0), 0);
+      if (planes > 0) { total += planes * 0.2; active += planes * 0.2; }
+    });
+    return total > 0 ? clampNum(active / total, 0, 1) : 0;
+  }
+  // 疲労・士気のターン更新。疲労は作戦継続率へゆっくり近づき
+  // （上昇は時定数約20ターン、回復は約8ターン）、士気は薄れる。
+  // 学習カウンタの差分（外部経路で増えた勝敗）も士気へ反映する。
+  function observeAiCondition(state) {
+    if (!state) return;
+    const disabled = Boolean(state.aiPersonalityDisabled);
+    const turn = state.currentTurn || 1;
+    const sides = getLogi().ALL_FACTIONS || Object.keys(AI_FACTION_DOCTRINES);
+    sides.forEach((side) => {
+      const entry = aiConditionEntry(state, side, true);
+      const learn = aiLearningEntry(state, side);
+      if (disabled) {
+        entry.fatigue = 0; entry.morale = 0; entry.lastTurn = turn; entry.fatigueTurn = turn;
+        if (learn) { entry.seenWins = learn.wins; entry.seenLosses = learn.losses; }
+        return;
+      }
+      if (learn) {
+        if (entry.seenWins === null || entry.seenLosses === null) {
+          entry.seenWins = learn.wins; entry.seenLosses = learn.losses;
+        } else {
+          const dw = Math.max(0, learn.wins - entry.seenWins);
+          const dl = Math.max(0, learn.losses - entry.seenLosses);
+          entry.seenWins = learn.wins; entry.seenLosses = learn.losses;
+          // recordAiLearning 経由分は記録済みで基準も追随済みのため、
+          // ここで効くのはカウンタだけが動いた外部経路の分だけ
+          if (dw > 0) recordAiMorale(state, side, 'success', Math.min(2, dw));
+          if (dl > 0) recordAiMorale(state, side, 'failure', Math.min(2, dl));
+        }
+      }
+      const dtMorale = Math.max(0, turn - (entry.lastTurn || turn));
+      if (dtMorale > 0) entry.morale *= Math.pow(0.5, dtMorale / 12);
+      entry.lastTurn = turn;
+      // 疲労は士気と別に数える（同ターンの勝敗記録で更新が止まらないように）
+      const dt = Math.max(0, turn - (entry.fatigueTurn || turn));
+      if (dt > 0) {
+        const target = aiActivityRatio(state, side);
+        const tau = target > entry.fatigue ? 20 : 8;
+        entry.fatigue = clampNum(entry.fatigue
+          + (target - entry.fatigue) * (1 - Math.exp(-dt / tau)), 0, 1);
+      }
+      entry.fatigueTurn = turn;
+    });
+  }
+  // 疲労・士気を素の個性へ適用する（スケーリング前。委任・同盟では
+  // 偏差スケーリングの内側で効くためミス幅も抑えられる）。
+  function applyAiCondition(base, state, side) {
+    const entry = aiConditionEntry(state, side);
+    if (!entry) return { ...base, fatigue: 0, morale: 0 };
+    const turn = state?.aiConditionTurnBase ?? state?.currentTurn ?? 1;
+    const dt = Math.max(0, turn - (entry.lastTurn || turn));
+    const fatigue = clampNum(entry.fatigue, 0, 1);
+    const morale = clampNum(entry.morale, -1, 1) * Math.pow(0.5, dt / 12);
+    const out = { ...base };
+    // 疲労: 反応が鈍り、連携が落ちて判断の揺れが大きくなる
+    if (out.reactionDelay > 0) out.reactionDelay += fatigue * 0.8;
+    out.coordination = clampNum(out.coordination - fatigue * 0.25, -1, 1);
+    // 士気: 連勝で攻勢意欲と過信が上がり、連敗・損害で下がる
+    out.aggression = clampNum(out.aggression + morale * 0.20, -1, 1);
+    out.overconfidence = clampNum(out.overconfidence + morale * 0.08, -1, 1);
+    out.caution = clampNum(out.caution - morale * 0.05, -1, 1);
+    out.fatigue = fatigue;
+    out.morale = morale;
+    return out;
+  }
+
   // 個性の取得: 年代アンカー補間＋偏差スケーリング。
   // 敵AIは偏差そのまま、同盟国AIは0.6倍、委任AI（自軍側）は0.5倍に抑える。
   // opts: { eraYear, scale } scale明示時はそれを優先する（戦術AI・検証用）。
   // state.aiPersonalityDisabled が真なら中立（長期比較・回帰切り分け用。
   // 通常プレイでは立てない。セーブに残っても中立AIになるだけ）。
   function aiPersonality(state, side, opts = {}) {
-    const neutral = { ...AI_PERSONALITY_NEUTRAL, scale: 0, learningMomentum: 0 };
+    const neutral = { ...AI_PERSONALITY_NEUTRAL, scale: 0, learningMomentum: 0, fatigue: 0, morale: 0 };
     if (!side || state?.aiPersonalityDisabled) return neutral;
     const year = Number.isFinite(opts.eraYear) ? opts.eraYear
       : (Number.isFinite(state?.eraYear) ? state.eraYear : 1942);
@@ -328,7 +478,8 @@
     if (!rawBase) return neutral;
     // 学習補正（第2段階）はスケーリング前に適用し、委任・同盟では
     // 偏差スケーリングの内側で効かせてミス幅を抑える
-    const base = applyAiLearning(rawBase, state, side);
+    // 疲労・士気（第3段階）もスケーリング前に適用する
+    const base = applyAiCondition(applyAiLearning(rawBase, state, side), state, side);
     let scale = Number.isFinite(opts.scale) ? opts.scale : null;
     if (scale === null) {
       const playerSide = state?.playerSide || 'JP';
@@ -343,6 +494,8 @@
     });
     out.scale = scale;
     out.learningMomentum = (base.learningMomentum || 0) * scale;
+    out.fatigue = (base.fatigue || 0) * scale;
+    out.morale = (base.morale || 0) * scale;
     return out;
   }
   // 推定の偏り倍率: 過信で敵を小さく、慎重さで大きく見る（試作第2版の係数）。
@@ -365,7 +518,8 @@
     const scale = Number.isFinite(p.scale) ? p.scale : 1;
     if (scale <= 0) return candidates[0]; // 個性なし（無効化・中立）は最善手で確定
     const temp = (70 + 55 * (1 - ((p.coordination || 0) + 1) / 2)
-      + 18 * Math.max(0, p.aggression || 0)) * scale; // 委任0.5・同盟0.6倍で温度も比例縮小
+      + 18 * Math.max(0, p.aggression || 0)) * scale
+      + 55 * clampNum(p.fatigue || 0, 0, 1); // 疲労で判断の揺れが大きくなる（委任・同盟では fatigue 自体が縮小済み）
     const top = scoreOf(candidates[0]);
     const pool = candidates.filter((c) => scoreOf(c) >= top - temp * 2).slice(0, 5);
     if (pool.length === 1) return pool[0];
@@ -1992,6 +2146,228 @@
     return split;
   }
 
+  // 米英AI侵攻停止欠陥の修正（2026-12-27 案A・案B）:
+  // 徴用・建造の輸送船は単艦艦隊で現れ、護衛艦隊と合流しないため
+  // 「輸送船は護衛不足・護衛艦隊は輸送船なし」で互いに弾かれていた。
+  // 同一港の単艦輸送船を護衛艦隊へ物理統合し、帰投後は自動入港して
+  // 候補へ戻る経路を全陣営共通で用意する。プレイヤー艦隊は対象外。
+  const INVASION_TRANSPORT_ROLES = ['TP', 'LSV', 'APD'];
+  function fleetAliveShips(f) {
+    return (f?.ships || []).filter((sh) => !sh.sunk);
+  }
+  function fleetHasTransportShip(f) {
+    const shipApi = global.SolomonShips;
+    return fleetAliveShips(f).some((sh) =>
+      INVASION_TRANSPORT_ROLES.includes(shipApi?.SHIP_CLASSES?.[sh.classKey]?.role));
+  }
+  function fleetEscortGunPower(f) {
+    const shipApi = global.SolomonShips;
+    return fleetAliveShips(f).reduce((sum, sh) => {
+      const st = shipApi?.getShipEffectiveStats?.(sh) || shipApi?.SHIP_CLASSES?.[sh.classKey];
+      if (!st || !(st.gunPower > 0)) return sum;
+      return ['DD', 'CL', 'CA', 'BB', 'PB', 'APD', 'AMC', 'LSV'].includes(st.role)
+        ? sum + st.gunPower * 0.5 : sum;
+    }, 0);
+  }
+  function fleetOnAiMission(f, routeFleetIds) {
+    return Boolean(f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport
+      || f.aiEvacuation || f.withdrawDest || routeFleetIds?.has(f.id));
+  }
+  function fleetCargoOrTroops(f) {
+    return Boolean((f.troopLoad || []).length
+      || Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
+      || Object.values(f.equipmentCargo?.aircraft || {}).some((v) => (v || 0) > 0)
+      || Object.values(f.equipmentCargo?.weapons || {}).some((v) => (v || 0) > 0));
+  }
+  function mergeDockedSingleTransports(strategicState, side, opts = {}) {
+    const shipApi = global.SolomonShips, logi = getLogi();
+    if (!shipApi?.mergeFleets || side === (strategicState.playerSide || 'JP')) return 0;
+    const routeFleetIds = new Set((strategicState.autoConvoys || [])
+      .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
+    const basesById = new Map((strategicState.bases || []).map((b) => [b.id, b]));
+    const isDonor = (f) => {
+      if (f.owner !== side || f.type !== 'TP' || !f.dockedBaseId || f.waypoints?.length
+        || fleetOnAiMission(f, routeFleetIds) || fleetCargoOrTroops(f)
+        || fleetHasRiverineShips(f)) return false;
+      const alive = fleetAliveShips(f);
+      return alive.length === 1
+        && INVASION_TRANSPORT_ROLES.includes(shipApi.SHIP_CLASSES?.[alive[0].classKey]?.role)
+        && !alive[0].pendingConvoyRouteId && !alive[0].pendingDetach
+        && !alive[0].repairJob && !alive[0].refitJob;
+    };
+    const transportCountOf = (f) => fleetAliveShips(f).filter((sh) =>
+      INVASION_TRANSPORT_ROLES.includes(shipApi.SHIP_CLASSES?.[sh.classKey]?.role)).length;
+    const isHost = (f) => f.owner === side && f.type !== 'TP' && f.type !== 'SS'
+      && f.dockedBaseId && !f.waypoints?.length
+      && !fleetOnAiMission(f, routeFleetIds) && !fleetHasRiverineShips(f)
+      && fleetAliveShips(f).length >= 1 && fleetAliveShips(f).length <= 12
+      && fleetAliveShips(f).length + 1 <= (f.maxShips || 20)
+      && !fleetAliveShips(f).some((sh) => sh.pendingConvoyRouteId || sh.pendingDetach
+        || sh.repairJob || sh.refitJob
+        || (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2)
+      && fleetEscortGunPower(f) >= 8;
+    const portHasTroops = (base) => Boolean(base && base.owner === side
+      && (base.groundUnits || []).some((u) => u.owner === side && !u.marching
+        && (u.manpower || 0) >= 800));
+    let merged = 0;
+    // 同一港の単艦輸送船を護衛艦隊へ統合する。統合で艦隊一覧が
+    // 変わるため毎回現物から探し、統合先の無い港の船で止まらない。
+    for (;;) {
+      let didMerge = false;
+      for (const donor of (strategicState.fleets || []).filter(isDonor)) {
+        const host = (strategicState.fleets || [])
+          .filter((f) => f.id !== donor.id && f.dockedBaseId === donor.dockedBaseId && isHost(f))
+          .sort((a, b) => (Number(fleetHasTransportShip(b)) - Number(fleetHasTransportShip(a)))
+            || (fleetEscortGunPower(b) - fleetEscortGunPower(a))
+            || (fleetAliveShips(a).length - fleetAliveShips(b).length))[0];
+        if (!host) continue;
+        const r = shipApi.mergeFleets(host, donor, strategicState);
+        if (r?.ok) { merged += 1; didMerge = true; break; }
+      }
+      if (!didMerge) break;
+    }
+    if (!opts.rendezvous) return merged;
+    // 合流回航: 輸送船と護衛艦隊が別港にいる場合は、部隊のある港へ
+    // 片方を回航させて侵攻部隊を編成する（英国の輸送船はインド諸港、
+    // 護衛艦隊は香港にいて同一港統合だけでは編成が成立しなかった）。
+    // 回航中の船は輸送配備の対象から外し、同時2件までとする。
+    (strategicState.fleets || []).forEach((f) => {
+      if (f.owner !== side) return;
+      const usable = logi.fleetUsableFuel?.(f)?.total ?? (f.fuel || 0);
+      if (f.aiTransportRendezvousBaseId && (!f.waypoints?.length || usable <= 0)) {
+        delete f.aiTransportRendezvousBaseId;
+      }
+      if (f.aiEscortRendezvousBaseId && (!f.waypoints?.length || usable <= 0)) {
+        delete f.aiEscortRendezvousBaseId;
+      }
+    });
+    // 回航燃料の見積もり（経済航行・安全率1.35）。届かない回航で
+    // 輸送船が洋上で燃料0滞留する経路を止める。
+    const rendezvousFuelOk = (fleet, dist) => {
+      const spec = logi.getFleetMovementSpec?.({ ...fleet, speedMode: 'eco' },
+        strategicState.factions?.[side]);
+      if (!spec) return dist <= 1200;
+      const need = dist / Math.max(4, spec.speedKt) * spec.fuelPerHour * 1.35;
+      return (logi.fleetUsableFuel?.(fleet)?.total ?? (fleet.fuel || 0)) >= need;
+    };
+    const flagged = (strategicState.fleets || []).filter((f) => f.owner === side
+      && (f.aiTransportRendezvousBaseId || f.aiEscortRendezvousBaseId)).length;
+    if (flagged >= 2) return merged;
+    const donors = (strategicState.fleets || []).filter(isDonor);
+    const hosts = (strategicState.fleets || []).filter(isHost);
+    const options = [];
+    // 輸送船 → 部隊と護衛艦隊のある港
+    donors.forEach((donor) => {
+      if ((donor.fuel || 0) < (donor.maxFuel || 1000) * 0.3) return;
+      hosts.forEach((host) => {
+        if (host.dockedBaseId === donor.dockedBaseId || transportCountOf(host) >= 3) return;
+        const dest = basesById.get(host.dockedBaseId);
+        if (!portHasTroops(dest) || dest.riverPort) return;
+        const dist = logi.calcNauticalMiles(donor.lat, donor.lon, dest.lat, dest.lon);
+        if (dist <= 2500 && rendezvousFuelOk(donor, dist)) options.push({ kind: 'tp', fleet: donor, dest, dist });
+      });
+    });
+    // 護衛艦隊 → 部隊と輸送船のある港
+    donors.forEach((donor) => {
+      const dest = basesById.get(donor.dockedBaseId);
+      if (!portHasTroops(dest) || dest.riverPort) return;
+      hosts.forEach((host) => {
+        if (host.dockedBaseId === donor.dockedBaseId || transportCountOf(host) >= 3) return;
+        if ((host.fuel || 0) < (host.maxFuel || 1000) * 0.5) return;
+        const dist = logi.calcNauticalMiles(host.lat, host.lon, dest.lat, dest.lon);
+        if (dist <= 2500 && rendezvousFuelOk(host, dist)) options.push({ kind: 'escort', fleet: host, dest, dist: dist * 1.2 });
+      });
+    });
+    options.sort((a, b) => a.dist - b.dist);
+    const chosen = options[0];
+    if (chosen) {
+      chosen.fleet.speedMode = 'eco';
+      chosen.fleet.dockedBaseId = null;
+      chosen.fleet.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints(
+        [chosen.fleet.lat, chosen.fleet.lon], [chosen.dest.lat, chosen.dest.lon])
+        || [[chosen.dest.lat, chosen.dest.lon]];
+      if (chosen.kind === 'tp') chosen.fleet.aiTransportRendezvousBaseId = chosen.dest.id;
+      else chosen.fleet.aiEscortRendezvousBaseId = chosen.dest.id;
+    }
+    return merged;
+  }
+  // 帰投後の再候補化（案B）: 自軍・同盟港30nm以内で未停泊・航路なし・
+  // 任務なしのAI艦隊は入港し、積載部隊・貨物を降ろす。
+  function autoDockNearbyAiFleets(strategicState, side) {
+    const logi = getLogi();
+    if (side === (strategicState.playerSide || 'JP')) return 0;
+    const routeFleetIds = new Set((strategicState.autoConvoys || [])
+      .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
+    const friendlyPorts = (strategicState.bases || []).filter((b) =>
+      (b.owner === side || logi.isAlliedFaction?.(b.owner, side))
+      && b.isPort !== false && (b.portLv || 0) >= 1);
+    let docked = 0;
+    (strategicState.fleets || []).forEach((f) => {
+      if (f.owner !== side || f.type === 'SS' || f.dockedBaseId || f.waypoints?.length
+        || fleetOnAiMission(f, routeFleetIds) || !fleetAliveShips(f).length) return;
+      const port = friendlyPorts
+        .map((b) => ({ b, d: logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon) }))
+        .filter((x) => x.d <= 30 && logi.canFleetDock?.(f, x.b).ok)
+        .sort((a, b) => ((b.b.owner === side) - (a.b.owner === side)) || (a.d - b.d))[0]?.b;
+      if (!port) return;
+      f.dockedBaseId = port.id; f.lat = port.lat; f.lon = port.lon; f.waypoints = [];
+      if (fleetCargoOrTroops(f)) {
+        logi.unloadFleetCargoToBase?.(f, port, strategicState.currentTurn || 1, strategicState);
+      }
+      docked += 1;
+    });
+    return docked;
+  }
+  // 侵攻終了・中止時の帰投。近くの自軍・同盟港へは入港し、それ以外は
+  // 最寄りの自軍港へ航路を設定する（河川艦艇は計画経由を必須とする）。
+  function routeAiFleetHome(strategicState, side, fleet) {
+    const logi = getLogi();
+    if (!fleet || fleet.dockedBaseId || !fleetAliveShips(fleet).length) return false;
+    const friendlyPort = (strategicState.bases || [])
+      .filter((b) => (b.owner === side || logi.isAlliedFaction?.(b.owner, side))
+        && b.isPort !== false && (b.portLv || 0) >= 1
+        && logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon) <= 30
+        && logi.canFleetDock?.(fleet, b).ok)
+      .sort((a, b) => ((b.owner === side) - (a.owner === side))
+        || logi.calcNauticalMiles(fleet.lat, fleet.lon, a.lat, a.lon)
+        - logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon))[0];
+    if (friendlyPort) {
+      fleet.dockedBaseId = friendlyPort.id;
+      fleet.lat = friendlyPort.lat; fleet.lon = friendlyPort.lon; fleet.waypoints = [];
+      if (fleetCargoOrTroops(fleet)) {
+        logi.unloadFleetCargoToBase?.(fleet, friendlyPort,
+          strategicState.currentTurn || 1, strategicState);
+      }
+      return true;
+    }
+    const candidates = (strategicState.bases || [])
+      .filter((b) => b.owner === side && b.isPort !== false && (b.portLv || 0) >= 1
+        && (!b.riverPort || logi.canFleetDock(fleet, b).ok))
+      .sort((a, b) => logi.calcNauticalMiles(fleet.lat, fleet.lon, a.lat, a.lon)
+        - logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon));
+    if (fleetHasRiverineShips(fleet)) {
+      for (const home of candidates) {
+        const plan = logi.planFleetRouteToBase(strategicState, fleet, home);
+        if (plan.ok) {
+          fleet.dockedBaseId = null; fleet.waypoints = plan.waypoints;
+          delete fleet.aiRiverineHomeRetryTurn;
+          return true;
+        }
+      }
+      fleet.dockedBaseId = null; fleet.waypoints = [];
+      fleet.aiRiverineHomeRetryTurn = (strategicState.currentTurn || 1) + RIVERINE_HOME_RETRY_TURNS;
+      return false;
+    }
+    const home = candidates[0];
+    if (!home) return false;
+    const plan = home.riverPort ? logi.planFleetRouteToBase(strategicState, fleet, home) : null;
+    fleet.dockedBaseId = null;
+    fleet.waypoints = plan?.ok ? plan.waypoints
+      : (global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat, fleet.lon], [home.lat, home.lon])
+        || [[home.lat, home.lon]]);
+    return true;
+  }
+
   // 4. AIの単艦新造艦統合＆艦隊戦略移動
   function runAiFleetOperations(strategicState, side, doctrine, atWar, eraYear, eraMonth) {
     const logi = getLogi(), world = getWorld(), shipApi = global.SolomonShips;
@@ -1999,6 +2375,10 @@
 
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side && (f.ships || []).some((sh) => !sh.sunk));
     if (!ownFleets.length) return;
+
+    // 帰投後の再候補化と単艦輸送船の護衛艦隊への統合（案A・案B）
+    autoDockNearbyAiFleets(strategicState, side);
+    mergeDockedSingleTransports(strategicState, side, { rendezvous: atWar });
 
     // 同じ港に入港中の小規模艦隊を主力艦隊へ統合（艦数上限まで）。
     // 河川艦艇と海洋艦は統合で混ぜない（混成艦隊を新規発生させると
@@ -2505,7 +2885,7 @@
     return side === playerSide || logi.isAlliedFaction?.(side, playerSide)
       || target?.owner === playerSide || logi.isAlliedFaction?.(target?.owner, playerSide);
   }
-  function finishInvasion(strategicState, side, fleet, outcome, logs, target, reason) {
+  function finishInvasion(strategicState, side, fleet, outcome, logs, target, reason, returning = false) {
     const turn = strategicState.currentTurn || 1;
     if (!strategicState.aiInvasionCooldown) strategicState.aiInvasionCooldown = {};
     strategicState.aiInvasionCooldown[side] = turn + (INVASION_COOLDOWN_TURNS[outcome] || 30);
@@ -2522,6 +2902,12 @@
     const landedOnce = Boolean(fleet.aiInvasion?.landedOnce);
     fleet.aiInvasion = null;
     fleet.aiInvasionTargetId = null;
+    // 成功・襲撃完了後も帰投させる（案B）。中止側で既に帰投航路が
+    // 設定されている場合は上書きしない。占領地の港に近ければ入港する。
+    if (!returning && !fleet.dockedBaseId) {
+      fleet.waypoints = [];
+      routeAiFleetHome(strategicState, side, fleet);
+    }
     // 学習（第2段階）: 自軍作戦の結果だけを記録する。停戦・目標喪失など
     // 判断の成否によらない終了は学習材料にしない。同盟国の占領・既存
     // 橋頭堡だけでは成功にせず、自軍が揚陸した場合に限る。揚陸後の
@@ -2535,44 +2921,8 @@
     }
   }
   function abortInvasion(strategicState, side, fleet, target, logs, reason) {
-    const logi = getLogi();
-    // 帰投候補は入港可な自軍河川港も含む港Lv1以上の自軍港を距離順に。
-    const candidates = (strategicState.bases || [])
-      .filter((b) => b.owner === side && b.isPort !== false && (b.portLv || 0) >= 1
-        && (!b.riverPort || logi.canFleetDock(fleet, b).ok))
-      .sort((a, b) => logi.calcNauticalMiles(fleet.lat, fleet.lon, a.lat, a.lon) - logi.calcNauticalMiles(fleet.lat, fleet.lon, b.lat, b.lon));
-    if (fleetHasRiverineShips(fleet)) {
-      // 河川艦艇を含む艦隊は候補港を全件試し計画経由を必須とする。
-      // 全滅時は直線・海路生成へフォールバックせず現位置で待機し、
-      // 通常運用側の帰投再試行（間隔付き）に委ねる。
-      let routed = false;
-      for (const home of candidates) {
-        if (logi.calcNauticalMiles(fleet.lat, fleet.lon, home.lat, home.lon) <= 30) {
-          fleet.dockedBaseId = home.id; fleet.lat = home.lat; fleet.lon = home.lon; fleet.waypoints = [];
-          routed = true;
-          break;
-        }
-        const plan = logi.planFleetRouteToBase(strategicState, fleet, home);
-        if (plan.ok) {
-          fleet.dockedBaseId = null; fleet.waypoints = plan.waypoints;
-          routed = true;
-          break;
-        }
-      }
-      if (routed) delete fleet.aiRiverineHomeRetryTurn;
-      else {
-        fleet.dockedBaseId = null; fleet.waypoints = [];
-        fleet.aiRiverineHomeRetryTurn = (strategicState.currentTurn || 1) + RIVERINE_HOME_RETRY_TURNS;
-      }
-    } else if (candidates[0]) {
-      // 非含有艦隊は従来どおり（河川港宛だけ計画経由、失敗時は海路生成）
-      const home = candidates[0];
-      const plan = home.riverPort ? logi.planFleetRouteToBase(strategicState, fleet, home) : null;
-      fleet.dockedBaseId = null;
-      fleet.waypoints = plan?.ok ? plan.waypoints
-        : (global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat, fleet.lon], [home.lat, home.lon]) || [[home.lat, home.lon]]);
-    }
-    finishInvasion(strategicState, side, fleet, 'failure', logs, target, reason);
+    routeAiFleetHome(strategicState, side, fleet);
+    finishInvasion(strategicState, side, fleet, 'failure', logs, target, reason, true);
   }
 
   function runAiInvasion(strategicState, side, eraYear, eraMonth, logs) {
@@ -2628,6 +2978,33 @@
         return;
       }
       const dist = logi.calcNauticalMiles(f.lat, f.lon, target.lat, target.lon);
+      // 燃料0・進出停滞の期限付き中止（案A）: 燃料切れで動けない作戦が
+      // 同時1作戦枠を100ターン超塞ぐ破綻を止める。給油救援が届く猶予
+      // として燃料0は6ターン、距離が縮まらない停滞は20ターンまで待つ。
+      // 旧セーブで記録が無い場合は現在ターンから数え直す。
+      if (dist > 45) {
+        const usableFuel = logi.fleetUsableFuel?.(f)?.total ?? (f.fuel || 0);
+        if (usableFuel <= 0) {
+          if (!Number.isFinite(op.fuelEmptySinceTurn)) op.fuelEmptySinceTurn = turn;
+          if (turn - op.fuelEmptySinceTurn >= 6) {
+            abortInvasion(strategicState, side, f, target, logs,
+              '中止しました（燃料切れで作戦継続不可）');
+            return;
+          }
+        } else {
+          delete op.fuelEmptySinceTurn;
+        }
+        if (!Number.isFinite(op.bestDistNm) || dist < op.bestDistNm - 10) {
+          op.bestDistNm = dist;
+          op.lastProgressTurn = turn;
+        } else if (!Number.isFinite(op.lastProgressTurn)) {
+          op.lastProgressTurn = turn;
+        } else if (turn - op.lastProgressTurn >= 20) {
+          abortInvasion(strategicState, side, f, target, logs,
+            '中止しました（進出が停滞したため帰投）');
+          return;
+        }
+      }
       if (dist > 45) {
         if (!f.waypoints?.length) {
           f.dockedBaseId = null;
@@ -2681,7 +3058,14 @@
         abortInvasion(strategicState, side, f, target, logs, '打ち切り帰投しました（艦隊損傷・弾薬不足）');
       }
     });
-    if (ownFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1陣営1作戦まで
+    // 帰投後の再候補化と単艦輸送船の護衛艦隊への統合（案A・案B）。
+    // 統合で消えた艦隊を候補に残さないよう一覧を取り直す。
+    autoDockNearbyAiFleets(strategicState, side);
+    mergeDockedSingleTransports(strategicState, side,
+      { rendezvous: isFactionAtWarWithAnyone(side, eraYear, eraMonth) });
+    const candidateFleets = (strategicState.fleets || [])
+      .filter((f) => f.owner === side && f.type !== 'SS' && fleetAliveShips(f).length);
+    if (candidateFleets.some((f) => f.aiInvasionTargetId)) return; // 同時侵攻は1陣営1作戦まで
     // 軍事方向性の要請: 防衛・戦力温存では新しい進出作戦を始めない（進行中は止めない）
     const allyMil = allyReq(strategicState, side, 'military');
     if (['preserve', 'homeland_defense', 'soviet_defense', 'security'].includes(allyMil.option) && allyMil.mag >= 0.6) return; // 条件付きの弱い受諾では完全停止にしない
@@ -2700,8 +3084,14 @@
     // --- 出撃計画: 輸送能力のある艦隊を優先し、勝てる目標だけを選ぶ ---
     const routeFleetIds = new Set((strategicState.autoConvoys || [])
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
-    const candidates = ownFleets
-      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id) && !f.aiRiverBlockade && !f.ratTransport && !f.aiEvacuation)
+    const candidates = candidateFleets
+      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id) && !f.aiRiverBlockade && !f.ratTransport && !f.aiEvacuation
+        // 燃料・修理・重損傷ゲート（案A）: 他ミッションと揃え、低燃料で
+        // 出撃して途中で燃料0滞留する経路を止める
+        && (logi.fleetUsableFuel?.(f)?.total ?? (f.fuel || 0)) >= (f.maxFuel || 1000) * 0.5
+        && !fleetAliveShips(f).some((sh) => sh.repairJob || sh.refitJob
+          || sh.pendingConvoyRouteId || sh.pendingDetach
+          || (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2))
       // 河川艦艇を含む艦隊は海上侵攻には出さず、河川揚陸目標だけに限る（3c。
       // 目標フィルタ側で fleetHasRiverineShips を見る）
       .map((f) => {
@@ -2964,6 +3354,7 @@
         if (take > 0) { home[k] -= take; fleet.cargoLoad[k] = (fleet.cargoLoad[k] || 0) + take; }
       });
       fleet.dockedBaseId = null;
+      fleet.speedMode = 'cruise';
       fleet.waypoints = target.riverPort && chosen.riverPlan?.ok ? chosen.riverPlan.waypoints.slice()
         : (global.SolomonSeaRoute?.buildSeaWaypoints([fleet.lat, fleet.lon], [target.lat, target.lon]) || [[target.lat, target.lon]]);
       fleet.aiInvasionTargetId = target.id;
@@ -3891,14 +4282,15 @@
     // 部隊・貨物を積んだ船は配備対象から外す（先頭1隻の失敗で全配備が止まる防止）
     const shipFree = (fleetId) => {
       const f = (strategicState.fleets || []).find((x) => x.id === fleetId);
-      return f && !f.aiRiverBlockade && !f.ratTransport && !(f.troopLoad || []).length
+      return f && !f.aiRiverBlockade && !f.ratTransport && !f.aiTransportRendezvousBaseId
+        && !(f.troopLoad || []).length
         && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0);
     };
     let waiting = tp.listUnassignedTransportShips(strategicState, side)
       .filter((w) => !w.pendingRouteId && shipFree(w.fleetId));
     // 洋上の単艦輸送船団も配備対象にする（積出港へ向かって運航を始める）
     const atSea = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP'
-      && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.ratTransport && !(f.troopLoad || []).length
+      && !f.dockedBaseId && !routeFleetIds.has(f.id) && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.ratTransport && !f.aiTransportRendezvousBaseId && !(f.troopLoad || []).length
       && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
       && (f.fuel || 0) > 0
       && (f.ships || []).filter((sh) => !sh.sunk).length === 1
@@ -4513,6 +4905,8 @@
 
     // 学習（第2段階）: 自軍損害・戦訓取得の増加を検出して記録する
     observeAiLearning(strategicState);
+    // 疲労・士気（第3段階）: 作戦継続率と勝敗カウンタから更新する
+    observeAiCondition(strategicState);
     // 全滅艦隊の任務終了処理（第1段階残課題＋監査2026-12-27）:
     // 生存艦のない艦隊の任務と航路を解き、侵攻は失敗学習と再準備期間へ
     // 反映し、鼠輸送は姿勢を復元し、海上全滅時は積載部隊・貨物を喪失とする。
@@ -4617,12 +5011,14 @@
     importBlockadeInfo,
     runAiInvasion, invasionSupplyCutInfo, runAiIsolatedEvacuation, runAiRatTransport,
     runAiFleetOperations, fleetHasRiverineShips, runAiRiverineFleetSeparation,
+    mergeDockedSingleTransports, autoDockNearbyAiFleets,
     runAiRiverBlockade, riverBlockadeEdges, runAiShipbuilding, runAiShipRefits,
     runAiAllyLandOffensive,
     runAiLandOffensive,
     estimatedEnemyBase, estimatedEnemyFleetContacts,
     aiPersonality, aiEstimateBiasMul, aiWeightedPick, aiReactionGate, aiBaseKindWeights,
     recordAiLearning, observeAiLearning, normalizeAiLearningEntry, AI_LEARNING_CAPS,
+    recordAiMorale, observeAiCondition, normalizeAiConditionEntry, aiActivityRatio,
     AI_FACTION_DOCTRINES, AI_PERSONALITY_KEYS,
     INVASION_BALANCE,
     UK_OFFMAP, ensureUkOffmap, ukOffmapEra, ukOffmapSummary, processUkOffmap,

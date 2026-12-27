@@ -300,3 +300,7 @@
 - [ai-human-like-stage2-2026-12-27.md](ai-human-like-stage2-2026-12-27.md)
 
 - [ai-human-like-stage2-audit-2026-12-27.md](ai-human-like-stage2-audit-2026-12-27.md)
+
+- [ai-human-like-stage3-2026-12-27.md](ai-human-like-stage3-2026-12-27.md)
+
+- [us-uk-fleet-depletion-fix-2026-12-27.md](us-uk-fleet-depletion-fix-2026-12-27.md)

@@ -179,6 +179,8 @@ canvas:active { cursor: grabbing; }
 .nation-box { background: rgba(6, 17, 30, 0.92); border: 1px solid #23496b; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
 .nation-row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .nation-btn { flex: 1; min-width: 180px; padding: 7px 10px; border-radius: 5px; border: 1px solid #ff6b6b; background: rgba(74, 22, 24, 0.55); color: #ffd6d6; font-size: 11px; font-weight: bold; text-align: left; cursor: pointer; }
+.difficulty-btn { flex: 1; min-width: 160px; padding: 7px 10px; border-radius: 5px; border: 1px solid #3a5673; background: rgba(15, 28, 44, 0.65); color: #b7d2eb; font-size: 11px; font-weight: bold; text-align: left; cursor: pointer; }
+.difficulty-btn.active { border-color: #ffd166; background: rgba(74, 58, 18, 0.55); color: #ffe58f; }
 .nation-btn.locked { border-color: #3a5673; background: rgba(15, 28, 44, 0.65); color: #7c96b0; cursor: not-allowed; }
 .start-exec-btn { width: 100%; margin-top: 12px; padding: 10px; border-radius: 6px; background: linear-gradient(180deg, #1f64a3 0%, #144370 100%); border: 1px solid #5cc8ff; color: #fff; font-size: 13.5px; font-weight: bold; cursor: pointer; }
 .resume-exec-btn { width: 100%; margin-top: 8px; padding: 8px; border-radius: 6px; background: #154534; border: 1px solid #52c41a; color: #d9f7be; font-size: 12px; font-weight: bold; cursor: pointer; }

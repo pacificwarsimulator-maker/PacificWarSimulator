@@ -15,7 +15,7 @@
     let viewW = 400, viewH = 360;
     let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure';
-    let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01', lastFleetId = null; // 拠点詳細の「この拠点へ航行」用に直近選択艦隊を覚える
+    let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01', chosenDifficulty = 'NORMAL', lastFleetId = null; // 拠点詳細の「この拠点へ航行」用に直近選択艦隊を覚える
     let airOrderMode = null, soEditing = false; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb: false };
     const logs = [], startScreen = $('start-screen');
 
@@ -37,7 +37,8 @@
         currentTurn: st.currentTurn || 1, eraYear: st.eraYear || 1935,
         ownFleetCount: (st.fleets || []).filter((f) => f.owner === side).length,
         ownBaseCount: (st.bases || []).filter((b) => b.owner === side).length,
-        baseCount: (st.bases || []).length
+        baseCount: (st.bases || []).length,
+        difficulty: st.difficulty === 'EASY' ? 'EASY' : 'NORMAL'
       };
     };
     const saveGameToSlot = (key, kind) => {
@@ -233,6 +234,13 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         return `<div class="sc-card ${sel ? 'selected' : ''} ${dis ? 'disabled' : ''}" data-sc-id="${sc.id}" data-sc-dis="${dis ? '1' : '0'}"><div class="sc-badge ${dis ? 'locked' : (sc.kind === 'short' ? 'short' : '')}">${sc.badge}</div><div class="sc-title">${sel ? '▶ ' : ''}${sc.title}</div><div class="sc-desc">${sc.summary}</div></div>`;
       }).join('');
       bindAll($('scenario-list-container'), 'data-sc-id', (id, el) => { if (el.dataset.scDis !== '1') { chosenScenarioId = id; renderScenarioCards(); } });
+      // 難易度選択（NORMAL / EASY。開始後に変更不可）
+      document.querySelectorAll('#difficulty-row [data-difficulty]').forEach((btn) => {
+        const sel = btn.dataset.difficulty === chosenDifficulty;
+        btn.classList.toggle('active', sel);
+        btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
+        btn.onclick = () => { chosenDifficulty = btn.dataset.difficulty === 'EASY' ? 'EASY' : 'NORMAL'; renderScenarioCards(); };
+      });
       if ($('btn-return-active-game')) $('btn-return-active-game').style.display = hasActiveSession ? 'block' : 'none';
       // 戦術戦闘の途中保存があれば再開導線を出す（黙って消えたり残ったりしないように）
       const hasMidBattle = Boolean(cui.storageGet('pacificwar_tactical_handoff'))
@@ -257,7 +265,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const savedAtDate = info.savedAt ? new Date(info.savedAt) : null;
         const savedAtText = savedAtDate && !Number.isNaN(savedAtDate.getTime()) ? savedAtDate.toLocaleString('ja-JP') : '不明（旧形式）';
-        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div><div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
+        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>難易度: <b>${info.difficulty === 'EASY' ? 'EASY' : 'NORMAL'}</b> ｜ 保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div><div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
       };
       const cards = slots.map((slot, slotIdx) => {
         const raw = cui.storageGet(slot.key);
@@ -271,6 +279,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           return cardHtml(slot, slotIdx, {
             scenarioTitle: parsed.scenarioTitle, playerSide: side, currentTurn: parsed.currentTurn,
             eraYear: parsed.eraYear, savedAt: parsed.savedAt,
+            difficulty: parsed.difficulty,
             ownFleetCount: parsed.fleets.filter((f) => f.owner === side).length,
             ownBaseCount: parsed.bases.filter((b) => b.owner === side).length
           });
@@ -366,7 +375,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         } finally { newGameStartInProgress = false; }
         return;
       }
-      strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP');
+      strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP', chosenDifficulty);
       hydrateStrategicState(strategicState, false);
       // 新規開始は前ゲームの乱数列を引き継がず、残留した戦術戦闘・帰還保持分も破棄する
       if (Number.isFinite(strategicState.rngSeed)) window.SolomonRng?.setSeed?.((strategicState.rngSeed + (strategicState.currentTurn || 1) * 7919) >>> 0);
@@ -376,7 +385,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       cui.removeStoredPayload('pacificwar_tactical_result');
       hasActiveSession = true;
       startScreen.classList.add('hidden');
-      addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国）`, 'event');
+      addStratLog(`新規作戦開始: ${strategicState.scenarioTitle}（担当: 大日本帝国、難易度: ${strategicState.difficulty === 'EASY' ? 'EASY（初期資源+50%）' : 'NORMAL'}）`, 'event');
       resize();
       smap.resetView(viewW, viewH);
       updateAll();

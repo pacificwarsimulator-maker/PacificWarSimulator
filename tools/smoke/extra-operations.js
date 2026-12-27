@@ -2563,7 +2563,7 @@ try {
     // 英国AOは現地建造でなく本土オフマップ枠
     st = setupBuild(1942);
     st.fleets = st.fleets.filter((f) => f.owner !== 'UK');
-    mkFleet1226(st, 'UK', 'fill_dd1226', 'tribal_dd', 70);
+    mkFleet1226(st, 'UK', 'fill_dd1226', 'uk_tribal_dd', 70);
     mkFleet1226(st, 'UK', 'fill_pb1226', 'rin_sloop', 12);
     mkFleet1226(st, 'UK', 'fill_emp1226', 'uk_empire_tp', 2);
     ai1226.runAiShipbuilding(st, 'UK', doctrine1226, true);
@@ -3011,6 +3011,252 @@ try {
   check('AI学習監査: 任務中の燃料切れ艦隊も給油を受けられる',
     invF.fuel > 0, `fuel=${invF.fuel}`);
 } catch (e) { check('AI人間らしさ第2段階回帰', false, e.stack); }
+
+try {
+  // AI人間らしさ第3段階回帰（2026-12-27）: 疲労・士気・難易度NORMAL/EASY
+  const aiC = globalThis.SolomonStrategicAI;
+  const resKeysC = globalThis.SolomonConstants.RESOURCE_KEYS;
+  const totResC = (st, side, k) => st.bases.filter((b) => b.owner === side)
+    .reduce((a, b) => a + (b[k] || 0), 0);
+  // 難易度: NORMALは従来どおり（初期スコア641）、EASYは初期資源+50%
+  const stN = world.createStrategicScenarioState('long_1935_01_01', 'JP', 'NORMAL');
+  const stE = world.createStrategicScenarioState('long_1935_01_01', 'JP', 'EASY');
+  const stBad = world.createStrategicScenarioState('long_1935_01_01', 'JP', 'HARD');
+  check('難易度: NORMALは従来どおりで初期スコア641・不正値はNORMAL',
+    stN.difficulty === 'NORMAL' && stBad.difficulty === 'NORMAL'
+    && globalThis.SolomonHistorical.strategicScore(stN, 'JP').total === 641,
+    JSON.stringify({ n: stN.difficulty, bad: stBad.difficulty }));
+  check('難易度: EASYは自軍初期資源が約+50%で他陣営は不変・保管上限の超過は増えない',
+    stE.difficulty === 'EASY'
+    && resKeysC.every((k) => totResC(stE, 'JP', k) >= totResC(stN, 'JP', k) * 1.49)
+    && resKeysC.every((k) => totResC(stE, 'US', k) === totResC(stN, 'US', k)),
+    JSON.stringify(resKeysC.map((k) => [k, totResC(stN, 'JP', k), totResC(stE, 'JP', k)])));
+  check('難易度: EASY初期スコアは備蓄分だけ上がる（660）',
+    globalThis.SolomonHistorical.strategicScore(stE, 'JP').total === 660,
+    JSON.stringify(globalThis.SolomonHistorical.strategicScore(stE, 'JP')));
+  // 疲労: 作戦継続で上がり、帰投・休養で回復する
+  const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stC.eraYear = 1942; stC.currentTurn = 500;
+  globalThis.SolomonHistorical.setPair(stC, 'JP', 'US', { war: true, alignment: 'hostile', relation: -100 });
+  stC.fleets.filter((f) => f.owner === 'US').forEach((f) => {
+    f.dockedBaseId = null; f.waypoints = [[0, 160]];
+    f.aiInvasionTargetId = stC.bases.find((b) => b.owner === 'JP')?.id;
+  });
+  aiC.observeAiCondition(stC); // 基準ターン
+  for (let i = 0; i < 40; i++) { stC.currentTurn += 1; aiC.observeAiCondition(stC); }
+  const fatigueBusy = stC.aiCondition.US.fatigue;
+  const pBusy = aiC.aiPersonality(stC, 'US', { eraYear: 1942, scale: 1 });
+  stC.fleets.filter((f) => f.owner === 'US').forEach((f) => {
+    f.dockedBaseId = stC.bases.find((b) => b.owner === 'US')?.id;
+    f.waypoints = []; f.aiInvasionTargetId = null;
+  });
+  for (let i = 0; i < 24; i++) { stC.currentTurn += 1; aiC.observeAiCondition(stC); }
+  const fatigueRested = stC.aiCondition.US.fatigue;
+  check('AI疲労: 長期作戦で溜まり帰投・休養で回復する',
+    fatigueBusy > 0.7 && fatigueRested < fatigueBusy * 0.25,
+    `busy=${fatigueBusy} rested=${fatigueRested}`);
+  const stFresh = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stFresh.eraYear = 1942; stFresh.currentTurn = stC.currentTurn;
+  const pFresh = aiC.aiPersonality(stFresh, 'US', { eraYear: 1942, scale: 1 });
+  check('AI疲労: 反応遅延が増え連携が落ちる',
+    pBusy.reactionDelay > pFresh.reactionDelay + 0.5
+    && pBusy.coordination < pFresh.coordination
+    && pBusy.fatigue > 0.7,
+    JSON.stringify({ busy: pBusy, fresh: pFresh }));
+  // 委任側は疲労の効きも抑えられる
+  const pBusyDelegated = aiC.aiPersonality(stC, 'JP', { eraYear: 1942 });
+  stC.aiCondition.JP = { fatigue: 1, morale: 0, lastTurn: stC.currentTurn, fatigueTurn: stC.currentTurn };
+  const pJpTiredDelegated = aiC.aiPersonality(stC, 'JP', { eraYear: 1942 });
+  const pJpTiredEnemy = aiC.aiPersonality(stC, 'JP', { eraYear: 1942, scale: 1 });
+  check('AI疲労: 委任側は疲労による反応遅延も敵側より小さい',
+    pJpTiredDelegated.fatigue === 0.5 && pJpTiredEnemy.fatigue === 1
+    && pJpTiredDelegated.reactionDelay < pJpTiredEnemy.reactionDelay,
+    JSON.stringify({ delegated: pJpTiredDelegated, enemy: pJpTiredEnemy, before: pBusyDelegated }));
+  // 士気: 連勝で攻勢意欲が上がり、連敗・損害で下がり、時間で薄れる
+  const stM = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stM.eraYear = 1942; stM.currentTurn = 500;
+  const aggBase = aiC.aiPersonality(stM, 'US', { eraYear: 1942, scale: 1 }).aggression;
+  for (let i = 0; i < 4; i++) aiC.recordAiLearning(stM, 'US', 'success', 1);
+  const moraleUp = stM.aiCondition.US.morale;
+  const aggUp = aiC.aiPersonality(stM, 'US', { eraYear: 1942, scale: 1 }).aggression;
+  for (let i = 0; i < 8; i++) aiC.recordAiLearning(stM, 'US', 'failure', 1);
+  const moraleDown = stM.aiCondition.US.morale;
+  const aggDown = aiC.aiPersonality(stM, 'US', { eraYear: 1942, scale: 1 }).aggression;
+  check('AI士気: 連勝で攻勢意欲が上がり連敗で下がる',
+    moraleUp > 0.5 && aggUp > aggBase && moraleDown < -0.5 && aggDown < aggBase,
+    JSON.stringify({ moraleUp, aggUp, moraleDown, aggDown, aggBase }));
+  stM.currentTurn += 48;
+  const moraleLater = aiC.aiPersonality(stM, 'US', { eraYear: 1942, scale: 1 }).morale;
+  check('AI士気: 短期の勢いとして時間で薄れる（学習より速い）',
+    Math.abs(moraleLater) < Math.abs(moraleDown) * 0.2,
+    `down=${moraleDown} later=${moraleLater}`);
+  // 二重記録しない: 観測を繰り返しても士気は勝敗分だけ
+  const stM2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stM2.eraYear = 1942; stM2.currentTurn = 500;
+  aiC.recordAiLearning(stM2, 'US', 'success', 1);
+  const moraleOnce = stM2.aiCondition.US.morale;
+  aiC.observeAiCondition(stM2); aiC.observeAiCondition(stM2);
+  check('AI士気: 観測の繰り返しで二重に上がらない',
+    stM2.aiCondition.US.morale === moraleOnce,
+    `once=${moraleOnce} now=${stM2.aiCondition.US.morale}`);
+  // セーブ往復: 難易度・疲労・士気が残り、旧セーブはNORMAL・平常
+  const rawE = api.exportStrategicSaveData(stE);
+  const backE = api.importStrategicSaveData(rawE);
+  const rawOld = JSON.parse(api.exportStrategicSaveData(stN));
+  delete rawOld.difficulty; delete rawOld.aiCondition;
+  const backOld = api.importStrategicSaveData(JSON.stringify(rawOld));
+  stC.difficulty = 'EASY';
+  const backC = api.importStrategicSaveData(api.exportStrategicSaveData(stC));
+  check('難易度・疲労士気: セーブ往復で維持され旧セーブはNORMAL・平常・形式v3不変',
+    backE.difficulty === 'EASY' && backE.saveFormatVersion === 3
+    && backOld.difficulty === 'NORMAL' && Object.keys(backOld.aiCondition).length === 0
+    && backC.difficulty === 'EASY'
+    && Math.abs(backC.aiCondition.US.fatigue - stC.aiCondition.US.fatigue) < 1e-9,
+    JSON.stringify({ e: backE.difficulty, old: backOld.difficulty, c: backC.aiCondition?.US }));
+  // 開始画面とwiki
+  const stratHtmlC = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+  const wikiSrcC = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('難易度: 開始画面にNORMAL/EASY選択がありwikiに疲労・士気・難易度の説明がある',
+    stratHtmlC.includes('data-difficulty="NORMAL"') && stratHtmlC.includes('data-difficulty="EASY"')
+    && wikiSrcC.includes('疲労と士気') && wikiSrcC.includes('初期資源（15物資）が50%多い'));
+} catch (e) { check('AI人間らしさ第3段階回帰', false, e.stack); }
+
+try {
+  // 米英AI侵攻停止欠陥 案A・案B回帰（2026-12-27）
+  const aiF = globalThis.SolomonStrategicAI;
+  const shipApiF = globalThis.SolomonShips;
+  const mkShipF = (name, classKey) => shipApiF.ensureShipState({ name, classKey });
+  // 案A: 同一港の単艦輸送船が護衛艦隊へ統合される（プレイヤーは対象外）
+  const stMerge = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const singapore = stMerge.bases.find((b) => b.id === 'singapore');
+  stMerge.fleets.push(
+    { id: 'fix_escort', owner: 'UK', short: '検証護衛隊', type: 'DD',
+      lat: singapore.lat, lon: singapore.lon, dockedBaseId: singapore.id, waypoints: [],
+      fuel: 1500, maxFuel: 1500, ammoPct: 100, waterPct: 100,
+      ships: [mkShipF('検証護衛1', 'uk_tribal_dd'), mkShipF('検証護衛2', 'uk_tribal_dd')],
+      troopLoad: [], cargoLoad: {} },
+    { id: 'fix_single_tp', owner: 'UK', short: '検証単艦輸送船', type: 'TP',
+      lat: singapore.lat, lon: singapore.lon, dockedBaseId: singapore.id, waypoints: [],
+      fuel: 800, maxFuel: 800, ammoPct: 100, waterPct: 100,
+      ships: [mkShipF('検証輸送船', 'uk_empire_tp')], troopLoad: [], cargoLoad: {} });
+  const mergedCount = aiF.mergeDockedSingleTransports(stMerge, 'UK');
+  const hostF = stMerge.fleets.find((f) => (f.ships || [])
+    .some((sh) => sh.name === '検証輸送船'));
+  check('侵攻編成: 同一港の単艦輸送船が護衛艦隊へ統合される',
+    mergedCount >= 1 && !stMerge.fleets.some((f) => f.id === 'fix_single_tp')
+    && hostF && hostF.id !== 'fix_single_tp'
+    && (hostF.ships || []).some((sh) => !sh.sunk
+      && ['DD', 'CL', 'CA', 'BB'].includes(shipApiF.SHIP_CLASSES[sh.classKey]?.role)),
+    JSON.stringify({ mergedCount, host: hostF?.id }));
+  check('侵攻編成: プレイヤー艦隊は自動統合されない',
+    aiF.mergeDockedSingleTransports(stMerge, 'JP') === 0);
+  // 案A: 別港の輸送船と護衛艦隊は部隊のある港へ合流回航する
+  const stRendezvous = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const calcutta = stRendezvous.bases.find((b) => b.id === 'calcutta');
+  const singaporeR = stRendezvous.bases.find((b) => b.id === 'singapore');
+  const rendezvousTp = { id: 'fix_rendezvous_tp', owner: 'UK', short: '検証回航輸送船', type: 'TP',
+    lat: calcutta.lat, lon: calcutta.lon, dockedBaseId: calcutta.id, waypoints: [],
+    fuel: 3000, maxFuel: 3000, ammoPct: 100, waterPct: 100,
+    ships: [mkShipF('検証回航輸送船', 'uk_empire_tp')], troopLoad: [], cargoLoad: {} };
+  stRendezvous.fleets.push(
+    { id: 'fix_rendezvous_escort', owner: 'UK', short: '検証回航護衛隊', type: 'DD',
+      lat: singaporeR.lat, lon: singaporeR.lon, dockedBaseId: singaporeR.id, waypoints: [],
+      fuel: 1500, maxFuel: 1500, ammoPct: 100, waterPct: 100,
+      ships: [mkShipF('検証回航護衛1', 'uk_tribal_dd'), mkShipF('検証回航護衛2', 'uk_tribal_dd')],
+      troopLoad: [], cargoLoad: {} },
+    rendezvousTp);
+  aiF.mergeDockedSingleTransports(stRendezvous, 'UK', { rendezvous: true });
+  check('侵攻編成: 別港の単艦輸送船は部隊と護衛のある港へ合流回航する',
+    Boolean(rendezvousTp.aiTransportRendezvousBaseId)
+    && !rendezvousTp.dockedBaseId && rendezvousTp.waypoints.length > 0,
+    JSON.stringify({ dest: rendezvousTp.aiTransportRendezvousBaseId,
+      wp: rendezvousTp.waypoints.length }));
+  // 案B: 港近くで未停泊・任務なしの艦隊は入港し積載部隊を降ろす
+  const stDock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const manila = stDock.bases.find((b) => b.id === 'manila');
+  const returnFleet = { id: 'fix_return', owner: 'US', short: '検証帰投隊', type: 'DD',
+    lat: manila.lat + 0.1, lon: manila.lon, dockedBaseId: null, waypoints: [],
+    fuel: 900, maxFuel: 1000, ammoPct: 90, waterPct: 100,
+    ships: [mkShipF('検証帰投艦', 'fletcher_dd')],
+    troopLoad: [{ id: 'fix_unit', name: '検証帰投部隊', owner: 'US', manpower: 500, equipment: {} }],
+    cargoLoad: {} };
+  stDock.fleets.push(returnFleet);
+  const dockedCount = aiF.autoDockNearbyAiFleets(stDock, 'US');
+  check('侵攻編成: 帰投艦隊は味方港へ入港し部隊を降ろして候補へ戻る',
+    dockedCount >= 1 && returnFleet.dockedBaseId === manila.id
+    && (manila.groundUnits || []).some((u) => u.name === '検証帰投部隊'),
+    JSON.stringify({ dockedCount, docked: returnFleet.dockedBaseId }));
+  // 案A: 燃料・修理ゲート（低燃料・修理中では出撃せず、整えば出撃する）
+  const setupGate = (fuel, repair) => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', 'SU');
+    st.aiPersonalityDisabled = true; st.currentTurn = 100; st.eraYear = 1935; st.eraMonth = 1;
+    globalThis.SolomonHistorical.setPair(st, 'JP', 'UK',
+      { war: true, alignment: 'hostile', relation: -100 });
+    const home = st.bases.find((b) => b.id === 'takao_tw');
+    home.groundUnits = [...(home.groundUnits || []),
+      { id: 'fix_gate_unit', name: '検証派遣部隊', owner: 'JP', manpower: 30000, equipment: {}, orgPct: 100 }];
+    st.fleets = st.fleets.filter((f) => f.owner !== 'JP');
+    const ships = [mkShipF('検証駆逐1', 'kagero_dd'), mkShipF('検証駆逐2', 'kagero_dd'),
+      mkShipF('検証輸送1', 'jp_requisitioned_tp'), mkShipF('検証輸送2', 'jp_requisitioned_tp'),
+      mkShipF('検証輸送3', 'jp_requisitioned_tp'), mkShipF('検証輸送4', 'jp_requisitioned_tp')];
+    if (repair) ships[0].repairJob = { daysLeft: 10, totalDays: 10 };
+    const fleet = { id: 'fix_gate_fleet', owner: 'JP', short: '検証侵攻隊', type: 'DD',
+      lat: home.lat, lon: home.lon, dockedBaseId: home.id, waypoints: [],
+      fuel, maxFuel: 2000, ammoPct: 100, waterPct: 100, ships, troopLoad: [], cargoLoad: {} };
+    st.fleets.push(fleet);
+    aiF.runAiInvasion(st, 'JP', 1935, 1, []);
+    return fleet.aiInvasionTargetId || null;
+  };
+  check('侵攻編成: 燃料50%未満・修理中では新規侵攻に出ず、整えば出撃する',
+    setupGate(100, false) === null && setupGate(2000, true) === null
+    && setupGate(2000, false) !== null);
+  // 案A: 燃料0作戦は期限付きで中止され同時1作戦枠を塞ぎ続けない
+  const stFuel0 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stFuel0.currentTurn = 500; stFuel0.eraYear = 1942; stFuel0.eraMonth = 1;
+  globalThis.SolomonHistorical.setPair(stFuel0, 'JP', 'US',
+    { war: true, alignment: 'hostile', relation: -100 });
+  const jpTarget = stFuel0.bases.find((b) => b.owner === 'JP' && b.portLv >= 2);
+  const stuckFleet = { id: 'fix_stuck', owner: 'US', short: '検証滞留隊', type: 'TP',
+    lat: 0, lon: 160, dockedBaseId: null, waypoints: [[1, 161]],
+    fuel: 0, maxFuel: 1000, ammoPct: 80, waterPct: 100,
+    ships: [mkShipF('検証滞留輸送船', 'us_requisitioned_tp')],
+    troopLoad: [{ id: 'fix_stuck_unit', name: '検証滞留部隊', owner: 'US', manpower: 1000, equipment: {} }],
+    cargoLoad: {}, aiInvasionTargetId: jpTarget.id,
+    aiInvasion: { targetId: jpTarget.id, phase: 'sail', prepTurnsLeft: 0,
+      launchedTurn: 480, landedOnce: false, fuelEmptySinceTurn: 494 } };
+  stFuel0.fleets.push(stuckFleet);
+  aiF.runAiInvasion(stFuel0, 'US', 1942, 1, []);
+  check('侵攻編成: 燃料0作戦は6ターンで中止され帰投航路が設定される',
+    !stuckFleet.aiInvasionTargetId && (stFuel0.aiInvasionCooldown.US || 0) > 500
+    && (stuckFleet.waypoints?.length > 0 || stuckFleet.dockedBaseId),
+    JSON.stringify({ target: stuckFleet.aiInvasionTargetId,
+      cooldown: stFuel0.aiInvasionCooldown.US, wp: stuckFleet.waypoints?.length }));
+  // 案B: 作戦完了時は占領地の港へ入港し残存部隊を降ろす
+  const stDone = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stDone.currentTurn = 500; stDone.eraYear = 1942; stDone.eraMonth = 1;
+  const captured = stDone.bases.find((b) => b.id === 'hong_kong');
+  captured.owner = 'UK';
+  const doneFleet = { id: 'fix_done', owner: 'UK', short: '検証完了隊', type: 'DD',
+    lat: captured.lat, lon: captured.lon, dockedBaseId: null, waypoints: [],
+    fuel: 900, maxFuel: 1000, ammoPct: 80, waterPct: 100,
+    ships: [mkShipF('検証完了艦', 'uk_tribal_dd')],
+    troopLoad: [{ id: 'fix_done_unit', name: '検証残存部隊', owner: 'UK', manpower: 400, equipment: {} }],
+    cargoLoad: {}, aiInvasionTargetId: captured.id,
+    aiInvasion: { targetId: captured.id, phase: 'land', prepTurnsLeft: 0,
+      launchedTurn: 490, landedOnce: true } };
+  stDone.fleets.push(doneFleet);
+  aiF.runAiInvasion(stDone, 'UK', 1942, 1, []);
+  check('侵攻編成: 作戦完了後は占領地の港へ入港し残存部隊を降ろす',
+    !doneFleet.aiInvasionTargetId && doneFleet.dockedBaseId === captured.id
+    && (captured.groundUnits || []).some((u) => u.name === '検証残存部隊'),
+    JSON.stringify({ docked: doneFleet.dockedBaseId }));
+  // wiki
+  const wikiSrcF = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('侵攻編成: wikiに輸送船編入・燃料ゲート・帰投入港の説明がある',
+    wikiSrcF.includes('単艦の輸送船を護衛艦隊へ編入')
+    && wikiSrcF.includes('燃料が半分未満'));
+} catch (e) { check('米英AI侵攻停止欠陥 案A・案B回帰', false, e.stack); }
+
 
 
 };

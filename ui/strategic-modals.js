@@ -1476,7 +1476,8 @@ function renderBattleReportHtml(report) {
           currentTurn: strategicState.currentTurn || 1, eraYear: strategicState.eraYear || 1935,
           ownFleetCount: (strategicState.fleets || []).filter((f) => f.owner === side).length,
           ownBaseCount: (strategicState.bases || []).filter((b) => b.owner === side).length,
-          baseCount: (strategicState.bases || []).length
+          baseCount: (strategicState.bases || []).length,
+          difficulty: strategicState.difficulty === 'EASY' ? 'EASY' : 'NORMAL'
         };
         await cui.removeStoredPayload('pacificwar_tactical_result'); // 古い結果を新しい戦闘へ誤適用しない
         const backupRes = await cui.saveStoredPayload('pacificwar_strategic_backup', 'strategic-backup', backupText, backupMeta);

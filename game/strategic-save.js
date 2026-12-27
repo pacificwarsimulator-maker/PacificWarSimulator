@@ -957,6 +957,7 @@
     delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
     // saveFormatVersion 3: 外交は diplomacyPairs のみ保存し、旧ミラーは保存しない
     const outState = { ...strategicState };
+    outState.difficulty = strategicState.difficulty === 'EASY' ? 'EASY' : 'NORMAL';
     delete outState.aiPersonalityDisabled; // 比較・検証専用フラグはセーブへ残さない（監査2026-12-27）
     delete outState.diplomacy;
     delete outState.declaredWars;
@@ -1140,6 +1141,21 @@
         if (knownSides.size && !knownSides.has(side)) { delete parsed.aiLearning[side]; return; }
         parsed.aiLearning[side] = normalize
           ? normalize(parsed.aiLearning[side], parsed.currentTurn || 1)
+          : {};
+      });
+    }
+    // AI人間らしさ第3段階: 疲労・士気の正規化（旧セーブは欠落＝平常。
+    // 異常値は範囲へ丸め、形式v3は不変）と難易度（旧セーブはNORMAL）
+    parsed.difficulty = parsed.difficulty === 'EASY' ? 'EASY' : 'NORMAL';
+    if (!parsed.aiCondition || typeof parsed.aiCondition !== 'object' || Array.isArray(parsed.aiCondition)) {
+      parsed.aiCondition = {};
+    } else {
+      const normalizeCond = global.SolomonStrategicAI?.normalizeAiConditionEntry;
+      const knownSidesCond = new Set(global.SolomonConstants?.ALL_FACTIONS || []);
+      Object.keys(parsed.aiCondition).forEach((side) => {
+        if (knownSidesCond.size && !knownSidesCond.has(side)) { delete parsed.aiCondition[side]; return; }
+        parsed.aiCondition[side] = normalizeCond
+          ? normalizeCond(parsed.aiCondition[side], parsed.currentTurn || 1)
           : {};
       });
     }

@@ -323,6 +323,8 @@ if (state.aiPersonalityDisabled) tac.aiPersonalityDisabled = true; // 比較用�
 // AI学習（第2段階監査2026-12-27）: 学習状態を戦術AIへ引き継ぐ。減衰基準は
 // 戦術ターン（1〜72）でなく戦略ターンを使うため基準ターンを別に保持する。
 if (state.aiLearning) { tac.aiLearning = clone(state.aiLearning); tac.aiLearningTurnBase = state.currentTurn || 1; }
+// AI疲労・士気（第3段階）も戦術AIへ引き継ぐ（減衰基準は戦略ターン）
+if (state.aiCondition) { tac.aiCondition = clone(state.aiCondition); tac.aiConditionTurnBase = state.currentTurn || 1; }
 tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
 tac.pendingReinforcements = pendingReinforcements;
