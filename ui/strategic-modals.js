@@ -12,7 +12,7 @@
     { key: 'custom', label: '【個別選択】下で往路・復路の品目を指定', out: null, ret: null },
     { key: 'raw_to_jp', label: '資源還送（原油・鉄鉱石・ボーキサイト → 帰路: 弾薬・セメント）', out: ['crudeOil', 'ironOre', 'bauxite'], ret: ['ammo', 'cement'] },
     { key: 'manchu_steel', label: '日満重工業（鉄鉱石・鉄鋼・糧食 → 帰路: 弾薬・セメント・重油）', out: ['ironOre', 'iron', 'food'], ret: ['ammo', 'cement', 'heavyOil'] },
-    { key: 'front_supply', label: '前線兵站補給（重油・軽油・航燃・弾薬・糧食・真水）', out: ['heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'], ret: [] },
+    { key: 'front_supply', label: '前線兵站補給（重油・軽油・航燃・弾薬・糧食・真水・修理部品アルミ/鉄鋼）', out: ['aluminum', 'iron', 'heavyOil', 'diesel', 'avgas', 'ammo', 'food', 'water'], ret: [] },
     { key: 'oil_tanker', label: '南方油槽船団（原油・重油 → 帰路: 弾薬・糧食）', out: ['crudeOil', 'heavyOil'], ret: ['ammo', 'food'] },
     { key: 'steel_inputs', label: '製鉄原料還送（鉄鉱石・屑鉄・石炭 → 帰路: 工作機械・弾薬）', out: ['ironOre', 'scrapIron', 'coal'], ret: ['machineTools', 'ammo'] }
   ];
@@ -792,7 +792,7 @@ const occupiedLines = allQueue.filter((q) => q.baseId === activeBase.id).length;
       const dockedFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.dockedBaseId === activeBase.id);
       const carrierShips = dockedFleets.flatMap((f) => (f.ships || []).filter((sh) => !sh.sunk && (shipApi?.shipAirCap?.(sh) || 0) > 0).map((sh) => ({ fleet: f, ship: sh, sc: shipApi.SHIP_CLASSES[sh.classKey], airCap: shipApi.shipAirCap(sh) })));
       const targetOptions = [
-        `<option value="base">${activeBase.short} 基地航空隊（現在 ${Object.values(activeBase.airUnits || {}).reduce((a, c) => a + c, 0)}/${(activeBase.airbaseLv || 0) * (activeBase.airType === 'airfield' ? 24 : 12)}機）</option>`,
+        `<option value="base">${activeBase.short} 基地航空隊（現在 ${global.SolomonLogistics?.baseAirHeldCount?.(activeBase) ?? Object.values(activeBase.airUnits || {}).reduce((a, c) => a + c, 0)}/${(activeBase.airbaseLv || 0) * (activeBase.airType === 'airfield' ? 24 : 12)}機・修理中含む）</option>`,
         ...carrierShips.map(({ fleet, ship, airCap }) => `<option value="ship:${fleet.id}:${ship.name}">[艦載] ${ship.name}（${fleet.short} / ${Object.values(ship.airUnits || {}).reduce((a, c) => a + c, 0)}/${airCap}機）</option>`)
       ];
       if (!['base', ...carrierShips.map(({ fleet, ship }) => `ship:${fleet.id}:${ship.name}`)].includes(poolTargetSpec)) poolTargetSpec = 'base';

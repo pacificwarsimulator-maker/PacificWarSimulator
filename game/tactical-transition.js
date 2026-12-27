@@ -109,6 +109,9 @@ const avg = parts.reduce((s, p) => s + Math.max(0, Math.min(100, p.hp?? 100)), 0
 return Math.round(100 - avg);
 }
 function airCount(units) { return Object.values(units || {}).reduce((s, c) => s + (c || 0), 0);}
+// 拠点の保有機数（稼働＋修理中）。作戦報告の喪失差分では、戦闘中に損傷して
+// 修理キューへ移った機を喪失と数えないよう前後とも保有で数える（監査2026-12-27）
+function baseAirHeld(b) { return airCount(b?.airUnits) + (Array.isArray(b?.airRepairQueue) ? b.airRepairQueue : []).reduce((s, e) => s + (Number.isFinite(e?.count) ? Math.max(0, e.count) : 0), 0); }
 
 // 艦の突き合わせキー。艦隊IDを含めないため分離・統合でも沈没誤判定にならず、
 // 同名同艦級は出現順の連番で区別する
@@ -132,7 +135,7 @@ const ships = {}, air = {};
 keyedShips(fleets).forEach(({ key, fleet, sh }) => {
 ships[key] = { fleetShort: fleet.short, owner: fleet.owner, name: sh.name, classKey: sh.classKey, dmg: shipDamagePct(sh), sunk: Boolean(sh.sunk), ledger: clone(sh.damageLedger || {}) };
 });
-(bases || []).forEach((b) => { air[`base:${b.id}`] = airCount(b.airUnits); });
+(bases || []).forEach((b) => { air[`base:${b.id}`] = baseAirHeld(b); });
 return { ships, air, fleetIds: [...enc.fleetIds], baseIds: [...(enc.baseIds || [])] };
 }
 
@@ -435,7 +438,7 @@ Object.values(before?.air || {}).forEach((v) => { airBefore += v; });
 const beforeFleetIds = new Set(before?.fleetIds || enc.fleetIds || []);
 const beforeBaseIds = new Set(before?.baseIds || enc.baseIds || []);
 afterFleets.forEach((f) => { airAfter += (f.ships || []).filter((sh) => !sh.sunk).reduce((sum, sh) => sum + airCount(sh.airUnits), 0); });
-(tac.bases || []).filter((b) => beforeBaseIds.has(b.id)).forEach((b) => { airAfter += airCount(b.airUnits); });
+(tac.bases || []).filter((b) => beforeBaseIds.has(b.id)).forEach((b) => { airAfter += baseAirHeld(b); });
 const afterFleetIds = new Set(afterFleets.map((f) => f.id));
 (tac.airFlights || []).forEach((fl) => {
 if (beforeFleetIds.has(fl.originId) || beforeBaseIds.has(fl.originId) || afterFleetIds.has(fl.originId)) {
@@ -595,6 +598,9 @@ sb.owner = c.owner; sb.knownBy = c.knownBy || sb.knownBy;
 if ('accessOwner' in c) sb.accessOwner = c.accessOwner; else if (ownerChanged) sb.accessOwner = null;
 sb.runwayDamage = c.runwayDamage || 0;
 if (c.airUnits) sb.airUnits = { ...c.airUnits };
+if (ownerChanged) delete sb.airRepairQueue;
+else if (Array.isArray(c.airRepairQueue)) { sb.airRepairQueue = clone(c.airRepairQueue); logi.normalizeAirRepairQueue?.(sb); } // 戦術側ハンドオフ改竄・破損でも異常キューを戦略側へ持ち込まない
+else delete sb.airRepairQueue;
 if (c.airStandingOrder) sb.airStandingOrder = c.airStandingOrder; else delete sb.airStandingOrder;
 sb.groundUnits = c.groundUnits || [];
 sb.groundBattle = c.groundBattle || null;

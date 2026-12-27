@@ -1341,7 +1341,8 @@
     const mine = (owner) => side === null || owner === side;
     let n = 0;
     if (kind === 'aircraft') {
-      (st.bases || []).forEach((b) => { if (b && mine(b.owner)) keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); });
+      // 修理中機も納入済みの保有機（生産キューではない）なので includeQueues によらず数える（監査2026-12-27）
+      (st.bases || []).forEach((b) => { if (b && mine(b.owner)) { keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); (b.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key)) n += finiteCount(e.count); }); } });
       (st.fleets || []).forEach((f) => {
         if (!f || !mine(f.owner)) return;
         (f.ships || []).forEach((sh) => { if (sh && !sh.sunk) keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); });

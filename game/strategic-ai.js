@@ -1230,7 +1230,7 @@
         bases.forEach((b) => {
           if (left <= 0 || factionAirRoom <= 0) return;
           const cap = global.SolomonStrategicStockpile?.effectiveAirCap?.(b) ?? ((b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12));
-          const cur = Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+          const cur = global.SolomonLogistics?.baseAirHeldCount?.(b) ?? Object.values(b.airUnits || {}).reduce((a, c) => a + (c || 0), 0); // 修理中機も収容上限に数える（監査2026-12-27）
           const fillTarget = atWar ? cap : Math.floor(cap * 0.65);
           const move = Math.min(left, Math.max(0, fillTarget - cur), factionAirRoom);
           if (move > 0) {
@@ -1316,7 +1316,8 @@
       ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5) : 7;
     const obsoleteAir = (strategicState.bases || []).filter((b) => b.owner === side)
       .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
-        x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge) ? Math.max(0, n || 0) : 0), 0), 0);
+        x + (((airApi?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge) ? Math.max(0, n || 0) : 0), 0)
+        + (b.airRepairQueue || []).reduce((x, e) => x + (((airApi?.AIRCRAFT_TYPES?.[e.key]?.build?.minYear || 1935) <= (strategicState.eraYear || 1935) - obsoleteAge) ? Math.max(0, e.count || 0) : 0), 0), 0); // 修理中の旧式機も置換需要に数える
     const replacementCap = side === 'UK'
       ? (global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementDemandCap ?? 36) : 24;
     let airDemand = Math.max(0, factionAirRoom - queuedAir - poolAir) + Math.min(replacementCap, obsoleteAir);
@@ -1339,7 +1340,7 @@
       airByItem[key] = (airByItem[key] || 0) + Math.max(0, n || 0);
     };
     (strategicState.bases || []).filter((b) => b.owner === side)
-      .forEach((b) => Object.entries(b.airUnits || {}).forEach(([k, n]) => addAirCount(k, n)));
+      .forEach((b) => { Object.entries(b.airUnits || {}).forEach(([k, n]) => addAirCount(k, n)); (b.airRepairQueue || []).forEach((e) => addAirCount(e.key, e.count)); }); // 修理中機も保有として数え過剰生産を防ぐ
     (strategicState.fleets || []).filter((f) => f.owner === side)
       .forEach((f) => (f.ships || []).forEach((sh) => Object.entries(sh.airUnits || {}).forEach(([k, n]) => addAirCount(k, n))));
     Object.entries(pool.aircraft || {}).forEach(([k, n]) => addAirCount(k, n));
@@ -1654,7 +1655,7 @@
     const yearNow = strategicState.eraYear || 1935;
     const monthNow = strategicState.eraMonth || 1;
     const capOf = (b) => global.SolomonStrategicStockpile?.effectiveAirCap?.(b) ?? ((b.airbaseLv || 0) * (b.airType === 'airfield' ? 24 : 12));
-    const airUnitsOf = (b) => Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0);
+    const airUnitsOf = (b) => getLogi().baseAirHeldCount?.(b) ?? Object.values(b.airUnits || {}).reduce((x, v) => x + Math.max(0, v || 0), 0); // 修理中機も容量・総数に含める
     let airPlan = null;
     {
       const airCat = world.getAvailableAircraftCatalog?.(strategicState, side) || [];
@@ -4238,6 +4239,15 @@
       + Math.max(0, costIron - (base.iron || 0));
   }
 
+  // 航空機修理部品の緊急需要（2026-12-27 部品供給監査）: 部品待ち損傷機が
+  // いる拠点の目標在庫（アルミ60・鉄鋼40）までの不足量。着手待ちが無ければ
+  // 0とし、平時の目標補充だけで新規航路を量産しない（需要スコア側で数える）。
+  function aiAirRepairMaterialNeed(strategicState, base) {
+    const need = getLogi().airRepairPartsNeed?.(base);
+    if (!need || !(need.waiting > 0)) return 0;
+    return (need.aluminum || 0) + (need.iron || 0);
+  }
+
   // 小拠点（港1等）の補給・建設需要スコア（2026-12-20 小拠点利用）。
   // 無守備・無航空・非交戦・無工事の拠点は需要0とし、空の島へ船を回さない。
   // 需要がある小拠点は、弾薬・糧食不足に加えて港/飛行場拡張の資材不足も数える。
@@ -4249,8 +4259,11 @@
       .filter((u) => u && !u.marching && (u.owner === base.owner || base.accessOwner === u.owner
         || global.SolomonHistorical?.isAlliedPair?.(u.owner, base.owner, strategicState)))
       .reduce((a, u) => a + Math.max(0, Number.isFinite(Number(u.manpower)) ? Number(u.manpower) : 0), 0);
+    // 修理中の機も保有として数える（全機損傷で需要が消えて部品が届かない防止）
     const aircraft = Object.values(base.airUnits && typeof base.airUnits === 'object' ? base.airUnits : {})
-      .reduce((a, v) => a + Math.max(0, Number.isFinite(Number(v)) ? Number(v) : 0), 0);
+      .reduce((a, v) => a + Math.max(0, Number.isFinite(Number(v)) ? Number(v) : 0), 0)
+      + (Array.isArray(base.airRepairQueue) ? base.airRepairQueue : [])
+        .reduce((a, e) => a + Math.max(0, Number.isFinite(Number(e?.count)) ? Number(e.count) : 0), 0);
     const battle = base.groundBattle?.active === true || base.groundBattle?.active === 1;
     const construction = (Array.isArray(strategicState?.facilityQueue) ? strategicState.facilityQueue : [])
       .some((q) => q && q.baseId === base.id && (!q.owner || q.owner === base.owner)
@@ -4265,6 +4278,13 @@
       need += Math.max(0, 260 - (base.cement || 0)) * 0.8 + Math.max(0, 180 - (base.iron || 0)) * 0.8; // 小規模拡張の現行費用
     }
     if (construction) need += 240;
+    // 修理部品の目標在庫までの不足（飛行場Lv2以上／部品待ちキューあり）。
+    // 量は小さいため重みを付けて弾薬・糧食需要に埋もれさせない。
+    const partsNeed = getLogi().airRepairPartsNeed?.(base);
+    if (partsNeed?.eligible && aircraft > 0) {
+      need += ((partsNeed.aluminum || 0) + (partsNeed.iron || 0)) * 1.5
+        + (partsNeed.waiting || 0) * 10;
+    }
     // 需要の担い手が大きいほど優先する（小拠点でも守備・航空機があれば埋もれない）
     need *= 1 + Math.min(1.5, men / 2000 + aircraft / 60);
     return need;
@@ -4309,14 +4329,25 @@
       ...((ac.returnResources || []).some((k) => k === 'cement' || k === 'iron')
         ? [ac.fromBaseId] : [])
     ]));
+    // 修理部品を届ける向きの既存航路（アルミ／鉄鋼）。部品待ち拠点へ
+    // 届く航路が無ければ、需要スコアの門を通さず候補化する。
+    const repairRouteDestIds = new Set(routes.flatMap((ac) => [
+      ...((ac.outboundResources || []).some((k) => k === 'aluminum' || k === 'iron')
+        ? [ac.toBaseId] : []),
+      ...((ac.returnResources || []).some((k) => k === 'aluminum' || k === 'iron')
+        ? [ac.fromBaseId] : [])
+    ]));
     const needySmall = (strategicState.bases || []).filter((b) => b.owner === side
       && b.isPort !== false
       && (b.portLv || 0) >= 1 && (b.portLv || 0) <= 2
       && (!routeDestIds.has(b.id)
         || (aiPortExpansionMaterialNeed(strategicState, b) > 0
-          && !matRouteDestIds.has(b.id)))
+          && !matRouteDestIds.has(b.id))
+        || (aiAirRepairMaterialNeed(strategicState, b) > 0
+          && !repairRouteDestIds.has(b.id)))
       && (aiFrontPortNeed(strategicState, b) > 320
-        || aiPortExpansionMaterialNeed(strategicState, b) > 0)
+        || aiPortExpansionMaterialNeed(strategicState, b) > 0
+        || aiAirRepairMaterialNeed(strategicState, b) > 0)
       // 到達不能な河川港（遡航区分外の船しかいない等）で予備削減・増強
       // スキップを働かせない
       && (!b.riverPort || [...waiting, ...atSea.map((f) => ({ fleetId: f.id }))].some((w) => {
@@ -4370,10 +4401,13 @@
       // 需要のある小拠点は積出港にしない（補給先から吸い出す逆転の防止。
       // 港拡張資材待ちの拠点も積出港にしない）
       if ((b.portLv || 0) <= 2 && (aiFrontPortNeed(strategicState, b) > 120
-        || aiPortExpansionMaterialNeed(strategicState, b) > 0)) return -1;
+        || aiPortExpansionMaterialNeed(strategicState, b) > 0
+        || aiAirRepairMaterialNeed(strategicState, b) > 0)) return -1;
       // 備蓄下限（上限12%・最大250）を超えて実際に積める量だけを数える
       // （空の主要港を積出港にして船を幽閉させない）
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(b) : (b.maxStock || {});
+      // アルミは積出可否の判定には数えない（修理部品だけの空の主要港から
+      // 弾薬・糧食需要先へ航路を作って船を幽閉させない。部品は相乗りする）
       const loadable = ['ammo', 'food', 'cement', 'iron'].reduce((a, k) => {
         const reserve = Math.min(250, Math.round((maxS[k] || 0) * 0.12));
         return a + Math.max(0, (Number.isFinite(b[k]) ? b[k] : 0) - reserve);
@@ -4390,14 +4424,14 @@
         const major = (strategicState.bases || [])
           .filter((b) => b.owner === side && b.id !== needyBase.id
             && b.isPort !== false && (b.portLv || 0) >= 2
-            && ((b.cement || 0) > 250 || (b.iron || 0) > 250))
+            && ((b.cement || 0) > 250 || (b.iron || 0) > 250 || (b.aluminum || 0) > 120))
           .map((b) => ({ b, d: logi.calcNauticalMiles(needyBase.lat, needyBase.lon, b.lat, b.lon) }))
           .filter((x) => x.d >= 60 && x.d <= 2500)
           .sort((a, b) => a.d - b.d)[0]?.b;
         if (!major) continue;
         const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId,
           shipName: w.shipName, fromBaseId: needyBase.id, toBaseId: major.id,
-          outboundResources: ['cement'], returnResources: ['cement', 'iron', 'ammo', 'food'],
+          outboundResources: ['cement'], returnResources: ['cement', 'iron', 'aluminum', 'ammo', 'food'],
           oneWay: false });
         if (r?.ok !== false) return;
       }
@@ -4435,14 +4469,14 @@
       // 到達率側の天候と重なるため係数は控えめにする）。
       const wxDestFactor = (b) => 0.85 + 0.15 * (aiWeatherAt(strategicState, b.lat, b.lon).navMul ?? 1);
       const frontPort = atWar ? ownPorts
-        .map((b) => { const rate = arrivalOf(b); const portMat = aiPortExpansionMaterialNeed(strategicState, b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, portMat, need: (needRaw + portMat) * wxDestFactor(b), d: dist(b), rate }; })
+        .map((b) => { const rate = arrivalOf(b); const portMat = aiPortExpansionMaterialNeed(strategicState, b); const repairMat = aiAirRepairMaterialNeed(strategicState, b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, portMat, repairMat, need: (needRaw + portMat + repairMat * 2) * wxDestFactor(b), d: dist(b), rate }; })
         .filter((x) => x.rate >= 0.15)
-        .filter((x) => (x.needRaw > 120 || x.portMat > 0) && x.d <= 2500 && (!routeDestIds.has(x.b.id) || (x.portMat > 0 && !matRouteDestIds.has(x.b.id))))
+        .filter((x) => (x.needRaw > 120 || x.portMat > 0 || x.repairMat > 0) && x.d <= 2500 && (!routeDestIds.has(x.b.id) || (x.portMat > 0 && !matRouteDestIds.has(x.b.id)) || (x.repairMat > 0 && !repairRouteDestIds.has(x.b.id))))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b : null;
       if (frontPort) {
         const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
           fromBaseId: fromBase.id, toBaseId: frontPort.id,
-          outboundResources: ['ammo', 'food', 'cement', 'iron'], returnResources: [], oneWay: true });
+          outboundResources: ['aluminum', 'iron', 'ammo', 'food', 'cement'], returnResources: [], oneWay: true });
         if (r?.ok !== false) return;
         continue;
       }
@@ -4457,11 +4491,11 @@
       // 運ぶ。港1→2拡張は現地在庫だけでは資材が足りず、輸送が来なければ
       // 着工できないため（平時の小拠点開発の足）。
       const smallDest = ownPorts
-        .map((b) => { const rate = arrivalOf(b); const portMat = aiPortExpansionMaterialNeed(strategicState, b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, portMat, need: (needRaw + portMat) * wxDestFactor(b), d: dist(b), rate }; })
+        .map((b) => { const rate = arrivalOf(b); const portMat = aiPortExpansionMaterialNeed(strategicState, b); const repairMat = aiAirRepairMaterialNeed(strategicState, b); const needRaw = aiFrontPortNeed(strategicState, b) * (0.3 + 0.7 * rate); return { b, needRaw, portMat, repairMat, need: (needRaw + portMat + repairMat * 2) * wxDestFactor(b), d: dist(b), rate }; })
         .filter((x) => x.rate >= 0.15)
         .filter((x) => (x.b.portLv || 0) <= 2 && x.d >= 120 && x.d <= 2500
-          && (x.needRaw > 320 || x.portMat > 0)
-          && (!routeDestIds.has(x.b.id) || (x.portMat > 0 && !matRouteDestIds.has(x.b.id))))
+          && (x.needRaw > 320 || x.portMat > 0 || x.repairMat > 0)
+          && (!routeDestIds.has(x.b.id) || (x.portMat > 0 && !matRouteDestIds.has(x.b.id)) || (x.repairMat > 0 && !repairRouteDestIds.has(x.b.id))))
         .sort((a, b) => (b.need / (1 + b.d / 900)) - (a.need / (1 + a.d / 900)))[0]?.b;
       const dest = playerPorts[0] || smallDest
         || ownPorts.filter((b) => (b.portLv || 0) >= 3 && dist(b) >= 300 && dist(b) <= 2500)
@@ -4472,8 +4506,8 @@
       const toPlayer = dest.owner === (strategicState.playerSide || 'JP');
       const outbound = toPlayer
         ? (side === 'TH' ? ['food'] : side === 'MAN' ? ['ironOre', 'coal', 'food'] : ['food', 'ironOre'])
-        : ['ammo', 'food', 'cement', 'iron'];
-      const inbound = toPlayer ? ['ammo', 'cement']
+        : ['aluminum', 'iron', 'ammo', 'food', 'cement'];
+      const inbound = toPlayer ? ['ammo', 'cement', 'aluminum', 'iron']
         : (dest.portLv || 0) <= 2 ? [] : ['ironOre', 'crudeOil', 'food'];
       const r = tp.createConvoyRouteForShip(strategicState, { fleetId: w.fleetId, shipName: w.shipName,
         fromBaseId: fromBase.id, toBaseId: dest.id,
@@ -5004,7 +5038,7 @@
 
   global.SolomonStrategicAI = {
     processStrategicAITurn,
-    runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed, aiAbstractTargetRatio,
+    runAiAbstractProduction, runAiTransportAssignment, runAiRequisition, aiFrontPortNeed, aiAirRepairMaterialNeed, aiAbstractTargetRatio,
     aiPortExpansionMaterialNeed, runAiIndustry,
     runImportedReplenishment,
     importSupplyFactor,

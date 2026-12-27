@@ -309,3 +309,9 @@
 - [identification-chart-art-check-2026-12-27.md](identification-chart-art-check-2026-12-27.md)
 
 - [identification-chart-art-2026-12-27.md](identification-chart-art-2026-12-27.md)
+
+- [damage-repair-prototype-2026-12-27.md](damage-repair-prototype-2026-12-27.md)
+
+- [damage-repair-2026-12-27.md](damage-repair-2026-12-27.md)
+
+- [damage-repair-audit-2026-12-27.md](damage-repair-audit-2026-12-27.md)

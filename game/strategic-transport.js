@@ -9,6 +9,35 @@
     && (isFriendly(base.owner, side) || base.accessOwner === side);
   const syncBaseFuelTotal = (base) => global.SolomonLogistics?.syncBaseFuelTotal?.(base);
   const addToBaseMax = (base, key, amount) => global.SolomonStrategicEconomy?.addToBaseMax(base, key, amount);
+  // 航空機修理部品（アルミ・鉄鋼）の需要判定（2026-12-27 部品供給監査）。
+  // 飛行場Lv2以上または部品待ち損傷機のある拠点は軍需工場が無くても需要先。
+  // 工業需要（軍需工場・造船工廠等）のある拠点は従来どおり上限まで運べるが、
+  // 修理需要だけの拠点へは目標在庫（アルミ60・鉄鋼40）＋allowance までで
+  // 頭打ちにし、定期輸送の船腹を部品で圧迫しない。
+  const repairPartsTargetOf = (key) => getLogi().AIR_REPAIR_PARTS_TARGET?.[key]
+    ?? (key === 'aluminum' ? 60 : key === 'iron' ? 40 : 0);
+  const repairPartsEligible = (base) => {
+    const need = getLogi().airRepairPartsNeed?.(base);
+    if (need) return Boolean(need.eligible);
+    return Boolean(base) && (((base.airbaseLv || 0) >= 2)
+      || (Array.isArray(base.airRepairQueue)
+        && base.airRepairQueue.some((e) => e && e.started !== true && (e.count || 0) > 0)));
+  };
+  const industrialWantFor = (base, key) => {
+    const ind = base?.industry || {};
+    if (key === 'aluminum') return (ind.militaryFactory || 0) > 0;
+    if (key === 'iron') return Boolean(base?.isDockyard || (ind.ammoFactory || 0) > 0
+      || (ind.militaryFactory || 0) > 0 || (ind.civilianFactory || 0) > 0);
+    return false;
+  };
+  // 修理需要だけの拠点への積載上限（目標＋allowance−在庫−積載中）。工業需要・
+  // 修理需要なしは Infinity（従来どおり）。
+  const repairPartsCapRoom = (base, key, extraStock = 0, allowance = 0) => {
+    if (!base || (key !== 'aluminum' && key !== 'iron')) return Infinity;
+    if (industrialWantFor(base, key) || !repairPartsEligible(base)) return Infinity;
+    const stock = Number.isFinite(Number(base[key])) ? Math.max(0, Number(base[key])) : 0;
+    return Math.max(0, repairPartsTargetOf(key) + allowance - stock - Math.max(0, extraStock || 0));
+  };
 
   // === 中国調達の共通基盤（援蒋ルート供与機と輸入・供与・鹵獲で共有） ===
   // 供与機種リストは procurement 定義（mode/routes/from/until/totalCap）から自動生成し一本化する。
@@ -170,7 +199,7 @@
   if (left <= 0 || crewRoom <= 0) break;
   airApi?.initBaseAirUnits?.(dest);
   const cap = global.SolomonStrategicStockpile?.effectiveAirCap?.(dest) ?? ((dest.airbaseLv || 1) * 24);
-  const cur = Object.values(dest.airUnits || {}).reduce((a, v) => a + finiteNonNeg(v), 0);
+  const cur = getLogi().baseAirHeldCount?.(dest) ?? Object.values(dest.airUnits || {}).reduce((a, v) => a + finiteNonNeg(v), 0); // 修理中機も収容上限に数える（監査2026-12-27）
   const add = Math.max(0, Math.min(left, cap - cur, crewRoom));
   if (add > 0) { allocations.push({ dest, add }); left -= add; crewRoom -= add; directDeployed += add;}
   }
@@ -365,8 +394,10 @@
       { key: 'coal',     needFacs: ['steelWorks', 'syntheticFuel'], batch: 180 },
       { key: 'machineTools', needFacs: ['militaryFactory', 'civilianFactory'], batch: 60 },
       { key: 'bauxite',  needFac: 'aluminumSmelter', batch: 140 },
-      { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], needDockyard: true, batch: 110 },
-      { key: 'aluminum', needFac: 'militaryFactory', batch: 100 },
+      // 鉄鋼・アルミは航空機修理部品としても需要がある（飛行場Lv2以上／
+      // 部品待ちキューあり。目標在庫 鉄鋼40・アルミ60 で頭打ち）
+      { key: 'iron',     needFacs: ['ammoFactory', 'militaryFactory', 'civilianFactory'], needDockyard: true, needAirRepair: true, targetStock: 40, batch: 110 },
+      { key: 'aluminum', needFac: 'militaryFactory', needAirRepair: true, targetStock: 60, batch: 100 },
       { key: 'ammo',     needPort: true, batch: 120 },
       { key: 'heavyOil', needPort: true, batch: 120 },
       { key: 'diesel',   needPort: true, batch: 80 },
@@ -389,7 +420,8 @@
       if (rule.needFacs) {
         for (let i = 0; i < rule.needFacs.length; i++) if ((base.industry?.[rule.needFacs[i]] || 0) > 0) { v = true; break; }
       } else if (rule.needFac && (base.industry?.[rule.needFac] || 0) > 0) v = true;
-      if (!v) v = Boolean((rule.needDockyard && base.isDockyard) || (rule.needPort && (base.isPort || base.relayHub)) || rule.needAny || (rule.needAir && ((base.airbaseLv || 0) >= 3 || base.relayHub)));
+      if (!v) v = Boolean((rule.needDockyard && base.isDockyard) || (rule.needPort && (base.isPort || base.relayHub)) || rule.needAny || (rule.needAir && ((base.airbaseLv || 0) >= 3 || base.relayHub))
+        || (rule.needAirRepair && (repairPartsEligible(base) || base.relayHub)));
       if (!v && (rule.key === 'iron' || rule.key === 'cement' || rule.key === 'diesel')) {
         const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
         v = Boolean(dep && !(base.discoveredDepositIds || []).includes(dep.id) && eraYear >= dep.minYear - 2);
@@ -397,17 +429,47 @@
       byRule[ruleIdx] = v;
       return v;
     };
+    // 修理部品の不足量（目標在庫まで）。工業需要の有無で上限の掛け方を分ける。
+    const repairDeficitOf = (base, rule) => (rule.targetStock && repairPartsEligible(base)
+      ? Math.max(0, rule.targetStock - (Number.isFinite(Number(base[rule.key]))
+        ? Math.max(0, Number(base[rule.key])) : 0)) : 0);
+    const industrialWantOf = (base, rule) => {
+      if (industrialWantFor(base, rule.key)) return true;
+      if (rule.key === 'iron' || rule.key === 'cement' || rule.key === 'diesel') {
+        const dep = global.SolomonStrategicWorld?.POTENTIAL_MAJOR_DEPOSITS?.[base.id];
+        if (dep && !(base.discoveredDepositIds || []).includes(dep.id) && eraYear >= dep.minYear - 2) return true;
+      }
+      return false;
+    };
+    const producerOf = (base, rule) => (rule.key === 'aluminum'
+      ? (base.industry?.aluminumSmelter || 0) > 0
+      : rule.key === 'iron' ? (base.industry?.steelWorks || 0) > 0 : false);
     // 中継拠点は、先の需要拠点（ダーウィン等）が不足している品目だけを引き込む
-    // （不足していない品目や、供給先そのものから逆流させない）
+    // （不足していない品目や、供給先そのものから逆流させない）。
+    // 修理部品は目標在庫を下回る先がある場合だけ引き込む（250まで溜めない）。
     const relayDownstreamNeed = (relay, rule, ruleIdx, excludeId) => {
       const routes = relay.landRoutes || [];
       for (let i = 0; i < routes.length; i++) {
         const lr = routes[i];
         if (lr.to === excludeId || (lr.openedYear || 0) > eraYear) continue;
         const nb = baseMap.get(lr.to);
-        if (nb && isFriendlyCached(nb.owner, relay.owner) && wantsOf(nb, rule, ruleIdx) && (nb[rule.key] || 0) < 250) return true;
+        if (!nb || !isFriendlyCached(nb.owner, relay.owner) || !wantsOf(nb, rule, ruleIdx)) continue;
+        const threshold = rule.targetStock && !industrialWantOf(nb, rule) ? rule.targetStock : 250;
+        if ((nb[rule.key] || 0) < threshold) return true;
       }
       return false;
+    };
+    const downstreamRepairDeficit = (relay, rule, excludeId) => {
+      if (!rule.targetStock) return 0;
+      let sum = 0;
+      (relay.landRoutes || []).forEach((lr) => {
+        if (lr.to === excludeId || (lr.openedYear || 0) > eraYear) return;
+        const nb = baseMap.get(lr.to);
+        if (nb && isFriendlyCached(nb.owner, relay.owner) && !industrialWantOf(nb, rule)) {
+          sum += repairDeficitOf(nb, rule);
+        }
+      });
+      return sum;
     };
     const maxStockOf = (base) => {
       if (!maxStockCache.has(base)) maxStockCache.set(base, (logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : base.maxStock) || {});
@@ -441,6 +503,11 @@
         else if (a.relayHub && aWant && !b.relayHub && (b[k] || 0) - (a[k] || 0) > 40 && rw.kind === 'railway' && relayDownstreamNeed(a, rule, ruleIdx, b.id)) { src = b; dst = a; }
         else if (a.relayHub && bWant && !b.relayHub && (a[k] || 0) > 40 && (b[k] || 0) < (a[k] || 0)) { src = a; dst = b; }
         else if (b.relayHub && aWant && !a.relayHub && (b[k] || 0) > 40 && (a[k] || 0) < (b[k] || 0)) { src = b; dst = a; }
+        // 修理部品: 送出側も需要拠点（軍需工場等）でも、到着先が目標在庫を
+        // 下回っていれば在庫差220条件を待たずに目標まで寄せる（前線飛行場の
+        // 着手待ち永久停止の防止）。送出側が目標以下なら出さない。
+        else if (rule.targetStock && repairDeficitOf(b, rule) > 0 && (a[k] || 0) > rule.targetStock && (a[k] || 0) > (b[k] || 0)) { src = a; dst = b; }
+        else if (rule.targetStock && repairDeficitOf(a, rule) > 0 && (b[k] || 0) > rule.targetStock && (b[k] || 0) > (a[k] || 0)) { src = b; dst = a; }
         else if (bWant && !aWant && (a[k] || 0) > 40) { src = a; dst = b; }
         else if (aWant && !bWant && (b[k] || 0) > 40) { src = b; dst = a; }
         else if (aWant === bWant && !b.relayHub && (a[k] || 0) - (b[k] || 0) > 220) { src = a; dst = b; }
@@ -453,14 +520,28 @@
         // 需要のない余剰拠点からも自拠点備蓄の15%（上限300）を残す。
         const srcWant = src === a ? aWant : bWant;
         const diffCap = srcWant ? Math.floor(Math.max(0, (src[k] || 0) - (dst[k] || 0)) / 2) : Infinity;
-        const reserve = Math.min(300, Math.round((maxStockOf(src)[k] || 0) * 0.15));
+        let reserve = Math.min(300, Math.round((maxStockOf(src)[k] || 0) * 0.15));
+        // 修理需要だけの到着先（＋中継先の不足）へは目標在庫までで頭打ち。
+        // 備蓄下限も部品分は緩め、工場・精錬所の在庫が下限以下でも
+        // 目標分は送れるようにする（送出側には最低でも目標在庫を残す）。
+        let repairCap = Infinity;
+        if (rule.targetStock && !industrialWantOf(dst, rule)) {
+          const downstream = dst.relayHub ? downstreamRepairDeficit(dst, rule, src.id) : 0;
+          if (repairPartsEligible(dst) || downstream > 0) {
+            repairCap = repairDeficitOf(dst, rule) + downstream;
+            reserve = src.relayHub && repairDeficitOf(src, rule) <= 0 ? 0
+              : Math.max(rule.targetStock,
+                Math.min(reserve, (src[k] || 0) - repairCap,
+                  (industrialWantOf(src, rule) || producerOf(src, rule)) ? rule.targetStock * 2 : rule.targetStock));
+          }
+        }
         const desired = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, (src[k] || 0) - reserve),
-          diffCap, Math.max(0, maxDst - (dst[k] || 0)));
+          diffCap, repairCap, Math.max(0, maxDst - (dst[k] || 0)));
         const capacityLeft = remainingOf(rw, src.owner);
         const send = Math.min(desired, capacityLeft);
         // 通知対象は「到着先が実際に不足している（在庫250未満）のに容量で送れない」場合のみ。
         // バッチ上限までの希望量は通常時も容量を超えるため、そのまま数えると常時通知になる。
-        const urgentNeed = Math.max(0, 250 - (dst[k] || 0));
+        const urgentNeed = Math.min(Math.max(0, 250 - (dst[k] || 0)), repairCap);
         // 自軍→同盟だけでなく同盟→自軍（到着先がプレイヤー拠点）も記録する。
         // 集約キーは路線＋方向とし、逆方向の不足・方向表示が混ざらないようにする。
         if (desired >= 15 && urgentNeed >= 15 && capacityLeft < Math.min(desired, urgentNeed)
@@ -678,10 +759,13 @@
       lc.backlogInfo = null;
       lc.hasPendingBacklog = false;
       const maxS = logi.getBaseMaxStock ? logi.getBaseMaxStock(toBase) : (toBase.maxStock || {});
+      // 修理部品は修理需要だけの到着先へ目標在庫の2倍まで（海上定期輸送と同型）
+      const roomOf = (k, loadedAmt = 0) => Math.min(
+        Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0) - loadedAmt),
+        repairPartsCapRoom(toBase, k, loadedAmt, repairPartsTargetOf(k)));
       const resKeys = (lc.resources || []).filter((k) => {
         const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-        const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0));
-        return avail >= 10 && room >= 10;
+        return avail >= 10 && roomOf(k) >= 10;
       });
 
       if (resKeys.length > 0) {
@@ -689,8 +773,7 @@
         const bottleneck=bottleneckEdge?bottleneckEdge.left:99999;let remCap = Math.min(lc.batchCapacity || 450,bottleneck);const desiredCap=lc.batchCapacity||450;
         // 自動最適化: 容量を均等割りではなく到着先の不足量（上限までの空き）に比例配分し、満杯品目へ枠を浪費しない
         const deficits = resKeys.map((k) => Math.min(
-          Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0)),
-          Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0))));
+          Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0)), roomOf(k)));
         const deficitTotal = deficits.reduce((a, v) => a + v, 0) || 1;
         const loaded = {};
         let totalLoaded = 0;
@@ -698,7 +781,7 @@
         resKeys.forEach((k, idx) => {
           if (remCap <= 0) return;
           const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-          const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0));
+          const room = roomOf(k);
           const share = Math.max(20, Math.floor((lc.batchCapacity || 450) * deficits[idx] / deficitTotal));
           const take = Math.min(avail, room, share, remCap);
           if (take > 0) {
@@ -712,7 +795,7 @@
           resKeys.slice().sort((x, y) => deficits[resKeys.indexOf(y)] - deficits[resKeys.indexOf(x)]).forEach((k) => {
             if (remCap <= 0) return;
             const avail = Math.max(0, (fromBase[k] || 0) - (lc.reserveMin || 0));
-            const room = Math.max(0, (global.SolomonLogistics?.capOf ? global.SolomonLogistics.capOf(maxS, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (toBase[k] || 0) - (loaded[k] || 0));
+            const room = roomOf(k, loaded[k] || 0);
             const take = Math.min(avail, room, remCap);
             if (take > 0) {
               fromBase[k] = Math.max(0, (fromBase[k] || 0) - take);
@@ -724,7 +807,7 @@
         }
         syncBaseFuelTotal(fromBase);
         (pathCheck.edges||[]).forEach(e=>global.SolomonHistorical?.reserveRailCapacity?.(strategicState,e.railwayId,totalLoaded,lc.owner));
-        const desiredLoad=Math.min(desiredCap,resKeys.reduce((a,k)=>a+Math.min(Math.max(0,(fromBase[k]||0)+ (loaded[k]||0) - (lc.reserveMin||0)),Math.max(0,(maxS[k]||global.SolomonConstants.STOCK_CAP_FALLBACK)-(toBase[k]||0))),0));lc.backlog=bottleneck<desiredCap?Math.max(0,desiredLoad-totalLoaded):0;
+        const desiredLoad=Math.min(desiredCap,resKeys.reduce((a,k)=>a+Math.min(Math.max(0,(fromBase[k]||0)+ (loaded[k]||0) - (lc.reserveMin||0)),roomOf(k)+(loaded[k]||0)),0));lc.backlog=bottleneck<desiredCap?Math.max(0,desiredLoad-totalLoaded):0;
         // 即時ログは出さず、隘路区間と不足量を記録して兵站隘路報告へ集約する（通知過多防止）
         lc.backlogInfo = lc.backlog > 0 && bottleneckEdge ? { railwayId: bottleneckEdge.edge.railwayId,
           routeName: bottleneckEdge.edge.name || lc.name, shortfall: lc.backlog,
@@ -912,12 +995,19 @@
     const srcMax = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
     const cargoLoad = opts.cargoLoad ?? fleet.cargoLoad ?? {};
     const plans = (resKeys || []).map((k) => {
-      const reserve = Math.min(250, Math.round((srcMax[k] || 0) * 0.12));
+      // 修理部品は到着先が修理需要だけなら目標在庫の2倍までで頭打ちにし、
+      // 積出側の備蓄下限も緩めて小さい工場在庫からでも積めるようにする。
+      // 量が小さいため優先積載にし、弾薬・糧食の大量需要に押し出されない。
+      const repairCap = destBase
+        ? repairPartsCapRoom(destBase, k, cargoLoad[k] || 0, repairPartsTargetOf(k)) : Infinity;
+      const priority = Number.isFinite(repairCap);
+      let reserve = Math.min(250, Math.round((srcMax[k] || 0) * 0.12));
+      if (priority) reserve = Math.min(reserve, repairPartsTargetOf(k) * 2);
       const avail = Math.max(0, (base[k] || 0) + (opts.extraStock?.[k] || 0) - reserve);
       const destRoom = destBase
         ? Math.max(0, (logi.capOf ? logi.capOf(destMax, k) : global.SolomonConstants.STOCK_CAP_FALLBACK) - (destBase[k] || 0) - (cargoLoad[k] || 0))
         : avail;
-      return { k, avail, want: Math.min(avail, destRoom), loaded: 0 };
+      return { k, avail, want: Math.min(avail, destRoom, repairCap), loaded: 0, priority };
     }).filter((pl) => pl.want > 0);
     const wantTotal = plans.reduce((a, pl) => a + pl.want, 0);
     return { plans, roomCap, wantTotal, amount: Math.min(roomCap, wantTotal) };
@@ -1165,8 +1255,11 @@
           }
           return take;
         };
-        plans.forEach((pl) => loadOne(pl, Math.max(20, Math.floor(roomCap * pl.want / (wantTotal || 1)))));
-        plans.slice().sort((x, y) => y.want - x.want).forEach((pl) => loadOne(pl, Infinity));
+        // 修理部品（少量・優先）を先に積み、残りは不足量比例→不足量順で埋める
+        const ordered = plans.slice().sort((x, y) => (y.priority ? 1 : 0) - (x.priority ? 1 : 0));
+        ordered.forEach((pl) => loadOne(pl, Math.max(20, Math.floor(roomCap * pl.want / (wantTotal || 1)))));
+        plans.slice().sort((x, y) => ((y.priority ? 1 : 0) - (x.priority ? 1 : 0)) || (y.want - x.want))
+          .forEach((pl) => loadOne(pl, Infinity));
         plans.forEach((pl) => { if (pl.loaded > 0) loadedList.push(`${logi.getResourceLabel?.(pl.k) || pl.k}${pl.loaded}`); });
         syncBaseFuelTotal(base);
         return loadedList;
@@ -2003,7 +2096,7 @@
     planConvoyLeg, reserveAutoConvoyRiverCapacity, convoyLegPass,
     isTransportShip, convoyAssignmentInfo, listUnassignedTransportShips, listUnassignedEscortShips,
     assignShipToConvoyRoute, detachShipFromConvoy, createConvoyRouteForShip,
-    collectLogisticsBottlenecks, processLogisticsReport
+    collectLogisticsBottlenecks, processLogisticsReport, repairPartsCapRoom, repairPartsEligible
   };
   global.SolomonStrategicTransport = transportExports;
   if (global.SolomonLogistics) Object.assign(global.SolomonLogistics, transportExports);

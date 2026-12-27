@@ -2270,6 +2270,9 @@
       strategicState.weatherEffectDate = { year: mid.getUTCFullYear(), month: mid.getUTCMonth() + 1, day: mid.getUTCDate() }; }
     const playerSide = strategicState.playerSide || 'JP', triggeredEvents = [];
     global.SolomonStrategicStockpile.ensureStrategicStockpile(strategicState);
+    // 損傷機の修理進行（2026-12-27）: ターン開始時に進め、完了機は
+    // このターンの航空作戦から稼働機として使える。戦術では進めない。
+    logs.push(...(logi.processAirRepairTurn?.(strategicState.bases, playerSide, nextTurn) || []));
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
     for (let h = 0; h < 72; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
 
@@ -2756,7 +2759,7 @@
     // （総数を保ち搭乗員損失にしない。容量無視の保管庫化を防ぐ）
     let airMoved = 0, airToPool = 0;
     const airCapTotal = global.SolomonStrategicStockpile?.effectiveAirCap?.(base) ?? ((base.airbaseLv || 0) * (base.airType === 'airfield' ? 24 : base.airType === 'seaplane' ? 12 : 0));
-    let airRoom = Math.max(0, airCapTotal - Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0));
+    let airRoom = Math.max(0, airCapTotal - (global.SolomonLogistics?.baseAirHeldCount?.(base) ?? Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0))); // 修理中機も収容上限に数える
     const pool = global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, fleet.owner);
     Object.entries(ship.airUnits || {}).forEach(([ak, c]) => {
       const n = Math.max(0, Math.floor(c || 0)); if (!n) return;

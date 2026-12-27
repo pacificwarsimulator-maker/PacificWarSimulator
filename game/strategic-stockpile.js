@@ -538,7 +538,7 @@
         if (base.airType === 'seaplane' && !sp.isSeaplane) return { ok: false, reason: `${base.short}は水上機基地のため陸上機・艦上機は配備できません。` };
         airApi?.initBaseAirUnits?.(base);
         const cap = effectiveAirCap(base);
-        const room = Math.max(0, cap - Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
+        const room = Math.max(0, cap - (getLogi().baseAirHeldCount?.(base) ?? Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0))); // 修理中機も収容上限に数える
         if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${cap}機）に達しています。` };
 
         const crewCap = aircrewSupportedDeploy(strategicState, chk.playerSide);
@@ -682,7 +682,7 @@
       if (dstBase && (dstBase.airbaseLv || 0) > 0 && (dstBase.airType !== 'seaplane' || sp?.isSeaplane)) {
         airApi?.initBaseAirUnits?.(dstBase);
         const cap = effectiveAirCap(dstBase);
-        const cur = Object.values(dstBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+        const cur = getLogi().baseAirHeldCount?.(dstBase) ?? Object.values(dstBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
         const crewRoom = aircrewSupportedDeploy(strategicState, targetSide);
         const add = Math.max(0, Math.min(left, cap - cur, crewRoom));
         if (add > 0) {
@@ -805,7 +805,7 @@
       airKeys.forEach((ak) => {
         const cnt = eqAir[ak] || 0, sp = airApi?.AIRCRAFT_TYPES?.[ak];
         if (hasAirFac && !(base.airType === 'seaplane' && !sp?.isSeaplane)) {
-          const curAir = Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
+          const curAir = getLogi().baseAirHeldCount?.(base) ?? Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0);
           const take = Math.min(cnt, Math.max(0, airCap - curAir),
             aircrewSupportedDeploy(strategicState, fleet.owner),
             Math.floor(equipBudget / 8));
@@ -908,7 +908,7 @@
 
     airApi.initBaseAirUnits?.(base);
     const airCap = effectiveAirCap(base);
-    const room = Math.max(0, airCap - Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
+    const room = Math.max(0, airCap - (getLogi().baseAirHeldCount?.(base) ?? Object.values(base.airUnits || {}).reduce((a, c) => a + (c || 0), 0)));
     if (room <= 0) return { ok: false, reason: `${base.short}の基地航空隊収容上限（${airCap}機）が満杯です。` };
 
     const availOnFleet = (fleet.ships || []).reduce((a, sh) => a + (!sh.sunk ? (sh.airUnits?.[airKey] || 0) : 0), 0);
@@ -972,7 +972,7 @@
 
     airApi.initBaseAirUnits?.(toBase);
     const toCap = effectiveAirCap(toBase);
-    const room = Math.max(0, toCap - Object.values(toBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0));
+    const room = Math.max(0, toCap - (logi.baseAirHeldCount?.(toBase) ?? Object.values(toBase.airUnits || {}).reduce((a, c) => a + (c || 0), 0))); // 修理中機も収容上限に数える（監査2026-12-27）
     if (room <= 0) return { ok: false, reason: `${toBase.short}の基地航空隊収容上限（${toCap}機）が満杯です。` };
 
     const sortieMulFrom = Math.max(0.1, Math.min(1,

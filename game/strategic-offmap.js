@@ -648,7 +648,9 @@
     const obsoleteAircraft = (st?.bases || []).filter((b) => b.owner === 'UK')
       .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
         x + (((global.SolomonAircraft?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= yearNow - replaceAge)
-          ? Math.max(0, n || 0) : 0), 0), 0);
+          ? Math.max(0, n || 0) : 0), 0)
+        + (b.airRepairQueue || []).reduce((x, e) => x + (((global.SolomonAircraft?.AIRCRAFT_TYPES?.[e.key]?.build?.minYear || 1935) <= yearNow - replaceAge)
+          ? Math.max(0, e.count || 0) : 0), 0), 0); // 修理中の旧式機も置換需要に数える
     return {
       eraLabel: era.label, alloc: era.alloc, emergencyAirSlot: Boolean(era.emergencyAirSlot),
       obsoleteAircraft,

@@ -864,6 +864,20 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         +Object.entries(window.SolomonHistorical?.SUPPORT_TEMPLATES||{}).map(([cat,t])=>formBtn(cat,t,t.note||'')).join('')
         +((b.minefields||0)>0&&engineerMen>=(window.SolomonHistorical?.SUPPORT_BALANCE?.engineer?.requiredMen??500)?'<button type="button" class="chip ok" id="btn-clear-mine">地雷除去（工兵）</button>':''):'';
       const expBtn=(kind,idAttr,label,cur,target)=>{const q=api.baseExpansionQuote?.(strategicState,b,kind);const lack=q&&!q.ok?q.blockers[0]:'';const costText=q?`セメント${q.cost.cement}・鉄鋼${q.cost.iron}・資材換算${q.cost.materialEquivalent}・人的資源${q.cost.manpower}名・熟練工${q.cost.skilled}名・工期${q.days}日`:'';return `<button type="button" class="chip" ${idAttr} ${lack?'disabled':''} title="${lack||costText}">${lack?'拡張不可: ':''}${label} Lv${cur}→${target}（${costText}）${lack?` ${lack}`:''}</button>`;};const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[b.terrainSize]||5;const airMax=Math.max(b.airbaseLv||0,Math.min(b.maxAirbaseLv||terrainCap,terrainCap));const portMax=isRiverPort?3:Math.max(b.portLv||0,Math.min(b.maxPortLv||terrainCap,terrainCap));const airConvert=b.airType!=='airfield';const expansionBtns=ownBase?(((isInland||(b.portLv||0)>=portMax)?'':expBtn('port','id="btn-expand-port"',isRiverPort?'河川港':'港湾',b.portLv||0,(b.portLv||0)+1))+((b.maxAirType&&b.maxAirType!=='airfield')?'<span style="font-size:10px;color:#94a3b8;">水上機専用泊地（滑走路建設不可）</span>':(!airConvert&&(b.airbaseLv||0)>=airMax)?'':expBtn('airfield','id="btn-expand-air"',airConvert?'飛行場新設（転換）':'飛行場拡張',b.airbaseLv||0,airConvert?Math.max(1,b.airbaseLv||0):(b.airbaseLv||0)+1))):'';
+      // 修理中機の表示（2026-12-27）: この詳細表示は自軍・同盟拠点のみのため正確表示。
+      // 敵拠点は早期returnの推定表示側で、修理中機は出さない。
+      const airRepairHtml = (() => {
+        const q = Array.isArray(b.airRepairQueue) ? b.airRepairQueue.filter((e) => (e.count || 0) > 0) : [];
+        if (!q.length) return '';
+        const total = q.reduce((a, e) => a + e.count, 0);
+        const light = q.filter((e) => e.severity !== 'heavy').reduce((a, e) => a + e.count, 0);
+        const byKey = {};
+        q.forEach((e) => { byKey[e.key] = (byKey[e.key] || 0) + e.count; });
+        const detail = Object.entries(byKey).map(([k, v]) => `${airApi?.AIRCRAFT_TYPES?.[k]?.short || k} ${v}機`).join('・');
+        const nextTurn = api.airRepairNextTurnReturnCount ? api.airRepairNextTurnReturnCount(b) : 0; // 整備能力・部品・軽損傷優先を反映
+        const cap = api.airRepairCapacityOf ? api.airRepairCapacityOf(b) : 2 + (b.airbaseLv || 0);
+        return `<div style="margin-top:2px;font-size:10px;color:#fcd34d;">修理中: ${total}機（軽損傷${light}機／重損傷${total - light}機: ${detail}）・整備能力 同時${cap}機まで${nextTurn ? `・次ターン復帰見込み${nextTurn}機` : ''}（部品不足時は着手待ち）</div>`;
+      })();
       const allyNoteHtml = ownBase ? '' : `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">同盟国の拠点です。産業建設・訓練・同盟部隊／同盟機の運用は同盟国が担当します。自軍部隊の入港・補給・駐留・空輸受入は可能です。</div>`;
       // 行軍見積もりで地形のため置いていかれる部隊（blockedWeapons）があれば事前に警告する。
       // 行軍モーダルの初期選択（自軍全部隊）で見積もる表示のみの警告。
@@ -967,7 +981,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + (() => { const gb = api.groundBattleViewForObserver?.(b, playerSide, curTurn);
             return gb?.visible ? `<div class="base-fact wide"><span>戦況</span><b>${gb.involved ? `${gb.phaseLabel}（突破度${Math.round(gb.breakthrough || 0)}/100）` : `交戦中と推定（${gb.phaseLabel}・${gb.ageTurns}ターン前の偵察）`}</b></div>` : ''; })()
         + `</div>`;
-      det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${arrivalHtml}${facQueueHtml}${depositHintHtml}${railHtml}${seaHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站拠点情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${arrivalHtml}${facQueueHtml}${depositHintHtml}${railHtml}${seaHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし'}</div>${airRepairHtml}${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站拠点情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);

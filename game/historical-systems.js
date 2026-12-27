@@ -1792,7 +1792,7 @@ const base=(Array.isArray(baseIds)?baseIds:[baseIds]).map(bid=>(state.bases||[])
 if(!base)return false;
 const total=Math.max(0,Math.min(count,manCapRoom('aircraft',airKey)));
 const cap=global.SolomonStrategicStockpile?.effectiveAirCap?.(base)??((base.airbaseLv||0)*24);
-const cur=Object.values(base.airUnits||{}).reduce((a,v)=>a+Math.max(0,v||0),0);
+const cur=global.SolomonLogistics?.baseAirHeldCount?.(base)??Object.values(base.airUnits||{}).reduce((a,v)=>a+Math.max(0,v||0),0); // 修理中機も容量に数える
 const deployed=Math.max(0,Math.min(total,cap-cur));
 const pooled=total-deployed;
 manCommit('aircraft',airKey,total);
@@ -1920,7 +1920,7 @@ h.timelineDone.red_army_shaanbei1935=true;
 const retreat=(state.bases||[]).find(b=>b.id==='xian'&&b.owner==='CN')||(state.bases||[]).find(b=>b.owner==='CN'&&b.id!=='yanan');
 const cnUnits=(yb.groundUnits||[]).filter(u=>u.owner==='CN');
 if (retreat && cnUnits.length) { retreat.groundUnits=(retreat.groundUnits||[]).concat(cnUnits); logs.push(`延安の国民党軍守備隊は${retreat.short}へ後退しました。`); }
-yb.owner='CCP'; yb.name='延安（陝北根拠地）'; yb.airUnits={}; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(yb);
+yb.owner='CCP'; yb.name='延安（陝北根拠地）'; yb.airUnits={}; delete yb.airRepairQueue; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(yb);
 if(yb.industry){yb.industry.ammoFactory=Math.max(yb.industry.ammoFactory||0,1);yb.industry.militaryFactory=Math.max(yb.industry.militaryFactory||0,1);} // 根拠地の兵工廠
 yb.groundUnits=(yb.groundUnits||[]).filter(u=>u.owner!=='CN');
 yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（陝北集結）',owner:'CCP',category:'infantry',manpower:4500,orgPct:90,equipment:{ccp_rifle_set:30,ccp_lmg:8,ccp_hmg:2,ccp_82mm_mortar:6,ccp_pack_horse:24,ccp_cavalry:4},initialGarrison:false});
@@ -2007,7 +2007,7 @@ const staging=(state.bases||[]).some(b=>['kupang','darwin'].includes(b.id)&&['AU
 const jpPresent=(dili.groundUnits||[]).some(u=>['JP','MAN'].includes(u.owner)&&(u.manpower||0)>0);
 if(atWarAuNl&&southernAdvance&&staging&&!jpPresent){
 h.timelineDone.dili_allied_occupation1941=true;h.flags.diliAlliedOccupation=true;
-dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）'; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(dili);
+dili.owner='AU';dili.name='ディリ（ポルトガル領ティモール・連合軍進駐）'; delete dili.airRepairQueue; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(dili);
 // 1941年シナリオでは飛行場Lv1既設、1935年長期では進駐時にLv1化する（既設整備扱い）
 dili.airbaseLv=Math.max(dili.airbaseLv||0,1);dili.portLv=Math.max(dili.portLv||0,1);
 global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(dili);
@@ -2690,7 +2690,12 @@ function portApproachRate(state,side,baseId){return portApproachInfo(state,side,
 // 総量式（船腹×配分×効率）は国別難度そのものなので変えない。
 const FRONTLINE_SUPPLY_BALANCE={maxTargets:8,throughputBase:30,throughputPerPortLv:35,
 ammoTargetFloor:240,ammoTargetCapRatio:0.30,ammoPerMan:0.06,ammoPerAircraft:8,battleAmmoMul:1.6,
-foodTargetFloor:300,foodTargetCapRatio:0.35,foodPerMan:0.05,battleFoodMul:1.4,battleWeightMul:3,constructionMen:500};
+foodTargetFloor:300,foodTargetCapRatio:0.35,foodPerMan:0.05,battleFoodMul:1.4,battleWeightMul:3,constructionMen:500,
+// 航空機修理部品（2026-12-27 部品供給監査）: 飛行場Lv2以上／部品待ちキューの
+// ある拠点へ目標在庫（アルミ60・鉄鋼40）まで小口配分する。プールは弾薬・
+// 糧食プールに対する割合で、1拠点1ターンの上限も小さく抑えて船腹を圧迫しない。
+partsTargetAluminum:60,partsTargetIron:40,partsPoolShareAluminum:0.10,partsPoolShareIron:0.05,
+partsThroughputAluminum:8,partsThroughputIron:5,partsMaxTargets:8};
 function frontlineSupplyPlan(state,side,totalSupply){
 const bal=FRONTLINE_SUPPLY_BALANCE;
 // プール・揚陸上限は品目別（弾薬・糧食それぞれに totalSupply まで）。
@@ -2711,8 +2716,8 @@ const seenBaseIds=new Set();
 const inboundByBase=new Map();
 const addInbound=(baseId,cargo)=>{
 if(!baseId||!cargo)return;
-const cur=inboundByBase.get(baseId)||{ammo:0,food:0};
-['ammo','food'].forEach(k=>{const v=Number(cargo[k]);if(Number.isFinite(v)&&v>0)cur[k]+=v;});
+const cur=inboundByBase.get(baseId)||{ammo:0,food:0,aluminum:0,iron:0};
+['ammo','food','aluminum','iron'].forEach(k=>{const v=Number(cargo[k]);if(Number.isFinite(v)&&v>0)cur[k]+=v;});
 inboundByBase.set(baseId,cur);};
 const logiApi=global.SolomonLogistics;
 (Array.isArray(state.autoConvoys)?state.autoConvoys:[]).forEach(ac=>{
@@ -2760,14 +2765,14 @@ const maxAmmo=capOf('ammo'),maxFood=capOf('food');
 const stockOf=(key)=>{const v=Number(b[key]);return Number.isFinite(v)?Math.max(0,v):0;};
 const targetAmmo=Math.round(Math.min(maxAmmo,Math.max(bal.ammoTargetFloor,demandMen*bal.ammoPerMan+aircraft*bal.ammoPerAircraft,maxAmmo*bal.ammoTargetCapRatio)*(battle?bal.battleAmmoMul:1)));
 const targetFood=Math.round(Math.min(maxFood,Math.max(bal.foodTargetFloor,demandMen*bal.foodPerMan,maxFood*bal.foodTargetCapRatio)*(battle?bal.battleFoodMul:1)));
-const inbound=inboundByBase.get(b.id)||{ammo:0,food:0};
+const inbound=inboundByBase.get(b.id)||{ammo:0,food:0,aluminum:0,iron:0};
 const deficitAmmo=Math.max(0,targetAmmo-stockOf('ammo')-inbound.ammo);
 const deficitFood=Math.max(0,targetFood-stockOf('food')-inbound.food);
 if(deficitAmmo<=0&&deficitFood<=0)return null;
 const throughput=Math.round((bal.throughputBase+bal.throughputPerPortLv*portLv)*(b.riverPort?0.6:1));
 const weight=(deficitAmmo+deficitFood)*(battle?bal.battleWeightMul:1);
 if(![targetAmmo,targetFood,deficitAmmo,deficitFood,weight].every(Number.isFinite))return null; // 異常値拠点は配分から外し正常拠点のプールを蒸発させない
-return{base:b,battle,men,aircraft,construction,targetAmmo,targetFood,deficitAmmo,deficitFood,throughput,weight,ammo:0,food:0};
+return{base:b,battle,men,aircraft,construction,targetAmmo,targetFood,deficitAmmo,deficitFood,throughput,weight,ammo:0,food:0,aluminum:0,iron:0};
 }).filter(Boolean).sort((a,b)=>(b.weight-a.weight)||((a.base.ammo||0)-(b.base.ammo||0)));
 const battleCandidates=candidates.filter(c=>c.battle);
 const cap=Math.max(bal.maxTargets,Math.min(10,battleCandidates.length));
@@ -2808,17 +2813,93 @@ targets.forEach(c=>{c[key]=Math.min(Math.floor(caps.get(c)+c[key]),Math.floor(c[
 let rest=Math.min(pool-assigned,targets.reduce((a,c)=>a+Math.max(0,Math.min(c[defKey],c.throughput)-c[key]),0));
 for(const c of targets){if(rest<=0)break;const room=Math.min(c[defKey],c.throughput)-c[key];if(room>=1){c[key]+=1;rest-=1;}}
 });
+// 修理部品の配分（弾薬・糧食の選出枠とは別枠で、部品だけ不足する大拠点も
+// 対象にする。 tier1・交戦なしでも飛行場需要があれば届く）。
+{
+const seenParts=new Set();const partsTargets=[];
+(Array.isArray(state.bases)?state.bases:[]).forEach(b=>{
+if(!b||b.owner!==side||b.isPort===false||seenParts.has(b.id))return;
+const portLv=Number.isFinite(Number(b.portLv))?Math.floor(Number(b.portLv)):0;
+if(portLv<1)return;seenParts.add(b.id);
+const waiting=(Array.isArray(b.airRepairQueue)?b.airRepairQueue:[])
+.reduce((a,e)=>a+(e&&e.started!==true?Math.min(2000,Math.max(0,Math.floor(Number(e.count))||0)):0),0);
+const eligible=(Math.floor(Number(b.airbaseLv))||0)>=2||waiting>0;
+if(!eligible)return;
+const held=Object.values(b.airUnits&&typeof b.airUnits==='object'?b.airUnits:{})
+.reduce((a,v)=>a+(Number.isFinite(Number(v))?Math.min(2000,Math.max(0,Number(v))):0),0)
++(Array.isArray(b.airRepairQueue)?b.airRepairQueue:[])
+.reduce((a,e)=>a+Math.min(2000,Math.max(0,Math.floor(Number(e?.count))||0)),0);
+if(held<=0)return;
+const need=logiApi?.airRepairPartsNeed?logiApi.airRepairPartsNeed(b)
+:{aluminum:Math.max(0,bal.partsTargetAluminum-Math.max(0,Number(b.aluminum)||0)),
+iron:Math.max(0,bal.partsTargetIron-Math.max(0,Number(b.iron)||0))};
+const inbound=inboundByBase.get(b.id)||{aluminum:0,iron:0};
+const deficitAluminum=Math.max(0,(need.aluminum||0)-(inbound.aluminum||0));
+const deficitIron=Math.max(0,(need.iron||0)-(inbound.iron||0));
+if(deficitAluminum<=0&&deficitIron<=0)return;
+const battle=b.groundBattle?.active===true||b.groundBattle?.active===1;
+const riverMul=b.riverPort?0.6:1;
+partsTargets.push({base:b,battle,waiting,held,deficitAluminum,deficitIron,
+capAluminum:Math.min(deficitAluminum,Math.max(1,Math.round(bal.partsThroughputAluminum*riverMul))),
+capIron:Math.min(deficitIron,Math.max(1,Math.round(bal.partsThroughputIron*riverMul))),
+weight:deficitAluminum+deficitIron+waiting*10+(battle?50:0),aluminum:0,iron:0});
+});
+partsTargets.sort((a,b)=>b.weight-a.weight);
+const chosenParts=partsTargets.slice(0,bal.partsMaxTargets);
+const allocateParts=(key,defKey,capKey,poolAmt)=>{
+let left=Math.max(0,Math.floor(poolAmt));
+const caps=new Map(chosenParts.map(c=>[c,c[capKey]]));
+while(left>0){
+const active=chosenParts.filter(c=>caps.get(c)>0.001);
+if(!active.length)break;
+const totalWeight=active.reduce((a,c)=>a+c[defKey]+c.waiting*5,0);
+if(totalWeight<=0)break;
+let distributed=0;
+active.forEach(c=>{
+const share=Math.min(caps.get(c),left*(c[defKey]+c.waiting*5)/totalWeight);
+c[key]+=share;caps.set(c,caps.get(c)-share);distributed+=share;
+});
+left-=distributed;
+if(distributed<0.001)break;
+}
+let assigned=0;
+chosenParts.forEach(c=>{c[key]=Math.min(Math.floor(caps.get(c)+c[key]),Math.floor(c[key]));assigned+=c[key];});
+let rest=Math.min(Math.floor(poolAmt)-assigned,
+chosenParts.reduce((a,c)=>a+Math.max(0,Math.min(c[defKey],c[capKey])-c[key]),0));
+for(const c of chosenParts){if(rest<=0)break;
+const room=Math.min(c[defKey],c[capKey])-c[key];
+if(room>=1){c[key]+=1;rest-=1;}}
+};
+allocateParts('aluminum','deficitAluminum','capAluminum',Math.ceil(pool*bal.partsPoolShareAluminum));
+allocateParts('iron','deficitIron','capIron',Math.ceil(pool*bal.partsPoolShareIron));
+chosenParts.forEach(c=>{
+if(c.aluminum<=0&&c.iron<=0)return;
+let entry=targets.find(t=>t.base.id===c.base.id);
+if(!entry){
+entry={base:c.base,battle:c.battle,men:0,aircraft:c.held,construction:false,
+targetAmmo:0,targetFood:0,deficitAmmo:0,deficitFood:0,
+throughput:Math.round((bal.throughputBase+bal.throughputPerPortLv
+*Math.min(5,Math.max(1,Math.floor(Number(c.base.portLv))||1)))*(c.base.riverPort?0.6:1)),
+weight:c.weight,ammo:0,food:0,aluminum:0,iron:0};
+targets.push(entry);
+}
+entry.aluminum+=c.aluminum;entry.iron+=c.iron;
+});
+}
 // 封鎖: 配分量へ補給到達率を掛ける。届かなかった分は他拠点へ再配分しない
 // （再配分すると封鎖の痛みが消えるため）。未達分は blocked として返す。
 const arrival=seaSupplyArrival(state,side);
-return targets.filter(c=>c.ammo>0||c.food>0)
+return targets.filter(c=>c.ammo>0||c.food>0||c.aluminum>0||c.iron>0)
 .map(c=>{
 const info=arrival.byBase[c.base.id]||{rate:1};
 const ammo=Math.floor(c.ammo*info.rate),food=Math.floor(c.food*info.rate);
-return{baseId:c.base.id,ammo,food,battle:c.battle,throughput:c.throughput,weight:c.weight,
+const aluminum=Math.floor((c.aluminum||0)*info.rate),iron=Math.floor((c.iron||0)*info.rate);
+return{baseId:c.base.id,ammo,food,aluminum,iron,battle:c.battle,throughput:c.throughput,weight:c.weight,
 arrivalRate:info.rate,blockedAmmo:c.ammo-ammo,blockedFood:c.food-food,
+blockedAluminum:(c.aluminum||0)-aluminum,blockedIron:(c.iron||0)-iron,
 bottleneck:info.bottleneck||null};})
-.filter(c=>c.ammo>0||c.food>0||c.blockedAmmo>0||c.blockedFood>0);
+.filter(c=>c.ammo>0||c.food>0||c.aluminum>0||c.iron>0
+||c.blockedAmmo>0||c.blockedFood>0||c.blockedAluminum>0||c.blockedIron>0);
 }
 // 商船石炭の地図外本土分（2026-12-25監査修正E）。鉄道石炭
 // RAIL_COAL_OFFMAP_SHARE と同型で、全国規模の商船石炭需要のうち地図外本土・
@@ -2895,18 +2976,21 @@ ship.lastSeamenRatio=seamenRatio;
 if(enemies.length){
 const frontAlloc=(ship.allocation?.frontline??0.20)+0.6*(ship.allocation?.military??0.34); // 軍事配分を下げると前線補給も細る（無償の抜け道防止）
 const totalSupply=Math.round((ship.cargo/100000)*frontAlloc*24*(ship.efficiency||1));
-let blockedAmmo=0,blockedFood=0,worstPlan=null;
+let blockedAmmo=0,blockedFood=0,blockedParts=0,worstPlan=null;
 frontlineSupplyPlan(state,side,totalSupply).forEach(plan=>{
 const b=(state.bases||[]).find(x=>x.id===plan.baseId);if(!b)return;
 blockedAmmo+=plan.blockedAmmo||0;blockedFood+=plan.blockedFood||0;
+blockedParts+=(plan.blockedAluminum||0)+(plan.blockedIron||0);
 if((plan.arrivalRate??1)<0.35&&(!worstPlan||plan.arrivalRate<worstPlan.arrivalRate))worstPlan={...plan,short:b.short||b.id};
 const add=global.SolomonStrategicEconomy?.addToBaseMax;
-if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.food);}
-else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;}
+if(add){if(plan.ammo>0)add(b,'ammo',plan.ammo);if(plan.food>0)add(b,'food',plan.food);
+if(plan.aluminum>0)add(b,'aluminum',plan.aluminum);if(plan.iron>0)add(b,'iron',plan.iron);}
+else{b.ammo=(b.ammo||0)+plan.ammo;b.food=(b.food||0)+plan.food;
+b.aluminum=(b.aluminum||0)+(plan.aluminum||0);b.iron=(b.iron||0)+(plan.iron||0);}
 });
 if(side===(state.playerSide||'JP')&&(blockedAmmo+blockedFood)>=20&&(state.currentTurn%5===0||worstPlan)){
 const wxCause=/荒天/.test(worstPlan?.bottleneck?.cause||'');
-logs.push(`【${wxCause?'荒天':'封鎖'}】${wxCause?'荒天による航行遅延で':'敵の航空・艦隊圧で'}前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${wxCause?'台風・サイクロンが過ぎるまで待つか、荒天を避ける中継経路で改善できます。':worstPlan?.bottleneck?.kind==='river'||/結氷期/.test(worstPlan?.bottleneck?.cause||'')?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
+logs.push(`【${wxCause?'荒天':'封鎖'}】${wxCause?'荒天による航行遅延で':'敵の航空・艦隊圧で'}前線補給の一部が届きませんでした（弾薬${blockedAmmo}・糧食${blockedFood}${blockedParts>0?`・修理部品${blockedParts}`:''}未達${worstPlan?`、${worstPlan.short}の補給到達率${Math.round(worstPlan.arrivalRate*100)}%${worstPlan.bottleneck?.cause?`・主因: ${worstPlan.bottleneck.cause}`:''}`:''}）。${wxCause?'台風・サイクロンが過ぎるまで待つか、荒天を避ける中継経路で改善できます。':worstPlan?.bottleneck?.kind==='river'||/結氷期/.test(worstPlan?.bottleneck?.cause||'')?'河川区間は航空優勢と中継拠点の確保、結氷期は陸路・鉄道への振替で改善できます。':'護衛艦隊・航空優勢・中継拠点の確保で改善できます。'}`);}
 }
 if (side===(state.playerSide||'JP') && enemies.length && (state.currentTurn%10===0)) {
 logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タンカー${Math.round(ship.tanker/10000)}万トン、輸送効率${Math.round(ship.efficiency*100)}%。護衛不足は輸入と前線補給を圧迫しています。`);
@@ -2918,7 +3002,7 @@ logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タン�
 // noteAircraftTransfer で基準値を調整して二重計上を避ける）。
 function countAircraft(state,side){
 let n=0;
-(state.bases||[]).forEach((b)=>{if(b.owner===side)n+=Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
+(state.bases||[]).forEach((b)=>{if(b.owner===side)n+=(global.SolomonLogistics?.baseAirHeldCount?.(b)??Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));}); // 修理中機も保有機数（損傷で搭乗員を損失計上しない）
 (state.fleets||[]).forEach((f)=>{if(f.owner===side)(f.ships||[]).forEach((sh)=>{if(!sh.sunk)n+=Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});});
 // 飛行中の機体も保有機数に数える（出撃中に「損失」と誤計上して搭乗員を減らさない・補充枠を空けない）
 (state.airFlights||[]).forEach((fl)=>{if(fl&&fl.owner===side)n+=Object.values(fl.squadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
@@ -2996,7 +3080,7 @@ function processMobilization(state,logs=[]) {
 const h=ensureHistoricalSystems(state), year=state.eraYear||1935;
 // 航空機総数・乗員需要は全陣営分を1パスで集計する（長期進行の速度維持）
 const aircraftBySide={},crewBySide={};
-(state.bases||[]).forEach((b)=>{aircraftBySide[b.owner]=(aircraftBySide[b.owner]||0)+Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);});
+(state.bases||[]).forEach((b)=>{aircraftBySide[b.owner]=(aircraftBySide[b.owner]||0)+(global.SolomonLogistics?.baseAirHeldCount?.(b)??Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));});
 (state.fleets||[]).forEach((f)=>{(f.ships||[]).forEach((sh)=>{if(sh.sunk)return;
 aircraftBySide[f.owner]=(aircraftBySide[f.owner]||0)+Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);
 crewBySide[f.owner]=(crewBySide[f.owner]||0)+shipCrewNeed(sh.classKey);});});

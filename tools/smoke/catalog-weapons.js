@@ -2509,4 +2509,253 @@ try {
     && wikiSrc3.includes('駐機被害は確認されず'));
 } catch (e) { check('駐機機掃射修正1〜3回帰', false, e.stack); }
 
+// 駐機機の損傷・修理 案A分割型 2026-12-27 回帰
+try {
+  const logiDR = globalThis.SolomonLogistics;
+  const bal = logiDR.AIR_REPAIR_BALANCE;
+  check('損傷修理: 案A定数（撃破0.65p・損傷1.05p・軽60%・整備能力2+飛行場Lv）',
+    bal.killShare === 0.65 && bal.damageShare === 1.05 && bal.lightShare === 0.60
+    && bal.lightTurns === 1 && bal.heavyTurnsMin === 2 && bal.heavyTurnsMax === 4
+    && bal.lightCost.aluminum === 1 && bal.heavyCost.aluminum === 3 && bal.heavyCost.iron === 2
+    && logiDR.airRepairCapacityOf({ airbaseLv: 1 }) === 3
+    && logiDR.airRepairCapacityOf({ airbaseLv: 5 }) === 7);
+  // 決定的分け方: p=0.2で撃破帯0.13・損傷帯0.21。ロール0.15は損傷、軽重ロール0.15は軽損傷
+  const bLight = { owner: 'JP', short: '試験', airbaseLv: 1, airUnits: { zero_52: 10 }, aluminum: 10, iron: 10 };
+  const rLight = logiDR.applyParkedAirDamage(bLight, 0.2, () => 0.15);
+  check('損傷修理: 損傷機はairUnitsから修理キューへ移り稼働機のみ残る',
+    rLight.destroyed === 0 && rLight.damaged === 10 && rLight.light === 10 && rLight.heavy === 0
+    && bLight.airUnits.zero_52 === 0 && logiDR.airRepairQueueCount(bLight) === 10
+    && logiDR.baseAirHeldCount(bLight) === 10);
+  const logsDR = logiDR.processAirRepairTurn([bLight], 'JP');
+  check('損傷修理: 同時修理上限（Lv1=3機）で軽損傷が1ターン復帰しアルミを消費',
+    bLight.airUnits.zero_52 === 3 && logiDR.airRepairQueueCount(bLight) === 7
+    && bLight.aluminum === 7 && logsDR.some((l) => l.includes('修理が完了')));
+  // 重損傷: ロール列0.15（損傷）→0.9（重）→0.5（3ターン）
+  const seq = [0.15, 0.9, 0.5]; let si = 0;
+  const bHeavy = { owner: 'JP', short: '試験', airbaseLv: 2, airUnits: { zero_52: 4 }, aluminum: 0, iron: 0 };
+  const rHeavy = logiDR.applyParkedAirDamage(bHeavy, 0.2, () => seq[si++ % 3]);
+  logiDR.processAirRepairTurn([bHeavy], 'JP');
+  check('損傷修理: 重損傷は2〜4ターン・部品不足では着手待ちで進まない',
+    rHeavy.heavy === 4 && bHeavy.airRepairQueue[0].turnsLeft === 3
+    && bHeavy.airRepairQueue[0].started === false && bHeavy.airUnits.zero_52 === 0);
+  bHeavy.aluminum = 20; bHeavy.iron = 20;
+  logiDR.processAirRepairTurn([bHeavy], 'JP');
+  check('損傷修理: 部品が揃うと着手時に消費して修理が進む（同時4機・アルミ3+鉄鋼2/機）',
+    bHeavy.aluminum === 8 && bHeavy.iron === 12
+    && bHeavy.airRepairQueue[0].turnsLeft === 2 && bHeavy.airRepairQueue[0].started === true);
+  // 修理中機は再攻撃対象外: 稼働0なら被害0でキュー不変
+  const rAgain = logiDR.applyParkedAirDamage(bHeavy, 0.30, () => 0);
+  check('損傷修理: 修理中機は再攻撃対象外', rAgain.destroyed === 0 && rAgain.damaged === 0
+    && logiDR.airRepairQueueCount(bHeavy) === 4);
+  // 旧セーブ・改竄正規化
+  const bNorm = { airUnits: {}, airRepairQueue: [
+    { key: 'zero_52', severity: 'heavy', turnsLeft: 99, count: 3, started: true },
+    { key: 'unknown_key', severity: 'light', turnsLeft: 1, count: 5 },
+    { key: 'zero_52', severity: 'bogus', turnsLeft: -2, count: 2 },
+    { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 0 }] };
+  logiDR.normalizeAirRepairQueue(bNorm);
+  const bEmpty = { airUnits: {}, airRepairQueue: 'bogus' };
+  logiDR.normalizeAirRepairQueue(bEmpty);
+  check('損傷修理: キュー正規化（未知機種除去・ターン丸め・空なら項目削除）',
+    bNorm.airRepairQueue.length === 2
+    && bNorm.airRepairQueue.some((e) => e.severity === 'heavy' && e.turnsLeft === 4 && e.count === 3)
+    && bNorm.airRepairQueue.some((e) => e.severity === 'light' && e.turnsLeft === 1 && e.count === 2)
+    && !('airRepairQueue' in bEmpty));
+  const shipsSrcDR = fs.readFileSync(path.join(root, 'data/ships.js'), 'utf8');
+  const ecoSrcDR = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+  const saveSrcDR = fs.readFileSync(path.join(root, 'game/strategic-save.js'), 'utf8');
+  const logiSrcDR = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
+  const wikiSrcDR = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('損傷修理: 艦砲上限0.30・ターン開始修理・セーブ正規化・占領破棄・wiki明記',
+    shipsSrcDR.includes('Math.min(0.30, (totalBombardPower / 850)')
+    && ecoSrcDR.includes('processAirRepairTurn?.(strategicState.bases, playerSide, nextTurn)')
+    && saveSrcDR.includes('normalizeAirRepairQueue?.(b)')
+    && logiSrcDR.includes('delete base.airRepairQueue;')
+    && wikiSrcDR.includes('駐機被害は撃破と損傷に分かれます'));
+  // 監査2026-12-27: 被害率0では乱数を消費しない（上陸準備砲撃で駐機数だけが
+  // 後段の砲撃結果を変える隠れた結合の防止）。駐機数は数えるだけ。
+  let rngCallsDR = 0;
+  const bZero = { owner: 'US', short: '試験', airbaseLv: 3, airUnits: { zero_52: 24 } };
+  const rZero = logiDR.applyParkedAirDamage(bZero, 0, () => { rngCallsDR++; return 0; });
+  check('損傷修理監査: 被害率0では乱数を消費せず駐機数だけ数える',
+    rngCallsDR === 0 && rZero.destroyed === 0 && rZero.damaged === 0
+    && rZero.parkedBefore === 24 && bZero.airUnits.zero_52 === 24);
+  // 監査2026-12-27: キュー総量上限（項目ごとの上限だけでは機種×軽重×
+  // 残りターン×着手の組合せで数百万機まで膨らみ修理進行が固まる）
+  const bCap = { airUnits: {}, airRepairQueue: Array.from({ length: 20 }, (_, i) => ({
+    key: 'zero_52', severity: 'heavy', turnsLeft: 1 + (i % 4), count: 2000, started: i % 2 === 0 })) };
+  logiDR.normalizeAirRepairQueue(bCap);
+  check('損傷修理監査: 修理キュー総量は上限2000機で頭打ち',
+    logiDR.airRepairQueueCount(bCap) === bal.queueMaxTotal && bal.queueMaxTotal === 2000);
+  // 監査2026-12-27: 異常値でも保有数が Infinity にならず判定が終わる
+  const bInf = { owner: 'JP', short: '試験', airbaseLv: 1, airUnits: { zero_52: Infinity },
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: Infinity, started: false }] };
+  const heldInf = logiDR.baseAirHeldCount(bInf);
+  const rInf = logiDR.applyParkedAirDamage(bInf, 0.3, () => 0.99);
+  check('損傷修理監査: Infinityでも保有数は有限で駐機判定が終わる',
+    Number.isFinite(heldInf) && rInf.parkedBefore === 2000 && rInf.destroyed === 0);
+  // 監査2026-12-27（セーブ・戦術・容量担当）: started整合・異常ターン・継承キー
+  const bStarted = { airUnits: {}, airRepairQueue: [
+    { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 2, started: true },
+    { key: 'zero_52', severity: 'heavy', turnsLeft: 4, count: 3, started: true },
+    { key: 'zero_52', severity: 'heavy', turnsLeft: 1, count: 4, started: false },
+    { key: 'zero_52', severity: 'heavy', turnsLeft: -5, count: 5, started: 'false' },
+    { key: '__proto__', severity: 'light', turnsLeft: 1, count: 9, started: false },
+    { key: 'constructor', severity: 'light', turnsLeft: 1, count: 9, started: false }] };
+  logiDR.normalizeAirRepairQueue(bStarted);
+  check('損傷修理監査: started不整合は部品回避できない側へ倒し継承キーを除去',
+    bStarted.airRepairQueue.length === 3
+    && bStarted.airRepairQueue.every((e) => e.started === false)
+    && bStarted.airRepairQueue.some((e) => e.severity === 'light' && e.count === 2)
+    && bStarted.airRepairQueue.some((e) => e.severity === 'heavy' && e.turnsLeft === 4 && e.count === 8)
+    && bStarted.airRepairQueue.some((e) => e.severity === 'heavy' && e.turnsLeft === 2 && e.count === 4));
+  // 次ターン復帰見込み: 整備能力・部品・軽損傷優先を反映し状態を変えない
+  const bNext = { airbaseLv: 1, aluminum: 1, iron: 0, airUnits: {}, airRepairQueue: [
+    { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 10, started: false },
+    { key: 'zero_52', severity: 'heavy', turnsLeft: 1, count: 1, started: true }] };
+  const nextAl2 = logiDR.airRepairNextTurnReturnCount(bNext);
+  bNext.aluminum = 10;
+  check('損傷修理監査: 次ターン復帰見込みは整備能力と部品で頭打ち',
+    nextAl2 === 2 && logiDR.airRepairNextTurnReturnCount(bNext) === 3
+    && bNext.aluminum === 10 && logiDR.airRepairQueueCount(bNext) === 11);
+  // 少数配備上限: 修理中機も納入済み保有として数える（台帳種付けでも）
+  const worldDR = globalThis.SolomonStrategicWorld;
+  const stLimited = { bases: [{ owner: 'JP', airUnits: { zero_52: 2 },
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 3, started: false }] }],
+    fleets: [], airFlights: [] };
+  check('損傷修理監査: 少数配備の保有数は修理中機を含む',
+    worldDR.countLimitedHoldings(stLimited, 'JP', 'aircraft', 'zero_52') === 5
+    && worldDR.countLimitedHoldings(stLimited, 'JP', 'aircraft', 'zero_52', false) === 5
+    && worldDR.countLimitedHoldings(stLimited, 'US', 'aircraft', 'zero_52') === 0);
+  // 作戦報告: 戦闘中に損傷してキューへ移った機を航空機喪失に数えない
+  const reportDR = globalThis.SolomonTacticalTransition.buildBattleReport(
+    { zoneName: '試験', fleetIds: [], baseIds: ['b1'] },
+    { ships: {}, air: { 'base:b1': 10 }, fleetIds: [], baseIds: ['b1'] },
+    { playerSide: 'JP', fleets: [], withdrawnFleets: [], airFlights: [],
+      bases: [{ id: 'b1', airUnits: { zero_52: 6 },
+        airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 4, started: false }] }] },
+    [], {});
+  check('損傷修理監査: 作戦報告は新規損傷機を喪失に数えない', reportDR.airLoss === 0);
+  // 容量照合の配線: 空輸・供与納入・AI配備・艦隊貨物荷下ろし・表示が保有数基準
+  const stockSrcDR = fs.readFileSync(path.join(root, 'game/strategic-stockpile.js'), 'utf8');
+  const transSrcDR = fs.readFileSync(path.join(root, 'game/strategic-transport.js'), 'utf8');
+  const aiSrcDR = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  const modalSrcDR = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const appSrcDR = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  check('損傷修理監査: 容量・表示は修理中機込みの保有数で照合',
+    stockSrcDR.includes('logi.baseAirHeldCount?.(toBase)')
+    && transSrcDR.includes('getLogi().baseAirHeldCount?.(dest)')
+    && aiSrcDR.includes('global.SolomonLogistics?.baseAirHeldCount?.(b)')
+    && logiSrcDR.includes('const curAir = baseAirHeldCount(base);')
+    && modalSrcDR.includes('修理中含む')
+    && appSrcDR.includes('api.airRepairNextTurnReturnCount(b)'));
+} catch (e) { check('駐機機損傷・修理回帰', false, e.stack); }
+
+
+// 修理部品供給（2026-12-27 部品供給監査）回帰
+try {
+  const logiPS = globalThis.SolomonLogistics;
+  const tpPS = globalThis.SolomonStrategicTransport;
+  const histPS = globalThis.SolomonHistorical;
+  const aiPS = globalThis.SolomonStrategicAI;
+  // 需要判定: 飛行場Lv2以上、または部品待ちキューありで目標在庫まで需要
+  const needLv2 = logiPS.airRepairPartsNeed({ airbaseLv: 2, aluminum: 10, iron: 100 });
+  const needLv1 = logiPS.airRepairPartsNeed({ airbaseLv: 1, aluminum: 0, iron: 0 });
+  const needQueue = logiPS.airRepairPartsNeed({ airbaseLv: 1, aluminum: 0, iron: 0,
+    airRepairQueue: [{ key: 'zero_52', severity: 'heavy', turnsLeft: 3, count: 2, started: false }] });
+  check('部品供給: 需要判定は飛行場Lv2以上／部品待ちキューで目標60・40まで',
+    logiPS.AIR_REPAIR_PARTS_TARGET.aluminum === 60 && logiPS.AIR_REPAIR_PARTS_TARGET.iron === 40
+    && needLv2.eligible && needLv2.aluminum === 50 && needLv2.iron === 0
+    && !needLv1.eligible && needLv1.aluminum === 0
+    && needQueue.eligible && needQueue.aluminum === 60 && needQueue.iron === 40
+    && needQueue.waiting === 2);
+  // 警告ログ: 自軍・同盟のみ正確表示、敵は出さず、5ターンに1回へ間引く
+  const mkWarnBase = (owner) => ({ owner, short: '試験飛行場', airbaseLv: 2,
+    airUnits: {}, aluminum: 0, iron: 0,
+    airRepairQueue: [{ key: 'zero_52', severity: 'heavy', turnsLeft: 3, count: 2, started: false }] });
+  const ownWarn = mkWarnBase('JP'), allyWarn = mkWarnBase('MAN'), enemyWarn = mkWarnBase('US');
+  const warnLogs = [];
+  [10, 11, 14, 15].forEach((t) => {
+    warnLogs.push(...logiPS.processAirRepairTurn([ownWarn, allyWarn, enemyWarn], 'JP', t));
+  });
+  const warnOnly = warnLogs.filter((l) => l.includes('航空機修理部品不足'));
+  check('部品供給: 部品不足警告は自軍・同盟のみ・5ターン間引きで敵情報を出さない',
+    warnOnly.length === 4
+    && warnOnly.every((l) => l.includes('着手待ち') && l.includes('目標在庫アルミ60・鉄鋼40')),
+    warnOnly.join(' / '));
+  ownWarn.aluminum = 20; ownWarn.iron = 20;
+  logiPS.processAirRepairTurn([ownWarn], 'JP', 16);
+  check('部品供給: 部品が揃えば警告記録が消えて着手する',
+    ownWarn.airRepairQueue[0].started === true && !('airRepairPartsWarnTurn' in ownWarn));
+  // 鉄道自動配分: 軍需工場のない飛行場へ目標在庫まで流れ、超えて溜めない
+  const stRailPS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histPS.ensureHistoricalSystems(stRailPS);
+  const srcPS = stRailPS.bases.find((b) => b.id === 'tokyo');
+  const dstPS = stRailPS.bases.find((b) => b.id === 'sendai');
+  stRailPS.bases.forEach((b) => { b.owner = 'NEUTRAL'; b.aluminum = 0; b.iron = 0; delete b.airRepairQueue; });
+  srcPS.owner = 'JP'; dstPS.owner = 'JP';
+  srcPS.industry = { militaryFactory: 4, steelWorks: 2 };
+  srcPS.aluminum = 200; srcPS.iron = 200;
+  dstPS.industry = {}; dstPS.airbaseLv = 2; dstPS.isDockyard = false;
+  tpPS.processRailwayNetworkDistribution(stRailPS);
+  const railOnce = { alu: dstPS.aluminum, iron: dstPS.iron };
+  tpPS.processRailwayNetworkDistribution(stRailPS);
+  check('部品供給: 鉄道自動配分が飛行場へアルミ60・鉄鋼40まで運び過剰に溜めない',
+    railOnce.alu === 60 && railOnce.iron === 40
+    && dstPS.aluminum === 60 && dstPS.iron === 40 && srcPS.aluminum === 140,
+    JSON.stringify({ railOnce, dstAlu: dstPS.aluminum, dstIron: dstPS.iron, srcAlu: srcPS.aluminum }));
+  // 飛行場Lv1・キューなしは需要先にならず、部品待ちキューがあれば需要先になる
+  dstPS.airbaseLv = 1; dstPS.aluminum = 0; dstPS.iron = 0;
+  tpPS.processRailwayNetworkDistribution(stRailPS);
+  const lv1NoQueue = dstPS.aluminum;
+  dstPS.airRepairQueue = [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 1, started: false }];
+  stRailPS.currentTurn += 10; // 鉄道容量はターン単位のため次ターン扱いにする
+  tpPS.processRailwayNetworkDistribution(stRailPS);
+  check('部品供給: Lv1はキューなしで需要なし・部品待ちで需要あり',
+    lv1NoQueue === 0 && dstPS.aluminum > 0, `lv1=${lv1NoQueue} queue=${dstPS.aluminum}`);
+  // 前線補給（海上・抽象船腹）: サイパンと真珠湾（tier1）へ小口配分
+  const stFrontPS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histPS.ensureHistoricalSystems(stFrontPS);
+  const saipanPS = stFrontPS.bases.find((b) => b.id === 'saipan');
+  saipanPS.airbaseLv = 2; // 初期Lv1を前線飛行場として拡張済みの状態で測る
+  saipanPS.aluminum = 0; saipanPS.iron = 0; saipanPS.airUnits = { zero_52: 12 };
+  const pearlPS = stFrontPS.bases.find((b) => b.id === 'pearl_harbor');
+  pearlPS.aluminum = 0; pearlPS.iron = 0;
+  const jpFrontPS = histPS.frontlineSupplyPlan(stFrontPS, 'JP', 1000);
+  const usFrontPS = histPS.frontlineSupplyPlan(stFrontPS, 'US', 1000);
+  const saipanPlanPS = jpFrontPS.find((x) => x.baseId === 'saipan');
+  const pearlPlanPS = usFrontPS.find((x) => x.baseId === 'pearl_harbor');
+  check('部品供給: 前線補給がサイパン・真珠湾へ修理部品を小口配分し船腹を圧迫しない',
+    saipanPlanPS && saipanPlanPS.aluminum > 0 && saipanPlanPS.aluminum <= 8
+    && saipanPlanPS.iron > 0 && saipanPlanPS.iron <= 5
+    && pearlPlanPS && pearlPlanPS.aluminum > 0
+    && jpFrontPS.reduce((a, x) => a + x.ammo, 0) <= 1000
+    && jpFrontPS.reduce((a, x) => a + x.food, 0) <= 1000
+    && jpFrontPS.reduce((a, x) => a + (x.aluminum || 0), 0) <= 100
+    && jpFrontPS.reduce((a, x) => a + (x.iron || 0), 0) <= 50,
+    JSON.stringify({ saipanPlanPS, pearlPlanPS }));
+  // AI需要判定と定期輸送品目
+  const needBeforePS = aiPS.aiFrontPortNeed(stFrontPS, saipanPS);
+  saipanPS.aluminum = 60; saipanPS.iron = 40;
+  const needAfterPS = aiPS.aiFrontPortNeed(stFrontPS, saipanPS);
+  saipanPS.aluminum = 0; saipanPS.iron = 0;
+  saipanPS.airRepairQueue = [{ key: 'zero_52', severity: 'heavy', turnsLeft: 3, count: 3, started: false }];
+  const aiSrcPS = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('部品供給: AI輸送需要に修理部品が入り航路品目にもアルミを含む',
+    needBeforePS > needAfterPS
+    && aiPS.aiAirRepairMaterialNeed(stFrontPS, saipanPS) === 100
+    && aiSrcPS.includes("outboundResources: ['aluminum', 'iron', 'ammo', 'food', 'cement']"),
+    `need ${needAfterPS}->${needBeforePS}`);
+  // 定期輸送の積載上限: 修理需要だけの拠点は目標の2倍まで、工場拠点は従来どおり
+  const tokyoPS = stFrontPS.bases.find((b) => b.id === 'tokyo');
+  check('部品供給: 定期輸送の部品積載は修理需要拠点で頭打ち・工場拠点は無制限',
+    tpPS.repairPartsCapRoom(saipanPS, 'aluminum', 0, 60) === 120
+    && tpPS.repairPartsCapRoom(tokyoPS, 'aluminum', 0, 60) === Infinity
+    && tpPS.repairPartsCapRoom({ airbaseLv: 1, aluminum: 0, industry: {} }, 'aluminum', 0, 60) === Infinity);
+  const wikiSrcPS = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('部品供給: wikiに目標在庫と自動輸送の需要先が明記される',
+    wikiSrcPS.includes('目標在庫アルミ60・鉄鋼40')
+    && wikiSrcPS.includes('軍需工場の有無によらず自動輸送の需要先'));
+} catch (e) { check('修理部品供給回帰', false, e.stack); }
+
 };

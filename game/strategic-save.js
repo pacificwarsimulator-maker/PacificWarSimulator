@@ -128,7 +128,7 @@
       // 旧セーブ補完・改竄クランプ: 所有者・施設Lv・在庫・部隊数値を妥当範囲へ正規化する
       {
         const FACTION_SET = new Set([...global.SolomonConstants.ALL_FACTIONS, 'NEUTRAL']);
-        if (!FACTION_SET.has(b.owner)) b.owner = ref?.owner || 'NEUTRAL';
+        if (!FACTION_SET.has(b.owner)) { b.owner = ref?.owner || 'NEUTRAL'; delete b.airRepairQueue; } // 所有者差し替え時は修理中機を持ち越さない
         if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL' || (b.id === 'dili' && b.owner === 'NEUTRAL'))) delete b.accessOwner; // 中立ディリに使用権は残さない
         const clampNum = (v, lo, hi, dflt = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
         b.portLv = Math.round(clampNum(b.portLv, 0, b.maxPortLv ?? ref?.maxPortLv ?? 5, ref?.portLv || 0));
@@ -178,9 +178,20 @@
       // airUnits 欠落は空として補完する（参照時の初期配備シードで機体が湧くのを防ぐ）
       if (!b.airUnits || typeof b.airUnits !== 'object') b.airUnits = {};
       Object.keys(b.airUnits).forEach((k) => {
-        if (global.SolomonAircraft?.AIRCRAFT_TYPES && !global.SolomonAircraft.AIRCRAFT_TYPES[k]) { delete b.airUnits[k]; return; }
+        if (global.SolomonAircraft?.AIRCRAFT_TYPES && !Object.hasOwn(global.SolomonAircraft.AIRCRAFT_TYPES, k)) { delete b.airUnits[k]; return; }
         b.airUnits[k] = Number.isFinite(b.airUnits[k]) ? Math.min(2000, Math.max(0, Math.round(b.airUnits[k]))) : 0;
       });
+      // 損傷機修理キュー（2026-12-27）: 旧セーブは欠落＝修理中なし。
+      // 異常値は正規化し、空なら項目を消す（セーブ形式v3不変）。
+      global.SolomonLogistics?.normalizeAirRepairQueue?.(b);
+      // 修理部品不足警告の間引き記録（2026-12-27）: 未来・異常値は消して
+      // 警告が永久に止まらないようにする（セーブ形式v3不変）。
+      {
+        const warnTurn = Number(b.airRepairPartsWarnTurn);
+        const curTurn = Math.max(1, Math.floor(Number(st.currentTurn)) || 1);
+        if (!Number.isFinite(warnTurn) || warnTurn < 1 || warnTurn > curTurn) delete b.airRepairPartsWarnTurn;
+        else b.airRepairPartsWarnTurn = Math.floor(warnTurn);
+      }
       const FACTION_SET_GUARD = new Set([...global.SolomonConstants.ALL_FACTIONS, 'NEUTRAL']);
       if ((b.groundUnits || []).length > 80) b.groundUnits = b.groundUnits.slice(0, 80);
       (b.groundUnits || []).forEach((u) => {
@@ -517,7 +528,7 @@
           if (newId !== 'howland_baker' && agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
             freshNew.owner = agg.owner; freshNew.groundUnits = []; freshNew.airUnits = {};
             resyncFollowedIds.add(newId);
-            delete freshNew.airStandingOrder; delete freshNew.accessOwner;
+            delete freshNew.airStandingOrder; delete freshNew.accessOwner; delete freshNew.airRepairQueue;
           }
           // 進行年圧縮では定員も同率で圧縮し、守備成長の到達定員が純増しないようにする
           if (gScale < 1) (freshNew.groundUnits || []).forEach((u) => {
@@ -624,7 +635,7 @@
             fb.groundUnits = (fb.groundUnits || []).filter((u) => u.owner === fb.owner);
             // 旧所有者の航空機・常設命令・使用権を敵拠点に残さない
             fb.airUnits = {};
-            delete fb.airStandingOrder;
+            delete fb.airStandingOrder; delete fb.airRepairQueue;
             if (fb.accessOwner && fb.accessOwner !== fb.owner) delete fb.accessOwner;
             pending.delete(fb.id); pool.set(fb.id, fb); st.bases.push(fb); progressed = true;
           }

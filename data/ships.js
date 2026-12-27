@@ -2272,21 +2272,29 @@
       logs.push(`・${base.short}は水上機基地のため滑走路破壊は無効（水上機係留施設・桟橋へ着弾）。`);
     }
 
-    let destroyedPlanes = 0;
-    const destroyedDetail = [];
-    if (base.airUnits && mode !== 'amphib_prep') {
-      const killProb = Math.min(0.45, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul);
-      Object.entries(base.airUnits).forEach(([k, cnt]) => {
-        let lost = 0;
-        for (let i = 0; i < cnt; i++) if (rngRandom() < killProb) lost++;
-        if (lost > 0) {
-          base.airUnits[k] = Math.max(0, cnt - lost); destroyedPlanes += lost;
-          destroyedDetail.push(`${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k} ${lost}機`);
-          logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'aircraft', k, 2, `${base.short}への艦砲射撃により地上炎上した残骸から機種を確認`);
-        }
-      });
+    // 駐機被害は案A分割型（2026-12-27）: 空襲と同じ分け方を適用し、
+    // 上限も0.45→0.30へ揃える。損傷機は修理キューへ移し再攻撃対象外。
+    const parkedProb = mode !== 'amphib_prep'
+      ? Math.min(0.30, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul) : 0;
+    const parkedDmg = logistics?.applyParkedAirDamage
+      ? logistics.applyParkedAirDamage(base, parkedProb, rngRandom)
+      : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };
+    const destroyedPlanes = parkedDmg.destroyed, damagedPlanes = parkedDmg.damaged;
+    Object.keys(parkedDmg.destroyedByKey).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'aircraft', k, 2, `${base.short}への艦砲射撃により地上炎上した残骸から機種を確認`));
+    const defenderIsPlayerSide = Boolean(battleState?.playerSide)
+      && (base.owner === battleState.playerSide || logistics?.isAlliedFaction?.(base.owner, battleState.playerSide));
+    if (destroyedPlanes > 0 || damagedPlanes > 0) {
+      if (defenderIsPlayerSide) {
+        const det = (byKey) => Object.entries(byKey).map(([k, v]) => `${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k} ${v}機`).join('、');
+        if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により自軍駐機${destroyedPlanes}機（${det(parkedDmg.destroyedByKey)}）を地上で喪失しました。`);
+        if (damagedPlanes > 0) logs.push(`・損傷機${damagedPlanes}機（${det(parkedDmg.damagedByKey)}・軽損傷${parkedDmg.light}機／重損傷${parkedDmg.heavy}機）は修理へ回りました。`);
+      } else {
+        if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
+        if (damagedPlanes > 0) logs.push(destroyedPlanes > 0
+          ? '・損傷を与えた機体もある模様（機数・修理状況は未確認）。'
+          : '・駐機場・掩体壕への砲撃による撃破は確認されず、損傷を与えた機体もある模様（機数・修理状況は未確認）。');
+      }
     }
-    if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
 
     let totalCasualties = 0, destroyedWeapons = 0, friendlyFireCas = 0;
     const unitDamages = [];
@@ -2370,7 +2378,7 @@
     const battleNotes = [
       mode === 'amphib_prep' ? `水際陣地制圧実施(${base.prepSuppressTurns}h有効)` : '',
       runwayDelta > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}と推定` : '',
-      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}炎上と報告` : '',
+      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}炎上と報告${damagedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes > 0 ? '地上機の撃破は確認されず・損傷機もある模様' : '',
       totalCasualties > 0 ? '守備陣地へ砲撃損害確認' : '',
       burnFuel + burnAmmo + burnFood > 0 ? '集積所炎上確認' : '',
       sawCoastalFire ? '沿岸砲台の反撃を確認' : ''
@@ -2384,7 +2392,7 @@
     }
     fleet.ammoPct = Math.max(0, ammoPct - spentAmmo); fleet.portOpDoneTurn = turn; fleet.waypoints = []; fleet.collisionIsland = null;
     logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 5, 25, 'base', turn, phase, false, false, true, intelCatalog);
-    return { ok: true, logs, runwayDelta, destroyedPlanes, totalCasualties, destroyedWeapons, spentAmmo, combatMarker: { lat: base.lat, lon: base.lon, label: mode === 'amphib_prep' ? `${base.short}準備砲撃` : `${base.short}砲撃`, kind: 'bombard' } };
+    return { ok: true, logs, runwayDelta, destroyedPlanes, damagedPlanes, totalCasualties, destroyedWeapons, spentAmmo, combatMarker: { lat: base.lat, lon: base.lon, label: mode === 'amphib_prep' ? `${base.short}準備砲撃` : `${base.short}砲撃`, kind: 'bombard' } };
   }
 
   function executeAmphibiousLanding(fleet, base, phase = 'day', turn = 1, factions = null, intelCatalog = null, battleState = null) {
