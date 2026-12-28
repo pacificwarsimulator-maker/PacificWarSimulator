@@ -141,3 +141,32 @@
   <NUL区切りパスファイル>`。
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信と
   CI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-28）
+
+- コミット: `a05018f1eb9867503e86ef630b0466a46d695567`（main、承認カード承認済み）
+- メッセージ: 「レキシントン級空母の兵器解説修正（説明文調から読み物へ）」
+- push対象は9ファイル（変更8＋新規1）: `data/ships.js`、
+  `data/ships-allies.js`、`ui/weapon-episodes.js`、
+  `tools/smoke/extra-encyclopedia.js`、`index.html`、`strategic.html`、
+  `docs/README.md`、前回残りの
+  `docs/base-damage-scrap-audit-2026-12-28.md` のpush結果追記、
+  新規の本記録1件。対象はリモート `37e9fe2` とのblob SHA照合で
+  全件差分（本記録はリモート不在）を確認した。
+  `package-lock.json`・`node_modules`・WebP原本91枚・内容不変の
+  manifest・SVGは対象外で、`.github/workflows/smoke-test.yml` は
+  作業コピーとGitHub側で乖離している既知の差分のため含めていない。
+- push後、main先頭が `a05018f` になっていることを読み戻して確認した。
+  新バージョンは `v=20261228-my6pzrkq`、374拠点、カタログ全1,230件、
+  登録総数91枚。
+- 検証（push直前に再実行）: `npm install` 後
+  `eslint data game map ui tools` でESLintクリーン、スモーク全セクション
+  合格（「全て合格」、実時間約3分4秒。シード再現性の揺れなし）。
+- 公開確認: 公開ページ（strategic.html）は応答しスタート画面が表示されるが、
+  取得コピー（2026-12-28 03:51 UTC取得）にバージョン文字列が含まれないため、
+  新バージョン `v=20261228-my6pzrkq` の配信そのものは未確認。
+  再読み込みで新版になるはず。CI緑化も、Actions結果の読み取り手段が
+  この経路にないため未確認。GitHub側のCI表示で確認をお願いする。
+  実機・実ブラウザでの目視確認と実プレイでの読み味も未確認。
+- 未pushで残るもの: 本記録のpush結果追記（この節）のみが作業コピー側に
+  残る（次回pushに含められる）。

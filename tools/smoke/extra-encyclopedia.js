@@ -1427,6 +1427,35 @@ try {
       && !lexEntry.episode.includes('実験場として')
       && lexHtml.includes('空母は戦艦の傘ではなく要所を叩く矛にもなる'));
 
+    // 兵器解説書き直し5件（2026-12-28）: 大和型新造時・鳳翔1944年型・
+    // 妙高型改装前・古鷹型改装前・長門型改装前は、門数・工期・ゲーム内
+    // 数値の説明文にせず、見どころと場面から読ませる。
+    {
+      const byKey = (k) => all.find((e) => e.kind === 'ship' && e.key === k);
+      const yamatoE = byKey('yamato_bb');
+      const hoshoE = byKey('hosho_1944_cv');
+      const myokoE = byKey('myoko_1935_ca');
+      const furutakaE = byKey('furutaka_early_ca');
+      const nagatoE = byKey('nagato_1935_bb');
+      check('兵器図鑑: 解説書き直し5件は仕様説明でなく読み物',
+        yamatoE.desc.includes('存在そのものを秘匿して造られた、史上最大の戦艦')
+        && yamatoE.episode.includes('決戦の出番を待ち続けた巨艦の姿は、戦艦の時代の終わりそのものだった')
+        && !yamatoE.desc.includes('砲撃力124') && !yamatoE.desc.includes('24挺')
+        && hoshoE.desc.includes('世界初の新造空母が、1944年に飛行甲板を伸ばして')
+        && hoshoE.desc.includes('史実では練習空母だったが、本作では実戦にも投入できる')
+        && hoshoE.episode.includes('空母の黎明期から見届けた長寿の艦')
+        && !hoshoE.desc.includes('搭載上限21機')
+        && myokoE.desc.includes('条約型重巡の先駆け')
+        && myokoE.episode.includes('羽黒は1945年にマラッカ海峡で沈み')
+        && !myokoE.desc.includes('20cm連装砲5基10門')
+        && furutakaE.desc.includes('日本初の重巡洋艦')
+        && furutakaE.episode.includes('重巡の始まりを担った2隻は、そろってソロモンに消えた')
+        && !furutakaE.desc.includes('射出機は1931')
+        && nagatoE.desc.includes('日本海軍の象徴')
+        && nagatoE.episode.includes('長門は終戦まで残った唯一の日本戦艦となった')
+        && !nagatoE.desc.includes('14cm単装副砲20門'));
+    }
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
