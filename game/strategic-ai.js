@@ -2527,6 +2527,8 @@
     (strategicState.bases || []).forEach((b) => {
       if (!(b.owner === side || logi.isAlliedFaction?.(b.owner, side))) return;
       if ((b.airbaseLv || 0) <= 0 || (b.runwayDamage || 0) >= 80) return;
+      // 緯度差プリフィルタ（距離>=緯度差×59nm。結果不変の軽量化。全体点検2026-12-29）
+      if (Math.abs(b.lat - target.lat) * 59 > 650) return;
       if (logi.calcNauticalMiles(b.lat, b.lon, target.lat, target.lon) > 650) return;
       Object.entries(b.airUnits || {}).forEach(([k, cnt]) => {
         if (cnt > 0 && airApi?.AIRCRAFT_TYPES?.[k]?.isStrike) strike += cnt;
@@ -3165,11 +3167,18 @@
   // 純河川辺の一覧（海峡区間を含むペカンバル—シンガポールは洋上艦隊圧の
   // 対象のため除く）。viaポリラインの弧長中点を滞留点にする。港ちょうど
   // に滞留すると封鎖圧が接続する辺のうち最寄り1辺にしか効かないため。
+  // 河川辺一覧は路線定義・拠点座標が静的なためbases配列単位でキャッシュする
+  // （全体点検2026-12-29 軽量化）。辺のa/bは生きた拠点参照のままなので所有者
+  // 変更は追随する。拠点数が変わったら作り直す。
+  const riverEdgesCache = new WeakMap();
   function riverBlockadeEdges(strategicState) {
+    const basesArr = strategicState?.bases || [];
+    const hit = riverEdgesCache.get(basesArr);
+    if (hit && hit.count === basesArr.length) return hit.edges;
     const logi = getLogi();
-    const byId = new Map((strategicState?.bases || []).map((b) => [b.id, b]));
+    const byId = new Map(basesArr.map((b) => [b.id, b]));
     const seen = new Set(), edges = [];
-    (strategicState?.bases || []).forEach((a) => {
+    basesArr.forEach((a) => {
       (a.routes || []).forEach((r) => {
         if (r.kind !== 'river' || r.seaSegment) return;
         const b = byId.get(r.to);
@@ -3201,6 +3210,7 @@
           waterCapacity: water?.capacity || 0 });
       });
     });
+    riverEdgesCache.set(basesArr, { count: basesArr.length, edges });
     return edges;
   }
   function riverEdgeFrozen(strategicState, edge) {

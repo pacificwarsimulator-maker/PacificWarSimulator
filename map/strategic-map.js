@@ -435,8 +435,9 @@
     }
     const prefix = est.topCategory === 'SS' ? '[潜]'
       : est.topCategory === 'AUX' ? '[船団]' : '';
+    // 近接目視なしでは艦隊名を出さない（詳細パネルと同基準。全体点検2026-12-29）
     return est.closeVisual ? `${prefix}${f.short}(${est.count})`
-      : `${prefix}${f.short}（約${est.count}隻?）`;
+      : `${prefix}${isWar ? '敵艦隊' : '艦隊'}（約${est.count}隻?）`;
   }
 
   // 艦隊の進路表示判定（船体向き・航跡・アニメーション線・占有登録で共用。監査2026-12-21）。
@@ -1199,8 +1200,13 @@
     const drawGeoPolyline = (pts, strokeStyle, lineWidth, dash, opts = {}) => {
       if (!pts || pts.length < 2) return false;
       let px = pts.map(([lat, lon]) => geoToPixel(lat, lon, w, h));
-      const xs = px.map((q) => q.x), ys = px.map((q) => q.y);
-      if (isBoxOffscreen({ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }, w, h, 28)) return false;
+      // bboxは単一走査（配列2本とスプレッドを削減。全体点検2026-12-29 軽量化）
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of px) {
+        if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
+        if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y;
+      }
+      if (isBoxOffscreen({ x: minX, y: minY }, { x: maxX, y: maxY }, w, h, 28)) return false;
       // 低倍率では4px横ずれ・20px丸めが地理的には100km超のずれになるため、
       // 倍率に応じて量を絞る（監査2026-12-21: 全海路照合で陸地横切の悪化を確認）
       const effOffset = opts.offsetPx ? Math.min(opts.offsetPx, view.scale) : 0;

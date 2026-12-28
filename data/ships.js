@@ -100,6 +100,29 @@
   // extra.catalogYear: 建造解禁年（minYear）と識別図譜への掲載年がずれる既存艦用
   // （例: イーグルは1935年実在だが極東再派遣は1937年のため建造解禁のみ1937年）
   const mkBuild = (minYear, buildDays, cost, prefix, reqTech = null, dev = null, extra = null) => ({ minYear, buildDays, cost, prefix, ...(reqTech ? { reqTech } : {}), ...(dev ? { dev } : {}), ...(extra || {}) });
+  // 派生艦級の生成（全体点検2026-12-29: ships-jp/ships-alliesの2重複を集約）。
+  // 土台の掲載年・改装後イラスト切替条件は継承しない。改装専用（noDev）は
+  // 開発ノードを作らない（研究しても何も解禁しない無駄遣い先になるため）。
+  const deriveShipVariantFrom = (table, baseKey, name, note, overrides, buildSpec) => {
+    const base = table[baseKey];
+    const { buildCostScale = 1, buildDays, ...rest } = overrides || {};
+    const out = { ...base, name, note,
+      armament: { ...(base.armament || {}) }, weaponLabels: { ...(base.weaponLabels || {}) },
+      refitOptions: [...(base.refitOptions || [])] };
+    for (const [k, v] of Object.entries(rest)) {
+      if (v === null) delete out[k]; else out[k] = v;
+    }
+    if (rest.catalogYear == null && out.catalogYear && out.catalogYear < buildSpec.minYear) delete out.catalogYear;
+    if (rest.artRefitMod == null) delete out.artRefitMod;
+    const bb = base.build || {};
+    out.build = buildSpec.noDev
+      ? mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
+        (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name)
+      : mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
+        (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,
+        [buildSpec.seq, buildSpec.designYear, buildSpec.devDays, buildSpec.tier, buildSpec.col, buildSpec.prereq]);
+    return out;
+  };
 
   const SHIP_CLASSES = {};
   function registerShipClasses(mapObj) {
@@ -2800,7 +2823,7 @@
 
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
-    mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
+    mkClass, mkBuild, deriveShipVariantFrom, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
     getShipAppliedMods, getRefitAaDelta, getAaRefitDeltaTotal, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, getRefitPrerequisites, REFIT_PREREQUISITES_BY_CLASS, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     vtCapableKeys: [...VT_CAPABLE_CLASSES], isVtEffective,
     splitFleet, mergeFleets,

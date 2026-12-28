@@ -101,6 +101,21 @@ for (const [page, appEntry] of Object.entries(pageApps)) {
     for (const m of html.matchAll(/\?v=([A-Za-z0-9-]+)/g)) versions.add(m[1]);
   }
   check('登録整合: 両HTMLの ?v= が統一されている', versions.size === 1, [...versions].join(','));
+  // 逆方向（全体点検2026-12-29）: eslint globalsに残った古いSolomon*を検出する。
+  // SolomonMapはmap側の別名公開のため定義集合に現れない場合を許容する。
+  const eslintGlobals = [...eslintSrc.matchAll(/'(Solomon[A-Za-z]+)'/g)].map((m) => m[1]);
+  const staleGlobals = [...new Set(eslintGlobals)].filter((g) => !defined.has(g) && g !== 'SolomonMap');
+  check('登録整合: eslint globalsに古いSolomon*が残っていない', staleGlobals.length === 0, staleGlobals.join(','));
+  // docs索引と実ファイルの一致（全体点検2026-12-29）: 記録追加時の索引漏れ・
+  // リンク切れを検出する。
+  const docsIndex = fs.readFileSync(path.join(root, 'docs/README.md'), 'utf8');
+  const indexed = new Set([...docsIndex.matchAll(/\]\(([A-Za-z0-9._-]+\.md)\)/g)].map((m) => m[1]));
+  const docFiles = fs.readdirSync(path.join(root, 'docs')).filter((f) => f.endsWith('.md') && f !== 'README.md');
+  const unindexed = docFiles.filter((f) => !indexed.has(f));
+  const brokenIndex = [...indexed].filter((f) => !docFiles.includes(f));
+  check('docs索引: 全記録が索引にありリンク切れがない',
+    unindexed.length === 0 && brokenIndex.length === 0,
+    [...unindexed, ...brokenIndex].join(','));
 }
 const unionPageModules = new Set(Object.values(pageScripts).flat());
 // 遅延読込束（2026-12-24スリム化）: 図鑑・wiki束は両ページとも起動時に読まず、

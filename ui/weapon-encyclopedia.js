@@ -61,7 +61,7 @@
     e15k: 'E15K1', c6n2: 'C6N1-S', b7a1: 'B7A1', p1y2: 'P1Y2',
     ki102_b: 'Ki-102a', a7m1: 'A7M1', g5n: 'G5N'
   };
-  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = window.SolomonCommonUI.escapeHtml; // 正本: ui/common.js
   const ownerLabel = (o) => OWNER_LABELS[o] || o || '不明';
   const ownersOf = (spec) => (spec.owners && spec.owners.length ? spec.owners : [spec.owner || 'BOTH']);
   const yearOf = (spec) => spec.catalogYear || (spec.build && (spec.build.catalogYear || spec.build.minYear)) || null;
@@ -278,7 +278,7 @@
           local: '初期配備専用（新規建造不可）',
           rail: '鉄道輸送（建造時に配備先を選択）' };
         add('河川艦艇の配備方式', s.deployLabel ? `${s.deployLabel}（建造時に配備先を選択）` : (deployLabels[s.riverDeploy] || '分解輸送・現地組立'));
-        add('沿岸航行の上限（ゲーム内）', `海路1区間${s.coastalMaxNm || 300}海里まで（河川・渡船は別）`);
+        add('沿岸航行の上限（ゲーム内）', `海路1区間${window.SolomonLogistics.shipCoastalMaxNm(s)}海里まで（河川・渡船は別）`);
       }
       if (s.requisition) {
         add('入手方法', '商船船腹から徴用（新造不可）');

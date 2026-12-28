@@ -29,4 +29,4 @@ npm install && npm run lint   # ESLint（正確性ルールのみ）
 
 全モジュール読み込み、初期状態、240ターン進行、セーブ往復、HTML内インラインJS構文、版数統一を検証する。
 CSS/JSを変更した場合は `node tools/bump-version.js` で版数を更新する。
-最新の監査は `docs/overall-audit-performance-2026-12-18.md` と `docs/maintainability-2026-12-18.md`、文書の索引は `docs/README.md`、陸戦設計は `docs/land-battle-redesign.md` と `docs/infantry-battle-enhancements-design.md` を参照。
+最新の全体点検は `docs/overall-audit-2026-12-29.md`、文書の索引は `docs/README.md`、陸戦設計は `docs/land-battle-redesign.md` と `docs/infantry-battle-enhancements-design.md` を参照。

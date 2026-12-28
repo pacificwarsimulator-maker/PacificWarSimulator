@@ -625,7 +625,7 @@
         ...(other.ships || []).filter((sh) => !sh.sunk)];
       const riverine = ships.filter((sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
       if (!riverine.length || riverine.length === ships.length) return null;
-      return Math.min(...riverine.map((sh) => shipApi.SHIP_CLASSES[sh.classKey].coastalMaxNm ?? 300));
+      return Math.min(...riverine.map((sh) => window.SolomonLogistics.shipCoastalMaxNm(shipApi.SHIP_CLASSES[sh.classKey])));
     };
 
     // 全物資判定（旧5物資のみだと重油・軽油・航燃・機材のみでボタンが
@@ -853,7 +853,7 @@
       while (rem > 0.01 && f.waypoints.length) {
         const wp = f.waypoints[0], dist = api.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
         if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
-        else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
+        else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon = window.SolomonConstants.interpLon(f.lon, wp[1], r); steamed += rem; rem = 0; }
       }
       if (steamed > 0) {
         const spend = Number(((steamed / Math.max(1, effSpeedKt)) * effFuelPerHour).toFixed(1));

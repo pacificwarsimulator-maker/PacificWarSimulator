@@ -3920,4 +3920,53 @@ try {
     JSON.stringify(wtSlow.pendingWatchReports));
 } catch (e) { check('諜報戦第4段階回帰', false, e.stack); }
 
+console.log('[全体点検2026-12-29] 回帰');
+try {
+  const C = globalThis.SolomonConstants;
+  check('全体点検: 日付変更線跨ぎの補間・円平均が反対側へ飛ばない',
+    Math.abs(C.interpLon(178, -178, 0.25) - 179) < 1e-9
+    && Math.abs(C.interpLon(-178, 178, 0.5)) === 180
+    && Math.abs(C.meanLon([179, -179])) === 180
+    && Math.abs(C.meanLon([170, -170])) === 180
+    && C.meanLon([]) === 0);
+  // 通商破壊: 任務「通商破壊」の艦隊が同一海域・半径内の敵船団を襲撃する
+  const stRaid = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stRaid.mode = 'strategic'; stRaid.eraYear = 1942; stRaid.eraMonth = 8;
+  const mkShip = (classKey, name) => ({ classKey, name, sunk: false, torpCount: 8 });
+  const raider = { id: 'raid_test', name: '通商破壊隊', short: '通商破壊隊', owner: 'JP', type: 'SS',
+    lat: 20, lon: 144, strategicZoneId: 'zone_marianas', dockedBaseId: null,
+    mission: 'raiding', subDepth: 'periscope', ships: [mkShip('i6_ss', '伊6')] };
+  const convoyNear = { id: 'convoy_near', name: '近距離船団', short: '近距離船団', owner: 'US', type: 'TP',
+    lat: 20.5, lon: 144.5, strategicZoneId: 'zone_marianas', dockedBaseId: null,
+    ships: [mkShip('tp_transport', '輸送船1')] };
+  const convoyFar = { id: 'convoy_far', name: '遠距離船団', short: '遠距離船団', owner: 'US', type: 'TP',
+    lat: 35, lon: 160, strategicZoneId: 'zone_marianas', dockedBaseId: null,
+    ships: [mkShip('tp_transport', '輸送船2')] };
+  globalThis.SolomonHistorical.setPair(stRaid, 'JP', 'US', { war: true, alignment: 'hostile' });
+  stRaid.fleets = [raider, convoyFar, convoyNear];
+  stRaid.pendingEncounters = [];
+  const zone = world.STRATEGIC_SEA_ZONES.find((z) => z.id === 'zone_marianas');
+  const raidRes = api.resolveStrategicCommerceRaiding(stRaid, [zone], 1942, 8);
+  check('全体点検: 通商破壊任務が半径内の敵船団だけを対象にする',
+    raidRes.reports.length === 1 && raidRes.reports[0].convoyName === '近距離船団',
+    JSON.stringify(raidRes.reports));
+  stRaid.pendingEncounters = [{ id: 'enc_raid', fleetIds: ['raid_test'] }];
+  check('全体点検: 判断待ち海戦の参加艦隊は通商破壊で二重解決しない',
+    api.resolveStrategicCommerceRaiding(stRaid, [zone], 1942, 8).reports.length === 0);
+  // セーブ正規化: waypoint異常値とturnDays
+  const stSave = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stSave.strategicTurnDays = 7;
+  stSave.fleets[0].waypoints = [[10, 190], [null, 'x'], 'bad', [999, -190], [5, 135]];
+  const restored = api.importStrategicSaveData(api.exportStrategicSaveData(stSave));
+  check('全体点検: waypoint異常値が除去・正規化されturnDaysは3固定',
+    restored.strategicTurnDays === 3
+    && JSON.stringify(restored.fleets[0].waypoints) === JSON.stringify([[10, -170], [90, 170], [5, 135]]),
+    JSON.stringify(restored.fleets[0].waypoints));
+  check('全体点検: isFriendly正本と沿岸上限正本が公開されている',
+    api.isFriendlyFaction('JP', 'JP') === true
+    && api.isFriendlyFaction('NEUTRAL', 'JP') === false
+    && api.shipCoastalMaxNm({}) === api.RIVERINE_COASTAL_MAX_NM
+    && api.shipCoastalMaxNm({ coastalMaxNm: 120 }) === 120);
+} catch (e) { check('全体点検2026-12-29回帰', false, e.stack); }
+
 };

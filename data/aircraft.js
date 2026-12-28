@@ -1866,7 +1866,7 @@
           if (isPlayer) logs.push(recovered ? `【退避帰還】${fl.name}（${left}機${scrapOut.scrapped + scrapOut2.scrapped > 0 ? `・うち廃棄${scrapOut.scrapped + scrapOut2.scrapped}機（修理不能）` : ''}）は帰投先発着不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。` : landedAfterOrigin > 0 ? `【一部帰還】${fl.name}は${rb ? `${rb.short}へ` : ''}${landedAfterOrigin}機が着陸しましたが、残り${stillOut}機は収容先がなく海上不時着しました。` : `【未帰還】${fl.name}（${left}機）は帰投先発着不能のうえ収容可能な航空基地がなく海上不時着しました。`);
           return;
         }
-      } else { const r = stepNm / Math.max(1, dist); fl.lat += (destLat - fl.lat) * r; fl.lon += (destLon - fl.lon) * r; }
+      } else { const r = stepNm / Math.max(1, dist); fl.lat += (destLat - fl.lat) * r; fl.lon = global.SolomonConstants.interpLon(fl.lon, destLon, r); }
 
       checkAirBaseRecon(fl); checkAirAswPatrol(fl);
       if (fl.mission === 'recon' && (fl.status === 'outbound' || fl.status === 'crossleg')) tryStartShadowing(fl, origin, 25, `【触接開始】${fl.name}が敵艦隊上空へ肉薄し、触接（追尾監視）を開始！`);

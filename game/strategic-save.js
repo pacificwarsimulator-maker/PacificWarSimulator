@@ -3,6 +3,8 @@
 // （読み込み順: strategic-economy.js の直後）。公開APIは経済モジュール側の
 // 委譲ラッパー経由で従来どおり SolomonLogistics / SolomonStrategicEconomy から使える。
 (function(global) {
+  // 在庫キー列（順序は従来どおり。RESOURCE_KEYSとは順序が違うため別定数。全体点検2026-12-29）
+  const SAVE_STOCK_KEYS = Object.freeze(['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel']);
   const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
   const syncBaseFuelTotal = (...a) => global.SolomonStrategicEconomy.syncBaseFuelTotal(...a);
@@ -167,7 +169,7 @@
         }
       }
       // 工業・在庫の厳密クランプは再同期（集約側からの移転）後に行う。ここでは型と極端値だけ抑える
-      ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
+      SAVE_STOCK_KEYS.forEach((k) => {
         b[k] = Number.isFinite(b[k]) ? Math.max(0, b[k]) : 0;
       });
       if (b.industry) Object.keys(b.industry).forEach((k) => { b.industry[k] = Number.isFinite(b.industry[k]) ? Math.min(20, Math.max(0, Math.round(b.industry[k]))) : 0; });
@@ -518,7 +520,7 @@
         const freshNew = freshMap.get(newId);
         if (freshNew) {
           const aggMenBefore = (agg.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
-          const aggStockBefore = {}; ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { aggStockBefore[k] = agg[k] || 0; });
+          const aggStockBefore = {}; SAVE_STOCK_KEYS.forEach((k) => { aggStockBefore[k] = agg[k] || 0; });
           const freshOwnerBefore = freshNew.owner;
           const era = st.eraYear || 1935, gScale = era >= 1937 ? 0.5 : 1, sScale = era >= 1937 ? 0.4 : 1;
           // 集約側が占領等で所有者を変えている場合は新拠点も追随させ、旧所有者の守備・使用権を復活させない
@@ -567,7 +569,7 @@
           // 集約側が枯渇している場合は不足分だけ補完側の守備を圧縮し純増を防ぐ
           if (deduct > 0) { let short = Math.ceil(deduct / gScale); (freshNew.groundUnits || []).forEach((u) => { const take = Math.min(short, u.manpower || 0); u.manpower -= take; short -= take; if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take); }); freshNew.groundUnits = (freshNew.groundUnits || []).filter((u) => (u.manpower || 0) > 0); }
           Object.entries(freshNew.airUnits || {}).forEach(([k, v]) => { const want = Math.round(v * sScale), have = agg.airUnits?.[k] || 0, take = Math.min(have, want); if (agg.airUnits?.[k]) agg.airUnits[k] = have - take; if (want > take) freshNew.airUnits[k] = Math.max(0, v - Math.ceil((want - take) / sScale)); });
-          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
+          SAVE_STOCK_KEYS.forEach((k) => {
             if (typeof agg[k] === 'number' && typeof freshNew[k] === 'number') { const want = Math.round(freshNew[k] * sScale), take = Math.min(agg[k], want); agg[k] -= take; if (want > take) freshNew[k] = Math.max(0, freshNew[k] - Math.ceil((want - take) / sScale)); }
           });
           const stockDeducted = {}; Object.keys(aggStockBefore).forEach((k) => { stockDeducted[k] = Math.max(0, aggStockBefore[k] - (agg[k] || 0)); });
@@ -645,7 +647,7 @@
       // 1936年程度の平時セーブでは初期配備をそのまま補完する。
       missingBases.forEach((fb) => {
         if ((st.eraYear || 1935) >= 1937) {
-          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
+          SAVE_STOCK_KEYS.forEach((k) => { if (typeof fb[k] === 'number') fb[k] = Math.round(fb[k] * 0.4); });
           (fb.groundUnits || []).forEach((u) => { u.manpower = Math.round((u.manpower || 0) * 0.5); });
           Object.keys(fb.airUnits || {}).forEach((k) => { fb.airUnits[k] = Math.round((fb.airUnits[k] || 0) * 0.4); });
         }
@@ -861,7 +863,7 @@
         {
           const canonicalMax = world.buildMaxStockOf
             ? world.buildMaxStockOf(b.industry || {}, b.portLv, b.airbaseLv, b.isDockyard) : {};
-          ['crudeOil','heavyOil','diesel','avgas','ironOre','iron','bauxite','aluminum','cement','coal','scrapIron','machineTools','ammo','food','water','fuel'].forEach((k) => {
+          SAVE_STOCK_KEYS.forEach((k) => {
             const cap = Math.max(20000, (canonicalMax[k] || 0) * 4);
             b[k] = Number.isFinite(b[k]) ? Math.min(cap, Math.max(0, b[k])) : 0;
           });
@@ -1095,7 +1097,8 @@
     global.SolomonShips?.setEraYear?.(parsed.eraYear);
     parsed.eraMonth = Math.max(1, Math.min(12, Math.round(numOr(parsed.eraMonth, 1))));
     parsed.currentTurn = Math.max(1, Math.min(4000, Math.round(numOr(parsed.currentTurn, 1))));
-    parsed.strategicTurnDays = Math.max(1, Math.min(7, Math.round(numOr(parsed.strategicTurnDays, 3))));
+    // 戦略1ターン=3日固定（移動・航空は72時間固定のため、可変にすると暦とずれる。全体点検2026-12-29）
+    parsed.strategicTurnDays = 3;
     if (!Number.isFinite(parsed.rngSeed)) parsed.rngSeed = 20261216;
     // 天候第1段階: 旧セーブは既定seedで補完（形式v3不変・個体は保存しない）
     parsed.weatherSeed = global.SolomonWeather?.normalizeSeed?.(parsed.weatherSeed) ?? 20261223;
@@ -1144,7 +1147,7 @@
           const members = (parsed.fleets || []).filter((f) => e.fleetIds.includes(f.id));
           if (!members.length) return false;
           e.lat = members.reduce((sum, f) => sum + (Number.isFinite(f.lat) ? f.lat : 0), 0) / members.length;
-          e.lon = members.reduce((sum, f) => sum + (Number.isFinite(f.lon) ? f.lon : 0), 0) / members.length;
+          e.lon = global.SolomonConstants.meanLon(members.map((f) => f.lon));
         }
         return true;
       });
@@ -1199,7 +1202,10 @@
       f.ammoPct = Math.max(0, Math.min(100, numOr(f.ammoPct, 100)));
       f.waterPct = Math.max(0, Math.min(100, numOr(f.waterPct, 100)));
       if (!Array.isArray(f.ships)) f.ships = [];
-      if (!Array.isArray(f.waypoints)) f.waypoints = [];
+      // waypoint要素も検証する（異常値で座標がNaN化・地図外へ飛ぶのを防ぐ。全体点検2026-12-29）
+      f.waypoints = (Array.isArray(f.waypoints) ? f.waypoints : [])
+        .filter((wp) => Array.isArray(wp) && Number.isFinite(wp[0]) && Number.isFinite(wp[1]))
+        .map((wp) => [Math.max(-90, Math.min(90, wp[0])), global.SolomonConstants.normalizeLon180(wp[1])]);
       if (f.cargoLoad && typeof f.cargoLoad === 'object') {
         Object.keys(f.cargoLoad).forEach((k) => { f.cargoLoad[k] = Math.max(0, numOr(f.cargoLoad[k], 0)); });
       }

@@ -7,6 +7,9 @@ const FACTION_INDEX = Object.fromEntries(FACTIONS.map((f,i)=>[f,i]));
 const PAIR_KEYS = FACTIONS.map((a)=>FACTIONS.map((b)=>(a<b?a+'-'+b:b+'-'+a)));
 const pairKey = (a,b) => { const ia=FACTION_INDEX[a], ib=FACTION_INDEX[b]; return ia!==undefined&&ib!==undefined? PAIR_KEYS[ia][ib]: (a < b? a + '-' + b: b + '-' + a);};
 const clamp = (v,min,max) => Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
+// 米英蘭豪（全体点検2026-12-29: 直書き・同名ローカル定義の集約。FR・CN等を含む
+// 別の集合は意味が違うため対象外として残す）
+const WESTERN_POWERS = Object.freeze(['US','UK','NL','AU']);
 let activeState = null;
 
 const SHIPPING_BASE = {
@@ -610,7 +613,7 @@ return 'neutral';
 const atLeast=(yy,mm)=>year>yy||(year===yy&&month>=mm);
 if (k==='AU-UK') return 'ally';
 if (k==='FR-UK') return atLeast(1939,9)&&!atLeast(1940,7)?'ally':'neutral';
-const western=['US','UK','NL','AU'];
+const western=WESTERN_POWERS;
 if (western.includes(a)&&western.includes(b)) return pacificOpen?'co_belligerent':'neutral';
 if ((['CN','CCP'].includes(a)&&western.includes(b))||(western.includes(a)&&['CN','CCP'].includes(b))) return pacificOpen?'co_belligerent':'neutral';
 if (['FR'].includes(a)||['FR'].includes(b)) {
@@ -638,7 +641,7 @@ function historicalWar(a,b,year=1935,month=1,pacificWar=null) {
 const pacificOpen=pacificWar==null?(year>1941||(year===1941&&month>=12)):pacificWar;
 const pair=[a,b], has=(...xs)=>xs.some(x=>pair.includes(x));
 if (has('CN','CCP')&&has('JP','MAN')) return year>1937||(year===1937&&month>=7);
-if (has('JP','MAN')&&has('US','UK','NL','AU')) return pacificOpen; // タイは判断イベント経由のため年代では交戦にしない
+if (has('JP','MAN')&&has(...WESTERN_POWERS)) return pacificOpen; // タイは判断イベント経由のため年代では交戦にしない
 if (has('DE')&&has('UK','AU')) return year>1939||(year===1939&&month>=9);
 if (has('DE')&&has('FR')) return (year===1939&&month>=9)||(year===1940&&month<=6); // 1940年6月休戦で終了
 if (has('DE')&&has('NL')) return year>1940||(year===1940&&month>=5); // 独蘭開戦は1940年5月
@@ -686,7 +689,7 @@ if (!hadHistorical) state.historical={};
 const h=state.historical;
 // 既存セーブでは太平洋戦争の開戦有無を南部仏印フラグ・宣戦布告・既存交戦ペアから判定し、
 // 年代だけで共同交戦・敵対へ倒さない。新規状態が1941年12月以降で始まる場合のみ開戦済み既定。
-const westernPowers=['US','UK','NL','AU'];
+const westernPowers=WESTERN_POWERS;
 const pacificWarKnown=hadHistorical
 ? Boolean(h.flags?.pacificWar||h.flags?.southernIndochina)
   || (state.declaredWars||[]).some(w=>((['JP','MAN'].includes(w.a)&&westernPowers.includes(w.b))||(westernPowers.includes(w.a)&&['JP','MAN'].includes(w.b))))
@@ -780,7 +783,7 @@ importLegacyDiplomacyMirrors(state,h);
 // 決まる関係（日泰・日独伊・仏印ヴィシー・国共統一戦線）は対象外。
 const MIGRATE_PAIRS=new Set();
 ['US','UK','NL','AU','CN','CCP','FR'].forEach((x,i,arr)=>arr.slice(i+1).forEach((y)=>MIGRATE_PAIRS.add(pairKey(x,y))));
-['JP','MAN'].forEach((x)=>['US','UK','NL','AU'].forEach((y)=>MIGRATE_PAIRS.add(pairKey(x,y))));
+['JP','MAN'].forEach((x)=>WESTERN_POWERS.forEach((y)=>MIGRATE_PAIRS.add(pairKey(x,y))));
 MIGRATE_PAIRS.delete('CCP-CN');
 // 移行は一回限り。毎回年代既定へ戻すと、判断イベントやプレイヤー操作で成立した
 // 同盟・敵対が ensure のたびに巻き戻る。旧セーブは初回のみ移行してフラグを立てる。
@@ -839,7 +842,7 @@ if (!a||!b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 if (a===b) return true;
 const p=(!(state?.declaredWars?.length||state?.diplomacy)&&state?.historical?.diplomacyPairs?.[pairKey(a,b)])||pair(state,a,b);
 if (p.war) return false; // 交戦中は同盟扱いにしない（遷移で同盟+交戦が重なった場合の防御）
-return ['ally','co_belligerent','puppet','united_front'].includes(p.alignment);
+return p.alignment==='ally'||p.alignment==='co_belligerent'||p.alignment==='puppet'||p.alignment==='united_front';
 }
 function isWarPair(a,b,state=activeState) {
 if (!a||!b||a===b||a==='NEUTRAL'||b==='NEUTRAL') return false;
@@ -1671,7 +1674,7 @@ if (isWarPair('JP','SU',state)) { h.decisionsDone[id]='expired'; logs.push('日�
 else { h.flags.sovietNeutrality=true; setPair(state,'JP','SU',{alignment:'neutral'}); changeRelation(state,'SU',20); logs.push('日ソ中立条約が締結され、北方の安全が高まりました。'); }
 } else if (id==='southern_indochina') {
 h.flags.southernIndochina=true; setPair(state,'JP','FR',{alignment:'vichy',access:true});
-['US','UK','NL','AU'].forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
+WESTERN_POWERS.forEach(p=>{h.embargo[p]=4;changeRelation(state,p,-60);});
 ['saigon','cam_ranh','phnom_penh','da_nang','qui_nhon'].forEach(id=>{const b=(state.bases||[]).find(x=>x.id===id); if(b&&b.owner==='FR')b.accessOwner='JP';}); // 北部（ハノイ・ハイフォン）は北部進駐の判断でのみ得る
 logs.push('南部仏印の主要港・飛行場（サイゴン・カムラン湾・トゥーラン・クイニョン等）の使用権を獲得しました。米英蘭豪は資産凍結と石油禁輸に踏み切りました。');
 } else if (id==='thai_access') {
@@ -1966,7 +1969,7 @@ if (at(1941,7)) queueDecision(state,'southern_indochina',logs);
 if (at(1942,6)) queueDecision(state,'thai_burma_railway',logs);
 if (at(1941,12)&&!h.pacificWarTransitionDone) { // 開戦が1942年以降にずれても開戦時点で遷移する
 (()=>{
-const western=['US','UK','NL','AU'];
+const western=WESTERN_POWERS;
 const alreadyAtWar=western.some(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
 if(!h.flags.southernIndochina&&!alreadyAtWar) return; // 開戦していない年は共同交戦へ移行しない
 // 日満は米英蘭豪と交戦（満州を取り残さない）。タイは判断イベント経由のまま自動交戦・同盟にしない。
@@ -2152,7 +2155,7 @@ if (at(1941,12)) once('su_us_cobelligerent1941',()=>{ setPair(state,'SU','US',{a
 // ソ連参戦は太平洋戦争（対米英蘭豪開戦）の帰結としてのみ発生する。平和回避時は
 // 1945年8月を過ぎても進攻せず、後から開戦した場合にその時点で再判定する。
 if (at(1945,8)&&!h.timelineDone.soviet_entry1945) {
-const western=['US','UK','NL','AU'];
+const western=WESTERN_POWERS;
 const pacificOpen=h.flags?.pacificWar||h.flags?.southernIndochina||h.pacificWarTransitionDone
 ||western.some(p=>isWarPair('JP',p,state)||isWarPair('MAN',p,state));
 if(pacificOpen&&!isWarPair('JP','SU',state)){
@@ -3928,7 +3931,7 @@ const VICTORY_SCORE=1000, GREAT_VICTORY_SCORE=1180;
 function pacificWarStarted(state){
 const h=state.historical||{};
 if(h.flags?.pacificWar||h.flags?.southernIndochina||h.pacificWarTransitionDone)return true;
-return ['JP','MAN'].some(x=>['US','UK','NL','AU'].some(y=>isWarPair(x,y,state)));
+return ['JP','MAN'].some(x=>WESTERN_POWERS.some(y=>isWarPair(x,y,state)));
 }
 function objectiveGateOk(state,gate){
 if(gate==='pacificWar')return pacificWarStarted(state);
@@ -4172,8 +4175,15 @@ const friendly=(owner)=>owner===observer||isAlliedPair(owner,observer,state);
 const sources=[];
 bases.forEach(b=>{if(friendly(b.owner))sources.push({lat:b.lat,lon:b.lon,airbaseLv:b.airbaseLv||1,kind:'base'});});
 (state.fleets||[]).forEach(f=>{if(friendly(f.owner)&&(f.ships||[]).some(sh=>!sh.sunk))sources.push({lat:f.lat,lon:f.lon,kind:'fleet'});});
-const covered=(lat,lon,war)=>sources.some(src=>calc(src.lat,src.lon,lat,lon)<=(src.kind==='base'?Math.max(260,src.airbaseLv*(war?130:90)):(war?360:280)));
-const coveredClose=(lat,lon,war)=>sources.some(src=>calc(src.lat,src.lon,lat,lon)<=(src.kind==='base'?Math.max(260,src.airbaseLv*(war?130:90)):(war?360:280))*0.45);
+// 軽量化（全体点検2026-12-29）: covered/coveredCloseの二重走査を最小比の1回走査へ。
+// 緯度差プリフィルタは「確実に圏外」だけ弾く保守的条件（距離>=緯度差×59nm）で結果不変。
+const coverLevel=(lat,lon,war)=>{let level=0;
+for(const src of sources){const range=src.kind==='base'?Math.max(260,src.airbaseLv*(war?130:90)):(war?360:280);
+if(Math.abs(src.lat-lat)*59>range)continue;
+const ratio=calc(src.lat,src.lon,lat,lon)/range;
+if(ratio<=0.45)return 2;
+if(ratio<=1)level=1;}
+return level;};
 let recorded=0;
 allRailwayDefs(state).forEach(rw=>{
 const b1=baseById.get(rw.from),b2=baseById.get(rw.to);if(!b1||!b2)return;
@@ -4182,8 +4192,9 @@ const war=isWarPair(b1.owner,observer,state)||isWarPair(b2.owner,observer,state)
 const pts=[[b1.lat,b1.lon],...(rw.via||[]),[b2.lat,b2.lon]];
 const freshDetail=Math.max(0,...[b1,b2].map(b=>{const snap=b.intel?.[observer];
 return snap?.everInspected&&logi.intelFreshnessWeight(logi.intelAgeTurns(snap.lastTurn,state.currentTurn||1))>0?(snap.lastDetailLevel||snap.detailLevel||1):0;}));
-if(freshDetail>0||pts.some(([lat,lon])=>covered(lat,lon,war))){
-const detailLevel=(freshDetail>=2||pts.some(([lat,lon])=>coveredClose(lat,lon,war)))?2:1;
+const cover=Math.max(0,...pts.map(([lat,lon])=>coverLevel(lat,lon,war)));
+if(freshDetail>0||cover>=1){
+const detailLevel=(freshDetail>=2||cover>=2)?2:1;
 recordRailIntel(state,observer,rw.id,'索敵・偵察',{detailLevel});recorded++;}
 });
 // 期限切れ記録を掃除してセーブを膨らませない

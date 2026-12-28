@@ -29,7 +29,8 @@
 
   // 停戦: ペアの交戦を解除し、停止中の貿易契約を再有効化する
   function makePeace(strategicState, sideA, sideB, logs = []) {
-    if (!strategicState || !sideA || !sideB) return { ok: false, reason: '停戦の相手国を選んでください。' };
+    if (!strategicState || !sideA || !sideB || sideA === sideB || sideA === 'NEUTRAL' || sideB === 'NEUTRAL') return { ok: false, reason: '停戦の相手国を選んでください。' };
+    if (!isAtWar(strategicState, sideA, sideB)) return { ok: false, reason: '交戦状態ではありません。' };
     const hist = global.SolomonHistorical;
     const hp = hist?.pair?.(strategicState, sideA, sideB);
     if (!hist?.setPair) return { ok: false, reason: '外交システムが初期化されていません。' };
@@ -362,7 +363,7 @@
     // 停止中（交戦・禁輸で遮断）の契約は数量変更を受け付けない。無言で書き換えると
     // 停戦再開時に意図しない量で再開してしまうため、理由付きで拒否する。
     if (existing && existing.status === 'suspended') {
-      return { ok: false, reason: `${getLogi().ownerLabel?.(partner) || partner}との契約は交戦等により停止中のため変更できません。停戦後に再交渉してください。` };
+      return { ok: false, reason: `${getLogi().ownerLabel?.(partner) || partner}との契約は交戦等により停止中のため変更できません。交戦が終わるまで再交渉はできません。` };
     }
     const cap = getTradeCap(strategicState, partner, resourceKey);
     if (amountPerTurn > 0 && cap <= 0) {

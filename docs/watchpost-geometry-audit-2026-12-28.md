@@ -94,3 +94,8 @@
 - 対象は未push分（監視哨通報遅延の幾何学化＋バグチェック・歴史考証分、ソロモン勝敗判定監査記録のpush結果追記含む）。リモートとのblob SHA照合で差分を確定し、`package-lock.json`・`node_modules`・WebP原本・内容不変のmanifest/SVG・`.github/workflows/smoke-test.yml`（既知の乖離）は対象外。
 - push直前にスモーク全セクションとESLint（`eslint data game map ui tools`、必要なら `npm install` 後）を再実行。シード揺れで落ちた場合は再実行で切り分ける。
 - push形式: `github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --source-dir ~/workspace/games/PacificWarSimulator --paths-file <NUL区切り>`。push後にmain先頭を読み戻し、公開配信・CI緑化は確認できなければ未確認と明記する。
+
+## push結果（2026-12-29 00:33 JST）
+
+- コミット `b2d0ecc8b6e4bc5b6ea8ac9a8c409a33a6cea305`（main、承認済み）。push対象18ファイル（変更16＋新規2）。push前にmain先頭 `c43f968` を確認し競合なし。スモーク全セクション合格（「全て合格」、exit 0、約3分8秒）、ESLintクリーンをpush直前に再確認した。
+- 公開ページへの新バージョン `v=20261228-my7fibws` の配信とCI緑化は未確認（取得コピーは2026-12-28 15:33 UTC時点、バージョン文字列なし）。この追記のみ作業コピーに残り、次回pushに含める。

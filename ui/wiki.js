@@ -437,7 +437,7 @@
       'それでも分からないときは、このwikiの検索欄に症状の言葉（例：「上陸」「充足」「禁輸」）を入れてみてください。たいてい答えが見つかります。'
     ])
   ];
-  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = window.SolomonCommonUI.escapeHtml; // 正本: ui/common.js
   const catLabel = (id) => (CATEGORIES.find((c) => c[0] === id) || [id, id])[1];
   function searchEntries(query, cat) {
     // 半角・全角空白で分割した複数キーワードのAND検索

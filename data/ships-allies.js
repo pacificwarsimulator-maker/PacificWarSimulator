@@ -117,27 +117,7 @@
   // === 2026-12-16精査追加: 日米艦艇の艦級・改装型・補助艦艇（優先度A/B） ===
   // 近縁艦級を土台に役割・速力・搭載機・火力・対潜等の差を上書きする。
   // build.dev により兵器開発ノードが自動生成され、1935年在籍艦は設計1934年・前提なしで開始時解禁済みになる。
-  const deriveShipVariant = (baseKey, name, note, overrides, buildSpec) => {
-    const base = ALLIED_SHIP_CLASSES[baseKey];
-    const { buildCostScale = 1, buildDays, ...rest } = overrides || {};
-    const out = { ...base, name, note,
-      armament: { ...(base.armament || {}) }, weaponLabels: { ...(base.weaponLabels || {}) },
-      refitOptions: [...(base.refitOptions || [])] };
-    for (const [k, v] of Object.entries(rest)) {
-      if (v === null) delete out[k]; else out[k] = v;
-    }
-    // 土台艦級の掲載年を継承すると改装型が1935年配備開始に見える
-    // （伊勢型航空戦艦 2026-12-24指摘）。明示上書きが無く解禁年より
-    // 前の掲載年は落とし、図鑑・識別図譜では解禁年を使う。
-    if (rest.catalogYear == null && out.catalogYear && out.catalogYear < buildSpec.minYear) delete out.catalogYear;
-    // 改装後イラストの切替条件も土台から継承しない（明示上書き時のみ有効）。
-    if (rest.artRefitMod == null) delete out.artRefitMod;
-    const bb = base.build || {};
-    out.build = mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
-      (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,
-      [buildSpec.seq, buildSpec.designYear, buildSpec.devDays, buildSpec.tier, buildSpec.col, buildSpec.prereq]);
-    return out;
-  };
+  const deriveShipVariant = (...a) => shipApi.deriveShipVariantFrom(ALLIED_SHIP_CLASSES, ...a); // 正本: data/ships.js
   Object.assign(ALLIED_SHIP_CLASSES, {
     nevada_bb: deriveShipVariant('pennsylvania_bb',"ネバダ級戦艦","集中防御と三連装砲塔を初めて採用した米標準型戦艦。ネバダは真珠湾から復旧し各地で艦砲射撃を行った。",{"buildDays":295,"gunPower":62,"buoyancy":122,"maxKt":21,"armament":{"main":"35.6cm三連装×2・連装×2(10門)","aaGun":"12.7cm単装高角砲×8基","mg":"12.7mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":409,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":1,"prereq":null,"reqTech":"us_wpn_nevada_bb"}),
     newyork_bb: deriveShipVariant('pennsylvania_bb',"ニューヨーク級戦艦","連装砲塔を5基並べた旧式戦艦。テキサスは両大戦に参加し、ノルマンディーや沖縄で砲撃支援を行った。",{"buildDays":285,"gunPower":60,"buoyancy":120,"maxKt":21,"armament":{"main":"35.6cm連装砲×5基(10門)","aaGun":"12.7cm単装高角砲×8基","mg":"12.7mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":410,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":2,"prereq":null,"reqTech":"us_wpn_newyork_bb"}),

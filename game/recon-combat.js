@@ -1001,7 +1001,7 @@
           if (factions?.[uf.owner]) factions[uf.owner].doctrinePoints = (factions[uf.owner].doctrinePoints || 0) + 12;
           if (involvesPlayer) {
             logs.push(...battleLogs);
-            combatMarkers.push({ lat: Number(((jf.lat + uf.lat) * 0.5).toFixed(3)), lon: Number(((jf.lon + uf.lon) * 0.5).toFixed(3)), label: isNight ? `夜戦:${jf.short}×${uf.short}` : `砲雷撃戦:${jf.short}×${uf.short}`, kind: 'surface' });
+            combatMarkers.push({ lat: Number(((jf.lat + uf.lat) * 0.5).toFixed(3)), lon: Number(global.SolomonConstants.meanLon([jf.lon, uf.lon]).toFixed(3)), label: isNight ? `夜戦:${jf.short}×${uf.short}` : `砲雷撃戦:${jf.short}×${uf.short}`, kind: 'surface' });
           } else if (jf.intel?.[playerSide]?.visible || uf.intel?.[playerSide]?.visible) {
             // 第三者同士の水上戦闘は要約だけ（真値漏れ残課題2026-12-28）。
             // 艦隊名・陣形・距離・命中艦名・正確な損害は出さず、既存の
@@ -1017,7 +1017,7 @@
               : '【水上戦闘の兆候】艦影同士の交戦と推定。規模・所属・損害は不明です。');
             combatMarkers.push({
               lat: Math.round((jf.lat + uf.lat) * 0.5 * 2) / 2,
-              lon: Math.round((jf.lon + uf.lon) * 0.5 * 2) / 2,
+              lon: Math.round(global.SolomonConstants.meanLon([jf.lon, uf.lon]) * 2) / 2,
               label: '水上戦闘と推定', kind: 'surface' });
           }
         }
@@ -1031,12 +1031,20 @@
     if (!battleState || battleState.mode !== 'strategic') return { logs: [], reports: [] };
     const shipApi = global.SolomonShips, logs = [], reports = [];
     (seaZones || []).forEach((zone) => {
-      const raiders = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.strategicMission === 'commerce_raiding' && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       const encounterFleetIds = new Set((battleState.pendingEncounters || []).flatMap((e) => e.fleetIds || []));
+      // 任務「通商破壊」（UIのmission='raiding'）へ配線する。従来は誰も設定しない
+      // strategicMission='commerce_raiding'だけを見ており到達不能だった（全体点検2026-12-29）。
+      // 判断待ち海戦の参加艦隊は除外し、二重解決を防ぐ。
+      const raiders = (battleState.fleets || []).filter((f) => !f.dockedBaseId && !encounterFleetIds.has(f.id)
+        && (f.mission === 'raiding' || f.strategicMission === 'commerce_raiding')
+        && f.strategicZoneId === zone.id && (f.ships || []).some((sh) => !sh.sunk));
       const convoys = (battleState.fleets || []).filter((f) => !f.dockedBaseId && f.type === 'TP' && f.strategicZoneId === zone.id && !encounterFleetIds.has(f.id) && (f.ships || []).some((sh) => !sh.sunk));
       const usedConvoyIds = new Set();
       raiders.forEach((raider) => {
-        const targetConvoy = convoys.find((c) => !usedConvoyIds.has(c.id) && logi.areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth) && (c.ships || []).some((sh) => !sh.sunk));
+        // 同一海域でも遠すぎる船団は対象にしない（海域半径内を上限とする）
+        const targetConvoy = convoys.find((c) => !usedConvoyIds.has(c.id) && logi.areFactionsAtWar(c.owner, raider.owner, eraYear, eraMonth)
+          && (c.ships || []).some((sh) => !sh.sunk)
+          && logi.calcNauticalMiles(raider.lat, raider.lon, c.lat, c.lon) <= (zone.radiusNm || 400));
         if (!targetConvoy) return;
         usedConvoyIds.add(targetConvoy.id);
         const combined = raider.type === 'SS'

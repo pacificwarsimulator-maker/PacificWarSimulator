@@ -1,7 +1,7 @@
 (function(global) {
   const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
-  const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
+  const isFriendly = (owner, side) => Boolean(getLogi().isFriendlyFaction?.(owner, side)); // 正本: game/logistics.js
 
   // 正本は logistics.js（戦術画面でも使うため）。同一関数を再公開し上書きを避ける
   const syncBaseFuelTotal = getLogi().syncBaseFuelTotal || ((base) => {
@@ -1551,18 +1551,20 @@
     let worstHazard = 0, hazardExposure = 0, hazardStormLabel = null, hazardStormId = null;
     while (hoursLeft > 0.01 && fuelLeft > 0 && f.waypoints.length) {
       const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
+      // 改竄・破損セーブの異常waypointで座標がNaN化し続けないよう捨てる（全体点検2026-12-29）
+      if (!Number.isFinite(dist) || !Number.isFinite(wp[0]) || !Number.isFinite(wp[1])) { f.waypoints.shift(); continue; }
       if (dist <= 0.5) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); continue; }
       // 区間中点で標本化し、航路見積もり（中点標本）と系統的にずれないようにする
       const guessNm = Math.min(dist, 60, speedKt * hoursLeft);
       const midR = dist > 0 ? (guessNm / 2) / dist : 0;
       const wx = submerged ? null : global.SolomonWeather?.getWeatherAt?.(
-        f.lat + (wp[0] - f.lat) * midR, f.lon + (wp[1] - f.lon) * midR);
+        f.lat + (wp[0] - f.lat) * midR, global.SolomonConstants.interpLon(f.lon, wp[1], midR));
       const effSpeed = speedKt * Math.max(0.1, wx?.navMul ?? 1);
       const effFuelPerHour = fuelPerHour * Math.max(0.5, wx?.fuelMul ?? 1);
       const chunkNm = Math.min(dist, 60, effSpeed * hoursLeft, effSpeed * (fuelLeft / effFuelPerHour));
       if (chunkNm <= 0.01) break;
       const r = chunkNm / dist;
-      f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r;
+      f.lat += (wp[0] - f.lat) * r; f.lon = global.SolomonConstants.interpLon(f.lon, wp[1], r);
       const chunkHours = chunkNm / effSpeed;
       // 天候第3段階: 暴風域中心付近の滞在を積算し、移動後に損傷判定する
       if (wx && (wx.hazard || 0) >= 0.3) {
@@ -1799,7 +1801,10 @@
         if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し、電波探知の範囲と精度が上がりました！`);
       } else if (job.kind === 'facility' && world.INDUSTRIAL_FACILITY_TYPES?.[job.facilityKey]) {
         if (!targetBase.industry) targetBase.industry = {};
-        targetBase.industry[job.facilityKey] = (targetBase.industry[job.facilityKey] || 0) + 1;
+        // 重複ジョブ（旧セーブ・改竄）で上限を超えないよう目標Lvで止める（全体点検2026-12-29）
+        const facCap = Number.isFinite(job.targetLv) ? job.targetLv
+          : (targetBase.resourceCaps?.[job.facilityKey] || world.INDUSTRIAL_FACILITY_TYPES[job.facilityKey].maxLv || 99);
+        targetBase.industry[job.facilityKey] = Math.min(facCap, (targetBase.industry[job.facilityKey] || 0) + 1);
         recalculateBaseIndustrialCapacity(targetBase);
         if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し稼働を開始しました！`);
       }
@@ -2271,7 +2276,7 @@
           && logi.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon) <= 600));
         if (stillInContact) {
           const lat = members.reduce((sum, f) => sum + f.lat, 0) / members.length;
-          const lon = members.reduce((sum, f) => sum + f.lon, 0) / members.length;
+          const lon = global.SolomonConstants.meanLon(members.map((f) => f.lon));
           pendingEncounters.push({ ...old, lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)),
             fleetIds: members.map((f) => f.id),
             axisFleets: axis.map((f) => f.id), alliesFleets: allies.map((f) => f.id) });

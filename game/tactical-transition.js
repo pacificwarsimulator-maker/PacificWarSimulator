@@ -311,7 +311,7 @@ const pendingReinforcements = (state.fleets || [])
 .map(({ f, d}) => {
 const baseSpeed = Math.max(8, logi.getFleetMovementSpec?.(f, state.factions?.[f.owner])?.speedKt || 16);
 const wxEta = (f.type === 'SS' && f.subDepth !== 'surface') ? null
-  : global.SolomonWeather?.getWeatherAt?.((f.lat + enc.lat) / 2, (f.lon + enc.lon) / 2);
+  : global.SolomonWeather?.getWeatherAt?.((f.lat + enc.lat) / 2, global.SolomonConstants.meanLon([f.lon, enc.lon]));
 const speed = baseSpeed * Math.max(0.1, wxEta?.navMul ?? 1);
 const c = clone(f); c.waypoints = [[enc.lat, enc.lon]]; c.collisionIsland = null;
 convertUnitTimesToTactical(c, state, timeBaseHour);
@@ -798,7 +798,7 @@ let rem = effSpeed * Math.min(1, usableFuel / effFuelPerHour), steamed = 0;
 while (rem > 0.01 && f.waypoints.length) {
 const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
 if (dist <= rem) { f.lat = wp[0]; f.lon = wp[1]; f.waypoints.shift(); rem -= dist; steamed += dist; }
-else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon += (wp[1] - f.lon) * r; steamed += rem; rem = 0; }
+else { const r = rem / dist; f.lat += (wp[0] - f.lat) * r; f.lon = global.SolomonConstants.interpLon(f.lon, wp[1], r); steamed += rem; rem = 0; }
 }
 if (steamed > 0) {
   const spend = (steamed / Math.max(1, effSpeed)) * effFuelPerHour;

@@ -49,10 +49,12 @@
     result.then(clear, clear);
     return result;
   };
+  global.escapeHtmlCommon = escapeHtml; // HTMLエスケープの正本（全体点検2026-12-29で公開）
   // 旧コードが誤って同期confirmを使っても、破壊的操作を自動承認しない。
   global.confirm = function(){ return false; };
 })(window);
 (function(global) {
+  const escapeHtml = global.escapeHtmlCommon;
   const $ = (id) => document.getElementById(id);
 
   function bindAll(root, attr, fn) {
@@ -714,6 +716,7 @@
   queueScrollFadeUpdate();
 
   global.SolomonCommonUI = {
+    escapeHtml,
     maybeShowFailureToast,
     LAZY_BUNDLES,
     loadLazyBundle,

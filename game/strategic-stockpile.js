@@ -1,7 +1,7 @@
 (function(global){
   const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
-  const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
+  const isFriendly = (owner, side) => Boolean(getLogi().isFriendlyFaction?.(owner, side)); // 正本: game/logistics.js
   const syncBaseFuelTotal = (b) => global.SolomonLogistics?.syncBaseFuelTotal?.(b);
   const addToBaseMax = (b,k,a) => global.SolomonStrategicEconomy?.addToBaseMax?.(b,k,a);
   const ensureGarrisonUnit = (base, owner, name, mp, strategicState = null) => global.SolomonStrategicEconomy.ensureGarrisonUnit(base, owner, name, mp, strategicState);
@@ -264,7 +264,7 @@
     const availOf = (b, k) => Math.max(0, (b[k] || 0) - reserveFloor(b, k));
     for (const [k, need] of Object.entries(needs)) {
       const total = sourceBases.reduce((a, b) => a + availOf(b, k), 0);
-      if (total < need) return { ok: false, reason: `${base.short}の資材不足（${k} 必要${need}・在庫${Math.round(total)}）。` };
+      if (total < need) return { ok: false, reason: `${base.short}の資材不足（${getLogi().getResourceLabel?.(k) || k} 必要${need}・在庫${Math.round(total)}）。` };
     }
     const deducted = [];
     for (const [k, need] of Object.entries(needs)) {
@@ -341,7 +341,7 @@
 
   function startRailVehicleProduction(strategicState, base, kind, ownerSide = null) {
     const hist = global.SolomonHistorical;
-    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: '工場この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
+    if (!strategicState || !base || !hist?.abstractProductionSpec) return { ok: false, reason: 'この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (!['railLocomotive', 'railWagon'].includes(kind)) return { ok: false, reason: '生産する鉄道車両を選んでください。' };
     const owner = ownerSide || strategicState.playerSide || 'JP';
     const chk = owner === (strategicState.playerSide || 'JP')
@@ -377,7 +377,7 @@
     const availOf = (b, k) => Math.max(0, (b[k] || 0) - reserveFloor(b, k));
     for (const [k, need] of Object.entries(spec.cost)) {
       const total = sourceBases.reduce((a, b) => a + availOf(b, k), 0);
-      if (total < need) return { ok: false, reason: `${base.short}の資材不足（${k} 必要${need}・在庫${Math.round(total)}）。` };
+      if (total < need) return { ok: false, reason: `${base.short}の資材不足（${getLogi().getResourceLabel?.(k) || k} 必要${need}・在庫${Math.round(total)}）。` };
     }
     if ((base.machineTools || 0) < spec.machineTools) {
       return { ok: false, reason: `${base.short}の工作機械が不足しています（必要${spec.machineTools}・在庫${Math.floor(base.machineTools || 0)}）。` };
@@ -948,7 +948,7 @@
       if (!isOwnDetachmentReturn) return { ok: false, reason: `${fromBase.short}は同盟国の基地です。同盟機の移転は同盟国が担当します（自軍機の空輸受入と、自国機種の帰還空輸は可能です）。` };
     }
     const logi = getLogi(), airApi = global.SolomonAircraft;
-    if (!strategicState || !fromBase || !toBase || !airApi) return { ok: false, reason: '空輸この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
+    if (!strategicState || !fromBase || !toBase || !airApi) return { ok: false, reason: 'この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
     if (fromBase.id === toBase.id) return { ok: false, reason: '出発拠点と到着拠点が同じです。' };
     if (!isFriendly(fromBase.owner, toBase.owner)) return { ok: false, reason: '自軍・同盟軍の航空基地間でのみ空輸できます。' };
 

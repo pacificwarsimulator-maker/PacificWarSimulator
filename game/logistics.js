@@ -49,6 +49,9 @@
   const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
   const getAlliedOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && isAlliedFaction(side,o));
   const isAlliedFaction = (a, b) => Boolean(a && b && a !== 'NEUTRAL' && b !== 'NEUTRAL' && (a===b || global.SolomonHistorical?.isAlliedPair?.(a,b)));
+  // 「自軍・同盟」判定の正本（全体点検2026-12-29: economy/stockpile/transportの3重複を集約）。
+  // isAlliedFactionは同値・中立除外を含むため意味は同一。
+  const isFriendlyFaction = isAlliedFaction;
   // 敵判定は外交ペア基準（外交モデル分離第一段階）。歴史システム未初期化時のみ二分法へフォールバック
   const isEnemyFaction = (a, b) => {
     if (!a || !b || a === b || a === 'NEUTRAL' || b === 'NEUTRAL' || isAlliedFaction(a, b)) return false;
@@ -3917,7 +3920,7 @@
       for (let i = 0; i < steps; i++) {
         const t = (i + 0.5) / steps;
         const wx = submerged ? null
-          : global.SolomonWeather?.getWeatherAt?.(prev[0] + (wp[0] - prev[0]) * t, prev[1] + (wp[1] - prev[1]) * t);
+          : global.SolomonWeather?.getWeatherAt?.(prev[0] + (wp[0] - prev[0]) * t, global.SolomonConstants.interpLon(prev[1], wp[1], t));
         const navMul = Math.max(0.1, wx?.navMul ?? 1);
         worstNavMul = Math.min(worstNavMul, navMul);
         const segHours = (dist / steps) / Math.max(1, speedKt * navMul);
@@ -3944,7 +3947,7 @@
   const ownerColor = (o) => FACTION_META[o]?.[1] || '#93a8bd';
 
   global.SolomonLogistics = {
-    ALL_FACTIONS, isPlayableFaction, getAllianceKey, getAlliedOwners, isAlliedFaction, isEnemyFaction, areFactionsAtWar, relationOf,
+    ALL_FACTIONS, isPlayableFaction, getAllianceKey, getAlliedOwners, isAlliedFaction, isFriendlyFaction, isEnemyFaction, areFactionsAtWar, relationOf,
     DEFAULT_WITHDRAWAL_ZONES, findWithdrawalZoneForFleet, withdrawFleetFromTheater,
     SUPPLY_TYPES, getAllResourceTypes, getResourceLabel, is12ResourceBase, getFleetFuelRatio,
     getFleetAvailableOilerFuel, consumeFleetOilerFuel, findNearbyOilerFleets, refuelFleetAtSea,

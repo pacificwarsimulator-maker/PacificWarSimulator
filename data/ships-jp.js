@@ -222,34 +222,7 @@
   // === 2026-12-16精査追加: 日米艦艇の艦級・改装型・補助艦艇（優先度A/B） ===
   // 近縁艦級を土台に役割・速力・搭載機・火力・対潜等の差を上書きする。
   // build.dev により兵器開発ノードが自動生成され、1935年在籍艦は設計1934年・前提なしで開始時解禁済みになる。
-  const deriveShipVariant = (baseKey, name, note, overrides, buildSpec) => {
-    const base = JP_SHIP_CLASSES[baseKey];
-    const { buildCostScale = 1, buildDays, ...rest } = overrides || {};
-    const out = { ...base, name, note,
-      armament: { ...(base.armament || {}) }, weaponLabels: { ...(base.weaponLabels || {}) },
-      refitOptions: [...(base.refitOptions || [])] };
-    for (const [k, v] of Object.entries(rest)) {
-      if (v === null) delete out[k]; else out[k] = v;
-    }
-    // 土台艦級の掲載年を継承すると改装型が1935年配備開始に見える
-    // （伊勢型航空戦艦 2026-12-24指摘）。明示上書きが無く解禁年より
-    // 前の掲載年は落とし、図鑑・識別図譜では解禁年を使う。
-    if (rest.catalogYear == null && out.catalogYear && out.catalogYear < buildSpec.minYear) delete out.catalogYear;
-    // 改装後イラストの切替条件も土台から継承しない（迅鯨型・大鯨型・
-    // 樫野型が間宮の改装後絵条件を持つ形を防ぐ。明示上書き時のみ有効）。
-    if (rest.artRefitMod == null) delete out.artRefitMod;
-    const bb = base.build || {};
-    // 改装専用艦級（buildSpec.noDev）は開発ノードを作らない。改装の可否は
-    // プリセットの年代・技術前提で決まり、派生開発ノードは研究しても
-    // 何も解禁しない無駄遣い先になるため（2026-12-24 改装経路第3段階）。
-    out.build = buildSpec.noDev
-      ? mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
-        (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name)
-      : mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,
-        (bb.cost || [200, 180, 320]).map((x) => Math.round(x * buildCostScale)), name, buildSpec.reqTech,
-        [buildSpec.seq, buildSpec.designYear, buildSpec.devDays, buildSpec.tier, buildSpec.col, buildSpec.prereq]);
-    return out;
-  };
+  const deriveShipVariant = (...a) => shipApi.deriveShipVariantFrom(JP_SHIP_CLASSES, ...a); // 正本: data/ships.js
   Object.assign(JP_SHIP_CLASSES, {
     hiyo_cv: deriveShipVariant('soryu_cv',"飛鷹型空母","客船改装の空母（速力25kt級）",{"buildDays":260,"maxKt":26,"aa":16,"buoyancy":94,"airCap":53,"torpedoDefense":1,"airRadarNm":40,"armament":{"main":"なし","aaGun":"12.7cm連装高角砲×6基(12門)","mg":"25mm連装機銃×8基(16挺)（竣工時）","torp":"なし","depthCharge":"なし"}},{"seq":373,"minYear":1942,"designYear":1940,"devDays":420,"tier":5,"col":5,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_hiyo_cv"}),
     chitose_cvl: deriveShipVariant('zuiho_cvl',"千歳型軽空母（空母改装型）","水上機母艦から改装した軽空母",{"airRadarNm":35,"airCap":30,"maxKt":28,"aa":16,"armament":{"main":"なし","aaGun":"12.7cm連装高角砲×4基(8門)","mg":"25mm三連装機銃×10基(30挺)","torp":"なし","depthCharge":"なし"}},{"seq":374,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":6,"prereq":"jp_wpn_zuiho","noDev":true}),

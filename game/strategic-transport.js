@@ -2,7 +2,7 @@
 (function(global) {
   const rngRandom = global.SolomonRng.randomOrFallback;
   const getLogi = () => global.SolomonLogistics || {};
-  const isFriendly = (owner, side) => Boolean(owner) && owner !== 'NEUTRAL' && (owner === side || Boolean(getLogi().isAlliedFaction?.(owner, side)));
+  const isFriendly = (owner, side) => Boolean(getLogi().isFriendlyFaction?.(owner, side)); // 正本: game/logistics.js
   // 使用権港（進駐先）も定期輸送の宛先・積出に認める（2026-12-23判断待ち。
   // 条約港停泊は宛先に使えないまま分ける）
   const isFriendlyBase = (base, side) => Boolean(base)
@@ -562,9 +562,13 @@
         }
         if (send >= 15) {
           const granted = hist?.reserveRailCapacity?.(strategicState, rw, send, src.owner) ?? send;
+          // 予約量が希望量未満なら実送も予約量に合わせる（容量制約の迂回防止。全体点検2026-12-29）
+          const actual = Math.max(0, Math.min(send, granted));
           capByOwnerOf(rw).set(src.owner, Math.max(0, capacityLeft - granted));
-          src[k] = Math.max(0, (src[k] || 0) - send);
-          dst[k] = (dst[k] || 0) + send;
+          if (actual > 0) {
+            src[k] = Math.max(0, (src[k] || 0) - actual);
+            dst[k] = (dst[k] || 0) + actual;
+          }
           syncBaseFuelTotal(src);
           syncBaseFuelTotal(dst);
         }

@@ -1517,7 +1517,9 @@
           // 場合は下の突入・占領判定をそのまま通す）。
           const sameBase = dst === b;
           if (!sameBase) (dst.groundUnits = dst.groundUnits || []).push(u);
-          if (isAllied(u.owner, playerSide) || isAllied(dst.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
+          // 敵部隊の正確な部隊名・兵員数は出さない（真値漏れ。全体点検2026-12-29）
+          if (isAllied(u.owner, playerSide)) logs.push(`【陸路到着】${u.name}（${u.manpower}名）が${dst.name}へ到達しました！`);
+          else if (isAllied(dst.owner, playerSide)) logs.push(`【敵部隊到達】敵陸上部隊が${dst.name}へ到達しました（規模不明）。`);
           if (dst.owner === 'NEUTRAL') {
             // 使用権保持陣営とその同盟は守備側で、現地守備隊と交戦せず占領もしない
             const isAccessSide = (owner) => Boolean(dst.accessOwner && dst.accessOwner !== 'NEUTRAL'

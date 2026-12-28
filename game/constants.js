@@ -78,11 +78,27 @@
       if (++n >= drop) break;
     }
   }
+  // 経度演算の正本（2026-12-29 全体点検: 日付変更線跨ぎの補間・平均）。
+  // 経度は[-180,180)へ丸め、差分は短い側（±180以内）で取る。素朴な線形補間・
+  // 単純平均は変更線両側で地球の反対側へ飛ぶため、移動・中心点はここを通す。
+  // 戦略地図の表示用正規化（lon<-30で+360、map/strategic-map.js）とは別概念。
+  const normalizeLon180 = (lon) => ((lon + 540) % 360) - 180;
+  const lonDelta = (fromLon, toLon) => normalizeLon180(toLon - fromLon);
+  const interpLon = (fromLon, toLon, r) => normalizeLon180(fromLon + lonDelta(fromLon, toLon) * r);
+  // 円平均。空・非有限のみは0、対向して相殺した場合は先頭値を返す。
+  const meanLon = (lons) => {
+    const vals = (lons || []).filter((v) => Number.isFinite(v));
+    if (!vals.length) return 0;
+    let sin = 0, cos = 0;
+    vals.forEach((v) => { const rad = v * Math.PI / 180; sin += Math.sin(rad); cos += Math.cos(rad); });
+    if (Math.abs(sin) < 1e-12 && Math.abs(cos) < 1e-12) return normalizeLon180(vals[0]);
+    return normalizeLon180(Math.atan2(sin, cos) * 180 / Math.PI);
+  };
   global.SolomonConstants = { ALL_FACTIONS, STOCK_CAP_FALLBACK, RESOURCE_KEYS, FUEL_KEYS,
     CARRIER_ROLES, SHIP_MOD_KEYS, DAMAGE_CATEGORIES, TRANSPORT_SHIP_ROLES,
     SPEC_AXIS_FACTIONS, SPEC_ALLIED_FACTIONS, ATOMIC_USE_GROUP_AXIS, ATOMIC_USE_GROUP_ALLIED,
     FALLBACK_ALLIANCE_AXIS, FALLBACK_ALLIANCE_ALLIED,
     STRATEGIC_TURN_HOURS, TACTICAL_MAX_TURN,
     strategicHourTurn, strategicTurnFromHourBase, strategicTurnFromHourTurn,
-    hoursToStrategicTurnsCeil, trimCache };
+    hoursToStrategicTurnsCeil, trimCache, normalizeLon180, lonDelta, interpLon, meanLon };
 })(window);

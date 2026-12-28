@@ -814,7 +814,7 @@
     for (const key of ['cement', 'heavyOil']) {
       const avail = usBases.reduce((a, b) => a + Math.max(0, (b[key] || 0) - (reserve[key] || 0)), 0);
       if (avail < spec.cost[key]) {
-        return { ok: false, reason: `米国の建造資材が不足しています（${key} 必要${spec.cost[key]}・調達可能${Math.floor(avail)}）。`};
+        return { ok: false, reason: `米国の建造資材が不足しています（${getLogi().getResourceLabel?.(key) || key} 必要${spec.cost[key]}・調達可能${Math.floor(avail)}）。`};
       }
     }
     const labor = hist.consumeManpower?.(st, 'US', { skilled: spec.skilled});

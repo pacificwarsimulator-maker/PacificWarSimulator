@@ -13,7 +13,7 @@
 
     const ownUnits = () => (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
     const enemyUnits = () => (base.groundUnits || []).filter((u) => u.owner !== playerSide && global.SolomonLogistics?.areFactionsAtWar?.(u.owner, playerSide, strategicState.eraYear||1935, strategicState.eraMonth||1) && !u.marching && (u.manpower || 0) > 0);
-    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const esc = global.SolomonCommonUI.escapeHtml; // 正本: ui/common.js
 
     const render = () => {
       const mine = ownUnits(), enemy = enemyUnits();
@@ -149,7 +149,7 @@
   function openGroundMove(base, strategicState, renderDetailPanel) {
     const playerSide = strategicState.playerSide || 'JP';
     const units = (base.groundUnits || []).filter((u) => u.owner === playerSide && !u.marching && (u.manpower || 0) > 0);
-    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const esc = global.SolomonCommonUI.escapeHtml; // 正本: ui/common.js
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:8px;';
     document.body.appendChild(modal);

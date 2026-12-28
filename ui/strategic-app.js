@@ -202,7 +202,8 @@
       } logs.unshift({ text: `[${dInfo.shortDate}] ${text}`, kind: k});
 window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       if (logs.length > 90) logs.pop();
-      $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${l.kind}">${l.text}</div>`).join('');
+      const escLog = window.SolomonCommonUI?.escapeHtml || ((s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+      $('strat-log').innerHTML = logs.map((l) => `<div class="log-entry ${escLog(l.kind)}">${escLog(l.text)}</div>`).join('');
     }
 
     // 海戦判断待ちのロック: 参加艦隊・参加基地の編成・位置・補給・即時解決を
@@ -1272,7 +1273,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         const ships = [...alive, ...(other.ships || []).filter((s) => !s.sunk)];
         const riverine = ships.filter((s) => shipApi.SHIP_CLASSES?.[s.classKey]?.riverine);
         if (!riverine.length || riverine.length === ships.length) return null;
-        return Math.min(...riverine.map((s) => shipApi.SHIP_CLASSES[s.classKey].coastalMaxNm ?? 300));
+        return Math.min(...riverine.map((s) => window.SolomonLogistics.shipCoastalMaxNm(shipApi.SHIP_CLASSES[s.classKey])));
       };
       const mergeHtml = mergeCands.length ? `<div class="box"><b>同海域の友軍艦隊と合流・統合:</b><div class="chip-row">${mergeCands.map((mc) => { const cm = mixedMergeCoastalMax(mc.fleet); return `<button type="button" class="chip ok" data-strat-merge="${mc.fleet.id}">合流: ${mc.fleet.short}(${(mc.fleet.ships || []).filter((s) => !s.sunk).length}隻)${cm !== null ? ` ⚠河川艦艇混成（沿岸${cm}nm制限）` : ''}</button>`; }).join('')}</div>${mergeCands.some((mc) => mixedMergeCoastalMax(mc.fleet) !== null) ? '<div style="color:#fde68a;font-size:9.5px;margin-top:3px;">⚠ 河川艦艇と海洋艦が混成になると、河川艦艇の沿岸上限を超える外洋航行は艦隊全体でできなくなります（分離すれば戻ります）。</div>' : ''}</div>` : '';
 
