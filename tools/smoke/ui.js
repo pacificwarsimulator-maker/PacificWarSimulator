@@ -1242,13 +1242,13 @@ module.exports = async (ctx) => {
       // 旧ショートセーブ（eraDay=15）の移行と、初期艦載水偵の年代
       const bsOld = newBattle();
       const migrated = api.importBattleState(JSON.stringify({ ...api.exportBattleState(bsOld), eraDay: 15, scenarioId: 'solomon_1942_08' }));
-      const jpShips = bsOld.fleets.filter((f) => f.owner === 'JP').flatMap((f) => f.ships);
-      const usShips = bsOld.fleets.filter((f) => f.owner === 'US').flatMap((f) => f.ships);
+      const histJpShips = bsOld.fleets.filter((f) => f.owner === 'JP').flatMap((f) => f.ships);
+      const histUsShips = bsOld.fleets.filter((f) => f.owner === 'US').flatMap((f) => f.ships);
       check('UIショート初期配備: 旧セーブeraDay移行と1942年型艦載水偵',
         migrated.eraDay === 24
-        && jpShips.every((sh) => !sh.airUnits?.alf_94 && !sh.airUnits?.e7k_95)
-        && jpShips.some((sh) => sh.airUnits?.jake_0 > 0)
-        && usShips.filter((sh) => ['neworleans_ca', 'portland_ca', 'pensacola_ca'].includes(sh.classKey))
+        && histJpShips.every((sh) => !sh.airUnits?.alf_94 && !sh.airUnits?.e7k_95)
+        && histJpShips.some((sh) => sh.airUnits?.jake_0 > 0)
+        && histUsShips.filter((sh) => ['neworleans_ca', 'portland_ca', 'pensacola_ca'].includes(sh.classKey))
           .every((sh) => sh.airUnits?.os2u_3 > 0));
 
       // 作戦中モーダル: 真値の勝敗文言・戦果指数ptを漏らさない
@@ -1256,12 +1256,14 @@ module.exports = async (ctx) => {
       const midBody = collect($('outcome-modal-body').innerHTML);
       check('UI戦果モーダル: 作戦中は勝敗文言と戦果指数ptを出さない',
         midBody.includes('作戦中（最終判定は作戦期間終了後）')
-        && !/戦果指数 -?\d+pt/.test(midBody) && !midBody.includes('戦術的敗北'),
+        && !/戦果指数 -?\d+(\.\d+)?pt/.test(midBody) && !midBody.includes('戦術的敗北')
+        && (midBody.match(/自軍内訳/g) || []).length === 1 && !/滑走路被害 -?\d+(\.\d+)?pt/.test(midBody),
         midBody.slice(0, 200));
       globalThis.SolomonTacticalUI.openOutcomeModal(bsOld, true, false, null);
       const finalBody = collect($('outcome-modal-body').innerHTML);
       check('UI戦果モーダル: 最終判定では勝敗文言と戦果指数ptを出す',
-        /戦果指数 -?\d+pt/.test(finalBody) && finalBody.includes('最終総合評価'));
+        /戦果指数 -?\d+(\.\d+)?pt/.test(finalBody) && finalBody.includes('最終総合評価')
+        && (finalBody.match(/指数内訳/g) || []).length === 2);
       $('outcome-modal').classList.remove('open');
 
       // 終了状態（T72）で再開: 最終判定が自動で開き、操作ボタンが無効
@@ -1314,15 +1316,94 @@ module.exports = async (ctx) => {
         `logs=${hazardLogs.length}`);
 
       // 判断待ち推し案（2026-12-23）: 初期判定・改装名・委任粒度・戦術UI
-      const initOutcome = api.evaluateScenarioOutcome(newBattle());
-      const bsHenderson = newBattle();
+      // 勝敗判定見直し（2026-12-28）: 初期拠点点は両陣営135ptで差0。
+      const savedBasesForOutcome = JSON.parse(JSON.stringify(api.bases));
+      const freshBattle = () => api.createBattleState({ scenarioId: 'short_1942_08_24', eraYear: 1942, eraMonth: 8, eraDay: 24, playerSide: 'JP' });
+      const initOutcome = api.evaluateScenarioOutcome(freshBattle());
+      const bsHenderson = freshBattle();
       bsHenderson.bases.find((b) => b.id === 'guadalcanal').owner = 'JP';
       const hendersonOutcome = api.evaluateScenarioOutcome(bsHenderson);
-      check('UIショート判定: 開始直後は引き分け帯でヘンダーソン奪回は決定的大勝利',
-        initOutcome.axisNet === 135 && initOutcome.alliesNet === 180
+      check('UIショート判定: 開始直後は差0でヘンダーソン奪回は決定的勝利',
+        initOutcome.axisNet === 135 && initOutcome.alliesNet === 135
+        && initOutcome.playerDiff === 0
+        && initOutcome.stats.JP.airLossPts === 0 && initOutcome.stats.US.airLossPts === 0
+        && initOutcome.stats.JP.groundLossPts === 0 && initOutcome.stats.US.groundLossPts === 0
         && initOutcome.verdict.includes('引き分け')
-        && hendersonOutcome.verdict.includes('決定的大勝利'),
+        && hendersonOutcome.verdict.includes('決定的勝利'),
         `init=${initOutcome.axisNet}/${initOutcome.alliesNet} ${initOutcome.verdict} henderson=${hendersonOutcome.verdict}`);
+      // 哨戒艇1隻沈没（12pt）は差-12で引き分け帯、タイボ無血占領は+10。
+      const bsPb = freshBattle();
+      const pbShip = bsPb.fleets.filter((f) => f.owner === 'JP')
+        .flatMap((f) => f.ships)
+        .find((sh) => globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'PB');
+      pbShip.sunk = true;
+      const pbOutcome = api.evaluateScenarioOutcome(bsPb);
+      const bsTaivu = freshBattle();
+      bsTaivu.bases.find((b) => b.id === 'taivu_point').owner = 'JP';
+      const taivuOutcome = api.evaluateScenarioOutcome(bsTaivu);
+      check('UIショート判定: 哨戒艇沈没とタイボ無血占領では判定が動かない',
+        pbOutcome.playerDiff === -12 && pbOutcome.verdict.includes('引き分け')
+        && taivuOutcome.playerDiff === 10 && taivuOutcome.verdict.includes('引き分け'),
+        `pb=${pbOutcome.playerDiff} taivu=${taivuOutcome.playerDiff}`);
+      // 増援揚陸（最大30pt）＋ヘンダーソン滑走路被害90%（上限20pt×90%=18pt）＋タイボ10ptで戦術的勝利。
+      const bsMission = freshBattle();
+      const reinforceFleet = bsMission.fleets.find((f) => f.id === 'jp_reinforce');
+      const taivuBase = bsMission.bases.find((b) => b.id === 'taivu_point');
+      taivuBase.owner = 'JP';
+      const landedTroops = reinforceFleet.troopLoad || [];
+      landedTroops[0].id = `${landedTroops[0].id}_ech_30_1`; // 分波揚陸の新IDでも追えること
+      taivuBase.groundUnits.push(...landedTroops);
+      reinforceFleet.troopLoad = null;
+      bsMission.bases.find((b) => b.id === 'guadalcanal').runwayDamage = 90;
+      const missionOutcome = api.evaluateScenarioOutcome(bsMission);
+      check('UIショート判定: 増援揚陸と滑走路被害が任務点になる',
+        missionOutcome.stats.JP.reinforcementPts === 30
+        && missionOutcome.stats.JP.runwayPts === 18
+        && missionOutcome.playerDiff === 58
+        && missionOutcome.verdict.includes('戦術的勝利'),
+        `diff=${missionOutcome.playerDiff} ${JSON.stringify(missionOutcome.stats.JP)}`);
+      // 航空機・地上部隊損失: ヘンダーソン駐機全滅と地上1,250名減で米側損失点が付く。
+      const bsLoss = freshBattle();
+      const hendersonBase = bsLoss.bases.find((b) => b.id === 'guadalcanal');
+      hendersonBase.airUnits = {};
+      hendersonBase.groundUnits[0].manpower -= 1250;
+      const lossOutcome = api.evaluateScenarioOutcome(bsLoss);
+      check('UIショート判定: 航空機・地上部隊損失が損失点になる',
+        lossOutcome.stats.US.airLostCount === 36 && lossOutcome.stats.US.airLossPts > 0
+        && lossOutcome.stats.US.groundLostMen === 1250 && lossOutcome.stats.US.groundLossPts === 8.3,
+        `us=${JSON.stringify(lossOutcome.stats.US)}`);
+      // 監査回帰: 史実再現（龍驤・駆逐艦・輸送船沈没、千歳・神通級とエンタープライズ大破、揚陸なし）は戦術的敗北に着地する。
+      const bsHist = freshBattle();
+      const auditRoleOf = (sh) => globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role;
+      const auditJpShips = bsHist.fleets.filter((f) => f.owner === 'JP').flatMap((f) => f.ships);
+      const auditUsShips = bsHist.fleets.filter((f) => f.owner === 'US').flatMap((f) => f.ships);
+      const auditSinkName = (ships, name) => { const sh = ships.find((x) => x.name === name); if (sh) sh.sunk = true; return sh; };
+      const auditHeavyName = (ships, name) => { const sh = ships.find((x) => x.name === name); if (sh) (sh.parts || []).forEach((pt) => { pt.hp = 0; }); return sh; };
+      auditSinkName(auditJpShips, '龍驤'); auditSinkName(auditJpShips, '睦月'); auditSinkName(auditJpShips, '金龍丸');
+      auditHeavyName(auditJpShips, '千歳'); auditHeavyName(auditJpShips, '神通'); auditHeavyName(auditUsShips, 'エンタープライズ');
+      const histOutcome = api.evaluateScenarioOutcome(bsHist);
+      check('UIショート判定監査: 史実再現は戦術的敗北に着地する',
+        histOutcome.playerDiff <= -55 && histOutcome.playerDiff > -140 && histOutcome.verdict.includes('戦術的敗北'),
+        `diff=${histOutcome.playerDiff} ${histOutcome.verdict}`);
+      // 監査回帰: 大破艦は戦域離脱しても損失点が消えない。
+      const bsWd = freshBattle();
+      const wdFleet = bsWd.fleets.find((f) => f.owner === 'US' && f.ships.some((sh) => auditRoleOf(sh) === 'CV'));
+      const wdCv = wdFleet.ships.find((sh) => auditRoleOf(sh) === 'CV');
+      (wdCv.parts || []).forEach((pt) => { pt.hp = 0; });
+      bsWd.fleets = bsWd.fleets.filter((f) => f !== wdFleet);
+      bsWd.withdrawnFleets = [...(bsWd.withdrawnFleets || []), wdFleet];
+      const wdOutcome = api.evaluateScenarioOutcome(bsWd);
+      check('UIショート判定監査: 大破離脱艦の損失点は消えない',
+        wdOutcome.stats.US.shipLossPts >= 54, `usShipLoss=${wdOutcome.stats.US.shipLossPts}`);
+      // 監査回帰: 境界ちょうど-55で表示差と判定が一致する（浮動小数点対策）。
+      const bsEdge = freshBattle();
+      bsEdge.bases.forEach((b) => { b.airUnits = {}; b.airRepairQueue = []; });
+      bsEdge.fleets.forEach((f) => f.ships.forEach((sh) => { sh.airUnits = {}; sh.airRepairQueue = []; }));
+      const edgeOutcome = api.evaluateScenarioOutcome(bsEdge);
+      check('UIショート判定監査: 指数は小数1桁で有限',
+        Number.isFinite(edgeOutcome.playerDiff) && Math.round(edgeOutcome.playerDiff * 10) / 10 === edgeOutcome.playerDiff,
+        `diff=${edgeOutcome.playerDiff}`);
+      api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'JP', bases: savedBasesForOutcome });
       const bsEncounter = newBattle();
       bsEncounter.encounter = { sideAOwners: ['JP'], sideBOwners: ['US'] };
       const encounterOutcome = api.evaluateScenarioOutcome(bsEncounter);

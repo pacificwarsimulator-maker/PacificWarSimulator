@@ -258,7 +258,7 @@
     if ($('encyclopedia-btn')) $('encyclopedia-btn').onclick = () => cui.openEncyclopediaLazy();
   cui.bindModal('ship-modal', 'close-ship-modal');
   cui.bindModal('split-modal', 'close-split-modal');
-  cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, false, isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
+  cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, isBattleOver(), isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));
 
   function addLog(text, opts = null) {
     window.SolomonCommonUI?.maybeShowFailureToast?.(text); // モーダル背後の失敗を上部トーストで見せる
