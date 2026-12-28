@@ -341,6 +341,126 @@ try {
     && intelApi.summaryFor(stIntel2, 'JP').rows.length >= 10
     && intelApi.summaryFor(stIntel2, 'NEUTRAL') === null,
     JSON.stringify({ poolInit, poolPaid, poolRefunded, spam1, spam2 }));
+  // 諜報戦第2段階「諜報任務」（2026-12-28）: 二段化・地域差・範囲限定記録・罰・AI
+  const stMis = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stMis);
+  const misBase = (id) => stMis.bases.find((b) => b.id === id);
+  const oddsNanjing = intelApi.missionOdds(stMis, 'JP', 'garrison', misBase('nanjing'));
+  const oddsSydney = intelApi.missionOdds(stMis, 'JP', 'garrison', misBase('sydney'));
+  const oddsSfDock = intelApi.missionOdds(stMis, 'JP', 'dockyard', misBase('san_francisco'));
+  const oddsTokyo = intelApi.missionOdds(stMis, 'US', 'garrison', misBase('tokyo'));
+  const startRun = intelApi.startMission(stMis, 'JP', 'garrison', 'nanjing');
+  const startFull = intelApi.startMission(stMis, 'JP', 'supply', 'singapore');
+  intelApi.setAgencyLevel(stMis, 'JP', 3);
+  const startSabPeace = intelApi.startMission(stMis, 'JP', 'sabotage', 'singapore');
+  const startBuild = intelApi.startMission(stMis, 'JP', 'garrison', 'sydney');
+  check('諜報任務: 地域差（アジア厚く本土ほぼ不成立）・二段化・枠と交戦条件',
+    oddsNanjing.p > 0.4 && oddsNanjing.strength >= 20
+    && oddsSydney.p <= 0.08 && oddsSydney.homeland && oddsSfDock.p <= 0.18
+    && oddsTokyo.p <= 0.08
+    && startRun.ok && !startRun.building && startRun.mission.phase === 'run'
+    && startRun.mission.resolveTurn - startRun.mission.startedTurn <= 10
+    && !startFull.ok && !startSabPeace.ok
+    && startBuild.ok && startBuild.building && startBuild.mission.phase === 'build'
+    && startBuild.mission.resolveTurn - startBuild.mission.startedTurn >= 15,
+    JSON.stringify({ oddsNanjing, oddsSydney, oddsSfDock, oddsTokyo, startFull, startSabPeace }));
+  intelApi.cancelMission(stMis, 'JP', startBuild.mission.id);
+  // 範囲限定記録: 守備任務の成功で工廠・工業の記録が開かない／出所・信頼度が付く
+  const nanjingMis = misBase('nanjing');
+  api.ensureBaseIntel(nanjingMis);
+  nanjingMis.intel.JP.dockyardKnown = null;
+  nanjingMis.intel.JP.estIndustryLv = null;
+  let garrisonDone = false;
+  for (let i = 0; i < 40 && !garrisonDone; i++) {
+    const m = stMis.intelligence.missions.find((x) => x.side === 'JP' && x.type === 'garrison');
+    if (!m) {
+      const r = intelApi.startMission(stMis, 'JP', 'garrison', 'nanjing');
+      if (!r.ok) break;
+      r.mission.resolveTurn = stMis.currentTurn + 1;
+    } else m.resolveTurn = stMis.currentTurn + 1;
+    stMis.currentTurn++;
+    intelApi.processIntelligenceTurn(stMis, [], 'JP');
+    garrisonDone = Boolean(nanjingMis.intel.JP.estSource);
+  }
+  check('諜報任務: 成果は範囲限定の推定帯＋出所・信頼度（真値を出さない）',
+    garrisonDone
+    && [0, 150, 550, 1200, 2400, 4800, 9200, 16000, 26000, 40000].includes(nanjingMis.intel.JP.estDefenderMen)
+    && nanjingMis.intel.JP.dockyardKnown === null
+    && nanjingMis.intel.JP.estIndustryLv === null
+    && nanjingMis.intel.JP.estConfidence >= 1 && nanjingMis.intel.JP.estConfidence <= 3
+    && nanjingMis.intel.JP.estDefenderTurn > 0,
+    JSON.stringify(nanjingMis.intel.JP));
+  // 正規化: 不正な任務・網・防諜を落とす／旧セーブ相当（項目なし）へ初期資産を補完
+  const stMis2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stMis2);
+  stMis2.intelligence.missions = [
+    { id: 1, side: 'JP', type: 'garrison', target: 'CN', baseId: 'nanjing', zoneId: 'zone_china_inland', phase: 'run', startedTurn: 1, resolveTurn: 999999 },
+    { id: 2, side: 'XX', type: 'garrison', target: 'CN', baseId: 'nanjing', zoneId: 'z', phase: 'run' },
+    { id: 3, side: 'JP', type: 'bogus', target: 'CN', baseId: 'nanjing', zoneId: 'z', phase: 'run' },
+    'junk'
+  ];
+  stMis2.intelligence.networks.JP['CN|zone_china_inland'].strength = 999;
+  stMis2.intelligence.networks.XX = { 'CN|z': { target: 'CN', zoneId: 'z', strength: 50 } };
+  stMis2.intelligence.counter.US = { zone_philippines: { level: 999, untilTurn: 50 }, bad: 'x' };
+  intelApi.ensureIntelligence(stMis2);
+  const stMisOld = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  delete stMisOld.intelligence;
+  intelApi.ensureIntelligence(stMisOld);
+  check('諜報任務: 正規化と旧セーブ補完（初期資産・枠・上限）',
+    stMis2.intelligence.missions.length === 1
+    && stMis2.intelligence.missions[0].resolveTurn <= (stMis2.currentTurn || 1) + 200
+    && stMis2.intelligence.networks.JP['CN|zone_china_inland'].strength <= 100
+    && !stMis2.intelligence.networks.XX
+    && stMis2.intelligence.counter.US.zone_philippines.level <= 100
+    && !stMis2.intelligence.counter.US.bad
+    && Object.keys(stMisOld.intelligence.networks.JP).length >= 5
+    && intelApi.missionSummaryFor(stMisOld, 'JP').networks.length >= 5
+    && intelApi.missionSummaryFor(stMisOld, 'NEUTRAL') === null,
+    JSON.stringify({ missions: stMis2.intelligence.missions.length }));
+  // AIも同じ枠で任務を回し、長期でも枠超過・例外がない
+  const stMisAi = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stMisAi);
+  for (let i = 0; i < 120; i++) {
+    stMisAi.currentTurn++;
+    intelApi.processIntelligenceTurn(stMisAi, [], 'JP');
+  }
+  const slotViolations = Object.keys(stMisAi.intelligence.agencies).filter((side) =>
+    stMisAi.intelligence.missions.filter((m) => m.side === side).length
+      > intelApi.AGENCY_SLOTS[stMisAi.intelligence.agencies[side].level]);
+  check('諜報任務: AIも任務枠・資産・罰を共有し長期で破綻しない',
+    stMisAi.intelligence.missionSeq > 0 && slotViolations.length === 0
+    && Object.values(stMisAi.intelligence.networks).some((n) => Object.keys(n).length > 0),
+    JSON.stringify({ seq: stMisAi.intelligence.missionSeq, slotViolations }));
+  // 諜報任務監査2026-12-28: ソ連本土キャップ・真珠湾平時例外・正規化の枠/重複・
+  // 第三者占領で畳む・範囲外項目を新規記録しない
+  const oddsVlad = intelApi.missionOdds(stMis, 'JP', 'garrison', misBase('vladivostok'));
+  const oddsPearl = intelApi.missionOdds(stMis, 'JP', 'garrison', misBase('pearl_harbor'));
+  const stMis3 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stMis3);
+  stMis3.intelligence.missions = Array.from({ length: 20 }, (_, i) => ({
+    id: i + 1, side: 'JP', type: 'garrison', target: 'CN', baseId: 'nanjing',
+    zoneId: 'zone_china_inland', phase: 'run', startedTurn: 1, resolveTurn: 5
+  }));
+  stMis3.intelligence.counter.US = { zone_philippines: { level: 80, untilTurn: 999999 } };
+  stMis3.intelligence.networks.JP['CN|zone_nowhere'] = { target: 'CN', zoneId: 'zone_nowhere', strength: 50 };
+  stMis3.intelligence.techReports.JP = [{ target: 'US', text: '<img onerror=x>', turn: 1, confidence: 2 }];
+  intelApi.ensureIntelligence(stMis3);
+  const stMis4 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stMis4);
+  intelApi.setAgencyLevel(stMis4, 'JP', 3);
+  const rOcc = intelApi.startMission(stMis4, 'JP', 'garrison', 'nanjing');
+  stMis4.bases.find((b) => b.id === 'nanjing').owner = 'SU';
+  stMis4.currentTurn++;
+  intelApi.processIntelligenceTurn(stMis4, [], 'JP');
+  check('諜報任務監査: 本土キャップ・正規化・対象変化で畳む',
+    oddsVlad.p <= 0.03 && oddsVlad.homeland
+    && oddsPearl.p > oddsVlad.p && oddsPearl.p <= 0.32
+    && stMis3.intelligence.missions.length === 1
+    && stMis3.intelligence.counter.US.zone_philippines.untilTurn <= (stMis3.currentTurn || 1) + 120
+    && !stMis3.intelligence.networks.JP['CN|zone_nowhere']
+    && !/[<>]/.test(stMis3.intelligence.techReports.JP[0].text)
+    && rOcc.ok && !stMis4.intelligence.missions.some((m) => m.id === rOcc.mission.id),
+    JSON.stringify({ oddsVlad, oddsPearl, missions: stMis3.intelligence.missions.length }));
   // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
   // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
   const turn3 = st3.currentTurn || 1;

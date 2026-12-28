@@ -24,7 +24,7 @@
     return CIPHER_SYSTEM[target] || 'codebook';
   }
   const AGENCY_COST = [0, 200, 450, 800, 1350, 2000]; // 配属熟練工（新通貨なし）
-  const AGENCY_SLOTS = [0, 1, 1, 2, 3, 4]; // 任務枠（実行は第2段階）
+  const AGENCY_SLOTS = [0, 1, 1, 2, 3, 4]; // 任務枠（諜報任務の同時実行上限）
   const AGENCY_MAX = { JP: 5, US: 5, UK: 5, NL: 3, AU: 4, IT: 4, DE: 5, CN: 4, CCP: 3, MAN: 2, TH: 2, FR: 4, SU: 5 };
   const FACTION_LABELS = { JP: '日本', US: '米国', UK: '英国', NL: '蘭印', AU: '豪州', IT: 'イタリア', DE: 'ドイツ', CN: '中国', CCP: '中国共産党軍', MAN: '満州国軍', TH: 'タイ', FR: 'フランス', SU: 'ソ連' };
   const INITIAL_AGENCY = { JP: 2, US: 2, UK: 3, NL: 1, AU: 1, IT: 2, DE: 3, CN: 1, CCP: 1, MAN: 0, TH: 0, FR: 2, SU: 2 };
@@ -197,6 +197,7 @@
         });
       });
     });
+    normalizeMissions(intel, state);
     Object.keys(intel.warnedTurn).forEach((k) => {
       if (!ALL().includes(k) || !Number.isFinite(intel.warnedTurn[k])) delete intel.warnedTurn[k];
       else intel.warnedTurn[k] = Math.min(Math.floor(intel.warnedTurn[k]), state.currentTurn || 1);
@@ -457,7 +458,8 @@
           const snap = b.intel?.[observer];
           if (!snap?.everInspected) return;
           // 既に観測済みの項目だけ鮮度を保つ。未観測項目を「無い」と確定させない
-          ['lastTurn', 'estSupplyTurn', 'estAirTurn', 'estBerthedTurn', 'observedTurn'].forEach((k) => {
+          ['lastTurn', 'estSupplyTurn', 'estAirTurn', 'estBerthedTurn', 'observedTurn',
+            'estDefenderTurn', 'estIndustryTurn', 'dockyardActivityTurn'].forEach((k) => {
             if ((snap[k] || 0) > 0 && snap[k] < turn - 1) snap[k] = turn - 1;
           });
         });
@@ -488,7 +490,775 @@
         }
       });
     }
+    processMissions(state, out, playerSide);
     return out;
+  }
+  // ===== 諜報戦第2段階「諜報任務」（2026-12-28） =====
+  // 構築と運用の二段化: 地域（相手×海域）に継続資産（網）が無いと、まず
+  // 長い構築フェーズを占有し、成功すると資産として残る。資産がある地域では
+  // 短い照会・運用で回す。成果は既存intel帯への範囲限定記録・分野ヒント・
+  // 局地効果に限定し、真値は記録・表示しない。成功見込みは定性帯だけ出す
+  // （正確な確率は敵防諜・守備の隠れた値を漏らすため）。
+  const MISSION_TYPES = {
+    dockyard: { label: '工廠偵察', build: [40, 76], run: [6, 10], difficulty: 0.65, detect: 0.5,
+      note: '写真偵察・鹵獲文書・分析寄せ。本土では所在と規模の推定上限まで' },
+    garrison: { label: '守備・在泊偵察', build: [32, 64], run: [4, 8], difficulty: 0.9, detect: 0.45,
+      note: '現地網からの継続報告。守備・在泊・駐機の推定帯を更新' },
+    tech: { label: '技術偵察', build: [30, 50], run: [8, 14], difficulty: 0.6, detect: 0.55,
+      note: '鹵獲兵器・捕虜・文書の分析。研究分野のヒントのみ' },
+    supply: { label: '輸送路偵察', build: [28, 52], run: [4, 7], difficulty: 0.85, detect: 0.4,
+      note: '船団・港湾の観測。補給帯と在泊の推定を更新' },
+    sabotage: { label: '破壊工作', build: [36, 68], run: [5, 9], difficulty: 0.5, detect: 1.0,
+      note: '局地・一時的な妨害。発覚率が最も高く、報復と防諜強化を招く（交戦中のみ）' },
+    deception: { label: '欺瞞（戦術級）', build: [16, 28], run: [5, 9], difficulty: 0.75, detect: 0.6,
+      note: '偽の集結・無線で敵の守備推定を一時的に膨らませる（交戦中のみ。戦略級は今後）' }
+  };
+  const MISSION_KEYS = Object.keys(MISSION_TYPES);
+  // 現地協力者基盤（陣営×海域）。史実の骨格: 日本は大陸・南方で厚く米本土・
+  // 豪州でほぼ不成立、連合国は日本本土でほぼ不成立、豪州はソロモン・珊瑚海で厚い。
+  const COOP_TABLE = {
+    JP: { zone_china_inland: 0.65, zone_manchuria: 0.9, zone_yellow_sea: 0.8, zone_east_china_sea: 0.7,
+      zone_south_china_sea: 0.75, zone_gulf_of_thailand: 0.8, zone_malacca: 0.65, zone_java_sea: 0.6,
+      zone_philippines: 0.28, zone_indian_ocean: 0.45, zone_solomons: 0.35, zone_coral_sea: 0.3,
+      zone_tasman: 0.08, zone_us_west_coast: 0.05, zone_central_pacific: 0.3, zone_marianas: 0.3,
+      zone_carolines: 0.35, zone_marshalls: 0.35, zone_aleutians: 0.1, zone_kurils: 0.4,
+      zone_sea_of_japan: 0.18, zone_timor_sea: 0.4, zone_south_pacific: 0.2, zone_home_islands: 0.9 },
+    US: { zone_philippines: 0.8, zone_china_inland: 0.55, zone_south_china_sea: 0.5, zone_home_islands: 0.05,
+      zone_solomons: 0.55, zone_coral_sea: 0.6, zone_tasman: 0.7, zone_malacca: 0.45, zone_java_sea: 0.4,
+      zone_indian_ocean: 0.45, zone_marianas: 0.3, zone_carolines: 0.3, zone_marshalls: 0.3,
+      zone_central_pacific: 0.4, zone_aleutians: 0.35, zone_east_china_sea: 0.45, zone_yellow_sea: 0.3,
+      zone_manchuria: 0.2, zone_gulf_of_thailand: 0.4, zone_timor_sea: 0.45, zone_south_pacific: 0.6,
+      zone_kurils: 0.1, zone_sea_of_japan: 0.08 },
+    UK: { zone_malacca: 0.6, zone_indian_ocean: 0.85, zone_gulf_of_thailand: 0.6, zone_south_china_sea: 0.55,
+      zone_java_sea: 0.5, zone_china_inland: 0.5, zone_home_islands: 0.05, zone_tasman: 0.7,
+      zone_coral_sea: 0.55, zone_solomons: 0.5, zone_philippines: 0.45, zone_timor_sea: 0.5,
+      zone_south_pacific: 0.6, zone_us_west_coast: 0.3 },
+    AU: { zone_solomons: 0.85, zone_coral_sea: 0.85, zone_tasman: 0.8, zone_timor_sea: 0.6,
+      zone_java_sea: 0.45, zone_south_pacific: 0.7, zone_philippines: 0.35, zone_home_islands: 0.04,
+      zone_malacca: 0.4, zone_indian_ocean: 0.35 },
+    CN: { zone_china_inland: 0.9, zone_manchuria: 0.55, zone_yellow_sea: 0.7, zone_east_china_sea: 0.7,
+      zone_south_china_sea: 0.6, zone_home_islands: 0.04, zone_gulf_of_thailand: 0.45 },
+    CCP: { zone_china_inland: 0.95, zone_manchuria: 0.5, zone_yellow_sea: 0.65, zone_east_china_sea: 0.6,
+      zone_home_islands: 0.04 },
+    SU: { zone_manchuria: 0.6, zone_china_inland: 0.55, zone_kurils: 0.3, zone_home_islands: 0.04,
+      zone_sea_of_japan: 0.15, zone_yellow_sea: 0.35 },
+    NL: { zone_java_sea: 0.55, zone_timor_sea: 0.6, zone_malacca: 0.55, zone_south_china_sea: 0.4,
+      zone_home_islands: 0.04, zone_coral_sea: 0.35 },
+    FR: { zone_gulf_of_thailand: 0.8, zone_south_china_sea: 0.55, zone_indian_ocean: 0.35,
+      zone_home_islands: 0.04 },
+    TH: { zone_gulf_of_thailand: 0.85, zone_malacca: 0.6, zone_south_china_sea: 0.5, zone_indian_ocean: 0.45 },
+    MAN: { zone_manchuria: 0.85, zone_china_inland: 0.5, zone_yellow_sea: 0.5, zone_home_islands: 0.1 },
+    DE: { zone_indian_ocean: 0.3, zone_malacca: 0.25, zone_home_islands: 0.05, zone_us_west_coast: 0.1,
+      zone_south_pacific: 0.15 },
+    IT: { zone_indian_ocean: 0.3, zone_malacca: 0.2, zone_home_islands: 0.05, zone_us_west_coast: 0.08 }
+  };
+  // 初期継続資産（史実の骨格網）。強度0〜100、20以上で運用フェーズへ入れる。
+  const INITIAL_NETWORKS = {
+    JP: [['CN', 'zone_china_inland', 55], ['CN', 'zone_yellow_sea', 45], ['CN', 'zone_east_china_sea', 40],
+      ['UK', 'zone_malacca', 20], ['UK', 'zone_indian_ocean', 15], ['NL', 'zone_java_sea', 15],
+      ['US', 'zone_philippines', 15], ['US', 'zone_central_pacific', 20],
+      ['SU', 'zone_manchuria', 20], ['SU', 'zone_kurils', 15]],
+    US: [['JP', 'zone_philippines', 35], ['JP', 'zone_home_islands', 5], ['JP', 'zone_solomons', 30],
+      ['CN', 'zone_china_inland', 30]],
+    UK: [['JP', 'zone_malacca', 20], ['JP', 'zone_indian_ocean', 35], ['JP', 'zone_home_islands', 5],
+      ['DE', 'zone_indian_ocean', 25]],
+    AU: [['JP', 'zone_solomons', 35], ['JP', 'zone_coral_sea', 30], ['JP', 'zone_timor_sea', 30]],
+    CN: [['JP', 'zone_china_inland', 50], ['JP', 'zone_yellow_sea', 35]],
+    CCP: [['JP', 'zone_china_inland', 35]],
+    NL: [['JP', 'zone_java_sea', 35]],
+    SU: [['JP', 'zone_manchuria', 30]],
+    FR: [['JP', 'zone_gulf_of_thailand', 25]],
+    TH: [['UK', 'zone_malacca', 25]],
+    MAN: [['SU', 'zone_manchuria', 15]],
+    DE: [['UK', 'zone_indian_ocean', 25], ['US', 'zone_us_west_coast', 8]],
+    IT: [['UK', 'zone_indian_ocean', 20]]
+  };
+  const LANG_WALL = {
+    'JP>US': 0.15, 'JP>AU': 0.2, 'JP>UK': 0.25, 'JP>SU': 0.3, 'JP>NL': 0.35, 'JP>CN': 0.55,
+    'JP>CCP': 0.5, 'JP>TH': 0.5, 'JP>FR': 0.35, 'US>JP': 0.2, 'UK>JP': 0.2, 'AU>JP': 0.2,
+    'CN>JP': 0.5, 'CCP>JP': 0.45, 'SU>JP': 0.3, 'NL>JP': 0.3, 'US>CN': 0.55, 'UK>CN': 0.55,
+    'DE>UK': 0.5, 'DE>US': 0.45, 'IT>UK': 0.45
+  };
+  const ASIA_SIDES = ['JP', 'CN', 'CCP', 'MAN', 'TH'];
+  const networkKey = (target, zoneId) => `${target}|${zoneId}`;
+  const zoneLabelOf = (zoneId) => (global.SolomonStrategicWorld?.STRATEGIC_SEA_ZONES || [])
+    .find((z) => z.id === zoneId)?.name || zoneId;
+  const rng = () => (global.SolomonRng?.randomOrFallback ? global.SolomonRng.randomOrFallback() : 0.5);
+  function normalizeMissions(intel, state) {
+    const turn = state.currentTurn || 1;
+    if (!intel.networks || typeof intel.networks !== 'object' || Array.isArray(intel.networks)) {
+      intel.networks = {};
+      ALL().forEach((side) => {
+        intel.networks[side] = {};
+        (INITIAL_NETWORKS[side] || []).forEach(([target, zoneId, strength]) => {
+          intel.networks[side][networkKey(target, zoneId)] = { target, zoneId, strength, lastUsedTurn: turn };
+        });
+      });
+    }
+    const KNOWN_ZONES = new Set((global.SolomonStrategicWorld?.STRATEGIC_SEA_ZONES || []).map((z) => z.id));
+    ALL().forEach((side) => {
+      if (!intel.networks[side] || typeof intel.networks[side] !== 'object') intel.networks[side] = {};
+      Object.entries(intel.networks[side]).forEach(([k, n]) => {
+        if (!n || typeof n !== 'object' || !ALL().includes(n.target) || n.target === side
+          || typeof n.zoneId !== 'string' || (KNOWN_ZONES.size && !KNOWN_ZONES.has(n.zoneId))
+          || k !== networkKey(n.target, n.zoneId)) {
+          delete intel.networks[side][k]; return;
+        }
+        n.strength = clamp(Number(n.strength), 0, 100);
+        n.lastUsedTurn = Number.isFinite(n.lastUsedTurn)
+          ? Math.min(Math.floor(n.lastUsedTurn), turn) : 0;
+        if (n.strength <= 0) delete intel.networks[side][k];
+      });
+    });
+    Object.keys(intel.networks).forEach((k) => { if (!ALL().includes(k)) delete intel.networks[k]; });
+    intel.missionSeq = Number.isFinite(intel.missionSeq) ? Math.max(0, Math.floor(intel.missionSeq)) : 0;
+    if (!Array.isArray(intel.missions)) intel.missions = [];
+    const baseIds = new Set((state.bases || []).map((b) => b.id));
+    intel.missions = intel.missions.filter((m) => m && typeof m === 'object'
+      && ALL().includes(m.side) && MISSION_KEYS.includes(m.type)
+      && ALL().includes(m.target) && m.target !== m.side
+      && typeof m.baseId === 'string' && (!baseIds.size || baseIds.has(m.baseId))
+      && typeof m.zoneId === 'string' && (!KNOWN_ZONES.size || KNOWN_ZONES.has(m.zoneId))
+      && ['build', 'run', 'cooldown'].includes(m.phase));
+    // 重複（同一陣営×種別×拠点）と陣営別枠超過を落とす（改竄セーブ対策。
+    // 機関Lv低下で生じた正規の超過は、枠+2までの猶予で残す）
+    {
+      const seenMission = new Set(); const perSide = {};
+      intel.missions = intel.missions.filter((m) => {
+        const key = `${m.side}|${m.type}|${m.baseId}`;
+        if (m.phase !== 'cooldown' && seenMission.has(key)) return false;
+        seenMission.add(key);
+        perSide[m.side] = (perSide[m.side] || 0) + 1;
+        const cap = AGENCY_SLOTS[intel.agencies[m.side]?.level || 0] + 2;
+        return perSide[m.side] <= Math.max(cap, 1);
+      }).slice(0, 64);
+    }
+    const seenIds = new Set();
+    intel.missions.forEach((m) => {
+      m.id = Number.isFinite(m.id) ? Math.floor(m.id) : 0;
+      if (m.id <= 0 || seenIds.has(m.id)) m.id = ++intel.missionSeq;
+      seenIds.add(m.id);
+      if (m.id > intel.missionSeq) intel.missionSeq = m.id;
+      m.startedTurn = Number.isFinite(m.startedTurn) ? Math.max(1, Math.min(Math.floor(m.startedTurn), turn)) : turn;
+      m.resolveTurn = Number.isFinite(m.resolveTurn)
+        ? Math.max(m.startedTurn, Math.min(Math.floor(m.resolveTurn), turn + 200)) : turn + 10;
+    });
+    if (!intel.counter || typeof intel.counter !== 'object' || Array.isArray(intel.counter)) intel.counter = {};
+    ALL().forEach((side) => {
+      if (!intel.counter[side] || typeof intel.counter[side] !== 'object') intel.counter[side] = {};
+      Object.entries(intel.counter[side]).forEach(([zoneId, c]) => {
+        if (!c || typeof c !== 'object') { delete intel.counter[side][zoneId]; return; }
+        c.level = clamp(Number(c.level), 0, 100);
+        c.untilTurn = Number.isFinite(c.untilTurn)
+          ? Math.max(0, Math.min(Math.floor(c.untilTurn), turn + 120)) : 0;
+        if (c.level <= 0 || (KNOWN_ZONES.size && !KNOWN_ZONES.has(zoneId))) delete intel.counter[side][zoneId];
+      });
+    });
+    Object.keys(intel.counter).forEach((k) => { if (!ALL().includes(k)) delete intel.counter[k]; });
+    if (!intel.cooperation || typeof intel.cooperation !== 'object' || Array.isArray(intel.cooperation)) {
+      intel.cooperation = {};
+    }
+    ALL().forEach((side) => {
+      if (!intel.cooperation[side] || typeof intel.cooperation[side] !== 'object') intel.cooperation[side] = {};
+      Object.entries(intel.cooperation[side]).forEach(([zoneId, v]) => {
+        const pen = (KNOWN_ZONES.size && !KNOWN_ZONES.has(zoneId)) ? 0 : clamp(Number(v), 0, 60);
+        if (pen <= 0) delete intel.cooperation[side][zoneId];
+        else intel.cooperation[side][zoneId] = pen;
+      });
+    });
+    Object.keys(intel.cooperation).forEach((k) => { if (!ALL().includes(k)) delete intel.cooperation[k]; });
+    if (!intel.techReports || typeof intel.techReports !== 'object' || Array.isArray(intel.techReports)) {
+      intel.techReports = {};
+    }
+    ALL().forEach((side) => {
+      const list = Array.isArray(intel.techReports[side]) ? intel.techReports[side] : [];
+      intel.techReports[side] = list.filter((r) => r && typeof r === 'object'
+        && ALL().includes(r.target) && typeof r.text === 'string').slice(-6).map((r) => ({
+        target: r.target, text: r.text.replace(/[<>&"']/g, '').slice(0, 120),
+        turn: Number.isFinite(r.turn) ? Math.min(Math.floor(r.turn), turn) : turn,
+        confidence: Math.max(1, Math.min(3, Math.floor(Number(r.confidence)) || 1))
+      }));
+    });
+    Object.keys(intel.techReports).forEach((k) => { if (!ALL().includes(k)) delete intel.techReports[k]; });
+    if (!intel.coverLost || typeof intel.coverLost !== 'object' || Array.isArray(intel.coverLost)) intel.coverLost = {};
+    Object.keys(intel.coverLost).forEach((k) => { if (!/^[A-Z]+>[A-Z]+\|zone_[a-z_]+$/.test(k)) delete intel.coverLost[k]; });
+  }
+  const networkOf = (intel, side, target, zoneId) =>
+    intel.networks?.[side]?.[networkKey(target, zoneId)] || null;
+  const SU_HOMELAND_IDS = new Set(['vladivostok', 'khabarovsk', 'chita', 'petropavlovsk',
+    'ussuriysk', 'blagoveshchensk', 'svobodny', 'ulan_ude', 'irkutsk', 'komsomolsk',
+    'nikolaevsk', 'sovetskaya_gavan', 'posyet', 'iman', 'borzya', 'birobidzhan']);
+  function isHardHomeland(base) {
+    if (!base || !['JP', 'US', 'AU', 'SU'].includes(base.owner)) return false;
+    if (base.owner === 'SU') return SU_HOMELAND_IDS.has(base.id);
+    return Boolean(global.SolomonStrategicWorld?.isHomelandBase?.(base, base.owner));
+  }
+  // 真珠湾は領事カバーの平時例外（吉川猛夫型）。開戦で網は消滅する
+  const isPearlCover = (state, side, base) => side === 'JP' && base
+    && (base.id === 'pearl_harbor' || base.id === 'hilo') && !atWar(state, 'JP', 'US');
+  function cooperationOf(intel, side, base) {
+    let coop = COOP_TABLE[side]?.[base.zoneId] ?? 0.3;
+    if (isHardHomeland(base)) coop = Math.min(coop, 0.12);
+    coop -= (intel.cooperation?.[side]?.[base.zoneId] || 0) / 200;
+    return clamp(coop, 0.02, 0.95);
+  }
+  function reachFactor(state, side, base) {
+    const logi = global.SolomonLogistics;
+    const friendlyOwners = new Set(ALL().filter((o) => o === side || allied(o, side)));
+    let best = Infinity;
+    (state.bases || []).forEach((b) => {
+      if (!friendlyOwners.has(b.owner)) return;
+      const d = logi?.calcNauticalMiles
+        ? logi.calcNauticalMiles(b.lat, b.lon, base.lat, base.lon) : 9999;
+      if (d < best) best = d;
+    });
+    // 投入・補給到達圏は閾値的に効く（距離の線形減衰にしない）
+    return best <= 700 ? 1 : best <= 1200 ? 0.9 : best <= 2000 ? 0.72 : best <= 3200 ? 0.5 : 0.28;
+  }
+  function missionOdds(state, side, type, base, intelArg) {
+    const intel = intelArg || ensureIntelligence(state);
+    const def = MISSION_TYPES[type];
+    if (!intel || !def || !base) return null;
+    const target = base.owner;
+    const ag = intel.agencies[side];
+    const net = networkOf(intel, side, target, base.zoneId);
+    const strength = net?.strength || 0;
+    const coop = isPearlCover(state, side, base) ? 0.3 : cooperationOf(intel, side, base);
+    const lang = LANG_WALL[`${side}>${target}`]
+      ?? (ASIA_SIDES.includes(side) === ASIA_SIDES.includes(target) ? 0.55 : 0.3);
+    const reach = reachFactor(state, side, base);
+    const war = atWar(state, side, target);
+    // 開戦で領事・商社カバーが消える。占領地周縁は協力基盤で補う
+    // 欺瞞（無線・偽集結）は開戦後が本番で、協力基盤への依存も小さい
+    const cover = type === 'deception' ? (war ? 1 : 0.6)
+      : war ? (coop >= 0.5 || strength >= 55 ? 0.85 : 0.55) : 1;
+    const coopFactor = type === 'deception' ? 0.7 + coop * 0.4 : 0.45 + coop * 0.75;
+    // 工廠・技術は写真・鹵獲物の分析が主で、到達圏の効きは緩い
+    const reachEff = (type === 'dockyard' || type === 'tech') ? Math.sqrt(reach) : reach;
+    const radio = strength >= 40 || ag.level >= 3 ? 1 : 0.82;
+    const permission = (state.bases || []).some((b) => b.zoneId === base.zoneId
+      && b.owner !== side && b.owner !== target && allied(b.owner, side)) ? 1.1 : 1;
+    const localCounter = intel.counter?.[target]?.[base.zoneId]?.level || 0;
+    const alert = intel.defense[target]?.alert || 0;
+    // 守備規模は真の施設Lvでなく推定ビューの規模帯から読む（真値漏れ防止）
+    const estView = global.SolomonLogistics?.estimateBaseForObserver?.(base, side, state.currentTurn || 1);
+    const guardScale = Math.min(5, (estView?.portLv || 0) + (estView?.airbaseLv || 0)) / 5;
+    const counterMul = 1 + alert / 250 + localCounter / 120
+      + (intel.agencies[target]?.level || 0) * 0.04 + guardScale * 0.05;
+    const deceptionMul = type === 'deception' ? (side === 'UK' ? 1.2 : side === 'JP' ? 0.7 : 1) : 1;
+    let p = 0.8 * def.difficulty * coopFactor * (0.65 + lang * 0.7) * reachEff * cover * radio
+      * permission * deceptionMul * [0.3, 0.75, 0.9, 1, 1.12, 1.25][ag.level]
+      * (strength >= 20 ? 0.8 + strength / 200 : 0.7) / counterMul;
+    // 本土はほぼ不可能枠。繰り返し試行でも継続網が成立しない水準に抑える。
+    // 工廠・技術は写真・鹵獲分析として推定上限まで（1943年以前は到達手段が乏しい）
+    if (isPearlCover(state, side, base)) {
+      p = Math.min(p, type === 'garrison' || type === 'supply' ? 0.32 : 0.1);
+    } else if (isHardHomeland(base)) {
+      const era = state.eraYear || 1935;
+      p = Math.min(p, type === 'dockyard' || type === 'tech' ? (era >= 1943 ? 0.18 : 0.05)
+        : type === 'supply' ? 0.04 : type === 'sabotage' ? 0.02 : 0.03);
+    }
+    p = clamp(p, 0.02, 0.92);
+    const detectP = clamp(0.03 + def.detect * 0.06 + (1 - coop) * 0.05
+      + localCounter / 400 + alert / 500 - ag.level * 0.006, 0.015, 0.35);
+    const band = p >= 0.6 ? '高' : p >= 0.4 ? '中' : p >= 0.18 ? '低' : '極低';
+    const notes = [];
+    notes.push(strength >= 20 ? `継続資産あり（${zoneLabelOf(base.zoneId)}）` : strength > 0 ? '骨格資産のみ（まず網の再建）' : '継続資産なし（まず網構築）');
+    notes.push(coop >= 0.6 ? '現地協力基盤は厚い' : coop >= 0.35 ? '現地協力基盤は中程度' : '現地協力基盤は薄い');
+    if (isHardHomeland(base)) notes.push('相手本土のためほぼ不成立枠');
+    if (reach <= 0.38) notes.push('投入・補給到達圏の外側');
+    if (localCounter >= 25) notes.push('相手の警戒が強い様子');
+    if (!war) notes.push('平時（領事・商社カバーあり、発覚時は外交問題）');
+    return { p, detectP, band, notes, strength, coop, war, homeland: isHardHomeland(base) };
+  }
+  const missionSlotsUsed = (intel, side) =>
+    intel.missions.filter((m) => m.side === side).length;
+  function startMission(state, side, type, baseId) {
+    const intel = ensureIntelligence(state);
+    if (!intel || !ALL().includes(side) || !MISSION_TYPES[type]) {
+      return { ok: false, reason: '任務の指定が不正です。' };
+    }
+    const base = (state.bases || []).find((b) => b.id === baseId);
+    if (!base) return { ok: false, reason: '対象拠点が確認できません。' };
+    if (base.owner === side || allied(base.owner, side)
+      || base.accessOwner === side || allied(base.accessOwner, side)) {
+      return { ok: false, reason: '自軍・同盟の拠点は諜報任務の対象にできません。' };
+    }
+    if (!ALL().includes(base.owner)) {
+      return { ok: false, reason: '中立の小拠点は諜報任務の対象外です。' };
+    }
+    const ag = intel.agencies[side];
+    if (ag.level < 1) return { ok: false, reason: '諜報機関が未編成です（機関Lv1以上が必要）。' };
+    if (missionSlotsUsed(intel, side) >= AGENCY_SLOTS[ag.level]) {
+      return { ok: false, reason: `任務枠が埋まっています（${AGENCY_SLOTS[ag.level]}枠）。機関を拡大するか完了を待ってください。` };
+    }
+    if (intel.missions.some((m) => m.side === side && m.type === type && m.baseId === baseId
+      && m.phase !== 'cooldown')) {
+      return { ok: false, reason: '同じ任務が同じ拠点で既に進行中です。' };
+    }
+    const odds = missionOdds(state, side, type, base, intel);
+    if ((type === 'sabotage' || type === 'deception') && !odds.war) {
+      return { ok: false, reason: `${MISSION_TYPES[type].label}は交戦中の相手にだけ実行できます。` };
+    }
+    if (type === 'deception' && !deceptionTargets(state, side, base).length) {
+      return { ok: false, reason: '欺瞞の効果先（同海域・900nm内の自軍拠点）がありません。' };
+    }
+    if (odds.strength < 20 && intel.missions.some((m) => m.side === side
+      && m.target === base.owner && m.zoneId === base.zoneId && m.phase === 'build')) {
+      return { ok: false, reason: '同じ地域で網構築が既に進行中です。' };
+    }
+    const building = odds.strength < 20;
+    const cost = building ? 15 : 5;
+    const pool = skilledPool(state, side);
+    if (!pool || (pool.skilled || 0) < cost) {
+      return { ok: false, reason: `工作員の編成に熟練工${cost}名が必要です。` };
+    }
+    pool.skilled -= cost;
+    const def = MISSION_TYPES[type];
+    const span = building ? def.build : def.run;
+    let dur = Math.round(span[0] + rng() * (span[1] - span[0]));
+    if (building && odds.strength > 0 && !odds.homeland) dur = Math.max(6, Math.round(dur / 2)); // 弱い資産の再建は速い（本土では適用しない）
+    dur = Math.round(dur * (1.25 - odds.coop * 0.5));
+    const turn = state.currentTurn || 1;
+    const mission = { id: ++intel.missionSeq, side, type, target: base.owner, baseId,
+      zoneId: base.zoneId, phase: building ? 'build' : 'run',
+      startedTurn: turn, resolveTurn: turn + Math.max(2, dur) };
+    intel.missions.push(mission);
+    return { ok: true, mission, building, band: odds.band, notes: odds.notes };
+  }
+  function cancelMission(state, side, missionId) {
+    const intel = ensureIntelligence(state);
+    if (!intel) return { ok: false, reason: '任務が確認できません。' };
+    const idx = intel.missions.findIndex((m) => m.side === side && m.id === missionId
+      && m.phase !== 'cooldown');
+    if (idx < 0) return { ok: false, reason: '中止できる任務がありません。' };
+    intel.missions.splice(idx, 1);
+    return { ok: true };
+  }
+  const DEFENDER_BAND_MIDS = [0, 150, 550, 1200, 2400, 4800, 9200, 16000, 26000, 40000];
+  function shiftBandUp(mid) {
+    const idx = DEFENDER_BAND_MIDS.findIndex((v) => v >= (mid || 0));
+    return DEFENDER_BAND_MIDS[Math.min(DEFENDER_BAND_MIDS.length - 1, (idx < 0 ? 0 : idx) + 1)];
+  }
+  // 成果を既存intel帯へ範囲限定で記録する。任務種別外の項目は前回値を保持し、
+  // 鮮度も項目別ターンでだけ進める（水増し防止）。
+  function recordMissionIntel(state, mission, base, confidence, falseReport) {
+    const logi = global.SolomonLogistics;
+    if (!logi?.recordBaseIntelSnapshot) return;
+    const side = mission.side, turn = state.currentTurn || 1;
+    logi.ensureBaseIntel?.(base);
+    const prev = { ...(base.intel?.[side] || {}) };
+    const detail = confidence >= 2 ? 2 : 1;
+    const source = { dockyard: '諜報（写真・鹵獲分析）', garrison: '諜報網の継続報告',
+      supply: '諜報網の港湾観測' }[mission.type] || '諜報網の報告';
+    const enemySide = (o) => o === base.owner || allied(o, base.owner)
+      || (base.accessOwner && (o === base.accessOwner || allied(o, base.accessOwner)));
+    const berthed = (state.fleets || []).filter((f) => f.dockedBaseId === base.id && enemySide(f.owner))
+      .reduce((a, f) => a + (f.ships || []).filter((sh) => !sh.sunk).length, 0);
+    const jobs = (state.buildQueue || []).filter((q) => q?.baseId === base.id && enemySide(q.owner)
+      && !['requisition', 'facility', 'survey', 'baseExpansion'].includes(q.kind)).length;
+    let supplyRate;
+    if (mission.type === 'supply' && atWar(state, side, base.owner)) {
+      const rate = global.SolomonHistorical?.seaSupplyArrival?.(state, base.owner)?.byBase?.[base.id]?.rate;
+      if (Number.isFinite(rate)) supplyRate = rate;
+    }
+    logi.recordBaseIntelSnapshot(base, side, {
+      turn, detailLevel: detail, eraYear: state.eraYear || 1935, spotterName: source,
+      reconDoctrine: state.factions?.[side]?.reconDoctrine || null,
+      cryptoLevel: estimateCryptoLevel(state, side, base.owner) ?? undefined,
+      berthedShipCount: berthed, dockyardJobCount: jobs, supplyRate
+    });
+    const snap = base.intel[side];
+    const keep = {
+      dockyard: ['dockyardKnown', 'dockyardCheckedTurn', 'dockyardSource',
+        'dockyardActivityLv', 'dockyardActivityTurn', 'estIndustryLv', 'estIndustryTurn'],
+      garrison: ['estDefenderMen', 'estCoastalDefense', 'estDefenderTurn',
+        'estBerthedShips', 'estBerthedTurn', 'estAirCount', 'estAirTurn'],
+      supply: ['estSupplyBand', 'estSupplyTurn', 'estBerthedShips', 'estBerthedTurn']
+    }[mission.type] || [];
+    // 範囲外項目は前回値へ戻す。前回記録が無い項目も新規記録を残さない
+    const emptySnap = { estPortLv: null, estAirbaseLv: null, estDefenderMen: null,
+      estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null,
+      estSupplyBand: null, estAirCount: null, dockyardKnown: null,
+      dockyardActivityLv: null, runwayDamageKnown: null, estGroundBattle: null };
+    Object.keys(snap).forEach((k) => {
+      if (!keep.includes(k)) snap[k] = k in prev ? prev[k] : (k in emptySnap ? emptySnap[k] : snap[k]);
+    });
+    snap.everInspected = true;
+    snap.lastTurn = turn; // 項目別鮮度で水増しを防ぐため全体の確認ターンは進める
+    snap.spotterName = source;
+    snap.detailLevel = Math.max(prev.detailLevel || 0, detail);
+    snap.lastDetailLevel = detail;
+    snap.estSource = source;
+    snap.estConfidence = falseReport ? 1 : confidence;
+    snap.estSourceTurn = turn;
+    if (mission.type === 'dockyard') {
+      // 工廠所在は任務の主目的。ただし非公知の有無には誤認が乗る
+      const pub = global.SolomonLogistics?.PUBLIC_DOCKYARD_IDS?.has?.(base.id);
+      snap.dockyardKnown = pub ? Boolean(base.isDockyard)
+        : (rng() < (confidence >= 3 ? 0.05 : confidence >= 2 ? 0.12 : 0.22)
+          ? !base.isDockyard : Boolean(base.isDockyard));
+      snap.dockyardCheckedTurn = turn;
+      snap.dockyardSource = source;
+      if (isHardHomeland(base)) {
+        // 本土は推定上限: 稼働区分までは開かない
+        snap.dockyardActivityLv = prev.dockyardActivityLv ?? null;
+        snap.dockyardActivityTurn = prev.dockyardActivityTurn || 0;
+      }
+    }
+    if (falseReport) {
+      // 逆用: 信頼度の低い偽帯が混入する（偵察で裏を取れば上書きされる）。
+      // 偽帯は任務の範囲内項目だけに適用する
+      if (keep.includes('estDefenderMen') && Number.isFinite(snap.estDefenderMen)) {
+        snap.estDefenderMen = shiftBandUp(snap.estDefenderMen);
+      }
+      if (keep.includes('estIndustryLv') && Number.isFinite(snap.estIndustryLv)) {
+        snap.estIndustryLv = Math.min(20, snap.estIndustryLv + 4.5);
+      }
+      if (keep.includes('dockyardActivityLv') && Number.isInteger(snap.dockyardActivityLv)) {
+        snap.dockyardActivityLv = Math.min(3, snap.dockyardActivityLv + 1);
+      }
+      snap.detailLevel = Math.min(snap.detailLevel || 1, 1);
+      snap.lastDetailLevel = 1;
+    }
+  }
+  const TECH_BRANCH_LABELS = { naval: '海軍兵器', army: '陸軍兵器', air: '航空兵器',
+    science: '科学・工業', weapon_naval: '海軍兵器', weapon_army: '陸軍兵器', weapon_air: '航空兵器' };
+  function techReportFor(state, mission, confidence) {
+    const target = mission.target;
+    const fs = state.factions?.[target];
+    const defs = global.SolomonTechTree?.TECH_TREE_DEFS || {};
+    const baseSide = defs[target] ? target
+      : (global.SolomonConstants?.SPEC_AXIS_FACTIONS?.includes(target) ? 'JP' : 'US');
+    const byKey = new Map((defs[baseSide] || []).map((n) => [n.key, n]));
+    const active = (fs?.activeResearchKeys || []).map((k) => byKey.get(k)).filter(Boolean);
+    let text;
+    if (!active.length) {
+      text = `${FACTION_LABELS[target] || target}に目立った新兵器開発の兆候は捉えられませんでした。`;
+    } else {
+      let branch = TECH_BRANCH_LABELS[active[Math.floor(rng() * active.length)].tab] || '兵器';
+      // 信頼度が低いと分野を取り違えることがある（名称は出さない）
+      if (rng() < (confidence <= 1 ? 0.35 : confidence === 2 ? 0.12 : 0.04)) {
+        const others = ['海軍兵器', '陸軍兵器', '航空兵器', '科学・工業'].filter((x) => x !== branch);
+        branch = others[Math.floor(rng() * others.length)];
+      }
+      text = `${FACTION_LABELS[target] || target}は${branch}分野の開発に力を入れている兆候があります（具体的な兵器名は不明）。`;
+    }
+    const intel = state.intelligence;
+    intel.techReports[mission.side] = [...(intel.techReports[mission.side] || []),
+      { target, text, turn: state.currentTurn || 1, confidence }].slice(-6);
+    return text;
+  }
+  function applySabotage(state, base, mission) {
+    const ind = base.industry || {};
+    base.industryDamage = base.industryDamage || {};
+    const net = networkOf(state.intelligence, mission.side, mission.target, mission.zoneId);
+    const coop = cooperationOf(state.intelligence, mission.side, base);
+    // 産業施設の停止は厚い網と協力基盤がある場合のみ。それ以外は港湾・補給妨害
+    const keys = (net?.strength >= 55 && coop >= 0.5)
+      ? Object.keys(ind).filter((k) => (ind[k] || 0) > (base.industryDamage[k] || 0))
+        .sort((a, b) => (ind[b] || 0) - (ind[a] || 0)) : [];
+    if (keys.length) {
+      const k = keys[0];
+      base.industryDamage[k] = Math.min(ind[k], (base.industryDamage[k] || 0) + 1);
+      return '産業施設の一部が妨害で止まった模様です（局地・一時的）。';
+    }
+    if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0 && (base.runwayDamage || 0) < 80) {
+      base.runwayDamage = Math.min(80, (base.runwayDamage || 0) + 15);
+      return '飛行場施設への妨害が報告されました（局地・一時的）。';
+    }
+    let hit = false;
+    ['ammo', 'heavyOil', 'diesel'].forEach((k) => {
+      if (Number.isFinite(base[k]) && base[k] > 0) {
+        base[k] = Math.max(0, base[k] - Math.min(base[k] * 0.1, 400)); hit = true;
+      }
+    });
+    return hit ? '補給物資への妨害が報告されました（局地・一時的）。'
+      : '妨害の対象が乏しく、目立った効果はなかった模様です。';
+  }
+  function deceptionTargets(state, side, base) {
+    const logiDist = global.SolomonLogistics?.calcNauticalMiles;
+    return (state.bases || []).filter((b) => b.owner === side
+      && (b.zoneId === base.zoneId
+        || (logiDist && logiDist(b.lat, b.lon, base.lat, base.lon) <= 900)))
+      .sort((a, b) => ((b.portLv || 0) + (b.airbaseLv || 0)) - ((a.portLv || 0) + (a.airbaseLv || 0)))
+      .slice(0, 6);
+  }
+  function applyDeception(state, mission, base) {
+    const logi = global.SolomonLogistics;
+    const turn = state.currentTurn || 1;
+    const targets = deceptionTargets(state, mission.side, base);
+    targets.forEach((b) => {
+      logi?.ensureBaseIntel?.(b);
+      const snap = b.intel?.[mission.target];
+      if (!snap) return;
+      const scaleMidD = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
+      // 新鮮な詳細偵察記録は上書きしない。繰り返しでも事前推定+1帯が上限
+      if ((snap.lastDetailLevel || 0) >= 2 && turn - (snap.estDefenderTurn || 0) <= 5
+        && snap.estSource !== '各地からの報告') return;
+      const prior = 250 + scaleMidD(b.portLv) * 450 + scaleMidD(b.airbaseLv) * 350;
+      const capBand = shiftBandUp(prior);
+      const current = Number.isFinite(snap.estDefenderMen) ? snap.estDefenderMen : prior;
+      snap.estDefenderMen = Math.min(shiftBandUp(current), Math.max(capBand, current));
+      snap.estDefenderTurn = turn;
+      snap.everInspected = true;
+      snap.spotterName = '各地からの報告';
+      snap.estSource = '各地からの報告';
+      snap.estConfidence = 1;
+      snap.estSourceTurn = turn;
+    });
+  }
+  function punishMission(state, mission, base, detected, logs, playerSide) {
+    const intel = state.intelligence;
+    const side = mission.side, target = mission.target, turn = state.currentTurn || 1;
+    const pool = skilledPool(state, side);
+    const net = networkOf(intel, side, target, mission.zoneId);
+    const baseName = base?.name || mission.baseId;
+    const label = MISSION_TYPES[mission.type].label;
+    if (detected) {
+      // 厚い網は中枢を失っても骨格が残る場合がある（壊滅は薄い網で起きやすい）
+      if (net && net.strength >= 55) net.strength -= 45;
+      else if (net) delete intel.networks[side][networkKey(target, mission.zoneId)];
+      intel.cooperation[side][mission.zoneId] = clamp(
+        (intel.cooperation[side][mission.zoneId] || 0) + 25, 0, 60);
+      const cur = intel.counter[target][mission.zoneId] || { level: 0, untilTurn: 0 };
+      intel.counter[target][mission.zoneId] = {
+        level: clamp(cur.level + 35, 0, 100), untilTurn: turn + 90 };
+      intel.defense[target].alert = clamp((intel.defense[target].alert || 0) + 12, 0, 100);
+      if (pool) pool.skilled = Math.max(0, (pool.skilled || 0) - (atWar(state, side, target) ? 30 : 5));
+      // 外交緊張は開戦前・中立相手のときだけ（戦時・占領地では主罰にならない）
+      let dipNote = '';
+      if (!atWar(state, side, target)) {
+        const pairObj = global.SolomonHistorical?.pair?.(state, side, target);
+        if (pairObj && Number.isFinite(pairObj.relation)) {
+          pairObj.relation = clamp(pairObj.relation - 12, -100, 100);
+          dipNote = '外交関係が悪化しました。';
+        }
+      }
+      mission.phase = 'cooldown'; mission.resolveTurn = turn + 12;
+      if (side === playerSide) {
+        logs.push(`【諜報任務・発覚】${baseName}方面の${label}が発覚し、網は${net && net.strength > 0 ? '大きな打撃を受けました' : '壊滅しました'}。現地の協力は冷え込み、相手の防諜が強化されています。${dipNote}`);
+      } else if (target === playerSide) {
+        logs.push(`【防諜】${FACTION_LABELS[side] || side}の工作網を${baseName}方面で摘発しました。局地の警戒を強めています。`);
+      }
+      return 'detected';
+    }
+    if (rng() < 0.25) {
+      if (net) {
+        net.strength = Math.max(0, net.strength - 18);
+        if (net.strength <= 0) delete intel.networks[side][networkKey(target, mission.zoneId)];
+      }
+      if (pool) pool.skilled = Math.max(0, (pool.skilled || 0) - 15);
+      mission.phase = 'cooldown'; mission.resolveTurn = turn + 6;
+      if (side === playerSide) {
+        logs.push(`【諜報任務】${baseName}方面の${label}は成果なく、工作員の一部を失いました（枠は再編中）。`);
+      }
+      return 'assetLoss';
+    }
+    if (side === playerSide) {
+      logs.push(`【諜報任務】${baseName}方面の${label}は目立った成果なく終わりました。`);
+    }
+    return 'noResult';
+  }
+  function resolveMission(state, mission, logs, playerSide) {
+    const intel = state.intelligence;
+    const turn = state.currentTurn || 1;
+    const base = (state.bases || []).find((b) => b.id === mission.baseId);
+    const remove = () => {
+      const idx = intel.missions.indexOf(mission);
+      if (idx >= 0) intel.missions.splice(idx, 1);
+    };
+    if (!base || base.owner !== mission.target || base.owner === mission.side
+      || allied(base.owner, mission.side) || !ALL().includes(base.owner)
+      || base.accessOwner === mission.side || allied(base.accessOwner, mission.side)) {
+      // 占領・同盟化・使用権化で対象が変わったら静かに畳む（網は弱まる）
+      const net = networkOf(intel, mission.side, mission.target, mission.zoneId);
+      if (net) net.strength = Math.max(0, net.strength - 15);
+      remove();
+      return;
+    }
+    if ((mission.type === 'sabotage' || mission.type === 'deception')
+      && !atWar(state, mission.side, base.owner)) {
+      remove(); // 講和・停戦で工作は構築中でも畳む
+      return;
+    }
+    const odds = missionOdds(state, mission.side, mission.type, base, intel);
+    const label = MISSION_TYPES[mission.type].label;
+    if (mission.phase === 'build') {
+      if (rng() < odds.p) {
+        let strength = Math.round(28 + odds.coop * 20);
+        if (isPearlCover(state, mission.side, base)) strength = Math.min(strength, 25);
+        else if (isHardHomeland(base)) strength = Math.min(strength, 12); // 本土は骨格止まり
+        const existing = networkOf(intel, mission.side, mission.target, mission.zoneId);
+        strength = Math.max(existing?.strength || 0, strength); // 並行構築で格下げしない
+        intel.networks[mission.side][networkKey(mission.target, mission.zoneId)] = {
+          target: mission.target, zoneId: mission.zoneId, strength, lastUsedTurn: turn };
+        const def = MISSION_TYPES[mission.type];
+        mission.phase = 'run';
+        mission.resolveTurn = turn + Math.max(2,
+          Math.round(def.run[0] + rng() * (def.run[1] - def.run[0])));
+        if (mission.side === playerSide) {
+          logs.push(`【諜報任務】${zoneLabelOf(mission.zoneId)}に継続資産（網）を築きました。${label}の運用に入ります。`);
+        }
+      } else if (punishMission(state, mission, base, rng() < odds.detectP, logs, playerSide) === 'noResult') {
+        remove();
+      }
+      return;
+    }
+    // 運用フェーズ
+    const net = networkOf(intel, mission.side, mission.target, mission.zoneId);
+    if (net) net.lastUsedTurn = turn;
+    if (rng() >= odds.p) {
+      if (punishMission(state, mission, base, rng() < odds.detectP, logs, playerSide) === 'noResult') {
+        remove();
+      }
+      return;
+    }
+    const confidence = odds.strength >= 55 && odds.coop >= 0.5 ? 3
+      : odds.strength >= 30 || odds.coop >= 0.5 ? 2 : 1;
+    // 逆用は低頻度。防諜が厚いほど混入しやすい
+    const localCounter = intel.counter?.[mission.target]?.[mission.zoneId]?.level || 0;
+    const falseReport = ['dockyard', 'garrison', 'supply'].includes(mission.type)
+      && rng() < 0.02 + localCounter / 1000;
+    let detail = '';
+    if (mission.type === 'tech') detail = techReportFor(state, mission, confidence);
+    else if (mission.type === 'sabotage') detail = applySabotage(state, base, mission);
+    else if (mission.type === 'deception') {
+      if (!deceptionTargets(state, mission.side, base).length) {
+        remove();
+        if (mission.side === playerSide) logs.push(`【諜報任務】${base.name}方面の${label}は効果先が無く、無成果に終わりました。`);
+        return;
+      }
+      applyDeception(state, mission, base);
+      detail = '偽の集結・無線工作により、敵の守備推定を一時的に膨らませた見込みです。';
+    } else recordMissionIntel(state, mission, base, confidence, falseReport);
+    if (net) net.strength = clamp(net.strength + 4, 0,
+      isHardHomeland(base) && !isPearlCover(state, mission.side, base) ? 12 : 100); // 使うほど育つ（本土は骨格上限）
+    if (mission.type === 'sabotage') {
+      // 成功しても報復・防諜強化が付き、発覚の危険が残る
+      const cur = intel.counter[mission.target][mission.zoneId] || { level: 0, untilTurn: 0 };
+      intel.counter[mission.target][mission.zoneId] = {
+        level: clamp(cur.level + 15, 0, 100), untilTurn: turn + 30 };
+      intel.cooperation[mission.side][mission.zoneId] = clamp(
+        (intel.cooperation[mission.side][mission.zoneId] || 0) + 15, 0, 60);
+      // 成功後の報復は現地協力への打撃が中心で、網そのものは壊滅しない
+      // （ジェイウィック型。壊滅は失敗・発覚時）
+    }
+    remove();
+    if (mission.side === playerSide) {
+      logs.push(`【諜報任務・${label}】${base.name}方面: ${detail || '推定帯を更新しました（出所・信頼度付き）。'}`);
+    } else if (mission.type === 'sabotage' && base.owner === playerSide) {
+      logs.push(`【妨害】${base.name}で原因不明の施設停止・物資損失が発生しました（妨害工作の疑い）。`);
+    }
+  }
+  function processMissions(state, logs, playerSide) {
+    const intel = state.intelligence;
+    const turn = state.currentTurn || 1;
+    // 領事カバー型資産は開戦で消滅する（吉川猛夫の抑留、米英の東京骨格）
+    [['JP', 'US', 'zone_central_pacific'], ['US', 'JP', 'zone_home_islands'],
+      ['UK', 'JP', 'zone_home_islands']].forEach(([side, target, zoneId]) => {
+      const key = `${side}>${target}|${zoneId}`;
+      if (!intel.coverLost[key] && atWar(state, side, target)) {
+        intel.coverLost[key] = true;
+        delete intel.networks[side]?.[networkKey(target, zoneId)];
+        if (side === playerSide) logs.push('【諜報任務】開戦により領事・商社カバーの情報網は消滅しました。');
+      }
+    });
+    // 対象の所有者・使用権が変わった任務は解決を待たず畳む
+    [...intel.missions].forEach((mission) => {
+      if (mission.phase === 'cooldown') return;
+      const base = (state.bases || []).find((b) => b.id === mission.baseId);
+      if (!base || base.owner !== mission.target || allied(base.owner, mission.side)
+        || base.accessOwner === mission.side || allied(base.accessOwner, mission.side)) {
+        intel.missions.splice(intel.missions.indexOf(mission), 1);
+      }
+    });
+    // 資産の自然減衰（放置で痩せる）と防諜・協力低下の回復
+    ALL().forEach((side) => {
+      Object.entries(intel.networks[side] || {}).forEach(([k, n]) => {
+        // 放置で痩せるが骨格（15）は機関が維持する。全滅は発覚・報復で起きる
+        const floor = (COOP_TABLE[side]?.[n.zoneId] ?? 0.3) >= 0.6 ? 15 : 0;
+        if (turn - (n.lastUsedTurn || 0) > 90 && n.strength > floor) {
+          n.strength = Math.max(floor, n.strength - 0.15);
+        }
+        if (n.strength <= 0) delete intel.networks[side][k];
+      });
+      Object.entries(intel.counter[side] || {}).forEach(([zoneId, c]) => {
+        if (turn > c.untilTurn) c.level = Math.max(0, c.level - 1);
+        if (c.level <= 0) delete intel.counter[side][zoneId];
+      });
+      Object.keys(intel.cooperation[side] || {}).forEach((zoneId) => {
+        intel.cooperation[side][zoneId] = Math.max(0, intel.cooperation[side][zoneId] - 0.08);
+        if (intel.cooperation[side][zoneId] <= 0) delete intel.cooperation[side][zoneId];
+      });
+    });
+    [...intel.missions].forEach((mission) => {
+      if (mission.phase === 'cooldown') {
+        if (turn >= mission.resolveTurn) {
+          const idx = intel.missions.indexOf(mission);
+          if (idx >= 0) intel.missions.splice(idx, 1);
+        }
+        return;
+      }
+      if (turn >= mission.resolveTurn) resolveMission(state, mission, logs, playerSide);
+    });
+    // AIも同じ枠・資産・罰で任務を回す。対象選択は公知規模と自軍の記録の
+    // 鮮度だけを使い、敵の真値は読まない。
+    ALL().forEach((side) => {
+      if (side === playerSide) return;
+      const ag = intel.agencies[side];
+      if (ag.level < 1 || missionSlotsUsed(intel, side) >= AGENCY_SLOTS[ag.level]) return;
+      if (rng() >= 0.18) return;
+      const targets = ag.priority.filter((t) => ALL().includes(t) && !allied(side, t));
+      const warTargets = ALL().filter((t) => t !== side && !allied(side, t) && atWar(state, side, t));
+      const poolTargets = [...new Set([...warTargets, ...targets])];
+      if (!poolTargets.length) return;
+      const candidates = (state.bases || []).filter((b) => poolTargets.includes(b.owner))
+        .map((b) => {
+          const odds = missionOdds(state, side, 'garrison', b, intel);
+          const age = b.intel?.[side]?.lastTurn
+            ? turn - b.intel[side].lastTurn : 99;
+          const estAi = global.SolomonLogistics?.estimateBaseForObserver?.(b, side, turn);
+          const scale = (estAi?.portLv || 0) + (estAi?.airbaseLv || 0)
+            + (global.SolomonLogistics?.dockyardIntelStatus?.(b, side)?.known ? 3 : 0);
+          return { b, odds, score: scale + Math.min(10, age) * 0.4 + odds.coop * 6
+            + (odds.strength >= 20 ? 4 : 0) - (odds.homeland ? 8 : 0) };
+        })
+        .filter((c) => c.odds.strength >= 20 || c.odds.coop >= 0.4)
+        .sort((a, b2) => b2.score - a.score);
+      if (!candidates.length) return;
+      const pick = candidates[Math.floor(rng() * Math.min(5, candidates.length))];
+      const war = atWar(state, side, pick.b.owner);
+      const cycle = war
+        ? ['garrison', 'supply', 'dockyard', 'garrison', 'tech', 'deception', 'supply']
+        : ['garrison', 'dockyard', 'tech', 'supply'];
+      let type = cycle[(turn + side.charCodeAt(0)) % cycle.length];
+      if (war && pick.odds.strength >= 40 && pick.odds.coop >= 0.5 && rng() < 0.08) type = 'sabotage';
+      startMission(state, side, type, pick.b.id);
+    });
+  }
+  function missionSummaryFor(state, side) {
+    const intel = ensureIntelligence(state);
+    if (!intel || !ALL().includes(side)) return null;
+    const turn = state.currentTurn || 1;
+    const baseName = (id) => (state.bases || []).find((b) => b.id === id)?.name || id;
+    return {
+      slots: AGENCY_SLOTS[intel.agencies[side].level],
+      used: missionSlotsUsed(intel, side),
+      missions: intel.missions.filter((m) => m.side === side).map((m) => ({
+        id: m.id, type: m.type, label: MISSION_TYPES[m.type].label, target: m.target,
+        baseId: m.baseId, baseName: baseName(m.baseId), zoneLabel: zoneLabelOf(m.zoneId),
+        phase: m.phase, phaseLabel: m.phase === 'build' ? '網構築中'
+          : m.phase === 'run' ? '運用中' : '再編中',
+        remainTurns: Math.max(0, m.resolveTurn - turn)
+      })),
+      networks: Object.values(intel.networks[side] || {})
+        .sort((a, b) => b.strength - a.strength).map((n) => ({
+          target: n.target, zoneId: n.zoneId, zoneLabel: zoneLabelOf(n.zoneId),
+          strengthBand: n.strength >= 55 ? '厚い' : n.strength >= 30 ? '継続' : '骨格'
+        })),
+      techReports: [...(intel.techReports[side] || [])].reverse()
+    };
   }
   function summaryFor(state, side) {
     if (!ALL().includes(side)) return null;
@@ -514,6 +1284,7 @@
   global.SolomonIntelligence = {
     STREAMS, STREAM_LABELS, CIPHER_SYSTEM, AGENCY_COST, AGENCY_SLOTS, AGENCY_MAX, STAGE_LABELS, cipherSystemOf,
     cryptoCap, ensureIntelligence, cryptoLevel, estimateCryptoLevel, stageOf,
-    setAgencyLevel, setPriority, defenseAction, processIntelligenceTurn, summaryFor
+    setAgencyLevel, setPriority, defenseAction, processIntelligenceTurn, summaryFor,
+    MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor
   };
 })(window);

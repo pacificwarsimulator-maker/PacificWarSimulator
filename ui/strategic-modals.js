@@ -1317,7 +1317,26 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         ? `<button type="button" class="chip" data-intel-defense="additive">乱数表を交換（熟練工40）</button> <button type="button" class="chip" data-intel-defense="codebook">コードブック改訂（熟練工300）</button> <button type="button" class="chip" data-intel-defense="freq">交換間隔 約${intelSum.defense.additiveFreq * 3}日</button>`
         : `<button type="button" class="chip" data-intel-defense="machine">暗号機配備を拡大（熟練工250）</button> <button type="button" class="chip" data-intel-defense="keyStrict">日鍵管理 ${['緩い', '標準', '厳格'][intelSum.defense.keyStrict]}</button>`;
       const rows = intelSum.rows.map((r) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:10px;"><span><b>${api.ownerLabel ? api.ownerLabel(r.target) : r.target}</b>（${r.system === 'codebook' ? 'コードブック＋乱数表' : '機械暗号'}） ${r.streams.map((s) => `${s.label} <b>${Math.round(s.level)}</b>（${s.stage}・上限${Math.round(s.cap)}）`).join('／')}</span><button type="button" class="chip ${r.priority ? 'ok' : ''}" data-intel-priority="${r.target}">${r.priority ? '★ 優先中' : '優先指定'}</button></div>`).join('');
-      return `<div class="box"><b>諜報機関・暗号解読</b><div style="font-size:10px;color:#9bc5e8;">機関Lv${intelSum.level}/${intelSum.maxLevel}（配属熟練工${intelSum.assigned}名・任務枠${intelSum.slots}枠は今後の諜報任務用）。優先指定は最大2陣営で、3件目を指定すると最古の指定が外れます。定期的な乱数表・補助暗号の交換は自動でも行われます。解読度は相手・系統ごとに育ち、敵情推定の誤差を小さくし、作戦解読（60以上）では既存の偵察記録の鮮度を保ちます。真の目標や編成までは分かりません。自軍暗号は${intelSum.system === 'codebook' ? 'コードブック＋乱数表方式' : '機械暗号中心'}です。</div><div style="margin-top:4px;font-size:10px;">機関レベル <button type="button" class="chip" data-intel-agency="-1" ${intelSum.level <= 0 ? 'disabled' : ''}>下げる</button> <button type="button" class="chip" data-intel-agency="1" ${intelSum.level >= 5 ? 'disabled' : ''}>上げる（熟練工配属）</button></div><div style="margin-top:4px;font-size:10px;">通信保安: ${defBtns} <button type="button" class="chip" data-intel-defense="auxUpdate">補助暗号を更新（熟練工30）</button>${intelSum.system === 'machine' ? ` 暗号機配備率${Math.round((intelSum.defense.machineCoverage || 0) * 100)}%` : ''} 警戒${Math.round(intelSum.defense.alert || 0)}</div>${rows}</div>`;
+      const missionSum = global.SolomonIntelligence.missionSummaryFor?.(strategicState, playerSide);
+      const missionTypes = global.SolomonIntelligence.MISSION_TYPES || {};
+      const targetBases = (strategicState.bases || [])
+        .filter((b) => b.owner !== playerSide && b.owner !== 'NEUTRAL' && !isFriendlyOwner(b.owner, playerSide)
+        && b.accessOwner !== playerSide && !isFriendlyOwner(b.accessOwner, playerSide))
+        .sort((a, b) => String(a.owner).localeCompare(String(b.owner)) || String(a.name).localeCompare(String(b.name), 'ja'));
+      const factionOptions = [...new Set(targetBases.map((b) => b.owner))]
+        .map((o) => `<option value="${o}" ${o === (intelSum.priority[0] || '') ? 'selected' : ''}>${api.ownerLabel ? api.ownerLabel(o) : o}</option>`).join('');
+      const baseOptions = targetBases.map((b) => `<option value="${b.id}" data-owner="${b.owner}">${b.name}</option>`).join('');
+      const typeOptions = Object.entries(missionTypes)
+        .map(([k, d]) => `<option value="${k}">${d.label}</option>`).join('');
+      const activeHtml = missionSum?.missions?.length ? missionSum.missions.map((m) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:2px;font-size:10px;"><span>${m.label}: ${m.baseName}（${m.zoneLabel}） ${m.phaseLabel}・あと約${m.remainTurns}ターン</span>${m.phase !== 'cooldown' ? `<button type="button" class="chip" data-intel-mission-cancel="${m.id}">中止</button>` : ''}</div>`).join('')
+        : '<div style="font-size:10px;color:#9bc5e8;">進行中の任務はありません。</div>';
+      const networkHtml = missionSum?.networks?.length
+        ? missionSum.networks.map((n) => `${api.ownerLabel ? api.ownerLabel(n.target) : n.target}・${n.zoneLabel}（${n.strengthBand}）`).join('／')
+        : 'なし';
+      const techHtml = missionSum?.techReports?.length
+        ? missionSum.techReports.slice(0, 3).map((r) => `<div style="font-size:10px;margin-top:2px;">技術報告（信頼度${r.confidence}・${Math.max(0,(strategicState.currentTurn||1)-r.turn)}ターン前）: ${r.text}</div>`).join('') : '';
+      const missionHtml = missionSum ? `<div style="margin-top:6px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;font-size:10px;"><b>諜報任務</b>（任務枠 ${missionSum.used}/${missionSum.slots}）<div style="color:#9bc5e8;">継続資産（網）のある地域では短い照会で回り、無い地域ではまず長い網構築から始まります。相手本土はほぼ不成立枠で、工廠・技術は写真・鹵獲分析として推定上限までです。成果は出所・信頼度（3が高い）付きの推定帯で、正確な数値までは分かりません。開始には熟練工5名（網構築は15名）が必要です。発覚すると網壊滅・現地報復・防諜強化を招き、平時は外交問題にもなります。</div>${activeHtml}<div style="margin-top:3px;">継続資産: ${networkHtml}</div>${techHtml}<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;"><select id="intel-mission-type">${typeOptions}</select><select id="intel-mission-faction">${factionOptions}</select><select id="intel-mission-base" style="max-width:180px;">${baseOptions}</select><button type="button" class="chip ok" data-intel-mission-start="1">任務を開始</button></div><div id="intel-mission-odds" style="margin-top:3px;color:#9bc5e8;"></div></div>` : '';
+      return `<div class="box"><b>諜報機関・暗号解読</b><div style="font-size:10px;color:#9bc5e8;">機関Lv${intelSum.level}/${intelSum.maxLevel}（配属熟練工${intelSum.assigned}名・任務枠${intelSum.slots}枠）。優先指定は最大2陣営で、3件目を指定すると最古の指定が外れます。定期的な乱数表・補助暗号の交換は自動でも行われます。解読度は相手・系統ごとに育ち、敵情推定の誤差を小さくし、作戦解読（60以上）では既存の偵察記録の鮮度を保ちます。真の目標や編成までは分かりません。自軍暗号は${intelSum.system === 'codebook' ? 'コードブック＋乱数表方式' : '機械暗号中心'}です。</div><div style="margin-top:4px;font-size:10px;">機関レベル <button type="button" class="chip" data-intel-agency="-1" ${intelSum.level <= 0 ? 'disabled' : ''}>下げる</button> <button type="button" class="chip" data-intel-agency="1" ${intelSum.level >= 5 ? 'disabled' : ''}>上げる（熟練工配属）</button></div><div style="margin-top:4px;font-size:10px;">通信保安: ${defBtns} <button type="button" class="chip" data-intel-defense="auxUpdate">補助暗号を更新（熟練工30）</button>${intelSum.system === 'machine' ? ` 暗号機配備率${Math.round((intelSum.defense.machineCoverage || 0) * 100)}%` : ''} 警戒${Math.round(intelSum.defense.alert || 0)}</div>${rows}${missionHtml}</div>`;
     })() : '';
     factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${Math.round(hist.mobilization.aircrew)}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人／艦艇乗員${Math.round((hist.mobilization.navalCrew||0)/10000)}万人／船員${Math.round((hist.mobilization.seamen||0)/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${intelHtml}${condHtml}${chinaProcHtml}${ukOffHtml}${usEmgHtml}${decisionHtml}${allocationHtml}<div class="box" style="font-size:10px;color:#9bc5e8;">国家人口は1935年の史実概数（国際連盟統計年鑑・Mitchell等の一般的系列）で、表示だけに使います。生産や人的資源の数値には接続していません。拠点の人口は都市人口であり、その合計は国家人口ではありません。人的資源の数え方は国ごとに違うため、カードの注記に併記しています。</div><div class="grid-2">${cards}</div>`;
     bindAll($('faction-modal-body'), 'data-decision-reopen', (id) => {
@@ -1330,6 +1349,41 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     bindAll($('faction-modal-body'), 'data-intel-agency', (v) => { const cur = global.SolomonIntelligence.summaryFor(strategicState, playerSide); const r = global.SolomonIntelligence.setAgencyLevel(strategicState, playerSide, cur.level + Number(v)); factionNotice = r.ok ? `諜報機関をLv${r.level}にしました（配属熟練工${r.assigned}名）。` : r.reason; renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
     bindAll($('faction-modal-body'), 'data-intel-priority', (v) => { const r = global.SolomonIntelligence.setPriority(strategicState, playerSide, v); factionNotice = r.ok ? (r.removed ? `優先指定は最大2陣営のため、${api.ownerLabel ? api.ownerLabel(r.removed) : r.removed}の指定が外れました。` : '') : r.reason; renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
     bindAll($('faction-modal-body'), 'data-intel-defense', (v) => { const r = global.SolomonIntelligence.defenseAction(strategicState, playerSide, v); factionNotice = r.ok ? r.message : r.reason; if (r.ok && addStratLog) addStratLog(`【通信保安】${r.message}`, 'diplomacy'); renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
+    bindAll($('faction-modal-body'), 'data-intel-mission-start', () => {
+      const type = $('intel-mission-type')?.value, baseId = $('intel-mission-base')?.value;
+      const r = global.SolomonIntelligence.startMission(strategicState, playerSide, type, baseId);
+      factionNotice = r.ok ? `諜報任務を開始しました（${r.building ? 'まず網構築から' : '継続資産で運用'}・成功見込み${r.band}）。` : r.reason;
+      if (r.ok && addStratLog) addStratLog(`【諜報任務】${factionNotice}`, 'diplomacy');
+      renderFactionModal(ctxObj); ctxObj.updateAll?.();
+    });
+    bindAll($('faction-modal-body'), 'data-intel-mission-cancel', (v) => {
+      const r = global.SolomonIntelligence.cancelMission(strategicState, playerSide, Number(v));
+      factionNotice = r.ok ? '諜報任務を中止しました。' : r.reason;
+      renderFactionModal(ctxObj); ctxObj.updateAll?.();
+    });
+    (() => {
+      const typeSel = $('intel-mission-type'), factionSel = $('intel-mission-faction'),
+        baseSel = $('intel-mission-base'), oddsEl = $('intel-mission-odds');
+      if (!typeSel || !factionSel || !baseSel || !oddsEl) return;
+      const refresh = () => {
+        let firstVisible = null;
+        [...(baseSel.options || [])].forEach((opt) => {
+          const show = opt.dataset.owner === factionSel.value;
+          opt.hidden = !show; opt.disabled = !show;
+          if (show && !firstVisible) firstVisible = opt;
+        });
+        if (baseSel.selectedOptions?.[0]?.dataset?.owner !== factionSel.value && firstVisible) {
+          baseSel.value = firstVisible.value;
+        }
+        const base = (strategicState.bases || []).find((b) => b.id === baseSel.value);
+        const odds = base && global.SolomonIntelligence.missionOdds(strategicState, playerSide, typeSel.value, base);
+        const note = global.SolomonIntelligence.MISSION_TYPES[typeSel.value]?.note || '';
+        oddsEl.textContent = odds
+          ? `成功見込み: ${odds.band}（${odds.notes.join('・')}）。${note}` : '';
+      };
+      [typeSel, factionSel, baseSel].forEach((el) => el.addEventListener('change', refresh));
+      refresh();
+    })();
     bindAll($('faction-modal-body'), 'data-rail-priority', (v) => { const r=global.SolomonHistorical.setRailPriority(strategicState,playerSide,v); factionNotice=r.ok?'':r.reason; if(r.ok&&addStratLog)addStratLog(`【鉄道優先】${{military:'軍需',civilian:'民需',coal:'石炭'}[v]}優先へ切り替えました。`,'diplomacy'); renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
     bindAll($('faction-modal-body'), 'data-alloc', (v) => { const [kind,key,delta]=v.split('|'); const r=global.SolomonHistorical.adjustAllocation(strategicState,playerSide,kind,key,Number(delta)); factionNotice=r.ok?'':r.reason; renderFactionModal(ctxObj); ctxObj.updateAll?.(); });
     bindAll($('faction-modal-body'), 'data-trade', (v) => {

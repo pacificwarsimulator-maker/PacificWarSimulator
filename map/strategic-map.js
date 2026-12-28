@@ -3890,8 +3890,10 @@
           const estScale = logi?.estimateBaseForObserver?.(b, playerSide, curTurn);
           if (estScale?.inspected && estScale.ageTurns <= 5) {
             const snapS = b.intel?.[playerSide];
-            const scaleScore = (snapS?.estPortLv || 0) + (snapS?.estAirbaseLv || 0);
-            parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模と推定`);
+            if (Number.isFinite(snapS?.estPortLv) || Number.isFinite(snapS?.estAirbaseLv)) {
+              const scaleScore = (snapS?.estPortLv || 0) + (snapS?.estAirbaseLv || 0);
+              parts.push(`施設${scaleScore >= 7 ? '大' : scaleScore >= 4 ? '中' : '小'}規模と推定`);
+            }
           }
         }
         const friendlyUnits = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide))); // 行軍中・0名は守備に数えない

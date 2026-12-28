@@ -231,7 +231,7 @@
     const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= global.SolomonConstants.STRATEGIC_TURN_HOURS) ? Math.floor(last / global.SolomonConstants.STRATEGIC_TURN_HOURS) : last;
     return Math.max(0, cur - lastStrategic);
   }
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, lastDetailLevel: 0, estGroundBattle: null, estGroundBattlePhase: '', groundBattleTurn: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, lastDetailLevel: 0, estGroundBattle: null, estGroundBattlePhase: '', groundBattleTurn: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '', estDefenderTurn: 0, estIndustryTurn: 0, estSource: '', estConfidence: 0, estSourceTurn: 0, estScaleTurn: 0 });
   // 情報公開範囲第3段階: 推定は正確値を残さず帯の中点だけを記録する。
   const intelBandMid = (value, bands) => {
     const v = Math.max(0, Number(value) || 0);
@@ -426,6 +426,12 @@
     out.observedDefenses = Array.isArray(raw.observedDefenses)
       ? raw.observedDefenses.filter((k) => typeof k === 'string').map((k) => cleanIntelText(k, 40)).slice(0, 8) : [];
     out.combatReportText = cleanIntelText(raw.combatReportText, 200);
+    out.estDefenderTurn = turnOf(raw.estDefenderTurn);
+    out.estIndustryTurn = turnOf(raw.estIndustryTurn);
+    out.estSource = cleanIntelText(raw.estSource);
+    out.estConfidence = Math.max(0, Math.min(3, Math.floor(Number(raw.estConfidence)) || 0));
+    out.estSourceTurn = turnOf(raw.estSourceTurn);
+    out.estScaleTurn = turnOf(raw.estScaleTurn);
     return out;
   }
   function ensureBaseIntel(base) {
@@ -464,6 +470,8 @@
       snap.dockyardActivityLv = null; snap.dockyardActivityTurn = 0;
       snap.estGroundBattle = null; snap.estGroundBattlePhase = ''; snap.groundBattleTurn = 0;
       snap.combatReportText = '';
+      snap.estDefenderTurn = 0; snap.estIndustryTurn = 0;
+      snap.estSource = ''; snap.estConfidence = 0; snap.estSourceTurn = 0;
     });
   }
   // 造船工廠の所在が観測者に判明しているか。自軍・同盟は正確、公知の有名軍港は初期判明、
@@ -520,6 +528,11 @@
       : scaleMidWithError(airFacilityLvOf(base), errModel.mul, noiseOf('airbaseScale'));
     snap.estPortLv = opts.noRandomEstimate ? scaleMid(base.portLv || 0)
       : scaleMidWithError(base.portLv || 0, errModel.mul, noiseOf('portScale'));
+    snap.estScaleTurn = turn;
+    // 通常偵察でも出所・信頼度を更新し、古い任務出所を残さない（監査2026-12-28）
+    snap.estSource = opts.spotterName || '偵察部隊';
+    snap.estConfidence = lv >= 2 ? 3 : 2;
+    snap.estSourceTurn = turn;
     // 第3段階: 守備・沿岸防御・工業は帯の中点だけを記録する（正確値は残さない）。
     // 帯化前に推定誤差を加えるため、真値の帯とはずれる場合がある（2026-12-26）。
     const defenderMen = (base.groundUnits || [])
@@ -536,6 +549,7 @@
     snap.estIndustryLv = intelBandWithError(
       Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0),
       INTEL_BANDS.industry, errModel.airRate, noiseOf('industry'), drawOf('industryFalse'));
+    snap.estDefenderTurn = turn; snap.estIndustryTurn = turn;
     if (Number.isFinite(opts.berthedShipCount)) {
       snap.estBerthedShips = intelBandWithError(opts.berthedShipCount, INTEL_BANDS.berthed,
         errModel.airRate, noiseOf('berthed'), drawOf('berthedFalse'));
@@ -717,6 +731,12 @@
     };
     const blend = (snapVal, priorVal) => Number.isFinite(snapVal)
       ? snapVal * freshness + priorVal * (1 - freshness) : priorVal;
+    // 守備・工業は項目別確認ターンで鮮度を測る（諜報任務の範囲限定記録で
+    // 他項目の鮮度を水増ししない。2026-12-28）
+    const fieldFresh = (fieldTurn) => inspected
+      ? intelFreshnessWeight(intelAgeTurns(fieldTurn || snap.lastTurn, turn)) : 0;
+    const blendAt = (snapVal, priorVal, f) => Number.isFinite(snapVal)
+      ? snapVal * f + priorVal * (1 - f) : priorVal;
     const detailLevel = inspected ? (snap.detailLevel || 0) : 0;
     const uncertainty = inspected
       ? Math.min(1, (1 - freshness) * 0.7 + (detailLevel >= 2 ? 0.12 : 0.25) * freshness)
@@ -727,16 +747,16 @@
     const airAge = inspected ? intelAgeTurns(snap.estAirTurn || snap.lastTurn, turn) : Infinity;
     return {
       friendly: false, inspected, detailLevel, ageTurns: age, freshness, uncertainty,
-      defMen: Math.round(blend(snap?.estDefenderMen, prior.defMen)),
-      coastal: Math.round(blend(snap?.estCoastalDefense, prior.coastal)),
-      portLv: blend(snap?.estPortLv, portScale),
-      airbaseLv: blend(snap?.estAirbaseLv, airScale),
+      defMen: Math.round(blendAt(snap?.estDefenderMen, prior.defMen, fieldFresh(snap?.estDefenderTurn))),
+      coastal: Math.round(blendAt(snap?.estCoastalDefense, prior.coastal, fieldFresh(snap?.estDefenderTurn))),
+      portLv: blendAt(snap?.estPortLv, portScale, fieldFresh(snap?.estScaleTurn)),
+      airbaseLv: blendAt(snap?.estAirbaseLv, airScale, fieldFresh(snap?.estScaleTurn)),
       // 潜在上限も正確値でなく規模帯だけ（真値漏れ残課題2026-12-28）。
       // 水上機専用か否かは推定では持たず、飛行場化の余地あり得る側に倒す
       estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
       estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane'
         || airFacilityLvOf(base) > 0) ? scaleMid(base.maxAirbaseLv || airFacilityLvOf(base)) : 0,
-      industrySum: blend(snap?.estIndustryLv, prior.industrySum),
+      industrySum: blendAt(snap?.estIndustryLv, prior.industrySum, fieldFresh(snap?.estIndustryTurn)),
       airCount: Math.round(blend(snap?.estAirCount, prior.airCount)),
       berthedShips: Math.round(Number.isFinite(snap?.estBerthedShips)
         ? snap.estBerthedShips * intelFreshnessWeight(intelAgeTurns(snap.estBerthedTurn || snap.lastTurn, turn))

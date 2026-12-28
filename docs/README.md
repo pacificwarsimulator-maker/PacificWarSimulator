@@ -383,3 +383,6 @@
 
 - [intelligence-war-implementation-2026-12-28.md](intelligence-war-implementation-2026-12-28.md)
 - [intelligence-war-implementation-audit-2026-12-28.md](intelligence-war-implementation-audit-2026-12-28.md)
+- [intelligence-missions-history-2026-12-28.md](intelligence-missions-history-2026-12-28.md)
+- [intelligence-missions-implementation-2026-12-28.md](intelligence-missions-implementation-2026-12-28.md)
+- [intelligence-missions-audit-2026-12-28.md](intelligence-missions-audit-2026-12-28.md)

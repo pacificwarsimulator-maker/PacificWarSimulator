@@ -746,9 +746,13 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
               const hi = names[Math.min(3, lv + (aw ? 1 : 0))];
               parts.push(`航空脅威推定: ${lo === hi ? lo : `${lo}〜${hi}`}`);
             }
-            return parts.length
+            const srcSnap = b.intel?.[playerSide];
+            const srcAge = srcSnap?.estSourceTurn ? curTurn - srcSnap.estSourceTurn : Infinity;
+            const srcHtml = srcSnap?.estSource && srcAge <= 5
+              ? `<div style="margin-top:2px;font-size:9.5px;color:#9bc5e8;">[情報源] ${srcSnap.estSource}（信頼度${srcSnap.estConfidence || 1}・${srcAge === 0 ? '今ターン' : `${srcAge}ターン前`}）</div>` : '';
+            return (parts.length
               ? `<div style="margin-top:4px;font-size:9.5px;color:#fda4af;">[推定・誤差あり] ${parts.join('／')}（${ageText}${widen ? '・古いため幅を持たせています' : ''}）</div>`
-              : '';
+              : '') + srcHtml;
           })()
           + landingGuideHtml
           + `<div class="base-fog-note">備蓄・産業施設・駐留部隊・在泊艦艇・未判明の造船工廠は、偵察しないと分かりません。</div>`
