@@ -365,3 +365,7 @@
 - [maintainability-remaining-audit-2026-12-28.md](maintainability-remaining-audit-2026-12-28.md)
 
 - [battle-report-claim-level-2026-12-28.md](battle-report-claim-level-2026-12-28.md)
+
+- [repair-timing-asymmetry-2026-12-28.md](repair-timing-asymmetry-2026-12-28.md)
+
+- [solomon-battle-report-texts-2026-12-28.md](solomon-battle-report-texts-2026-12-28.md)

@@ -32,7 +32,7 @@
     ['iron', '鉄（鋼材）', '鉄鋼', 'industry', true, '△'],
     ['bauxite', 'ボーキサイト', 'ボ鉱', 'industry', false, '●'],
     ['aluminum', 'アルミニウム', 'アルミ', 'industry', true, '○'],
-    ['cement', 'セメント', 'セメ', 'industry', false, '□'],
+    ['cement', 'セメント', 'セメント', 'industry', false, '□'],
     ['coal', '石炭', '石炭', 'industry', false, '◆'],
     ['machineTools', '工作機械', '工作機械', 'industry', true, '⚙'],
     ['ammo', '弾薬', '弾薬', 'logistics', true, '▲'],

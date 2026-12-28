@@ -366,6 +366,24 @@ try {
     && groundSrc3.includes('部隊・命令詳細は不明')
     && tacAiSrc3b.includes('battleState.currentTurn || turn'),
     JSON.stringify({ scale2: api.scaleMidWithError(2, 0.3, 0.5) }));
+  // 戦況報告文精査（2026-12-28）: 主語・述語を一括整形し、ゼロ件・損傷のみ・
+  // 廃棄のみでも文がねじれない。敵は概数申告＋損傷の有無まで。
+  const airClause = globalThis.SolomonAircraft?.formatAirLossClause;
+  const airSrcReport = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
+  const shipsSrcReport = fs.readFileSync(path.join(root, 'data/ships.js'), 'utf8');
+  check('戦況報告文: 航空損害文の敵味方・ゼロ件・損傷のみが成立する',
+    typeof airClause === 'function'
+    && airClause('自軍攻撃隊', 0, 0, true) === '自軍攻撃隊に損失はなかった'
+    && airClause('自軍直掩機', 1, 0, true) === '自軍直掩機は1機を喪失'
+    && airClause('自軍直掩機', 0, 2, true, 1) === '自軍直掩機は廃棄1機・損傷2機'
+    && airClause('敵攻撃隊', 0, 0, false) === '敵攻撃隊の損失は確認されなかった'
+    && airClause('敵攻撃隊', 0, 3, false) === '敵攻撃隊に損傷機もある模様（喪失は未確認）'
+    && /敵攻撃隊は.+機を喪失したと推定。損傷機もある模様/.test(airClause('敵攻撃隊', 5, 2, false))
+    && !airSrcReport.includes('滑走路破壊は無効')
+    && !shipsSrcReport.includes('滑走路破壊は無効')
+    && !shipsSrcReport.includes('敵水際陣地は制圧状態（反撃火力大幅低下中）')
+    && shipsSrcReport.includes('自軍水際陣地は制圧状態'),
+    JSON.stringify({ enemy: airClause?.('敵攻撃隊', 5, 2, false) }));
   const estFresh = api.estimateBaseForObserver(sing3, 'JP', st3.currentTurn || 1);
   const estStale = api.estimateBaseForObserver(sing3, 'JP', (st3.currentTurn || 1) + 6);
   check('情報公開第3段階: 鮮度で不確実性が増し工廠稼働は期限切れで不明',

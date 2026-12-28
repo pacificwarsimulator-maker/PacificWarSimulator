@@ -2594,6 +2594,17 @@ try {
     rLight.destroyed === 0 && rLight.damaged === 10 && rLight.light === 10 && rLight.heavy === 0
     && bLight.airUnits.zero_52 === 0 && logiDR.airRepairQueueCount(bLight) === 10
     && logiDR.baseAirHeldCount(bLight) === 10);
+  // 非対称是正2026-12-28: 新規損傷は直後のターン開始では点検・搬入のみで
+  // 進まず（容量・部品も消費しない）、その次から修理が進む
+  check('修理タイミング: 新規損傷はfresh刻印付きで次ターン復帰見込み0',
+    bLight.airRepairQueue.every((e) => e.fresh === true)
+    && logiDR.airRepairNextTurnReturnCount(bLight) === 0);
+  const logsFreshDR = logiDR.processAirRepairTurn([bLight], 'JP');
+  check('修理タイミング: 直後のターン開始では小破も復帰せず部品も消費しない',
+    bLight.airUnits.zero_52 === 0 && logiDR.airRepairQueueCount(bLight) === 10
+    && bLight.aluminum === 10 && logsFreshDR.length === 0
+    && bLight.airRepairQueue.every((e) => !e.fresh)
+    && logiDR.airRepairNextTurnReturnCount(bLight) === 3);
   const logsDR = logiDR.processAirRepairTurn([bLight], 'JP');
   check('損傷修理: 同時修理上限（Lv1=3機）で小破が1ターン復帰しアルミを消費',
     bLight.airUnits.zero_52 === 3 && logiDR.airRepairQueueCount(bLight) === 7
@@ -2686,6 +2697,25 @@ try {
   check('損傷修理監査: 次ターン復帰見込みは整備能力と部品で頭打ち',
     nextAl2 === 2 && logiDR.airRepairNextTurnReturnCount(bNext) === 3
     && bNext.aluminum === 10 && logiDR.airRepairQueueCount(bNext) === 11);
+  // 艦上も同じ: 新規損傷の直後のターン開始では進まない
+  const shipFreshDR = { name: '試験艦', classKey: 'akagi_cv', airUnits: {}, airSpareParts: { aluminum: 9, iron: 9 } };
+  logiDR.enqueueAirRepairDamage(shipFreshDR, { zero_52: 4 }, 'ship', () => 0.01, { owner: 'JP' });
+  const shipNextFreshDR = logiDR.shipAirRepairNextTurnReturnCount(shipFreshDR);
+  logiDR.processShipAirRepairTurn([{ owner: 'JP', ships: [shipFreshDR] }], [], 'JP');
+  const shipAfterFreshDR = (shipFreshDR.airUnits.zero_52 || 0);
+  logiDR.processShipAirRepairTurn([{ owner: 'JP', ships: [shipFreshDR] }], [], 'JP');
+  check('修理タイミング: 艦上小破も直後のターン開始では復帰せず次で全機復帰',
+    shipNextFreshDR === 0 && shipAfterFreshDR === 0
+    && shipFreshDR.airUnits.zero_52 === 4 && !shipFreshDR.airRepairQueue);
+  // freshと非freshは正規化で混ざらない（旧セーブは刻印なし=従来どおり）
+  const bFreshMix = { airUnits: {}, airRepairQueue: [
+    { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 2, started: false, fresh: true },
+    { key: 'zero_52', severity: 'light', turnsLeft: 1, count: 3, started: false }] };
+  logiDR.normalizeAirRepairQueue(bFreshMix);
+  check('修理タイミング: fresh刻印は正規化で保持され非freshと集約されない',
+    bFreshMix.airRepairQueue.length === 2
+    && bFreshMix.airRepairQueue.some((e) => e.fresh === true && e.count === 2)
+    && bFreshMix.airRepairQueue.some((e) => !e.fresh && e.count === 3));
   // 少数配備上限: 修理中機も納入済み保有として数える（台帳種付けでも）
   const worldDR = globalThis.SolomonStrategicWorld;
   const stLimited = { bases: [{ owner: 'JP', airUnits: { zero_52: 2 },

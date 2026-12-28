@@ -887,14 +887,14 @@
     if (pursuers.length) {
       const pursuitLoss = Math.round(menOf(retreating) * 0.035 * terrain.retreatLoss * scale * (0.8 + rngRandom() * 0.4));
       const lost = damageUnits(retreating, pursuitLoss, 5 * scale, { retreat: 1 });
-      if (showLog && lost > 0) logs.push(`【追撃】後退する${ownerLabel(side)}部隊は追撃を受け、${menText(side, lost, 'claimMenPursuit')}を失ったと推定。`);
+      if (showLog && lost > 0) logs.push(`【追撃】後退する${ownerLabel(side)}部隊は追撃を受け、${menText(side, lost, 'claimMenPursuit')}を失った${isAllied(side, playerSide) ? '' : 'と推定'}。`);
     }
     retreating.filter((u) => (u.manpower || 0) > 0).forEach((u) => {
       u.operationOrder = 'wait'; u.operationOrderSource = 'auto'; u.reserve = false;
     });
     applyRetreatMarch(retreating, route, battleState, side);
     if (showLog) logs.push(route
-      ? `【後退】${ownerLabel(side)}部隊は${route.dst.short}へ後退を開始した${isAllied(side, playerSide) && route.congestion > 1.05 ? `（退路渋滞で所要約${Math.round(route.congestion * 100)}%）` : ''}。`
+      ? `【後退】${ownerLabel(side)}部隊は${isAllied(side, playerSide) ? `${route.dst.short}へ` : '後方へ'}後退を開始した${isAllied(side, playerSide) && route.congestion > 1.05 ? `（退路渋滞で所要約${Math.round(route.congestion * 100)}%）` : isAllied(side, playerSide) ? '' : '模様'}。`
       : `【後退不能】${ownerLabel(side)}部隊には同盟拠点への退路がない。`);
     if (!route) damageUnits(retreating, Math.round(menOf(retreating) * 0.08 * terrain.retreatLoss * scale), 12 * scale, { retreat: 1 });
   };
@@ -1038,18 +1038,18 @@
         const extras = ownBase ? [...baseDamage.destroyed, baseDamage.fortText, baseDamage.mineText].filter(Boolean)
           : [baseDamage.destroyed.length ? '集積所・施設へ被害確認' : '', baseDamage.fortText ? '要塞へ被害確認' : '', baseDamage.mineText ? '地雷原へ被害確認' : ''].filter(Boolean);
         const ammoText = isAllied(plan.side, playerSide) ? `弾薬消費${Math.round(ammoNeed * ammoRatio)}/${ammoNeed}${ammoRatio < 1 ? '（不足で効果低下）' : ''}。` : '';
-        logs.push(`【砲撃・${base.short}】${ownerLabel(plan.side)}砲兵が直接戦闘を避けて砲撃。${ownerLabel(enemySide)}側に${menText(enemySide, lost, 'claimMenBombard')}の損害（推定）と組織率低下${extras.length ? `、${extras.join('・')}` : ''}。${ammoText}`);
+        logs.push(`【砲撃・${base.short}】${ownerLabel(plan.side)}砲兵が直接戦闘を避けて砲撃した。${lost > 0 ? `${ownerLabel(enemySide)}側に${menText(enemySide, lost, 'claimMenBombard')}の損害${isAllied(enemySide, playerSide) ? '' : '（推定）'}と部隊の混乱` : `${ownerLabel(enemySide)}側の損害は確認されなかった`}${extras.length ? `、${extras.join('・')}` : ''}。${ammoText}`);
       }
 
       if (enemyCounterPower <= 0 && bombardPlans.some((p) => p.side === enemySide) && showLog) {
         // 敵砲兵自身が砲撃命令で応射している場合、その火力は敵側の砲撃計画で解決済み（二重発砲させない）
-        logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵は砲撃命令で応射中（損害は${ownerLabel(enemySide)}側の砲撃として解決）。`);
+        logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵も砲撃で応射している。`);
       }
       if (enemyCounterPower > 0) {
         const counterLossRaw = Math.min(menOf(plan.units) * 0.12, enemyCounterPower * 0.30 * scale * (0.85 + rngRandom() * 0.3));
         const counterLost = damageUnits(plan.units, Math.round(counterLossRaw), Math.min(12, (2 + enemyCounterPower / 70) * scale), { bombard: 1 });
         report.counterBattery.push({ side: enemySide, targetSide: plan.side, power: Math.round(enemyCounterPower), loss: counterLost });
-        if (showLog) logs.push(`【対抗射撃】${ownerLabel(enemySide)}砲兵が砲撃部隊へ反撃し、${menText(plan.side, counterLost, 'claimMenCounter')}の損害（推定）と砲撃制圧を与えた。`);
+        if (showLog) logs.push(counterLost > 0 ? `【対抗射撃】${ownerLabel(enemySide)}砲兵が砲撃部隊へ反撃し、${ownerLabel(plan.side)}側に${menText(plan.side, counterLost, 'claimMenCounter')}の損害${isAllied(plan.side, playerSide) ? '' : '（推定）'}を与えた。` : `【対抗射撃】${ownerLabel(enemySide)}砲兵が砲撃部隊へ反撃したが、${ownerLabel(plan.side)}側の損害は確認されなかった。`);
       }
 
       const friendlyNow = plan.isAttacker ? attNow : defNow;
@@ -1063,7 +1063,7 @@
         const lossRaw = Math.min(bombardMen * 0.20, counterattackPower * 0.045 * vulnerability * scale * (0.85 + rngRandom() * 0.3));
         const lostCounter = damageUnits(plan.units, Math.round(lossRaw), Math.min(18, (5 + vulnerability * 9) * scale), { bombard: 1 });
         report.counterattack.push({ side: enemySide, targetSide: plan.side, screenRatio, loss: lostCounter });
-        if (showLog) logs.push(`【逆襲】掩護歩兵が不足する${ownerLabel(plan.side)}砲兵へ${ownerLabel(enemySide)}歩兵・機甲が逆襲し、${menText(plan.side, lostCounter, 'claimMenCounterattack')}の損害（推定）を与えた。砲撃には歩兵などの掩護が必要。`);
+        if (showLog) logs.push(lostCounter > 0 ? `【逆襲】掩護歩兵が不足する${ownerLabel(plan.side)}砲兵へ${ownerLabel(enemySide)}歩兵・機甲が逆襲し、${menText(plan.side, lostCounter, 'claimMenCounterattack')}の損害${isAllied(plan.side, playerSide) ? '' : '（推定）'}を与えた。砲撃には歩兵などの掩護が必要。` : `【逆襲】掩護歩兵が不足する${ownerLabel(plan.side)}砲兵へ${ownerLabel(enemySide)}歩兵・機甲が逆襲したが、損害は確認されなかった。砲撃には歩兵などの掩護が必要。`);
       }
     });
 
@@ -1118,7 +1118,7 @@
       const defLost = damageUnits(defNow, Math.round(menOf(defNow) * defLossRate),
         Math.min(20, (3 + attShare * 11 + encircleFactor * 7) * phaseOrgMul * terrain.orgLoss * scale), { attack: 1, encircle: 0.85, defense: 0.68, bombard: 1.15, wait: 0.9, retreat: 0.4 });
       report.direct = { attPower: Math.round(attPower), defPower: Math.round(defPower), attLoss: attLost, defLoss: defLost, encircleFactor, attShare };
-      if (showLog) logs.push(`【直接戦闘・${base.short}】${ownerLabel(attSide)}側損害${menText(attSide, attLost, 'claimMenDirectAtt')}／${ownerLabel(defSide)}側損害${menText(defSide, defLost, 'claimMenDirectDef')}（推定・地形:${terrain.label}${encircleFactor ? '・包囲圧力あり' : ''}${mineLoss ? `・地雷損害${menText(attSide, mineLoss, 'claimMenMine')}` : ''}）。`);
+      if (showLog) logs.push(`【直接戦闘・${base.short}】${ownerLabel(attSide)}側の損害は${attLost > 0 ? `${menText(attSide, attLost, 'claimMenDirectAtt')}${isAllied(attSide, playerSide) ? '' : '（推定）'}` : '確認されず'}、${ownerLabel(defSide)}側の損害は${defLost > 0 ? `${menText(defSide, defLost, 'claimMenDirectDef')}${isAllied(defSide, playerSide) ? '' : '（推定）'}` : '確認されなかった'}（地形:${terrain.label}${encircleFactor ? '・包囲圧力あり' : ''}${mineLoss ? `・うち地雷損害${menText(attSide, mineLoss, 'claimMenMine')}` : ''}）。`);
       if (defNow.length && (base.ammo || 0) > 0) base.ammo = Math.max(0, base.ammo - Math.min(base.ammo, Math.max(3, Math.round(menOf(defNow) * 0.006 * scale))));
     } else if (showLog && bombardPlans.length) {
       logs.push(`【直接戦闘回避】${base.short}では砲撃戦のみが行われ、歩兵同士の直接戦闘は起きなかった。`);
@@ -1148,14 +1148,14 @@
     if (!attAssault.length && breakthrough > 49 && report.breakthroughBefore <= 49) breakthrough = 49;
     if (showLog && (directAttShare != null || breakthroughDelta !== 0)) {
       const phase = getBreakthroughPhase(breakthrough);
-      logs.push(`【戦況・${base.short}】${phase.label}と推定。`);
+      logs.push(`【戦況・${base.short}】${base.short}の戦況は「${phase.label}」と推定される。`);
     }
 
     return { breakthrough, breakthroughDelta, directOrders };
   }
 
   function battlePhaseReserve(ctx, st) {
-    const { ownerLabel, logs, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, profileOf, damageUnits, playerSide, isAllied } = ctx;
+    const { base, ownerLabel, logs, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, profileOf, damageUnits, playerSide, isAllied } = ctx;
     const menText = (side, n, kind = 'claimMenGround') => isAllied(side, playerSide) ? `${n.toLocaleString()}名` : (global.SolomonLogistics?.approxMenText?.(n, kind ? { observer: playerSide, eraYear: ctx.battleState?.eraYear, turn: currentTurn, key: ctx.base?.id, kind } : undefined) || '多数');
     let breakthrough = st.breakthrough;
     const { currentSides, directOrders, breakthroughDelta } = st;
@@ -1194,7 +1194,8 @@
         u.orgPct = Math.max(0, (u.orgPct ?? 100) - 8 * scale);
       });
       report.reserve.push({ side, isDefender: isDefenderSide, men: reserveMen, enemyLoss: lost, breakthroughChange });
-      if (showLog) logs.push(`【予備隊投入】${ownerLabel(side)}予備隊${menText(side, reserveMen, null)}が逆襲し、敵に${menText(isDefenderSide ? attSide : defSide, lost, 'claimMenReserve')}の損害（推定）を与えた。戦況は${getBreakthroughPhase(breakthrough).label}と推定。`);
+      const reserveTargetSide = isDefenderSide ? attSide : defSide;
+      if (showLog) logs.push(`【予備隊投入】${ownerLabel(side)}予備隊${menText(side, reserveMen, null)}が逆襲し、${lost > 0 ? `${ownerLabel(reserveTargetSide)}側に${menText(reserveTargetSide, lost, 'claimMenReserve')}の損害${isAllied(reserveTargetSide, playerSide) ? '' : '（推定）'}を与えた` : `${ownerLabel(reserveTargetSide)}側の損害は確認されなかった`}。${base.short}の戦況は「${getBreakthroughPhase(breakthrough).label}」と推定される。`);
       return true;
     };
     ({ att: attNow, def: defNow } = currentSides());
@@ -1206,7 +1207,7 @@
   }
 
   function battlePhaseRecoveryAndCapture(ctx, st) {
-    const { base, battleState, logistics, ownerLabel, isAllied, logs, combatMarkers, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, occupationMenOf } = ctx;
+    const { base, battleState, logistics, ownerLabel, isAllied, logs, combatMarkers, terrain, currentTurn, report, scale, attSide, defSide, showLog, orderOf, menOf, orgOf, occupationMenOf, playerSide } = ctx;
     let breakthrough = st.breakthrough;
     const { currentSides, breakthroughDelta, attackerReserveCommitted } = st;
     const baseList = battleState?.bases || logistics?.bases || [];
@@ -1252,7 +1253,7 @@
       if (route && !encircled) {
         applyRetreatMarch(attNow, route, battleState, attSide);
         base.groundBattle = null;
-        if (showLog) logs.push(`【攻勢頓挫・後退】${ownerLabel(attSide)}部隊は組織率低下により${route.dst.short}へ後退した${route.congestion > 1.05 ? `（退路渋滞で所要約${Math.round(route.congestion * 100)}%）` : ''}。`);
+        if (showLog) logs.push(`【攻勢頓挫・後退】${ownerLabel(attSide)}部隊は組織の混乱により${isAllied(attSide, playerSide) ? `${route.dst.short}へ` : '後方へ'}後退した${isAllied(attSide, playerSide) && route.congestion > 1.05 ? '（退路が混雑し、所要時間が増えている）' : ''}。`);
       } else {
         base.groundUnits = (base.groundUnits || []).filter((u) => !attNow.includes(u));
         base.groundBattle = null;

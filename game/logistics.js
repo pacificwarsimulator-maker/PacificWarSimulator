@@ -135,7 +135,7 @@
     { key: 'iron', label: '鉄（鋼材）', short: '鉄鋼', icon: '△' },
     { key: 'bauxite', label: 'ボーキサイト', short: 'ボ鉱', icon: '●' },
     { key: 'aluminum', label: 'アルミニウム', short: 'アルミ', icon: '○' },
-    { key: 'cement', label: 'セメント', short: 'セメ', icon: '□' },
+    { key: 'cement', label: 'セメント', short: 'セメント', icon: '□' },
     { key: 'coal', label: '石炭', short: '石炭', icon: '◆' },
     { key: 'machineTools', label: '工作機械', short: '工作機械', icon: '⚙' },
     { key: 'ammo', label: '弾薬', short: '弾薬', icon: '▲' },
@@ -1077,6 +1077,9 @@
   // 2026-12-28 基地損傷廃棄枠）。整備能力は同時修理 2＋飛行場Lv 機、小破優先。
   // 表示名は小破・中破（内部severityは light/heavy のままセーブ互換）。
   // 部品は着手時に消費し、不足時は着手待ち（容量は他の機へ回す）。
+  // 新規損傷には fresh 刻印を付け、直後のターン開始では点検・搬入のみで
+  // 修理を進めない（即時解決の艦砲射撃で小破のダウンタイムが0になる
+  // 非対称の是正。2026-12-28）。刻印は最初の修理進行で外れる。
   const AIR_REPAIR_BALANCE = Object.freeze({
     killShare: 0.65, damageShare: 1.05,
     // 基地帰還損傷の内訳（2026-12-28）: 小破60%／中破30%／廃棄10%。
@@ -1147,11 +1150,13 @@
       // 中破は着手時に1ターン進むため残り4の着手済み・残り1の未着手は生じない。
       let started = e.started === true && (e.severity === 'light' || e.severity === 'heavy');
       const shipTransferred = e.shipTransferred === true;
-      if (severity === 'light' && !shipTransferred) started = false;
+      const fresh = e.fresh === true;
+      if (fresh && !(shipTransferred && severity === 'light')) started = false;
+      else if (severity === 'light' && !shipTransferred) started = false;
       else if (started && turnsLeft >= heavyTurnsMax) started = false;
       else if (!started && turnsLeft < heavyTurnsMin) turnsLeft = heavyTurnsMin;
-      const id = `${e.key}|${severity}|${turnsLeft}|${started ? 1 : 0}|${shipTransferred ? 1 : 0}`;
-      const cur = merged.get(id) || { key: e.key, severity, turnsLeft, count: 0, started, ...(shipTransferred ? { shipTransferred: true } : {}) };
+      const id = `${e.key}|${severity}|${turnsLeft}|${started ? 1 : 0}|${shipTransferred ? 1 : 0}|${fresh ? 1 : 0}`;
+      const cur = merged.get(id) || { key: e.key, severity, turnsLeft, count: 0, started, ...(shipTransferred ? { shipTransferred: true } : {}), ...(fresh ? { fresh: true } : {}) };
       cur.count += count;
       merged.set(id, cur);
     }
@@ -1179,12 +1184,13 @@
     const planes = [];
     base.airRepairQueue.forEach((e) => {
       const n = airCountOf(e?.count);
-      for (let i = 0; i < n; i++) planes.push({ severity: e.severity === 'heavy' ? 'heavy' : 'light', turnsLeft: Number(e.turnsLeft) || 1, started: e.started === true });
+      for (let i = 0; i < n; i++) planes.push({ severity: e.severity === 'heavy' ? 'heavy' : 'light', turnsLeft: Number(e.turnsLeft) || 1, started: e.started === true, fresh: e.fresh === true });
     });
     planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
     let capLeft = airRepairCapacityOf(base), done = 0;
     const stock = {};
     planes.forEach((pl) => {
+      if (pl.fresh) return; // 直後のターン開始は点検・搬入のみで復帰しない
       if (capLeft <= 0) return;
       if (!pl.started) {
         const cost = airRepairCostOf(pl.severity);
@@ -1240,8 +1246,8 @@
         const turnsLeft = light ? AIR_REPAIR_BALANCE.lightTurns
           : AIR_REPAIR_BALANCE.heavyTurnsMin + Math.floor(rng() * (AIR_REPAIR_BALANCE.heavyTurnsMax - AIR_REPAIR_BALANCE.heavyTurnsMin + 1));
         if (light) { result.light++; result.minor++; } else { result.heavy++; result.moderate++; }
-        const hit = queue.find((e) => e.key === k && e.severity === severity && e.turnsLeft === turnsLeft && !e.started);
-        if (hit) hit.count++; else queue.push({ key: k, severity, turnsLeft, count: 1, started: false });
+        const hit = queue.find((e) => e.key === k && e.severity === severity && e.turnsLeft === turnsLeft && !e.started && e.fresh === true);
+        if (hit) hit.count++; else queue.push({ key: k, severity, turnsLeft, count: 1, started: false, fresh: true });
       }
       if (lost > 0) { result.destroyed += lost; result.destroyedByKey[k] = lost; }
       if (hurt > 0) { result.damaged += hurt; result.damagedByKey[k] = hurt; }
@@ -1270,12 +1276,13 @@
       if (!queue.length) { delete b.airRepairPartsWarnTurn; return; }
       // 個別機へ展開して優先順に割り当てる（集約エントリの部分着手に対応）
       const planes = [];
-      queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started, shipTransferred: e.shipTransferred === true }); });
+      queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started, shipTransferred: e.shipTransferred === true, fresh: e.fresh === true }); });
       planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
       let capLeft = airRepairCapacityOf(b);
       const remaining = [], doneByKey = {};
       let done = 0, partsWaiting = 0;
       planes.forEach((pl) => {
+        if (pl.fresh) { pl.fresh = false; remaining.push(pl); return; } // 点検・搬入の1回分。容量・部品は消費しない
         if (capLeft <= 0) { remaining.push(pl); return; }
         if (!pl.started) {
           const cost = airRepairCostOf(pl.severity);
@@ -1300,8 +1307,8 @@
       // 残りを再集約して保存（空なら項目を消す）
       const merged = new Map();
       remaining.forEach((pl) => {
-        const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}|${pl.shipTransferred ? 1 : 0}`;
-        const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started, ...(pl.shipTransferred ? { shipTransferred: true } : {}) };
+        const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}|${pl.shipTransferred ? 1 : 0}|${pl.fresh ? 1 : 0}`;
+        const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started, ...(pl.shipTransferred ? { shipTransferred: true } : {}), ...(pl.fresh ? { fresh: true } : {}) };
         cur.count++; merged.set(id, cur);
       });
       const next = [...merged.values()];
@@ -1475,8 +1482,8 @@
         result.damaged++;
         if (light) { result.light++; result.minor++; } else { result.heavy++; result.moderate++; }
         queueTotal++;
-        const hit = queue.find((e) => e.key === k && e.severity === severity && e.turnsLeft === turnsLeft && !e.started);
-        if (hit) hit.count++; else queue.push({ key: k, severity, turnsLeft, count: 1, started: false });
+        const hit = queue.find((e) => e.key === k && e.severity === severity && e.turnsLeft === turnsLeft && !e.started && e.fresh === true);
+        if (hit) hit.count++; else queue.push({ key: k, severity, turnsLeft, count: 1, started: false, fresh: true });
       }
     });
     if (queue.length) holder.airRepairQueue = queue; else delete holder.airRepairQueue;
@@ -1621,10 +1628,11 @@
     let capLeft = shipAirRepairCapacityOf(ship), done = 0;
     const planes = [];
     queue.forEach((e) => {
-      for (let i = 0; i < e.count; i++) planes.push({ severity: e.severity, turnsLeft: e.turnsLeft, started: e.started });
+      for (let i = 0; i < e.count; i++) planes.push({ severity: e.severity, turnsLeft: e.turnsLeft, started: e.started, fresh: e.fresh === true });
     });
     planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
     planes.forEach((pl) => {
+      if (pl.fresh) return; // 直後のターン開始は点検・搬入のみ
       if (pl.severity === 'light') { if (pl.turnsLeft - 1 <= 0) done++; return; }
       if (capLeft <= 0) return;
       if (!pl.started) {
@@ -1656,13 +1664,14 @@
         if (!queue.length) return;
         if (shipApi && !shipApi.getShipEffectiveStats(ship).canOperateAircraft) return; // 発着不能艦は修理停止
         const planes = [];
-        queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started }); });
+        queue.forEach((e) => { for (let i = 0; i < e.count; i++) planes.push({ key: e.key, severity: e.severity, turnsLeft: e.turnsLeft, started: e.started, fresh: e.fresh === true }); });
         planes.sort((x, y) => (x.severity === y.severity ? x.turnsLeft - y.turnsLeft : x.severity === 'light' ? -1 : 1));
         let capLeft = shipAirRepairCapacityOf(ship);
         const stock = ensureShipAirSpareParts(ship);
         const remaining = [], doneByKey = {};
         let done = 0, partsWaiting = 0;
         planes.forEach((pl) => {
+          if (pl.fresh) { pl.fresh = false; remaining.push(pl); return; } // 点検・搬入の1回分
           if (pl.severity === 'light') {
             pl.turnsLeft--;
             if (pl.turnsLeft <= 0) { done++; doneByKey[pl.key] = (doneByKey[pl.key] || 0) + 1; }
@@ -1691,8 +1700,8 @@
         }
         const merged = new Map();
         remaining.forEach((pl) => {
-          const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}`;
-          const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started };
+          const id = `${pl.key}|${pl.severity}|${pl.turnsLeft}|${pl.started ? 1 : 0}|${pl.fresh ? 1 : 0}`;
+          const cur = merged.get(id) || { key: pl.key, severity: pl.severity, turnsLeft: pl.turnsLeft, count: 0, started: pl.started, ...(pl.fresh ? { fresh: true } : {}) };
           cur.count++; merged.set(id, cur);
         });
         const next = [...merged.values()];
@@ -1759,8 +1768,8 @@
       b.runwayDamage = Math.max(0, prev - repairPts);
       if (b.owner === playerSide) {
         if (b.runwayDamage === 0) logs.push(`【滑走路復旧完了】${b.name}の設営隊が滑走路の修復を完了しました！`);
-        else if (prev >= 90 && b.runwayDamage < 90) logs.push(`【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、戦闘機のみ緊急発進が可能になりました。`);
-        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`【滑走路応急復旧】${b.name}の滑走路被害が${b.runwayDamage}%まで回復し、小型攻撃機・偵察機の発着が可能になりました。`);
+        else if (prev >= 90 && b.runwayDamage < 90) logs.push(`【滑走路応急復旧】${b.name}の滑走路は「${runwayDamageBandLabel(b.runwayDamage)}」まで回復し、戦闘機のみ緊急発進が可能になりました。`);
+        else if (prev >= 80 && b.runwayDamage < 80) logs.push(`【滑走路応急復旧】${b.name}の滑走路は「${runwayDamageBandLabel(b.runwayDamage)}」まで回復し、小型攻撃機・偵察機の発着が可能になりました。`);
       }
     });
     return logs;
@@ -3186,8 +3195,8 @@
     // 占領付随ログ（脱出/破壊機数・接収量・鹵獲内訳）は自軍・同盟が
     // 関与する場合だけ概数で出す。占領完了自体の公開は既存意図として維持。
     const playerSideCap = battleState?.playerSide || 'JP';
-    const capInvolved = [winnerSide, prevOwner].some((o) => o === playerSideCap
-      || isAlliedFaction(o, playerSideCap));
+    const winnerFriendly = winnerSide === playerSideCap || isAlliedFaction(winnerSide, playerSideCap);
+    const prevFriendly = prevOwner === playerSideCap || isAlliedFaction(prevOwner, playerSideCap);
     const approxQty = (v) => v < 10 ? '少量' : `約${Math.round(v / 10) * 10}`;
     // 占領は交戦中（または無主拠点）のみ。敵対・平時進駐では所有権は移らない
     if (prevOwner !== 'NEUTRAL' && prevOwner !== winnerSide
@@ -3203,8 +3212,10 @@
         if (escCnt > 0 && rescueBase) { airApi?.initBaseAirUnits?.(rescueBase); rescueBase.airUnits[k] = (rescueBase.airUnits[k] || 0) + escCnt; escaped += escCnt; }
         destroyed += cnt - escCnt; base.airUnits[k] = 0;
       });
-      if (escaped > 0 && capInvolved) logs.push(`・${base.short}の残存航空機${approxAirLossText(escaped)}が${rescueBase.short}へ緊急脱出しました。`);
-      if (destroyed > 0 && capInvolved) logs.push(`・逃げ遅れた敵機${approxAirLossText(destroyed)}は地上自爆・破壊されました。`);
+      if (escaped > 0 && prevFriendly) logs.push(`・${base.short}の自軍残存航空機${escaped}機が${rescueBase.short}へ緊急脱出した。`);
+      else if (escaped > 0 && winnerFriendly) logs.push(`・${base.short}の敵残存航空機${approxAirLossText(escaped)}が緊急脱出した模様（脱出先は不明）。`);
+      if (destroyed > 0 && prevFriendly) logs.push(`・逃げ遅れた自軍機${destroyed}機は、地上で自爆・破壊した。`);
+      else if (destroyed > 0 && winnerFriendly) logs.push(`・逃げ遅れた敵機${approxAirLossText(destroyed)}は、地上で自爆・破壊された模様。`);
     }
 
     if (prevOwner !== 'NEUTRAL') {
@@ -3212,7 +3223,7 @@
       const resKeys = is12ResourceBase(base) ? getAllResourceTypes().map((r) => r.key) : SUPPLY_TYPES.map((s) => s.key);
       resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * 0.55); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${approxQty(kept)}`); } });
       syncBaseFuelTotal(base);
-      if (capturedItems.length && capInvolved) logs.push(`・拠点内の集積物資を接収（${capturedItems.join('・')}）。`);
+      if (capturedItems.length && winnerFriendly) logs.push(`・拠点内の集積物資を接収した（${capturedItems.join('・')}）。`);
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
     }
 
@@ -3296,7 +3307,7 @@
         if (received > 0 && battleState) {
           Object.entries(receivedEq).forEach(([k, v]) => global.SolomonStrategicWorld?.commitLimitedCap?.(battleState, 'CCP', 'ground', k, v));
         }
-        if (received > 0 && capInvolved) logs.push(`・共産党軍が鹵獲装備${approxQty(received)}門/両（${Object.entries(receivedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${approxQty(v)}`).join('・')}）を接収しました。`);
+        if (received > 0 && winnerFriendly) logs.push(`・共産党軍が鹵獲装備${approxQty(received)}門/両（${Object.entries(receivedEq).map(([k, v]) => `${groundTypes[k]?.name || k}×${approxQty(v)}`).join('・')}）を接収しました。`);
       }
     }
 
@@ -3668,7 +3679,7 @@
         }
       });
       if ((damaged.length || aircraftLost) && (f.owner === playerSide || isAlliedFaction(f.owner, playerSide))) {
-        logs.push(`【荒天損傷】${f.short}は${wx.hazardStormLabel || wx.stormLabel || '台風'}の暴風域中心付近を航行し、${damaged.length ? `${damaged.slice(0, 4).join('・')}${damaged.length > 4 ? `ほか${damaged.length - 4}隻` : ''}に損傷` : '艦艇損傷なし'}${aircraftLost ? `、艦載機${aircraftLost}機を損耗` : ''}しました（荒天だけで沈没はしません。修理が必要です）。`);
+        logs.push(`【荒天損傷】${f.short}は${wx.hazardStormLabel || wx.stormLabel || '台風'}の暴風域中心付近を航行した。${damaged.length ? `${damaged.slice(0, 4).join('・')}${damaged.length > 4 ? `ほか${damaged.length - 4}隻` : ''}が損傷した` : '艦艇の損傷はなかった'}${aircraftLost ? `。艦載機${aircraftLost}機を損耗した` : ''}（荒天だけで沈没はしません。修理が必要です）。`);
       }
     });
     return logs;

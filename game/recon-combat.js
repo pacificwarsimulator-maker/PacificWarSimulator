@@ -741,7 +741,7 @@
           if (subRange > 0 && dist <= subRange && (subF.subStrikeCooldown || 0) <= 0 && (subF.ships || []).some((sh) => !sh.sunk && (sh.torpCount || 0) > 0) && shipApi.resolveSubmarineAttack) {
             if (subF.waypoints?.length) { subF.waypoints = []; subF.collisionIsland = null; }
             registerFleetSighting(surfF.owner, subF, surfF.short, dist, maxContact, 'fleet', turn, phase, false, false, false, intelCatalog, null, { eraYear, closeVisual: true });
-            const subLogs = shipApi.resolveSubmarineAttack(subF, surfF, dist, phase, factions, intelCatalog);
+            const subLogs = shipApi.resolveSubmarineAttack(subF, surfF, dist, phase, factions, intelCatalog, { playerSide });
             subAttacked = true;
             if (factions?.[subF.owner]) factions[subF.owner].doctrinePoints = (factions[subF.owner].doctrinePoints || 0) + 10;
             if (involvesPlayer) { logs.push(...subLogs); combatMarkers.push({ lat: surfF.lat, lon: surfF.lon, label: `雷撃:${subF.short}→${surfF.short}`, kind: 'submarine' }); }
@@ -770,7 +770,7 @@
           jf.waypoints = []; jf.collisionIsland = null; uf.waypoints = []; uf.collisionIsland = null;
           registerFleetSighting(jf.owner, uf, jf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog, null, { eraYear });
           registerFleetSighting(uf.owner, jf, uf.short, dist, engageLimit, 'fleet', turn, phase, false, false, true, intelCatalog, null, { eraYear });
-          const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog);
+          const battleLogs = shipApi.resolveSurfaceBattle(jf, uf, dist, phase, factions, intelCatalog, { playerSide });
           if (factions?.[jf.owner]) factions[jf.owner].doctrinePoints = (factions[jf.owner].doctrinePoints || 0) + 12;
           if (factions?.[uf.owner]) factions[uf.owner].doctrinePoints = (factions[uf.owner].doctrinePoints || 0) + 12;
           if (involvesPlayer) {
@@ -782,15 +782,12 @@
             // 艦隊intel推定（精度・推定規模）だけから文面を作る。
             const seen = [jf, uf].filter((f) => f.intel?.[playerSide]?.visible);
             const lv = Math.max(...seen.map((f) => f.intel[playerSide].detailLevel || 1));
-            const estText = lv >= 2
-              ? seen.map((f) => {
-                const it = f.intel[playerSide];
-                return it.estimatedRoles
-                  ? `敵艦隊（${it.estimatedRoles}と推定）` : '敵艦隊（規模不明）';
-              }).join('と')
-              : '艦影同士';
+            const seenText = seen.map((f) => {
+              const it = f.intel[playerSide];
+              return it.estimatedRoles ? `${it.estimatedRoles}と推定される艦隊` : '規模不明の艦隊';
+            });
             logs.push(lv >= 2
-              ? `【第三者水上戦闘】${estText}が交戦中と推定。損害は確認できません。`
+              ? `【第三者水上戦闘】${seen.length >= 2 ? `${seenText.join('と')}が交戦中と推定` : `${seenText[0]}を含む艦影同士が交戦中と推定`}。損害は確認できません。`
               : '【水上戦闘の兆候】艦影同士の交戦と推定。規模・所属・損害は不明です。');
             combatMarkers.push({
               lat: Math.round((jf.lat + uf.lat) * 0.5 * 2) / 2,
@@ -817,8 +814,8 @@
         if (!targetConvoy) return;
         usedConvoyIds.add(targetConvoy.id);
         const combined = raider.type === 'SS'
-          ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false, { playerSide: battleState.playerSide || 'JP', eraYear }) || [])]
-          : (shipApi?.resolveSurfaceBattle?.(raider, targetConvoy, 10, 'day', battleState.factions, battleState.intelCatalog) || []);
+          ? [...(shipApi?.resolveSubmarineAttack?.(raider, targetConvoy, 4, 'night', battleState.factions, battleState.intelCatalog, { playerSide: battleState.playerSide || 'JP' }) || []), ...(shipApi?.resolveAswCounterAttack?.(targetConvoy, raider, 4, 'day', battleState.factions, battleState.intelCatalog, false, { playerSide: battleState.playerSide || 'JP', eraYear }) || [])]
+          : (shipApi?.resolveSurfaceBattle?.(raider, targetConvoy, 10, 'day', battleState.factions, battleState.intelCatalog, { playerSide: battleState.playerSide || 'JP' }) || []);
         const playerSide = battleState.playerSide || 'JP';
         const involved = [raider.owner, targetConvoy.owner].some((o) => o === playerSide || logi.isAlliedFaction?.(o, playerSide));
         if (involved) logs.push(...combined);

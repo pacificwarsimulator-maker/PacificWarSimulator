@@ -192,12 +192,19 @@
   const MAX_LOG_TURNS = 30;
   let turnLogs = [], logFilter = 'all';
 
+  // 分類は見出し語で判定する。文面を変更したらここも追随させること
+  // （2026-12-28 戦況報告精査: 新文面【拠点空襲】【撃沈と報告】【魚雷攻撃】
+  // 等が無色化していたため、現行見出しを網羅した）。
+  const SINK_HEADING_RE = /【撃沈|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】|【攻勢頓挫】|【守備隊崩壊】/;
+  const COMBAT_HEADING_RE = /【空襲発生】|【拠点空襲】|【拠点低空銃撃|【低空銃撃襲撃】|【防空戦闘】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【第三者水上戦闘】|【水上戦闘の兆候】|【潜水艦奇襲|【魚雷攻撃】|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸|【河川揚陸|【無血上陸|【橋頭堡|【拠点占領】|【拠点突入】|【水際陣地制圧砲撃】|【白昼砲撃の代償】|【緊急発進】|【作戦命令・|【砲撃・|【直接戦闘・|【対抗射撃】|【逆襲】|【追撃】|【予備隊投入】|【戦況・|【後退|【交戦回避】|艦砲射撃/;
+  const COMBAT_DETAIL_RE = /魚雷が命中|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃弾が貫通|徹甲弾が貫通|大口径弾が過貫通|火災発生|兵装誘爆|機銃掃射|鎮火|延焼|浸水|応急止水|反対舷注水|応急修理|水没停止|排水により復旧|触雷|炎上・撃破|を喪失|喪失したと推定/;
+  const RECON_HEADING_RE = /【索敵発見】|【電探探知】|【識別精度向上】|【接触喪失】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【怪電波傍受】|【拠点航空偵察】|【敵発見】/;
   function classifyLogEntry(text) {
     if (/^\[.+\]$/.test(text)) return { cat: 'section', cls: 'log-sec' };
-    if (/【撃沈】|【轟沈】|【爆沈】|【大爆発】|【沈没】|【艦隊全滅】|【部隊全滅】|【未帰還】|【全機喪失】|【攻勢頓挫】/.test(text)) return { cat: 'sink', cls: 'log-sink' };
-    if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【橋頭堡確保】|【拠点占領】|【拠点地上戦|【拠点突入】|【水際陣地制圧完了】|艦砲射撃|魚雷命中|吸着爆雷|爆雷が至近炸裂|直撃貫通|徹甲弾が貫通|火災発生|兵装誘爆|機銃掃射|鎮火|応急止水|反対舷注水|応急修理|水没停止|排水により復旧/.test(text)) return { cat: 'combat', cls: 'log-combat' };
-    if (/【索敵発見】|【電探探知】|【接触精密化】|【接触喪失】|【触接開始】|【触接継続】|【通信傍受】|【監視哨通報】|【秘密監視哨発見】|【無線逆探知】|【拠点航空偵察】/.test(text)) return { cat: 'recon', cls: 'log-recon' };
-    if (/【警告】|欠乏|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】/.test(text)) return { cat: 'warn', cls: 'log-warn' };
+    if (SINK_HEADING_RE.test(text)) return { cat: 'sink', cls: 'log-sink' };
+    if (COMBAT_HEADING_RE.test(text) || COMBAT_DETAIL_RE.test(text)) return { cat: 'combat', cls: 'log-combat' };
+    if (RECON_HEADING_RE.test(text)) return { cat: 'recon', cls: 'log-recon' };
+    if (/【警告】|【警戒】|欠乏|逼迫|枯渇|燃料が尽きました|【強制浮上】|【電池低下警告】|【Mk14魚雷不具合】|【荒天損傷】|【占領部隊不足】/.test(text)) return { cat: 'warn', cls: 'log-warn' };
     return { cat: 'ops', cls: '' };
   }
 
@@ -226,7 +233,7 @@
     container.innerHTML = turnLogs.map((blk, bIdx) => {
       const vis = blk.entries.filter((e) => logFilter === 'all' || (logFilter === 'combat' ? ['combat', 'sink', 'warn'].includes(e.cat) : e.cat === 'recon'));
       if (isFiltered && !vis.length) return '';
-      const badges = [blk.sinkEvents > 0 ? `<span class="log-mini-tag sink">撃沈${blk.sinkEvents}</span>` : '', blk.combatEvents > 0 ? `<span class="log-mini-tag combat">戦闘${blk.combatEvents}</span>` : '', blk.reconEvents > 0 ? `<span class="log-mini-tag recon">索敵${blk.reconEvents}</span>` : ''].filter(Boolean).join('');
+      const badges = [blk.sinkEvents > 0 ? `<span class="log-mini-tag sink">喪失${blk.sinkEvents}</span>` : '', blk.combatEvents > 0 ? `<span class="log-mini-tag combat">戦闘${blk.combatEvents}</span>` : '', blk.reconEvents > 0 ? `<span class="log-mini-tag recon">索敵${blk.reconEvents}</span>` : ''].filter(Boolean).join('');
       const exp = isFiltered ? (blk.filteredExpanded !== false) : blk.expanded;
       return `<div class="log-turn-block${!exp ? ' collapsed-block' : ''}${blk.hasSink ? ' has-sink' : blk.hasCombat ? ' has-combat' : ''}"><button type="button" class="log-turn-header" data-log-bidx="${bIdx}"><span>${exp ? '▼' : '▶'} ${blk.title}</span><span class="log-turn-badges">${badges || `<span class="log-mini-tag">${blk.entries.length}件</span>`}</span></button><div class="log-turn-items">${vis.map((e) => `<div class="log-item ${e.cls}">${e.text}</div>`).join('') || '<div class="log-item" style="color:#6c96bd;">報告なし</div>'}</div></div>`;
     }).join('') || '<div style="padding:8px;text-align:center;color:#6c96bd;font-size:10px;">該当する戦況報告はありません。</div>';
@@ -254,7 +261,7 @@
     const blk = turnLogs[0], { cat, cls } = classifyLogEntry(text);
     blk.entries.push({ text, cat, cls });
     if (cat === 'sink') { blk.sinkEvents++; blk.hasSink = blk.hasCombat = true; }
-    else if (cat === 'combat') { if (/【空襲発生】|【拠点空襲発生|【拠点低空銃撃|【低空銃撃襲撃】|【水上砲雷撃戦】|【夜間砲雷撃戦】|【潜水艦奇襲|【対潜爆雷攻撃|【対潜水上砲撃】|【対潜哨戒攻撃】|【強襲上陸作戦|【無血上陸|【橋頭堡確保】|【拠点占領】|【拠点地上戦|【拠点突入】|【水際陣地制圧完了】|艦砲射撃/.test(text)) blk.combatEvents++; blk.hasCombat = true; }
+    else if (cat === 'combat') { if (COMBAT_HEADING_RE.test(text)) blk.combatEvents++; blk.hasCombat = true; }
     else if (cat === 'recon') blk.reconEvents++;
     applyAutoCollapsePolicy(); renderBattleLogs();
   }

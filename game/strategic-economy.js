@@ -2834,7 +2834,8 @@
           turnsLeft: Math.max(1, Math.floor(e.turnsLeft) || 1),
           count: move,
           started: e.severity === 'heavy' ? e.started === true : true,
-          shipTransferred: true
+          shipTransferred: true,
+          ...(e.fresh === true ? { fresh: true } : {})
         });
         airMoved += move; airRoom -= move;
       }

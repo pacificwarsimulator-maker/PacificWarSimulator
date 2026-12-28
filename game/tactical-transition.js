@@ -397,10 +397,19 @@ const maskPhaseLine = (line) => {
 let out = String(line);
 enemyNames.sort((a, b) => b[0].length - a[0].length)
 .forEach(([name, rep]) => { if (name) out = out.split(name).join(rep); });
+// 敵艦内部の状態（発電機水没・区画健全度・弾薬枯渇・潜航深度・積載内訳）は
+// 観測できないため、フェーズ文へ残さない（2026-12-28 戦況報告精査）
+if (/発電機|健全度\d|応急修理|浸水伝播/.test(out) && out.includes('不明艦')) return '';
 return out.replace(/命中\d+発/g, '命中数発').replace(/\d+発命中/g, '数発命中')
-.replace(/魚雷\d+本/g, '魚雷数本').replace(/沈没理由[:：][^）)]*/g, '沈没推定');
+.replace(/魚雷\d+本/g, '魚雷数本').replace(/沈没理由[:：][^）)]*/g, '沈没推定')
+.replace(/砲雷撃弾薬が尽きており[^！。]*/g, '砲火が途絶えた模様')
+.replace(/潜望鏡深度へ潜航[^。]*/g, '潜航した模様')
+.replace(/深々度(?:潜航)?へ(?:退避|潜航)[^。]*/g, '潜航した模様')
+.replace(/積載物資が海没喪失（[^）]*）/g, '積載損害は不明')
+.replace(/便乗中の揚陸部隊にも海没損害発生（[^）]*）/g, '揚陸部隊の損害は不明')
+.replace(/（[^）]*陣）/g, '');
 };
-(logs || []).forEach((line) => { const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(maskPhaseLine(line));});
+(logs || []).forEach((line) => { const masked = maskPhaseLine(line); if (!masked) return; const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(masked);});
 const rows = [];
 // 増援艦隊は戦闘前スナップショットにいないため、沈没・航空機喪失の集計から除外する
 const reinforcementIds = new Set(tac.reinforcementFleetIds || []);
