@@ -351,3 +351,5 @@
 - [base-damage-scrap-2026-12-28.md](base-damage-scrap-2026-12-28.md)
 
 - [base-damage-scrap-audit-2026-12-28.md](base-damage-scrap-audit-2026-12-28.md)
+
+- [lexington-episode-fix-2026-12-28.md](lexington-episode-fix-2026-12-28.md)

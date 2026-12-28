@@ -1414,6 +1414,19 @@ try {
       && lexRefit1944Burning.includes("this.src='assets/weapon-art/ship/lexington_cv.svg?v=")
       && lexRefit1943Heavy.includes('src="assets/weapon-art/ship/lexington_cv_refit_fire.svg?v='));
 
+    // レキシントン級解説（2026-12-28）: 冒頭と史実エピソードは諸元・工期・
+    // 改装前提の説明文にせず、1935年姿と姉妹艦の場面から読ませる。
+    check('兵器図鑑: レキシントン級解説は仕様説明でなく姉妹艦の読み物',
+      lexEntry.desc.includes('巨大なアイランドを挟んで並ぶ20.3cm砲塔')
+      && lexEntry.episode.includes('1929年の演習ではサラトガが戦艦部隊を離れて南から回り込み')
+      && lexEntry.episode.includes('レキシントンらが守るパナマ運河を急襲した')
+      && lexEntry.episode.includes('サラトガは雷撃修理で20.3cm砲塔を両用砲へ換えた')
+      && lexEntry.episode.includes('火災を抑えた後に燃料蒸気が爆発して失われた')
+      && !lexEntry.desc.includes('工期60日')
+      && !lexEntry.desc.includes('施工が前提')
+      && !lexEntry.episode.includes('実験場として')
+      && lexHtml.includes('空母は戦艦の傘ではなく要所を叩く矛にもなる'));
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
