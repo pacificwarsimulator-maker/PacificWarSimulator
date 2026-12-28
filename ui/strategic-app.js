@@ -519,6 +519,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       let h = `<div style="margin-top:5px;border-top:1px dashed rgba(250,204,21,0.45);padding-top:4px;"><b style="color:#fde68a;">常設命令</b>`;
       if (unit.airStandingOrder) h += ` <span style="color:#fef9c3;">現在: ${so.describeOrder(unit, strategicState)}</span> <button type="button" class="chip warn" data-so-clear="1">解除</button>`;
       else h += ` <span style="color:#94a3b8;">未設定（解除・損耗上限まで毎日継続）</span>`;
+      if (sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface') h += `<div style="color:#fde68a;">潜航中のため、常設命令を設定しても浮上するまで発進しません（防空戦闘含む）。</div>`;
+      else if (sourceType === 'fleet' && unit.radioSilence !== false) h += `<div style="color:#fde68a;">無線封止中のため、常設命令を設定しても封止を解除するまで発進しません（防空戦闘含む）。</div>`;
       h += `<div class="chip-row">${Object.entries(so.MISSIONS).map(([k, m]) => `<button type="button" class="chip ${soDraft.mission === k ? 'active' : ''}" data-so-mission="${k}">${m.label}</button>`).join('')}</div>`;
       h += `<div style="color:#cbd5e1;">${so.MISSIONS[soDraft.mission].desc}</div>`;
       if (soDraft.mission === 'recon' || soDraft.mission === 'asw') {
@@ -1063,7 +1065,10 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const blockedRiverDockHtml = blockedRiverDock
         ? `<br><span style="color:#fca5a5;">[入港不可] ${api.canFleetDock(f, blockedRiverDock).reason}</span>` : '';
       // 条約港では積載・揚陸はできないため、揚陸先候補から外す
-      const nearUnloadBase = isOwn && !treatyDock ? (dockedBase || (entryBase && (isFriendlyOwner(entryBase.owner, f.owner) || entryBase.accessOwner === f.owner) ? entryBase : null)) : null;
+      // 揚陸は港Lv0の自軍canLand拠点でも可（戦術画面と同条件）。
+      // 入港（entryBase）不可でも近接揚陸先を探す（2026-12-28再点検）。
+      const nearUnloadBase = isOwn && !treatyDock ? (dockedBase || (entryBase && (isFriendlyOwner(entryBase.owner, f.owner) || entryBase.accessOwner === f.owner) ? entryBase : null)
+        || api.findNearbyFriendlyUnloadBase?.(f, 45, strategicState.bases)?.base || null) : null;
       const nearAirBase = isOwn ? findNearbyAirTransferBase(f, strategicState.bases, 85) : null;
       const hasTroops = (f.troopLoad || []).some((u) => (u.manpower || 0) > 0);
       const hasCargoLoad = Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0);
@@ -1246,8 +1251,8 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
            alive.length >= 2 && dockedBase && !treatyDock ? (() => { const dq = api.disbandFleetQuote?.(strategicState, f.id, playerSide); return dq &&!dq.ok? `<button type="button" class="chip warn" disabled title="${dq.reason}">艦隊解散不可: ${dq.reason}</button>`: '<button type="button" class="chip warn" id="btn-fleet-disband">艦隊解散（単艦待機へ）</button>';})(): '',
           dockedBase && !treatyDock ? `<button type="button" class="chip ok" id="btn-open-load">積載(${dockedBase.short})</button>` : '',
           ratOp ? '<button type="button" class="chip warn" id="btn-rat-cancel">鼠輸送を中止</button>' : '',
-          hasCargoOrTroops && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-cargo">物資・部隊を${nearUnloadBase.short}へ揚陸</button>` : '',
-          eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq">輸送機材を${nearUnloadBase.short}へ揚陸</button>` : '',
+          hasCargoOrTroops && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-cargo" ${f.portOpDoneTurn===curTurn?'disabled':''}>物資・部隊を${nearUnloadBase.short}へ揚陸${f.portOpDoneTurn===curTurn?'（今ターンは実施済み）':''}</button>` : '',
+          eqSummaryStr && nearUnloadBase ? `<button type="button" class="chip ok" id="btn-unload-eq" ${f.portOpDoneTurn===curTurn?'disabled':''}>輸送機材を${nearUnloadBase.short}へ揚陸${f.portOpDoneTurn===curTurn?'（今ターンは実施済み）':''}</button>` : '',
           midgetTarget ? `<button type="button" class="chip warn" id="btn-midget-strike">甲標的発進: ${midgetTarget.short}（搭載${midgetCount}隻）</button>` : '',
           midgetReplenishBase ? `<button type="button" class="chip ok" id="btn-midget-replenish">甲標的再搭載（${midgetReplenishBase.short}・資材消費）</button>` : '',
           riverBombardTarget ? `<button type="button" class="chip warn" id="btn-river-bombard" ${f.portOpDoneTurn===curTurn?'disabled':''}>${f.portOpDoneTurn===curTurn?'艦砲射撃（今ターンは実施済み）':'艦砲射撃'}: ${riverBombardTarget.short}（河川港）</button>` : '',

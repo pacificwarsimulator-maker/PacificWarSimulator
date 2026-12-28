@@ -829,6 +829,15 @@
         [pos.x - tw - 11 - pad, pos.y - 16 - pad * 0.5],
         [pos.x + 11 + pad, pos.y + 24 + pad * 0.5],
         [pos.x - tw - 11 - pad, pos.y + 24 + pad * 0.5],
+        // 画面端の拠点（エスピリトゥサント等）: マーカーが下端・右端に
+        // 寄ると従来候補は画面外か経緯度ラベル占有と衝突して全滅した。
+        // さらに上／画面内へクランプした候補を末尾に足す（通常時の
+        // 見え方は先行候補で決まるため変わらない。2026-12-28再点検）。
+        [pos.x - tw * 0.5, pos.y - 32 - pad * 0.5],
+        [pos.x + 11 + pad, pos.y - 32 - pad * 0.5],
+        [pos.x - tw - 11 - pad, pos.y - 32 - pad * 0.5],
+        [Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5)), h - 16],
+        [Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5)), 16],
         [Math.max(6, Math.min(w - tw - 6, pos.x - tw * 0.5)), Math.max(14, Math.min(h - 8, pos.y + 24 + pad * 0.5))]];
       for (const [lx, ly] of baseCands) {
         if (drawPillBadge(ctx, labelText, lx, ly, font,

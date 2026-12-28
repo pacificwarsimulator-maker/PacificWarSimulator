@@ -835,7 +835,7 @@
       `<div class="spec-full"><b>魚雷:</b> ${st.isSub ? `${arm.torp}（残${ship.torpCount ?? 0}本）` : fmtGun(st.totalTorps, st.activeTorps, arm.torp, '発射不能')}</div>` +
       `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（上限${airBd.cap}）` : 'なし'}</div></div>` +
       (isOwn
-        ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => `<button class="dc-btn" data-dc="${k}" style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:pointer;">${label}</button>`).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。</div></div>`
+        ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度${(battleState.currentTurn || 1) >= (battleState.maxTurn || 72) ? '（作戦終了後は変更不可）' : ''}:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => { const over = (battleState.currentTurn || 1) >= (battleState.maxTurn || 72); return `<button class="dc-btn" data-dc="${k}"${over ? ' disabled' : ''} style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:${over ? 'not-allowed' : 'pointer'};opacity:${over ? '0.5' : '1'};">${label}</button>`; }).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。</div></div>`
         : `<div style="margin-top:6px;font-size:10px;color:#8fb7d9;">同盟艦のため、損害管制（ダメコン）は同盟国が運用します。</div>`);
     if (isOwn) document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN)) return; ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
     $('ship-modal').classList.add('open');
@@ -1054,9 +1054,9 @@
     $('split-modal-title').textContent = `${fleet.short} - 艦隊分離（分遣隊編制）`;
     $('split-modal-body').innerHTML = `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>` +
       alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); const sc = shipApi.SHIP_CLASSES?.[sh.classKey]; const riverine = sc?.riverine ? ` <span style="color:#7dd3fc;font-size:9.5px;">[河川艦艇・沿岸${sc.coastalMaxNm ?? 300}nm]</span>` : ''; return `<label class="split-check-row"><span><input type="checkbox" class="split-ship-cb" value="${idx}"> <b>${st.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${st.className} / ${st.maxKt}kt)</span>${riverine}</span><span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}" style="font-size:10px;">${st.condition}</span></label>`; }).join('') +
-      `<div class="recon-row" style="margin-top:8px;"><button type="button" class="recon-launch-btn" id="exec-fleet-split">選択した艦艇を分遣隊として分離</button></div>`;
+      `<div class="recon-row" style="margin-top:8px;"><button type="button" class="recon-launch-btn" id="exec-fleet-split"${(battleState.currentTurn || 1) >= (battleState.maxTurn || 72) || fleet.withdrawDest ? ' disabled' : ''}>選択した艦艇を分遣隊として分離${fleet.withdrawDest ? '（帰投中不可）' : (battleState.currentTurn || 1) >= (battleState.maxTurn || 72) ? '（作戦終了）' : ''}</button></div>`;
     $('exec-fleet-split').onclick = () => {
-      if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN)) return;
+      if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN) || fleet.withdrawDest) return;
       const checked = Array.from($('split-modal-body').querySelectorAll('.split-ship-cb:checked')).map((el) => Number(el.value));
       const res = shipApi.splitFleet(fleet, checked, battleState);
       if (!res.ok) return addLog(`【警告】艦隊分離不可: ${res.reason}`);

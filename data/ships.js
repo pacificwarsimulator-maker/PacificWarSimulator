@@ -1004,7 +1004,10 @@
       { cargoLoad: { fuel: 200, ammo: 450, food: 500, water: 200, cement: 350 } }),
     fDef('jp_8th_fleet', '第八艦隊（外南洋部隊主隊）', '第八艦隊', 'JP', 'CA', 'echelon', -7.02, 156.22, 'cruise', true, 1050, 1250, 8, 1.8,
       [s('鳥海', 'takao_early_ca', [], { airUnits: { jake_0: 2, f1m2_pete: 1 } }), s('天龍', 'tenryu_cl'), s('夕張', 'yubari_cl'), s('追風', 'kamikaze_dd')]),
-    fDef('jp_cruiser_div6', '第六戦隊（機動支援隊）', '第六戦隊', 'JP', 'CA', 'line_ahead', -6.72, 156.55, 'cruise', true, 1100, 1300, 8, 1.8,
+    // 旧位置(-6.72,156.55)はチョイセル島ポリゴン上で、AI・手動とも
+    // どの進路も陸地接触となり1nmも動けなかった。島北の海上へ最小移動
+    // （2026-12-28ソロモン再点検）。
+    fDef('jp_cruiser_div6', '第六戦隊（機動支援隊）', '第六戦隊', 'JP', 'CA', 'line_ahead', -6.50, 156.55, 'cruise', true, 1100, 1300, 8, 1.8,
       [s('青葉', 'aoba_ca', [], { airUnits: { jake_0: 1, f1m2_pete: 1 } }), s('衣笠', 'aoba_ca', [], { airUnits: { jake_0: 1, f1m2_pete: 1 } }), s('古鷹', 'furutaka_ca', [], { airUnits: { jake_0: 1, f1m2_pete: 1 } })]),
     fDef('jp_sub_i11', '伊11潜水艦（第一潜水戦隊旗艦）', '伊11潜', 'JP', 'SS', 'double_column', -10.35, 162.55, 'cruise', true, 920, 1050, 4, 1.6,
       [s('伊11', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
@@ -1016,16 +1019,21 @@
       [s('伊19', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('jp_sub_i26', '伊26潜水艦（先遣支隊）', '伊26潜', 'JP', 'SS', 'double_column', -11.45, 163.55, 'cruise', true, 900, 1000, 4, 1.6,
       [s('伊26', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
-    fDef('jp_sub_i25', '伊25潜水艦（先遣支隊・南方哨戒）', '伊25潜', 'JP', 'SS', 'double_column', -12.20, 164.30, 'cruise', true, 900, 1000, 4, 1.6,
-      [s('伊25', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
+    // 伊33: 1942年8月24日にソロモン東方哨戒線（09°21′S 163°35′E付近で
+    // エンタープライズ機に攻撃された）。伊25は米西海岸へ向かい9月9日に
+    // オレゴン空襲を行ったため同日にソロモンにはいない（2026-12-28再点検）。
+    // 伊33は艦載水偵を持たないため airUnits を空で明示する（省略すると
+    // 艦級既定の零式小型水偵が付く）。
+    fDef('jp_sub_i33', '伊33潜水艦（先遣支隊・ソロモン東方哨戒線）', '伊33潜', 'JP', 'SS', 'double_column', -9.35, 163.58, 'cruise', true, 900, 1000, 4, 1.6,
+      [s('伊33', 'i_boat_ss', [], { airUnits: {} })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('us_tf11', '第11任務部隊（TF11・サラトガ基幹）', 'TF11', 'US', 'CV', 'ring', -9.35, 163.20, 'cruise', true, 2200, 2600, 16, 1.8,
       [s('サラトガ', 'lexington_cv', ['lexington_aa_refit_1942'], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('ニューオーリンズ', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
-    fDef('us_tf16', '第16任務部隊（TF16・エンタープライズ基幹）', 'TF16', 'US', 'CV', 'ring', -9.85, 163.75, 'cruise', false, 2300, 2700, 17, 1.8,
+    fDef('us_tf16', '第16任務部隊（TF16・エンタープライズ基幹）', 'TF16', 'US', 'CV', 'ring', -9.85, 163.75, 'cruise', true, 2300, 2700, 17, 1.8,
       [s('エンタープライズ', 'yorktown_cv', ['aa_1942'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1942']), s('ポートランド', 'portland_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
     fDef('us_tf18', '第18任務部隊（TF18・ワスプ基幹・エファテ回航中）', 'TF18', 'US', 'CV', 'ring', -13.60, 165.40, 'cruise', true, 1250, 2500, 17, 1.8,
       [s('ワスプ', 'wasp_cv', ['aa_1942'], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 12 } }), s('サンフランシスコ', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('ソルトレイクシティ', 'pensacola_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('サンフアン', 'atlanta_cl'), s('ファーレンホルト', 'benson_dd'), s('アーロン・ワード', 'benson_dd'), s('ブキャナン', 'benson_dd'), s('ラング', 'benham_dd'), s('スタック', 'benham_dd'), s('スタレット', 'benham_dd'), s('セルフリッジ', 'porter_dd')],
       { waterPct: 78, waypoints: [[-15.10, 166.65], [-16.55, 168.00]], withdrawDest: 'エファテ・ヌメア方面' }),
-    fDef('us_tf62_screen', 'ガダルカナル警戒部隊', 'ガ島警戒隊', 'US', 'DD', 'line_ahead', -9.28, 160.02, 'cruise', false, 800, 1000, 7, 1.8,
+    fDef('us_tf62_screen', 'ガダルカナル警戒部隊', 'ガ島警戒隊', 'US', 'DD', 'line_ahead', -9.28, 160.02, 'cruise', true, 800, 1000, 7, 1.8,
       [s('ブルー', 'bagley_dd'), s('ヘンリー', 'bagley_dd'), s('コルホーン', 'apd_us'), s('リトル', 'apd_us')]),
     fDef('us_sub_s38', 'S-38潜水艦（第42潜水隊）', 'S-38潜', 'US', 'SS', 'double_column', -7.45, 156.45, 'cruise', true, 550, 650, 3, 1.5,
       [s('S-38', 's_boat_ss')], { subDepth: 'periscope', batteryPct: 90 }),
@@ -1073,6 +1081,12 @@
   function splitFleet(sourceFleet, selectedIndices, battleState = null) {
     if (!sourceFleet) return { ok: false, reason: '分離元の艦隊が見つかりません。' };
     if (sourceFleet.withdrawDest) return { ok: false, reason: '戦域離脱指令中の艦隊は分離できません。' };
+    // 離脱済み艦隊の復活防止（2026-12-28ソロモン再点検）: 状態が渡された
+    // 場合は現存艦隊でなければ分離できない。
+    if (battleState && (Array.isArray(battleState.withdrawnFleets) && battleState.withdrawnFleets.some((fl) => fl.id === sourceFleet.id)
+      || Array.isArray(battleState.fleets) && !battleState.fleets.some((fl) => fl.id === sourceFleet.id))) {
+      return { ok: false, reason: 'すでに戦域から離脱した艦隊は分離できません。' };
+    }
     if (sourceFleet.ratTransport || sourceFleet.aiEvacuation) return { ok: false, reason: '鼠輸送・撤収作戦中の艦隊は分離できません。任務完了か中止後に分離してください。' };
     if ((battleState?.autoConvoys || []).some((ac) => ac.fleetId === sourceFleet.id && (ac.active || ac.suspended))) {
       return { ok: false, reason: '定期・都度航路の船団は分離できません。先に航路配備を解除してください。' };
@@ -2281,6 +2295,7 @@
   }
 
   function bombardBase(fleet, base, phase = 'day', turn = 1, factions = null, targetMode = 'airfield', intelCatalog = null, battleState = null) {
+    if (fleet?.withdrawDest) return { ok: false, reason: `${fleet.short}は帰投指令中のため艦砲射撃できません。` };
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '砲撃可能な敵拠点がありません。' };
     if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため艦砲射撃できません。` };
     if (base.owner === 'NEUTRAL') return { ok: false, reason: `${base.short}は未占領の中立拠点のため艦砲射撃は不要です。` };
@@ -2488,6 +2503,7 @@
   }
 
   function executeAmphibiousLanding(fleet, base, phase = 'day', turn = 1, factions = null, intelCatalog = null, battleState = null) {
+    if (fleet?.withdrawDest) return { ok: false, reason: `${fleet.short}は帰投指令中のため上陸作戦はできません。` };
     if (!fleet || !base || fleet.owner === base.owner) return { ok: false, reason: '強襲上陸の対象拠点がありません。' };
     if (global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, base.owner)) return { ok: false, reason: `${base.short}は同盟国の拠点のため強襲上陸できません。` };
     if (base.owner !== 'NEUTRAL' && global.SolomonHistorical?.isWarPair && !global.SolomonHistorical.isWarPair(fleet.owner, base.owner, battleState)) return { ok: false, reason: `${base.short}は非交戦国の拠点です。強襲上陸には先に宣戦布告が必要です。` };

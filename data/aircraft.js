@@ -590,7 +590,8 @@
     buin_shortland: { rufe_2: 6, jake_0: 8, f1m2_pete: 10 },
     santa_isabel: { rufe_2: 4, f1m2_pete: 4, jake_0: 2 },
     tulagi: { pby_5: 8 },
-    guadalcanal: { f4f_4: 19, p400: 12, sbd_3: 12 },
+    // P-400は8月22日に5機到着、残り9機は8月27日到着（2026-12-28再点検）
+    guadalcanal: { f4f_4: 19, p400: 5, sbd_3: 12 },
     espiritu_santo: { b17_e: 18, pby_5: 12, f4f_4: 12 }
   };
 
@@ -997,7 +998,7 @@
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips;
     if (!unit || !damagedMap) return false;
     if (sourceType === 'base') {
-      if ((unit.airbaseLv || 0) <= 0) return false;
+      if ((unit.airbaseLv || 0) <= 0 || !['airfield', 'seaplane'].includes(unit.airType)) return false;
       const rwDmg = unit.airType === 'airfield' ? (unit.runwayDamage || 0) : 0;
       if (rwDmg >= 90) return false;
       initBaseAirUnits(unit, false);
@@ -1100,7 +1101,7 @@
   function returnAirToSource(sourceType, unit, squadrons) {
     if (!unit) return false;
     if (sourceType === 'base') {
-      if ((unit.airbaseLv || 0) <= 0) return false;
+      if ((unit.airbaseLv || 0) <= 0 || !['airfield', 'seaplane'].includes(unit.airType)) return false;
       const rwDmg = unit.airType === 'airfield' ? (unit.runwayDamage || 0) : 0;
       if (rwDmg >= 90 || (rwDmg >= 80 && !activeAirKeys({ squadrons }).every(isEscortFighter))) return false;
       initBaseAirUnits(unit, false);
@@ -1164,6 +1165,7 @@
     if (!sourceUnit) return '発進元ユニットが見つかりません。';
     if (phase === 'night' && !allowNightRecon) return '夜間のため航空機を発進できません。';
     if (sourceType === 'fleet' && sourceUnit.type === 'SS' && sourceUnit.subDepth !== 'surface') return `${sourceUnit.short}は潜航中のため搭載機を発進できません（先に「水上航行」へ浮上してください）。`;
+    if (sourceType === 'fleet' && sourceUnit.withdrawDest) return `${sourceUnit.short}は帰投指令中のため発進できません。`;
     if (sourceType === 'fleet' && sourceUnit.radioSilence !== false) return `${sourceUnit.short}は「無線封止中」のため発進できません（先に無線封止を解除してください）。`;
     if (sourceType === 'base') {
       const airSpec = global.SolomonLogistics?.getBaseAirSpec(sourceUnit);
@@ -1721,7 +1723,7 @@
         const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, intelTurn: intelTurnBase ?? global.SolomonConstants.strategicTurnFromHourTurn(turn), phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false, eraYear, reconDoctrine: factions?.[fl.owner]?.reconDoctrine || null, sigintBonus: factions?.[fl.owner]?.techBonuses?.sigintBonus || 0 });
         if (fl.owner === playerSide && snap) {
           const airSummary = snap.estAirCount === 0 ? '駐機影なし' : snap.confirmedAirKeys?.length ? `駐機約${snap.estAirCount}機（${snap.confirmedAirKeys.map((k) => AIRCRAFT_TYPES[k]?.short || k).join('・')}等）` : `駐機約${snap.estAirCount}機（機種不明）`;
-          logs.push(`【拠点航空偵察】${fl.shortName || fl.name}が${eb.short}上空を${isCloseRecon ? '低空で精密に偵察した' : '遠距離から偵察した'}（滑走路は${snap.runwayStatus}と推定／${airSummary}${lv >= 2 && snap.observedDefenses?.length ? `／防空設備: ${snap.observedDefenses.join('・')}` : ''}）。`);
+          logs.push(`【拠点航空偵察】${fl.shortName || fl.name}が${eb.short}上空を${isCloseRecon ? '低空で精密に偵察した' : '遠距離から偵察した'}（${snap.runwayStatus}と推定／${airSummary}${lv >= 2 && snap.observedDefenses?.length ? `／防空設備: ${snap.observedDefenses.join('・')}` : ''}）。`);
         }
       });
     };

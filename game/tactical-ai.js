@@ -5,7 +5,7 @@
   const SUB_PATROL_ANCHORS = {
     us_sub_s38: [-7.25, 156.25], us_sub_s44: [-5.60, 153.45],
     jp_sub_i11: [-10.35, 162.55], jp_sub_i15: [-10.60, 162.70], jp_sub_i17: [-10.10, 162.25],
-    jp_sub_i19: [-10.85, 162.85], jp_sub_i26: [-11.45, 163.55], jp_sub_i25: [-12.20, 164.30]
+    jp_sub_i19: [-10.85, 162.85], jp_sub_i26: [-11.45, 163.55], jp_sub_i33: [-9.35, 163.58]
   };
 
   function getEraDoctrineProfile(aiSide, eraYear = 1942, factionState = null) {
@@ -198,6 +198,15 @@
         for (const delta of [30, -30, 60, -60, 90, -90]) {
           const alt = logi.calcDestinationPoint(fleet.lat, fleet.lon, (baseBrg + delta + 360) % 360, distNm);
           if (trySetRouteTo(fleet, alt[0], alt[1])) return;
+        }
+        // 短距離ステップ（2026-12-28ソロモン再点検）: 第六戦隊のように
+        // 島影で目標・代替点への経路が全て塞がれると毎ターン waypoints が
+        // 消えて1nmも動かなかった。まず島影を抜ける短い一歩を探す。
+        for (const stepNm of [60, 40, 25]) {
+          for (const delta of [0, 30, -30, 60, -60, 90, -90, 120, -120, 180]) {
+            const alt = logi.calcDestinationPoint(fleet.lat, fleet.lon, (baseBrg + delta + 360) % 360, stepNm);
+            if (trySetRouteTo(fleet, alt[0], alt[1]) && fleet.waypoints.length) return;
+          }
         }
         fleet.waypoints = []; fleet.collisionIsland = null;
       };
@@ -502,8 +511,8 @@
         } else if (f.type === 'TP') {
           f.formation = eraYear >= 1943 ? 'dispersed' : 'double_column';
           const hasTroops = Array.isArray(f.troopLoad) && f.troopLoad.some((u) => (u.manpower || 0) > 0);
-          const supplyList = logi.SUPPLY_TYPES || [];
-          const hasSupply = f.cargoLoad && supplyList.some((t) => (f.cargoLoad[t.key] || 0) > 0);
+          // 全物資判定（旧5物資のみだと重油・航燃等だけの船団が止まる）
+          const hasSupply = f.cargoLoad && Object.values(f.cargoLoad).some((v) => (v || 0) > 0);
           const enemyLandingTarget = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false)
             || (battleState.bases || []).find((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false && logi.isBaseKnownTo?.(b, aiSide));
           const friendlyBeachhead = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && (b.owner === aiSide || logi.isAlliedFaction?.(b.owner, aiSide)));

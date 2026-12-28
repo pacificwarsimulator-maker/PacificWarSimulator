@@ -875,6 +875,199 @@ module.exports = async (ctx) => {
     check('UI戦術補給: 友好港近傍では泊地補給・揚陸が出て上陸は出ない',
       hasBtn(supHtml, 'btn-port-resupply') && hasBtn(supHtml, 'btn-unload-cargo') && !hasBtn(supHtml, 'btn-amphib-landing'));
 
+    // ソロモン3点（2026-12-28実プレイ指摘）: 直接上陸不可のヘンダーソンにも
+    // 艦砲射撃ボタンが出る／ムンダ監視哨は滑走路・航空施設なしと判定される／
+    // 偵察記録が左パネルに出る（timeBaseHour既定で鮮度判定が成立する）
+    const henderson = bs.bases.find((b) => b.id === 'guadalcanal');
+    atk.lat = henderson.lat + 0.1; atk.lon = henderson.lon;
+    const hendersonHtml = selectTac('fleet', atk.id);
+    const munda = bs.bases.find((b) => b.id === 'new_georgia');
+    munda.knownBy = { ...(munda.knownBy || {}), JP: true };
+    const stratTurnSmoke = globalThis.SolomonConstants.strategicTurnFromHourBase(bs.timeBaseHour, null);
+    api.recordBaseIntelSnapshot(munda, 'JP', { turn: bs.currentTurn, intelTurn: stratTurnSmoke, eraYear: 1942, detailLevel: 2, spotterName: '偵察機' });
+    const mundaHtml = selectTac('base', munda.id);
+    check('UIソロモン3点: ヘンダーソン艦砲射撃ボタン・ムンダ航空施設なし・偵察が左パネルに出る',
+      hasBtn(hendersonHtml, 'btn-bombard-base')
+      && bs.timeBaseHour > 0 && stratTurnSmoke === 1
+      && munda.intel.JP.estAirbaseLv === 0
+      && munda.intel.JP.runwayStatus === '滑走路・航空施設なし'
+      && mundaHtml.includes('航空施設: なしと推定')
+      && mundaHtml.includes('滑走路・航空施設なしと推定'),
+      `timeBase=${bs.timeBaseHour} estAir=${munda.intel.JP.estAirbaseLv} rw=${munda.intel.JP.runwayStatus}`);
+    const emerg = { ...munda, id: 'emerg_smoke', airType: 'emergency', airbaseLv: 2, maxAirType: 'emergency', maxAirbaseLv: 2, airUnits: {}, intel: {} };
+    api.recordBaseIntelSnapshot(emerg, 'JP', { turn: 1, intelTurn: 1, eraYear: 1942, detailLevel: 2, spotterName: '偵察機' });
+    const emergEst = api.estimateBaseForObserver(emerg, 'JP', 1);
+    const oldShort = api.importBattleState(JSON.stringify({ ...api.exportBattleState(bs), timeBaseHour: null,
+      bases: bs.bases.map((b) => b.id === 'new_georgia'
+        ? { ...b, intel: { JP: { ...b.intel.JP, lastTurn: 30, estAirTurn: 30 } } } : b) }));
+    const encState = api.createBattleState({ scenarioId: 'encounter_zone_x', encounter: { id: 'e1' }, eraYear: 1942, playerSide: 'JP', currentTurn: 1, bases: api.bases });
+    check('UIソロモン3点同種: 不時着場も航空脅威なし・旧セーブ鮮度修復・遭遇戦は基準なし維持',
+      emerg.intel.JP.estAirbaseLv === 0 && emerg.intel.JP.estAirCount === 0
+      && emerg.intel.JP.runwayStatus === '不時着場程度' && emergEst.airbaseLv === 0 && emergEst.airCount === 0
+      && oldShort.timeBaseHour === 72
+      && oldShort.bases.find((b) => b.id === 'new_georgia').intel.JP.lastTurn === 1
+      && encState.timeBaseHour === null,
+      `emerg=${emerg.intel.JP.estAirbaseLv}/${emerg.intel.JP.estAirCount} old=${oldShort.timeBaseHour}`);
+
+
+    // ソロモン再点検回帰（2026-12-28）: 初期配備（伊33・P-400・無線封止・
+    // 第六戦隊が陸上ポリゴン上でない）・二重離脱防止・分離復活防止
+    {
+      const bs0 = newBattle();
+      const i33 = bs0.fleets.find((f) => f.id === 'jp_sub_i33');
+      const div6 = bs0.fleets.find((f) => f.id === 'jp_cruiser_div6');
+      const guad = bs0.bases.find((b) => b.id === 'guadalcanal');
+      check('再点検初期配備: 伊33置換・P-400は5機・全艦隊無線封止・第六戦隊は海上',
+        !bs0.fleets.some((f) => f.id === 'jp_sub_i25') && Boolean(i33)
+        && Math.abs(i33.lat + 9.35) < 0.01 && Math.abs(i33.lon - 163.58) < 0.01
+        && !(i33.ships || []).some((sh) => sh.airUnits && Object.keys(sh.airUnits).length)
+        && guad.airUnits.p400 === 5
+        && bs0.fleets.every((f) => f.radioSilence === true)
+        && !globalThis.SolomonMap.isPointOnLand(div6.lat, div6.lon, bs0.bases),
+        `i33=${i33?.lat},${i33?.lon} p400=${guad.airUnits.p400} div6=${div6.lat},${div6.lon}`);
+      const wzFleet = bs0.fleets.find((f) => f.owner === 'JP' && f.type !== 'SS');
+      wzFleet.lat = -3.0; wzFleet.lon = 154.5;
+      const zone = api.findWithdrawalZoneForFleet(wzFleet, bs0.withdrawalZones)?.zone;
+      const w1 = api.withdrawFleetFromTheater(wzFleet, bs0, zone, '手動離脱');
+      const w2 = api.withdrawFleetFromTheater(wzFleet, bs0, zone, '手動離脱');
+      const splitAfter = globalThis.SolomonShips.splitFleet(wzFleet, [0], bs0);
+      check('再点検離脱: 二重離脱は拒否され離脱済み艦隊は分離で復活しない',
+        w1.ok && !w2.ok && bs0.withdrawnFleets.filter((f) => f.id === wzFleet.id).length === 1
+        && !splitAfter.ok,
+        `w2=${w2.reason} split=${splitAfter.reason}`);
+      // 第六戦隊AI: 日本を敵AIとして回すと進路が付く（陸上初期位置の解消）
+      const bsAi = api.createBattleState({ eraYear: 1942, eraMonth: 8, playerSide: 'US', currentTurn: 1, bases: api.bases });
+      globalThis.SolomonTacticalAI.runEnemyAI(bsAi, 'US', []);
+      const div6Ai = bsAi.fleets.find((f) => f.id === 'jp_cruiser_div6');
+      check('再点検AI: 第六戦隊に陸地接触しない進路が付く',
+        div6Ai.waypoints.length > 0
+        && !globalThis.SolomonMap.checkRouteLandCollision([[div6Ai.lat, div6Ai.lon], ...div6Ai.waypoints], bsAi.bases).hasCollision,
+        `wp=${JSON.stringify(div6Ai.waypoints)}`);
+      // エスピリトゥサントラベル: 既定表示800x360・scale0.6で描画される
+      const drawn = [];
+      const ctxStub = new Proxy({}, { get: (t, k) => {
+        if (k === 'measureText') return (txt) => ({ width: String(txt).length * 10.5 });
+        if (k === 'fillText') return (txt, x, y) => drawn.push([String(txt), x, y]);
+        if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop: () => {} });
+        if (k === 'canvas') return { width: 800, height: 360 };
+        return typeof k === 'string' ? () => {} : undefined;
+      }, set: () => true });
+      const mapApi = globalThis.SolomonMap;
+      const savedView = { ...mapApi.getView() };
+      mapApi.setView(0.6, 0, 0, 800, 360);
+      realTacDraw(ctxStub, 800, 360, { bases: bs0.bases, fleets: bs0.fleets, airFlights: [], combatMarkers: [], withdrawalZones: bs0.withdrawalZones, selectedType: 'none', selectedId: null, phase: 'day', playerSide: 'JP', currentTurn: 1, timeBaseHour: bs0.timeBaseHour });
+      mapApi.setView(savedView.scale, savedView.offsetX, savedView.offsetY, 800, 360);
+      check('再点検表示: エスピリトゥサントの拠点ラベルが画面端でも描画される',
+        drawn.some(([t]) => t === 'エスピリトゥサント'),
+        `drawn=${drawn.filter(([t]) => t.includes('エスピリ')).length}`);
+    }
+
+    // 再点検UI: タサファロンガ（港Lv0・canLand）へ重油のみでも揚陸でき、
+    // 泊地補給は出ない。無線表示は状態＋次操作。
+    bs = newBattle();
+    const tassa = bs.bases.find((b) => b.id === 'tassafaronga');
+    const supFleet = bs.fleets.filter((f) => f.owner === 'JP' && f.type !== 'SS')[1];
+    supFleet.lat = tassa.lat + 0.05; supFleet.lon = tassa.lon + 0.05;
+    supFleet.cargoLoad = { heavyOil: 50 }; supFleet.troopLoad = []; supFleet.radioSilence = true;
+    await bootTactical(bs);
+    const tassaHtml = selectTac('fleet', supFleet.id);
+    check('再点検揚陸: タサファロンガへ重油のみ積載でも揚陸ボタンが出て泊地補給は出ない',
+      hasBtn(tassaHtml, 'btn-unload-cargo') && !hasBtn(tassaHtml, 'btn-port-resupply')
+      && tassaHtml.includes('無線封止中（発進不可）／解除する'),
+      tassaHtml.slice(0, 240));
+    if ($('btn-unload-cargo')) $('btn-unload-cargo').click();
+    check('再点検揚陸: 揚陸実行後は積載が消えボタンも消える',
+      !hasBtn(tacDetail(), 'btn-unload-cargo'));
+
+    // 再点検UI: 選択切替で索敵パネルが陳腐化しない／常設命令は現在兵装
+    // （爆装）で設定され、無線封止中は警告が出る
+    bs = newBattle();
+    const cvs = bs.fleets.filter((f) => f.owner === 'JP' && f.type === 'CV');
+    const cvA = cvs[0], cvB = cvs[1] || cvs[0];
+    cvA.radioSilence = false; cvB.radioSilence = false;
+    cvB.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 0.5 };
+    await bootTactical(bs);
+    selectTac('fleet', cvA.id);
+    document.querySelectorAll('[data-mode]').find((el) => el.dataset.mode === 'air_recon').click();
+    const panelBefore = collect($('recon-config-box').innerHTML).includes('rc-exec-launch');
+    const cvBHtml = selectTac('fleet', cvB.id);
+    const panelAfter = collect($('recon-config-box').innerHTML);
+    check('再点検選択切替: 艦隊を切り替えると旧艦隊の索敵パネルが残らない',
+      panelBefore && !panelAfter.includes('rc-exec-launch')
+      && cvBHtml.includes('無線封止解除中／封止する'),
+      `before=${panelBefore} after=${panelAfter.slice(0, 80)}`);
+    document.querySelectorAll('[data-so-mission]').find((el) => el.dataset.soMission === 'fleetStrike')?.click();
+    document.querySelectorAll('[data-so-set]')[0]?.click();
+    check('再点検常設命令: 爆装中の艦隊は爆装待機で設定される（常時雷装でない）',
+      tacDetail().includes('爆装待機') && !tacDetail().includes('雷装待機'),
+      tacDetail().slice(0, 240));
+    bs = newBattle();
+    const silentCv = bs.fleets.find((f) => f.owner === 'JP' && f.type === 'CV');
+    silentCv.radioSilence = true;
+    await bootTactical(bs);
+    const silentHtml = selectTac('fleet', silentCv.id);
+    check('再点検常設命令: 無線封止中は発進しない旨の警告が出る',
+      silentHtml.includes('無線封止中') && silentHtml.includes('防空戦闘含む'));
+
+    // 再点検UI: 帰投指令中は分離・艦砲・上陸・補給・揚陸・索敵/攻撃・
+    // 常設命令が無効化され理由が出る／実施済みターンも無効化
+    bs = newBattle();
+    const tulagiB = bs.bases.find((b) => b.id === 'tulagi');
+    const retFleet = bs.fleets.find((f) => f.owner === 'JP' && f.type === 'CV');
+    retFleet.lat = tulagiB.lat + 0.05; retFleet.lon = tulagiB.lon + 0.05;
+    retFleet.troopLoad = troops(); retFleet.cargoLoad = { fuel: 50 };
+    retFleet.withdrawDest = 'トラック泊地'; retFleet.radioSilence = false;
+    const doneFleet = bs.fleets.filter((f) => f.owner === 'JP' && f.id !== retFleet.id && f.type !== 'SS')[0];
+    const ownPort = bs.bases.find((b) => b.owner === 'JP' && (b.portLv || 0) >= 1);
+    doneFleet.lat = ownPort.lat + 0.05; doneFleet.lon = ownPort.lon + 0.05;
+    doneFleet.cargoLoad = { fuel: 50 }; doneFleet.troopLoad = [];
+    doneFleet.portOpDoneTurn = bs.currentTurn;
+    await bootTactical(bs);
+    const retHtml = selectTac('fleet', retFleet.id);
+    check('再点検帰投中: 操作ボタンが無効化され理由が表示される',
+      retHtml.includes('帰投指令中')
+      && retHtml.includes('id="btn-split-fleet" disabled')
+      && retHtml.includes('id="btn-bombard-base" disabled')
+      && retHtml.includes('id="btn-amphib-landing" disabled')
+      && retHtml.includes('id="unit-recon-btn" disabled')
+      && retHtml.includes('id="unit-strike-btn" disabled')
+      && /data-so-set="1" disabled/.test(retHtml),
+      retHtml.slice(0, 300));
+    const doneHtml = selectTac('fleet', doneFleet.id);
+    check('再点検実施済み: 同一ターン実施済みは揚陸・補給が無効化され理由が出る',
+      doneHtml.includes('今ターンは実施済み')
+      && doneHtml.includes('id="btn-unload-cargo" disabled')
+      && doneHtml.includes('id="btn-port-resupply" disabled'),
+      doneHtml.slice(0, 300));
+
+    // 再点検UI: 橋頭堡は自軍の非初期駐屯部隊がある場合だけ補給揚陸可
+    for (const [initialGarrison, expectBtn] of [[true, false], [false, true]]) {
+      bs = newBattle();
+      const tul = bs.bases.find((b) => b.id === 'tulagi');
+      tul.groundUnits = [{ id: 'bh1', name: '橋頭堡部隊', owner: 'JP', category: 'infantry', manpower: 1000, orgPct: 100, marching: false, initialGarrison }];
+      const bhFleet = bs.fleets.filter((f) => f.owner === 'JP' && f.type !== 'SS')[0];
+      bhFleet.lat = tul.lat + 0.05; bhFleet.lon = tul.lon + 0.05;
+      bhFleet.cargoLoad = { avgas: 50 }; bhFleet.troopLoad = [];
+      await bootTactical(bs);
+      const bhHtml = selectTac('fleet', bhFleet.id);
+      check(`再点検橋頭堡: 初期駐屯=${initialGarrison}では橋頭堡補給揚陸ボタン${expectBtn ? 'が出る' : 'は出ない'}`,
+        hasBtn(bhHtml, 'btn-amphib-landing') === expectBtn, bhHtml.slice(0, 200));
+    }
+
+    // 再点検UI: 戦域離脱後は詳細が消え、旧ボタンが残らない
+    bs = newBattle();
+    const exitFleet = bs.fleets.filter((f) => f.owner === 'JP' && f.type !== 'SS')[0];
+    exitFleet.lat = -3.0; exitFleet.lon = 154.5;
+    await bootTactical(bs);
+    const exitHtml = selectTac('fleet', exitFleet.id);
+    if ($('btn-manual-withdraw')) $('btn-manual-withdraw').click();
+    check('再点検離脱UI: 離脱後は詳細名・旧ボタンが消える',
+      hasBtn(exitHtml, 'btn-manual-withdraw')
+      && $('detail-name').textContent === '戦域離脱'
+      && !hasBtn(tacDetail(), 'btn-manual-withdraw')
+      && !hasBtn(tacDetail(), 'btn-split-fleet'),
+      `name=${$('detail-name').textContent}`);
+
     // 敵拠点選択 → 自軍操作ボタンなし・モード無効。未探知敵艦隊選択 → 旧詳細が残らない
     const enemyHtml = selectTac('base', enemyBase.id);
     check('UI戦術: 敵拠点には自軍操作ボタンが出ずモードも無効',
@@ -1089,6 +1282,12 @@ module.exports = async (ctx) => {
         && Boolean(bombardBtn) && bombardBtn.disabled
         && (endBase.runwayDamage || 0) === runwayBefore,
         `auto=${autoOpened} bombardDisabled=${bombardBtn?.disabled}`);
+      const endChip = $('fleet-ship-chips')?.querySelectorAll('.ship-chip')[0];
+      if (endChip) endChip.click();
+      check('再点検終了: T72では艦艇詳細のダメコンボタンも無効化される',
+        Boolean(endChip) && $('modal-ship-body').innerHTML.includes('data-dc=')
+        && /data-dc="[^"]+" disabled/.test($('modal-ship-body').innerHTML));
+      $('ship-modal').classList.remove('open');
 
       // 天候第3段階・1時間刻み: 暴風域中心で損傷するが沈没せず、停泊中は無傷
       const wx = globalThis.SolomonWeather;

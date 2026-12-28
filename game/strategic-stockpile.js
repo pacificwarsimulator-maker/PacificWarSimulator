@@ -758,6 +758,7 @@
   function unloadFleetEquipmentToBase(strategicState, fleet, base) {
     const logi = getLogi(), world = global.SolomonStrategicWorld, airApi = global.SolomonAircraft, groundApi = global.SolomonGround;
     if (!strategicState || !fleet || !base) return { ok: false, reason: '輸送データが見つかりません。' };
+    if (fleet.withdrawDest) return { ok: false, reason: '帰投指令中の艦隊は揚陸できません。' };
     // 自軍・同盟の河川港への機材荷下ろしは可（敵への強襲上陸不可とは別）。
     // 遡航区分超過艦は泊地圏からも降ろせない（2026-12-23監査）。
     if ((base.canLand === false && !base.riverPort) || base.isPort === false) return { ok: false, reason: `${base.short}は内陸拠点のため海上から直接揚陸できません。` };

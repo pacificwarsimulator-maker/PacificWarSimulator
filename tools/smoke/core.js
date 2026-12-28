@@ -815,6 +815,35 @@ try {
   check('防空戦闘が緊急発進迎撃する', defLogs.some((l) => l.includes('防空戦闘')) && Boolean(raid.scrambledBy?.yokosuka),
     defLogs.join(' / '));
   st.airFlights = [];
+  // 防空戦闘と無線封止（2026-12-28ソロモン再点検）: 封止中艦隊は緊急
+  // 発進せず、解除すれば発進する（手動発進禁止と整合）
+  {
+    const cvDef = st.fleets.find((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'CV'));
+    if (cvDef) {
+      cvDef.dockedBaseId = null;
+      so.setStandingOrder(cvDef, { mission: 'airDefense', maxLossPct: 0 });
+      globalThis.SolomonAircraft.ensureUnitOrdnance('fleet', cvDef).capRatio = 0.5;
+      const mkRaid = (id) => ({ id, name: '敵攻撃隊', shortName: '敵攻撃', owner: 'US', mission: 'strike', status: 'outbound',
+        originType: 'base', originId: enemyBase.id, lat: cvDef.lat + 0.5, lon: cvDef.lon, prevLat: cvDef.lat + 1.2, prevLon: cvDef.lon,
+        targetLat: cvDef.lat, targetLon: cvDef.lon, targetBaseId: null, targetFleetId: cvDef.id, speedKt: 150, maxRangeNm: 400, flownNm: 0,
+        squadrons: { sbd_3: 12, f4f_4: 6 } });
+      cvDef.radioSilence = true;
+      const raidSilent = mkRaid('test_raid_silent');
+      st.airFlights = [raidSilent];
+      const silentLogs = so.processStandingOrdersHour(st, { hour: 11, phase: 'day', hourTurn: 10001, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
+      const silentScrambled = Boolean(raidSilent.scrambledBy?.[cvDef.id]);
+      cvDef.radioSilence = false;
+      const raidOpen = mkRaid('test_raid_open');
+      st.airFlights = [raidOpen];
+      const openLogs = so.processStandingOrdersHour(st, { hour: 12, phase: 'day', hourTurn: 10002, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
+      check('防空戦闘は無線封止中は発進せず解除で発進する',
+        !silentScrambled && !silentLogs.some((l) => l.includes('防空戦闘'))
+        && Boolean(raidOpen.scrambledBy?.[cvDef.id]),
+        `silent=${silentScrambled} open=${JSON.stringify(raidOpen.scrambledBy)} ${openLogs.join(' / ')}`);
+      st.airFlights = [];
+      so.setStandingOrder(cvDef, null);
+    } else check('防空戦闘は無線封止中は発進せず解除で発進する', false, '空母艦隊なし');
+  }
   // 対潜哨戒: 自動発進
   so.setStandingOrder(yoko, { mission: 'asw', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
   const r3 = api.processStrategicTurn(st);

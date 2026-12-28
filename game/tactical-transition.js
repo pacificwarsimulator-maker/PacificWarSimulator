@@ -569,7 +569,7 @@ if (originBase && originBase.owner === fl.owner && tryLand('base', originBase)) 
 // 母艦喪失・基地陥落時は最寄りの味方航空基地へ退避帰還
 const logi = getLogi();
 const rescue = (tac.bases || [])
-.filter((b) => (b.owner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (b.airbaseLv || 0) > 0)
+.filter((b) => (b.owner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (logi.airFacilityLvOf ? logi.airFacilityLvOf(b) > 0 : (b.airbaseLv || 0) > 0))
 .sort((a, b) => logi.calcNauticalMiles(fl.lat, fl.lon, a.lat, a.lon) - logi.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon))[0];
 if (rescue && tryLand('base', rescue)) { finishRecovery(); return; }
 finishRecovery(); // 部分着陸分も帰還として数える（引き継ぎ分は残機のみ）

@@ -205,6 +205,10 @@ if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃発進】${unit.short}
 
 function processAirDefense(state, source, order, ctx, logs) {
 const { type, unit} = source;
+// 手動発進禁止と整合（2026-12-28ソロモン再点検）: 無線封止中・潜航中・
+// 帰投指令中の艦隊は防空戦闘でも緊急発進しない。基地は対象外。
+if (type === 'fleet' && (unit.radioSilence !== false || unit.withdrawDest
+|| (unit.type === 'SS' && unit.subDepth !== 'surface'))) return;
 const rdDef = state.factions?.[unit.owner]?.reconDoctrine || null;
 if (ctx.phase === 'night' && !rdDef?.nightRecon) return;
 const isPlayer = unit.owner === ctx.playerSide;
@@ -325,6 +329,7 @@ if (ctx.firstHour) ensureAiStandingOrders(state, ctx);
 collectSources(state).forEach((source) => {
 const order = normalizeOrder(source.unit.airStandingOrder);
 if (!order) return;
+if (source.type === 'fleet' && source.unit.withdrawDest) return; // 帰投中は常設命令も発進しない
 if (ctx.hour === 6 && ['recon', 'asw', 'baseStrike'].includes(order.mission)) launchScheduled(state, source, order, ctx, logs);
 else if (order.mission === 'fleetStrike') processFleetStrike(state, source, order, ctx, logs);
 else if (order.mission === 'airDefense') processAirDefense(state, source, order, ctx, logs);

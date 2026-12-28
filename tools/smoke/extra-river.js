@@ -2312,6 +2312,16 @@ try {
       found?.base?.id === 'wuhan' && tacSrc.includes('河川艦艇混成')
       && tacSrc.includes('（河川港）'),
       JSON.stringify(found?.base?.id));
+    // ソロモン3点（2026-12-28）: 上陸不可でも沿岸港は砲撃対象、内陸と
+    // 遡航区分外の河川港は対象外のまま（緩和の副作用固定）
+    const bbFleet = mkFleet('tac_bombard_bb', 'JP', ['kongo_bb'], wuhan);
+    const coastalNoLand = { id: 'coastal_noland', owner: 'CN', lat: wuhan.lat, lon: wuhan.lon,
+      canLand: false, portLv: 2, riverPort: false, knownBy: { JP: true } };
+    const inlandNoPort = { ...coastalNoLand, id: 'inland_noport', portLv: 0 };
+    check('艦砲射撃対象: 上陸不可の沿岸港は可・内陸港なしと遡航区分外河川港は不可',
+      api.findNearbyEnemyBase(bbFleet, 15, [coastalNoLand], 'JP')?.base?.id === 'coastal_noland'
+      && api.findNearbyEnemyBase(bbFleet, 15, [inlandNoPort], 'JP') == null
+      && api.findNearbyEnemyBase(bbFleet, 15, st.bases, 'JP')?.base?.id !== 'wuhan');
   }
 
   // 7d. 異常セーブの受入量記録が正規化される

@@ -369,3 +369,6 @@
 - [repair-timing-asymmetry-2026-12-28.md](repair-timing-asymmetry-2026-12-28.md)
 
 - [solomon-battle-report-texts-2026-12-28.md](solomon-battle-report-texts-2026-12-28.md)
+- [solomon-recon-bombardment-fix-2026-12-28.md](solomon-recon-bombardment-fix-2026-12-28.md)
+
+- [solomon-short-recheck-2026-12-28.md](solomon-short-recheck-2026-12-28.md)

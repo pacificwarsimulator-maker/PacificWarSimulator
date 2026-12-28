@@ -2473,13 +2473,14 @@
     }
     // 推定関数が無い場合も正確値へ落とさず規模区分の事前推定だけを使う（監査）
     const scaleMid = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
-    const portScale = scaleMid(base.portLv || 0), airScale = scaleMid(base.airbaseLv || 0);
+    const portScale = scaleMid(base.portLv || 0), airScale = scaleMid(logi.airFacilityLvOf ? logi.airFacilityLvOf(base) : 0);
     const defMen = Math.round(250 + portScale * 450 + airScale * 350);
     return { friendly: false, inspected: false, freshness: 0, uncertainty: 1, defMen, biasMul,
       defMenPlan: Math.round((defMen * 1.25 + 150) * biasMul), coastal: Math.round(portScale * 10 + airScale * 4),
       portLv: portScale, airbaseLv: airScale,
       estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
-      estAirCap: scaleMid(base.maxAirbaseLv || base.airbaseLv || 0),
+      estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane')
+        ? scaleMid(base.maxAirbaseLv || 0) : 0,
       industrySum: 0, airCount: Math.round(airScale * 8),
       berthedShips: Math.round(portScale * 2), bunkerObserved: null };
   }
