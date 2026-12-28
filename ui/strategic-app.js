@@ -652,7 +652,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         eraYear: dInfo.year, detailLevel: lastDetail,
         observer: playerSide,
         reconDoctrine: strategicState.factions?.[playerSide]?.reconDoctrine,
-        sigintBonus: strategicState.factions?.[playerSide]?.techBonuses?.sigintBonus || 0
+        sigintBonus: strategicState.factions?.[playerSide]?.techBonuses?.sigintBonus || 0,
+        cryptoLevel: globalThis.SolomonIntelligence?.estimateCryptoLevel?.(strategicState, playerSide, b.owner) ?? undefined
       }) : { supplyAmp: 0.3 };
       // ノイズ種は偵察記録ターンに固定し、現在ターンで引き直さない
       const noise = api.intelEstimateNoise

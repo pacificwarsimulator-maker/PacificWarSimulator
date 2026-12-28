@@ -243,9 +243,10 @@ try {
     JSON.stringify({ auditBand3, auditAfterCombat3, falseAir3,
       usNoCic3: usNoCic3.mul, usCic3: usCic3.mul }));
   // 推定誤差の判断事項2026-12-28: 暗号逓増・過大寄せ・戦果申告・脅威構成
-  const sig1939 = api.estimateErrorModel({ eraYear: 1939, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
-  const sig1941 = api.estimateErrorModel({ eraYear: 1941, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
-  const sig1943 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
+  // 諜報戦第1段階: 旧暗号逓増は廃止し、相手別解読度で誤差が縮む
+  const sig1939 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, cryptoLevel: 0 });
+  const sig1941 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, cryptoLevel: 45 });
+  const sig1943 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, cryptoLevel: 88 });
   let claimSum = 0, claimBelow = 0, claimUs44Sum = 0, claimUs44Below = 0;
   let claimJp44Sum = 0, claimJp44Below = 0;
   for (let i = 0; i < 4000; i++) {
@@ -256,7 +257,7 @@ try {
     const cj = api.claimedLossValue(100, { observer: 'JP', eraYear: 1944, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
     claimJp44Sum += cj; if (cj < 100) claimJp44Below++;
   }
-  check('推定誤差判断事項: 暗号逓増・推定過大寄せ・戦果申告・脅威機種構成',
+  check('推定誤差判断事項: 解読度・推定過大寄せ・戦果申告・脅威機種構成',
     sig1939.mul > sig1941.mul && sig1941.mul > sig1943.mul
     // 戦果申告の水準調整2026-12-28: 日本系は後期ほど悪化（1944年+48%）、
     // 米系1944年は+20%へ底上げ、下側圧縮で真値割れは数%以下
@@ -285,6 +286,61 @@ try {
       claimAvg: claimSum / 4000, claimBelow: claimBelow / 4000,
       claimJp44Avg: claimJp44Sum / 4000, claimJp44Below: claimJp44Below / 4000,
       claimUs44Avg: claimUs44Sum / 4000, claimUs44Below: claimUs44Below / 4000 }));
+  // 諜報戦第1段階（2026-12-28）: 上限カーブ・2値・守り側操作・機関投資
+  const intelApi = globalThis.SolomonIntelligence;
+  const stIntel = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stIntel);
+  const jpUsOps35 = intelApi.cryptoLevel(stIntel, 'JP', 'US', 'ops');
+  const defAdd = intelApi.defenseAction(stIntel, 'JP', 'additive');
+  const defMachineOnJp = intelApi.defenseAction(stIntel, 'JP', 'machine');
+  const defMachineOnUs = intelApi.defenseAction(stIntel, 'US', 'machine');
+  const poolBefore = stIntel.historical?.mobilization?.JP?.skilled;
+  const agencyUp = intelApi.setAgencyLevel(stIntel, 'JP', 3);
+  const poolAfter = stIntel.historical?.mobilization?.JP?.skilled;
+  check('諜報戦第1段階: 上限カーブ・方式別守り・熟練工配属',
+    intelApi.cryptoCap('US', 'JP', 'ops', 1942.45) === 40
+    && intelApi.cryptoCap('US', 'JP', 'ops', 1943.5) === 75
+    && intelApi.cryptoCap('US', 'JP', 'ops', 1944.5) === 88
+    && intelApi.cryptoCap('US', 'JP', 'ops', 1942) < 25
+    && intelApi.cryptoCap('JP', 'US', 'ops', 1944) === 12
+    && intelApi.cryptoCap('JP', 'US', 'aux', 1944) === 45
+    && intelApi.cryptoCap('UK', 'DE', 'ops', 1942.5) === 35 && intelApi.cryptoCap('UK', 'DE', 'ops', 1941.5) === 70
+    && intelApi.cryptoCap('DE', 'UK', 'aux', 1944) < intelApi.cryptoCap('DE', 'UK', 'aux', 1942)
+    && jpUsOps35 > 0 && jpUsOps35 <= intelApi.cryptoCap('JP', 'US', 'ops', 1935)
+    && defAdd.ok && !defMachineOnJp.ok && defMachineOnUs.ok
+    && agencyUp.ok && (poolBefore == null || poolAfter === poolBefore - 350)
+    && intelApi.summaryFor(stIntel, 'JP').rows.length > 0
+    && intelApi.stageOf(88) === 4 && intelApi.stageOf(10) === 0,
+    JSON.stringify({ jpUsOps35, poolBefore, poolAfter }));
+  // 諜報戦監査2026-12-28: 初期配属の錬金防止・正規化・連打防止・二重処理・全相手表示
+  const stIntel2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const poolInit = stIntel2.historical.mobilization.JP.skilled;
+  intelApi.ensureIntelligence(stIntel2);
+  const poolPaid = stIntel2.historical.mobilization.JP.skilled;
+  intelApi.setAgencyLevel(stIntel2, 'JP', 0);
+  const poolRefunded = stIntel2.historical.mobilization.JP.skilled;
+  stIntel2.intelligence.warnedTurn = { US: 999999, XX: 5 };
+  stIntel2.intelligence.crypto.JP.XX = { ops: { a: 100, b: 100 } };
+  stIntel2.intelligence.crypto.JP.US.ops = { a: 100, b: 100 };
+  stIntel2.intelligence.agencies.JP.priority = ['US', 'US', 'UK'];
+  intelApi.ensureIntelligence(stIntel2);
+  const spam1 = intelApi.defenseAction(stIntel2, 'JP', 'additive');
+  const spam2 = intelApi.defenseAction(stIntel2, 'JP', 'auxUpdate');
+  const turnBefore = stIntel2.currentTurn;
+  intelApi.processIntelligenceTurn(stIntel2, [], 'JP');
+  const agencyAfterOnce = stIntel2.intelligence.agencies.DE.level;
+  intelApi.processIntelligenceTurn(stIntel2, [], 'JP');
+  check('諜報戦監査: 初期配属支払い・正規化・守り連打・二重処理・全相手行',
+    poolPaid === poolInit - 450 && poolRefunded === poolInit
+    && stIntel2.intelligence.warnedTurn.US <= turnBefore && !stIntel2.intelligence.warnedTurn.XX
+    && !stIntel2.intelligence.crypto.JP.XX
+    && intelApi.cryptoLevel(stIntel2, 'JP', 'US', 'ops') <= intelApi.cryptoCap('JP', 'US', 'ops', 1935)
+    && stIntel2.intelligence.agencies.JP.priority.length === 2
+    && spam1.ok && !spam2.ok
+    && stIntel2.intelligence.agencies.DE.level === agencyAfterOnce
+    && intelApi.summaryFor(stIntel2, 'JP').rows.length >= 10
+    && intelApi.summaryFor(stIntel2, 'NEUTRAL') === null,
+    JSON.stringify({ poolInit, poolPaid, poolRefunded, spam1, spam2 }));
   // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
   // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
   const turn3 = st3.currentTurn || 1;

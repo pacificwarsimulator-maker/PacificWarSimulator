@@ -375,3 +375,11 @@
 
 - [warning-zone-era-radar-2026-12-28.md](warning-zone-era-radar-2026-12-28.md)
 - [warning-zone-era-radar-audit-2026-12-28.md](warning-zone-era-radar-audit-2026-12-28.md)
+
+- [intelligence-war-design-2026-12-28.md](intelligence-war-design-2026-12-28.md)
+- [crypto-war-history-2026-12-28.md](crypto-war-history-2026-12-28.md)
+- [codebook-additive-design-2026-12-28.md](codebook-additive-design-2026-12-28.md)
+- [us-cipher-design-2026-12-28.md](us-cipher-design-2026-12-28.md)
+
+- [intelligence-war-implementation-2026-12-28.md](intelligence-war-implementation-2026-12-28.md)
+- [intelligence-war-implementation-audit-2026-12-28.md](intelligence-war-implementation-audit-2026-12-28.md)

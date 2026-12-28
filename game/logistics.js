@@ -258,9 +258,9 @@
   // 日本は水偵による近距離目視（1942年未満・詳細偵察、1942年は逓減）で
   // 僅かに精度が上がる。米系CIC専用の係数は、偵察段階上昇・探知倍率と
   // 重なる三重取りになるため2026-12-28に外した（米優位はCIC到達時期の
-  // 早さ・暗号・探知で表す）。暗号解読（sigintBonus）は1942年春の実用化
-  // （JN-25）へ向け逓増し、1940年未満は4割・1940〜41年は7割・1942年以降
-  // 全額が効く。誤差の引きは拠点・観測者・ターン・種別の
+  // 早さ・暗号・探知で表す）。暗号解読は諜報戦第1段階（2026-12-28）で
+  // 相手別・系統別の解読度（cryptoLevel）へ置き換え、旧来の年代逓増は
+  // 解読度上限カーブへ吸収して廃止した。誤差の引きは拠点・観測者・ターン・種別の
   // ハッシュで決定的に決めるため、表示のたび・セーブ/ロードで揺れず、
   // 同条件の再記録では同じ推定になる（詳細度やターンが変われば引き直す）。
   const ESTIMATE_ERROR_ERA_ANCHORS = [[1935, 1], [1938, 0.88], [1941, 0.72],
@@ -288,13 +288,14 @@
     if (Number.isFinite(detectionMul) && detectionMul > 1) {
       mul /= Math.sqrt(Math.min(1.44, detectionMul));
     }
+    // 暗号解読（諜報戦第1段階）: 相手別解読度0〜100で最大-12%。
+    // cryptoLevel未指定の戦術経路だけ、技術ボーナスを解読度換算で受ける。
+    // 解読度と技術ボーナス換算の大きい方を使う（経路・初期化順で逆転させない）
+    const crypto = Number(opts.cryptoLevel);
     const sigint = Number(opts.sigintBonus);
-    if (Number.isFinite(sigint) && sigint > 0) {
-      // 暗号ボーナスの適用時期（2026-12-28）: 暗号解読の実用化は1942年春で、
-      // それ以前の研究完了が即座に全額効くのは年代先取りになるため逓増させる。
-      const sigintEraMul = eraYear >= 1942 ? 1 : eraYear >= 1940 ? 0.7 : 0.4;
-      mul *= 1 - Math.min(0.12, sigint * 0.5) * sigintEraMul;
-    }
+    const effCrypto = Math.max(Number.isFinite(crypto) ? crypto : 0,
+      Number.isFinite(sigint) && sigint > 0 ? sigint * 200 : 0);
+    if (effCrypto > 0) mul *= 1 - Math.min(0.12, effCrypto / 100 * 0.14);
     const treeSide = opts.observer ? getTreeBaseSide(opts.observer) : null;
     if (treeSide === 'JP' && detail >= 2 && eraYear < 1942) mul *= 0.9;
     else if (treeSide === 'JP' && detail >= 2 && eraYear < 1943) mul *= 0.95;
@@ -485,7 +486,7 @@
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
     const errModel = estimateErrorModel({
       eraYear: opts.eraYear, detailLevel: lv, observer,
-      reconDoctrine: opts.reconDoctrine, sigintBonus: opts.sigintBonus
+      reconDoctrine: opts.reconDoctrine, sigintBonus: opts.sigintBonus, cryptoLevel: opts.cryptoLevel
     });
     const noiseOf = (kind) => opts.noRandomEstimate ? undefined
       : intelEstimateNoise(base.id, observer, turn, kind);
@@ -934,6 +935,7 @@
         turn, detailLevel: best <= 0.45 ? 2 : 1, spotterName: '索敵・偵察',
         eraYear, reconDoctrine: state.factions?.[observer]?.reconDoctrine || null,
         sigintBonus: state.factions?.[observer]?.techBonuses?.sigintBonus || 0,
+        cryptoLevel: global.SolomonIntelligence?.estimateCryptoLevel?.(state, observer, b.owner) ?? undefined,
         berthedShipCount: berthedByBase.get(b.id) || 0, dockyardJobCount: jobsByBase.get(b.id) || 0,
         supplyRate: war ? supplyRateOf(b) : undefined // 平時は補給推定を出さない（監査2026-12-26）
       })) recorded++;

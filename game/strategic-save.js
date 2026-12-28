@@ -1151,6 +1151,8 @@
     // AI人間らしさ第1段階: 個性無効化は比較・検証専用で、セーブからは
     // 常に除く（通常プレイへ無言で持ち込まれないように。監査2026-12-27）
     delete parsed.aiPersonalityDisabled;
+    // 諜報戦第1段階: 機関・解読度・防諜の正規化（旧セーブは初期値、形式v3不変）
+    global.SolomonIntelligence?.ensureIntelligence?.(parsed);
     // AI人間らしさ第2段階: 学習状態の正規化（旧セーブは欠落＝未学習。
     // 異常値は上限・範囲へ丸め、形式v3は不変）
     if (!parsed.aiLearning || typeof parsed.aiLearning !== 'object' || Array.isArray(parsed.aiLearning)) {

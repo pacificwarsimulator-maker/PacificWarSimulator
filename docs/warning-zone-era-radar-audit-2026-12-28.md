@@ -61,3 +61,11 @@
 - `package-lock.json`、`node_modules`、WebP原本92枚、内容不変のmanifest・SVGは対象外。`.github/workflows/smoke-test.yml` は作業コピーとGitHub側で乖離している既知の差分のため含めない。
 - 検証方針: push直前に `npm install` 後 `eslint data game map ui tools` とスモーク全件（`node tools/smoke-test.js`）を再実行する。シード再現性の揺れで失敗した場合は再実行で切り分ける。
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "警戒圏の年代・電探分離＋バグチェック・歴史考証修正" --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`。push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する（確認できなければ未確認と明記）。
+
+### push結果（2026-12-28）
+
+- コミット `eef5b5248115fe6cc5a6a01dbe1242bf65be7734`（main、承認カード承認済み）。push前にmain先頭 `d83cf1c` を確認し競合なし。対象15ファイル。
+- push直前検証: ESLintクリーン、スモーク全セクション合格（「全て合格」、exit 0、実時間約2分59秒、シード揺れなし）。
+- push後、main先頭が `eef5b52` になっていることを読み戻して確認。新バージョン `v=20261228-my71xiav`、374拠点、カタログ全1,230件、登録総数92枚。
+- 公開確認: 公開ページ（strategic.html）は応答しスタート画面が表示されるが、取得コピーにバージョン文字列が含まれないため、新バージョンの配信は未確認。再読み込みで新版になるはず。CI緑化・実機目視・実プレイの手触りも未確認。
+- 未pushで残るもの: 本記録のpush結果追記のみ（次回pushに含める）。
