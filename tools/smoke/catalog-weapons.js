@@ -567,12 +567,60 @@ try {
           || !(c.refitOptions || []).includes('aa_1942')),
         JSON.stringify({ qMid: qMid.ok, qMidLate: qMidLate.reason, qMid1941: qMid1941.reason }));
       check('判断1: ソロモンのサラトガ・エンタープライズ等は1942年型で対空20',
-        JSON.stringify(byName['サラトガ'].mods) === '["aa_1942"]'
+        JSON.stringify(byName['サラトガ'].mods) === '["lexington_aa_refit_1942"]'
         && JSON.stringify(byName['エンタープライズ'].mods) === '["aa_1942"]'
         && solomonUs.every((sh) => !(sh.mods || []).includes('aa_1943'))
         && ships.getShipEffectiveStats(byName['サラトガ']).aa === 20
         && ships.getShipEffectiveStats(byName['エンタープライズ']).aa === 20
         && ships.getShipEffectiveStats(byName['ノースカロライナ']).aa === 28);
+      // レキシントン級専用1942年改装（2026-12-28）: 工期60日・費用・
+      // 対空16→20→32、前提条件で1943／1944年型の迂回を遮断する。
+      const lexState = { eraYear: 1944, fleets: [],
+        factions: { US: { unlockedTechs: ['us_bofors_oerlikon'] } } };
+      const qLex = econ.quoteShipRefit({ name: 'サラトガ', classKey: 'lexington_cv', mods: [] },
+        'lexington_aa_refit_1942', richBase,
+        { ...lexState, eraYear: 1942 }, { ownerSide: 'US' });
+      const qLexBypass43 = econ.quoteShipRefit({ name: 'サラトガ', classKey: 'lexington_cv', mods: [] },
+        'aa_1943', richBase, lexState, { ownerSide: 'US' });
+      const qLexBypass44 = econ.quoteShipRefit({ name: 'サラトガ', classKey: 'lexington_cv', mods: [] },
+        'aa_1944', richBase, lexState, { ownerSide: 'US' });
+      const qLexAfter = econ.quoteShipRefit(
+        { name: 'サラトガ', classKey: 'lexington_cv', mods: ['lexington_aa_refit_1942'] },
+        'aa_1943', richBase, lexState, { ownerSide: 'US' });
+      const migLex = { eraYear: 1943, bases: [{ id: 'mig_lex_base', short: '真珠湾',
+        iron: 0, cement: 0, ammo: 0 }], fleets: [{ id: 'mig_lex_f', owner: 'US', ships: [
+        { name: 'サラトガ旧1942', classKey: 'lexington_cv', mods: ['aa_1942'], refits: ['aa_1942'], parts: [] },
+        { name: 'レキシントン旧工事', classKey: 'lexington_cv', mods: [], refits: [], parts: [],
+          refitJob: { presetKey: 'aa_1943', label: '対空兵装強化（第一段階）', daysLeft: 9,
+            baseId: 'mig_lex_base', paidBy: 'US',
+            paidCost: { iron: 100, cement: 80, ammo: 80 }, paidSkilled: 350 } }
+      ] }] };
+      api.migrateRemovedShipClasses(migLex); api.migrateRemovedShipClasses(migLex);
+      check('レキシントン専用改装: 60日・費用・対空到達・前提遮断・旧セーブ移行',
+        ships.REFIT_PRESETS.lexington_aa_refit_1942.days === 60
+        && JSON.stringify(classes.lexington_cv.refitOptions)
+          === '["lexington_aa_refit_1942","aa_1943","aa_1944"]'
+        && qLex.ok && qLex.days === 60
+        && qLex.cost.iron === 180 && qLex.cost.cement === 100
+        && qLex.cost.ammo === 140 && qLex.cost.skilled === 650
+        && aaOf('lexington_cv', []) === 16
+        && aaOf('lexington_cv', ['lexington_aa_refit_1942']) === 20
+        && aaOf('lexington_cv', ['lexington_aa_refit_1942', 'aa_1943']) === 22
+        && aaOf('lexington_cv', ['lexington_aa_refit_1942', 'aa_1944']) === 26
+        && aaOf('lexington_cv', ['lexington_aa_refit_1942', 'aa_1943', 'aa_1944']) === 32
+        && ships.getAaRefitDeltaTotal('lexington_cv',
+          classes.lexington_cv.refitOptions) === 16
+        && !qLexBypass43.ok && qLexBypass43.reason.includes('前提改装を迂回できません')
+        && !qLexBypass44.ok && qLexAfter.ok && qLexAfter.days === 18
+        && ships.getShipEffectiveStats({ name: 'サラトガ', classKey: 'lexington_cv',
+          mods: ['lexington_aa_refit_1942'] }).armament.main.includes('撤去')
+        && JSON.stringify(migLex.fleets[0].ships[0].mods) === '["lexington_aa_refit_1942"]'
+        && ships.getShipEffectiveStats(migLex.fleets[0].ships[0]).aa === 20
+        && migLex.fleets[0].ships[1].refitJob === null
+        && migLex.bases[0].iron === 100 && migLex.bases[0].cement === 80,
+        JSON.stringify({ qLex: [qLex.ok, qLex.days, qLex.cost],
+          bypass: [qLexBypass43.reason, qLexBypass44.reason],
+          mig: migLex.fleets[0].ships.map((sh) => [sh.mods, sh.refitJob]) }));
       check('判断3: aa相対順序はノースカロライナ40＜サウスダコタ41＜アイオワ42',
         classes.nc_bb.aa === 24 && classes.southdakota_bb.aa === 28
         && aaOf('nc_bb', ['aa_1943', 'aa_1944']) === 40
@@ -621,7 +669,8 @@ try {
       check('判断1: 旧セーブの1943年型施工済み艦は移行で壊れない',
         ships.getShipEffectiveStats(migOld.fleets[0].ships[0]).aa === 22
         && ships.getShipEffectiveStats(migOld.fleets[0].ships[1]).aa === 40
-        && JSON.stringify(migOld.fleets[0].ships[0].mods) === '["aa_1943"]',
+        && migOld.fleets[0].ships[0].mods.includes('aa_1943')
+        && migOld.fleets[0].ships[0].mods.includes('lexington_aa_refit_1942'),
         JSON.stringify(migOld.fleets[0].ships.map((sh) => sh.mods)));
       // 判断2・4・9（2026-12-25）: 艦級分割・ワイオミング建造不可・
       // 沈没艦の仮想改装。Force Zは1941年解禁のレパルス型と
@@ -650,7 +699,7 @@ try {
         && world.LIMITED_UNIT_CAPS.ship.uk_renown_bc.total === 1
         && world.LIMITED_UNIT_CAPS.ship.uk_warspite_bb.total === 1
         && world.LIMITED_UNIT_CAPS.ship.uk_queen_elizabeth_bb.total === 2
-        && Object.values(classes).filter((c) => (c.refitOptions || []).includes('aa_1942')).length === 64,
+        && Object.values(classes).filter((c) => (c.refitOptions || []).includes('aa_1942')).length === 63,
         JSON.stringify([classes.uk_repulse_bc.refitOptions, classes.uk_warspite_bb.refitOptions]));
       const migSplit = { eraYear: 1944, bases: [], fleets: [{ id: 'mig_split_f', owner: 'UK', ships: [
         { name: 'レパルス', classKey: 'uk_renown_bc', mods: ['aa_1942'], refits: ['aa_1942'], parts: [] },
@@ -746,6 +795,7 @@ try {
         && ships.vtCapableKeys.length === 44
         && aaVt('pennsylvania_bb', []) === 15
         && aaVt('lexington_cv', []) === 19
+        && aaVt('lexington_cv', ['lexington_aa_refit_1942']) === 25
         && aaVt('lexington_cv', ['aa_1942']) === 25
         && ships.getRefitEffectText('aa_1942', 'nc_bb', ['aa_1944']).includes('対空+0')
         && qTenn.ok && qTenn.days >= 28
@@ -1405,6 +1455,23 @@ try {
         && usShips.filter((sh) => sh.refitJob?.presetKey === 'aa_1944').length === 1
         && aiLogs.length === 0,
         JSON.stringify({ gate1942, started1, started2, started3, aiLogs }));
+      // レキシントン級専用改装も1942年の米AI候補に入る（2026-12-28）
+      const stAiLex = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      const usPortLex = stAiLex.bases.find((b) => b.owner === 'US' && (b.portLv || 0) >= 4);
+      Object.assign(usPortLex, { iron: 10000, cement: 10000, ammo: 10000 });
+      stAiLex.factions.US.unlockedTechs = [...(stAiLex.factions.US.unlockedTechs || []),
+        'us_bofors_oerlikon'];
+      const lexShip = { name: 'サラトガ検証', classKey: 'lexington_cv', sunk: false,
+        mods: [], airUnits: {} };
+      stAiLex.fleets = [{ id: 'ai_lex_f', name: '検証艦隊', short: '検証', owner: 'US',
+        type: 'CV', dockedBaseId: usPortLex.id, lat: usPortLex.lat, lon: usPortLex.lon,
+        ships: [lexShip] }];
+      stAiLex.eraYear = 1942;
+      check('レキシントン専用改装: 米AIは1942年に専用改装を自発施工する',
+        ai.runAiShipRefits(stAiLex, 'US', []) === 1
+        && lexShip.refitJob?.presetKey === 'lexington_aa_refit_1942'
+        && lexShip.refitJob?.daysLeft === 60,
+        JSON.stringify(lexShip.refitJob));
       const migSplit = { eraYear: 1939, bases: [], fleets: [{ id: 'mig_split_f', owner: 'JP', ships: [
         { name: '青葉', classKey: 'aoba_early_ca', mods: [], refits: [], parts: [],
           refitJob: { presetKey: 'ca_early_modernize', daysLeft: 100 } },

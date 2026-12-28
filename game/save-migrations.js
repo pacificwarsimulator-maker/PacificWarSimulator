@@ -347,6 +347,51 @@
     }
     return st;
   }
+  // レキシントン級専用1942年改装（2026-12-28）の旧セーブ移行。
+  // 旧仕様では汎用 aa_1942（18日）で砲塔撤去・両用砲換装まで表していた
+  // ため、施工済みは専用改装へ読み替える。1943年型・1944年型だけを
+  // 施工済みの艦は到達値を変えないよう専用改装を補い（吸収計算で
+  // 対空は不変）、後段工事中は前提迂回を残さないため取消して全額返還
+  // する。migrateLateAaMods より前に走らせ、aa_1942 が候補外として
+  // 除去される前に読み替える。冪等・形式v3不変。
+  function migrateLexingtonRefit(st) {
+    if (!migObject(st)) return st;
+    const LEX = 'lexington_aa_refit_1942';
+    const label = global.SolomonShips?.REFIT_PRESETS?.[LEX]?.label || LEX;
+    const convertShip = (sh, owner) => {
+      if (!migObject(sh) || sh.classKey !== 'lexington_cv') return;
+      migNormalizeModContainers(sh);
+      const keys = global.SolomonConstants.SHIP_MOD_KEYS;
+      const mods = keys.flatMap((k) => migModArray(sh[k]));
+      const hasLex = mods.includes(LEX);
+      const hasLater = mods.includes('aa_1943') || mods.includes('aa_1944');
+      keys.forEach((k) => {
+        if (!Array.isArray(sh[k])) return;
+        sh[k] = sh[k].map((m) => (m === 'aa_1942' ? LEX : m));
+        sh[k] = [...new Set(sh[k])];
+      });
+      if (!hasLex && !mods.includes('aa_1942') && hasLater) {
+        // 後段だけ施工済みの旧艦: 専用改装を施工済みとして補う
+        const target = Array.isArray(sh.refits) ? 'refits'
+          : Array.isArray(sh.mods) ? 'mods' : 'refits';
+        if (!Array.isArray(sh[target])) sh[target] = [];
+        if (!sh[target].includes(LEX)) sh[target].push(LEX);
+      }
+      const job = migObject(sh.refitJob);
+      if (job?.presetKey === 'aa_1942') {
+        sh.refitJob = { ...job, presetKey: LEX, label };
+      } else if ((job?.presetKey === 'aa_1943' || job?.presetKey === 'aa_1944')
+        && !hasLex && !mods.includes('aa_1942') && !hasLater) {
+        migCancelRefitJob(st, sh, owner);
+      }
+    };
+    migEachShip(st, convertShip);
+    migArray(st.sunkShipRecords).forEach((r) => {
+      const ship = migObject(migObject(r)?.ship);
+      if (ship) convertShip(ship, migObject(r)?.owner);
+    });
+    return st;
+  }
   // 汎用対空・対潜改装の旧セーブ移行（2026-12-20）。
   // 現在の艦級で施工できない改装（後期諸元へ吸収済み、両方累積の対象外、
   // 潜水艦への対潜改装など）が施工済み・工事中なら除去／取消して
@@ -744,6 +789,7 @@
     migrateNagatoKongoAaStage(st);
     migrateAobaFurutakaPresetSplit(st);
     migrateUkCapitalShipSplit(st);
+    migrateLexingtonRefit(st);
     migrateLateAaMods(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;

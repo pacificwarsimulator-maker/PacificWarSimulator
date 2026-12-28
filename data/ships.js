@@ -120,6 +120,14 @@
     // 1943年型・1944年型を施工するとその到達値へ吸収され、到達値は
     // 従来と変わらない（getShipEffectiveStats の吸収計算が正本）。
     aa_1942: { label: '対空機銃増備（1942年中間段階）', kind: 'refit', minYear: 1942, reqTech: ['us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '20mm機銃増設' },
+    // レキシントン級専用1942年改装（2026-12-28）: 汎用中間増備（18日）では
+    // 20.3cm連装砲塔4基8門の撤去と12.7cm/38連装・単装計16門への換装を
+    // 表せないため専用化する。工期60日はサラトガの工廠滞在（雷撃修理込み
+    // 約3か月半）から修理分を除いた抽象化。効果は対空16→20で、後段の
+    // 1943年型・1944年型施工時はその到達値へ吸収される（到達32は不変）。
+    // 1943年型・1944年型はこの改装を前提条件とし、60日工事を迂回できない
+    // （REFIT_PREREQUISITES_BY_CLASS が正本）。
+    lexington_aa_refit_1942: { label: '20.3cm砲塔撤去・12.7cm両用砲換装（1942年改装）', kind: 'refit', minYear: 1942, days: 60, reqTech: ['us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 4, deltaAsw: 0, deltaCargo: 0, secGunLabel: '12.7cm連装・単装両用砲・28mm／20mm機銃', cost: { iron: 180, cement: 100, ammo: 140, skilled: 650 } },
     aa_1943: { label: '対空兵装強化（第一段階）', kind: 'refit', minYear: 1943, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 6, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃増設' },
     aa_1944: { label: '対空機銃増設（第二段階）', kind: 'refit', minYear: 1944, reqTech: ['jp_25mm_aa_net', 'us_bofors_oerlikon'], deltaCruiseKt: 0, deltaAa: 10, deltaAsw: 0, deltaCargo: 0, secGunLabel: '25mm三連装機銃群' },
     asw_upgrade: { label: '対潜爆雷・電探強化', kind: 'refit', minYear: 1942, reqTech: ['jp_nav_type3_dc', 'us_hedgehog_asw'], deltaCruiseKt: 0, deltaAa: 2, deltaAsw: 0, deltaCargo: 0 }, // deltaAswは艦種別表 ASW_REFIT_DELTA_BY_ROLE が正本
@@ -308,7 +316,7 @@
   // サラトガの/38換装・護衛空母の後期換装が済むまでVTは効かない。
   const VT_REQUIRES_MODS = {
     pennsylvania_bb: ['aa_1944'], nevada_bb: ['aa_1944'], tennessee_bb: ['aa_1944'],
-    lexington_cv: ['aa_1942', 'aa_1943', 'aa_1944'],
+    lexington_cv: ['lexington_aa_refit_1942', 'aa_1942', 'aa_1943', 'aa_1944'],
     bogue_cve: ['aa_1943', 'aa_1944'], sangamon_cve: ['aa_1943', 'aa_1944']
   };
   function isVtEffective(classKey, mods = []) {
@@ -344,8 +352,8 @@
     // 2026-12-25 米英主力艦照合: 基礎姿は1935年姿（20.3cm連装砲塔×4・
     // 12.7cm/25単装×12・12.7mm）へ戻す。28mm四連装は1941年末〜42年の装備で、
     // サラトガの12.7cm/38連装×4＋単装×8への換装は対空改装側で表す。
-    lexington_cv: { aa: 16, maxKt: 33, surfaceRadarNm: 16, refitOptions: ['aa_1943', 'aa_1944'],
-      note: '巡洋戦艦から改装された大型正規空母。1935年時点では20.3cm連装砲塔4基を残し、サラトガは1942年に12.7cm/38口径連装・単装計16門へ換装した（レキシントンは換装前に沈没）。',
+    lexington_cv: { aa: 16, maxKt: 33, surfaceRadarNm: 16, refitOptions: ['lexington_aa_refit_1942', 'aa_1943', 'aa_1944'],
+      note: '巡洋戦艦から改装された大型正規空母。1935年時点では20.3cm連装砲塔4基を残し、サラトガは1942年に12.7cm/38口径連装・単装計16門へ換装した（レキシントンは換装前に沈没）。この換装は専用改装（工期60日）で、1943年・1944年の対空増備はその施工が前提になる。',
       armament: { main: '20.3cm連装砲×4基(8門、1942年撤去)', aaGun: '12.7cm単装高角砲×12基(12門)', mg: '12.7mm機銃' } },
     yorktown_cv: { aa: 16, maxKt: 32, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃×24挺' } },
@@ -611,7 +619,7 @@
     // 就役時姿の艦級（AA_1942_EXCLUDED）も二重計上になるため除く。
     if (['US', 'UK', 'AU'].includes(cls.owner) && cls.role !== 'SS'
       && (refs.includes('aa_1943') || refs.includes('aa_1944'))
-      && !AA_1942_EXCLUDED.has(key)
+      && !AA_1942_EXCLUDED.has(key) && key !== 'lexington_cv'
       && !(Number.isFinite(buildMin) && buildMin >= 1942)
       && !refs.includes('aa_1942')) {
       const at = refs.findIndex((rk) => rk === 'aa_1943' || rk === 'aa_1944');
@@ -705,6 +713,19 @@
     ...Object.entries(REQUISITIONED_TRANSPORT_DEFS).map(([owner, def]) => [def.classKey, requisitionClassFromDef(owner, def)]),
     ...EXTRA_REQUISITION_DEFS.map((def) => [def.classKey, requisitionClassFromDef(def.owner, def)])
   ]));
+  // 艦級別の改装前提条件（2026-12-28）: レキシントン級の1943年型・
+  // 1944年型は、20.3cm砲塔撤去・両用砲換装の専用1942年改装（60日）を
+  // 施工済みでなければ着工できない。見積もり（quoteShipRefit）が
+  // この表を読み、UI表示・AI自発改装とも同じ判定を通る。
+  const REFIT_PREREQUISITES_BY_CLASS = {
+    lexington_cv: {
+      aa_1943: ['lexington_aa_refit_1942'],
+      aa_1944: ['lexington_aa_refit_1942']
+    }
+  };
+  function getRefitPrerequisites(classKey, presetKey) {
+    return REFIT_PREREQUISITES_BY_CLASS[classKey]?.[presetKey] || [];
+  }
   function getRefitRoleFactor(shipClass) {
     const cls = typeof shipClass === 'string' ? SHIP_CLASSES[shipClass] : shipClass;
     return REFIT_ROLE_FACTOR[cls?.role] ?? REFIT_ROLE_FACTOR_DEFAULT;
@@ -727,10 +748,14 @@
   // 数えない（2026-12-25 判断1。実効値側の吸収計算と対になる）。
   function getAaRefitDeltaTotal(shipClass, mods = []) {
     const applied = modArray(mods);
-    const absorbed1942 = applied.includes('aa_1942')
-      && (applied.includes('aa_1943') || applied.includes('aa_1944'));
-    return ['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport']
-      .filter((rk) => applied.includes(rk) && !(rk === 'aa_1942' && absorbed1942))
+    const hasLater = applied.includes('aa_1943') || applied.includes('aa_1944');
+    const absorbed1942 = applied.includes('aa_1942') && hasLater;
+    // レキシントン級専用1942年改装も汎用中間増備と同じく後段へ吸収される
+    const absorbedLex = applied.includes('lexington_aa_refit_1942') && hasLater;
+    return ['aa_1942', 'lexington_aa_refit_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport']
+      .filter((rk) => applied.includes(rk)
+        && !(rk === 'aa_1942' && absorbed1942)
+        && !(rk === 'lexington_aa_refit_1942' && absorbedLex))
       .reduce((sum, rk) => sum + getRefitAaDelta(rk, shipClass), 0);
   }
   function getRefitAswDelta(presetKey, shipClass) {
@@ -750,6 +775,12 @@
       }
       return `対空+${delta}（1943年型・1944年型の施工時はその到達値へ吸収）`;
     }
+    if (presetKey === 'lexington_aa_refit_1942') {
+      if (appliedMods.includes('aa_1943') || appliedMods.includes('aa_1944')) {
+        return '対空+0（後段の対空改装へ吸収済み）';
+      }
+      return `対空+${delta}（20.3cm砲塔撤去・12.7cm両用砲16門へ換装。1943年型・1944年型の前提）`;
+    }
     if (presetKey === 'aa_1943' || presetKey === 'aa_1944') {
       const otherKey = presetKey === 'aa_1943' ? 'aa_1944' : 'aa_1943';
       const otherDelta = appliedMods.includes(otherKey) ? getRefitAaDelta(otherKey, shipClass) : 0;
@@ -759,6 +790,10 @@
       if (appliedMods.includes('aa_1942')) {
         const midDelta = getRefitAaDelta('aa_1942', shipClass);
         return `対空+${delta - midDelta}（1942年中間増備と合わせて対空+${delta}）`;
+      }
+      if (appliedMods.includes('lexington_aa_refit_1942')) {
+        const midDelta = getRefitAaDelta('lexington_aa_refit_1942', shipClass);
+        return `対空+${delta - midDelta}（1942年改装と合わせて対空+${delta}）`;
       }
       return `対空+${delta}`;
     }
@@ -816,6 +851,7 @@
       if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃増設';
       return '20mm機銃増設';
     }
+    if (presetKey === 'lexington_aa_refit_1942') return '12.7cm両用砲16門・28mm／20mm機銃';
     if (presetKey === 'aa_1942') {
       if (owner === 'UK' || owner === 'AU') return '20mmエリコン機銃大量増設';
       return '20mm機銃大量搭載・40mm換装開始';
@@ -829,7 +865,7 @@
     const applied = modArray(mods);
     const conversion = applied.find((mk) => REFIT_PRESETS[mk]?.convertMap && REFIT_PRESETS[mk]?.secGunLabel);
     if (conversion) return REFIT_PRESETS[conversion].secGunLabel;
-    const generic = ['aa_1944', 'aa_1943', 'aa_1942', 'aa_defense'].find((mk) => applied.includes(mk));
+    const generic = ['aa_1944', 'aa_1943', 'lexington_aa_refit_1942', 'aa_1942', 'aa_defense'].find((mk) => applied.includes(mk));
     if (!generic) return originalLabel;
     const label = aaModLabel(base?.owner, generic, classKey);
     return originalLabel.includes(label) ? originalLabel : `${originalLabel}＋${label}`;
@@ -983,7 +1019,7 @@
     fDef('jp_sub_i25', '伊25潜水艦（先遣支隊・南方哨戒）', '伊25潜', 'JP', 'SS', 'double_column', -12.20, 164.30, 'cruise', true, 900, 1000, 4, 1.6,
       [s('伊25', 'i_boat_ss', [], { airUnits: { e14y_glenn: 1 } })], { subDepth: 'periscope', batteryPct: 95 }),
     fDef('us_tf11', '第11任務部隊（TF11・サラトガ基幹）', 'TF11', 'US', 'CV', 'ring', -9.35, 163.20, 'cruise', true, 2200, 2600, 16, 1.8,
-      [s('サラトガ', 'lexington_cv', ['aa_1942'], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('ニューオーリンズ', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
+      [s('サラトガ', 'lexington_cv', ['lexington_aa_refit_1942'], { airUnits: { f4f_4: 29, sbd_3: 36, tbf_1: 15 } }), s('ミネアポリス', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('ニューオーリンズ', 'neworleans_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('フェルプス', 'porter_dd'), s('ファラガット', 'farragut_dd'), s('ウォーデン', 'farragut_dd'), s('マクドノー', 'farragut_dd'), s('デール', 'farragut_dd')]),
     fDef('us_tf16', '第16任務部隊（TF16・エンタープライズ基幹）', 'TF16', 'US', 'CV', 'ring', -9.85, 163.75, 'cruise', false, 2300, 2700, 17, 1.8,
       [s('エンタープライズ', 'yorktown_cv', ['aa_1942'], { airUnits: { f4f_4: 27, sbd_3: 36, tbf_1: 14 } }), s('ノースカロライナ', 'nc_bb', ['aa_1942']), s('ポートランド', 'portland_ca', ['aa_1942'], { airUnits: { os2u_3: 2 } }), s('アトランタ', 'atlanta_cl'), s('バルチ', 'porter_dd'), s('モーリー', 'gridley_dd'), s('エルレット', 'benham_dd'), s('ベンハム', 'benham_dd'), s('モンセン', 'benson_dd'), s('グレイソン', 'benson_dd')]),
     fDef('us_tf18', '第18任務部隊（TF18・ワスプ基幹・エファテ回航中）', 'TF18', 'US', 'CV', 'ring', -13.60, 165.40, 'cruise', true, 1250, 2500, 17, 1.8,
@@ -1426,12 +1462,13 @@
     let aa = base.aa || 0, aswRefitDelta = 0, cargo = base.cargo || 0, landingCraftCap = base.landingCraftCap || 0, airCap = base.airCap || 0, dKtMod = 0, dMaxKtMod = 0, dGunPower = 0, dGunPen = 0;
     // 機銃増設・対潜改装の有無も同じ走査で拾い、後の includes/find 反復をなくす
     // （genericAaMod の優先順位は aa_1944 > aa_1943 > aa_1942 > aa_defense）
-    let hasAa1944 = false, hasAa1943 = false, hasAa1942 = false, hasAaDefense = false, hasAswUpgrade = false;
+    let hasAa1944 = false, hasAa1943 = false, hasAa1942 = false, hasLexRefit = false, hasAaDefense = false, hasAswUpgrade = false;
     for (let i = 0; i < mods.length; i++) {
       const mk = mods[i];
       if (mk === 'aa_1944') hasAa1944 = true;
       else if (mk === 'aa_1943') hasAa1943 = true;
       else if (mk === 'aa_1942') hasAa1942 = true;
+      else if (mk === 'lexington_aa_refit_1942') hasLexRefit = true;
       else if (mk === 'aa_defense') hasAaDefense = true;
       else if (mk === 'asw_upgrade') hasAswUpgrade = true;
       const m = REFIT_PRESETS[mk]; if (!m) continue;
@@ -1450,6 +1487,7 @@
     // 1942年中間増備は1943年型・1944年型の到達値へ吸収される
     // （2026-12-25 判断1。到達値を従来配分のまま保つ）。
     if (hasAa1942 && (hasAa1943 || hasAa1944)) aa -= getRefitAaDelta('aa_1942', base);
+    if (hasLexRefit && (hasAa1943 || hasAa1944)) aa -= getRefitAaDelta('lexington_aa_refit_1942', base);
     const techBonuses = factionState?.techBonuses;
     if (techBonuses) {
       // VT信管ボーナス（shipAaMulVt）は12.7cm/38・54口径両用砲艦
@@ -1560,11 +1598,14 @@
       individualAir);
 
     const baseArm = base.armament || { main: 'なし', aaGun: 'なし', mg: 'なし', torp: 'なし', depthCharge: 'なし' };
-    const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasAa1942 ? 'aa_1942' : hasAaDefense ? 'aa_defense' : undefined;
+    const genericAaMod = hasAa1944 ? 'aa_1944' : hasAa1943 ? 'aa_1943' : hasLexRefit ? 'lexington_aa_refit_1942' : hasAa1942 ? 'aa_1942' : hasAaDefense ? 'aa_defense' : undefined;
     const mgWithRefit = genericAaMod && !String(baseArm.mg || '').includes('機銃増設')
       ? `${baseArm.mg}＋${aaModLabel(base.owner, genericAaMod, ship.classKey)}` : baseArm.mg;
     const armament = {
       ...baseArm,
+      // レキシントン級専用改装後は20.3cm砲塔が無く、両用砲16門姿になる
+      ...(hasLexRefit ? { main: 'なし（20.3cm連装砲塔は1942年改装で撤去）',
+        aaGun: '12.7cm連装×4・単装×8(計16門)' } : {}),
       mg: mgWithRefit,
       depthCharge: hasAswUpgrade ? (baseArm.depthCharge === 'なし' ? '爆雷投射機・爆雷増備' : `${baseArm.depthCharge}＋爆雷増備`) : baseArm.depthCharge
     };
@@ -2701,7 +2742,7 @@
   global.SolomonShips = {
     FLEET_SIZE_RULES, SHIP_ROLE_DEFS, isCarrierRole, FLEET_FORMATIONS, getFormationSpec, PART_TYPES, SHIP_CLASSES, REFIT_PRESETS, INITIAL_FLEET_DEFS,
     mkClass, mkBuild, registerShipClasses, AUX_LABELS, REQUISITIONED_TRANSPORT_DEFS, EXTRA_REQUISITION_DEFS,
-    getShipAppliedMods, getRefitAaDelta, getAaRefitDeltaTotal, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
+    getShipAppliedMods, getRefitAaDelta, getAaRefitDeltaTotal, getRefitAswDelta, getRefitEffectText, getRefitRoleFactor, getRefitPrerequisites, REFIT_PREREQUISITES_BY_CLASS, REFIT_ROLE_FACTOR, createShipParts, ensureShipState, ensureSubmarineState, setSubmarineDepth, applyConvoyCargoLoss,
     vtCapableKeys: [...VT_CAPABLE_CLASSES], isVtEffective,
     splitFleet, mergeFleets,
     getShipEffectiveStats, shipAirCap, setEraYear, radarFromYear, radarActiveInEra, radarCategoryOf, aswEraFactor, aswValueInYear,

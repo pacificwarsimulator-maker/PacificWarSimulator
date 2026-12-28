@@ -263,6 +263,14 @@
         .filter((pr) => pr?.convertMap?.[e.key])
         .map((pr) => `${pr.label}（${pr.minYear}年以降→${window.SolomonShips?.SHIP_CLASSES?.[pr.convertMap[e.key]]?.name || pr.convertMap[e.key]}）`);
       if (convertRefits.length) add('専用改装', convertRefits.join('／'));
+      // 変換型でない艦級専用改装（レキシントン級1942年改装）も別行で出す
+      const dedicatedRefits = (s.refitOptions || [])
+        .filter((rk) => rk === 'lexington_aa_refit_1942')
+        .map((rk) => {
+          const pr = window.SolomonShips?.REFIT_PRESETS?.[rk];
+          return pr ? `${pr.label}（${pr.minYear}年以降・工期${pr.days}日・対空16→20、1943年・1944年対空増備の前提）` : rk;
+        });
+      if (dedicatedRefits.length) add('専用改装', dedicatedRefits.join('／'));
       add('上陸用舟艇搭載', s.landingCraftCap || '');
       if (s.riverine) {
         const deployLabels = { kit: '分解輸送・現地組立（建造時に配備先を選択）',

@@ -722,7 +722,7 @@
       p.aaMounts = clamp(Math.round((Number(spec.aa) || 0) / 4), 0, 8);
       // 対空砲座は年代で段階化する（表示年代の姿と食い違わせない）。
       // 対空改装施工済みなら最終形態。1935-40年は控えめ、41-42年は中間。
-      if (!refits.includes('aa_1942') && !refits.includes('aa_1943') && !refits.includes('aa_1944')) {
+      if (!refits.includes('aa_1942') && !refits.includes('lexington_aa_refit_1942') && !refits.includes('aa_1943') && !refits.includes('aa_1944')) {
         if (year <= 1940) p.aaMounts = Math.min(p.aaMounts, 2);
         else if (year <= 1942) p.aaMounts = Math.min(p.aaMounts, 4);
       }

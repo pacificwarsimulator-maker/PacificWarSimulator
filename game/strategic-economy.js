@@ -713,12 +713,28 @@
       return fail(`${ship.name}（${sc.name}）はこの改装に対応していません。`, quote);
     }
     if (shipApi.getShipAppliedMods(ship).includes(presetKey)) return fail('すでに施工済みの改装です。', quote);
+    // 艦級別の前提改装（レキシントン級の1943年型・1944年型は専用
+    // 1942年改装60日が前提。2026-12-28）。UI・AIともこの見積もりを通る。
+    const prereqMods = shipApi.getRefitPrerequisites?.(ship.classKey, presetKey) || [];
+    const missingPrereq = prereqMods.filter((mk) => !shipApi.getShipAppliedMods(ship).includes(mk));
+    if (missingPrereq.length) {
+      const labels = missingPrereq.map((mk) => shipApi.REFIT_PRESETS[mk]?.label || mk);
+      return fail(`${ship.name}は先に「${labels.join('」「')}」の施工が必要です（前提改装を迂回できません）。`,
+        { ...quote, requirements: [...quote.requirements, `前提改装「${labels.join('」「')}」`] });
+    }
+    if (prereqMods.length) {
+      quote.requirements.push(`前提改装「${prereqMods.map((mk) => shipApi.REFIT_PRESETS[mk]?.label || mk).join('」「')}」施工済み`);
+    }
     // 1942年中間増備は後段（1943年型・1944年型）施工済みでは到達値へ
     // 吸収され効果がないため、無駄な工事を着工させない（2026-12-25 判断1）。
     if (presetKey === 'aa_1942'
       && shipApi.getShipAppliedMods(ship).some((mk) => mk === 'aa_1943' || mk === 'aa_1944')) {
       return fail(`${ship.name}は後段の対空改装が施工済みのため、1942年中間増備の効果は到達値へ吸収されています。`, quote);
     }
+    // 専用1942年改装も後段施工済み（旧セーブ移行で補われた場合を除く）
+    // では対空効果が吸収されるため無駄な工事を着工させない。ただし
+    // 砲塔撤去・両用砲換装そのものは未施工なら意味があるため、
+    // 後段だけが先行した旧状態では前提として施工を認める。
     const eraYear = strategicState?.eraYear || 1935;
     if (preset.minYear && eraYear < preset.minYear) {
       return fail(`「${preset.label}」は${preset.minYear}年以降の改装です（現在${eraYear}年）。`, quote);

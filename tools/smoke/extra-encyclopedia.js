@@ -1351,7 +1351,7 @@ try {
 
     // レキシントン級（1935年／1942年改装後）登録（2026-12-28）:
     // 図鑑は1935年通常絵のみ、艦艇詳細は火災・大破で火災絵。
-    // 1942年改装後は artRefitMod（aa_1942／aa_1943／aa_1944）の
+    // 1942年改装後は artRefitMod（専用1942年改装／aa_1943／aa_1944）の
     // いずれか施工済みで改装後通常絵／改装後火災絵へ切り替える。
     const lexEntry = all.find((e) => e.kind === 'ship' && e.key === 'lexington_cv');
     const lexHtml = enc.detailHtml(lexEntry);
@@ -1363,7 +1363,7 @@ try {
     const lexBurning = ryujoUi.buildShipDetailArt(lexLayout, mkLex(100, 1), 'レキシントン級空母');
     const lexHeavy = ryujoUi.buildShipDetailArt(lexLayout, mkLex(40), 'レキシントン級空母');
     const lexRefit1942 = ryujoUi.buildShipDetailArt(
-      lexLayout, mkLex(100, 0, ['aa_1942']), 'レキシントン級空母');
+      lexLayout, mkLex(100, 0, ['lexington_aa_refit_1942']), 'レキシントン級空母');
     const lexRefit1944Burning = ryujoUi.buildShipDetailArt(
       lexLayout, mkLex(100, 1, ['aa_1944']), 'レキシントン級空母');
     const lexRefit1943Heavy = ryujoUi.buildShipDetailArt(
@@ -1381,7 +1381,7 @@ try {
       && (lexHtml.match(/<img/g) || []).length === 1
       && !yorktownHtml.includes('<img')
       && JSON.stringify(globalThis.SolomonShips.SHIP_CLASSES.lexington_cv.artRefitMod)
-        === '["aa_1942","aa_1943","aa_1944"]'
+        === '["lexington_aa_refit_1942","aa_1943","aa_1944"]'
       && !globalThis.SolomonShips.SHIP_CLASSES.yorktown_cv.artRefitMod
       && manifest.path('ship', 'lexington_cv', 'normal')
         === `assets/weapon-art/ship/lexington_cv.svg?v=${manifest.ship.lexington_cv[2]}`

@@ -345,3 +345,5 @@
 - [lexington-art-register-2026-12-28.md](lexington-art-register-2026-12-28.md)
 
 - [lexington-refit-art-register-2026-12-28.md](lexington-refit-art-register-2026-12-28.md)
+
+- [lexington-refit-days-2026-12-28.md](lexington-refit-days-2026-12-28.md)

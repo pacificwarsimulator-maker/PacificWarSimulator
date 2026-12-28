@@ -4636,7 +4636,8 @@
   // なく見積もりの実工期 quote.days（ca_20cm_refit のように days 未定義で
   // 実工期180日の改装を短工期と誤判定しない）。大和型空母化900日は対象外。
   // minYear1943未満の戦前近代化改装は今回対象外（判断事項として記録）。
-  // 米英豪AIは1942年から1942年中間対空増備（aa_1942）だけを自発施工する
+  // 米英豪AIは1942年から1942年中間対空増備（aa_1942）とレキシントン級
+  // 専用1942年改装（lexington_aa_refit_1942）だけを自発施工する
   // （2026-12-25 判断1。中間増備がAIに施工されない既存課題への対応。
   // 日本側の中間増備 aa_defense は従来どおり1943年以降の候補に残る）。
   // 同時工事は1陣営2隻まで、1回の輪番評価（3ターン周期）で新規着工1隻まで。
@@ -4653,7 +4654,7 @@
     const econ = getEcon(), shipApi = global.SolomonShips;
     if (!strategicState || !econ.quoteShipRefit || !econ.startShipRefit || !shipApi) return 0;
     const eraYear = strategicState.eraYear || 1935;
-    // 1942年は米英豪の1942年中間対空増備だけを許可する。
+    // 1942年は米英豪の1942年中間対空増備とレキシントン級専用改装だけを許可する。
     const aa1942Only = eraYear === 1942 && ['US', 'UK', 'AU'].includes(side);
     if (eraYear < AI_REFIT_MIN_YEAR && !aa1942Only) return 0;
     const ownFleets = (strategicState.fleets || []).filter((f) => f.owner === side);
@@ -4680,7 +4681,8 @@
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const presetScore = (rk, preset) => (rk === 'aa_1944' ? 60
       : rk === 'aa_1943' ? 55
-        : rk === 'aa_1942' ? 52
+        : rk === 'lexington_aa_refit_1942' ? 54
+          : rk === 'aa_1942' ? 52
           : rk === 'asw_upgrade' ? 50
             : preset.convertMap ? 58
               : rk === 'apd_transport' ? 30 : 20);
@@ -4703,7 +4705,7 @@
         if (!sc || sc.riverine) return;
         if ((shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2) return;
         (sc.refitOptions || []).forEach((rk) => {
-          if (aa1942Only && rk !== 'aa_1942') return;
+          if (aa1942Only && rk !== 'aa_1942' && rk !== 'lexington_aa_refit_1942') return;
           const preset = shipApi.REFIT_PRESETS[rk];
           if (!preset) return;
           const q = econ.quoteShipRefit(sh, rk, base, strategicState, { ownerSide: side });
