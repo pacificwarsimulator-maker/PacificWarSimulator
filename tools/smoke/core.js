@@ -1918,6 +1918,10 @@ try {
     const ki2Hidden = silUi.buildCatalogEntryArt('air', 'ki2_93_twinlight', '九三式双発軽爆撃機', { allowArt: false });
     const a4nArt = silUi.buildCatalogEntryArt('air', 'a4n_95', '九五式艦上戦闘機', { allowArt: true });
     const a4nHidden = silUi.buildCatalogEntryArt('air', 'a4n_95', '九五式艦上戦闘機', { allowArt: false });
+    const lexArt = silUi.buildCatalogEntryArt('ship', 'lexington_cv', 'レキシントン級空母',
+      { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
+    const lexHidden = silUi.buildCatalogEntryArt('ship', 'lexington_cv', 'レキシントン級空母',
+      { allowArt: false, fallbackHtml: '<svg data-fallback="1"></svg>' });
     const unregistered = silUi.buildCatalogEntryArt('ship', 'hosho_cv', '鳳翔型軽空母',
       { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
     const refitOnly = silUi.buildCatalogEntryArt('ship', 'mamiya_af', '給糧艦 間宮',
@@ -1940,6 +1944,11 @@ try {
       && a4nArt.includes('src="assets/weapon-art/air/a4n_95.svg?v=')
       && a4nArt.includes('width="1280" height="720"') && a4nArt.includes('loading="lazy"')
       && a4nArt.includes('alt="九五式艦上戦闘機のイラスト"') && a4nHidden === ''
+      && lexArt.includes('src="assets/weapon-art/ship/lexington_cv.svg?v=')
+      && !lexArt.includes('lexington_cv_fire') && !lexArt.includes('lexington_cv_refit')
+      && lexArt.includes('width="1280" height="480"') && lexArt.includes('loading="lazy"')
+      && lexArt.includes('alt="レキシントン級空母のイラスト"')
+      && lexHidden === '<svg data-fallback="1"></svg>'
       && groundArt.includes('src="assets/weapon-art/ground/type95_hago.svg?v=')
       && airHidden === '' && unregistered === '<svg data-fallback="1"></svg>'
       && refitOnly.includes('src="assets/weapon-art/ship/mamiya_af.svg?v=')

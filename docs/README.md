@@ -341,3 +341,7 @@
 - [estimate-error-decisions-2026-12-28.md](estimate-error-decisions-2026-12-28.md)
 
 - [estimate-error-decisions-audit-2026-12-28.md](estimate-error-decisions-audit-2026-12-28.md)
+
+- [lexington-art-register-2026-12-28.md](lexington-art-register-2026-12-28.md)
+
+- [lexington-refit-art-register-2026-12-28.md](lexington-refit-art-register-2026-12-28.md)

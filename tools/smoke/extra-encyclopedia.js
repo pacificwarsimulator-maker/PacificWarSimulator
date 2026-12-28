@@ -1349,6 +1349,71 @@ try {
       && shinshu1944Only.includes('src="assets/weapon-art/ship/lsv_shinshumaru_refit.svg?v=')
       && !shinshuCatalog.includes('<img') && shinshuCatalog.includes('<svg'));
 
+    // レキシントン級（1935年／1942年改装後）登録（2026-12-28）:
+    // 図鑑は1935年通常絵のみ、艦艇詳細は火災・大破で火災絵。
+    // 1942年改装後は artRefitMod（aa_1942／aa_1943／aa_1944）の
+    // いずれか施工済みで改装後通常絵／改装後火災絵へ切り替える。
+    const lexEntry = all.find((e) => e.kind === 'ship' && e.key === 'lexington_cv');
+    const lexHtml = enc.detailHtml(lexEntry);
+    const yorktownHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'yorktown_cv'));
+    const mkLex = (hp, fire = 0, mods = []) => ({ classKey: 'lexington_cv', mods,
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const lexLayout = lexEntry.spec.layout || 'cv';
+    const lexCalm = ryujoUi.buildShipDetailArt(lexLayout, mkLex(100), 'レキシントン級空母');
+    const lexBurning = ryujoUi.buildShipDetailArt(lexLayout, mkLex(100, 1), 'レキシントン級空母');
+    const lexHeavy = ryujoUi.buildShipDetailArt(lexLayout, mkLex(40), 'レキシントン級空母');
+    const lexRefit1942 = ryujoUi.buildShipDetailArt(
+      lexLayout, mkLex(100, 0, ['aa_1942']), 'レキシントン級空母');
+    const lexRefit1944Burning = ryujoUi.buildShipDetailArt(
+      lexLayout, mkLex(100, 1, ['aa_1944']), 'レキシントン級空母');
+    const lexRefit1943Heavy = ryujoUi.buildShipDetailArt(
+      lexLayout, mkLex(40, 0, ['aa_1943']), 'レキシントン級空母');
+    check('兵器イラスト: レキシントン級1935年は図鑑で通常絵のみ・1942年改装後は改装済み艦だけ切替',
+      all.filter((e) => e.key === 'lexington_cv').length === 1
+      && lexHtml.includes('src="assets/weapon-art/ship/lexington_cv.svg?v=')
+      && !lexHtml.includes('lexington_cv_fire.svg')
+      && !lexHtml.includes('lexington_cv_refit')
+      && lexHtml.includes('レキシントン級空母')
+      && lexHtml.includes('20.3cm連装砲×4基(8門、1942年撤去)')
+      && lexHtml.includes('12.7cm単装高角砲×12基(12門)')
+      && lexHtml.includes('width="1280" height="480"')
+      && lexHtml.includes('alt="レキシントン級空母のイラスト"')
+      && (lexHtml.match(/<img/g) || []).length === 1
+      && !yorktownHtml.includes('<img')
+      && JSON.stringify(globalThis.SolomonShips.SHIP_CLASSES.lexington_cv.artRefitMod)
+        === '["aa_1942","aa_1943","aa_1944"]'
+      && !globalThis.SolomonShips.SHIP_CLASSES.yorktown_cv.artRefitMod
+      && manifest.path('ship', 'lexington_cv', 'normal')
+        === `assets/weapon-art/ship/lexington_cv.svg?v=${manifest.ship.lexington_cv[2]}`
+      && manifest.path('ship', 'lexington_cv', 'fire')
+        === `assets/weapon-art/ship/lexington_cv_fire.svg?v=${manifest.shipFire.lexington_cv[2]}`
+      && manifest.path('ship', 'lexington_cv', 'refit')
+        === `assets/weapon-art/ship/lexington_cv_refit.svg?v=${manifest.shipRefit.lexington_cv[2]}`
+      && manifest.path('ship', 'lexington_cv', 'refit_fire')
+        === `assets/weapon-art/ship/lexington_cv_refit_fire.svg?v=${manifest.shipRefitFire.lexington_cv[2]}`
+      && manifest.path('ship', 'yorktown_cv', 'refit') === null
+      && manifest.path('ship', 'yorktown_cv', 'refit_fire') === null
+      && JSON.stringify(manifest.size('ship', 'lexington_cv', 'normal')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'lexington_cv', 'fire')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'lexington_cv', 'refit')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'lexington_cv', 'refit_fire')) === '[1280,480]'
+      && new Set([manifest.ship.lexington_cv[2], manifest.shipFire.lexington_cv[2],
+        manifest.shipRefit.lexington_cv[2], manifest.shipRefitFire.lexington_cv[2]]).size === 4
+      && lexCalm.includes('src="assets/weapon-art/ship/lexington_cv.svg?v=')
+      && !lexCalm.includes('lexington_cv_fire.svg')
+      && lexBurning.includes('src="assets/weapon-art/ship/lexington_cv_fire.svg?v=')
+      && lexBurning.includes('alt="レキシントン級空母のイラスト（火災・大破）"')
+      && lexHeavy.includes('src="assets/weapon-art/ship/lexington_cv_fire.svg?v=')
+      && lexRefit1942.includes('src="assets/weapon-art/ship/lexington_cv_refit.svg?v=')
+      && lexRefit1942.includes('alt="レキシントン級空母のイラスト（改装後）"')
+      && lexRefit1944Burning.includes('src="assets/weapon-art/ship/lexington_cv_refit_fire.svg?v=')
+      && lexRefit1944Burning.includes('alt="レキシントン級空母のイラスト（改装後・火災・大破）"')
+      && lexRefit1944Burning.includes('dataset.artFallback')
+      && lexRefit1944Burning.includes("this.src='assets/weapon-art/ship/lexington_cv_fire.svg?v=")
+      && lexRefit1944Burning.includes("this.src='assets/weapon-art/ship/lexington_cv_refit.svg?v=")
+      && lexRefit1944Burning.includes("this.src='assets/weapon-art/ship/lexington_cv.svg?v=")
+      && lexRefit1943Heavy.includes('src="assets/weapon-art/ship/lexington_cv_refit_fire.svg?v='));
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
@@ -2127,11 +2192,11 @@ try {
     // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
     // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 32
-      && Object.keys(manifest.shipFire).length === 29
+      Object.keys(manifest.ship).length === 33
+      && Object.keys(manifest.shipFire).length === 30
       && Object.keys(manifest.shipSubmerged).length === 3
-      && Object.keys(manifest.shipRefit).length === 2
-      && Object.keys(manifest.shipRefitFire).length === 2
+      && Object.keys(manifest.shipRefit).length === 3
+      && Object.keys(manifest.shipRefitFire).length === 3
       && Object.keys(manifest.air).length === 10
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
