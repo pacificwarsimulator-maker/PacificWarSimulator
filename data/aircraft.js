@@ -923,14 +923,16 @@
         const split = logistics.splitAirCombatLossCount(loss, avail, rngRandom, participants);
         // キューへ入れられなかった損傷機は稼働機へ残し、無言で消さない。
         const enq = split.damaged > 0
-          ? logistics.enqueueAirRepairDamage(unit, { [k]: split.damaged }, 'base', rngRandom)
+          ? logistics.enqueueAirRepairDamage(unit, { [k]: split.damaged }, 'base', rngRandom, { owner: unit.owner })
           : { damaged: 0 };
         const actualDamaged = enq.damaged || 0;
-        const total = split.killed + actualDamaged;
+        const actualScrapped = enq.scrapped || 0;
+        const total = split.killed + actualDamaged + actualScrapped;
         if (total > 0) unit.airUnits[k] = Math.max(0, avail - total);
-        result.killed += split.killed; result.damaged += actualDamaged;
+        result.killed += split.killed; result.damaged += actualDamaged; result.scrapped += actualScrapped;
         if (split.killed) result.killedByKey[k] = split.killed;
         if (actualDamaged) result.damagedByKey[k] = actualDamaged;
+        if (actualScrapped) result.scrappedByKey[k] = actualScrapped;
         return;
       }
       const ships = (unit.ships || []).filter((sh) => !sh.sunk && (!shipApi || shipApi.getShipEffectiveStats(sh).canOperateAircraft));
@@ -990,7 +992,7 @@
         const enq = take > 0 ? logistics?.enqueueAirRepairDamage(unit, { [k]: take }, 'base', rngRandom, { owner: unit.owner }) : { damaged: 0 };
         const landed = (enq?.damaged || 0) + (enq?.scrapped || 0);
         if (out && enq?.scrapped) out.scrapped = (out.scrapped || 0) + enq.scrapped;
-        room -= landed;
+        room -= (enq?.damaged || 0); // 廃棄機は保有に残らないため収容枠を消費しない
         damagedMap[k] = cnt - landed;
         if (damagedMap[k] > 0) allLanded = false;
       });
@@ -1489,9 +1491,10 @@
     const parkedDmg = logistics?.applyParkedAirDamage
       ? logistics.applyParkedAirDamage(targetBase, parkedProb, rngRandom)
       : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };
-    const destroyedPlanes = parkedDmg.destroyed, damagedPlanes = parkedDmg.damaged, parkedBefore = parkedDmg.parkedBefore;
+    const destroyedPlanes = parkedDmg.destroyed, damagedPlanes = parkedDmg.damaged, scrappedPlanes = parkedDmg.scrapped || 0, parkedBefore = parkedDmg.parkedBefore;
     const destroyedDetail = Object.entries(parkedDmg.destroyedByKey).map(([k, v]) => `${AIRCRAFT_TYPES[k]?.short || k} ${v}機`);
     const damagedDetail = Object.entries(parkedDmg.damagedByKey).map(([k, v]) => `${AIRCRAFT_TYPES[k]?.short || k} ${v}機`);
+    const scrappedDetail = Object.entries(parkedDmg.scrappedByKey || {}).map(([k, v]) => `${AIRCRAFT_TYPES[k]?.short || k} ${v}機`);
     Object.keys(parkedDmg.destroyedByKey).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 2, `${targetBase.short}空襲時の地上炎上撃破報告により駐留機種を確認`));
     // 駐機被害の報告（2026-12-26）: 撃破ゼロでも1行出す。攻撃側には駐機の有無を
     // 漏らさない同一文面とし、防御側がプレイヤー（同盟含む）の場合は自軍損害として
@@ -1501,12 +1504,12 @@
       logs.push(defenderIsPlayerSide
         ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機${destroyedPlanes}機（${destroyedDetail.join('、')}）を地上で喪失しました。`
         : `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: flight.owner, eraYear, turn, key: targetBase.id, kind: 'claimAir' }) || '数機'}を地上撃破と報告（機種内訳は未確認）！`);
-      if (damagedPlanes > 0) logs.push(defenderIsPlayerSide
-        ? `・損傷機${damagedPlanes}機（${damagedDetail.join('、')}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）は修理へ回りました。`
+      if (damagedPlanes > 0 || scrappedPlanes > 0) logs.push(defenderIsPlayerSide
+        ? `・${damagedPlanes > 0 ? `損傷機${damagedPlanes}機（${damagedDetail.join('、')}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）は修理へ回りました。` : ''}${scrappedPlanes > 0 ? `廃棄${scrappedPlanes}機（${scrappedDetail.join('、')}・修理不能）となりました。` : ''}`
         : '・損傷を与えた機体もある模様（機数・修理状況は未確認）。');
-    } else if (damagedPlanes > 0) {
+    } else if (damagedPlanes > 0 || scrappedPlanes > 0) {
       logs.push(defenderIsPlayerSide
-        ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機の撃破はありませんでしたが、損傷機${damagedPlanes}機（${damagedDetail.join('、')}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）が修理へ回りました。`
+        ? `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}により自軍駐機の撃破はありませんでしたが、${damagedPlanes > 0 ? `損傷機${damagedPlanes}機（${damagedDetail.join('、')}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）が修理へ回りました。` : ''}${scrappedPlanes > 0 ? `廃棄${scrappedPlanes}機（${scrappedDetail.join('、')}・修理不能）となりました。` : ''}`
         : `・駐機場への${isFighterSweep ? '低空機銃掃射' : '爆撃・機銃掃射'}による撃破は確認されず、損傷を与えた機体もある模様（機数・修理状況は未確認）。`);
     } else if (defenderIsPlayerSide) {
       logs.push(parkedBefore > 0
@@ -1536,7 +1539,7 @@
     if (totalCas > 0) logs.push(`・地上施設・陣地への${isFighterSweep ? '機銃掃射' : '爆撃'}により守備部隊へ${logistics?.approxMenText?.(totalCas, { observer: flight.owner, eraYear, turn, key: targetBase.id, kind: 'claimMen' }) || '多数'}の損害・指揮混乱を与えたと推定（士気低下${destroyedEq > 0 ? '・軽火器/機銃の破損も確認' : ''}）。`);
 
     const burnedSup = burnBaseSupplies(targetBase, totalGroundStrike, bunkerMit, isFighterSweep ? 0.35 : 1.0, logs);
-    const strikeNotes = [rwAdd > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(targetBase.runwayDamage) || '損傷'}と推定` : '', destroyedPlanes > 0 ? `地上駐機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: flight.owner, eraYear, turn, key: targetBase.id, kind: 'claimAir' }) || '数機'}撃破と報告${damagedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes > 0 ? '地上駐機の撃破は確認されず・損傷機もある模様' : '駐機被害は確認されず', totalCas > 0 ? `地上部隊へ${isFighterSweep ? '機銃掃射' : '爆撃'}損害確認` : '', burnedSup ? '集積所炎上確認' : '', (aaShotDown > 0 || aaDamaged > 0) ? '対空砲火確認' : ''].filter(Boolean);
+    const strikeNotes = [rwAdd > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(targetBase.runwayDamage) || '損傷'}と推定` : '', destroyedPlanes > 0 ? `地上駐機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: flight.owner, eraYear, turn, key: targetBase.id, kind: 'claimAir' }) || '数機'}撃破と報告${damagedPlanes + scrappedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes + scrappedPlanes > 0 ? '地上駐機の撃破は確認されず・損傷機もある模様' : '駐機被害は確認されず', totalCas > 0 ? `地上部隊へ${isFighterSweep ? '機銃掃射' : '爆撃'}損害確認` : '', burnedSup ? '集積所炎上確認' : '', (aaShotDown > 0 || aaDamaged > 0) ? '対空砲火確認' : ''].filter(Boolean);
     logistics?.recordBaseIntelSnapshot?.(targetBase, flight.owner, { turn, intelTurn: intelTurn ?? turn, eraYear: eraYear ?? undefined, reconDoctrine: factions?.[flight.owner]?.reconDoctrine || null, sigintBonus: factions?.[flight.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: flight.shortName || flight.name, detailLevel: 2, isCombatReport: true, runwayDamageKnown: rwAdd > 0 ? targetBase.runwayDamage : null, combatReportText: strikeNotes.length ? strikeNotes.join('・') : `${isFighterSweep ? '銃撃' : '爆撃'}実施（地上被害詳細不明）` });
 
     if (sumSquadrons(flight.squadrons) > 0) logs.push(`・襲撃終了後、残存機は${bearing}方向へ離脱しました。`);

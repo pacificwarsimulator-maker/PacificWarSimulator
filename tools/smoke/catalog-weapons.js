@@ -2580,8 +2580,10 @@ try {
 try {
   const logiDR = globalThis.SolomonLogistics;
   const bal = logiDR.AIR_REPAIR_BALANCE;
-  check('損傷修理: 案A定数（撃破0.65p・損傷1.05p・軽60%・整備能力2+飛行場Lv）',
+  check('損傷修理: 案A定数＋基地廃棄枠（撃破0.65p・損傷1.05p・基地帰還小破60/中破30/廃棄10・駐機小破50/中破35/廃棄15・整備能力2+飛行場Lv）',
     bal.killShare === 0.65 && bal.damageShare === 1.05 && bal.lightShare === 0.60
+    && bal.heavyShare === 0.30 && bal.scrapShare === 0.10
+    && bal.parkedLightShare === 0.50 && bal.parkedHeavyShare === 0.35 && bal.parkedScrapShare === 0.15
     && bal.lightTurns === 1 && bal.heavyTurnsMin === 2 && bal.heavyTurnsMax === 4
     && bal.lightCost.aluminum === 1 && bal.heavyCost.aluminum === 3 && bal.heavyCost.iron === 2
     && logiDR.airRepairCapacityOf({ airbaseLv: 1 }) === 3
@@ -2597,8 +2599,8 @@ try {
   check('損傷修理: 同時修理上限（Lv1=3機）で小破が1ターン復帰しアルミを消費',
     bLight.airUnits.zero_52 === 3 && logiDR.airRepairQueueCount(bLight) === 7
     && bLight.aluminum === 7 && logsDR.some((l) => l.includes('修理が完了')));
-  // 中破: ロール列0.15（損傷）→0.9（重）→0.5（3ターン）
-  const seq = [0.15, 0.9, 0.5]; let si = 0;
+  // 中破: ロール列0.15（損傷）→0.7（中破帯0.50〜0.85）→0.5（3ターン）
+  const seq = [0.15, 0.7, 0.5]; let si = 0;
   const bHeavy = { owner: 'JP', short: '試験', airbaseLv: 2, airUnits: { zero_52: 4 }, aluminum: 0, iron: 0 };
   const rHeavy = logiDR.applyParkedAirDamage(bHeavy, 0.2, () => seq[si++ % 3]);
   logiDR.processAirRepairTurn([bHeavy], 'JP');
@@ -3009,11 +3011,66 @@ try {
     && deckScrapCD.scrapped >= 5 && deckScrapCD.minor >= 5 && deckScrapCD.moderate >= 5
     && logiCD.shipAirHeldCount(shipDeckScrapCD) === deckScrapCD.damaged,
     JSON.stringify(deckScrapCD));
-  const baseScrapCD = { airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99 };
-  const enqBaseScrapCD = logiCD.enqueueAirRepairDamage(baseScrapCD, { zero_52: 20 }, 'base', () => 0.99);
-  check('廃棄枠: 基地キュー行き損傷は廃棄なし（小破60%・中破40%維持）',
-    enqBaseScrapCD.scrapped === 0 && enqBaseScrapCD.damaged === 20 && enqBaseScrapCD.moderate === 20,
+  // 基地損傷廃棄枠（2026-12-28）: 基地帰還は小破60%／中破30%／廃棄10%
+  const baseScrapCD = { owner: 'JP', airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99 };
+  // 中破は修理ターン抽選でもう1ロール消費する
+  const baseRollsCD = [0.10, 0.70, 0.50, 0.95, 0.59, 0.89, 0.50, 0.90];
+  let baseRollIdxCD = 0;
+  const enqBaseScrapCD = logiCD.enqueueAirRepairDamage(baseScrapCD, { zero_52: 6 }, 'base',
+    () => baseRollsCD[baseRollIdxCD++], { owner: 'JP' });
+  check('基地廃棄枠: 基地帰還損傷は小破60%・中破30%・廃棄10%へ分かれ廃棄はキューへ入らない',
+    enqBaseScrapCD.minor === 2 && enqBaseScrapCD.moderate === 2 && enqBaseScrapCD.scrapped === 2
+    && enqBaseScrapCD.damaged === 4 && logiCD.airRepairQueueCount(baseScrapCD) === 4,
     JSON.stringify(enqBaseScrapCD));
+  // 駐機被害は小破50%／中破35%／廃棄15%: p=0.2で撃破帯0.13・損傷帯0.21、
+  // ロール0.15は損傷、内訳ロール0.9は廃棄帯（>=0.85）
+  const bParkedScrapCD = { owner: 'JP', short: '試験', airbaseLv: 2, airUnits: { zero_52: 10 }, aluminum: 99, iron: 99 };
+  let parkedSeqCD = 0;
+  const rParkedScrapCD = logiCD.applyParkedAirDamage(bParkedScrapCD, 0.2,
+    () => (parkedSeqCD++ % 2 === 0 ? 0.15 : 0.9));
+  check('基地廃棄枠: 駐機被害の廃棄機は保有から外れキューへ入らない',
+    rParkedScrapCD.destroyed === 0 && rParkedScrapCD.damaged === 0 && rParkedScrapCD.scrapped === 10
+    && bParkedScrapCD.airUnits.zero_52 === 0 && logiCD.baseAirHeldCount(bParkedScrapCD) === 0,
+    JSON.stringify(rParkedScrapCD));
+  // 内訳の期待値（基地帰還・駐機）
+  let seedBaseCD = 123456789;
+  const rngBaseCD = () => { seedBaseCD |= 0; seedBaseCD = (seedBaseCD + 0x6D2B79F5) | 0; let t = Math.imul(seedBaseCD ^ (seedBaseCD >>> 15), 1 | seedBaseCD); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const baseExpectCD = { owner: 'JP', airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99 };
+  let bMinorCD = 0, bModerateCD = 0, bScrapCD = 0;
+  for (let i = 0; i < 2000; i++) {
+    delete baseExpectCD.airRepairQueue;
+    const r = logiCD.enqueueAirRepairDamage(baseExpectCD, { zero_52: 10 }, 'base', rngBaseCD, { owner: 'JP' });
+    bMinorCD += r.minor; bModerateCD += r.moderate; bScrapCD += r.scrapped;
+  }
+  check('基地廃棄枠: 基地帰還内訳の期待値は小破60%・中破30%・廃棄10%（永久損失約0.76pの前提）',
+    Math.abs(bMinorCD / 20000 - 0.60) < 0.015 && Math.abs(bModerateCD / 20000 - 0.30) < 0.015
+    && Math.abs(bScrapCD / 20000 - 0.10) < 0.015,
+    `minor=${bMinorCD / 20000} moderate=${bModerateCD / 20000} scrap=${bScrapCD / 20000}`);
+  let pDestroyedCD = 0, pMinorCD = 0, pModerateCD = 0, pScrapCD = 0, pBeforeCD = 0;
+  for (let i = 0; i < 2000; i++) {
+    const b = { owner: 'JP', short: '試験', airbaseLv: 3, airUnits: { zero_52: 24 }, aluminum: 99, iron: 99 };
+    const r = logiCD.applyParkedAirDamage(b, 0.25, rngBaseCD);
+    pDestroyedCD += r.destroyed; pMinorCD += r.minor; pModerateCD += r.moderate;
+    pScrapCD += r.scrapped; pBeforeCD += r.parkedBefore;
+  }
+  // p=0.25: 撃破0.1625・小破0.13125・中破0.091875・廃棄0.039375（直後不可0.425・永久約0.202）
+  check('基地廃棄枠: 駐機被害の期待値は撃破0.65p・損傷内訳小破50/中破35/廃棄15（直後不可1.70p不変）',
+    Math.abs(pDestroyedCD / pBeforeCD - 0.1625) < 0.01
+    && Math.abs(pMinorCD / pBeforeCD - 0.13125) < 0.01
+    && Math.abs(pModerateCD / pBeforeCD - 0.091875) < 0.01
+    && Math.abs(pScrapCD / pBeforeCD - 0.039375) < 0.01,
+    `destroyed=${pDestroyedCD / pBeforeCD} minor=${pMinorCD / pBeforeCD} moderate=${pModerateCD / pBeforeCD} scrap=${pScrapCD / pBeforeCD}`);
+  // 表示分け: 防御側プレイヤーは廃棄機数を正確表示、攻撃側は機数を漏らさない
+  const airSrcBaseCD = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
+  const shipsSrcBaseCD = fs.readFileSync(path.join(root, 'data/ships.js'), 'utf8');
+  const wikiSrcBaseCD = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('基地廃棄枠: 駐機廃棄の表示分けとwiki明記（攻撃側へ廃棄機数を漏らさない）',
+    airSrcBaseCD.includes('廃棄${scrappedPlanes}機（${scrappedDetail.join')
+    && shipsSrcBaseCD.includes('廃棄${scrappedPlanes}機（${det(parkedDmg.scrappedByKey')
+    && airSrcBaseCD.includes('damagedPlanes + scrappedPlanes > 0')
+    && wikiSrcBaseCD.includes('基地へ帰還した損傷機は小破（約6割）・中破（約3割）・廃棄（約1割')
+    && wikiSrcBaseCD.includes('駐機被害は撃破と損傷に分かれます')
+    && !wikiSrcBaseCD.includes('廃棄にはならず'));
   // 内訳の期待値（艦上・甲板火災）
   let seedScrapCD = 987654321;
   const rngScrapCD = () => { seedScrapCD = (seedScrapCD * 1103515245 + 12345) % 2147483648; return seedScrapCD / 2147483648; };

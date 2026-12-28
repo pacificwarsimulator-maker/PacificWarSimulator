@@ -1053,12 +1053,19 @@
   // base.airRepairQueue へ移し、airUnits は稼働機のみに保つ。これにより
   // 発進・直掩・移送・推定表示は現行経路のまま損傷機を除外し、
   // airReadiness（稼働率）とも二重計上にならない。修理中機は再攻撃対象外。
-  // 損傷は小破60%（修理1ターン・アルミ1）／中破40%（修理2〜4ターン・
-  // アルミ3＋鉄鋼2）。整備能力は同時修理 2＋飛行場Lv 機、小破優先。
+  // 駐機損傷の内訳は小破50%（修理1ターン・アルミ1）／中破35%
+  // （修理2〜4ターン・アルミ3＋鉄鋼2）／廃棄15%（破片・火災で修理不能。
+  // 2026-12-28 基地損傷廃棄枠）。整備能力は同時修理 2＋飛行場Lv 機、小破優先。
   // 表示名は小破・中破（内部severityは light/heavy のままセーブ互換）。
   // 部品は着手時に消費し、不足時は着手待ち（容量は他の機へ回す）。
   const AIR_REPAIR_BALANCE = Object.freeze({
-    killShare: 0.65, damageShare: 1.05, lightShare: 0.60,
+    killShare: 0.65, damageShare: 1.05,
+    // 基地帰還損傷の内訳（2026-12-28）: 小破60%／中破30%／廃棄10%。
+    // 陸上基地は整備場・後送・部品取りで延命できるため艦上15%より低い。
+    lightShare: 0.60, heavyShare: 0.30, scrapShare: 0.10,
+    // 駐機被害の内訳: 小破50%／中破35%／廃棄15%（破片・火災で重く寄る。
+    // 甲板火災25%よりは低い）。直後不可1.70p不変、永久損失は約0.81p。
+    parkedLightShare: 0.50, parkedHeavyShare: 0.35, parkedScrapShare: 0.15,
     lightTurns: 1, heavyTurnsMin: 2, heavyTurnsMax: 4,
     lightCost: Object.freeze({ aluminum: 1 }),
     heavyCost: Object.freeze({ aluminum: 3, iron: 2 }),
@@ -1175,7 +1182,7 @@
   // 駐機被害の共通判定。baseProb は現行の撃破率 p（上限0.30で頭打ち）。
   // 1機ごとに排他カテゴリで撃破／損傷／無事を決め、損傷機は修理キューへ移す。
   function applyParkedAirDamage(base, baseProb, rngFn = null) {
-    const result = { destroyed: 0, damaged: 0, light: 0, heavy: 0, minor: 0, moderate: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };
+    const result = { destroyed: 0, damaged: 0, light: 0, heavy: 0, minor: 0, moderate: 0, scrapped: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {}, scrappedByKey: {} };
     if (!base || !base.airUnits || typeof base.airUnits !== 'object') return result;
     const rng = typeof rngFn === 'function' ? rngFn : global.SolomonRng.randomOrFallback;
     const p = Math.min(0.30, Math.max(0, Number(baseProb) || 0));
@@ -1193,13 +1200,18 @@
       // 異常値（Infinity・巨大値）で判定ループが終わらなくならないよう頭打ち
       const cnt = airCountOf(cntRaw);
       result.parkedBefore += cnt;
-      let lost = 0, hurt = 0;
+      let lost = 0, hurt = 0, scrappedHere = 0;
       for (let i = 0; i < cnt; i++) {
         const r = rng();
         if (r < killProb) { lost++; continue; }
         if (r >= killProb + damageProb) continue;
+        const sevRoll = rng();
+        if (sevRoll >= AIR_REPAIR_BALANCE.parkedLightShare + AIR_REPAIR_BALANCE.parkedHeavyShare) {
+          // 廃棄: キューへ入らず保有から外れる永久損失（搭乗員は乗っていない）。
+          scrappedHere++; continue;
+        }
         hurt++;
-        const light = rng() < AIR_REPAIR_BALANCE.lightShare;
+        const light = sevRoll < AIR_REPAIR_BALANCE.parkedLightShare;
         const severity = light ? 'light' : 'heavy';
         const turnsLeft = light ? AIR_REPAIR_BALANCE.lightTurns
           : AIR_REPAIR_BALANCE.heavyTurnsMin + Math.floor(rng() * (AIR_REPAIR_BALANCE.heavyTurnsMax - AIR_REPAIR_BALANCE.heavyTurnsMin + 1));
@@ -1209,6 +1221,8 @@
       }
       if (lost > 0) { result.destroyed += lost; result.destroyedByKey[k] = lost; }
       if (hurt > 0) { result.damaged += hurt; result.damagedByKey[k] = hurt; }
+      if (scrappedHere > 0) { result.scrapped += scrappedHere; result.scrappedByKey[k] = scrappedHere; }
+      hurt += scrappedHere; // 保有からの差し引きは損傷＋廃棄分
       // 端数・上限超過分を巻き添えで消さず、撃破＋損傷分だけを引く
       if (lost + hurt > 0) {
         const rawN = Number(cntRaw);
@@ -1217,6 +1231,7 @@
       }
     });
     if (queue.length) base.airRepairQueue = queue; else delete base.airRepairQueue;
+    if (result.scrapped > 0) recordAirScrap(base, result.scrapped, base.owner || null);
     return result;
   }
 
@@ -1292,7 +1307,8 @@
   // キューへ入らず保有から外れる永久損失。搭乗員は帰還済みのため
   // 搭乗員損失には数えない）。直後不可1.25pは不変、永久損失は約0.78p。
   // 甲板火災損傷は小破40%／中破35%／廃棄25%へ寄せる（撃破・損傷率は不変）。
-  // 基地キュー行きの損傷と駐機被害は現行内訳（小破60%／中破40%・廃棄なし）。
+  // 基地帰還損傷は小破60%／中破30%／廃棄10%、駐機被害は小破50%／
+  // 中破35%／廃棄15%（2026-12-28 基地損傷廃棄枠。AIR_REPAIR_BALANCE）。
   // 部品は艦の予備部品ストックから消費し、入港時に港在庫から補充する。
   // キューは艦に持たせ airUnits は稼働機のみ。発着不能艦は修理停止、
   // 戦術では修理を進めない。国別・機種別の寄せは入れない。
@@ -1366,7 +1382,7 @@
   }
   // 損傷機を修理キューへ入れる。kind='ship' は小破60%／中破25%／廃棄15%
   // （opts.profile='deckFire' で小破40%／中破35%／廃棄25%）、'base' は
-  // 第1段階の値（小破60%／中破40%・廃棄なし）。result.damaged はキューへ
+  // 小破60%／中破30%／廃棄10%。result.damaged はキューへ
   // 入った機数、result.scrapped は廃棄（保有から外れる永久損失）。
   function enqueueAirRepairDamage(holder, damagedByKey, kind = 'ship', rngFn = null, opts = null) {
     const result = { damaged: 0, light: 0, heavy: 0, minor: 0, moderate: 0, scrapped: 0, scrappedByKey: {}, rejected: 0, rejectedByKey: {} };
@@ -1380,7 +1396,7 @@
     const deckFire = isShip && opts?.profile === 'deckFire';
     const lightShare = !isShip ? AIR_REPAIR_BALANCE.lightShare
       : deckFire ? CARRIER_AIR_REPAIR_BALANCE.deckFireLightShare : CARRIER_AIR_REPAIR_BALANCE.lightShare;
-    const heavyShare = !isShip ? 1 - AIR_REPAIR_BALANCE.lightShare
+    const heavyShare = !isShip ? AIR_REPAIR_BALANCE.heavyShare
       : deckFire ? CARRIER_AIR_REPAIR_BALANCE.deckFireHeavyShare : CARRIER_AIR_REPAIR_BALANCE.heavyShare;
     Object.entries(damagedByKey || {}).forEach(([k, cntRaw]) => {
       const rawN = Number(cntRaw);

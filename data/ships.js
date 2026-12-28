@@ -2335,18 +2335,19 @@
     const parkedDmg = logistics?.applyParkedAirDamage
       ? logistics.applyParkedAirDamage(base, parkedProb, rngRandom)
       : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };
-    const destroyedPlanes = parkedDmg.destroyed, damagedPlanes = parkedDmg.damaged;
+    const destroyedPlanes = parkedDmg.destroyed, damagedPlanes = parkedDmg.damaged, scrappedPlanes = parkedDmg.scrapped || 0;
     Object.keys(parkedDmg.destroyedByKey).forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'aircraft', k, 2, `${base.short}への艦砲射撃により地上炎上した残骸から機種を確認`));
     const defenderIsPlayerSide = Boolean(battleState?.playerSide)
       && (base.owner === battleState.playerSide || logistics?.isAlliedFaction?.(base.owner, battleState.playerSide));
-    if (destroyedPlanes > 0 || damagedPlanes > 0) {
+    if (destroyedPlanes > 0 || damagedPlanes > 0 || scrappedPlanes > 0) {
       if (defenderIsPlayerSide) {
         const det = (byKey) => Object.entries(byKey).map(([k, v]) => `${global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.short || k} ${v}機`).join('、');
         if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により自軍駐機${destroyedPlanes}機（${det(parkedDmg.destroyedByKey)}）を地上で喪失しました。`);
         if (damagedPlanes > 0) logs.push(`・損傷機${damagedPlanes}機（${det(parkedDmg.damagedByKey)}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）は修理へ回りました。`);
+        if (scrappedPlanes > 0) logs.push(`・廃棄${scrappedPlanes}機（${det(parkedDmg.scrappedByKey || {})}・修理不能）となりました。`);
       } else {
         if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimAir' }) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
-        if (damagedPlanes > 0) logs.push(destroyedPlanes > 0
+        if (damagedPlanes + scrappedPlanes > 0) logs.push(destroyedPlanes > 0
           ? '・損傷を与えた機体もある模様（機数・修理状況は未確認）。'
           : '・駐機場・掩体壕への砲撃による撃破は確認されず、損傷を与えた機体もある模様（機数・修理状況は未確認）。');
       }
