@@ -337,3 +337,7 @@
 - [true-value-leak-remaining-2026-12-28.md](true-value-leak-remaining-2026-12-28.md)
 
 - [true-value-leak-remaining-audit-2026-12-28.md](true-value-leak-remaining-audit-2026-12-28.md)
+
+- [estimate-error-decisions-2026-12-28.md](estimate-error-decisions-2026-12-28.md)
+
+- [estimate-error-decisions-audit-2026-12-28.md](estimate-error-decisions-audit-2026-12-28.md)

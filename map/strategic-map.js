@@ -304,8 +304,12 @@
   // 経過3〜5ターンは隣接区分まで含めた範囲表示に広げ、5ターン超は失効で出さない。
   const SUPPLY_EST_LABELS = ['充足', 'やや細い', '不足', '深刻な不足'];
   const AIR_THREAT_LABELS = ['小', '中', '大', '特大'];
-  const airThreatLevelOf = (estAirCount) => !(Number.isFinite(estAirCount) && estAirCount > 0) ? -1
-    : estAirCount >= 90 ? 3 : estAirCount >= 45 ? 2 : estAirCount >= 15 ? 1 : 0;
+  // 脅威区分は機数＋確認済み機種構成（正本は logistics.airThreatLevelOf）
+  const airThreatLevelOf = (estAirCount, confirmedAirKeys) =>
+    (global.SolomonLogistics?.airThreatLevelOf
+      ? global.SolomonLogistics.airThreatLevelOf(estAirCount, confirmedAirKeys)
+      : !(Number.isFinite(estAirCount) && estAirCount > 0) ? -1
+        : estAirCount >= 90 ? 3 : estAirCount >= 45 ? 2 : estAirCount >= 15 ? 1 : 0);
   const estimateRangeLabel = (labels, idx, age, worseFirst) => {
     const widen = age >= 3 ? 1 : 0;
     const lo = labels[Math.max(0, idx - widen)], hi = labels[Math.min(labels.length - 1, idx + widen)];
@@ -2760,11 +2764,14 @@
       bases.forEach((b) => {
         const est = enemyEstimateSnap(logi, b, playerSide, curTurnAir, friendlyAir, 'air');
         if (!est) return;
-        const level = airThreatLevelOf(est.snap.estAirCount);
+        const keysFresh = logi?.intelAgeTurns
+          ? logi.intelAgeTurns(est.snap.observedTurn, curTurnAir) <= 5 : false;
+        const level = airThreatLevelOf(est.snap.estAirCount,
+          keysFresh ? est.snap.confirmedAirKeys : []);
         if (level < 0) return;
         const estLv = Number.isFinite(est.snap.estAirbaseLv) ? est.snap.estAirbaseLv : 0;
         let rNm = estLv >= 5 ? 340 : estLv >= 3.5 ? 260 : estLv >= 1.5 ? 190 : 140;
-        const knownRange = Math.max(0, ...(Array.isArray(est.snap.confirmedAirKeys)
+        const knownRange = Math.max(0, ...(keysFresh && Array.isArray(est.snap.confirmedAirKeys)
           ? est.snap.confirmedAirKeys : [])
           .map((k) => (typeof k === 'string' && Number.isFinite(airTypes[k]?.rangeNm)
             ? airTypes[k].rangeNm : 0)));

@@ -205,7 +205,7 @@ try {
     && oldSnapBase.intel.JP.estSupplyBand === 2 && oldSnapBase.intel.JP.estAirCount === 45,
     JSON.stringify({ err1935, err1944, errShifted, errMatched }));
   // 監査2026-12-26: 戦果報告・航空偵察（supplyRate未指定）が既存補給帯を
-  // 消さず鮮度も水増ししない／米優位はCIC取得条件／日本水偵優位は1942年逓減／
+  // 消さず鮮度も水増ししない／米CIC専用係数は三重取りのため削除（2026-12-28）／日本水偵優位は1942年逓減／
   // 駐機0は小確率で1〜5機帯へ誤認し脅威区分は上げない
   const auditBase3 = { ...sing3, intel: {} };
   api.recordBaseIntelSnapshot(auditBase3, 'JP', { turn: 10, detailLevel: 1,
@@ -228,20 +228,48 @@ try {
     if (api.airCountWithError(0, err1935.airRate, 0,
       api.intelEstimateDraw(`base${i}`, 'JP', 100 + (i % 50), 'airFalse')) === 3) falseAir3++;
   }
-  check('推定誤差監査: 戦果報告で補給帯を消さず鮮度水増しなし・CIC条件・水偵逓減・駐機0誤認',
+  check('推定誤差監査: 戦果報告で補給帯を消さず鮮度水増しなし・CIC係数削除・水偵逓減・駐機0誤認',
     Number.isInteger(auditBand3) && auditAfterCombat3.estSupplyBand === auditBand3
     && auditAfterCombat3.estSupplyTurn === 10
     && auditBase3.intel.JP.estSupplyBand === auditBand3
     && auditBase3.intel.JP.estSupplyTurn === 10 && auditBase3.intel.JP.estAirTurn === 15
     && api.estimateBaseForObserver(auditBase3, 'JP', 15).supplyBand === auditBand3
     && api.estimateBaseForObserver(auditBase3, 'JP', 16).supplyBand === null
-    && usCic3.mul < usNoCic3.mul
+    && usCic3.mul === usNoCic3.mul
     && Math.abs(jp1941d2.mul / 0.72 - 0.9) < 1e-9 && Math.abs(jp1942d2.mul / 0.64 - 0.95) < 1e-9
     && Math.abs(jp1943d2.mul - 0.57) < 1e-9
     && falseAir3 > 50 && falseAir3 < 400
     && api.airCountWithError(0, err1935.airRate, 0, 0.99) === 0,
     JSON.stringify({ auditBand3, auditAfterCombat3, falseAir3,
       usNoCic3: usNoCic3.mul, usCic3: usCic3.mul }));
+  // 推定誤差の判断事項2026-12-28: 暗号逓増・過大寄せ・戦果申告・脅威構成
+  const sig1939 = api.estimateErrorModel({ eraYear: 1939, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
+  const sig1941 = api.estimateErrorModel({ eraYear: 1941, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
+  const sig1943 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
+  let claimSum = 0, claimBelow = 0, claimUs44Sum = 0;
+  for (let i = 0; i < 4000; i++) {
+    const c = api.claimedLossValue(100, { observer: 'JP', eraYear: 1935, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
+    claimSum += c; if (c < 100) claimBelow++;
+    claimUs44Sum += api.claimedLossValue(100, { observer: 'US', eraYear: 1944, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
+  }
+  check('推定誤差判断事項: 暗号逓増・推定過大寄せ・戦果申告・脅威機種構成',
+    sig1939.mul > sig1941.mul && sig1941.mul > sig1943.mul
+    && api.claimBiasRate('JP', 1944) > api.claimBiasRate('US', 1944)
+    && claimSum / 4000 > 118 && claimSum / 4000 < 132
+    && claimBelow / 4000 > 0.04 && claimBelow / 4000 < 0.18
+    && claimUs44Sum / 4000 > 100 && claimUs44Sum / 4000 < claimSum / 4000 - 8
+    && api.claimedLossValue(100, null) === 100
+    && api.claimedLossValue(0, { observer: 'JP', eraYear: 1935, turn: 1, key: 'x' }) === 0
+    && api.airCountWithError(55, 0.6, 0, 0.99) > 55
+    && api.airThreatLevelOf(45, []) === 2
+    && api.airThreatLevelOf(36, ['g3m_96']) === 2
+    && api.airThreatLevelOf(22, ['g3m_96']) === 2 && api.airThreatLevelOf(45, ['g3m_96']) === 3
+    && api.airThreatLevelOf(10, ['g3m_96']) === 0 && api.airThreatLevelOf(45, ['ki34']) === 1
+    && api.airThreatLevelOf(45, ['h4h_91']) === 1
+    && api.airThreatLevelOf(0, ['g3m_96']) === -1,
+    JSON.stringify({ sig1939: sig1939.mul, sig1943: sig1943.mul,
+      claimAvg: claimSum / 4000, claimBelow: claimBelow / 4000,
+      claimUs44Avg: claimUs44Sum / 4000 }));
   // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
   // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
   const turn3 = st3.currentTurn || 1;
@@ -303,7 +331,7 @@ try {
     && leakBase3.intel.JP.estBerthedShips === null
     && leakBase3.intel.JP.dockyardActivityLv === null
     && api.approxAirLossText(1) === '数機' && api.approxAirLossText(23) === '約20機'
-    && api.approxMenText(40) === '数十名' && api.approxMenText(1234) === '約1,000名'
+    && api.approxMenText(40) === '数十名' && api.approxMenText(1234) === '約1,250名'
     && api.runwayDamageBandLabel(73) === '大破・制限中'
     && tacAiSrc3.includes('estimateBaseForObserver?.(b, aiSide, strategicTurn)')
     && !tacAiSrc3.includes('(b.runwayDamage || 0) < 85')

@@ -2304,7 +2304,7 @@
         if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により自軍駐機${destroyedPlanes}機（${det(parkedDmg.destroyedByKey)}）を地上で喪失しました。`);
         if (damagedPlanes > 0) logs.push(`・損傷機${damagedPlanes}機（${det(parkedDmg.damagedByKey)}・小破${parkedDmg.light}機／中破${parkedDmg.heavy}機）は修理へ回りました。`);
       } else {
-        if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
+        if (destroyedPlanes > 0) logs.push(`・駐機場・掩体壕への砲撃により敵駐機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimAir' }) || '数機'}を地上炎上撃破と報告（機種内訳は未確認）！`);
         if (damagedPlanes > 0) logs.push(destroyedPlanes > 0
           ? '・損傷を与えた機体もある模様（機数・修理状況は未確認）。'
           : '・駐機場・掩体壕への砲撃による撃破は確認されず、損傷を与えた機体もある模様（機数・修理状況は未確認）。');
@@ -2346,7 +2346,7 @@
     }
     if (totalCasualties > 0) {
       const eqNote = destroyedWeapons > 0 ? '・沿岸砲/機関銃の破壊も確認' : '';
-      logs.push(mode === 'amphib_prep' ? `・水際陣地への集中制圧砲撃により敵守備部隊へ${logistics?.approxMenText?.(totalCasualties) || '多数'}の損害・指揮混乱を与えたと推定（部隊別内訳は未確認${eqNote}）！` : mode === 'troops' ? `・陣地・野営地への集中砲撃により駐留部隊へ${logistics?.approxMenText?.(totalCasualties) || '多数'}の損害・混乱を与えたと推定（部隊別内訳は未確認${eqNote}）！` : `・飛行場周辺への弾片・爆風により駐留部隊にも${logistics?.approxMenText?.(totalCasualties) || '多数'}の副次損害と推定（部隊別内訳は未確認${eqNote}）。`);
+      logs.push(mode === 'amphib_prep' ? `・水際陣地への集中制圧砲撃により敵守備部隊へ${logistics?.approxMenText?.(totalCasualties, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimMen' }) || '多数'}の損害・指揮混乱を与えたと推定（部隊別内訳は未確認${eqNote}）！` : mode === 'troops' ? `・陣地・野営地への集中砲撃により駐留部隊へ${logistics?.approxMenText?.(totalCasualties, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimMen' }) || '多数'}の損害・混乱を与えたと推定（部隊別内訳は未確認${eqNote}）！` : `・飛行場周辺への弾片・爆風により駐留部隊にも${logistics?.approxMenText?.(totalCasualties, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimMen' }) || '多数'}の副次損害と推定（部隊別内訳は未確認${eqNote}）。`);
     }
     if (friendlyFireCas > 0) logs.push(`・※地上混戦中のため友軍上陸部隊にも流れ弾による誤射損害（-${friendlyFireCas}名）が発生。`);
 
@@ -2393,7 +2393,7 @@
     const battleNotes = [
       mode === 'amphib_prep' ? `水際陣地制圧実施(${base.prepSuppressTurns}h有効)` : '',
       runwayDelta > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}と推定` : '',
-      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes) || '数機'}炎上と報告${damagedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes > 0 ? '地上機の撃破は確認されず・損傷機もある模様' : '',
+      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimAir' }) || '数機'}炎上と報告${damagedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes > 0 ? '地上機の撃破は確認されず・損傷機もある模様' : '',
       totalCasualties > 0 ? '守備陣地へ砲撃損害確認' : '',
       burnFuel + burnAmmo + burnFood > 0 ? '集積所炎上確認' : '',
       sawCoastalFire ? '沿岸砲台の反撃を確認' : ''

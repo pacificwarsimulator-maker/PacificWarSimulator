@@ -241,10 +241,12 @@
   // 閾値近傍ほど帯がずれやすく、帯の中央ではずれにくい。振幅は年代アンカー
   // （1935年=1.0→1948年=0.36）×偵察ドクトリン段階×詳細度で決まり、
   // 1935年の粗い偵察では大きく、年代・ドクトリンが進むと小さくなる。
-  // 日本は水偵による近距離目視（1942年未満・詳細偵察、1942年は逓減）、
-  // 米系はCIC取得後の情報集約（1942年以降・contactDetailBonus>0）で僅かに
-  // 精度が上がる。暗号解読
-  // （sigintBonus）も僅かに効く。誤差の引きは拠点・観測者・ターン・種別の
+  // 日本は水偵による近距離目視（1942年未満・詳細偵察、1942年は逓減）で
+  // 僅かに精度が上がる。米系CIC専用の係数は、偵察段階上昇・探知倍率と
+  // 重なる三重取りになるため2026-12-28に外した（米優位はCIC到達時期の
+  // 早さ・暗号・探知で表す）。暗号解読（sigintBonus）は1942年春の実用化
+  // （JN-25）へ向け逓増し、1940年未満は4割・1940〜41年は7割・1942年以降
+  // 全額が効く。誤差の引きは拠点・観測者・ターン・種別の
   // ハッシュで決定的に決めるため、表示のたび・セーブ/ロードで揺れず、
   // 同条件の再記録では同じ推定になる（詳細度やターンが変われば引き直す）。
   const ESTIMATE_ERROR_ERA_ANCHORS = [[1935, 1], [1938, 0.88], [1941, 0.72],
@@ -273,12 +275,15 @@
       mul /= Math.sqrt(Math.min(1.44, detectionMul));
     }
     const sigint = Number(opts.sigintBonus);
-    if (Number.isFinite(sigint) && sigint > 0) mul *= 1 - Math.min(0.12, sigint * 0.5);
+    if (Number.isFinite(sigint) && sigint > 0) {
+      // 暗号ボーナスの適用時期（2026-12-28）: 暗号解読の実用化は1942年春で、
+      // それ以前の研究完了が即座に全額効くのは年代先取りになるため逓増させる。
+      const sigintEraMul = eraYear >= 1942 ? 1 : eraYear >= 1940 ? 0.7 : 0.4;
+      mul *= 1 - Math.min(0.12, sigint * 0.5) * sigintEraMul;
+    }
     const treeSide = opts.observer ? getTreeBaseSide(opts.observer) : null;
     if (treeSide === 'JP' && detail >= 2 && eraYear < 1942) mul *= 0.9;
     else if (treeSide === 'JP' && detail >= 2 && eraYear < 1943) mul *= 0.95;
-    if (treeSide === 'US' && eraYear >= 1942
-      && Number(opts.reconDoctrine?.contactDetailBonus) > 0) mul *= 0.88;
     return {
       eraYear, detailLevel: detail, stage, mul,
       // 補給: 到達率への加算ノイズ最大振幅。航空: 駐機数への乗算ノイズ最大率。
@@ -304,10 +309,15 @@
   const intelEstimateNoise = (baseId, observer, turn, kind) =>
     intelEstimateDraw(baseId, observer, turn, kind)
     + intelEstimateDraw(baseId, observer, turn, `${kind}b`) - 1;
+  // 誤差の対称性（2026-12-28）: 史実の敵情推定は過大評価に偏るため、
+  // ノイズの平均を振幅の2割だけ上へ寄せる（1935年詳細1の駐機で平均+12%、
+  // 補給到達率で平均+0.06。年代・段階が進むと振幅とともに消える）。
+  const ESTIMATE_OVER_BIAS = 0.2;
   // 真値到達率→誤差込み推定帯。noise省略時は誤差なし（真値の帯）。
   const supplyBandWithError = (rate, amp, noise) => !Number.isFinite(rate) ? null
     : supplyBandOfRate(Math.max(0, Math.min(1.15,
-      rate + (Number.isFinite(noise) ? noise * (amp || 0) : 0))));
+      rate + (Number.isFinite(noise)
+        ? (noise + ESTIMATE_OVER_BIAS) * (amp || 0) : 0))));
   // 真値駐機数→誤差込み推定帯の中点。駐機0も完全確実にはしない
   // （偽装・分散・格納庫・ダミー機。監査2026-12-26）: 誤差率に比例した
   // 小確率で「1〜5機」帯（中点3）までだけ誤認し、脅威区分は上げない。
@@ -318,7 +328,8 @@
     const falseP = Math.min(0.12, Math.max(0, Number(rate) || 0) / 6);
     if (n === 0) return Number.isFinite(draw) && draw < falseP ? 3 : 0;
     if (n <= 5 && Number.isFinite(draw) && draw < falseP / 2) return 0;
-    const factor = Number.isFinite(noise) ? 1 + noise * (rate || 0) : 1;
+    const factor = Number.isFinite(noise)
+      ? 1 + (noise + ESTIMATE_OVER_BIAS) * (rate || 0) : 1;
     // 帯閾値ちょうどの真値は帯中点からノイズを引く（符号だけで約50%が
     // 隣帯へ落ちる境界アーティファクト防止。監査2026-12-26）
     const exactIdx = INTEL_BANDS.airCount.findIndex(([limit]) => n === limit);
@@ -335,7 +346,8 @@
     const falseP = Math.min(0.12, Math.max(0, Number(rate) || 0) / 6);
     if (v === 0) return Number.isFinite(draw) && draw < falseP ? bands[1][1] : bands[0][1];
     if (v < bands[1][0] && Number.isFinite(draw) && draw < falseP / 2) return bands[0][1];
-    const factor = Number.isFinite(noise) ? 1 + noise * (rate || 0) : 1;
+    const factor = Number.isFinite(noise)
+      ? 1 + (noise + ESTIMATE_OVER_BIAS) * (rate || 0) : 1;
     const exactIdx = bands.findIndex(([limit]) => v === limit);
     const baseVal = exactIdx >= 0 && bands[exactIdx + 1] ? bands[exactIdx + 1][1] : v;
     return intelBandMid(Math.max(bands[1][0] > 1 ? 1 : 0.01, baseVal * factor), bands);
@@ -583,7 +595,13 @@
       // 見落とし率は誤差係数に比例し、年代・ドクトリンが進むと減る。
       const missP = opts.noRandomEstimate ? 0 : Math.min(0.35, 0.3 * errModel.mul);
       const keys = Object.keys(base.airUnits || {}).filter((k) => (base.airUnits[k] || 0) > 0);
-      if (lv >= 2) snap.confirmedAirKeys = keys.filter((k) => drawOf(`airKey:${k}`) >= missP).slice(0, 3);
+      if (lv >= 2) {
+        // 攻撃機を先に残す（キー順で4種目以降の攻撃機を見落とさない。監査2026-12-28）
+        const airTypes = global.SolomonAircraft?.AIRCRAFT_TYPES || {};
+        snap.confirmedAirKeys = keys.filter((k) => drawOf(`airKey:${k}`) >= missP)
+          .sort((a, b) => (airTypes[b]?.isStrike ? 1 : 0) - (airTypes[a]?.isStrike ? 1 : 0))
+          .slice(0, 3);
+      }
       // 詳細1では確認済み機種を消さない（監査2026-12-26）
       if (lv >= 2) {
         snap.observedTurn = turn;
@@ -704,7 +722,9 @@
         && snap.estSupplyBand >= 0 && snap.estSupplyBand <= 3 ? snap.estSupplyBand : null,
       airThreatLevel: airAge <= INTEL_FRESHNESS.maxAgeTurns && base.owner !== 'NEUTRAL'
         && Number.isFinite(snap?.estAirCount) && snap.estAirCount > 0
-        ? (snap.estAirCount >= 90 ? 3 : snap.estAirCount >= 45 ? 2 : snap.estAirCount >= 15 ? 1 : 0)
+        ? airThreatLevelOf(snap.estAirCount,
+          intelAgeTurns(snap.observedTurn, turn) <= INTEL_FRESHNESS.maxAgeTurns
+            ? snap.confirmedAirKeys : [])
         : null,
       bunkerObserved: intelFreshnessWeight(intelAgeTurns(snap?.observedTurn, turn)) > 0 && Array.isArray(snap?.observedDefenses)
         ? snap.observedDefenses.includes('掩体壕・トーチカ群') : null,
@@ -720,24 +740,80 @@
     };
   }
   const dockyardActivityLabel = (lv) => DOCKYARD_ACTIVITY_LABELS[lv] || '';
+  // 航空脅威区分（2026-12-28）: 機数だけでなく確認済み機種の構成も見る。
+  // 未確認機種の真値構成は読まず、偵察で確認できた機種だけを使う。
+  // 攻撃機（爆撃・雷撃）が確認できれば実効機数を3割増し、確認できたのが
+  // 偵察・哨戒機だけなら4割減、戦闘機だけなら15%減として区分する。
+  // 機種不明（確認なし）は従来どおり機数のみ。
+  const airThreatLevelOf = (estAirCount, confirmedAirKeys) => {
+    if (!(Number.isFinite(estAirCount) && estAirCount > 0)) return -1;
+    const types = global.SolomonAircraft?.AIRCRAFT_TYPES || {};
+    const known = (Array.isArray(confirmedAirKeys) ? confirmedAirKeys : [])
+      .map((k) => types[k]).filter(Boolean);
+    let effective = estAirCount;
+    if (known.length) {
+      if (known.some((t) => t.isStrike)) effective *= 1.3;
+      else if (known.every((t) => !t.isCapFighter)) effective *= 0.6;
+      else if (known.every((t) => t.isCapFighter || t.canRecon)) effective *= 0.85;
+    }
+    const level = effective >= 90 ? 3 : effective >= 45 ? 2 : effective >= 15 ? 1 : 0;
+    // 推定駐機数は帯中点（3/10/22/45/90/150）しか来ないため、×1.3だけでは
+    // どの帯でも区分が上がらない（監査2026-12-28）。攻撃機確認時は
+    // 22機帯以上で1区分上げる（10機帯以下は小のまま）。
+    if (known.some((t) => t.isStrike) && [22, 45, 90].includes(estAirCount)) return Math.min(3, level + 1);
+    return level;
+  };
   // 戦果報告の数値ぼかし（2026-12-26）: 敵損害は正確な機数・人数でなく
   // 概数で報告する（自軍損害は正確でよい）。滑走路被害は%でなく段階で示す。
-  const approxAirLossText = (n) => {
+  // 過大寄せ（2026-12-28）: 史実の戦果申告は系統的に過大だったため、報告側
+  // （observer）と年代で決まる平均上振れを足す。誤差係数連動だけだと1944年に
+  // 日米とも締まってしまうため、陣営×年代係数を別に持つ（日本系は後期も
+  // 維持、米系は写真判定・情報集約の整備で逓減）。引きは決定的ハッシュで、
+  // 同じ報告の再表示では揺れず、ゲーム乱数列は消費しない。opts未指定時は
+  // 従来どおり概数化のみ（敵戦力規模の推定表示などには上振れを足さない）。
+  const CLAIM_BIAS_ANCHORS = {
+    JP: [[1935, 0.25], [1941, 0.25], [1944, 0.22], [1948, 0.18]],
+    US: [[1935, 0.25], [1941, 0.20], [1942, 0.16], [1944, 0.08], [1948, 0.05]]
+  };
+  const claimBiasRate = (observer, eraYear) => {
+    const anchors = CLAIM_BIAS_ANCHORS[getTreeBaseSide(observer || 'JP')]
+      || CLAIM_BIAS_ANCHORS.JP;
+    const y = Number.isFinite(eraYear) ? eraYear : 1942;
+    if (y <= anchors[0][0]) return anchors[0][1];
+    for (let i = 1; i < anchors.length; i++) {
+      if (y <= anchors[i][0]) {
+        const [y0, f0] = anchors[i - 1], [y1, f1] = anchors[i];
+        return f0 + (f1 - f0) * (y - y0) / (y1 - y0);
+      }
+    }
+    return anchors[anchors.length - 1][1];
+  };
+  // 報告値 = 真値 ×（1 + 平均上振れ + 0.45×三角ノイズ）。
+  // 1935年（上振れ25%）では真値を下回る確率が約9.8%になる。
+  const claimedLossValue = (n, opts) => {
+    const v = Math.max(0, Number(n) || 0);
+    if (!opts || !opts.observer || v <= 0) return v;
+    const noise = intelEstimateNoise(opts.key || 'claim', opts.observer,
+      Math.max(1, Math.floor(Number(opts.turn)) || 1), opts.kind || 'claim');
+    const factor = 1 + claimBiasRate(opts.observer, opts.eraYear) + 0.45 * noise;
+    return Math.max(1, Math.round(v * Math.max(0.3, factor)));
+  };
+  const approxAirLossText = (n, opts) => {
     if (!Number.isFinite(Number(n))) return '不明';
-    const v = Math.max(0, Math.round(Number(n) || 0));
+    const v = Math.max(0, Math.round(claimedLossValue(n, opts)));
     if (v <= 0) return 'なし';
     if (v < 5) return '数機';
     if (v < 15) return `約${Math.max(5, Math.round(v / 5) * 5)}機`;
     return `約${Math.round(v / 10) * 10}機`;
   };
-  const approxMenText = (n) => {
+  const approxMenText = (n, opts) => {
     if (!Number.isFinite(Number(n))) return '不明';
-    const v = Math.max(0, Math.round(Number(n) || 0));
+    const v = Math.max(0, Math.round(claimedLossValue(n, opts)));
     if (v <= 0) return 'なし';
     if (v < 10) return '数名';
     if (v < 100) return '数十名';
     if (v < 1000) return `約${Math.max(100, Math.round(v / 100) * 100).toLocaleString()}名`;
-    return `約${(Math.round(v / 500) * 500).toLocaleString()}名`;
+    return `約${(Math.round(v / 250) * 250).toLocaleString()}名`;
   };
   const runwayDamageBandLabel = (dmg) => {
     if (!Number.isFinite(Number(dmg))) return '不明';
@@ -3631,7 +3707,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
