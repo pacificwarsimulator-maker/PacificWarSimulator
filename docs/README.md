@@ -363,3 +363,5 @@
 - [maintainability-remaining-2026-12-28.md](maintainability-remaining-2026-12-28.md)
 
 - [maintainability-remaining-audit-2026-12-28.md](maintainability-remaining-audit-2026-12-28.md)
+
+- [battle-report-claim-level-2026-12-28.md](battle-report-claim-level-2026-12-28.md)

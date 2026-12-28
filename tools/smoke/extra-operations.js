@@ -246,18 +246,32 @@ try {
   const sig1939 = api.estimateErrorModel({ eraYear: 1939, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
   const sig1941 = api.estimateErrorModel({ eraYear: 1941, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
   const sig1943 = api.estimateErrorModel({ eraYear: 1943, detailLevel: 1, observer: 'US', reconDoctrine: { stage: 1 }, sigintBonus: 0.2 });
-  let claimSum = 0, claimBelow = 0, claimUs44Sum = 0;
+  let claimSum = 0, claimBelow = 0, claimUs44Sum = 0, claimUs44Below = 0;
+  let claimJp44Sum = 0, claimJp44Below = 0;
   for (let i = 0; i < 4000; i++) {
     const c = api.claimedLossValue(100, { observer: 'JP', eraYear: 1935, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
     claimSum += c; if (c < 100) claimBelow++;
-    claimUs44Sum += api.claimedLossValue(100, { observer: 'US', eraYear: 1944, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
+    const cu = api.claimedLossValue(100, { observer: 'US', eraYear: 1944, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
+    claimUs44Sum += cu; if (cu < 100) claimUs44Below++;
+    const cj = api.claimedLossValue(100, { observer: 'JP', eraYear: 1944, turn: 10 + i, key: `base${i}`, kind: 'claimAir' });
+    claimJp44Sum += cj; if (cj < 100) claimJp44Below++;
   }
   check('推定誤差判断事項: 暗号逓増・推定過大寄せ・戦果申告・脅威機種構成',
     sig1939.mul > sig1941.mul && sig1941.mul > sig1943.mul
-    && api.claimBiasRate('JP', 1944) > api.claimBiasRate('US', 1944)
+    // 戦果申告の水準調整2026-12-28: 日本系は後期ほど悪化（1944年+48%）、
+    // 米系1944年は+20%へ底上げ、下側圧縮で真値割れは数%以下
+    && Math.abs(api.claimBiasRate('JP', 1935) - 0.25) < 1e-9
+    && Math.abs(api.claimBiasRate('JP', 1944) - 0.48) < 1e-9
+    && Math.abs(api.claimBiasRate('US', 1944) - 0.20) < 1e-9
+    && api.claimBiasRate('JP', 1944) > api.claimBiasRate('JP', 1942)
+    && api.claimBiasRate('JP', 1942) > api.claimBiasRate('JP', 1935)
     && claimSum / 4000 > 118 && claimSum / 4000 < 132
-    && claimBelow / 4000 > 0.04 && claimBelow / 4000 < 0.18
-    && claimUs44Sum / 4000 > 100 && claimUs44Sum / 4000 < claimSum / 4000 - 8
+    && claimBelow / 4000 < 0.02
+    && claimJp44Sum / 4000 > 140 && claimJp44Sum / 4000 < 156
+    && claimJp44Below / 4000 < 0.02
+    && claimUs44Sum / 4000 > 113 && claimUs44Sum / 4000 < 127
+    && claimUs44Below / 4000 < 0.02
+    && claimUs44Sum / 4000 < claimJp44Sum / 4000 - 15
     && api.claimedLossValue(100, null) === 100
     && api.claimedLossValue(0, { observer: 'JP', eraYear: 1935, turn: 1, key: 'x' }) === 0
     && api.airCountWithError(55, 0.6, 0, 0.99) > 55
@@ -269,7 +283,8 @@ try {
     && api.airThreatLevelOf(0, ['g3m_96']) === -1,
     JSON.stringify({ sig1939: sig1939.mul, sig1943: sig1943.mul,
       claimAvg: claimSum / 4000, claimBelow: claimBelow / 4000,
-      claimUs44Avg: claimUs44Sum / 4000 }));
+      claimJp44Avg: claimJp44Sum / 4000, claimJp44Below: claimJp44Below / 4000,
+      claimUs44Avg: claimUs44Sum / 4000, claimUs44Below: claimUs44Below / 4000 }));
   // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
   // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
   const turn3 = st3.currentTurn || 1;
