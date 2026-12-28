@@ -977,6 +977,11 @@
     // 旧セーブには無いため読込側で補う。2026-12-20）
     if (global.SolomonRng?.getState) outState.rngState = global.SolomonRng.getState();
     else delete outState.rngState;
+    // 廃棄機の搭乗員基準調整（未消費分）も保存する。形式v3の追加項目で、
+    // 旧セーブには無いため読込側で空に寄せる（監査2026-12-28）。
+    const pendingScrap = global.SolomonLogistics?.exportPendingAirScrap?.() || [];
+    if (pendingScrap.length) outState.pendingAirScrap = pendingScrap;
+    else delete outState.pendingAirScrap;
     return JSON.stringify({ ...outState, saveFormatVersion: 3, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
       stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
   }
@@ -1699,6 +1704,10 @@
     });
     if (Number.isFinite(parsed.rngState)) global.SolomonRng?.setState?.(parsed.rngState);
     else global.SolomonRng?.setSeed?.((parsed.rngSeed + parsed.currentTurn * 7919) >>> 0);
+    // 廃棄調整はこのセーブの値で置き換える（別セーブからの持ち越し防止。
+    // 旧セーブは空）。正規化済みの値を state にも戻す。
+    parsed.pendingAirScrap = global.SolomonLogistics?.importPendingAirScrap?.(parsed.pendingAirScrap) || [];
+    if (!parsed.pendingAirScrap.length) delete parsed.pendingAirScrap;
     return parsed;
   }
 

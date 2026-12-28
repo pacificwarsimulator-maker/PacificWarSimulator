@@ -945,7 +945,10 @@
       // 当たった機は帰還したが修理不能として保有から外す。1艦でキュー上限に
       // 当たったら同機種を持つ他艦を試し、それでも入らなければ稼働機へ残す。
       for (let i = 0; i < split.damaged; i++) {
-        const candidates = ships.filter((x) => (x.airUnits?.[k] || 0) > 0)
+        // キューに空きのある艦だけを候補にする。満杯艦で拒否されるたびに
+        // 重症度を再抽選すると廃棄抽選が複数回になる（監査2026-12-28）。
+        const candidates = ships.filter((x) => (x.airUnits?.[k] || 0) > 0
+          && (logistics.airRepairQueueCount?.(x) || 0) < (logistics.shipAirRepairQueueMaxTotal?.(x) ?? Infinity))
           .sort((a, b) => (b.airUnits[k] || 0) - (a.airUnits[k] || 0));
         let placed = false;
         for (const sh of candidates) {
@@ -972,7 +975,7 @@
   }
   // 損傷帰還機の着陸。収容空きは保有（稼働＋修理中）基準で数え、
   // 入り切らない分は damagedMap に残す（呼び出し側が退避先を探す）。
-  function returnDamagedAirToSource(sourceType, unit, damagedMap, out = null) {
+  function returnDamagedAirToSource(sourceType, unit, damagedMap, out = null, ownerOverride = null) {
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips;
     if (!unit || !damagedMap) return false;
     if (sourceType === 'base') {
@@ -988,11 +991,18 @@
         const cnt = Number.isFinite(Number(cntRaw)) ? Math.min(2000, Math.max(0, Math.floor(Number(cntRaw)))) : 0;
         if (!Object.hasOwn(AIRCRAFT_TYPES, k)) { damagedMap[k] = 0; return; }
         if (cnt <= 0) { damagedMap[k] = 0; return; }
-        const take = Math.min(cnt, room);
-        const enq = take > 0 ? logistics?.enqueueAirRepairDamage(unit, { [k]: take }, 'base', rngRandom, { owner: unit.owner }) : { damaged: 0 };
-        const landed = (enq?.damaged || 0) + (enq?.scrapped || 0);
-        if (out && enq?.scrapped) out.scrapped = (out.scrapped || 0) + enq.scrapped;
-        room -= (enq?.damaged || 0); // 廃棄機は保有に残らないため収容枠を消費しない
+        // 1機ずつ判定し、廃棄で空いた収容枠を次の機へ再利用する
+        // （一括 take=min(cnt,room) だと廃棄分だけ残機が着陸機会を
+        // 失う。監査2026-12-28）。room=0 では着陸自体ができない。
+        let landed = 0;
+        while (landed < cnt && room > 0) {
+          const enq = logistics?.enqueueAirRepairDamage(unit, { [k]: 1 }, 'base', rngRandom, { owner: ownerOverride || unit.owner });
+          const got = (enq?.damaged || 0) + (enq?.scrapped || 0);
+          if (!got) break; // キュー上限等の拒否分は残す
+          if (out && enq?.scrapped) out.scrapped = (out.scrapped || 0) + enq.scrapped;
+          room -= (enq?.damaged || 0); // 廃棄機は保有に残らないため収容枠を消費しない
+          landed += got;
+        }
         damagedMap[k] = cnt - landed;
         if (damagedMap[k] > 0) allLanded = false;
       });
@@ -1019,11 +1029,13 @@
       const destList = AIRCRAFT_TYPES[k]?.isSeaplane ? seaList : cvList;
       let rem = cnt;
       while (rem > 0) {
-        const candidates = destList.filter((x) => roomOf(x) > 0).sort((a, b) => roomOf(b) - roomOf(a));
+        const candidates = destList.filter((x) => roomOf(x) > 0
+          && (logistics?.airRepairQueueCount?.(x) || 0) < (logistics?.shipAirRepairQueueMaxTotal?.(x) ?? Infinity))
+          .sort((a, b) => roomOf(b) - roomOf(a));
         let placed = false;
         for (const sh of candidates) {
           initShipAirUnits(sh, unit.owner, false);
-          const enq = logistics?.enqueueAirRepairDamage(sh, { [k]: 1 }, 'ship', rngRandom, { owner: unit.owner });
+          const enq = logistics?.enqueueAirRepairDamage(sh, { [k]: 1 }, 'ship', rngRandom, { owner: ownerOverride || unit.owner });
           // 廃棄機も着陸扱い（帰還したが修理不能）。保有からは外れる。
           if ((enq?.damaged || 0) > 0 || (enq?.scrapped || 0) > 0) {
             if (out && enq?.scrapped) out.scrapped = (out.scrapped || 0) + enq.scrapped;
@@ -1759,12 +1771,14 @@
         const left = sumSquadrons(fl.squadrons) + damagedSumOf(fl), rb = findRescueBase(fl, 0);
         if (rb) {
           // 損傷機は divert が難しいため収容枠を先に使う（監査2026-12-27）
-          const recoveredDamaged = fl.damagedSquadrons ? returnDamagedAirToSource('base', rb, fl.damagedSquadrons) : true;
+          const scrapOutF = { scrapped: 0 };
+          const recoveredDamaged = fl.damagedSquadrons ? returnDamagedAirToSource('base', rb, fl.damagedSquadrons, scrapOutF) : true;
           const recoveredHealthy = returnAirToSource('base', rb, fl.squadrons); // 不時着場に着陸した機はその基地に残る（発進元へ瞬間移動しない）
           const recovered = recoveredHealthy && recoveredDamaged;
-          // 部分帰還分も帰還として数える（常設命令の損耗統計で喪失扱いにしない。損傷帰還も含む）
-          fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, left - sumSquadrons(fl.squadrons) - damagedSumOf(fl));
-          if (isPlayer) logs.push(recovered ? `【不時着回収】${fl.name}（${left}機）は燃料限界のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ不時着し、同基地に収容されました。` : `【燃料枯渇】${fl.name}（${left}機）は${rb.short}へ不時着するも収容先を失い機体放棄となりました。`);
+          // 部分帰還分も帰還として数えるが、廃棄機は永久損失として除く
+          // （常設命令の損耗統計。監査2026-12-28）
+          fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, left - sumSquadrons(fl.squadrons) - damagedSumOf(fl) - scrapOutF.scrapped);
+          if (isPlayer) logs.push(recovered ? `【不時着回収】${fl.name}（${left}機${scrapOutF.scrapped > 0 ? `・うち廃棄${scrapOutF.scrapped}機（修理不能）` : ''}）は燃料限界のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ不時着し、同基地に収容されました。` : `【燃料枯渇】${fl.name}（${left}機）は${rb.short}へ不時着するも収容先を失い機体放棄となりました。`);
         } else if (isPlayer) logs.push(`【燃料枯渇】${fl.name}（${left}機）は燃料切れにより海上不時着（全損）しました。`);
         return;
       }
@@ -1813,7 +1827,7 @@
           fl.returnedCount = (fl.returnedCount || 0) + Math.max(0, leftAfterOrigin - sumSquadrons(fl.squadrons) - damagedSumOf(fl) - scrapOut2.scrapped);
           const landedAfterOrigin = leftAfterOrigin - sumSquadrons(fl.squadrons) - damagedSumOf(fl);
           const stillOut = sumSquadrons(fl.squadrons) + damagedSumOf(fl);
-          if (isPlayer) logs.push(recovered ? `【退避帰還】${fl.name}（${left}機）は帰投先発着不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。` : landedAfterOrigin > 0 ? `【一部帰還】${fl.name}は${rb ? `${rb.short}へ` : ''}${landedAfterOrigin}機が着陸しましたが、残り${stillOut}機は収容先がなく海上不時着しました。` : `【未帰還】${fl.name}（${left}機）は帰投先発着不能のうえ収容可能な航空基地がなく海上不時着しました。`);
+          if (isPlayer) logs.push(recovered ? `【退避帰還】${fl.name}（${left}機${scrapOut.scrapped + scrapOut2.scrapped > 0 ? `・うち廃棄${scrapOut.scrapped + scrapOut2.scrapped}機（修理不能）` : ''}）は帰投先発着不能のため${rb.short}（${logistics.getBaseAirSpec(rb).label}）へ退避着陸しました。` : landedAfterOrigin > 0 ? `【一部帰還】${fl.name}は${rb ? `${rb.short}へ` : ''}${landedAfterOrigin}機が着陸しましたが、残り${stillOut}機は収容先がなく海上不時着しました。` : `【未帰還】${fl.name}（${left}機）は帰投先発着不能のうえ収容可能な航空基地がなく海上不時着しました。`);
           return;
         }
       } else { const r = stepNm / Math.max(1, dist); fl.lat += (destLat - fl.lat) * r; fl.lon += (destLon - fl.lon) * r; }

@@ -2665,6 +2665,7 @@
 
   function createStrategicScenarioState(scenarioId = 'long_1935_01_01', playerSide = 'JP', difficulty = 'NORMAL') {
     const logi = global.SolomonLogistics;
+    logi?.importPendingAirScrap?.([]); // 前ゲームの廃棄調整を持ち越さない
     const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled) || STRATEGIC_SCENARIOS[0];
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
     global.SolomonShips?.setEraYear?.(sc.startYear);

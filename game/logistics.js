@@ -1189,6 +1189,8 @@
     const killProb = AIR_REPAIR_BALANCE.killShare * p;
     const damageProb = AIR_REPAIR_BALANCE.damageShare * p;
     const queue = normalizeAirRepairQueue(base);
+    let queueTotal = queue.reduce((a, e) => a + e.count, 0);
+    const types = global.SolomonAircraft?.AIRCRAFT_TYPES || null;
     if (p <= 0) {
       // 被害率0（上陸準備砲撃など駐機を狙わない経路）では乱数を消費しない。
       // 消費すると駐機数だけで後段の砲撃結果が変わる隠れた結合になる
@@ -1210,7 +1212,10 @@
           // 廃棄: キューへ入らず保有から外れる永久損失（搭乗員は乗っていない）。
           scrappedHere++; continue;
         }
-        hurt++;
+        // キュー上限・未知機種は投入せず稼働機へ残す（投入後に次回
+        // 正規化で無言で消える形にしない。監査2026-12-28）
+        if ((types && !Object.hasOwn(types, k)) || queueTotal >= AIR_REPAIR_BALANCE.queueMaxTotal) continue;
+        hurt++; queueTotal++;
         const light = sevRoll < AIR_REPAIR_BALANCE.parkedLightShare;
         const severity = light ? 'light' : 'heavy';
         const turnsLeft = light ? AIR_REPAIR_BALANCE.lightTurns
@@ -1326,17 +1331,41 @@
   // 誤計上しないよう、動員照合（historical-systems）側で所有陣営を解決して
   // 基準値 lastAircraft を下げる。owner が分かる経路は opts.owner で渡し、
   // 甲板火災など所有者が分からない経路は艦名・艦級で解決する。
+  // 同一所有者・艦で集約し件数上限で捨てない。セーブへも保存する
+  // （strategic-save が export/import を使う。形式v3の追加項目。
+  // 保存しないと艦砲・戦術解決後のセーブ＆ロードで調整が消え、
+  // 廃棄機が搭乗員損失へ誤計上される。監査2026-12-28）。
   const pendingAirScrap = [];
   function recordAirScrap(holder, count, owner = null) {
     const n = Math.max(0, Math.floor(Number(count)) || 0);
     if (!n) return;
-    pendingAirScrap.push({
+    const entry = {
       owner: owner || holder?.owner || null,
       shipName: holder?.name || null, classKey: holder?.classKey || null, count: n
-    });
-    if (pendingAirScrap.length > 500) pendingAirScrap.splice(0, pendingAirScrap.length - 500);
+    };
+    const hit = pendingAirScrap.find((e) => e.owner === entry.owner
+      && e.shipName === entry.shipName && e.classKey === entry.classKey);
+    if (hit) hit.count += n; else pendingAirScrap.push(entry);
   }
   function takePendingAirScrap() { return pendingAirScrap.splice(0, pendingAirScrap.length); }
+  function exportPendingAirScrap() {
+    return pendingAirScrap.map((e) => ({ ...e }));
+  }
+  // セーブ読込・新規開始時にそのセーブの値で置き換える（別セーブへの
+  // 持ち越し防止）。異常値は寄せ、同一キーは集約する。
+  function importPendingAirScrap(list) {
+    pendingAirScrap.length = 0;
+    (Array.isArray(list) ? list.slice(0, 10000) : []).forEach((e) => {
+      if (!e || typeof e !== 'object') return;
+      const n = Math.min(100000, Math.max(0, Math.floor(Number(e.count)) || 0));
+      if (!n) return;
+      recordAirScrap(
+        { name: typeof e.shipName === 'string' ? e.shipName.slice(0, 80) : null,
+          classKey: typeof e.classKey === 'string' ? e.classKey.slice(0, 80) : null },
+        n, typeof e.owner === 'string' ? e.owner.slice(0, 16) : null);
+    });
+    return exportPendingAirScrap();
+  }
   // 1機ごとの排他抽選で撃破／損傷帰還を分ける。独立した確率的丸めを
   // 損傷側だけ残機数で頭打ちすると、少数編隊で損傷期待値が大きく崩れる
   // （1機p=0.6で期待0.33に対し0.19。監査2026-12-27）。
@@ -3725,7 +3754,7 @@
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
     ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
-    AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap,
+    AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap, exportPendingAirScrap, importPendingAirScrap, recordAirScrap,
     findNearbyFriendlyBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,
     RIVER_CLASS_LABELS, RIVERINE_COASTAL_MAX_NM, RIVER_DEPLOY_LABELS, RIVER_ASSEMBLY_PORT_IDS, shipCanUseRiverClass, canFleetDock, fleetRiverineShips, shipCoastalMaxNm, fleetCoastalMaxNm, riverDeployQuote, riverDeployCandidates, isRiverDeployCandidate, resolveRiverDeployBase, canFleetUseRouteEdge, riverineSeaTapCheck, planFleetRouteToBase,
     RIVER_DOWNSTREAM_PORT, riverLandingCapMen, riverDownstreamChain, riverLandingCheck, riverPortFrozen, riverFrozenReason,

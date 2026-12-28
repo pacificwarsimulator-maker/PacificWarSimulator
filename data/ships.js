@@ -2435,7 +2435,7 @@
     const battleNotes = [
       mode === 'amphib_prep' ? `水際陣地制圧実施(${base.prepSuppressTurns}h有効)` : '',
       runwayDelta > 0 ? `滑走路は${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}と推定` : '',
-      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimAir' }) || '数機'}炎上と報告${damagedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes > 0 ? '地上機の撃破は確認されず・損傷機もある模様' : '',
+      destroyedPlanes > 0 ? `地上機${logistics?.approxAirLossText?.(destroyedPlanes, { observer: fleet.owner, eraYear: battleState?.eraYear, turn, key: base.id, kind: 'claimAir' }) || '数機'}炎上と報告${damagedPlanes + scrappedPlanes > 0 ? '・損傷機もある模様' : ''}` : damagedPlanes + scrappedPlanes > 0 ? '地上機の撃破は確認されず・損傷機もある模様' : '',
       totalCasualties > 0 ? '守備陣地へ砲撃損害確認' : '',
       burnFuel + burnAmmo + burnFood > 0 ? '集積所炎上確認' : '',
       sawCoastalFire ? '沿岸砲台の反撃を確認' : ''

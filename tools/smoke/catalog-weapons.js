@@ -2989,7 +2989,7 @@ try {
     && !flightNormCD.damagedSquadrons.zero_52 && flightNormCD.damagedSquadrons.val_11 === 2
     && flightNormCD.launchedCount === 4000 && flightNormCD.returnedCount === 0,
     JSON.stringify(flightNormCD));
-  // 廃棄枠（2026-12-28）: 艦キュー投入の内訳・甲板火災寄せ・基地は廃棄なし
+  // 廃棄枠（2026-12-28）: 艦キュー投入の内訳・甲板火災寄せ
   const shipScrapCD = { name: '試験空母6', classKey: 'akagi_cv', airUnits: {}, parts: [] };
   globalThis.SolomonShips.ensureShipState(shipScrapCD);
   const rollsScrapCD = [0.10, 0.70, 0.90, 0.59, 0.84, 0.85];
@@ -3068,7 +3068,7 @@ try {
     airSrcBaseCD.includes('廃棄${scrappedPlanes}機（${scrappedDetail.join')
     && shipsSrcBaseCD.includes('廃棄${scrappedPlanes}機（${det(parkedDmg.scrappedByKey')
     && airSrcBaseCD.includes('damagedPlanes + scrappedPlanes > 0')
-    && wikiSrcBaseCD.includes('基地へ帰還した損傷機は小破（約6割）・中破（約3割）・廃棄（約1割')
+    && wikiSrcBaseCD.includes('基地へ帰還した損傷機は小破（約6割、修理1ターン・アルミ1）・中破（約3割、修理2〜4ターン・アルミ3＋鉄鋼2）・廃棄（約1割')
     && wikiSrcBaseCD.includes('駐機被害は撃破と損傷に分かれます')
     && !wikiSrcBaseCD.includes('廃棄にはならず'));
   // 内訳の期待値（艦上・甲板火災）
@@ -3086,6 +3086,41 @@ try {
     Math.abs(minorSumCD / 20000 - 0.60) < 0.015 && Math.abs(moderateSumCD / 20000 - 0.25) < 0.015
     && Math.abs(scrapSumCD / 20000 - 0.15) < 0.015,
     `minor=${minorSumCD / 20000} moderate=${moderateSumCD / 20000} scrap=${scrapSumCD / 20000}`);
+  // 監査2026-12-28: 廃棄調整は集約され上限で捨てられず、保存・復元できる
+  logiCD.takePendingAirScrap();
+  for (let i = 0; i < 501; i++) logiCD.recordAirScrap({ owner: 'JP' }, 1, 'JP');
+  const exportedScrapCD = logiCD.exportPendingAirScrap();
+  logiCD.importPendingAirScrap([]);
+  const clearedScrapCD = logiCD.exportPendingAirScrap().length;
+  logiCD.importPendingAirScrap(exportedScrapCD);
+  const restoredScrapCD = logiCD.takePendingAirScrap();
+  check('基地廃棄枠監査: 廃棄調整は集約・保存復元され別セーブへ持ち越さない',
+    exportedScrapCD.length === 1 && exportedScrapCD[0].count === 501
+    && clearedScrapCD === 0
+    && restoredScrapCD.reduce((a, e) => a + e.count, 0) === 501,
+    JSON.stringify(exportedScrapCD));
+  // 駐機キュー上限到達時は損傷機を稼働機へ残し無言で消さない
+  const bQueueFullCD = { owner: 'JP', short: '試験', airbaseLv: 2, airUnits: { zero_52: 10 },
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 2000, started: false }],
+    aluminum: 99, iron: 99 };
+  let qSeqCD = 0;
+  const rQueueFullCD = logiCD.applyParkedAirDamage(bQueueFullCD, 0.2,
+    () => (qSeqCD++ % 2 === 0 ? 0.15 : 0.10));
+  check('基地廃棄枠監査: 駐機修理キュー満杯では損傷機が稼働機へ残る',
+    rQueueFullCD.damaged === 0 && rQueueFullCD.scrapped === 0
+    && bQueueFullCD.airUnits.zero_52 === 10
+    && logiCD.airRepairQueueCount(bQueueFullCD) === 2000,
+    JSON.stringify(rQueueFullCD));
+  // 内訳定数の合計は1（廃棄は残余方式のため）
+  const balScrapCD = logiCD.AIR_REPAIR_BALANCE, cbalCD = logiCD.CARRIER_AIR_REPAIR_BALANCE;
+  check('基地廃棄枠監査: 小破・中破・廃棄の内訳合計は1',
+    Math.abs(balScrapCD.lightShare + balScrapCD.heavyShare + balScrapCD.scrapShare - 1) < 1e-9
+    && Math.abs(balScrapCD.parkedLightShare + balScrapCD.parkedHeavyShare + balScrapCD.parkedScrapShare - 1) < 1e-9
+    && Math.abs(cbalCD.lightShare + cbalCD.heavyShare + cbalCD.scrapShare - 1) < 1e-9
+    && Math.abs(cbalCD.deckFireLightShare + cbalCD.deckFireHeavyShare + cbalCD.deckFireScrapShare - 1) < 1e-9);
+  logiCD.takePendingAirScrap();
+  logiCD.enqueueAirRepairDamage({ owner: 'JP', airbaseLv: 3, airUnits: {} },
+    { zero_52: 1 }, 'base', () => 0.95, { owner: 'JP' });
   // 廃棄分のペンディングは動員照合で消費され、搭乗員損失に数えない前提の記録になる
   const pendingScrapCD = logiCD.takePendingAirScrap();
   check('廃棄枠: 廃棄機は搭乗員基準調整用に記録される',
@@ -3107,6 +3142,8 @@ try {
     && ecoSrcCD.includes('processShipAirRepairTurn')
     && wikiSrcCD.includes('空戦・対空砲火の被害も撃破と損傷帰還に分かれます')
     && saveSrcCD.includes('normalizeShipAirRepairQueue')
+    && saveSrcCD.includes('exportPendingAirScrap') && saveSrcCD.includes('importPendingAirScrap')
+    && shipsSrcCD.includes('damagedPlanes + scrappedPlanes > 0')
     && tacSrcCD.includes('shipAirHeld')
     && standingSrcCD.includes('participantMap')
     && saveSrcCD.includes('normalizeAirFlightCounts')

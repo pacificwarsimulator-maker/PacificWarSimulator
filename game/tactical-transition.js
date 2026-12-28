@@ -538,8 +538,16 @@ flights.forEach((fl) => {
 if (airCount(fl.squadrons) + airCount(fl.damagedSquadrons) <= 0) return;
 const originFleet = fl.originType === 'fleet' ? tacFleets.find((f) => f.id === fl.originId) : null;
 const originBase = fl.originType === 'base' ? (tac.bases || []).find((b) => b.id === fl.originId) : null;
+// 着陸分・廃棄分を帰還統計へ反映する（廃棄は永久損失。同盟基地着陸でも
+// 廃棄調整は飛行隊所有者へ帰属させる。監査2026-12-28）
+const beforeCount = airCount(fl.squadrons) + airCount(fl.damagedSquadrons);
+const scrapOut = { scrapped: 0 };
+const finishRecovery = () => {
+fl.returnedCount = (fl.returnedCount || 0)
+  + Math.max(0, beforeCount - airCount(fl.squadrons) - airCount(fl.damagedSquadrons) - scrapOut.scrapped);
+};
 const landDamaged = (type, unit) => !fl.damagedSquadrons || airCount(fl.damagedSquadrons) <= 0
-  || Boolean(airApi?.returnDamagedAirToSource?.(type, unit, fl.damagedSquadrons));
+  || Boolean(airApi?.returnDamagedAirToSource?.(type, unit, fl.damagedSquadrons, scrapOut, fl.owner));
 // 損傷機を先に収容し、稼働機が溢れても損傷機の着陸機会を失わない。
 // 短絡評価で片方だけ試す形にしない（監査2026-12-27）。
 const tryLand = (type, unit) => {
@@ -547,14 +555,15 @@ const damagedOk = landDamaged(type, unit);
 const healthyOk = type === 'fleet' ? addToFleet(unit, fl.squadrons) : addToBase(unit, fl.squadrons);
 return damagedOk && healthyOk;
 };
-if (originFleet && tryLand('fleet', originFleet)) return;
-if (originBase && originBase.owner === fl.owner && tryLand('base', originBase)) return;
+if (originFleet && tryLand('fleet', originFleet)) { finishRecovery(); return; }
+if (originBase && originBase.owner === fl.owner && tryLand('base', originBase)) { finishRecovery(); return; }
 // 母艦喪失・基地陥落時は最寄りの味方航空基地へ退避帰還
 const logi = getLogi();
 const rescue = (tac.bases || [])
 .filter((b) => (b.owner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (b.airbaseLv || 0) > 0)
 .sort((a, b) => logi.calcNauticalMiles(fl.lat, fl.lon, a.lat, a.lon) - logi.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon))[0];
-if (rescue && tryLand('base', rescue)) return;
+if (rescue && tryLand('base', rescue)) { finishRecovery(); return; }
+finishRecovery(); // 部分着陸分も帰還として数える（引き継ぎ分は残機のみ）
 // 収容先が戦域内にない場合は戦略側の飛行中リストへ引き継ぐ（消滅させない）
 if (!Array.isArray(state.airFlights)) state.airFlights = [];
 const carried = clone(fl);
