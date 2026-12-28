@@ -875,7 +875,8 @@
     const soCtx = { hour: info.hour, phase: info.phase, hourTurn: nextTurn, playerSide: ps, year: battleState.eraYear, month: battleState.eraMonth, firstHour: nextTurn <= 2 };
     if (window.SolomonAirStandingOrders) addSectionLogs('航空常設命令', window.SolomonAirStandingOrders.processStandingOrdersHour(battleState, soCtx));
 
-    if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
+    if (airApi?.processAirFlightsTurn && (battleState.airFlights.length
+      || (battleState.bases || []).some((b) => (b.pendingWatchReports || []).length))) {
       const beforeFlights = [...battleState.airFlights];
       const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn, battleState.eraYear, window.SolomonConstants.strategicTurnFromHourBase(battleState.timeBaseHour, nextTurn));
       battleState.airFlights = airRes.flights; battleState.combatMarkers.push(...(airRes.combatMarkers || []));

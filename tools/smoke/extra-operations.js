@@ -3817,6 +3817,107 @@ try {
   check('諜報第4段階: wikiに捕虜尋問・監視網・方位測定の説明がある',
     wiki4.includes('捕虜尋問は操作しなくても自動で進み')
     && wiki4.includes('特設監視艇の哨戒線もコーストウォッチャー連絡網も'));
+  // 監視哨通報の幾何学化（2026-12-28）: 遅延の絶対閾値でなく警報余裕で判定
+  const geoFarSlow = intelApi4.watchAlertGeometry({ etaHours: 4, delayHours: 2.5, watchNetLevel: 1, phase: 'day' });
+  const geoNearFast = intelApi4.watchAlertGeometry({ etaHours: 0.5, delayHours: 0.25, watchNetLevel: 1, phase: 'day' });
+  const geoTooLate = intelApi4.watchAlertGeometry({ etaHours: 0.5, delayHours: 0.75, watchNetLevel: 1, phase: 'day' });
+  check('幾何学化: 遅い通報でも遠方探知なら余裕十分・速い通報でも近距離は直掩のみ',
+    geoFarSlow.quality === 'ample' && geoFarSlow.level === 3
+    && geoNearFast.quality === 'capOnly' && geoNearFast.level === 2
+    && geoTooLate.quality === 'none',
+    JSON.stringify([geoFarSlow, geoNearFast, geoTooLate]));
+  // 敵対・同盟判定は現在状態の外交を見るため、太平洋開戦後の状態にする
+  st4.eraYear = 1942; st4.eraMonth = 8;
+  globalThis.SolomonHistorical.setPair(st4, 'JP', 'AU', { alignment: 'hostile', war: true });
+  globalThis.SolomonHistorical.setPair(st4, 'JP', 'US', { alignment: 'hostile', war: true });
+  globalThis.SolomonHistorical.setPair(st4, 'AU', 'US', { alignment: 'co_belligerent' });
+  intelApi4.ensureIntelligence(st4);
+  const mkWatchScene = (name, owner, baseLon, prevLon) => {
+    const wt = { id: `wt_geo_${name}`, name: '検証監視哨', owner, airType: 'watchtower',
+      airbaseLv: 1, lat: -9, lon: 157, facilities: {}, pendingWatchReports: [] };
+    const base = { id: `base_geo_${name}`, name: '検証飛行場', short: '検証飛行場', owner,
+      airType: 'airfield', airbaseLv: 2, portLv: 2, lat: -9, lon: baseLon, facilities: {} };
+    const fl = { id: `fl_geo_${name}`, owner: 'JP', lat: -9, lon: 157,
+      prevLat: -9, prevLon, squadrons: { zero_11: 20 } };
+    logi4.checkWatchtowerDetections([fl], [wt, base], 'day', 1942, 10, `air:${owner}`);
+    const delivered = logi4.checkWatchtowerDetections([], [wt, base], 'day', 1942, 12, `air:${owner}`);
+    return { wt, base, delivered };
+  };
+  const sceneFar = mkWatchScene('far', 'AU', 161, 156.7);
+  check('幾何学化: 遠方監視哨の通報は余裕十分で警報成立し警報先へ刻印される',
+    sceneFar.delivered.length === 1 && sceneFar.delivered[0].alertQuality === 'ample'
+    && sceneFar.delivered[0].likelyStrike === true
+    && sceneFar.base.watchAlert?.quality === 'ample',
+    JSON.stringify([sceneFar.delivered, sceneFar.wt.pendingWatchReports, logi4.isEnemyFaction('AU', 'JP'), logi4.isAlliedFaction('AU', 'US')]));
+  const sceneNear = mkWatchScene('near', 'AU', 158, 154.3);
+  check('幾何学化: 近距離監視哨は遅延2時間未満でも警報不成立になる',
+    sceneNear.delivered.length === 1 && sceneNear.delivered[0].delayHours <= 2
+    && sceneNear.delivered[0].alertQuality === 'none'
+    && sceneNear.delivered[0].likelyStrike === false,
+    JSON.stringify([sceneNear.delivered, sceneNear.wt.pendingWatchReports]));
+  const sceneUs = mkWatchScene('us', 'US', 161, 156.7);
+  check('幾何学化: 米監視哨は豪コーストウォッチャー網の受益で遅延が短くなる',
+    sceneUs.delivered.length === 1 && sceneUs.delivered[0].delayHours <= 1
+    && sceneUs.delivered[0].alertQuality === 'ample',
+    JSON.stringify([sceneUs.delivered, sceneUs.wt.pendingWatchReports]));
+  // 改竄保留通報の警報フィールドは正規化される（理由文の注入・eta水増し）
+  const wtForge = { id: 'wt_geo_forge', name: '検証監視哨', owner: 'AU', airType: 'watchtower',
+    airbaseLv: 1, lat: -9, lon: 160, facilities: {},
+    pendingWatchReports: [{ key: 'forge', deliverHour: 10, report: {
+      reporterOwner: 'AU', estCount: 12, alertQuality: 'ample',
+      alertReason: '<script>x</script>', etaHours: 99, marginHours: 99,
+      defendedBaseId: 'base_geo_far', flightId: 'fl_geo_far', likelyStrike: true } }] };
+  const repForge = logi4.checkWatchtowerDetections([], [wtForge], 'day', 1942, 12, 'air:AU');
+  check('幾何学化: 改竄通報の理由文・到着推定が正規化される',
+    repForge.length === 1 && !repForge[0].alertReason.includes('<')
+    && repForge[0].etaHours <= 8 && repForge[0].marginHours <= 8,
+    JSON.stringify(repForge));
+  check('幾何学化: wikiに警報余裕の説明がある',
+    wiki4.includes('警報余裕で判定し') && wiki4.includes('直掩のみ・警報不成立の4段階'));
+  // 幾何学化監査（2026-12-28）: 境界・上書き・候補・受益・改竄・保持・日付変更線
+  check('幾何学化監査: 余裕0.5時間で余裕十分・処理が間に合わなければ直掩のみにならない',
+    intelApi4.watchAlertGeometry({ etaHours: 1.5, delayHours: 0.5, watchNetLevel: 1, phase: 'day' }).quality === 'ample'
+    && intelApi4.watchAlertGeometry({ etaHours: 0.8, delayHours: 0.75, watchNetLevel: 0, phase: 'night' }).quality === 'none');
+  const wtForge2 = { id: 'wt_geo_forge2', name: '検証監視哨', owner: 'AU', airType: 'watchtower',
+    airbaseLv: 1, lat: -9, lon: 160, facilities: {},
+    pendingWatchReports: [{ key: 'forge2', deliverHour: 10, report: {
+      reporterOwner: 'AU', estCount: 20, alertQuality: 'ample',
+      watchtowerName: '<img src=x onerror=1>', headingText: '<b>東進</b>',
+      etaHours: 0.5, delayHours: 0.75, marginHours: -1,
+      defendedBaseId: 'base_geo_far', flightId: 'fl_forge2', likelyStrike: true } }] };
+  const repForge2 = logi4.checkWatchtowerDetections([], [wtForge2, sceneFar.base], 'day', 1942, 12, 'air:AU');
+  check('幾何学化監査: 不整合な改竄質は格下げされ文字列注入が除去され有効警報を上書きしない',
+    repForge2.length === 1 && repForge2[0].alertQuality === 'none'
+    && repForge2[0].likelyStrike === false
+    && !repForge2[0].watchtowerName.includes('<') && !repForge2[0].headingText.includes('<')
+    && sceneFar.base.watchAlert?.quality === 'ample',
+    JSON.stringify([repForge2, sceneFar.base.watchAlert]));
+  const wtPort = { id: 'wt_geo_port', name: '検証監視哨', owner: 'AU', airType: 'watchtower',
+    airbaseLv: 1, lat: -9, lon: 157, facilities: {}, pendingWatchReports: [] };
+  const portBase = { id: 'port_geo', name: '検証港', short: '検証港', owner: 'AU',
+    airType: 'airfield', airbaseLv: 0, portLv: 3, lat: -9, lon: 159, facilities: {} };
+  const airBase2 = { id: 'air_geo2', name: '検証飛行場2', short: '検証飛行場2', owner: 'AU',
+    airType: 'airfield', airbaseLv: 2, portLv: 2, lat: -9, lon: 161, facilities: {} };
+  logi4.checkWatchtowerDetections(
+    [{ id: 'fl_geo_port', owner: 'JP', lat: -9, lon: 157, prevLat: -9, prevLon: 156.7, squadrons: { zero_11: 20 } }],
+    [wtPort, portBase, airBase2], 'day', 1942, 10, 'air:AU');
+  check('幾何学化監査: 港が飛行場への警報を奪わない',
+    wtPort.pendingWatchReports[0]?.report.defendedBaseId === 'air_geo2',
+    JSON.stringify(wtPort.pendingWatchReports));
+  globalThis.SolomonHistorical.setPair(st4, 'AU', 'US', { alignment: 'hostile', war: true });
+  const sceneUsHostile = mkWatchScene('us_hostile', 'US', 161, 156.7);
+  check('幾何学化監査: 敵対化した同盟の監視網は受益できない',
+    sceneUsHostile.wt.pendingWatchReports[0]?.report.delayHours >= 12,
+    JSON.stringify(sceneUsHostile.wt.pendingWatchReports));
+  globalThis.SolomonHistorical.setPair(st4, 'AU', 'US', { alignment: 'co_belligerent' });
+  const wtSlow = { id: 'wt_geo_slow', name: '検証監視哨', owner: 'AU', airType: 'watchtower',
+    airbaseLv: 1, lat: -9, lon: 160, facilities: {},
+    pendingWatchReports: [{ key: 'slow', deliverHour: 46, report: { reporterOwner: 'AU', estCount: 12 } }] };
+  logi4.checkWatchtowerDetections([], [wtSlow], 'day', 1937, 11, 'ai:JP');
+  check('幾何学化監査: 遅延36時間の正規通報が保持フィルタで消えない',
+    wtSlow.pendingWatchReports.length === 1
+    && logi4.calcPointToSegmentNm(0, 179.9, 0, -179.9, 0, 179.8) < 20,
+    JSON.stringify(wtSlow.pendingWatchReports));
 } catch (e) { check('諜報戦第4段階回帰', false, e.stack); }
 
 };

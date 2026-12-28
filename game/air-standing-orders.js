@@ -210,7 +210,9 @@ const { type, unit} = source;
 if (type === 'fleet' && (unit.radioSilence !== false || unit.withdrawDest
 || (unit.type === 'SS' && unit.subDepth !== 'surface'))) return;
 const rdDef = state.factions?.[unit.owner]?.reconDoctrine || null;
-if (ctx.phase === 'night' && !rdDef?.nightRecon) return;
+// 夜間は通常の緊急発進を止めるが、監視哨警報（余裕十分・迎撃可能）が
+// 届いた編隊だけは発進できる（不利は幾何学側の処理・上昇時間で表現）
+const nightNoRecon = ctx.phase === 'night' && !rdDef?.nightRecon;
 const isPlayer = unit.owner === ctx.playerSide;
 // 警戒圏は年代・電探・CIC・哨戒機で分離する共通ヘルパーを使う
 // （2026-12-28。従来は艦隊の艦載対空電探を読まず昼60nm固定だった）
@@ -233,18 +235,34 @@ if (sumSq(fl.squadrons) <= 0) return;
 if (!atWar(unit.owner, fl.owner, ctx)) return;
 // 任務種別・真の目標は読まない。探知圏内で接近する編隊（推定3機以上）
 // へ緊急発進する（真値漏れ残課題2026-12-28。索敵1機では発進しない）
+// 監視哨警報（幾何学化2026-12-28）: 警報余裕が「余裕十分・迎撃可能」の
+// 通報が届いた拠点では、自軍警戒圏の外からでも発進できる。直掩のみ・
+// 警報不成立では監視哨経由の新規発進はしない。警報状態は改竄セーブを
+// 想定して質・期限・報告者を検証する。
+const wa = type === 'base' ? unit.watchAlert : null;
+const watchAlerted = Boolean(wa && fl.id && wa.flightId === fl.id
+&& (wa.quality === 'ample' || wa.quality === 'intercept')
+&& Number.isFinite(wa.untilHour)
+&& wa.untilHour >= ctx.hourTurn && wa.untilHour <= ctx.hourTurn + 8
+&& (wa.reporterOwner === unit.owner
+|| logi().isAlliedFaction?.(wa.reporterOwner, unit.owner)));
 const threat = logi().perceivedAirThreat?.(fl, unit.owner, unit,
 { phase: ctx.phase, eraYear: ctx.year, reconDoctrine: rdDef,
-sensorNm: detectionNm,
+sensorNm: watchAlerted ? Math.max(detectionNm, 320) : detectionNm,
 weatherReconMul: global.SolomonWeather?.getWeatherAt?.(unit.lat, unit.lon)?.reconMul });
-if (!threat?.detected || !threat.closing || threat.estCount < 3) return;
+// 監視哨が既に探知・通報している編隊は、探知抽選で再び落とさない
+if (nightNoRecon && !watchAlerted) return;
+if ((!threat?.detected && !watchAlerted) || !threat?.closing || threat.estCount < 3) return;
 const dist = threat.distanceNm;
-if (dist > detectionNm || dist <= 5) return;
+if (dist > (watchAlerted ? 320 : detectionNm) || dist <= 5) return;
 fl.scrambledBy = fl.scrambledBy || {};
 if (fl.scrambledBy[unit.id]) return;
 
 const warningHours = dist / 140; // 敵編隊の正確な速力は読まず標準値で見積もる
-const readiness = Math.max(0.35, Math.min(1, 0.35 + warningHours * 0.5));
+// 警報余裕が十分なら高度・位置を取って満額、迎撃可能でも約3/4が上がる
+const readiness = watchAlerted
+? (wa.quality === 'ample' ? 1 : Math.min(0.85, Math.max(0.75, 0.35 + warningHours * 0.5)))
+: Math.max(0.35, Math.min(1, 0.35 + warningHours * 0.5));
 const scrambleCount = Math.min(24, scramblePool - committedThisHour, Math.max(1, Math.round(scramblePool * readiness)));
 if (scrambleCount <= 0) return; // 迎撃できなかった編隊へ済みマークを付けない
 fl.scrambledBy[unit.id] = ctx.hourTurn;
@@ -302,7 +320,7 @@ const clause = air().formatAirLossClause;
 const attClause = clause ? clause(`${attFriendly ? '自軍' : '敵'}攻撃隊`, lostTotal, damagedTotal, attFriendly, 0, { observer: unit.owner, eraYear: ctx.year, turn: ctx.hourTurn, key: unit.id, kind: 'claimAir' }) : '攻撃隊の損害は未確認';
 const defClause = clause ? clause(`${defFriendly ? '自軍' : '敵'}迎撃機`, defKilled, defDamaged, defFriendly, defScrapped, { observer: fl.owner, eraYear: ctx.year, turn: ctx.hourTurn, key: unit.id, kind: 'claimAirDef' }) : '迎撃機の損害は未確認';
 const scrambleText = defFriendly ? `${scrambleCount}機` : `推定${logi().approxAirLossText?.(scrambleCount) || '多数'}`;
-logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleText}が緊急発進し、接近中の${attFriendly ? fl.name : `敵航空隊（推定約${threat.estCount}機）`}を迎撃した。${attClause}。${defClause}。`);
+logs.push(`【防空戦闘】${unit.short}の待機戦闘機${scrambleText}が${watchAlerted && defFriendly ? '監視哨警報を受けて' : ''}緊急発進し,接近中の${attFriendly ? fl.name : `敵航空隊（推定約${threat.estCount}機）`}を迎撃した。${attClause}。${defClause}。`);
 }
 });
 if (order.maxLossPct > 0 && order.stats.launched > 0 && (order.stats.lost / order.stats.launched) * 100 >= order.maxLossPct) {

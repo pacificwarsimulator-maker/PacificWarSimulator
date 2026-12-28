@@ -58,3 +58,8 @@
 - 対象は未push分（ソロモン勝敗判定の見直し＋バグチェック・歴史考証分、諜報戦第4段階監査記録のpush結果追記含む）。リモートとのblob SHA全件照合で差分を確定し、`package-lock.json`・`node_modules`・WebP原本・内容不変のmanifest/SVG・`.github/workflows/smoke-test.yml`（既知の乖離）は対象外。
 - push直前にスモーク全セクションとESLint（`eslint data game map ui tools`）を再実行。シード揺れで落ちた場合は再実行で切り分ける。
 - push形式: `github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --source-dir ~/workspace/games/PacificWarSimulator --paths-file <NUL区切り>`。push後にmain先頭を読み戻し、公開配信・CI緑化は確認できなければ未確認と明記する。
+
+## push結果（2026-12-28 23:49 JST）
+
+- コミット `c43f968b852deb393272a2753146f1a9e771ffb1`（main、承認済み）。push対象11ファイル。push前にmain先頭 `257189d` を確認し競合なし。スモーク全セクション合格（exit 0、約3分9秒）、ESLintクリーンをpush直前に再確認した。
+- 公開ページへの新バージョン `v=20261228-my7dwasr` の配信とCI緑化は未確認（取得コピーは14:19 UTC時点）。この追記のみ作業コピーに残り、次回pushに含める。

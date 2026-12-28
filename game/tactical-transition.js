@@ -214,6 +214,8 @@ if (typeof unit[k] === 'number') unit[k] += delta;
 (unit.pendingWatchReports || []).forEach((r) => {
 if (r && typeof r.deliverHour === 'number') r.deliverHour += delta;
 });
+// 監視哨警報の期限も同じ時刻系（換算漏れで境界跨ぎ警報が死ぬ。監査2026-12-28）
+if (unit.watchAlert && typeof unit.watchAlert.untilHour === 'number') unit.watchAlert.untilHour += delta;
 // 拠点intelのlastTurnは戦略ターン単位（艦隊intelの時間刻みとは尺度が違う）
 // ため換算しない。換算すると負数化して鮮度が常に期限切れになる（2026-12-26）。
 const isBaseUnit = 'airbaseLv' in unit || 'portLv' in unit;

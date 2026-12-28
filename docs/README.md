@@ -393,3 +393,6 @@
 - [intelligence-details-audit-2026-12-28.md](intelligence-details-audit-2026-12-28.md)
 - [solomon-victory-revision-2026-12-28.md](solomon-victory-revision-2026-12-28.md)
 - [solomon-victory-audit-2026-12-28.md](solomon-victory-audit-2026-12-28.md)
+
+- [watchpost-geometry-implementation-2026-12-28.md](watchpost-geometry-implementation-2026-12-28.md)
+- [watchpost-geometry-audit-2026-12-28.md](watchpost-geometry-audit-2026-12-28.md)

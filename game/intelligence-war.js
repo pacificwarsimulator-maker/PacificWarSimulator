@@ -320,12 +320,64 @@
     // 機能したコーストウォッチャーの通報は分単位（1942年8月メイソン通報は
     // 中継を重ねて約20〜25分）。遅延の本体は通信でなく幾何学。逆に無線の
     // ない孤立哨は伝令で数日遅れるため、Lv0と中継なしを最遅にする。
-    let h = [12, 1.5, 0.75, 0.5][net] ?? 1.5;
+    // 幾何学化（2026-12-28）で機能した網の遅延を実例へ寄せた
+    // （旧Lv1:1.5時間は2時間絶対閾値時代の較正で、到着1時間級の
+    // 島嶼間空襲では構造的に警報が成立しなかった）。
+    let h = [12, 0.75, 0.5, 0.25][net] ?? 0.75;
     if ((watchLv || 1) >= 2) h *= 0.7;
     if (Number.isFinite(relayNm)) h += relayNm > 600 ? 0.5 : relayNm > 300 ? 0.25 : 0;
     else h += 12; // 中継先なし＝孤立哨。最速にしない
     if ((eraYear || 1935) < 1939) h *= 1.5;
     return Math.round(h * 4) / 4;
+  }
+  // 監視哨通報の幾何学化（2026-12-28）: 警報余裕 = 敵到着までの推定
+  // 飛行時間 − 通報遅延 − 司令部処理 − 発進・上昇。旧「遅延2時間超は
+  // 不成立」の絶対閾値を置き換える。入力はすべて推定値（到着推定は
+  // 推定進路と速力帯から、真の目標・真の速力は読まない）。
+  // 処理時間はドーリットル型の「発見したが受け止めが追いつかない」
+  // 失敗の表現で、監視網が未整備なほど長く、夜間はさらに伸びる。
+  const WATCH_ALERT_QUALITY = {
+    ample: { label: '余裕十分', level: 3 },
+    intercept: { label: '迎撃可能', level: 3 },
+    capOnly: { label: '直掩のみ', level: 2 },
+    none: { label: '警報不成立', level: 1 }
+  };
+  function watchAlertGeometry(opts = {}) {
+    const eta = Number.isFinite(opts.etaHours) ? Math.max(0, opts.etaHours) : null;
+    // 遅延不明は最速にしない（fail-open防止。監査2026-12-28）
+    const delay = Number.isFinite(Number(opts.delayHours)) && opts.delayHours != null
+      ? Math.max(0, Number(opts.delayHours)) : 24;
+    const net = Math.max(0, Math.min(3, Math.floor(Number(opts.watchNetLevel)) || 0));
+    const phase = opts.phase || 'day';
+    const processing = ([0.75, 0.25, 1 / 6, 1 / 6][net] ?? 0.25)
+      + (phase === 'night' ? 0.25 : phase === 'twilight' ? 0.1 : 0);
+    const scramble = phase === 'night' ? 0.5 : phase === 'twilight' ? 0.35 : 0.25;
+    if (eta == null) {
+      return { quality: 'none', label: WATCH_ALERT_QUALITY.none.label, level: 1,
+        marginHours: null, etaHours: null, delayHours: delay,
+        processingHours: processing, scrambleHours: scramble,
+        reason: '敵編隊の進路が警報先へ向かわず、到着を推定できない' };
+    }
+    const margin = eta - delay - processing - scramble;
+    // 余裕十分の境界は0.5時間（ブイン→ヘンダーソン約306nmの史実警報が
+    // 余裕十分になる較正。監査2026-12-28）。直掩のみは処理完了が到着前
+    const quality = margin >= 0.5 ? 'ample'
+      : margin >= 0 ? 'intercept'
+        : eta - delay - processing >= 0 ? 'capOnly' : 'none';
+    const reason = quality === 'ample'
+      ? '遠方で探知でき、迎撃隊が高度・位置を取れる余裕がある'
+      : delay >= 2 ? '中継・連絡網のため通報が遅れた'
+        : eta < 0.75 ? '探知地点が警報先に近く、余裕が少ない'
+          : processing >= 0.5 ? '司令部の処理・受け止めに時間を要した'
+            : quality === 'intercept' ? '距離と通報速度が拮抗し、発進は辛うじて間に合う'
+              : quality === 'capOnly' ? '通報は届いたが、発進・上昇が到着に間に合わない'
+                : '通報自体が敵の到着に間に合わない';
+    return { quality, label: WATCH_ALERT_QUALITY[quality].label,
+      level: WATCH_ALERT_QUALITY[quality].level,
+      marginHours: Math.round(margin * 4) / 4,
+      etaHours: Math.round(eta * 4) / 4, delayHours: delay,
+      processingHours: Math.round(processing * 100) / 100,
+      scrambleHours: scramble, reason };
   }
   function normalizeStage4(intel, state) {
     const turn = state.currentTurn || 1;
@@ -403,7 +455,7 @@
     // 年代前提は交戦中でも絶対条件。制約は戦争の有無でなく動員体制・無線機
     // 生産・協力基盤の蓄積であり、1930年代の局地戦でLv3網は作れない。
     if (w.level === 0 && side !== 'AU' && year < 1940) {
-      return { ok: false, reason: '監視網の本格整備は開戦前後の動員（1940年以降）が前提です。豪州のコーストウォッチャー骨格だけが戦前からあります。' };
+      return { ok: false, reason: '監視網の本格整備は開戦前後の動員（1940年以降）が前提です。豪州・NZのコーストウォッチャー骨格が戦前〜開戦直後にありました。' };
     }
     if (w.level >= 1 && year < 1941) {
       return { ok: false, reason: '本格的な監視網の整備は開戦前後の動員（1941年以降）が前提です。' };
@@ -420,7 +472,7 @@
     // 上位Lvは約2か月半（1ターン=3日）
     w.buildingUntilTurn = turn + (w.level === 0 ? 18 : 24);
     const label = side === 'JP' ? '特設監視艇の徴用・哨戒線の整備'
-      : ['AU', 'UK', 'US'].includes(side) ? 'コーストウォッチャー連絡網の整備' : '沿岸監視網の整備';
+      : ['AU', 'UK'].includes(side) ? 'コーストウォッチャー連絡網の整備' : side === 'US' ? '沿岸監視・警報連絡網の整備' : '沿岸監視網の整備';
     return { ok: true, message: `${label}を始めました（約${w.level === 0 ? 54 : 72}日でLv${w.level + 1}）。` };
   }
   function startDfStation(state, side, baseId) {
@@ -845,7 +897,7 @@
         w.buildingUntilTurn = 0;
         w.level = Math.min(WATCH_NET_MAX[side] ?? 2, w.level + 1);
         watchNetRegistry[side] = w.level;
-        if (side === playerSide) out.push(`【監視網】${side === 'JP' ? '特設監視艇の哨戒線' : ['AU', 'UK', 'US'].includes(side) ? 'コーストウォッチャー連絡網' : '沿岸監視網'}がLv${w.level}になりました。監視哨の通報が速くなります。`);
+        if (side === playerSide) out.push(`【監視網】${side === 'JP' ? '特設監視艇の哨戒線' : ['AU', 'UK'].includes(side) ? 'コーストウォッチャー連絡網' : side === 'US' ? '沿岸監視・警報連絡網（豪NZ網の受益）' : '沿岸監視網'}がLv${w.level}になりました。監視哨の通報が速くなります。`);
       }
       if (side !== playerSide && !w.buildingUntilTurn
         && (intel.agencies[side]?.level || 0) >= 1
@@ -1980,6 +2032,6 @@
     estimateCryptoLevel, stageOf, alertBandOf, coverAction, feintFleetNear,
     setAgencyLevel, setPriority, defenseAction, processIntelligenceTurn, summaryFor,
     MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor,
-    buildWatchNetwork, startDfStation, watchNetworkLevelOf, watchReportDelayHours, powOrgFactor
+    buildWatchNetwork, startDfStation, watchNetworkLevelOf, watchReportDelayHours, watchAlertGeometry, powOrgFactor
   };
 })(window);

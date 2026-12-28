@@ -1639,8 +1639,19 @@
         if (aiRes?.logs?.length) logs.push(...aiRes.logs);
       }
       const soCtx = { hour, phase, hourTurn, playerSide, year: dateInfo.year, month: dateInfo.month, firstHour: h === 0 };
+      // 監視哨通報の配信・警報刻印はAI判断（1日3回）から分離して毎時行う
+      // （非プレイヤー陣営の警報が期限切れで刻まれる非対称の修正。監査2026-12-28）
+      if (logi.checkWatchtowerDetections) {
+        const wtOwners = [...new Set((strategicState.bases || [])
+          .filter((b) => b.airType === 'watchtower' && b.owner !== playerSide
+            && (b.pendingWatchReports || []).length).map((b) => b.owner))];
+        wtOwners.forEach((owner) => logi.checkWatchtowerDetections(
+          [], strategicState.bases, phase, dateInfo.year, hourTurn, `ai:${owner}`));
+      }
       if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(strategicState, soCtx));
-      if (global.SolomonAircraft?.processAirFlightsTurn && strategicState.airFlights.length) {
+      if (global.SolomonAircraft?.processAirFlightsTurn
+        && (strategicState.airFlights.length
+          || (strategicState.bases || []).some((b) => (b.pendingWatchReports || []).length))) {
         const beforeFlights = [...strategicState.airFlights];
         const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn, dateInfo.year);
         strategicState.airFlights = airRes.flights;

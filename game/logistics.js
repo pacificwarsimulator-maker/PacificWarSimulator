@@ -16,10 +16,13 @@
 
   function calcPointToSegmentNm(pLat, pLon, aLat, aLon, bLat, bLon) {
     if (typeof aLat !== 'number' || typeof bLat !== 'number') return calcNauticalMiles(pLat, pLon, bLat ?? aLat, bLon ?? aLon);
+    // 日付変更線を跨ぐ線分・点でも壊れないよう経度差を正規化する（監査2026-12-28）
+    const dLon = (a, b) => (((a - b + 540) % 360) - 180);
     const cosLat = Math.cos(((aLat + bLat) * 0.5) * RAD);
-    const ax = aLon * cosLat, ay = aLat, dx = bLon * cosLat - ax, dy = bLat - ay, lenSq = dx * dx + dy * dy;
-    const t = lenSq > 1e-12 ? Math.max(0, Math.min(1, ((pLon * cosLat - ax) * dx + (pLat - ay) * dy) / lenSq)) : 0;
-    return calcNauticalMiles(pLat, pLon, aLat + t * (bLat - aLat), aLon + t * (bLon - aLon));
+    const dx = dLon(bLon, aLon) * cosLat, dy = bLat - aLat, lenSq = dx * dx + dy * dy;
+    const px = dLon(pLon, aLon) * cosLat, py = pLat - aLat;
+    const t = lenSq > 1e-12 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq)) : 0;
+    return calcNauticalMiles(pLat, pLon, aLat + t * (bLat - aLat), aLon + t * dLon(bLon, aLon));
   }
 
   function calcSeaRouteNm(startLat, startLon, waypoints, endLat, endLon) {

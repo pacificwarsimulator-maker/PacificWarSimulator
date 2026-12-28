@@ -97,6 +97,93 @@
       likelyStrike: detected && closing && estCount >= 10 };
   }
 
+  // 監視哨通報の幾何学化（2026-12-28）: 警報の質・理由の正規化と、
+  // 警報先拠点への警報状態の刻印。理由文は固定文だけを受け付け、
+  // 改竄セーブの任意文字列をログへ流さない。
+  const WATCH_ALERT_REASONS = [
+    '遠方で探知でき、迎撃隊が高度・位置を取れる余裕がある',
+    '中継・連絡網のため通報が遅れた',
+    '探知地点が警報先に近く、余裕が少ない',
+    '司令部の処理・受け止めに時間を要した',
+    '距離と通報速度が拮抗し、発進は辛うじて間に合う',
+    '通報は届いたが、発進・上昇が到着に間に合わない',
+    '通報自体が敵の到着に間に合わない',
+    '敵編隊の進路が警報先へ向かわず、到着を推定できない'
+  ];
+  const WATCH_ALERT_LABELS = { ample: '余裕十分', intercept: '迎撃可能', capOnly: '直掩のみ', none: '警報不成立' };
+  const cleanWatchText = (v, max) => (typeof v === 'string'
+    ? v.replace(/[<>&"'`]/g, '').slice(0, max) : null);
+  function normalizeWatchReport(report) {
+    if (!report || typeof report !== 'object') return report;
+    report.marginHours = Number.isFinite(report.marginHours)
+      ? Math.max(-24, Math.min(8, report.marginHours)) : null;
+    report.etaHours = Number.isFinite(report.etaHours)
+      ? Math.max(0, Math.min(8, report.etaHours)) : null;
+    report.delayHours = Number.isFinite(report.delayHours)
+      ? Math.max(0, Math.min(48, report.delayHours)) : 24;
+    report.estCount = Number.isFinite(report.estCount)
+      ? Math.max(0, Math.min(999, Math.round(report.estCount))) : null;
+    report.distanceNm = Number.isFinite(report.distanceNm)
+      ? Math.max(0, Math.min(2000, Math.round(report.distanceNm))) : null;
+    report.watchtowerName = cleanWatchText(report.watchtowerName, 40) || '監視哨';
+    report.headingText = cleanWatchText(report.headingText, 20) || '針路不明';
+    report.defendedBaseName = cleanWatchText(report.defendedBaseName, 40);
+    if (typeof report.reporterOwner !== 'string' || report.reporterOwner.length > 8) {
+      report.reporterOwner = null;
+    }
+    // 質はeta・遅延・余裕の整合で上限を決める（改竄で余裕十分にできない。
+    // 監査2026-12-28。余裕不明の通報は直掩のみまで）
+    const rank = { none: 0, capOnly: 1, intercept: 2, ample: 3 };
+    let cap = 'none';
+    if (report.etaHours != null && report.etaHours > report.delayHours) {
+      cap = report.marginHours == null ? 'capOnly'
+        : report.marginHours >= 0.5 ? 'ample'
+          : report.marginHours >= 0 ? 'intercept' : 'capOnly';
+    }
+    let q = Object.prototype.hasOwnProperty.call(WATCH_ALERT_LABELS, report.alertQuality)
+      ? report.alertQuality : 'none';
+    if (rank[q] > rank[cap]) q = cap;
+    report.alertQuality = q;
+    report.alertLabel = WATCH_ALERT_LABELS[q];
+    report.alertLevel = q === 'ample' || q === 'intercept' ? 3 : q === 'capOnly' ? 2 : 1;
+    report.alertReason = WATCH_ALERT_REASONS.includes(report.alertReason)
+      ? report.alertReason : WATCH_ALERT_REASONS[7];
+    if (typeof report.defendedBaseId !== 'string' || report.defendedBaseId.length > 40) {
+      report.defendedBaseId = null; report.defendedBaseName = null;
+    }
+    if (typeof report.flightId !== 'string' || report.flightId.length > 80) report.flightId = null;
+    report.likelyStrike = (report.estCount || 0) >= 10
+      && (q === 'ample' || q === 'intercept');
+    return report;
+  }
+  function stampWatchAlert(list, report, deliverHour, nowHour = null) {
+    // 直掩のみ・不成立・小編隊は刻印しない（有効な警報を上書きしない。
+    // 監査2026-12-28）
+    if (!report?.defendedBaseId || !Number.isFinite(deliverHour)) return;
+    if (!['ample', 'intercept'].includes(report.alertQuality)) return;
+    if ((report.estCount || 0) < 3 || !report.flightId) return;
+    const logi = getLogi();
+    const base = (list || []).find((b) => b.id === report.defendedBaseId);
+    if (!base || !['airfield', 'seaplane'].includes(base.airType)) return;
+    if (!(base.owner === report.reporterOwner
+      || logi.isAlliedFaction?.(base.owner, report.reporterOwner))) return;
+    // 処理は1時間刻み。配信処理が予定時刻より遅れても、次の発進判定
+    // 機会（次刻み）までは有効にする（速い通報ほど期限切れする逆転防止）
+    const remain = report.etaHours != null
+      ? Math.max(1.25, report.etaHours - (report.delayHours || 0)) : 1.25;
+    const untilHour = Math.max(deliverHour + remain,
+      Number.isFinite(nowHour) ? nowHour + 1.25 : -Infinity);
+    const rank = { ample: 3, intercept: 2 };
+    const old = base.watchAlert;
+    if (old && Number.isFinite(old.untilHour) && old.untilHour > deliverHour
+      && (rank[old.quality] || 0) > (rank[report.alertQuality] || 0)) return;
+    if (old && old.flightId === report.flightId
+      && Number.isFinite(old.untilHour) && old.untilHour >= untilHour
+      && (rank[old.quality] || 0) >= (rank[report.alertQuality] || 0)) return;
+    base.watchAlert = { quality: report.alertQuality, flightId: report.flightId,
+      reporterOwner: report.reporterOwner, untilHour };
+  }
+
   function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day', eraYear = null, hourTurn = null, consumer = 'air') {
     const logi = getLogi();
     const list = baseList || logi.bases || [];
@@ -114,10 +201,10 @@
       // 改竄セーブ正規化: report本体・deliverHour範囲・deliveredTo・keyを検証
       wt.pendingWatchReports = wt.pendingWatchReports.filter((r) => r && typeof r === 'object'
         && Number.isFinite(r.deliverHour)
-        && (nowHour == null || (r.deliverHour > nowHour - 48 && r.deliverHour <= nowHour + 24))
+        && (nowHour == null || (r.deliverHour > nowHour - 48 && r.deliverHour <= nowHour + 48))
         && r.report && typeof r.report === 'object'
         && typeof r.report.reporterOwner === 'string'
-        && typeof r.key === 'string' && r.key.length <= 80).slice(-12);
+        && typeof r.key === 'string' && r.key.length <= 80).slice(-24);
       if (nowHour == null) return;
       wt.pendingWatchReports.forEach((r) => {
         r.deliveredTo = (Array.isArray(r.deliveredTo) ? r.deliveredTo : [])
@@ -129,6 +216,8 @@
           && r.report.reporterOwner === wt.owner
           && !r.deliveredTo.includes(consumer)) {
           r.deliveredTo.push(consumer);
+          normalizeWatchReport(r.report);
+          stampWatchAlert(list, r.report, r.deliverHour, nowHour);
           reports.push(r.report);
         }
       });
@@ -146,29 +235,114 @@
         const threat = perceivedAirThreat(fl, wt.owner, wt,
           { phase, eraYear, sensorNm, distanceOverrideNm: dist });
         if (!threat.detected) return;
-        // 中継先（最寄りの自軍・同盟の飛行場/港）までの距離が遅延を決める
+        // 中継先（最寄りの自軍・同盟の飛行場/港）までの距離が遅延を決める。
+        // 警報先の候補も同じ集合（自軍拠点なので名前を出してよい）。
+        // 中継先と警報先を分ける（監査2026-12-28）: 警報先は戦闘機を
+        // 上げられる飛行場・水上機基地で、敵編隊と交戦中の拠点のみ。
+        // 港・監視哨・不時着場・講和中の同盟拠点が警報を奪わない
         let relayNm = Infinity;
+        const defendedCandidates = [];
         list.forEach((b) => {
           if (b === wt || !(b.owner === wt.owner || logi.isAlliedFaction?.(b.owner, wt.owner))) return;
-          if ((b.airbaseLv || 0) < 1 && (b.portLv || 0) < 2) return;
-          relayNm = Math.min(relayNm, logi.calcNauticalMiles(wt.lat, wt.lon, b.lat, b.lon));
+          const isAirFacility = ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) >= 1;
+          if (isAirFacility || (b.portLv || 0) >= 2) {
+            relayNm = Math.min(relayNm, logi.calcNauticalMiles(wt.lat, wt.lon, b.lat, b.lon));
+          }
+          if (isAirFacility && logi.isEnemyFaction?.(b.owner, fl.owner)) defendedCandidates.push(b);
         });
-        const delayHours = global.SolomonIntelligence?.watchReportDelayHours
-          ? global.SolomonIntelligence.watchReportDelayHours(wt.owner, eraYear, wt.airbaseLv, relayNm)
-          : 0;
-        const report = {
+        // 米は豪NZ網の受益者。米英豪の間では同盟側の監視網でも通報でき、
+        // 遅延は最も速い網で決まる（ムンダ監視哨の実態は豪コースト
+        // ウォッチャー）。共有が薄い他同盟へは広げない。
+        const intelApi = global.SolomonIntelligence;
+        const netOwners = [wt.owner];
+        if (['AU', 'UK', 'US'].includes(wt.owner)) {
+          ['AU', 'UK', 'US'].forEach((o) => {
+            // 受益は現在の同盟関係がある場合のみ（年代だけで敵対・中立の
+            // 網を借りない。監査2026-12-28）
+            if (o !== wt.owner && logi.isAlliedFaction?.(o, wt.owner)) netOwners.push(o);
+          });
+        }
+        let delayHours = 0, watchNetLevel = 0;
+        if (intelApi?.watchReportDelayHours) {
+          delayHours = Infinity;
+          netOwners.forEach((o) => {
+            const d = intelApi.watchReportDelayHours(o, eraYear, wt.airbaseLv, relayNm);
+            if (d < delayHours) {
+              delayHours = d;
+              watchNetLevel = intelApi.watchNetworkLevelOf?.(o, eraYear) || 0;
+            }
+          });
+        }
+        // 幾何学: 推定進路（前位置→現位置）から警報先への最接近時刻を
+        // 求める。真の目標・真の速力・機種内訳は読まず、速力は観測
+        // 移動量を20kt刻みの帯へ丸める（移動不明は年代標準値）。
+        const prevLat = Number.isFinite(fl.prevLat) ? fl.prevLat : fl.lat;
+        const prevLon = Number.isFinite(fl.prevLon) ? fl.prevLon : fl.lon;
+        const movedNm = logi.calcNauticalMiles(prevLat, prevLon, fl.lat, fl.lon);
+        const estSpeedKt = movedNm > 1
+          ? Math.max(100, Math.min(220, Math.round(movedNm / 20) * 20))
+          : (eraYear || 1935) >= 1944 ? 185 : (eraYear || 1935) >= 1942 ? 165 : 140;
+        let defendedBase = null, etaHours = null;
+        if (movedNm > 1) {
+          const cosLat = Math.max(0.2, Math.cos(fl.lat * Math.PI / 180));
+          const dLon = (a, b) => (((a - b + 540) % 360) - 180);
+          const vx = dLon(fl.lon, prevLon) * 60 * cosLat;
+          const vy = (fl.lat - prevLat) * 60;
+          const vLen = Math.hypot(vx, vy) || 1;
+          const ux = vx / vLen * estSpeedKt, uy = vy / vLen * estSpeedKt;
+          const cands = [];
+          defendedCandidates.forEach((b) => {
+            const rx = dLon(b.lon, fl.lon) * 60 * cosLat;
+            const ry = (b.lat - fl.lat) * 60;
+            const tCa = (rx * ux + ry * uy) / (estSpeedKt * estSpeedKt);
+            if (tCa < -0.05 || tCa > 8) return;
+            const missNm = Math.hypot(rx - ux * Math.max(0, tCa), ry - uy * Math.max(0, tCa));
+            if (missNm > 80) return;
+            cands.push({ b, tCa: Math.max(0, tCa), missNm });
+          });
+          // 直上通過中の拠点（tCaほぼ0）や進路から大きく外れた拠点が、
+          // 後方の本命飛行場への警報を奪わないよう優先順位を付ける
+          const pool = cands.filter((c) => c.tCa > 0.05 && c.missNm <= 40).length
+            ? cands.filter((c) => c.tCa > 0.05 && c.missNm <= 40)
+            : cands.filter((c) => c.tCa > 0.05).length
+              ? cands.filter((c) => c.tCa > 0.05) : cands;
+          let bestScore = Infinity;
+          pool.forEach((c) => {
+            const score = c.tCa + (c.missNm / estSpeedKt) * 0.5;
+            if (score < bestScore) { bestScore = score; etaHours = c.tCa; defendedBase = c.b; }
+          });
+        }
+        const geometry = intelApi?.watchAlertGeometry
+          ? intelApi.watchAlertGeometry({ etaHours, delayHours, watchNetLevel, phase })
+          : { quality: delayHours <= 2 ? 'intercept' : 'none',
+            label: delayHours <= 2 ? '迎撃可能' : '警報不成立',
+            level: delayHours <= 2 ? 3 : 1, marginHours: null, etaHours,
+            reason: WATCH_ALERT_REASONS[7] };
+        const report = normalizeWatchReport({
           watchtowerId: wt.id,
           watchtowerName: wt.name,
           reporterOwner: wt.owner,
           targetName: '敵編隊',
+          flightId: fl.id || null,
           estCount: threat.estCount, closing: threat.closing,
-          // 遅延が大きい通報は迎撃警報としては間に合わない
-          likelyStrike: threat.likelyStrike && delayHours <= 2,
+          // 警報成立は遅延の絶対値でなく警報余裕（幾何学）で決まる。
+          // 接近判定も監視哨基準ではなく警報先への推定進路で見る
+          // （哨を通過した後は哨基準では「遠ざかる」になるため）。
+          likelyStrike: threat.estCount >= 10
+            && (geometry.quality === 'ample' || geometry.quality === 'intercept'),
+          alertQuality: geometry.quality, alertLabel: geometry.label,
+          alertLevel: geometry.level, alertReason: geometry.reason,
+          marginHours: geometry.marginHours, etaHours: geometry.etaHours,
+          defendedBaseId: defendedBase?.id || null,
+          defendedBaseName: defendedBase?.name || null,
           delayHours,
           distanceNm: Math.max(10, Math.round(dist / 10) * 10),
           headingText: threat.headingText
-        };
-        if (nowHour == null || delayHours <= 0) { reports.push(report); return; }
+        });
+        if (nowHour == null || delayHours <= 0) {
+          if (nowHour != null) stampWatchAlert(list, report, nowHour, nowHour);
+          reports.push(report); return;
+        }
         const key = `${fl.id || 'flight'}|${wt.id}|${Math.floor(nowHour / 6)}`;
         if (wt.pendingWatchReports.some((r) => r.key === key)) return;
         wt.pendingWatchReports.push({ key, deliverHour: nowHour + delayHours, report });

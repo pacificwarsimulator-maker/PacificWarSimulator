@@ -151,7 +151,7 @@
 
       const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn);
 
-      const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase, eraYear, turn, `ai:${aiSide}`) || []).filter((rep) => rep.reporterOwner === aiSide);
+      const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase, eraYear, turn, `ai:${aiSide}`) || []).filter((rep) => rep.reporterOwner === aiSide || logi.isAlliedFaction?.(rep.reporterOwner, aiSide));
       // 警戒は任務種別・真の目標を読まず、接近する大編隊の推定だけで決める
       // （真値漏れ残課題2026-12-28）。警戒圏は年代・電探・CIC・哨戒機で
       // 分離する（2026-12-28。1935年目視網は狭く、電探・CIC後は広い）
@@ -167,7 +167,19 @@
             { phase, eraYear, reconDoctrine: aiFact?.reconDoctrine,
               sensorNm: logi.airWarningRangeNm?.('fleet', f, warnOpts(f)) || 45 })?.likelyStrike))
       );
-      mem.alertLevel = (detectedIncomingAir || watchtowerAlerts.some((r) => r.likelyStrike)) ? 3 : Math.max(0, (mem.alertLevel || 0) - 1);
+      // 監視哨警報は質で段階化する（幾何学化2026-12-28）: 余裕十分・
+      // 迎撃可能=3、直掩のみ=2、警報不成立=1。自軍警戒圏の探知は従来どおり3。
+      // 質×推定規模で段階化（索敵1機で警戒最大・不成立で警戒1にしない。
+      // 監査2026-12-28）
+      const watchAlertLevel = watchtowerAlerts.reduce((a, r) => {
+        if (r.alertQuality === 'none') return a;
+        const base = Math.max(0, Math.min(3, Math.floor(Number(r.alertLevel)) || 0));
+        const capped = (r.estCount || 0) >= 10 ? base
+          : (r.estCount || 0) >= 3 ? Math.min(base, 2) : Math.min(base, 1);
+        return Math.max(a, capped);
+      }, 0);
+      mem.alertLevel = Math.max(detectedIncomingAir ? 3 : 0, watchAlertLevel,
+        Math.max(0, (mem.alertLevel || 0) - 1));
 
       const perceivedContacts = buildPerceivedContacts(logi, allEnemyFleets, aiSide, turn);
 
