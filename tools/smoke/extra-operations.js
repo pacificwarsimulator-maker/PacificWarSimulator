@@ -461,6 +461,106 @@ try {
     && !/[<>]/.test(stMis3.intelligence.techReports.JP[0].text)
     && rOcc.ok && !stMis4.intelligence.missions.some((m) => m.id === rOcc.mission.id),
     JSON.stringify({ oddsVlad, oddsPearl, missions: stMis3.intelligence.missions.length }));
+  // 諜報戦第3段階「欺瞞と防諜」（2026-12-28）: 同盟共有・カバー・警戒帯・
+  // 戦略級欺瞞の前提・正規化。真値は書き換えない
+  const stDec = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stDec);
+  stDec.eraYear = 1944; stDec.eraMonth = 6;
+  globalThis.SolomonHistorical.setPair(stDec, 'UK', 'US', { alignment: 'ally', war: false });
+  stDec.intelligence.crypto.US.JP.ops = { a: 95, b: 95 };
+  stDec.intelligence.crypto.UK.JP.ops = { a: 20, b: 20 };
+  const ukShared = intelApi.sharedCryptoLevel(stDec, 'UK', 'JP', 'ops');
+  const ukOwn = intelApi.cryptoLevel(stDec, 'UK', 'JP', 'ops');
+  const share43 = intelApi.shareRate('US', 'UK', 1944);
+  const share41 = intelApi.shareRate('US', 'UK', 1941.5);
+  const shareAxis = intelApi.shareRate('JP', 'DE', 1944);
+  const coverOn = intelApi.coverAction(stDec, 'JP');
+  const coverState = stDec.intelligence.cover.JP;
+  stDec.intelligence.cover.XX = true;
+  stDec.intelligence.deceptions = [{ side: 'JP', target: 'US', zoneId: 'zone_solomons', untilTurn: 999999, level: 9 },
+    { side: 'JP', target: 'JP', zoneId: 'zone_solomons', untilTurn: 10, level: 1 }];
+  stDec.intelligence.captureCooldown = { 'JP>US': 999999, bad: 5 };
+  intelApi.ensureIntelligence(stDec);
+  const decNorm = stDec.intelligence.deceptions;
+  const stDec2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi.ensureIntelligence(stDec2);
+  const stratNoAgency = intelApi.startMission(stDec2, 'JP', 'deceptionStrategic', 'manila');
+  check('諜報戦第3段階: 同盟共有・カバー・警戒帯・戦略級欺瞞前提・正規化',
+    ukShared > ukOwn && ukShared <= intelApi.cryptoCap('UK', 'JP', 'ops', 1944.4) + 20
+    && share43 === 0.75 && share41 === 0.25 && shareAxis === 0.05
+    && coverOn.ok && coverState === true && !stDec.intelligence.cover.XX
+    && intelApi.alertBandOf(10) === '平常' && intelApi.alertBandOf(45) === '疑念'
+    && intelApi.alertBandOf(70) === '強い疑念'
+    && decNorm.length === 1 && decNorm[0].level === 2
+    && decNorm[0].untilTurn <= (stDec.currentTurn || 1) + 36
+    && stDec.intelligence.captureCooldown['JP>US'] <= (stDec.currentTurn || 1) + 120
+    && !stDec.intelligence.captureCooldown.bad
+    && !stratNoAgency.ok
+    && intelApi.summaryFor(stDec, 'JP').cover === true
+    && intelApi.summaryFor(stDec, 'JP').rows.every((r) => typeof r.alertRisk === 'string'),
+    JSON.stringify({ ukShared, ukOwn, share43, decNorm, stratNoAgency }));
+  // 諜報戦第3段階監査: 戦略級欺瞞の成功経路（効果登録・推定帯上昇・残り期間）
+  // と陽動不在では効果が出ないこと、警戒正確値を画面用要約に出さないこと
+  const stDec3 = world.createStrategicScenarioState('long_1935_01_01', 'US');
+  intelApi.ensureIntelligence(stDec3);
+  stDec3.eraYear = 1944; stDec3.eraMonth = 6;
+  globalThis.SolomonHistorical.setPair(stDec3, 'US', 'JP', { alignment: 'hostile', war: true });
+  stDec3.intelligence.agencies.US.level = 5;
+  stDec3.intelligence.networks.US['JP|zone_south_china_sea'] =
+    { target: 'JP', zoneId: 'zone_south_china_sea', strength: 90, lastUsedTurn: 1 };
+  const takaoDec = stDec3.bases.find((b) => b.id === 'takao_tw');
+  const manilaDec = stDec3.bases.find((b) => b.id === 'manila');
+  api.ensureBaseIntel(manilaDec);
+  manilaDec.intel.JP.estDefenderMen = 550;
+  manilaDec.intel.JP.estAirCount = 20;
+  manilaDec.intel.JP.everInspected = true;
+  const feintDec = { id: 'feint_dec', owner: 'US', name: '陽動部隊', lat: takaoDec.lat,
+    lon: takaoDec.lon, dockedBaseId: null, radioSilence: false,
+    ships: [{ sunk: false }, { sunk: false }] };
+  stDec3.fleets.push(feintDec);
+  let decDone = false;
+  for (let i = 0; i < 60 && !decDone; i++) {
+    const m = stDec3.intelligence.missions.find((x) => x.side === 'US'
+      && x.type === 'deceptionStrategic');
+    if (!m) {
+      const r = intelApi.startMission(stDec3, 'US', 'deceptionStrategic', 'takao_tw');
+      if (!r.ok) break;
+      r.mission.resolveTurn = stDec3.currentTurn + 1;
+    } else if (m.phase === 'cooldown') m.resolveTurn = stDec3.currentTurn;
+    else m.resolveTurn = stDec3.currentTurn + 1;
+    stDec3.currentTurn++;
+    intelApi.processIntelligenceTurn(stDec3, [], 'US');
+    decDone = stDec3.intelligence.deceptions.some((d) => d.side === 'US');
+  }
+  const decRec = stDec3.intelligence.deceptions.find((d) => d.side === 'US');
+  const decSummary = intelApi.summaryFor(stDec3, 'US');
+  check('諜報戦第3段階監査: 戦略級欺瞞の成功で効果登録・推定帯上昇・警戒は帯のみ',
+    decDone && decRec && decRec.untilTurn - stDec3.currentTurn <= 30
+    && decRec.baseIds.includes('manila')
+    && manilaDec.intel.JP.estDefenderMen > 550
+    && manilaDec.intel.JP.estSource === '各地からの報告'
+    && decSummary.deceptions.length >= 1
+    && decSummary.defense.alert === undefined
+    && typeof decSummary.defense.alertBand === 'string',
+    JSON.stringify({ decDone, decRec, manila: manilaDec.intel.JP.estDefenderMen }));
+  // 陽動部隊が解決時に居なければ効果は出ない
+  const stDec4 = world.createStrategicScenarioState('long_1935_01_01', 'US');
+  intelApi.ensureIntelligence(stDec4);
+  stDec4.eraYear = 1944; stDec4.eraMonth = 6;
+  globalThis.SolomonHistorical.setPair(stDec4, 'US', 'JP', { alignment: 'hostile', war: true });
+  stDec4.intelligence.agencies.US.level = 5;
+  stDec4.intelligence.networks.US['JP|zone_south_china_sea'] =
+    { target: 'JP', zoneId: 'zone_south_china_sea', strength: 90, lastUsedTurn: 1 };
+  const takao4 = stDec4.bases.find((b) => b.id === 'takao_tw');
+  stDec4.fleets.push({ ...feintDec, id: 'feint_dec4', lat: takao4.lat, lon: takao4.lon });
+  const rDec4 = intelApi.startMission(stDec4, 'US', 'deceptionStrategic', 'takao_tw');
+  stDec4.fleets = stDec4.fleets.filter((f) => f.id !== 'feint_dec4');
+  if (rDec4.ok) rDec4.mission.resolveTurn = stDec4.currentTurn + 1;
+  stDec4.currentTurn++;
+  intelApi.processIntelligenceTurn(stDec4, [], 'US');
+  check('諜報戦第3段階監査: 陽動不在では戦略級欺瞞の効果が出ない',
+    rDec4.ok && stDec4.intelligence.deceptions.length === 0,
+    JSON.stringify({ rDec4: rDec4.ok, dec: stDec4.intelligence.deceptions }));
   // 監査2026-12-25: 航空脅威区分は推定駐機数の帯だけ（事前推定で湧かない）・
   // 中立と不正帯では不明・sanitize冪等・占領で旧所有者の推定帯が消える
   const turn3 = st3.currentTurn || 1;

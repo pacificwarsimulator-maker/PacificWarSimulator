@@ -231,7 +231,7 @@
     const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= global.SolomonConstants.STRATEGIC_TURN_HOURS) ? Math.floor(last / global.SolomonConstants.STRATEGIC_TURN_HOURS) : last;
     return Math.max(0, cur - lastStrategic);
   }
-  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, lastDetailLevel: 0, estGroundBattle: null, estGroundBattlePhase: '', groundBattleTurn: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '', estDefenderTurn: 0, estIndustryTurn: 0, estSource: '', estConfidence: 0, estSourceTurn: 0, estScaleTurn: 0 });
+  const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, lastDetailLevel: 0, estGroundBattle: null, estGroundBattlePhase: '', groundBattleTurn: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '', estDefenderTurn: 0, estIndustryTurn: 0, estSource: '', estConfidence: 0, estSourceTurn: 0, estScaleTurn: 0, detailReconTurn: 0 });
   // 情報公開範囲第3段階: 推定は正確値を残さず帯の中点だけを記録する。
   const intelBandMid = (value, bands) => {
     const v = Math.max(0, Number(value) || 0);
@@ -432,6 +432,7 @@
     out.estConfidence = Math.max(0, Math.min(3, Math.floor(Number(raw.estConfidence)) || 0));
     out.estSourceTurn = turnOf(raw.estSourceTurn);
     out.estScaleTurn = turnOf(raw.estScaleTurn);
+    out.detailReconTurn = turnOf(raw.detailReconTurn);
     return out;
   }
   function ensureBaseIntel(base) {
@@ -490,7 +491,8 @@
     if (!base || !observer || base.owner === observer || isAlliedFaction(base.owner, observer)) return null;
     ensureBaseIntel(base);
     const prev = base.intel[observer], turn = Math.max(1, Math.floor(Number(opts.intelTurn ?? opts.turn)) || 1), lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
-    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= global.SolomonConstants.TACTICAL_MAX_TURN ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv), lastDetailLevel: lv };
+    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= global.SolomonConstants.TACTICAL_MAX_TURN ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv), lastDetailLevel: lv,
+      detailReconTurn: lv >= 2 ? turn : (prev.detailReconTurn || 0) };
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
     const errModel = estimateErrorModel({
       eraYear: opts.eraYear, detailLevel: lv, observer,

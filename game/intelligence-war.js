@@ -177,7 +177,7 @@
         def.auxFreq = clamp(Number(def.auxFreq) || 30, 8, 60);
         def.lastAuxTurn = turnOf(def.lastAuxTurn);
         def.alert = clamp(Number(def.alert), 0, 100);
-        def.coordPenaltyUntil = Math.max(0, Math.floor(Number(def.coordPenaltyUntil)) || 0);
+        def.coordPenaltyUntil = Math.max(0, Math.min(curTurn + 10, Math.floor(Number(def.coordPenaltyUntil)) || 0));
       }
       if (!intel.crypto[side] || typeof intel.crypto[side] !== 'object') intel.crypto[side] = {};
       ALL().forEach((target) => {
@@ -198,6 +198,7 @@
       });
     });
     normalizeMissions(intel, state);
+    normalizeStage3(intel, state);
     Object.keys(intel.warnedTurn).forEach((k) => {
       if (!ALL().includes(k) || !Number.isFinite(intel.warnedTurn[k])) delete intel.warnedTurn[k];
       else intel.warnedTurn[k] = Math.min(Math.floor(intel.warnedTurn[k]), state.currentTurn || 1);
@@ -226,9 +227,116 @@
     if (!state || !observer || !target || observer === target) return null;
     if (!state.intelligence) ensureIntelligence(state);
     return Math.max(
-      cryptoLevel(state, observer, target, 'ops'),
-      cryptoLevel(state, observer, target, 'aux') * 0.5,
-      cryptoLevel(state, observer, target, 'dip') * 0.25);
+      sharedCryptoLevel(state, observer, target, 'ops'),
+      sharedCryptoLevel(state, observer, target, 'aux') * 0.5,
+      sharedCryptoLevel(state, observer, target, 'dip') * 0.25);
+  }
+  // ===== 諜報戦第3段階「欺瞞と防諜」（2026-12-28） =====
+  // 同盟共有・カバー行動・捕獲／クリブ・使いすぎ検知・戦略級欺瞞。
+  // 真値は書き換えない。共有と欺瞞が効くのは推定帯と判断入力だけ。
+  function normalizeStage3(intel, state) {
+    const turn = state.currentTurn || 1;
+    if (!intel.cover || typeof intel.cover !== 'object' || Array.isArray(intel.cover)) intel.cover = {};
+    ALL().forEach((side) => { intel.cover[side] = intel.cover[side] === true; });
+    Object.keys(intel.cover).forEach((k) => { if (!ALL().includes(k)) delete intel.cover[k]; });
+    if (!Array.isArray(intel.deceptions)) intel.deceptions = [];
+    const KNOWN_ZONES = new Set((global.SolomonStrategicWorld?.STRATEGIC_SEA_ZONES || []).map((z) => z.id));
+    const seenDec = new Set();
+    intel.deceptions = intel.deceptions.filter((d) => d && typeof d === 'object'
+      && ALL().includes(d.side) && ALL().includes(d.target) && d.side !== d.target
+      && typeof d.zoneId === 'string' && (!KNOWN_ZONES.size || KNOWN_ZONES.has(d.zoneId))
+      && Number.isFinite(d.untilTurn)).map((d) => ({
+      side: d.side, target: d.target, zoneId: d.zoneId,
+      untilTurn: Math.max(0, Math.min(Math.floor(d.untilTurn), turn + 36)),
+      level: Math.max(1, Math.min(2, Math.floor(Number(d.level)) || 1)),
+      baseIds: Array.isArray(d.baseIds)
+        ? d.baseIds.filter((id) => typeof id === 'string').slice(0, 6) : [],
+      priors: (d.priors && typeof d.priors === 'object' && !Array.isArray(d.priors))
+        ? Object.fromEntries(Object.entries(d.priors).slice(0, 6)
+          .filter(([id, v]) => typeof id === 'string' && v && typeof v === 'object')
+          .map(([id, v]) => [id, {
+            men: Number.isFinite(v.men) ? Math.max(0, Math.min(40000, v.men)) : null,
+            air: Number.isFinite(v.air) ? Math.max(0, Math.min(120, v.air)) : null }])) : {}
+    })).filter((d) => {
+      const k = `${d.side}>${d.target}|${d.zoneId}`;
+      if (d.untilTurn < turn || seenDec.has(k)) return false;
+      seenDec.add(k); return true;
+    }).slice(0, 32);
+    if (!intel.captureCooldown || typeof intel.captureCooldown !== 'object'
+      || Array.isArray(intel.captureCooldown)) intel.captureCooldown = {};
+    Object.entries(intel.captureCooldown).forEach(([k, v]) => {
+      const [o, t] = k.split('>');
+      if (!ALL().includes(o) || !ALL().includes(t) || o === t || !Number.isFinite(v)) delete intel.captureCooldown[k];
+      else intel.captureCooldown[k] = Math.max(0, Math.min(Math.floor(v), turn + 120));
+    });
+    if (Object.keys(intel.captureCooldown).length > 200) {
+      intel.captureCooldown = Object.fromEntries(Object.entries(intel.captureCooldown).slice(0, 200));
+    }
+    if (!intel.capturedUntil || typeof intel.capturedUntil !== 'object'
+      || Array.isArray(intel.capturedUntil)) intel.capturedUntil = {};
+    Object.entries(intel.capturedUntil).forEach(([k, v]) => {
+      const m = k.match(/^([A-Z]+)>([A-Z]+)\|(ops|aux|dip)$/);
+      if (!m || !ALL().includes(m[1]) || !ALL().includes(m[2]) || m[1] === m[2]
+        || !Number.isFinite(v)) delete intel.capturedUntil[k];
+      else intel.capturedUntil[k] = Math.max(0, Math.min(Math.floor(v), turn + 16));
+    });
+    if (Object.keys(intel.capturedUntil).length > 200) {
+      intel.capturedUntil = Object.fromEntries(Object.entries(intel.capturedUntil).slice(0, 200));
+    }
+  }
+  // 同盟共有率。米英は1943年5月BRUSA以降に本格化し、独伊・日独は薄い。
+  // 完全共有にはしない（ウルトラの秘匿管理）。
+  function shareRate(a, b, year) {
+    const pair = [a, b].sort().join('-');
+    // 米英: 1941年限定→1942年10月ホルデン協定（海軍）→1943年5月BRUSA→1944年深化
+    if (pair === 'UK-US') return year >= 1944 ? 0.75 : year >= 1943 + 4 / 12 ? 0.7
+      : year >= 1942 + 9 / 12 ? 0.45 : year >= 1941 ? 0.25 : 0.15;
+    if (pair === 'AU-US') return year >= 1943 ? 0.6 : year >= 1942 ? 0.45 : 0.35;
+    if (pair === 'AU-UK') return year >= 1943 ? 0.5 : year >= 1942 ? 0.45 : 0.35;
+    if (pair === 'DE-IT') return 0.15;
+    if (pair === 'DE-JP' || pair === 'IT-JP') return 0.05;
+    if (pair === 'JP-MAN') return 0.3;
+    if (pair === 'CCP-CN') return 0.05;
+    // ウルトラはソ連へ渡していない。国共間も薄い
+    if (a === 'SU' || b === 'SU') return 0.05;
+    return 0.1;
+  }
+  // 実効解読度（自力＋同盟共有）。共有分は自力上限+20まで。
+  function sharedCryptoLevel(state, observer, target, stream = 'ops') {
+    if (!state || !observer || !target || observer === target) return 0;
+    if (!state.intelligence) ensureIntelligence(state);
+    const own = cryptoLevel(state, observer, target, stream);
+    const year = (state.eraYear || 1935) + ((state.eraMonth || 1) - 1) / 12;
+    let best = own;
+    ALL().forEach((ally) => {
+      const isAlly = global.SolomonHistorical?.isAlliedPair
+        ? global.SolomonHistorical.isAlliedPair(observer, ally, state)
+        : allied(observer, ally);
+      if (ally === observer || ally === target || !isAlly) return;
+      const rate = shareRate(observer, ally, year);
+      const shared = cryptoLevel(state, ally, target, stream) * rate;
+      // 分担体制では相手の成果に乗るのが本質。自力上限+20と
+      // 同盟国上限×共有率の大きい方まで受け取れる（完全共有にはしない）
+      const cap = Math.max(cryptoCap(observer, target, stream, year) + 20,
+        cryptoCap(ally, target, stream, year) * rate);
+      if (Math.min(shared, cap) > best) best = Math.min(shared, cap);
+    });
+    return Math.min(best, 95);
+  }
+  // 漏洩を信じない陣営個性（警戒の積み上がりにくさ）。日本は史実で顕著。
+  const LEAK_SKEPTICISM = { JP: 0.45, SU: 0.6, DE: 0.8, IT: 0.85 };
+  const alertBandOf = (alert) => alert >= 60 ? '強い疑念' : alert >= 30 ? '疑念' : '平常';
+  function coverAction(state, side) {
+    const intel = ensureIntelligence(state);
+    if (!intel || !ALL().includes(side)) return { ok: false, reason: '対象陣営が不正です。' };
+    if (!intel.cover[side] && (intel.agencies[side]?.level || 0) < 1) {
+      return { ok: false, reason: '諜報機関が未編成です（機関Lv1以上が必要）。' };
+    }
+    intel.cover[side] = !intel.cover[side];
+    return { ok: true, cover: intel.cover[side],
+      message: intel.cover[side]
+        ? 'カバー行動を始めました。偵察機に「発見」させる等の情報源秘匿で敵警戒の積み上がりが鈍ります（解読の進みは少し鈍り、維持に熟練工を使います）。'
+        : 'カバー行動を止めました。解読は速く進みますが、使いすぎると敵に漏洩を疑われやすくなります。' };
   }
   const skilledPool = (state, side) => state?.historical?.mobilization?.[side] || null;
   function setAgencyLevel(state, side, level) {
@@ -288,6 +396,14 @@
         });
       });
     };
+    const clearCaptured = (streams, onlySystem = null) => {
+      Object.keys(intel.capturedUntil || {}).forEach((k) => {
+        const m = k.match(/^([A-Z]+)>([A-Z]+)\|(ops|aux|dip)$/);
+        if (!m || m[2] !== side || !streams.includes(m[3])) return;
+        if (onlySystem && cipherSystemOf(side, m[3]) !== onlySystem) return;
+        delete intel.capturedUntil[k]; // 交換で落ちた分を失効で二重に落とさない
+      });
+    };
     const paySkilled = (cost, label) => {
       const pool = skilledPool(state, side);
       if (!pool) return `${label}に熟練工${cost}名が必要です（プール未確認）。`;
@@ -301,7 +417,7 @@
       if (turn - def.lastAdditiveTurn < 6) return { ok: false, reason: '乱数表は最近交換したばかりです（配布が追いつきません）。' };
       const cdErr = commonCd(); if (cdErr) return { ok: false, reason: cdErr };
       const payErr = paySkilled(40, '乱数表の印刷・配布'); if (payErr) return { ok: false, reason: payErr };
-      cut(STREAMS, 1, 0.55, 'codebook'); // 復元度は残るため回復は速い（JN-25dの形）
+      cut(STREAMS, 1, 0.55, 'codebook'); clearCaptured(STREAMS, 'codebook'); // 復元度は残るため回復は速い（JN-25dの形）
       def.lastAdditiveTurn = turn; def.lastDefenseTurn = turn; def.coordPenaltyUntil = turn + 2;
       return { ok: true, message: '乱数表を交換しました。敵の剥離は進み直しになりますが、コードブック知識までは消えません。' };
     }
@@ -310,7 +426,7 @@
       if (turn - def.lastCodebookTurn < 40) return { ok: false, reason: 'コードブック改訂は印刷・配布に時間がかかります（前回から間隔が必要です）。' };
       const cdErr = commonCd(); if (cdErr) return { ok: false, reason: cdErr };
       const payErr = paySkilled(300, 'コードブック改訂・配布'); if (payErr) return { ok: false, reason: payErr };
-      cut(STREAMS, 0.4, 0.6, 'codebook'); // 配布完了まで旧版併用のため下がりきらない
+      cut(STREAMS, 0.4, 0.6, 'codebook'); clearCaptured(STREAMS, 'codebook'); // 配布完了まで旧版併用のため下がりきらない
       def.lastCodebookTurn = turn; def.lastDefenseTurn = turn; def.coordPenaltyUntil = turn + 4;
       return { ok: true, message: 'コードブックを改訂しました。配布完了まで旧版併用のため、効果は段階的に出ます。' };
     }
@@ -332,7 +448,7 @@
       if (turn - def.lastAuxTurn < 8) return { ok: false, reason: '補助系統は最近更新したばかりです。' };
       const cdErr = commonCd(); if (cdErr) return { ok: false, reason: cdErr };
       const payErr = paySkilled(30, '補助暗号の更新・配布'); if (payErr) return { ok: false, reason: payErr };
-      cut(['aux'], 1, 0.55);
+      cut(['aux'], 1, 0.55); clearCaptured(['aux']);
       def.lastAuxTurn = turn; def.lastDefenseTurn = turn; def.coordPenaltyUntil = turn + 1;
       return { ok: true, message: '商船・気象などの補助暗号を更新しました。輸送航路や航空活動が読まれにくくなります。' };
     }
@@ -398,12 +514,60 @@
         if (before >= 40) out.push(`【暗号】${FACTION_LABELS[side] || side}の通信様式が変わった兆候があります。解読の進みが鈍る見込みです。`);
       }
       if (turn - def.lastAuxTurn >= def.auxFreq) defenseAction(state, side, 'auxUpdate');
-      // 警戒が高いAIはコードブック改訂を前倒しする（使いすぎるとバレる）
-      if (side !== playerSide && system === 'codebook' && def.alert >= 70
-        && turn - def.lastCodebookTurn >= 40) {
-        if (defenseAction(state, side, 'codebook').ok) def.alert = 25;
+      // AIもカバー行動を使う（解読が進んだ陣営は情報源秘匿に回る）
+      if (side !== playerSide && !intel.cover[side]
+        && (intel.agencies[side]?.level || 0) >= 2
+        && ALL().some((t) => t !== side && !allied(side, t) && atWar(state, side, t)
+          && cryptoLevel(state, side, t, 'ops') >= 60)) {
+        intel.cover[side] = true;
+      }
+      // 警戒が高い側は変更を前倒しする（使いすぎるとバレる）。
+      // コードブック方式は改訂、機械暗号は日鍵厳格化＋補助更新で対応する。
+      // プレイヤー側コードブックは自動改訂せず警告に留め、判断を残す。
+      if (def.alert >= 60 && side !== playerSide) {
+        if (system === 'codebook' && turn - def.lastCodebookTurn >= 40) {
+          if (defenseAction(state, side, 'codebook').ok) def.alert = 25;
+        } else if (system === 'machine' && def.keyStrict < 2) {
+          def.keyStrict = 2; def.alert = 40;
+          if (turn - def.lastAuxTurn >= 8) defenseAction(state, side, 'auxUpdate');
+        }
+      } else if (def.alert >= 60 && side === playerSide && system === 'codebook'
+        && !def.alertWarned) {
+        def.alertWarned = true;
+        out.push('【通信保安】漏洩の疑いが強まっています。コードブック改訂やカバー行動の検討が必要です。');
+      }
+      if (def.alert < 30) def.alertWarned = false;
+      // 強い疑念では緊急変更（作戦・補助系統のみ。外交系統は別方式で巻き込まない。
+      // 剥離・日鍵が落ち、復元知識は残る。ドイツ・日本は疑念でも方式を放棄しにくい）
+      const emergencyAt = side === 'JP' ? 95 : side === 'DE' ? 90 : 85;
+      if (def.alert >= emergencyAt) {
+        ALL().forEach((obs) => {
+          if (obs === side) return;
+          ['ops', 'aux'].forEach((stream) => {
+            const e = intel.crypto[obs]?.[side]?.[stream];
+            if (e) e.b *= 0.55;
+          });
+        });
+        Object.keys(intel.capturedUntil || {}).forEach((k) => {
+          if (k.split('|')[0]?.split('>')[1] === side) delete intel.capturedUntil[k];
+        });
+        def.alert = 35;
+        if (playerSide && playerSide !== side
+          && sharedCryptoLevel(state, playerSide, side, 'ops') >= 40) {
+          out.push(`【暗号】${FACTION_LABELS[side] || side}が通信保安を緊急に改めた兆候があります。解読の進みが大きく鈍る見込みです。`);
+        } else if (side === playerSide) {
+          out.push('【通信保安】漏洩の疑いが強まり、通信保安の緊急変更を余儀なくされました。');
+        }
       }
       def.alert = Math.max(0, def.alert - 0.35);
+      // カバー行動の維持費（熟練工）。不足すれば自動で切れる
+      if (intel.cover[side]) {
+        const pool = skilledPool(state, side);
+        if (!pool || !Number.isFinite(pool.skilled) || pool.skilled < 2) {
+          intel.cover[side] = false;
+          if (side === playerSide) out.push('【諜報】熟練工不足のためカバー行動を維持できなくなりました。');
+        } else pool.skilled -= 2;
+      }
     });
     // 解読成長。乱数は消費しない（決定的）。
     ALL().forEach((observer) => {
@@ -412,6 +576,7 @@
       // 通信保安変更の連携不利と日鍵厳格さの手間は自軍の情報処理へ跳ね返る
       if ((intel.defense[observer].coordPenaltyUntil || 0) >= turn) agencyMul *= 0.75;
       if (CIPHER_SYSTEM[observer] === 'machine') agencyMul *= [1.05, 1, 0.9][intel.defense[observer].keyStrict];
+      if (intel.cover[observer]) agencyMul *= 0.92; // カバー行動の手間
       const techMul = 1 + clamp(state.factions?.[observer]?.techBonuses?.sigintBonus || 0, 0, 0.3) * 2;
       ALL().forEach((target) => {
         if (target === observer || allied(observer, target)) return;
@@ -442,9 +607,14 @@
           // 復元知識（a）は残るため、上限が戻れば回復は速い。
           if (effOf(e) > cap && e.a > 0) e.b = Math.min(e.b, cap * 100 / e.a);
         });
-        // 警戒: 高解読度で交戦中だと漏洩の疑いが少しずつ積む
+        // 警戒: 高解読度で交戦中だと漏洩の疑いが少しずつ積む（使いすぎ検知）。
+        // カバー行動で半分、漏洩を信じない陣営ではさらに鈍る
         const ops = cryptoLevel(state, observer, target, 'ops');
-        if (war && ops >= 40) intel.defense[target].alert = clamp(intel.defense[target].alert + (ops - 35) / 25, 0, 100);
+        if (war && ops >= 40) {
+          const gain = (ops - 35) / 50 * (intel.cover[observer] ? 0.35 : 1)
+            * (LEAK_SKEPTICISM[target] ?? 1);
+          intel.defense[target].alert = clamp(intel.defense[target].alert + gain, 0, 100);
+        }
       });
     });
     // 段階効果: 作戦予告（帯のみ）と既存intel鮮度更新。真値は出さない。
@@ -452,7 +622,7 @@
     ALL().forEach((observer) => {
       ALL().forEach((target) => {
         if (target === observer || allied(observer, target)) return;
-        if (cryptoLevel(state, observer, target, 'ops') < 60) return;
+        if (sharedCryptoLevel(state, observer, target, 'ops') < 60) return;
         (state.bases || []).forEach((b) => {
           if (b.owner !== target) return;
           const snap = b.intel?.[observer];
@@ -468,8 +638,8 @@
     if (playerSide) {
       ALL().forEach((target) => {
         if (target === playerSide || allied(playerSide, target) || !atWar(state, playerSide, target)) return;
-        const ops = cryptoLevel(state, playerSide, target, 'ops');
-        const aux = cryptoLevel(state, playerSide, target, 'aux');
+        const ops = sharedCryptoLevel(state, playerSide, target, 'ops');
+        const aux = sharedCryptoLevel(state, playerSide, target, 'aux');
         const stage = stageOf(ops);
         const last = intel.warnedTurn[target] || 0;
         const moving = (state.fleets || []).filter((f) => f.owner === target && atSeaFleet(f));
@@ -483,6 +653,11 @@
             : stage >= 2 ? `${scale}の集結・出撃の兆候があります（方面は絞り切れていません）。`
               : '通信量の増加から、艦隊活動の活発化が推定されます。';
           out.push(`【暗号解読・${STAGE_LABELS[stage]}】${name}の${detail}`);
+          // 解読情報への反応は漏洩の疑いを招く（カバー行動で鈍る）
+          if (stage >= 2) {
+            intel.defense[target].alert = clamp(intel.defense[target].alert
+              + 2.5 * (intel.cover[playerSide] ? 0.5 : 1) * (LEAK_SKEPTICISM[target] ?? 1), 0, 100);
+          }
         } else if (aux >= 40) {
           // 補助・商船系統の実益（日本担当の対米でも到達可能）
           intel.warnedTurn[target] = turn;
@@ -490,6 +665,8 @@
         }
       });
     }
+    processCaptureCrib(state, out, playerSide);
+    processDeceptions(state, out, playerSide);
     processMissions(state, out, playerSide);
     return out;
   }
@@ -511,7 +688,9 @@
     sabotage: { label: '破壊工作', build: [36, 68], run: [5, 9], difficulty: 0.5, detect: 1.0,
       note: '局地・一時的な妨害。発覚率が最も高く、報復と防諜強化を招く（交戦中のみ）' },
     deception: { label: '欺瞞（戦術級）', build: [16, 28], run: [5, 9], difficulty: 0.75, detect: 0.6,
-      note: '偽の集結・無線で敵の守備推定を一時的に膨らませる（交戦中のみ。戦略級は今後）' }
+      note: '偽の集結・無線で敵の守備推定を一時的に膨らませる（交戦中のみ）' },
+    deceptionStrategic: { label: '欺瞞（戦略級）', build: [40, 70], run: [18, 30], difficulty: 0.55, detect: 0.85,
+      note: '二重スパイ育成と架空編制で敵の脅威推定を方面ごと動かす（機関Lv3以上・交戦中・陽動部隊必須。発覚時は逆効果）' }
   };
   const MISSION_KEYS = Object.keys(MISSION_TYPES);
   // 現地協力者基盤（陣営×海域）。史実の骨格: 日本は大陸・南方で厚く米本土・
@@ -730,9 +909,9 @@
     const war = atWar(state, side, target);
     // 開戦で領事・商社カバーが消える。占領地周縁は協力基盤で補う
     // 欺瞞（無線・偽集結）は開戦後が本番で、協力基盤への依存も小さい
-    const cover = type === 'deception' ? (war ? 1 : 0.6)
+    const cover = type.startsWith('deception') ? (war ? 1 : 0.6)
       : war ? (coop >= 0.5 || strength >= 55 ? 0.85 : 0.55) : 1;
-    const coopFactor = type === 'deception' ? 0.7 + coop * 0.4 : 0.45 + coop * 0.75;
+    const coopFactor = type.startsWith('deception') ? 0.7 + coop * 0.4 : 0.45 + coop * 0.75;
     // 工廠・技術は写真・鹵獲物の分析が主で、到達圏の効きは緩い
     const reachEff = (type === 'dockyard' || type === 'tech') ? Math.sqrt(reach) : reach;
     const radio = strength >= 40 || ag.level >= 3 ? 1 : 0.82;
@@ -745,7 +924,9 @@
     const guardScale = Math.min(5, (estView?.portLv || 0) + (estView?.airbaseLv || 0)) / 5;
     const counterMul = 1 + alert / 250 + localCounter / 120
       + (intel.agencies[target]?.level || 0) * 0.04 + guardScale * 0.05;
-    const deceptionMul = type === 'deception' ? (side === 'UK' ? 1.2 : side === 'JP' ? 0.7 : 1) : 1;
+    const deceptionMul = type.startsWith('deception')
+      ? (side === 'UK' ? ((state.eraYear || 1935) >= 1942 ? 1.2 : 1)
+        : side === 'SU' ? 1.15 : side === 'JP' ? 0.7 : 1) : 1;
     let p = 0.8 * def.difficulty * coopFactor * (0.65 + lang * 0.7) * reachEff * cover * radio
       * permission * deceptionMul * [0.3, 0.75, 0.9, 1, 1.12, 1.25][ag.level]
       * (strength >= 20 ? 0.8 + strength / 200 : 0.7) / counterMul;
@@ -755,7 +936,9 @@
       p = Math.min(p, type === 'garrison' || type === 'supply' ? 0.32 : 0.1);
     } else if (isHardHomeland(base)) {
       const era = state.eraYear || 1935;
-      p = Math.min(p, type === 'dockyard' || type === 'tech' ? (era >= 1943 ? 0.18 : 0.05)
+      // 戦略級欺瞞は本土へ潜入するのではなく敵司令部の判断を歪めるため上限は別枠
+      p = Math.min(p, type === 'deceptionStrategic' ? 0.4
+        : type === 'dockyard' || type === 'tech' ? (era >= 1943 ? 0.18 : 0.05)
         : type === 'supply' ? 0.04 : type === 'sabotage' ? 0.02 : 0.03);
     }
     p = clamp(p, 0.02, 0.92);
@@ -773,6 +956,16 @@
   }
   const missionSlotsUsed = (intel, side) =>
     intel.missions.filter((m) => m.side === side).length;
+  // 陽動部隊: 対象近傍の自軍・同盟の洋上艦隊（架空編制だけでは信じてもらえない）
+  function feintFleetNear(state, side, base) {
+    const dist = global.SolomonLogistics?.calcNauticalMiles;
+    if (!dist) return false;
+    return (state.fleets || []).some((f) => (f.owner === side || allied(f.owner, side))
+      && atSeaFleet(f)
+      && (f.ships || []).filter((sh) => !sh.sunk).length >= 2
+      && Number.isFinite(f.lat) && Number.isFinite(base.lat)
+      && dist(f.lat, f.lon, base.lat, base.lon) <= 1200);
+  }
   function startMission(state, side, type, baseId) {
     const intel = ensureIntelligence(state);
     if (!intel || !ALL().includes(side) || !MISSION_TYPES[type]) {
@@ -797,17 +990,27 @@
       return { ok: false, reason: '同じ任務が同じ拠点で既に進行中です。' };
     }
     const odds = missionOdds(state, side, type, base, intel);
-    if ((type === 'sabotage' || type === 'deception') && !odds.war) {
+    if ((type === 'sabotage' || type.startsWith('deception')) && !odds.war) {
       return { ok: false, reason: `${MISSION_TYPES[type].label}は交戦中の相手にだけ実行できます。` };
     }
-    if (type === 'deception' && !deceptionTargets(state, side, base).length) {
+    if (type.startsWith('deception') && !deceptionTargets(state, side, base).length) {
       return { ok: false, reason: '欺瞞の効果先（同海域・900nm内の自軍拠点）がありません。' };
+    }
+    if (type === 'deceptionStrategic') {
+      if (ag.level < 3) return { ok: false, reason: '戦略級欺瞞には機関Lv3以上が必要です（二重スパイ育成と架空編制の維持）。' };
+      if (!feintFleetNear(state, side, base)) {
+        return { ok: false, reason: '戦略級欺瞞には陽動部隊が必要です（対象から1200nm以内の自軍・同盟の洋上艦隊）。' };
+      }
+      if (intel.deceptions.some((d) => d.side === side && d.target === base.owner
+        && d.zoneId === base.zoneId && d.untilTurn >= (state.currentTurn || 1))) {
+        return { ok: false, reason: '同じ方面で戦略級欺瞞が既に効いています。' };
+      }
     }
     if (odds.strength < 20 && intel.missions.some((m) => m.side === side
       && m.target === base.owner && m.zoneId === base.zoneId && m.phase === 'build')) {
       return { ok: false, reason: '同じ地域で網構築が既に進行中です。' };
     }
-    const building = odds.strength < 20;
+    const building = type === 'deceptionStrategic' ? odds.strength < 55 : odds.strength < 20;
     const cost = building ? 15 : 5;
     const pool = skilledPool(state, side);
     if (!pool || (pool.skilled || 0) < cost) {
@@ -817,7 +1020,7 @@
     const def = MISSION_TYPES[type];
     const span = building ? def.build : def.run;
     let dur = Math.round(span[0] + rng() * (span[1] - span[0]));
-    if (building && odds.strength > 0 && !odds.homeland) dur = Math.max(6, Math.round(dur / 2)); // 弱い資産の再建は速い（本土では適用しない）
+    if (building && type !== 'deceptionStrategic' && odds.strength > 0 && !odds.homeland) dur = Math.max(6, Math.round(dur / 2)); // 弱い資産の再建は速い（本土・戦略級では適用しない）
     dur = Math.round(dur * (1.25 - odds.coop * 0.5));
     const turn = state.currentTurn || 1;
     const mission = { id: ++intel.missionSeq, side, type, target: base.owner, baseId,
@@ -984,28 +1187,178 @@
       .sort((a, b) => ((b.portLv || 0) + (b.airbaseLv || 0)) - ((a.portLv || 0) + (a.airbaseLv || 0)))
       .slice(0, 6);
   }
-  function applyDeception(state, mission, base) {
+  const deceptionPrior = (b) => {
+    const scaleMidD = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
+    return 250 + scaleMidD(b.portLv) * 450 + scaleMidD(b.airbaseLv) * 350;
+  };
+  function applyDeception(state, mission, base, level = 1) {
     const logi = global.SolomonLogistics;
     const turn = state.currentTurn || 1;
     const targets = deceptionTargets(state, mission.side, base);
+    const priors = {};
     targets.forEach((b) => {
+      const snap0 = b.intel?.[mission.target];
+      priors[b.id] = { men: Number.isFinite(snap0?.estDefenderMen) ? snap0.estDefenderMen : null,
+        air: Number.isFinite(snap0?.estAirCount) ? snap0.estAirCount : null };
       logi?.ensureBaseIntel?.(b);
       const snap = b.intel?.[mission.target];
       if (!snap) return;
-      const scaleMidD = (lv) => (lv || 0) <= 0 ? 0 : lv <= 2 ? 1.5 : lv <= 4 ? 3.5 : 5;
-      // 新鮮な詳細偵察記録は上書きしない。繰り返しでも事前推定+1帯が上限
+      // 新鮮な詳細偵察記録は上書きしない。繰り返しでも事前推定+level帯が上限
       if ((snap.lastDetailLevel || 0) >= 2 && turn - (snap.estDefenderTurn || 0) <= 5
         && snap.estSource !== '各地からの報告') return;
-      const prior = 250 + scaleMidD(b.portLv) * 450 + scaleMidD(b.airbaseLv) * 350;
-      const capBand = shiftBandUp(prior);
+      const prior = deceptionPrior(b);
+      let capBand = prior;
+      for (let i = 0; i < level; i++) capBand = shiftBandUp(capBand);
       const current = Number.isFinite(snap.estDefenderMen) ? snap.estDefenderMen : prior;
-      snap.estDefenderMen = Math.min(shiftBandUp(current), Math.max(capBand, current));
+      let raised = current;
+      for (let i = 0; i < level; i++) raised = shiftBandUp(raised);
+      snap.estDefenderMen = Math.min(raised, Math.max(capBand, current));
+      if (level >= 2 && Number.isFinite(snap.estAirCount)) {
+        // 駐機膨張も事前推定比で上限を付け、再適用で積み上がらせない
+        const airPrior = priors[b.id]?.air ?? snap.estAirCount;
+        snap.estAirCount = Math.min(120, Math.round(airPrior * 1.5) + 6,
+          Math.max(snap.estAirCount, Math.round(airPrior * 1.5) + 6));
+        snap.estAirTurn = turn;
+      }
       snap.estDefenderTurn = turn;
       snap.everInspected = true;
       snap.spotterName = '各地からの報告';
       snap.estSource = '各地からの報告';
       snap.estConfidence = 1;
       snap.estSourceTurn = turn;
+      snap.lastTurn = turn;
+    });
+    return { baseIds: targets.map((b) => b.id), priors };
+  }
+  function restoreDeception(state, d) {
+    (d.baseIds || []).forEach((id) => {
+      const b = (state.bases || []).find((x) => x.id === id);
+      const snap = b?.intel?.[d.target];
+      if (!snap || snap.estSource !== '各地からの報告') return;
+      const prior = d.priors?.[id];
+      snap.estDefenderMen = prior && Number.isFinite(prior.men) ? prior.men : deceptionPrior(b);
+      if (prior && Number.isFinite(prior.air)) snap.estAirCount = prior.air;
+      snap.estConfidence = Math.min(snap.estConfidence || 1, 1);
+    });
+  }
+  // 戦略級欺瞞の維持: 効果期間は鮮度を保って敵に信じ続けさせる。
+  // 敵が詳細偵察で裏を取れば破れる（真値は書き換えない）。
+  function processDeceptions(state, logs, playerSide) {
+    const intel = state.intelligence;
+    const turn = state.currentTurn || 1;
+    intel.deceptions = intel.deceptions.filter((d) => {
+      // 講和・同盟化・効果先喪失では期限を待たず畳み、膨張分を戻す
+      const targets = (d.baseIds?.length
+        ? d.baseIds.map((id) => (state.bases || []).find((b) => b.id === id)).filter(Boolean)
+        : (state.bases || []).filter((b) => b.owner === d.side && b.zoneId === d.zoneId));
+      const ownTargets = targets.filter((b) => b.owner === d.side);
+      if (turn > d.untilTurn || !ownTargets.length
+        || allied(d.side, d.target) || !atWar(state, d.side, d.target)) {
+        restoreDeception(state, d);
+        return false;
+      }
+      let broken = false;
+      ownTargets.forEach((b) => {
+        const snap = b.intel?.[d.target];
+        if (!snap) return;
+        // 詳細偵察の新しさは鮮度維持で上書きされない記録で判定する
+        const detailTurn = snap.detailReconTurn || 0;
+        if ((snap.lastDetailLevel || 0) >= 2 && detailTurn > 0
+          && turn - detailTurn <= 3 && snap.estSource !== '各地からの報告') {
+          broken = true; return;
+        }
+        if (snap.estSource === '各地からの報告') {
+          snap.estDefenderTurn = turn;
+          snap.estAirTurn = turn;
+          snap.estSourceTurn = turn;
+          snap.lastTurn = turn;
+        }
+      });
+      if (broken) {
+        restoreDeception(state, d);
+        const cur = intel.counter[d.target][d.zoneId] || { level: 0, untilTurn: 0 };
+        intel.counter[d.target][d.zoneId] = {
+          level: clamp(cur.level + 20, 0, 100), untilTurn: turn + 60 };
+        if (d.side === playerSide) {
+          logs.push(`【欺瞞】${zoneLabelOf(d.zoneId)}方面の架空編制は敵の偵察で見破られた模様です。`);
+        } else if (d.target === playerSide) {
+          logs.push(`【防諜】${zoneLabelOf(d.zoneId)}方面の敵の架空編制を見破りました。`);
+        }
+        return false;
+      }
+      return true;
+    });
+  }
+  // 捕獲／クリブ。交戦中のみ低頻度。通知は解読した側だけ。
+  function processCaptureCrib(state, logs, playerSide) {
+    const intel = state.intelligence;
+    const turn = state.currentTurn || 1;
+    const year = (state.eraYear || 1935) + ((state.eraMonth || 1) - 1) / 12;
+    // 期限付き捕獲の失効（鍵表・乱数表は期限を過ぎれば半減）
+    Object.entries(intel.capturedUntil).forEach(([k, until]) => {
+      if (turn <= until) return;
+      const [pair, stream] = k.split('|');
+      const [observer, target] = pair.split('>');
+      const e = intel.crypto[observer]?.[target]?.[stream];
+      // 期限切れは跳躍分を差し引いて捕獲前水準へ戻す（恒久底上げにしない）
+      if (e) e.b = Math.max(0, e.b - 40);
+      delete intel.capturedUntil[k];
+    });
+    ALL().forEach((observer) => {
+      if ((intel.agencies[observer]?.level || 0) < 2) return;
+      ALL().forEach((target) => {
+        if (target === observer || allied(observer, target)
+          || !atWar(state, observer, target)) return;
+        const pairKey = `${observer}>${target}`;
+        // 鹵獲は対象陣営単位で稀少に（同盟各国が別々に鹵獲しない）
+        if (Object.entries(intel.captureCooldown).some(([k, v]) =>
+          k.split('>')[1] === target && v > turn)) return;
+        const emitting = (state.fleets || []).filter((f) => f.owner === target
+          && atSeaFleet(f) && f.radioSilence === false).length;
+        if (emitting < 2) return;
+        const opsLevel = cryptoLevel(state, observer, target, 'ops');
+        // クリブは解読が中途で通信量が多いときに起きやすい（淡水電報型の山場）。
+        // 米→日は1942年3〜6月・解読度20〜50の窓だけ好条件（淡水電報の一点）
+        let p = 0.0004 + emitting * 0.00008;
+        if (opsLevel >= 15 && opsLevel <= 65) p += 0.0004;
+        if (observer === 'US' && target === 'JP' && year >= 1942 + 2 / 12
+          && year < 1942 + 6 / 12 && opsLevel >= 20 && opsLevel <= 50) p += 0.0015;
+        if (rng() >= p) return;
+        intel.captureCooldown[pairKey] = turn + 120;
+        const stream = rng() < 0.7 ? 'ops' : 'aux';
+        const e = intel.crypto[observer][target][stream];
+        const system = cipherSystemOf(target, stream);
+        const name = FACTION_LABELS[target] || target;
+        const roll = rng();
+        let msg = null;
+        if (system === 'codebook') {
+          if (roll < 0.15) {
+            e.a = clamp(e.a + 18, 0, 100);
+            msg = `${name}のコードブックの一部を鹵獲しました。語彙の復元が大きく進みます（乱数表までは手に入っていません）。`;
+          } else if (roll < 0.5) {
+            e.b = clamp(e.b + 40, 0, 100);
+            intel.capturedUntil[`${pairKey}|${stream}`] = turn + 16;
+            msg = `${name}の乱数表を鹵獲しました。次の交換までは読みやすくなります。`;
+          } else {
+            e.a = clamp(e.a + 3, 0, 100); e.b = clamp(e.b + 6, 0, 100);
+            msg = `${name}の定型文（クリブ）から解読の糸口を掴みました。`;
+          }
+        } else if (roll < 0.35) {
+          e.b = clamp(e.b + 38, 0, 100);
+          intel.capturedUntil[`${pairKey}|${stream}`] = turn + 12;
+          msg = `${name}の鍵表・設定資料の一部を鹵獲しました。期限付きで日鍵攻略が進みます。`;
+        } else if (roll < 0.5) {
+          e.a = clamp(e.a + 3, 0, 100);
+          msg = `${name}の暗号機を鹵獲しましたが、鍵表が無ければ直ちには読めません。方式の理解だけが進みます。`;
+        } else {
+          e.a = clamp(e.a + 3, 0, 100); e.b = clamp(e.b + 6, 0, 100);
+          msg = `${name}の定型文（クリブ）から解読の糸口を掴みました。`;
+        }
+        // 上限超過は剥離・日鍵側から落とす（復元知識は残る）
+        const cap = cryptoCap(observer, target, stream, year);
+        if (effOf(e) > cap && e.a > 0) e.b = Math.min(e.b, cap * 100 / e.a);
+        if (observer === playerSide && msg) logs.push(`【暗号解読・鹵獲】${msg}`);
+      });
     });
   }
   function punishMission(state, mission, base, detected, logs, playerSide) {
@@ -1036,8 +1389,20 @@
         }
       }
       mission.phase = 'cooldown'; mission.resolveTurn = turn + 12;
+      if (mission.type === 'deceptionStrategic') {
+        // 逆効果: 膨らませた推定は戻り、敵が自軍拠点の守備推定帯を得る
+        intel.deceptions.filter((d) => d.side === side
+          && d.target === target && d.zoneId === mission.zoneId)
+          .forEach((d) => restoreDeception(state, d));
+        intel.deceptions = intel.deceptions.filter((d) => !(d.side === side
+          && d.target === target && d.zoneId === mission.zoneId));
+        // 露見するのは欺瞞の存在と真の編制の一部まで（最大3拠点・信頼度1）
+        deceptionTargets(state, side, base).slice(0, 3).forEach((b) => {
+          recordMissionIntel(state, { side: target, type: 'garrison' }, b, 1, false);
+        });
+      }
       if (side === playerSide) {
-        logs.push(`【諜報任務・発覚】${baseName}方面の${label}が発覚し、網は${net && net.strength > 0 ? '大きな打撃を受けました' : '壊滅しました'}。現地の協力は冷え込み、相手の防諜が強化されています。${dipNote}`);
+        logs.push(`【諜報任務・発覚】${baseName}方面の${label}が発覚し、網は${net && net.strength > 0 ? '大きな打撃を受けました' : '壊滅しました'}。現地の協力は冷え込み、相手の防諜が強化されています。${mission.type === 'deceptionStrategic' ? '架空編制は逆用され、自軍の守備推定を敵に与えました。' : ''}${dipNote}`);
       } else if (target === playerSide) {
         logs.push(`【防諜】${FACTION_LABELS[side] || side}の工作網を${baseName}方面で摘発しました。局地の警戒を強めています。`);
       }
@@ -1077,7 +1442,7 @@
       remove();
       return;
     }
-    if ((mission.type === 'sabotage' || mission.type === 'deception')
+    if ((mission.type === 'sabotage' || mission.type.startsWith('deception'))
       && !atWar(state, mission.side, base.owner)) {
       remove(); // 講和・停戦で工作は構築中でも畳む
       return;
@@ -1123,14 +1488,34 @@
     let detail = '';
     if (mission.type === 'tech') detail = techReportFor(state, mission, confidence);
     else if (mission.type === 'sabotage') detail = applySabotage(state, base, mission);
-    else if (mission.type === 'deception') {
+    else if (mission.type === 'deception' || mission.type === 'deceptionStrategic') {
+      const strategic = mission.type === 'deceptionStrategic';
+      // 解決時に前提を再検証する（陽動部隊・機関Lv・効果先）
+      if (strategic && ((intel.agencies[mission.side]?.level || 0) < 3
+        || !feintFleetNear(state, mission.side, base))) {
+        remove();
+        if (mission.side === playerSide) logs.push(`【諜報任務】${base.name}方面の${label}は陽動部隊・機関体制が保てず、効果なく畳みました。`);
+        return;
+      }
       if (!deceptionTargets(state, mission.side, base).length) {
         remove();
         if (mission.side === playerSide) logs.push(`【諜報任務】${base.name}方面の${label}は効果先が無く、無成果に終わりました。`);
         return;
       }
-      applyDeception(state, mission, base);
-      detail = '偽の集結・無線工作により、敵の守備推定を一時的に膨らませた見込みです。';
+      if (strategic) {
+        // +2帯は厚い網がある場合のみ。通常は+1帯（兵力誇張の上限）
+        const level = odds.strength >= 55 ? 2 : 1;
+        const applied = applyDeception(state, mission, base, level);
+        intel.deceptions = intel.deceptions.filter((d) => !(d.side === mission.side
+          && d.target === mission.target && d.zoneId === mission.zoneId));
+        intel.deceptions.push({ side: mission.side, target: mission.target,
+          zoneId: mission.zoneId, untilTurn: turn + 30, level,
+          baseIds: applied.baseIds, priors: applied.priors });
+        detail = '二重スパイと架空編制により、敵の脅威推定を方面ごと動かした見込みです（詳細偵察で裏を取られれば破れます）。';
+      } else {
+        applyDeception(state, mission, base);
+        detail = '偽の集結・無線工作により、敵の守備推定を一時的に膨らませた見込みです。';
+      }
     } else recordMissionIntel(state, mission, base, confidence, falseReport);
     if (net) net.strength = clamp(net.strength + 4, 0,
       isHardHomeland(base) && !isPearlCover(state, mission.side, base) ? 12 : 100); // 使うほど育つ（本土は骨格上限）
@@ -1234,6 +1619,8 @@
         : ['garrison', 'dockyard', 'tech', 'supply'];
       let type = cycle[(turn + side.charCodeAt(0)) % cycle.length];
       if (war && pick.odds.strength >= 40 && pick.odds.coop >= 0.5 && rng() < 0.08) type = 'sabotage';
+      if (war && ag.level >= 3 && pick.odds.strength >= 40 && rng() < 0.05
+        && feintFleetNear(state, side, pick.b)) type = 'deceptionStrategic';
       startMission(state, side, type, pick.b.id);
     });
   }
@@ -1270,20 +1657,29 @@
       target,
       system: CIPHER_SYSTEM[target],
       priority: ag.priority.includes(target),
+      alertRisk: alertBandOf(intel.defense[target]?.alert || 0),
       streams: STREAMS.map((stream) => {
         const e = intel.crypto[side][target][stream];
         const level = effOf(e);
-        return { stream, label: STREAM_LABELS[stream], a: e.a, b: e.b, level,
-          cap: cryptoCap(side, target, stream, year), stage: STAGE_LABELS[stageOf(level)] };
+        const shared = sharedCryptoLevel(state, side, target, stream);
+        return { stream, label: STREAM_LABELS[stream], a: e.a, b: e.b, level, shared,
+          cap: cryptoCap(side, target, stream, year), stage: STAGE_LABELS[stageOf(shared)] };
       })
     })).sort((x, y) => Math.max(...y.streams.map((s) => s.level)) - Math.max(...x.streams.map((s) => s.level)));
     return { level: ag.level, maxLevel: AGENCY_MAX[side] ?? 5, assigned: ag.assigned, slots: AGENCY_SLOTS[ag.level],
-      priority: [...ag.priority], defense: { ...intel.defense[side] },
+      priority: [...ag.priority],
+      defense: { ...intel.defense[side], alert: undefined,
+        alertBand: alertBandOf(intel.defense[side]?.alert || 0) },
+      cover: intel.cover[side] === true,
+      deceptions: intel.deceptions.filter((d) => d.side === side).map((d) => ({
+        target: d.target, zoneLabel: zoneLabelOf(d.zoneId),
+        remainTurns: Math.max(0, d.untilTurn - (state.currentTurn || 1)) })),
       system: CIPHER_SYSTEM[side], rows };
   }
   global.SolomonIntelligence = {
     STREAMS, STREAM_LABELS, CIPHER_SYSTEM, AGENCY_COST, AGENCY_SLOTS, AGENCY_MAX, STAGE_LABELS, cipherSystemOf,
-    cryptoCap, ensureIntelligence, cryptoLevel, estimateCryptoLevel, stageOf,
+    cryptoCap, ensureIntelligence, cryptoLevel, sharedCryptoLevel, shareRate,
+    estimateCryptoLevel, stageOf, alertBandOf, coverAction, feintFleetNear,
     setAgencyLevel, setPriority, defenseAction, processIntelligenceTurn, summaryFor,
     MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor
   };
