@@ -2406,10 +2406,15 @@
 
       // 迎撃判断への個性: 攻勢意欲で上がり、慎重さ・反応遅延で下がる
       const personality = aiPersonality(strategicState, side, { eraYear });
+      // 作戦予告入力: 解読度から導く兆候で迎撃へ回りやすくなる
+      // （迎撃先は発見済み接触の最終確認位置のみ。真の目標は読まない）
+      const warningBonus = nearbyEnemy
+        ? (global.SolomonIntelligence?.operationWarningFor?.(strategicState, side, nearbyEnemy.ef.owner)?.interceptBonus || 0)
+        : 0;
       const interceptProb = Math.max(0.15, Math.min(0.85, 0.55
         + personality.aggression * 0.18 - personality.caution * 0.12
         - Math.max(0, personality.reactionDelay - 1) * 0.07
-        + personality.decisive * 0.06));
+        + personality.decisive * 0.06 + warningBonus));
       if (nearbyEnemy && !destStormy(nearbyEnemy.ef.lat, nearbyEnemy.ef.lon) && rngRandom() < interceptProb) {
         f.dockedBaseId = null;
         f.waypoints = global.SolomonSeaRoute?.buildSeaWaypoints([f.lat,f.lon],[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]) || [[nearbyEnemy.ef.lat,nearbyEnemy.ef.lon]];
@@ -2504,6 +2509,16 @@
     const logi = getLogi(), turn = strategicState?.currentTurn || 1, out = [];
     // 推定隻数にも同じ偏りを1回だけ掛ける（艦種誤認・推定誤差とは別層）
     const biasMul = aiEstimateBiasMul(aiPersonality(strategicState, side));
+    // 作戦予告入力: 解読度に応じ発見済み接触の脅威推定を上乗せする
+    // （所有者ごとに1回だけ計算。未発見艦隊は接触に出ない）
+    const warningMulByOwner = {};
+    const warningMulOf = (owner) => {
+      if (!(owner in warningMulByOwner)) {
+        warningMulByOwner[owner] = global.SolomonIntelligence
+          ?.operationWarningFor?.(strategicState, side, owner)?.threatMul || 1;
+      }
+      return warningMulByOwner[owner];
+    };
     (strategicState?.fleets || []).forEach((ef) => {
       if (ef.owner === side || logi.isAlliedFaction?.(ef.owner, side)) return;
       if (ownerFilter && ef.owner !== ownerFilter) return;
@@ -2516,7 +2531,7 @@
       const freshness = intel.visible && age <= 0 ? 1 : (logi.intelFreshnessWeight ? logi.intelFreshnessWeight(age) : 0);
       if (freshness <= 0) return;
       out.push({ owner: ef.owner, lat: intel.lastLat, lon: intel.lastLon,
-        estCount: Math.max(1, intel.estimatedCount || 1) * freshness * biasMul, freshness, visible: Boolean(intel.visible) && age <= 0 });
+        estCount: Math.max(1, intel.estimatedCount || 1) * freshness * biasMul * warningMulOf(ef.owner), freshness, visible: Boolean(intel.visible) && age <= 0 });
     });
     return out;
   }

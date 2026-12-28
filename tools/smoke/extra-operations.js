@@ -3920,6 +3920,183 @@ try {
     JSON.stringify(wtSlow.pendingWatchReports));
 } catch (e) { check('諜報戦第4段階回帰', false, e.stack); }
 
+console.log('[諜報戦の残り2026-12-29] 回帰');
+try {
+  const intelR = globalThis.SolomonIntelligence;
+  const stR = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelR.ensureIntelligence(stR);
+  intelR.setAgencyLevel(stR, 'JP', 5);
+  const baseR = (id) => stR.bases.find((b) => b.id === id);
+  // A: 構築免除（技術・戦術級欺瞞は網なしでも運用、戦略級は構築のまま）
+  delete stR.intelligence.networks.JP['AU|zone_tasman'];
+  const rTechExempt = intelR.startMission(stR, 'JP', 'tech', 'sydney');
+  intelR.cancelMission(stR, 'JP', rTechExempt.mission?.id);
+  globalThis.SolomonHistorical.setPair(stR, 'JP', 'CN', { alignment: 'hostile', war: true });
+  const rDecExempt = intelR.startMission(stR, 'JP', 'deception', 'nanjing');
+  intelR.cancelMission(stR, 'JP', rDecExempt.mission?.id);
+  const rStratBuild = intelR.startMission(stR, 'JP', 'deceptionStrategic', 'sydney');
+  check('諜報戦の残りA: 技術・戦術級欺瞞は構築免除、戦略級は構築のまま',
+    rTechExempt.ok && !rTechExempt.building && rTechExempt.buildExempt
+    && rTechExempt.mission.phase === 'run'
+    && rDecExempt.ok && !rDecExempt.building && rDecExempt.mission.phase === 'run'
+    && (!rStratBuild.ok || rStratBuild.building),
+    JSON.stringify({ rTechExempt: rTechExempt.ok, rDecExempt: rDecExempt.ok, rStratBuild }));
+  if (rStratBuild.ok) intelR.cancelMission(stR, 'JP', rStratBuild.mission.id);
+  // A: 占領ショック（段階化・30ターン再適用なし・占領者側は無傷）
+  stR.intelligence.networks.JP['UK|zone_malacca'] = { target: 'UK', zoneId: 'zone_malacca', strength: 40, lastUsedTurn: 1 };
+  stR.intelligence.networks.US['UK|zone_malacca'] = { target: 'UK', zoneId: 'zone_malacca', strength: 40, lastUsedTurn: 1 };
+  stR.intelligence.networks.UK['JP|zone_malacca'] = { target: 'JP', zoneId: 'zone_malacca', strength: 40, lastUsedTurn: 1 };
+  stR.intelligence.networks.US['JP|zone_philippines'] = { target: 'JP', zoneId: 'zone_philippines', strength: 35, lastUsedTurn: 1 };
+  const shock1 = intelR.applyOccupationShock(stR, baseR('singapore'), 'UK', 'JP', [], 'JP');
+  const shock2 = intelR.applyOccupationShock(stR, baseR('penang'), 'UK', 'JP', [], 'JP');
+  const manila = baseR('manila') || stR.bases.find((b) => b.zoneId === 'zone_philippines');
+  intelR.applyOccupationShock(stR, manila, 'US', 'JP', [], 'JP');
+  check('諜報戦の残りA: 占領ショックは協力で段階化・再適用間隔あり',
+    stR.intelligence.networks.US['UK|zone_malacca'].strength === 20
+    && stR.intelligence.networks.UK['JP|zone_malacca'].strength === 20
+    && stR.intelligence.networks.JP['UK|zone_malacca'].strength === 40
+    && shock1.length >= 2 && shock2.length === 0
+    && stR.intelligence.networks.US['JP|zone_philippines'].strength === 26.2,
+    JSON.stringify({ shock1, shock2, manila: manila?.id }));
+  // A+B: 同盟国圏の検出と共有摩擦（共有率半減・期限切れで回復）
+  globalThis.SolomonHistorical.setPair(stR, 'JP', 'TH', { alignment: 'ally', war: false });
+  const oddsSphere = intelR.missionOdds(stR, 'JP', 'garrison', baseR('singapore'));
+  const shareBefore = intelR.effectiveShareRate(stR, 'JP', 'TH', 1944);
+  stR.intelligence.shareFriction['JP-TH'] = (stR.currentTurn || 1) + 30;
+  const shareDuring = intelR.effectiveShareRate(stR, 'JP', 'TH', 1944);
+  stR.intelligence.shareFriction['JP-TH'] = (stR.currentTurn || 1) - 1;
+  const shareAfter = intelR.effectiveShareRate(stR, 'JP', 'TH', 1944);
+  const intelSrcR = fs.readFileSync(path.join(root, 'game/intelligence-war.js'), 'utf8');
+  check('諜報戦の残りA: 同盟国圏検出と発覚摩擦（共有×0.7・再編24ターン）',
+    oddsSphere.alliedSphere.includes('TH')
+    && Math.abs(shareDuring - shareBefore * 0.7) < 1e-9 && shareAfter === shareBefore
+    && intelSrcR.includes('frictionAllies.length ? 24 : 12')
+    && intelSrcR.includes('intel.shareFriction'),
+    JSON.stringify({ alliedSphere: oddsSphere.alliedSphere, shareBefore, shareDuring, shareAfter }));
+  // B: 協力基盤の相手別化と旧形式低下の移行（相手Aの報復が相手Bに効かない）
+  const stCoop = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelR.ensureIntelligence(stCoop);
+  stCoop.intelligence.cooperation.JP = { zone_china_inland: 40 };
+  intelR.ensureIntelligence(stCoop);
+  const nanjingC = stCoop.bases.find((b) => b.id === 'nanjing');
+  const coopCn = intelR.cooperationOf(stCoop.intelligence, 'JP', nanjingC, 'CN');
+  const coopCcp = intelR.cooperationOf(stCoop.intelligence, 'JP', nanjingC, 'CCP');
+  check('諜報戦の残りB: 協力基盤は陣営×相手×海域（上書き・旧形式移行）',
+    intelR.coopBaseOf('JP', 'CN', 'zone_china_inland') === 0.65
+    && intelR.coopBaseOf('JP', 'CCP', 'zone_china_inland') === 0.45
+    && intelR.coopBaseOf('JP', 'UK', 'zone_malacca') === 0.65
+    && stCoop.intelligence.cooperation.JP['CN|zone_china_inland'] === 40
+    && !stCoop.intelligence.cooperation.JP.zone_china_inland
+    && coopCn < 0.65 && coopCcp === 0.45,
+    JSON.stringify({ coopCn, coopCcp, coop: stCoop.intelligence.cooperation.JP }));
+  // B: 研究加速（技術偵察成功で自軍同分野研究へ上限付き加算）
+  const stBoost = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stBoost.eraYear = 1944; // 年代・前提条件を満たす候補で加速を確認する
+  intelR.ensureIntelligence(stBoost);
+  intelR.setAgencyLevel(stBoost, 'JP', 5);
+  const defsJp = globalThis.SolomonTechTree.TECH_TREE_DEFS.JP;
+  const pickNode = (defs, tabs) => defs.find((n) => tabs.includes(n.tab)
+    && n.requiredDays >= 200 && !n.effect?.nukeUnlocked && (n.minYear || 0) <= 1944
+    && !(stBoost.factions.JP.unlockedTechs || []).includes(n.key));
+  const ownNodes = [pickNode(defsJp, ['naval', 'weapon_naval']), pickNode(defsJp, ['army', 'weapon_army']),
+    pickNode(defsJp, ['air', 'weapon_air']), pickNode(defsJp, ['science'])].filter(Boolean);
+  ownNodes.forEach((n) => (n.prereq || []).forEach((pk) => {
+    if (!stBoost.factions.JP.unlockedTechs.includes(pk)) stBoost.factions.JP.unlockedTechs.push(pk);
+  }));
+  stBoost.factions.JP.activeResearchKeys = ownNodes.map((n) => n.key);
+  stBoost.factions.JP.techProgress = {};
+  ownNodes.forEach((n) => { stBoost.factions.JP.techProgress[n.key] = 0; });
+  // CNのツリー基礎はUS側のため、対象ノードはUS定義から選ぶ
+  stBoost.factions.CN.activeResearchKeys = [globalThis.SolomonTechTree.TECH_TREE_DEFS.US
+    .find((n) => ['naval', 'weapon_naval'].includes(n.tab) && n.requiredDays >= 200)?.key].filter(Boolean);
+  let boosted = false;
+  for (let i = 0; i < 80 && !boosted; i++) {
+    const m = stBoost.intelligence.missions.find((x) => x.side === 'JP' && x.type === 'tech');
+    if (!m) {
+      const r = intelR.startMission(stBoost, 'JP', 'tech', 'nanjing');
+      if (!r.ok) break;
+      r.mission.resolveTurn = stBoost.currentTurn + 1;
+    } else m.resolveTurn = stBoost.currentTurn + 1;
+    stBoost.currentTurn++;
+    intelR.processIntelligenceTurn(stBoost, [], 'JP');
+    boosted = ownNodes.some((n) => (stBoost.factions.JP.techProgress[n.key] || 0) > 0);
+  }
+  const boostTotal = ownNodes.reduce((a, n) => a + (stBoost.factions.JP.techProgress[n.key] || 0), 0);
+  check('諜報戦の残りB: 技術偵察成功で研究加速（上限付き・報告文に明記）',
+    boosted && boostTotal >= 1 && boostTotal <= 15
+    && Object.values(stBoost.intelligence.techBoost.JP.byNode).every((v) => v <= 30)
+    && stBoost.intelligence.techReports.JP.some((r) => r.text.includes('参考になりました')),
+    JSON.stringify({ boosted, boostTotal, reports: stBoost.intelligence.techReports.JP }));
+  // B: AI作戦予告入力（解読度だけから導く・平時は中立・接触推定へ反映）
+  const stWarn = world.createStrategicScenarioState('long_1935_01_01', 'US');
+  intelR.ensureIntelligence(stWarn);
+  stWarn.eraYear = 1944; stWarn.eraMonth = 6;
+  const warnPeace = intelR.operationWarningFor(stWarn, 'US', 'JP');
+  globalThis.SolomonHistorical.setPair(stWarn, 'US', 'JP', { alignment: 'hostile', war: true });
+  stWarn.intelligence.crypto.US.JP.ops = { a: 100, b: 70 };
+  const warn3 = intelR.operationWarningFor(stWarn, 'US', 'JP');
+  stWarn.intelligence.crypto.US.JP.ops = { a: 100, b: 10 };
+  stWarn.intelligence.crypto.US.JP.aux = { a: 100, b: 50 };
+  const warnAux = intelR.operationWarningFor(stWarn, 'US', 'JP');
+  const aiR = globalThis.SolomonStrategicAI;
+  const jpFleet = stWarn.fleets.find((f) => f.owner === 'JP');
+  jpFleet.dockedBaseId = null;
+  jpFleet.intel = jpFleet.intel || {};
+  jpFleet.intel.US = { visible: true, everSpotted: true, lastLat: jpFleet.lat, lastLon: jpFleet.lon,
+    lastTurn: stWarn.currentTurn || 1, estimatedCount: 5 };
+  const contactAux = aiR.estimatedEnemyFleetContacts(stWarn, 'US', 'JP')
+    .find((c) => Math.abs(c.lat - jpFleet.lat) < 0.01);
+  stWarn.intelligence.crypto.US.JP.ops = { a: 100, b: 70 };
+  const contactWarn = aiR.estimatedEnemyFleetContacts(stWarn, 'US', 'JP')
+    .find((c) => Math.abs(c.lat - jpFleet.lat) < 0.01);
+  const aiSrcR = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  check('諜報戦の残りB: AI作戦予告入力（段階係数・補助系統・迎撃配線）',
+    warnPeace.threatMul === 1 && warnPeace.interceptBonus === 0
+    && warn3.stage === 3 && warn3.threatMul === 1.20 && warn3.interceptBonus === 0.09
+    && warnAux.threatMul === 1.05 && warnAux.interceptBonus === 0.03
+    && contactAux && contactWarn && contactWarn.estCount > contactAux.estCount
+    && aiSrcR.includes('operationWarningFor') && aiSrcR.includes('warningBonus'),
+    JSON.stringify({ warnPeace, warn3, warnAux, contactAux, contactWarn }));
+  // 監査2026-12-29: 旧形式協力低下が実セーブ往復でも移行される（キー順序不問）
+  const saveApiR = globalThis.SolomonStrategicSave;
+  const stLegacy = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelR.ensureIntelligence(stLegacy);
+  stLegacy.intelligence.cooperation.JP = { zone_china_inland: 40, 'CN|zone_china_inland': 10 };
+  const restoredLegacy = saveApiR.importStrategicSaveData(
+    JSON.stringify(JSON.parse(saveApiR.exportStrategicSaveData(stLegacy))));
+  check('諜報戦の残り監査: 旧形式協力低下が実セーブ往復で移行される',
+    restoredLegacy.intelligence.cooperation.JP['CN|zone_china_inland'] === 40
+    && !restoredLegacy.intelligence.cooperation.JP.zone_china_inland,
+    JSON.stringify(restoredLegacy.intelligence.cooperation.JP));
+  // 監査2026-12-29: 機関Lv低下でも進行中任務は完了まで残る
+  const stLv = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelR.ensureIntelligence(stLv);
+  intelR.setAgencyLevel(stLv, 'JP', 5);
+  ['sydney', 'manila', 'singapore', 'hong_kong'].forEach((id) => {
+    intelR.startMission(stLv, 'JP', 'tech', id);
+  });
+  const missionsBeforeLv = stLv.intelligence.missions.filter((m) => m.side === 'JP').length;
+  stLv.intelligence.agencies.JP.level = 0;
+  intelR.summaryFor(stLv, 'JP');
+  check('諜報戦の残り監査: 機関Lv低下でも進行中任務は消えない',
+    missionsBeforeLv >= 3
+    && stLv.intelligence.missions.filter((m) => m.side === 'JP').length === missionsBeforeLv,
+    JSON.stringify({ missionsBeforeLv,
+      after: stLv.intelligence.missions.filter((m) => m.side === 'JP').length }));
+  // 監査2026-12-29: 同盟内移転では占領ショックが起きない
+  const stAllyShock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelR.ensureIntelligence(stAllyShock);
+  stAllyShock.intelligence.networks.JP['UK|zone_malacca'] =
+    { target: 'UK', zoneId: 'zone_malacca', strength: 40, lastUsedTurn: 1 };
+  globalThis.SolomonHistorical.setPair(stAllyShock, 'UK', 'US', { alignment: 'ally', war: false });
+  const allyShock = intelR.applyOccupationShock(stAllyShock,
+    stAllyShock.bases.find((b) => b.id === 'singapore'), 'UK', 'US', [], 'JP');
+  check('諜報戦の残り監査: 同盟内移転では占領ショックが起きない',
+    allyShock.length === 0
+    && stAllyShock.intelligence.networks.JP['UK|zone_malacca'].strength === 40,
+    JSON.stringify(allyShock));
+} catch (e) { check('諜報戦の残り2026-12-29回帰', false, e.stack); }
+
 console.log('[全体点検2026-12-29] 回帰');
 try {
   const C = globalThis.SolomonConstants;

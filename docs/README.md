@@ -398,3 +398,5 @@
 - [watchpost-geometry-audit-2026-12-28.md](watchpost-geometry-audit-2026-12-28.md)
 
 - [overall-audit-2026-12-29.md](overall-audit-2026-12-29.md)
+- [intelligence-remaining-implementation-2026-12-29.md](intelligence-remaining-implementation-2026-12-29.md)
+- [intelligence-remaining-audit-2026-12-29.md](intelligence-remaining-audit-2026-12-29.md)
