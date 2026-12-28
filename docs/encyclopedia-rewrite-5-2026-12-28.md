@@ -49,3 +49,12 @@
 - push対象は未push分（本書き直し5件＋前回残りの記録追記）。`package-lock.json`・`node_modules`・WebP原本・内容不変のmanifest・SVGは対象外。`.github/workflows/smoke-test.yml` は作業コピーとGitHub側で乖離している既知の差分のため含めない。
 - push直前にスモーク全合格とESLintクリーン（`npm install` 後 `eslint data game map ui tools`）を再確認する。シード再現性の揺れが出た場合は再実行で切り分ける。
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する（確認できなければ未確認と明記）。
+
+## push結果（2026-12-28）
+
+- コミット `a2d0a4128db15be76f876bfcd563c4d6fc85ee70`（main、承認カード承認済み）。メッセージ：「兵器図鑑解説の書き直し5件（大和型・鳳翔1944年型・妙高型・古鷹型・長門型）」。
+- push前にGitHub main先頭が `a05018f` のままであることを確認し、競合なし。push対象は8ファイル（変更7＋新規1）：`data/ships-jp.js`、`ui/weapon-episodes.js`、`tools/smoke/extra-encyclopedia.js`、`index.html`、`strategic.html`、`docs/README.md`、前回残りの `docs/lexington-episode-fix-2026-12-28.md` のpush結果追記、新規の本記録1件。対象はリモート `a05018f` とのblob SHA照合で全件差分（本記録はリモート不在）を確認した。`package-lock.json`・`node_modules`・WebP原本91枚・内容不変のmanifest・SVGは対象外で、`.github/workflows/smoke-test.yml` は作業コピーとGitHub側で乖離している既知の差分のため含めていない。
+- push後、main先頭が `a2d0a41` になっていることを読み戻して確認した。新バージョンは `v=20261228-my6r2u5z`、374拠点、カタログ全1,230件、登録総数91枚。
+- 検証（push直前に再実行）: `npm install` 後 `eslint data game map ui tools` でESLintクリーン、スモーク全セクション合格（「全て合格」、実時間約3分5秒。シード再現性の揺れなし）。
+- 公開確認: 公開ページ（strategic.html）は応答しスタート画面が表示されるが、取得コピー（2026-12-28 03:51 UTC取得、push前）にバージョン文字列が含まれないため、新バージョン `v=20261228-my6r2u5z` の配信そのものは未確認。再読み込みで新版になるはず。CI緑化も、Actions結果の読み取り手段がこの経路にないため未確認。GitHub側のCI表示で確認をお願いする。実機・実ブラウザでの目視確認と実プレイでの読み味も未確認。
+- 未pushで残るもの: 本記録のpush結果追記（この節）のみが作業コピー側に残る（次回pushに含められる）。

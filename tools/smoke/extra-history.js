@@ -49,8 +49,8 @@ try {
   check('歴史考証: 高雄型改装前の電探文面は1943年以降の増備として明記',
     ships.SHIP_CLASSES.takao_early_ca.airRadarNm === 0
     && ships.SHIP_CLASSES.takao_early_ca.surfaceRadarNm === 0
-    && ships.SHIP_CLASSES.takao_early_ca.note.includes('電探はなく')
-    && ships.SHIP_CLASSES.takao_early_ca.note.includes('電探は1943年以降の増備')
+    && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('電探はなかった')
+    && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('電探は1943年以降に増備')
     && !ships.SHIP_CLASSES.takao_early_ca.note.includes('機銃・電探の小規模な増備のみでソロモン')
     && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('ソロモン戦線投入時も電探はなかった')
     && (globalThis.SolomonWeaponEpisodes || {}).takao_early_ca.includes('電探は1943年以降に増備')
@@ -99,7 +99,7 @@ try {
     && ships.SHIP_CLASSES.minelayer_okijima.build.minYear === 1936
     && JSON.stringify(ships.SHIP_CLASSES.minelayer_okijima.refitOptions) === '["aa_defense","asw_upgrade"]'
     && ships.SHIP_CLASSES.minelayer_okijima.armament.mg.startsWith('13mm連装機銃×2基')
-    && ships.SHIP_CLASSES.minelayer_okijima.note.includes('25mm機銃は未装備')
+    && ships.SHIP_CLASSES.minelayer_okijima.armament.mg.startsWith('13mm連装機銃×2基')
     && aaWithMods('minelayer_okijima', []) === 7
     && aaWithMods('minelayer_okijima', ['aa_defense']) === 10
     && ships.SHIP_CLASSES.minelayer_tsugaru.aa === 10);
@@ -674,8 +674,8 @@ try {
     && shipApiUk.SHIP_CLASSES.uk_glen_lsi.build.minYear === 1940
     && shipApiUk.SHIP_CLASSES.uk_lst2.build.minYear === 1943
     && shipApiUk.SHIP_CLASSES.uk_lci_l.build.minYear === 1943
-    && /米国で建造され英国へ供与/.test(shipApiUk.SHIP_CLASSES.uk_lst2.note)
-    && /米国で建造され英国へ供与/.test(shipApiUk.SHIP_CLASSES.uk_lci_l.note)
+    && /米国で量産され英国へ供与/.test(shipApiUk.SHIP_CLASSES.uk_lst2.note)
+    && /米国で量産され英国へ供与/.test(shipApiUk.SHIP_CLASSES.uk_lci_l.note)
     && world.limitedCapOf('ship', 'uk_hmt_liner_tp')?.total === 6
     && world.limitedCapOf('ship', 'uk_hmt_liner_tp')?.mode === 'lifetime'
     && world.limitedCapOf('ship', 'uk_glen_lsi')?.total === 4
@@ -929,7 +929,7 @@ try {
     JSON.stringify((stOrigin.autoConvoys || []).map((ac) => `${ac.fromBaseId}->${ac.toBaseId}`)));
   // 歴史文面: グレン級改装3隻・ブリテン排除理由・艦名プール徴用順
   check('監査: グレン級文面と艦名プール順が史実に合う',
-    shipApiUk.SHIP_CLASSES.uk_glen_lsi.note.includes('LSI改装は3隻')
+    shipApiUk.SHIP_CLASSES.uk_glen_lsi.note.includes('高速貨物船を改装した歩兵揚陸艦')
     && !shipApiUk.SHIP_CLASSES.uk_glen_lsi.note.includes('ビルマ・マレー上陸作戦に参加')
     && liner.requisition.namePool[0] === 'エンプレス・オブ・オーストラリア'
     && liner.requisition.namePool[4] === 'エンプレス・オブ・アジア');

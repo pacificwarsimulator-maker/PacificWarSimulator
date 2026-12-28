@@ -357,7 +357,7 @@
       armament: { main: '20.3cm連装砲×4基(8門、1942年撤去)', aaGun: '12.7cm単装高角砲×12基(12門)', mg: '12.7mm機銃' } },
     yorktown_cv: { aa: 16, maxKt: 32, refitOptions: ['aa_1943', 'aa_1944'],
       armament: { mg: '28mm四連装×4・12.7mm機銃×24挺' } },
-    wasp_cv: { aa: 16, maxKt: 29, refitOptions: ['aa_1944'], note: '条約枠内で建造された中型正規空母。史実では1942年9月に沈没したが、存続した場合の仮想改装として1944年型対空増備を許可する。', armament: { mg: '28mm四連装×4・12.7mm機銃' } },
+    wasp_cv: { aa: 16, maxKt: 29, refitOptions: ['aa_1944'], note: '条約制限下でヨークタウン級を縮小した中型空母。マルタへ戦闘機を輸送し、ガダルカナル支援中に沈没した。', armament: { mg: '28mm四連装×4・12.7mm機銃' } },
     independence_cvl: { aa: 22, airCap: 34, refitOptions: [],
       armament: { main: 'なし', aaGun: '40mm四連装×2基・連装×8基(計26門)', mg: '20mm機銃' } },
     saipan_cvl: { armament: { main: 'なし', aaGun: '40mm四連装×10基(40門)', mg: 'なし' } },
@@ -411,7 +411,7 @@
     // 建造不可・訓練艦として残す（2026-12-25 判断4。建造不可は
     // strategic-world の NO_NEW_BUILD_SHIPS が正本で、既存艦はそのまま残る）。
     wyoming_bb: { aa: 9, surfaceRadarNm: 16, airRadarNm: 60, refitOptions: ['aa_1943', 'aa_1944'],
-      note: '史実では1930年ロンドン条約で非武装化され1931年に練習艦化、1944年に対空訓練艦となった。新規建造はできず、訓練艦として残る（諸元は練習艦化前の姿）。既に配備されている艦はそのまま運用できる。',
+      note: '主砲を残した練習艦化前の姿。史実では条約により練習・対空訓練艦へ転じ、太平洋戦争の前線には出なかった。',
       armament: { aaGun: '12.7cm単装副砲×12門・7.6cm単装高角砲', mg: '12.7mm機銃' },
       weaponLabels: { mg1: '1・2番30.5cm連装砲', mg2: '3・4番30.5cm連装砲', mg3: '5番30.5cm連装砲', mg4: '6番30.5cm連装砲' } },
     pensacola_ca: { aa: 10, refitOptions: ['aa_1943', 'aa_1944'],
@@ -472,18 +472,18 @@
     // ウォースパイト型は1942年解禁のため1942年中間増備は付かず、基礎に
     // 1942年増備（20mm）を含む扱い。レパルス型だけ1941年解禁で中間増備が付く。
     uk_queen_elizabeth_bb: { aa: 31, surfaceRadarNm: 16, airRadarNm: 50,
-      note: '15インチ砲8門。クイーン・エリザベス／ヴァリアントの大改装後形態で、11.4cm連装両用砲×10基化されている。1944〜45年東洋艦隊で作戦した2隻の形態で、生涯2隻まで（ヴァリアントは1942〜43年にもインド洋にいたが、その派遣はこの形態の入手窓に含めない）。',
+      note: '大改装で両用砲化されたクイーン・エリザベスとヴァリアント。アレクサンドリアで着底した後に東洋艦隊へ回った。',
       armament: { aaGun: '11.4cm連装両用砲×10基(20門)・八連装ポンポン×4基', mg: '20mm機銃' },
       weaponLabels: { sec_p: '11.4cm連装両用砲×5基・ポンポン砲（左舷）', sec_s: '11.4cm連装両用砲×5基・ポンポン砲（右舷）' } },
     uk_warspite_bb: { aa: 17, surfaceRadarNm: 16, airRadarNm: 50,
-      note: 'ウォースパイト単艦の形態。大改装が早かったため11.4cm両用砲化されず、15.2cm副砲8門と10.2cm連装高角砲×4基を残した。1942年東洋艦隊旗艦で、生涯1隻まで。存続した場合の仮想改装として1944年型対空増備を許可する。',
+      note: '大改装が早く両用砲化されず副砲を残したウォースパイト。東洋艦隊旗艦としてインド洋へ進出した1942年の姿。',
       armament: { aaGun: '15.2cm単装副砲×8門・10.2cm連装高角砲×4基(8門)・八連装ポンポン砲', mg: '20mm機銃' },
       weaponLabels: { sec_p: '10.2cm連装高角砲×2基・ポンポン砲（左舷）', sec_s: '10.2cm連装高角砲×2基・ポンポン砲（右舷）' } },
     uk_renown_bc: { aa: 30, surfaceRadarNm: 16, airRadarNm: 50,
-      note: '大改装後のレナウン単艦の形態（11.4cm連装両用砲×10基・電探装備）。1944〜45年東洋艦隊で作戦し、生涯1隻まで。',
+      note: '大改装で上部構造と対空兵装を一新したレナウン。姉妹艦レパルスを失った後も高速艦として各地を駆けた。',
       armament: { aaGun: '11.4cm連装両用砲×10基(20門)・八連装ポンポン×3基', mg: '20mm機銃' } },
     uk_repulse_bc: { aa: 13, surfaceRadarNm: 8, airRadarNm: 0,
-      note: 'レパルス単艦の1941年形態。部分的改装のみで11.4cm両用砲化されず、対空・電探とも大改装後のレナウンに大幅に劣る。1941年Z部隊としてプリンス・オブ・ウェールズとともにシンガポールへ進出しマレー沖で沈没した。生涯1隻までで、存続した場合は1942年中間増備・1944年型の仮想改装を許可する。',
+      note: '部分的改装のみで対空・電探が姉妹艦に劣った1941年のレパルス。Z部隊として出撃しマレー沖で沈んだ。',
       armament: { aaGun: '10.2cm高角砲・八連装ポンポン砲', mg: '20mm機銃・12.7mm機銃' },
       weaponLabels: { sec_p: '10.2cm高角砲・ポンポン砲（左舷）', sec_s: '10.2cm高角砲・ポンポン砲（右舷）' } },
     uk_revenge_bb: { aa: 12, note: '旧式15インチ戦艦4隻が1941年末に極東派遣へ回され、1942〜43年東洋艦隊Force Bとしてインド洋護衛に従事',
@@ -496,10 +496,10 @@
     // 到達値がコロッサス級・ユニコーンを上回る逆転になるためで、ワスプ・
     // イーグルへの仮想改装許可とは分ける。
     uk_hermes_cv: { refitOptions: [], torpedoDefense: 1 },
-    uk_eagle_cv: { note: '戦艦改装空母。1937年に極東へ再派遣され、1942年インド洋・地中海で船団護衛に従事して沈没した。存続した場合の仮想改装として1944年型対空増備を許可する。' },
+    uk_eagle_cv: { note: 'チリ向け戦艦から改装された初期空母。地中海・大西洋で船団護衛を担い、マルタ救援作戦で沈没した。' },
     uk_attacker_cve: { aa: 14, airCap: 24, refitOptions: [],
       armament: { aaGun: '40mm連装×4基(8門)', mg: '20mm機銃' } },
-    uk_ruler_cve: { aa: 16, note: '米ボーグ級後期型の供与艦。アミーア・ベガム等が1944〜45年東洋・英太平洋艦隊で護衛・対地支援',
+    uk_ruler_cve: { aa: 16, note: '米カサブランカ級を供与された英護衛空母。アミーア・ベガム等が東洋で護衛・航空機輸送・対地支援を担った。',
       armament: { main: '12.7cm単装両用砲×2基(2門)', aaGun: '主砲兼対空両用・40mm連装×8基(16門)', mg: '20mm機銃' } },
     uk_illustrious_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
     uk_indomitable_cv: { aa: 24, armament: { mg: '40mm八連装ポンポン×6基・20mm機銃' } },
@@ -546,7 +546,7 @@
       weaponLabels: { sec_ap: '40mm・20mm機銃', sec_as: '40mm・20mm機銃' } },
     juneau_cl: { weaponLabels: { sec_p: '40mm・20mm機銃', sec_s: '40mm・20mm機銃' } },
     oakland_cl: { refitOptions: [], weaponLabels: { sec_p: '40mm・20mm機銃', sec_s: '40mm・20mm機銃' } },
-    langley_cvl: { aa: 6, note: '米海軍最初の空母。1936〜37年に水上機母艦へ改装され飛行甲板前部を撤去した。1935年姿の旧式空母として扱う。',
+    langley_cvl: { aa: 6, note: '給炭艦を改装した米海軍最初の空母。発着艦実験の場となり、後に水上機母艦へ転じた。',
       armament: { main: '12.7cm単装砲×4門', aaGun: 'なし', mg: '12.7mm機銃' },
       weaponLabels: { sec_ap: '12.7mm機銃', sec_as: '12.7mm機銃' } },
     ranger_cv: { aa: 10, surfaceRadarNm: 10, airRadarNm: 65, refitOptions: ['aa_1944'],
@@ -641,9 +641,9 @@
   // game/historical-systems.js の REQUISITIONED_TRANSPORT はここから作る。
   const REQUISITIONED_TRANSPORT_DEFS = {
     JP: { classKey: 'jp_requisitioned_tp', name: '日本徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 10, landing: 2, buoyancy: 34, tonnage: 6000, days: 30, cost: { iron: 20, cement: 10, ammo: 10 }, skilled: 120, crewNeed: 150, fuelUseMul: 1.15,
-      note: '日本の民間貨物船を徴用・傭船した輸送船。老朽不定期船も多い一方、船舶改善助成で新しい高速貨物船も増えつつあった。揚陸艇の扱いには慣れているが、平均像では特設輸送船より小さく、燃料消費も多めである。' },
+      note: '民間貨物船を徴用・傭船した輸送船。老朽船と新しい高速貨物船が混ざり、南方・島嶼作戦の輸送を支えた。' },
     US: { classKey: 'us_requisitioned_tp', name: '米国徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 12, landing: 1, buoyancy: 35, tonnage: 7500, days: 36, cost: { iron: 23, cement: 12, ammo: 12 }, skilled: 138, crewNeed: 180, fuelUseMul: 1.05,
-      note: '米国の民間貨物船を徴用した大型輸送船。船腹そのものは大きいが、1935年時点では第一次大戦期建造の老朽船が多く、整備と艤装に手間取る。後のリバティ船・ビクトリー船のような量産標準船とは別物である。' },
+      note: '民間貨物船を徴用した大型輸送船。船腹は大きいが老朽船が多く、後の量産標準船とは別物だった。' },
     UK: { classKey: 'uk_requisitioned_tp', name: '英国徴用輸送船', speeds: [8, 10, 13], aa: 1, cargo: 12, landing: 1, buoyancy: 35, tonnage: 7000, days: 27, cost: { iron: 20, cement: 10, ammo: 10 }, skilled: 110, crewNeed: 170, fuelUseMul: 1.0,
       note: '英国の定期船・不定期船を徴用した輸送船。世界最大級の商船隊を背景に中型以上の船を揃えやすく、艤装も比較的速い。ただし1隻ごとに大きな船腹を軍へ回すことになる。' },
     NL: { classKey: 'nl_requisitioned_tp', name: '蘭印徴用輸送船', speeds: [9, 11, 14], aa: 1, cargo: 8, landing: 2, buoyancy: 29, tonnage: 5000, days: 24, cost: { iron: 17, cement: 9, ammo: 9 }, skilled: 108, crewNeed: 120, fuelUseMul: 0.92,
@@ -684,7 +684,7 @@
       namePool: ['エンプレス・オブ・オーストラリア', 'エンプレス・オブ・ジャパン',
         'エンプレス・オブ・カナダ', 'エンプレス・オブ・ロシア',
         'エンプレス・オブ・アジア', 'アクィタニア'],
-      note: '大型客船を徴用した高速兵員輸送船。エンプレス・オブ・アジアをはじめとする定期客船は、数千名級の兵員を高速で運べる一方、重装備の揚陸には向かず、燃料消費も大きく、航空優勢のない海域では脆い。徴用できる大型客船の数自体が限られるため生涯6隻までで、沈んだ船の名は戻らない。' },
+      note: '大型客船を徴用した高速兵員輸送船。数千名を速く運べるが重装備の揚陸には向かず、失えば戻らない貴重船だった。' },
     // インド・セイロン・海峡植民地沿岸徴用船（2026-12-26）: インド沿岸・ベンガル湾・
     // セイロン・マレー方面の小型沿岸船を現地で徴用する別枠。通常の英国
     // 徴用輸送船より小さい代わりに船腹引き出しも小さい。徴用できる港は
@@ -696,7 +696,7 @@
       skilled: 90, crewNeed: 80, fuelUseMul: 0.95, minYear: 1939, lifetimeCap: 12, refitOptions: ['aa_defense'],
       allowedBaseIds: ['bombay', 'karachi', 'calcutta', 'madras', 'chittagong',
         'colombo', 'trincomalee', 'penang', 'singapore'],
-      note: 'インド沿岸・ベンガル湾・セイロン・マレー方面で現地徴用する小型沿岸船。浅い港や小規模な港への出入りに向くが、積載は通常の英国徴用輸送船の半分で速力も低い。徴用できるのはボンベイ・カラチ・カルカッタ・マドラス・チッタゴン・コロンボ・トリンコマリー・ペナン・シンガポールの各港のみで、生涯12隻まで。' }
+      note: 'インド沿岸・ベンガル湾・セイロン・マレーで現地徴用された小型沿岸船。浅い港への出入りに重宝したが積載と速力は限られた。' }
   ];
   const requisitionClassFromDef = (owner, def) => mkClass(owner, def.name, 'TP', 'aux', def.speeds,
     [def.aa, 0, def.cargo, def.landing], [def.buoyancy, 0, 0], [0, 0],

@@ -257,7 +257,7 @@ try {
         .some((e) => e.key === 'cn_152mm_coastal')
       && cn152Html.includes('alt="15.2cm沿岸砲（要塞砲）のイラスト"')
       && !cn152Html.includes('搭載機') && !cn152Html.includes('艦により')
-      && cn152Html.includes('呉淞・江陰・虎門要塞の沿岸砲')
+      && cn152Html.includes('呉淞・江陰・虎門要塞に据えられた')
       && !cn203Html.includes('<img')
       && manifest.path('ground', 'cn_203mm_coastal', false) === null);
     // 四五式15cm加農砲の監査回帰: 八九式15cm加農砲（野戦重砲）と混同せず、
@@ -266,7 +266,7 @@ try {
     const type89Html = enc.detailHtml(all.find((e) => e.kind === 'ground' && e.key === 'type89_150mm'));
     check('兵器イラスト: 四五式15cm加農砲と八九式15cm加農砲を混同しない',
       coastal15Html.includes('四五式15cm加農砲（要塞砲）')
-      && coastal15Html.includes('1912年制式の50口径重沿岸砲')
+      && coastal15Html.includes('1912年制式の固定式重沿岸砲')
       && coastal15Html.includes('建造・生産解禁年（ゲーム内）')
       && coastal15Html.includes('1943年')
       && !coastal15Html.includes('機甲部隊の天敵')
@@ -711,9 +711,8 @@ try {
       && !kamikawaHtml.includes('av_kamikawa_fire.svg')
       && kamikawaEntry.year === 1937
       && kamikawaHtml.includes('1937年') && !kamikawaHtml.includes('1935年以前')
-      && kamikawaHtml.includes('川崎汽船の高速貨物船「川型」')
-      && kamikawaHtml.includes('1937年に竣工・徴用')
-      && kamikawaHtml.includes('1941年の改装で射出機1基と水上機12機')
+      && kamikawaHtml.includes('高速貨物船「川型」を改装した特設水上機母艦')
+      && kamikawaHtml.includes('前線に水上機基地を開き')
       && kamikawaHtml.includes('1937〜1942年')
       && kamikawaEntry.spec.airCap === 12 && kamikawaHtml.includes('搭載機（実運用数）') && kamikawaHtml.includes('12機')
       && kamikawaHtml.includes('生涯上限') && kamikawaHtml.includes('4隻')
@@ -1456,6 +1455,29 @@ try {
         && !nagatoE.desc.includes('14cm単装副砲20門'));
     }
 
+    // 兵器解説再精査（2026-12-28）: 全1,230件の冒頭解説にゲーム仕様語
+    // （生涯○隻まで・建造不可・改装でのみ到達・解禁・工期等）を残さず
+    // （鳳翔1944年型の「本作では」は史実との食い違い明記として例外）、
+    // 冒頭解説の重複をなくし、史実誤りの代表例を固定する。
+    {
+      const specWords = ['生涯', '建造不可', '改装でのみ', '解禁', '工期',
+        '入手窓', '仮想改装を許可', '図鑑絵', '図鑑の搭載機数'];
+      const descSet = new Set(all.map((e) => e.desc));
+      const byKeyAll = (k) => all.find((e) => e.key === k);
+      check('兵器図鑑: 再精査で冒頭解説の仕様語と重複がなく史実誤りが直っている',
+        all.every((e) => !specWords.some((w) => e.desc.includes(w)))
+        && descSet.size === all.length
+        && byKeyAll('yamato_1944_bb').desc.includes('武蔵は高角砲増設が間に合わず')
+        && !byKeyAll('yamato_1944_bb').desc.includes('115挺')
+        && byKeyAll('fubuki_dd').episode.includes('エスペランス岬沖の夜戦で沈んだ')
+        && byKeyAll('ki102_b').episode.includes('排気タービンを備えて高高度での迎撃を狙った')
+        && byKeyAll('b17_d').episode.includes('C型になかった尾部銃座を備えて')
+        && byKeyAll('m6_37_spg').desc.includes('ダッジ小型トラック')
+        && byKeyAll('au_sentinel').episode.includes('鋳造車体に2ポンド砲を載せた')
+        && byKeyAll('etorofu_de').name === '択捉型海防艦'
+        && byKeyAll('etorofu_de').desc.includes('量産型海防艦の先駆け'));
+    }
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
@@ -1581,7 +1603,7 @@ try {
       && riverCls.ataka_gunboat.armament.aaGun === '8cm単装高角砲×2門'
       && riverCls.ataka_gunboat.armament.mg.includes('13mm連装機銃')
       && riverCls.ataka_gunboat.gunPower === 9
-      && riverCls.ataka_gunboat.note.includes('826ロングトン')
+      && riverCls.ataka_gunboat.note.includes('長江警備の旗艦を務めた大型河川砲艦')
       && riverCls.uji_gunboat.armament.aaGun === '主砲兼対空両用'
       && riverCls.uji_gunboat.armament.mg.includes('25mm連装機銃×2基(4挺)')
       && riverCls.seta_gunboat.armament.main === '8cm単装高角砲×2門'
@@ -1789,7 +1811,7 @@ try {
       && !b2mHtml.includes('b2m_89_submerged.svg')
       && !b2mHtml.includes('ki3_93_light.svg')
       && b2mHtml.includes('八九式艦上攻撃機')
-      && b2mHtml.includes('複葉三座艦攻・7.7mm機銃2挺・魚雷または800kg爆弾搭載')
+      && b2mHtml.includes('複葉三座の初期艦上攻撃機')
       && b2mHtml.includes('width="1280" height="720"')
       && b2mHtml.includes('class="enc-art enc-art-air"')
       && b2mHtml.includes('alt="八九式艦上攻撃機のイラスト"')
@@ -1860,7 +1882,7 @@ try {
       && !type93CarHtml.includes('type93_armored_car_submerged.svg')
       && !type93CarHtml.includes('type95_hago.svg')
       && type93CarHtml.includes('九三式装甲自動車')
-      && type93CarHtml.includes('海軍陸戦隊用装甲車')
+      && type93CarHtml.includes('上海海軍特別陸戦隊向けに少数生産された六輪装甲自動車')
       && type93CarHtml.includes('width="1280" height="720"')
       && type93CarHtml.includes('class="enc-art enc-art-ground"')
       && type93CarHtml.includes('alt="九三式装甲自動車のイラスト"')
@@ -1885,9 +1907,9 @@ try {
         .includes('<img'));
     const groundTypes93 = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     check('九三式装甲自動車監査: 武装表記・対装甲序列・エピソード採用年と生産数を是正',
-      groundTypes93.type93_armored_car.note.includes('ヴィッカース重機関銃1挺')
-      && groundTypes93.type93_armored_car.note.includes('十一年式軽機関銃4挺')
-      && groundTypes93.type93_armored_car.note.includes('砲は無く')
+      episodes.type93_armored_car.includes('ヴィッカース重機関銃1挺')
+      && episodes.type93_armored_car.includes('十一年式軽機関銃4挺')
+      && episodes.type93_armored_car.includes('砲は無く')
       && type93CarHtml.includes('ヴィッカース重機関銃1挺')
       && groundTypes93.type93_armored_car.hardAttack
         === groundTypes93.type94_tankette.hardAttack
@@ -2021,18 +2043,17 @@ try {
       && !episodes.ki3_93_light.includes('1930年代半ばに配備')
       && airTypes.ki3_93_light.speedKt < airTypes.ki30.speedKt);
     check('八九艦攻監査: 特性機銃表記・エピソード採用年と生産数を是正',
-      airTypes.b2m_89.traitLabel.includes('7.7mm機銃2挺')
-      && airTypes.b2m_89.traitLabel.includes('800kg爆弾')
-      && b2mHtml.includes('7.7mm機銃2挺')
+      airTypes.b2m_89.traitLabel.includes('複葉三座の初期艦上攻撃機')
+      && episodes.b2m_89.includes('800kg爆弾')
+      && b2mHtml.includes('複葉三座の初期艦上攻撃機')
       && episodes.b2m_89.includes('1932年に八九式艦上攻撃機として採用')
       && episodes.b2m_89.includes('計204機')
       && episodes.b2m_89.includes('ブラックバーン社')
       && airTypes.b2m_89.speedKt < airTypes.b4y_96.speedKt
       && airTypes.b4y_96.speedKt < airTypes.kate_12.speedKt);
     check('九一飛行艇監査: 特性武装表記・エピソード運用開始年と生産数を是正',
-      airTypes.h4h_91.traitLabel.includes('7.7mm旋回機銃3挺')
-      && airTypes.h4h_91.traitLabel.includes('250kg爆弾2発')
-      && h4hHtml.includes('7.7mm旋回機銃3挺')
+      airTypes.h4h_91.traitLabel.includes('広域洋上索敵を担う中型双発哨戒飛行艇')
+      && h4hHtml.includes('広域洋上索敵を担う中型双発哨戒飛行艇')
       && episodes.h4h_91.includes('1933年に九一式一号飛行艇として運用が始まり')
       && episodes.h4h_91.includes('計47機')
       && episodes.h4h_91.includes('1937年に製造を終え')
@@ -2058,7 +2079,7 @@ try {
       && !sc.kuma_cl.armament.aaGun.includes('8cm単装高角砲×2')
       && sc.nagara_cl.armament.mg.includes('1930年代改装後')
       && sc.sendai_cl.weaponLabels.sec_p === '13mm連装機銃'
-      && sc.kuma_cl.note.includes('射出機を装備したのは球磨・多摩のみ')
+      && sc.kuma_cl.note.includes('北上・大井は後に重雷装艦へ改装された')
       && sc.yubari_cl.armament.main.includes('単装砲×2基(6門)')
       && sc.agano_cl.airCap === 2
       && sc.agano_cl.armament.main === '15.2cm連装砲×3基(6門)'
@@ -2089,7 +2110,7 @@ try {
       && lCls.torpCount === 12
       && lCls.weaponLabels.mg1 === '8cm単装甲板砲'
       && lCls.weaponLabels.torp === '53cm艦首魚雷発射管(6門)'
-      && lTypeHtml.includes('L4型＝呂六十型が代表')
+      && lTypeHtml.includes('最終型の呂六十型は旧式ながら緒戦の哨戒に投入された')
       && lTypeHtml.includes('1920〜27年に竣工')
       && !lTypeHtml.includes('なお図鑑絵')
       && !lTypeHtml.includes('12cm単装甲板砲')
@@ -2119,7 +2140,7 @@ try {
     const aoCls = globalThis.SolomonShips.SHIP_CLASSES;
     check('高速タンカー監査: 川崎型名称・巡航・初期武装と派生艦の分離',
       aoCls.ao_high_speed.cruiseKt === 16 && aoCls.ao_high_speed.maxKt === 19
-      && aoHtml.includes('1万総トン級') && aoHtml.includes('東亜丸は1934年、神国丸は1940年竣工')
+      && aoHtml.includes('1万総トン級') && aoHtml.includes('東亜丸・神国丸は徴用後')
       && aoHtml.includes('15cm単装砲×2門') && aoHtml.includes('7.6cm単装高角砲×2門')
       && !aoHtml.includes('25mm連装機銃') && !aoHtml.includes('爆雷投射機')
       && aoCls.hayasui_ao.armament.aaGun.includes('12.7cm連装高角砲')
@@ -2167,9 +2188,9 @@ try {
     // 20mm単装4門）と矛盾させない
     check('防空基幹船監査: 抽象化の明記と史実エピソード・イラスト武装の整合',
       aaEscortHtml.includes('史実の陸軍防空基幹船')
-      && aaEscortHtml.includes('本作では12.7cm連装高角砲')
+      && aaEscortHtml.includes('高角砲と機銃、対空電探で船団防空を担う姿')
       && aaEscortHtml.includes('神州丸を含む軍隊輸送船8隻')
-      && aaEscortHtml.includes('八八式75mm高射砲6門と20mm機関砲の臨時布陣')
+      && aaEscortHtml.includes('船舶高射砲連隊の船砲隊が臨時に布陣する方式')
       && aaEscortHtml.includes('八八式75ミリ単装高射砲（各船6門）と九八式20ミリ単装機関砲（4〜10門）')
       && aaEscortHtml.includes('対空電探や護衛指揮を備えた艦ではなく'));
     // 赤城監査回帰: 改装後の掲載年1938（1935年図譜で三段甲板型を消さない）、
@@ -2251,7 +2272,7 @@ try {
         ki1Html.includes('src="assets/weapon-art/air/ki1_93_heavy.svg?v=')
         && (ki1Html.match(/<img/g) || []).length === 1
         && ki1Html.includes('width="1280" height="720"')
-        && ki1Html.includes('低速単葉双発')
+        && ki1Html.includes('双発低翼単葉重爆撃機')
         && !ki1Html.includes('低速複葉双発')
         && !ki1Html.includes('図鑑の絵は')
         && manifest.path('air', 'ki1_93_heavy', false).startsWith('assets/weapon-art/air/ki1_93_heavy.svg?v=')
@@ -2278,7 +2299,7 @@ try {
         && ki2Html.includes('width="1280" height="720"')
         && ki2Html.includes('class="enc-art enc-art-air"')
         && ki2Html.includes('alt="九三式双発軽爆撃機のイラスト"')
-        && ki2Html.includes('7.7mm旋回機銃2挺・爆弾最大500kg（図鑑絵は一型）')
+        && ki2Html.includes('開放式風防・固定脚の一型が代表の双発軽爆')
         && ki2Html.includes('ユンカースK37')
         && manifest.path('air', 'ki2_93_twinlight', false)
           === `assets/weapon-art/air/ki2_93_twinlight.svg?v=${manifest.air.ki2_93_twinlight[2]}`

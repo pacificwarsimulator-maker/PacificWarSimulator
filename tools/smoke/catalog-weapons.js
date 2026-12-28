@@ -382,7 +382,7 @@ try {
       && classes.midway_cv.maxKt === 33 && classes.alaska_ca.buoyancy === 140
       && classes.uk_hermes_cv.refitOptions.length === 0 && classes.uk_hermes_cv.torpedoDefense === 1
       && classes.uk_attacker_cve.airCap === 24 && classes.uk_ruler_cve.aa === 16
-      && classes.uk_ruler_cve.note.includes('ボーグ級')
+      && classes.uk_ruler_cve.note.includes('カサブランカ級')
       && classes.charger_cve.airCap === 21 && classes.charger_cve.refitOptions.length === 0
       && classes.independence_cvl.airCap === 34,
       JSON.stringify({ penn: classes.pennsylvania_bb.airRadarNm, nelson: classes.uk_nelson_bb.aa }));
@@ -1085,7 +1085,7 @@ try {
       qAa.ok && qAa.effectText.includes('対空12') && !qAa.effectText.includes('対空+6')
       && q1944.effectText.includes('対空+6')
       && enc.detailHtml(entry1944).includes('生涯上限') && enc.detailHtml(entry1944).includes('1隻')
-      && enc.detailHtml(entry1944).includes('搭載定数は0だったが、本作では搭載上限21機')
+      && enc.detailHtml(entry1944).includes('史実では練習空母だったが、本作では実戦にも投入できる')
       && classes.hosho_cv.armament.mg.includes('1936年以降13mm連装機銃×6基')
       && classes.hosho_1944_cv.armament.aaGun.includes('1940年に撤去'),
       JSON.stringify([qAa.effectText, classes.hosho_cv.armament, classes.hosho_1944_cv.armament]));
@@ -1134,8 +1134,7 @@ try {
       && JSON.stringify(ships.REFIT_PRESETS.ise_hybrid_refit.convertMap) === '{"ise_bb":"ise_hybrid_bb"}'
       && classes.ise_hybrid_bb.airCap === 22 && classes.ise_hybrid_bb.aa === 24
       && classes.ise_hybrid_bb.gunPower === 56 && classes.ise_hybrid_bb.refitOptions.length === 0
-      && classes.ise_hybrid_bb.note.includes('改装でのみ到達')
-      && classes.ise_hybrid_bb.note.includes('本作では搭載上限22機で実戦投入できる')
+      && classes.ise_hybrid_bb.note.includes('搭載機不足で航空戦艦としては実戦投入されず')
       && !qIse42.ok && qIse43.ok && qIse43.days === 256 && qIse43.occupiesShipyard
       && qIse43.effectText.includes('搭載機22機')
       && qIse43.requirements.some((r) => r.includes('生涯2隻まで'))
@@ -1145,7 +1144,7 @@ try {
       && JSON.stringify(ships.REFIT_PRESETS.kitakami_torpedo_refit.convertMap) === '{"kuma_cl":"kitakami_torpedo_cl"}'
       && classes.kitakami_torpedo_cl.torpPower === 92 && classes.kitakami_torpedo_cl.aa === 12
       && classes.kitakami_torpedo_cl.airCap === 0 && classes.kitakami_torpedo_cl.refitOptions.length === 0
-      && classes.kitakami_torpedo_cl.note.includes('改装でのみ到達')
+      && classes.kitakami_torpedo_cl.note.includes('夜戦の一斉雷撃を狙った')
       && !qKita40.ok && qKita41.ok && qKita41.days === 90 && !qKita41.occupiesShipyard
       && qKita41.requirements.some((r) => r.includes('生涯2隻まで'))
       && refitOnlyKeys.every((k) => {
@@ -1235,7 +1234,7 @@ try {
       && legacyDone
       && hybridEntry && enc.detailHtml(hybridEntry).includes('改装でのみ到達')
       && enc.detailHtml(hybridEntry).includes('生涯上限') && enc.detailHtml(hybridEntry).includes('2隻')
-      && enc.detailHtml(hybridEntry).includes('本作では搭載上限22機で実戦投入できる')
+      && enc.detailHtml(hybridEntry).includes('搭載機不足で航空戦艦としては実戦投入されず')
       && kongoEntry && enc.detailHtml(kongoEntry).includes('改装でのみ到達'),
       JSON.stringify({ avail: refitOnlyKeys.filter((k) => avail.includes(k)), rBuild, legacyDone }));
     // 監査回帰（2026-12-23）: 最上型軽巡の後継に改装専用艦級を出さない、
@@ -2033,7 +2032,7 @@ try {
           && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_bb', 'ise_hybrid_bb']
             .every((k) => dF(k).funnels === 1)
           && dF('ise_1935_bb').funnels === 2
-          && f2.name === '扶桑型戦艦（近代化改装後）' && f2.note.includes('1937〜38年')
+          && f2.name === '扶桑型戦艦（近代化改装後）' && f2.note.includes('近代化改装後の扶桑型')
           && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_bb' }, 'JP').airUnits.e7k_95 === 2
           && ['ise_bb', 'kongo_bb', 'nagato_bb'].every((k) => globalThis.SolomonAircraft.initShipAirUnits({ classKey: k }, 'JP').airUnits.e7k_95 > 0)
           && ships.SHIP_CLASSES.ise_hybrid_bb.armament.aaGun.includes('12.7cm連装高角砲×8基')
@@ -2290,12 +2289,12 @@ try {
         const ep = globalThis.SolomonWeaponEpisodes || {};
         const artSrc = fs.readFileSync(path.join(root, 'ui', 'ship-parametric-art.js'), 'utf8');
         check('監査13-18: 武蔵②注記・機銃挺数と13mm・電探時期・水偵表現・射出機描画',
-          y2.note.includes('高角砲の増設が間に合わず6基12門')
-          && y2.note.includes('25mm機銃は115挺')
+          y2.note.includes('武蔵は高角砲増設が間に合わず')
+          && (ep.yamato_1944_bb || '').includes('高角砲の増設が間に合わず6基のまま')
           && y2.armament.mg.includes('約110挺級') && y2.armament.mg.includes('13mm連装機銃×2基')
           && y3.armament.mg.includes('約160挺級') && y3.armament.mg.includes('13mm連装機銃×2基')
-          && y1.note.includes('武蔵は新造時に25mm機銃12基36挺')
-          && y1.note.includes('電探は後に装備された')
+          && y1.armament.mg.includes('武蔵は12基36挺')
+          && (ep.yamato_bb || '').includes('電探も対空火器も後から追いかけるように増えていく')
           && p44.label.includes('13号電探追加')
           && y3.note.includes('水上偵察機はほぼ降ろされていた')
           && (ep.yamato_1944_bb || '').includes('電探も増設した')
