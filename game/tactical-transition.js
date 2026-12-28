@@ -285,7 +285,7 @@ prepToStrategic(unit.amphibPrep, state);
 // 戦略状態から戦術状態を抽出する（実位置配置・基地航空参加・増援予定）
 function extractEncounter(state, enc) {
 const logi = getLogi();
-const timeBaseHour = (state.currentTurn || 1) * TACTICAL_MAX_TURN;
+const timeBaseHour = global.SolomonConstants.strategicHourTurn(state.currentTurn || 1);
 const fleets = (state.fleets || []).filter((f) => enc.fleetIds.includes(f.id)).map((f) => {
 const c = clone(f); c.waypoints = []; c.collisionIsland = null;
 convertUnitTimesToTactical(c, state, timeBaseHour);
@@ -579,7 +579,7 @@ function applyOutcome(state, tac) {
 const logi = getLogi();
 if (!state || !tac) return { survivingCount: 0, lostCount: 0 };
 const enc = tac.encounter || {};
-const timeBaseHour = typeof tac.timeBaseHour === 'number' ? tac.timeBaseHour : (state.currentTurn || 1) * TACTICAL_MAX_TURN;
+const timeBaseHour = typeof tac.timeBaseHour === 'number' ? tac.timeBaseHour : global.SolomonConstants.strategicHourTurn(state.currentTurn || 1);
 const tacEndTurn = tac.currentTurn || TACTICAL_MAX_TURN;
 recoverAirFlights(state, tac);
 const withdrawnIds = new Set((tac.withdrawnFleets || []).map((f) => f.id));
@@ -801,7 +801,7 @@ const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx));
 if (global.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
 const beforeFlights = [...tac.airFlights];
-const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h, tac.eraYear, tac.timeBaseHour ? Math.max(1, Math.round(tac.timeBaseHour / 72)) : h);
+const airRes = global.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h, tac.eraYear, global.SolomonConstants.strategicTurnFromHourBase(tac.timeBaseHour, h));
 tac.airFlights = airRes.flights;
 if (airRes.logs?.length) logs.push(...airRes.logs);
 if (airRes.combatMarkers?.length) tac.combatMarkers.push(...airRes.combatMarkers);

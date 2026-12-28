@@ -45,7 +45,7 @@ const loadOrder = [
   'game/weather.js', 'game/rng.js', 'game/constants.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/save-migrations.js', 'game/logistics.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-save.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
-  'game/strategic-transport.js', 'game/strategic-offmap.js', 'game/strategic-ai.js',
+  'game/strategic-transport.js', 'game/strategic-offmap.js', 'game/strategic-ai-riverine.js', 'game/strategic-ai.js',
   'data/sea-route-nm.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/wiki.js', 'ui/weapon-art-manifest.js', 'ui/weapon-episodes.js', 'ui/weapon-encyclopedia.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/ship-parametric-art.js', 'ui/tactical-modals.js', 'ui/strategic-staff-todo.js', 'ui/strategic-modals.js'
 ];
@@ -115,6 +115,12 @@ check('HTML一致: harnessだけが読むモジュールがない（実ページ
 check('遅延読込: 図鑑・wiki束は両ページの起動時scriptに無い',
   lazyEverywhere.every((f) => !pageScripts['strategic.html'].includes(f) && !pageScripts['index.html'].includes(f)),
   lazyEverywhere.join(','));
+check('HTML一致: 河川艦隊分離は戦略ページで strategic-ai の直前に読み戦術ページでは読まない',
+  (() => {
+    const i = pageScripts['strategic.html'].indexOf('game/strategic-ai-riverine.js');
+    return i >= 0 && pageScripts['strategic.html'][i + 1] === 'game/strategic-ai.js'
+      && !pageScripts['index.html'].includes('game/strategic-ai-riverine.js');
+  })());
 check('HTML一致: 旧セーブ移行群は両ページとも logistics の直前に読む',
   ['strategic.html', 'index.html'].every((page) => {
     const i = pageScripts[page].indexOf('game/save-migrations.js');
@@ -159,7 +165,7 @@ for (const f of loadOrder) {
 for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
   'SolomonHistorical', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy', 'SolomonStrategicSave',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport', 'SolomonStrategicOffmap',
-  'SolomonStrategicAI', 'SolomonSeaRouteNm', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
+  'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonSeaRouteNm', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
   'SolomonMapHelpers', 'SolomonGeoData', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }

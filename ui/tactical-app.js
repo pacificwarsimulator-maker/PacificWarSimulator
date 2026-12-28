@@ -264,7 +264,7 @@
     const sel = $('quick-jump-select'); if (!sel) return;
     const ps = getPlayerSide(), myF = battleState.fleets.filter((f) => isFriendlyOwner(f.owner, ps)), kB = battleState.bases.filter((b) => !api.isBaseKnownTo || api.isBaseKnownTo(b, ps));
     const cur = selectedId ? `${selectedType}:${selectedId}` : '';
-    sel.innerHTML = `<option value="">-- 部隊・拠点へ移動 --</option><optgroup label="味方・同盟艦隊 (${myF.length})">${myF.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup><optgroup label="拠点・泊地 (${kB.length})">${kB.map((b) => `<option value="base:${b.id}">${window.SolomonLogistics?.groundBattleViewForObserver?.(b, ps, battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : Number.MAX_SAFE_INTEGER)?.visible ? '[戦]' : isFriendlyOwner(b.owner, ps) ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
+    sel.innerHTML = `<option value="">-- 部隊・拠点へ移動 --</option><optgroup label="味方・同盟艦隊 (${myF.length})">${myF.map((f) => `<option value="fleet:${f.id}">${f.type === 'SS' ? (f.subDepth === 'surface' ? '[浮]' : '[潜]') : (f.radioSilence === false ? '[電]' : '')}${f.short}</option>`).join('')}</optgroup><optgroup label="拠点・泊地 (${kB.length})">${kB.map((b) => `<option value="base:${b.id}">${window.SolomonLogistics?.groundBattleViewForObserver?.(b, ps, window.SolomonConstants.strategicTurnFromHourBase(battleState.timeBaseHour, Number.MAX_SAFE_INTEGER))?.visible ? '[戦]' : isFriendlyOwner(b.owner, ps) ? '[自]' : '[他]'}${b.short}</option>`).join('')}</optgroup>`;
     if (cur && Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
   }
 
@@ -469,7 +469,7 @@
       api.ensureBaseIntel?.(b); const snap = b.intel?.[ps];
       // 敵拠点の規模・施設種別は推定ビューだけを使う（真の種別を出さない）。
       // 駐機・滑走路状態は鮮度付きで、5ターン超は不明に戻す（監査2026-12-26）。
-      const stratTurnB = battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : null;
+      const stratTurnB = window.SolomonConstants.strategicTurnFromHourBase(battleState.timeBaseHour, null);
       // 未偵察・失効では事前推定（現在の真規模由来）を表示しない。
       // 鮮度内の偵察記録の帯だけを出し、駐機は範囲、滑走路は項目別鮮度で見る
       // （真値漏れ残課題2026-12-28）
@@ -828,7 +828,7 @@
 
     if (airApi?.processAirFlightsTurn && battleState.airFlights.length) {
       const beforeFlights = [...battleState.airFlights];
-      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn, battleState.eraYear, battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : nextTurn);
+      const airRes = airApi.processAirFlightsTurn(battleState.airFlights, battleState.fleets, battleState.bases, info.phase, ps, battleState.factions, battleState.intelCatalog, nextTurn, battleState.eraYear, window.SolomonConstants.strategicTurnFromHourBase(battleState.timeBaseHour, nextTurn));
       battleState.airFlights = airRes.flights; battleState.combatMarkers.push(...(airRes.combatMarkers || []));
       addSectionLogs('航空作戦・空襲・哨戒', airRes.logs);
       if (window.SolomonAirStandingOrders) addSectionLogs('航空常設命令', window.SolomonAirStandingOrders.reconcileStandingFlights(battleState, beforeFlights, soCtx));

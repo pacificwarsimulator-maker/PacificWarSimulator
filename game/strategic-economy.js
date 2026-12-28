@@ -1547,7 +1547,7 @@
     // 実効速度（navMul）と燃料消費（fuelMul）を変える。潜航中の潜水艦は
     // 水面下のため天候の影響を受けない。好天時は従来と同一の移動・消費。
     const submerged = f.type === 'SS' && f.subDepth !== 'surface';
-    let hoursLeft = 72, fuelLeft = totalUsableFuel, fuelUsed = 0, movedNm = 0;
+    let hoursLeft = global.SolomonConstants.STRATEGIC_TURN_HOURS, fuelLeft = totalUsableFuel, fuelUsed = 0, movedNm = 0;
     let worstHazard = 0, hazardExposure = 0, hazardStormLabel = null, hazardStormId = null;
     while (hoursLeft > 0.01 && fuelLeft > 0 && f.waypoints.length) {
       const wp = f.waypoints[0], dist = logi.calcNauticalMiles(f.lat, f.lon, wp[0], wp[1]);
@@ -1616,7 +1616,7 @@
     const wx = global.SolomonWeather?.getWeatherAt?.(f.lat, f.lon);
     if (!wx || (wx.hazard || 0) < 0.3) return;
     applyStormDamage(f, strategicState, logs, playerSide, wx.hazard,
-      ((wx.hazard || 0) - 0.3) * 72, wx.hazardStormLabel || wx.stormLabel, wx.hazardStormId || wx.stormId);
+      ((wx.hazard || 0) - 0.3) * global.SolomonConstants.STRATEGIC_TURN_HOURS, wx.hazardStormLabel || wx.stormLabel, wx.hazardStormId || wx.stormId);
   }
 
   // processStrategicTurn のフェーズ分割: 逐語抽出し、実行順序・乱数消費順序は従来と同一に保つ。
@@ -1628,10 +1628,10 @@
     if (!Array.isArray(strategicState.combatMarkers)) strategicState.combatMarkers = [];
     strategicState.combatMarkers = [];
     const reconSharedCache = { ensuredFleets: new WeakSet(), baseGuard: new Map() };
-    for (let h = 0; h < 72; h++) {
+    for (let h = 0; h < global.SolomonConstants.STRATEGIC_TURN_HOURS; h++) {
       const hour = (6 + h) % 24;
       const phase = (hour === 5 || hour === 18) ? 'twilight' : (hour >= 19 || hour <= 4) ? 'night' : 'day';
-      const hourTurn = nextTurn * 72 + h;
+      const hourTurn = global.SolomonConstants.strategicHourTurn(nextTurn, h);
       // 敵AIの発進判断は1日3回（06/10/14時）。毎時回すと全陣営分で重すぎるため
       const anyAirWar = (logi.ALL_FACTIONS || []).some((fc) => (logi.ALL_FACTIONS || []).some((o) => o !== fc && logi.areFactionsAtWar?.(fc, o, dateInfo.year, dateInfo.month))); // AI対AI戦争でも航空戦を進める
       if (anyAirWar && phase !== 'night' && [6, 10, 14].includes(hour)) {
@@ -1729,7 +1729,7 @@
       const alliances = new Set(units.map((u) => logi.getAllianceKey?.(u.owner)));
       const foreignOccupier = units.some((u) => !logi.isAlliedFaction?.(u.owner, b.owner));
       if (b.owner === 'NEUTRAL' || alliances.size > 1 || foreignOccupier || b.groundBattle?.active) {
-        const res = global.SolomonGround?.resolveBaseGroundBattle?.(b, strategicState, playerSide, 72, { skipIfResolvedForTurn: nextTurn });
+        const res = global.SolomonGround?.resolveBaseGroundBattle?.(b, strategicState, playerSide, global.SolomonConstants.STRATEGIC_TURN_HOURS, { skipIfResolvedForTurn: nextTurn });
         if (res?.logs) logs.push(...res.logs);
       }
     });
@@ -2319,7 +2319,7 @@
     logs.push(...(logi.processAirRepairTurn?.(strategicState.bases, playerSide, nextTurn) || []));
     logs.push(...(logi.processShipAirRepairTurn?.(strategicState.fleets, strategicState.bases, playerSide, nextTurn) || [])); // 艦載機修理・入港時予備部品補充（第2段階）
     // 陸上部隊の行軍・地上戦を1ターン=72時間分進める
-    for (let h = 0; h < 72; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
+    for (let h = 0; h < global.SolomonConstants.STRATEGIC_TURN_HOURS; h++) { const r = global.SolomonGround?.processHourlyGroundOperations?.(strategicState); if (r?.logs) logs.push(...r.logs); }
 
     const ctx = { strategicState, logi, world, shipApi, treeApi, logs, days, nextTurn, dateInfo, playerSide, triggeredEvents };
     turnPhaseAirHourly(ctx);

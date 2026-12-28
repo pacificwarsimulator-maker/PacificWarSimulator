@@ -1274,10 +1274,10 @@
     return { logs, combatMarkers, report };
   }
 
-  function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = 72, options = {}) {
+  function resolveBaseGroundBattle(base, battleState = null, playerSide = 'JP', timeSpanHours = global.SolomonConstants.STRATEGIC_TURN_HOURS, options = {}) {
     const logistics = global.SolomonLogistics;
     const ownerLabel = logistics?.ownerLabel || ((s) => s);
-    const getAlliance = logistics?.getAllianceKey || ((s) => (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(s) ? 'AXIS' : 'ALLIES'));
+    const getAlliance = logistics?.getAllianceKey || ((s) => (global.SolomonConstants.FALLBACK_ALLIANCE_AXIS.includes(s) ? 'AXIS' : 'ALLIES'));
     const isAllied = logistics?.isAlliedFaction || ((a, b) => a === b || getAlliance(a) === getAlliance(b));
     const logs = [], combatMarkers = [];
     const terrain = getBattleTerrain(base);
@@ -1290,7 +1290,7 @@
     }
 
     if (!(timeSpanHours > 0)) return { logs, combatMarkers, report };
-    const scale = Math.max(0.02, Math.min(1, timeSpanHours / 72));
+    const scale = Math.max(0.02, Math.min(1, timeSpanHours / global.SolomonConstants.STRATEGIC_TURN_HOURS));
     const activeUnits = () => (base.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0);
     (base.groundUnits || []).forEach((u) => {
       if (!Number.isFinite(u.manpower) || u.manpower < 0) u.manpower = 0;

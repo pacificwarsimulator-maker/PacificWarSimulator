@@ -599,8 +599,7 @@
     const logistics = global.SolomonLogistics, playerSide = state?.playerSide || 'JP', factionState = state?.factionState || null;
     // 戦術ターンは時間刻みのため、地上戦・拠点推定には戦略ターンを渡す。
     // 戦略ターンが取れない場合は非表示側へ倒す（fail-closed。監査2026-12-26）。
-    const stratTurn = state?.timeBaseHour ? Math.max(1, Math.round(state.timeBaseHour / 72))
-      : Number.MAX_SAFE_INTEGER;
+    const stratTurn = global.SolomonConstants.strategicTurnFromHourBase(state?.timeBaseHour, Number.MAX_SAFE_INTEGER);
     const baseList = state?.bases || logistics?.bases || [], allFleets = state?.fleets || [];
     const friendlyFleets = allFleets.filter((f) => f.owner === playerSide), friendlyBases = baseList.filter((b) => b.owner === playerSide);
     const friendlyFlights = (state?.airFlights || []).filter((fl) => fl.owner === playerSide);

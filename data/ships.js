@@ -1035,7 +1035,7 @@
 
   const isAxisSide = (owner) => {
     const ak = global.SolomonLogistics?.getAllianceKey?.(owner);
-    return ak ? ak === 'AXIS' : ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner);
+    return ak ? ak === 'AXIS' : global.SolomonConstants.FALLBACK_ALLIANCE_AXIS.includes(owner);
   };
   const canRoleCounterFlood = (role) => Boolean(SHIP_ROLE_DEFS[role]?.canCounterFlood);
   const CARRIER_ROLES = global.SolomonConstants.CARRIER_ROLES; // 正本: game/constants.js
@@ -2440,7 +2440,7 @@
       burnFuel + burnAmmo + burnFood > 0 ? '集積所炎上確認' : '',
       sawCoastalFire ? '沿岸砲台の反撃を確認' : ''
     ].filter(Boolean);
-    logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, intelTurn: battleState?.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : turn, eraYear: battleState?.eraYear, reconDoctrine: factions?.[fleet.owner]?.reconDoctrine || null, sigintBonus: factions?.[fleet.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: `${fleet.short}(艦砲射撃)`, detailLevel: isDay ? 2 : 1, isCombatReport: true, runwayDamageKnown: runwayDelta > 0 ? base.runwayDamage : null, combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）' });
+    logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, intelTurn: global.SolomonConstants.strategicTurnFromHourBase(battleState?.timeBaseHour, turn), eraYear: battleState?.eraYear, reconDoctrine: factions?.[fleet.owner]?.reconDoctrine || null, sigintBonus: factions?.[fleet.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: `${fleet.short}(艦砲射撃)`, detailLevel: isDay ? 2 : 1, isCombatReport: true, runwayDamageKnown: runwayDelta > 0 ? base.runwayDamage : null, combatReportText: battleNotes.length ? battleNotes.join('・') : '砲撃実施（戦果詳細不明）' });
 
     const spentAmmo = Math.min(ammoPct, Math.max(18, Math.round(24 * (form.gunMul || 1.0))));
     if (mode === 'amphib_prep') {
@@ -2673,7 +2673,7 @@
     if (factions?.[fleet.owner]) factions[fleet.owner].doctrinePoints = (factions[fleet.owner].doctrinePoints || 0) + 14;
     if (!isNeutral) {
       logistics?.registerFleetSighting?.(base.owner, fleet, base.short, 2, 25, 'base', turn, phase, false, false, true, intelCatalog);
-      logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, intelTurn: battleState?.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72)) : turn, eraYear: battleState?.eraYear, reconDoctrine: factions?.[fleet.owner]?.reconDoctrine || null, sigintBonus: factions?.[fleet.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: `${fleet.short}(${riverLanding ? '河川揚陸' : '強襲上陸'})`, detailLevel: 2, isCombatReport: true, combatReportText: `${riverLanding ? '河川揚陸' : '強襲上陸'}実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）` });
+      logistics?.recordBaseIntelSnapshot?.(base, fleet.owner, { turn, intelTurn: global.SolomonConstants.strategicTurnFromHourBase(battleState?.timeBaseHour, turn), eraYear: battleState?.eraYear, reconDoctrine: factions?.[fleet.owner]?.reconDoctrine || null, sigintBonus: factions?.[fleet.owner]?.techBonuses?.sigintBonus || 0, phase, spotterName: `${fleet.short}(${riverLanding ? '河川揚陸' : '強襲上陸'})`, detailLevel: 2, isCombatReport: true, combatReportText: `${riverLanding ? '河川揚陸' : '強襲上陸'}実施（${landedUnitNames.join('・') || '物資揚陸'}／橋頭堡確保）` });
     }
     return {
       ok: true, logs, totalLandedMen, totalWaterCas, lostCraft, captured,

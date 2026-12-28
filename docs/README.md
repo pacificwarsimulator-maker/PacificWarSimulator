@@ -359,3 +359,7 @@
 - [weapon-episodes-recheck-2026-12-28.md](weapon-episodes-recheck-2026-12-28.md)
 
 - [f4b-art-register-2026-12-28.md](f4b-art-register-2026-12-28.md)
+
+- [maintainability-remaining-2026-12-28.md](maintainability-remaining-2026-12-28.md)
+
+- [maintainability-remaining-audit-2026-12-28.md](maintainability-remaining-audit-2026-12-28.md)

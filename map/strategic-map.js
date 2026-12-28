@@ -4000,7 +4000,7 @@
       traceSmoothCommands(ctx, buildSmoothPathCommands(pts, Math.min(20, 4 * s), geoPts, w, h, true)); ctx.stroke(); ctx.setLineDash([]);
       pts.slice(1).forEach((p, i) => { const last = i === pts.length - 2; ctx.fillStyle = last ? '#60a5fa' : '#bae6fd'; ctx.beginPath(); ctx.arc(p.x, p.y, last ? 4 : 2.8, 0, Math.PI * 2); ctx.fill(); });
       if (isSel && logi?.calcFleetRouteStats) {
-        const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner], { strategic: true }), estT = rs.hours > 0 ? Math.max(1, Math.ceil(rs.hours / 72)) : 1, endPt = pts[pts.length - 1];
+        const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner], { strategic: true }), estT = global.SolomonConstants.hoursToStrategicTurnsCeil(rs.hours, 1), endPt = pts[pts.length - 1];
         if (drawHaloLabel(ctx, `約${estT}ターン (${rs.nm}nm)`, endPt.x + 7, endPt.y + 3, 'bold 9px sans-serif', '#bae6fd', '#60a5fa', w, h, occupied, 12)) routeEtaShown.add(f.id);
       }
       ctx.restore();
@@ -4127,7 +4127,7 @@
         const rs = logi.calcFleetRouteStats(f, undefined, state?.factions?.[f.owner], { strategic: true });
         if (!(rs.hours > 0) || !(rs.nm > 0)) { /* 到着済み相当はETAを出さない */ }
         else {
-        const etaT = Math.max(1, Math.ceil(rs.hours / 72));
+        const etaT = global.SolomonConstants.hoursToStrategicTurnsCeil(rs.hours, 1);
         const endWp = f.waypoints[f.waypoints.length - 1];
         const destBase = bases.map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, endWp[0], endWp[1]) }))
           .filter((x) => x.d <= 70).sort((a, b2) => a.d - b2.d)[0]?.b;

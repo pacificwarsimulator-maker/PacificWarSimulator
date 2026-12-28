@@ -1128,7 +1128,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const nearbyOilers = isOwn && !dockedBase && api.findNearbyOilerFleets ? api.findNearbyOilerFleets(f, strategicState.fleets, 45) : [];
       const moveSpec = api.getFleetMovementSpec(f, strategicState.factions[f.owner]);
       const routeStats = api.calcFleetRouteStats(f, undefined, strategicState.factions[f.owner], { strategic: true });
-      const estTurns = routeStats.hours > 0 ? Math.max(1, Math.ceil(routeStats.hours / 72)) : 0;
+      const estTurns = window.SolomonConstants.hoursToStrategicTurnsCeil(routeStats.hours, 0);
 
       const trainSt = treeApi?.getUnitTrainingStatus
         ? treeApi.getUnitTrainingStatus(strategicState, 'fleet', f.id)
@@ -1171,7 +1171,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const fuelTypeLabel = fuelRatioInfo.dieselRatio >= 0.8 ? '軽油' : (fuelRatioInfo.dieselRatio > 0 ? '重油・軽油混成' : '重油');
       const wxHereFleet = (f.type === 'SS' && f.subDepth !== 'surface') ? null
         : window.SolomonWeather?.getWeatherAt?.(f.lat, f.lon, dInfo.month, dInfo.day, dInfo.year, { seed: strategicState.weatherSeed });
-      const estTurnFuel = Math.max(1, Math.round((moveSpec.fuelPerHour || 8) * 0.35 * 72 * Math.max(0.5, wxHereFleet?.fuelMul ?? 1)));
+      const estTurnFuel = Math.max(1, Math.round((moveSpec.fuelPerHour || 8) * 0.35 * window.SolomonConstants.STRATEGIC_TURN_HOURS * Math.max(0.5, wxHereFleet?.fuelMul ?? 1)));
       const statusText = dockedBase
         ? (treatyDock
           ? `条約港停泊中: <b>[泊]${dockedBase.short}</b>（平時の停泊と最低限の補給のみ。燃料は最大の半分まで・弾薬50%まで。修理・改装・積載・揚陸は不可。交戦開始で失効）`

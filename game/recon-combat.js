@@ -451,7 +451,7 @@
     // 推定の引きは戦略ターン単位に束ねる。戦略の時間刻み（hourTurn=ターン×72+時）
     // のまま引くと、同一ターン内の接触喪失・再発見や昼夜の精度往復で独立な推定を
     // 何度も引けて平均化で真値へ寄せられる（監査2026-12-26）。
-    const estTurn = turn > 72 ? Math.floor(turn / 72) : turn;
+    const estTurn = global.SolomonConstants.strategicTurnFromHourTurn(turn);
     const estOpts = {
       observer, turn: estTurn, eraYear: opts.eraYear, reconDoctrine: opts.reconDoctrine,
       sigintBonus: opts.sigintBonus, closeVisual
@@ -472,7 +472,7 @@
     const sightData = {
       visible: true, everSpotted: true,
       lastLat: targetFleet.lat, lastLon: targetFleet.lon,
-      lastTurn: turn, lastDateText: turn <= 72 ? (logi.getTurnInfo?.(turn)?.dateText || '') : '',
+      lastTurn: turn, lastDateText: turn <= global.SolomonConstants.TACTICAL_MAX_TURN ? (logi.getTurnInfo?.(turn)?.dateText || '') : '',
       headingDeg: course.headingDeg, headingText: course.headingText,
       estSpeedKt: course.estSpeedKt, estSpeedBand: course.speedBandLabel,
       detailLevel: finalLv, spotterName

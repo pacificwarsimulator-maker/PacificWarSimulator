@@ -24,10 +24,43 @@
   const DAMAGE_CATEGORIES = Object.freeze(['gun', 'torp', 'bomb', 'strafe', 'depth', 'mine', 'fire', 'flood', 'explosion', 'other']);
   // 輸送・特務艦ロール（港待機・定期輸送配備の対象）。
   const TRANSPORT_SHIP_ROLES = Object.freeze(['TP', 'AO', 'LSV', 'APD', 'AF']);
+  // 諸元二分（陣営色）リスト（2026-12-28 保守性: 直書きの単一化）。
+  // 技術ツリー基礎・魚雷/爆弾プロファイル・CAP配分初期値など「どちらの
+  // 諸元体系か」だけを見る用途専用。動的外交（diplomacyPairs正本、
+  // getAllianceKey/isAlliedFaction）とは意味が違うため敵味方判定には使わない。
+  // ALLIED側にFR・SUを含めないのは従来の直書きどおり（該当陣営は
+  // includes判定の反対側＝米系プロファイルへ寄る）。順序も従来どおり。
+  const SPEC_AXIS_FACTIONS = Object.freeze(['JP', 'IT', 'DE', 'MAN', 'TH']);
+  const SPEC_ALLIED_FACTIONS = Object.freeze(['US', 'UK', 'NL', 'AU', 'CN', 'CCP']);
+  // 値は諸元二分と同一でも意味が違うため分ける（将来の片方変更が波及しない）。
+  // 原爆の「同盟で1回だけ」消費グループ（現在封印中。FR・SU除外は従来どおり）。
+  const ATOMIC_USE_GROUP_AXIS = Object.freeze(['JP', 'IT', 'DE', 'MAN', 'TH']);
+  const ATOMIC_USE_GROUP_ALLIED = Object.freeze(['US', 'UK', 'NL', 'AU', 'CN', 'CCP']);
+  // 外交正本（historical-systems/logistics）が不在のときだけ使う静的フォールバック。
+  // ALLIED側へFRを足すかどうかは利用側の従来挙動どおり（logisticsは足す、groundは足さない）。
+  // なお ground の二分式と原爆グループ選択は else 側でFR・SU・未知値も連合側へ
+  // 入る従来挙動のため、「FR・SU除外」はリスト自体の集合の話である。
+  const FALLBACK_ALLIANCE_AXIS = Object.freeze(['JP', 'IT', 'DE', 'MAN', 'TH']);
+  const FALLBACK_ALLIANCE_ALLIED = Object.freeze(['US', 'UK', 'NL', 'AU', 'CN', 'CCP']);
   // 戦略1ターン=72時間、戦術は1時間刻み72ターンで戦略1ターン分。
   // 同値だが別概念のため名前を分け、戦術最大ターンは戦略時間から導く。
   const STRATEGIC_TURN_HOURS = 72;
   const TACTICAL_MAX_TURN = STRATEGIC_TURN_HOURS;
+  // hourTurn換算群（2026-12-28 保守性: 直書き約20箇所の分類・集約）。
+  // 丸め方向は用途ごとに違うため、従来式をそのまま写したヘルパーを分ける。
+  // 戦略ターン→絶対時刻（hourTurn = ターン×72 + 時）。
+  const strategicHourTurn = (turn, hourOffset = 0) => turn * STRATEGIC_TURN_HOURS + hourOffset;
+  // 戦術抽出時の基準時刻（timeBaseHour = 戦略ターン×72）→戦略ターン。
+  // 基準が無い（0・null等）場合は呼び出し側のフォールバックをそのまま返す。
+  const strategicTurnFromHourBase = (timeBaseHour, fallback) => (timeBaseHour
+    ? Math.max(1, Math.round(timeBaseHour / STRATEGIC_TURN_HOURS)) : fallback);
+  // 時間刻みturn（hourTurn）と戦略ターンが混在する記録の正規化。
+  // 72以下は戦略ターンそのものとして扱う従来判定を維持する。
+  const strategicTurnFromHourTurn = (turn) => (turn > STRATEGIC_TURN_HOURS
+    ? Math.floor(turn / STRATEGIC_TURN_HOURS) : turn);
+  // 経過時間（時間）→戦略ターン数（切り上げ）。時間0以下は fallback。
+  const hoursToStrategicTurnsCeil = (hours, fallback = 1) => (hours > 0
+    ? Math.max(1, Math.ceil(hours / STRATEGIC_TURN_HOURS)) : fallback);
   // キャッシュ上限超過時の間引き（2026-12-25 軽量化）。
   // 従来は上限で全消去しており、直後の再計算が集中していた（海路経路など
   // 1件の再計算が重いキャッシュで顕著）。古い順（Mapの挿入順）に上限の
@@ -47,5 +80,9 @@
   }
   global.SolomonConstants = { ALL_FACTIONS, STOCK_CAP_FALLBACK, RESOURCE_KEYS, FUEL_KEYS,
     CARRIER_ROLES, SHIP_MOD_KEYS, DAMAGE_CATEGORIES, TRANSPORT_SHIP_ROLES,
-    STRATEGIC_TURN_HOURS, TACTICAL_MAX_TURN, trimCache };
+    SPEC_AXIS_FACTIONS, SPEC_ALLIED_FACTIONS, ATOMIC_USE_GROUP_AXIS, ATOMIC_USE_GROUP_ALLIED,
+    FALLBACK_ALLIANCE_AXIS, FALLBACK_ALLIANCE_ALLIED,
+    STRATEGIC_TURN_HOURS, TACTICAL_MAX_TURN,
+    strategicHourTurn, strategicTurnFromHourBase, strategicTurnFromHourTurn,
+    hoursToStrategicTurnsCeil, trimCache };
 })(window);

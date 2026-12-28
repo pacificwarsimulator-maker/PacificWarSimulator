@@ -137,8 +137,7 @@
       // 規模区分の事前推定と「被害不明」で扱い、既知の飛行場は候補に残す。
       // 拠点intelは戦略ターン単位。戦略経路のturnは時間刻み（hourTurn）のため
       // currentTurnを使う（鮮度が5時間で切れる単位不整合の修正。監査2026-12-26）
-      const strategicTurn = battleState.timeBaseHour ? Math.max(1, Math.round(battleState.timeBaseHour / 72))
-        : (battleState.currentTurn || turn);
+      const strategicTurn = global.SolomonConstants.strategicTurnFromHourBase(battleState.timeBaseHour, battleState.currentTurn || turn);
       const enemyAirBases = (battleState.bases || [])
         .filter((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && logi.isBaseKnownTo?.(b, aiSide))
         .map((b) => ({ base: b, est: logi.estimateBaseForObserver?.(b, aiSide, strategicTurn) || null }))

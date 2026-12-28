@@ -135,7 +135,7 @@
         if (base.operationExecutedTurn === (strategicState.currentTurn || 1)) return;
         saveOrders();
         base.operationExecutedTurn = strategicState.currentTurn || 1;
-        const res = ground?.resolveBaseGroundBattle?.(base, strategicState, playerSide, 72);
+        const res = ground?.resolveBaseGroundBattle?.(base, strategicState, playerSide, window.SolomonConstants.STRATEGIC_TURN_HOURS);
         base.operationResolvedTurn = (strategicState.currentTurn || 1) + 1;
         reportLines = res?.logs?.length ? res.logs : ['作戦を実行しましたが、交戦は発生しませんでした。'];
         render();

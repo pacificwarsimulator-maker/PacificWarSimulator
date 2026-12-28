@@ -402,6 +402,56 @@ try {
     && consts.TRANSPORT_SHIP_ROLES.join() === 'TP,AO,LSV,APD,AF'
     && Object.isFrozen(consts.TRANSPORT_SHIP_ROLES)
     && consts.STRATEGIC_TURN_HOURS === 72 && consts.TACTICAL_MAX_TURN === 72);
+  // 保守性・軽量化（2026-12-28）: hourTurn換算ヘルパーと諸元二分リスト
+  check('保守性: hourTurn換算ヘルパーが従来式と同値（丸め・境界・フォールバック）',
+    consts.strategicHourTurn(3) === 216 && consts.strategicHourTurn(3, 5) === 221
+    && consts.strategicTurnFromHourBase(216, 9) === 3
+    && consts.strategicTurnFromHourBase(250, 9) === 3
+    && consts.strategicTurnFromHourBase(0, 9) === 9
+    && consts.strategicTurnFromHourBase(null, Number.MAX_SAFE_INTEGER) === Number.MAX_SAFE_INTEGER
+    && consts.strategicTurnFromHourTurn(72) === 72
+    && consts.strategicTurnFromHourTurn(73) === 1
+    && consts.strategicTurnFromHourTurn(221) === 3
+    && consts.strategicTurnFromHourTurn(1) === 1
+    && consts.hoursToStrategicTurnsCeil(72, 0) === 1
+    && consts.hoursToStrategicTurnsCeil(73, 0) === 2
+    && consts.hoursToStrategicTurnsCeil(0, 0) === 0
+    && consts.hoursToStrategicTurnsCeil(0, 1) === 1
+    && consts.hoursToStrategicTurnsCeil(-200, 1) === 1
+    // 監査補強（2026-12-28）: round半端・floor境界・負数・非数も従来式どおり
+    && consts.strategicTurnFromHourBase(108, 9) === 2
+    && consts.strategicTurnFromHourBase(36, 9) === 1
+    && consts.strategicTurnFromHourBase(-216, 9) === 1
+    && consts.strategicTurnFromHourTurn(143) === 1
+    && consts.strategicTurnFromHourTurn(144) === 2
+    && consts.hoursToStrategicTurnsCeil(NaN, 1) === 1);
+  check('保守性: 諸元二分リストが凍結され従来の直書きと同順（FR・SUはどちらにも含めない）',
+    consts.SPEC_AXIS_FACTIONS.join() === 'JP,IT,DE,MAN,TH'
+    && consts.SPEC_ALLIED_FACTIONS.join() === 'US,UK,NL,AU,CN,CCP'
+    && Object.isFrozen(consts.SPEC_AXIS_FACTIONS) && Object.isFrozen(consts.SPEC_ALLIED_FACTIONS)
+    && !consts.SPEC_AXIS_FACTIONS.includes('FR') && !consts.SPEC_ALLIED_FACTIONS.includes('FR')
+    && !consts.SPEC_AXIS_FACTIONS.includes('SU') && !consts.SPEC_ALLIED_FACTIONS.includes('SU')
+    // 値は同一でも意味が違う原爆消費グループ・外交フォールバックは別定数（参照も別）
+    && consts.ATOMIC_USE_GROUP_AXIS.join() === 'JP,IT,DE,MAN,TH'
+    && consts.ATOMIC_USE_GROUP_ALLIED.join() === 'US,UK,NL,AU,CN,CCP'
+    && consts.FALLBACK_ALLIANCE_AXIS.join() === 'JP,IT,DE,MAN,TH'
+    && consts.FALLBACK_ALLIANCE_ALLIED.join() === 'US,UK,NL,AU,CN,CCP'
+    && consts.ATOMIC_USE_GROUP_AXIS !== consts.SPEC_AXIS_FACTIONS
+    && consts.FALLBACK_ALLIANCE_AXIS !== consts.SPEC_AXIS_FACTIONS
+    && consts.ATOMIC_USE_GROUP_ALLIED !== consts.SPEC_ALLIED_FACTIONS
+    && consts.FALLBACK_ALLIANCE_ALLIED !== consts.SPEC_ALLIED_FACTIONS
+    && consts.ATOMIC_USE_GROUP_AXIS !== consts.FALLBACK_ALLIANCE_AXIS
+    && consts.ATOMIC_USE_GROUP_ALLIED !== consts.FALLBACK_ALLIANCE_ALLIED
+    && Object.isFrozen(consts.ATOMIC_USE_GROUP_AXIS) && Object.isFrozen(consts.ATOMIC_USE_GROUP_ALLIED)
+    && Object.isFrozen(consts.FALLBACK_ALLIANCE_AXIS) && Object.isFrozen(consts.FALLBACK_ALLIANCE_ALLIED));
+  check('保守性: 河川艦隊分離の切り出し後も公開APIと再試行間隔を維持',
+    typeof globalThis.SolomonStrategicAIRiverine.runAiRiverineFleetSeparation === 'function'
+    && typeof globalThis.SolomonStrategicAI.runAiRiverineFleetSeparation === 'function'
+    && typeof globalThis.SolomonStrategicAI.fleetHasRiverineShips === 'function'
+    && globalThis.SolomonStrategicAIRiverine.RIVERINE_HOME_RETRY_TURNS === 6
+    && globalThis.SolomonStrategicAI.fleetHasRiverineShips({ ships: [] }) === false
+    && globalThis.SolomonStrategicAI.runAiRiverineFleetSeparation === globalThis.SolomonStrategicAIRiverine.runAiRiverineFleetSeparation
+    && globalThis.SolomonStrategicAI.fleetHasRiverineShips === globalThis.SolomonStrategicAIRiverine.fleetHasRiverineShips);
   // 保守性・軽量化（2026-12-27）: 艦載機上限参照の一本化
   const shipApiC = globalThis.SolomonShips;
   check('保守性: shipAirCap は全艦級で艦級値と一致し実効0・負値で艦級値へ戻らない',

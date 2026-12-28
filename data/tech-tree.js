@@ -351,7 +351,7 @@
   const NUKE_ALLOWED_SIDES = ['JP', 'US', 'UK', 'DE', 'IT'];
   // 原爆封印: ノードと研究は残すが、実戦配備効果（nukeUnlocked）は付与しない。解禁は aircraft.js の ATOMIC_BOMB_SEALED と連動。
   const atomicBombSealed = () => global.SolomonAircraft?.ATOMIC_BOMB_SEALED !== false;
-  const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(side) ? 'JP' : 'US');
+  const getTreeBaseSide = (side = 'JP') => TECH_TREE_DEFS[side] ? side : (global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(side) ? 'JP' : 'US');
 
   function isNodeLockedByExclusion(factionState, node) {
     if (!factionState || !node || !node.mutuallyExclusive?.length) return false;

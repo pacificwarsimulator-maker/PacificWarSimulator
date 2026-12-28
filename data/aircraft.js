@@ -470,7 +470,7 @@
   const LIGHT_STRAFE_ROLES = ['DD', 'APD', 'PB', 'TP', 'SS'];
   const isLightStrafeTargetRole = (role) => LIGHT_STRAFE_ROLES.includes(role);
   const getActiveTorpedoSpec = (owner = 'JP', fState = null) => {
-    const baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner) ? 'JP' : 'US';
+    const baseOwner = global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(owner) ? 'JP' : 'US';
     const g = TORPEDO_PROFILES[baseOwner] || TORPEDO_PROFILES.JP;
     return g.variants[fState?.torpedoKey || fState?.techBonuses?.torpedoKey || g.defaultKey] || g.variants[g.defaultKey];
   };
@@ -536,7 +536,7 @@
       return { rangeMul: (t.rangeMul || 0.92) * techRangeMul, speedMul: t.speedMul || 0.94, aaVulnMul: 1.12 * survAaDiv };
     }
     if (isStrikeAircraft(aircraftKey)) {
-      const b = BOMB_PROFILES[['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner) ? 'JP' : 'US']?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
+      const b = BOMB_PROFILES[global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(owner) ? 'JP' : 'US']?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
       return { rangeMul: (b.rangeMul || 1.0) * techRangeMul, speedMul: b.speedMul || 1.0, aaVulnMul: 0.96 * survAaDiv };
     }
     return { rangeMul: 1.0 * techRangeMul, speedMul: 1.0, aaVulnMul: 1.0 * survAaDiv };
@@ -647,7 +647,7 @@
     if (!unit) return { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: 0.5 };
     if (sourceType === 'base') initBaseAirUnits(unit, false);
     else if (!unit.ordnanceState) unit.ordnanceState = { mode: 'torpedo', rearmTurnsLeft: 0 };
-    if (typeof unit.ordnanceState.capRatio !== 'number') unit.ordnanceState.capRatio = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(unit.owner) ? 0.5 : 0.6;
+    if (typeof unit.ordnanceState.capRatio !== 'number') unit.ordnanceState.capRatio = global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(unit.owner) ? 0.5 : 0.6;
     return unit.ordnanceState;
   }
 
@@ -852,7 +852,7 @@
 
   function formatStrikeOrdnanceLabel(squadrons, owner, torpedoMode, bombType, fState = null, waveType = 'standard') {
     if (waveType === 'fighter_only') return '低空機銃掃射・制空戦';
-    const keys = activeAirKeys({ squadrons }), baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner) ? 'JP' : 'US';
+    const keys = activeAirKeys({ squadrons }), baseOwner = global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(owner) ? 'JP' : 'US';
     const bombSpec = BOMB_PROFILES[baseOwner]?.[bombType || 'gp'] || BOMB_PROFILES.JP.gp;
     if (keys.some(isTorpedoCapable) && torpedoMode === 'torpedo') {
       const torpSpec = getActiveTorpedoSpec(owner, fState);
@@ -1259,8 +1259,8 @@
   const ATOMIC_BOMB_SEALED = true;
   const STRATEGIC_BOMBER_KEYS = new Set(['b17_e', 'b17_g', 'b24_d', 'b24_j', 'au_b24', 'b29_superfortress', 'g8n_renzan']);
   const isStrategicBomber = (key) => STRATEGIC_BOMBER_KEYS.has(key);
-  const atomicAllianceMembers = (owner) => (['JP', 'IT', 'DE', 'MAN', 'TH'].includes(owner)
-    ? ['JP', 'IT', 'DE', 'MAN', 'TH'] : ['US', 'UK', 'NL', 'AU', 'CN', 'CCP']);
+  const atomicAllianceMembers = (owner) => (global.SolomonConstants.ATOMIC_USE_GROUP_AXIS.includes(owner)
+    ? global.SolomonConstants.ATOMIC_USE_GROUP_AXIS : global.SolomonConstants.ATOMIC_USE_GROUP_ALLIED);
   function isAtomicStrikeAvailable(factions, owner) {
     if (ATOMIC_BOMB_SEALED) return false;
     if (!factions?.[owner]?.techBonuses?.nukeUnlocked) return false;
@@ -1453,7 +1453,7 @@
       (targetBase.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([wk, cnt]) => { if (cnt > 0 && logistics?.GROUND_WEAPON_TYPES?.[wk]?.category === 'antiAir') logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'weapons', wk, 2, `${targetBase.short}空襲時の対空弾幕を受け高射火器を確認`); }));
     }
 
-    const baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(flight.owner) ? 'JP' : 'US';
+    const baseOwner = global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(flight.owner) ? 'JP' : 'US';
     const bombSpec = BOMB_PROFILES[baseOwner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp;
     const techBombMul = (attFact?.techBonuses?.bombHitMul || 1.0) * (attFact?.techBonuses?.guidedMunitionMul || 1.0);
     let totalBombPower = 0, strafePower = 0;
@@ -1564,7 +1564,7 @@
     if (!targetShips.length) return [`${flight.name}が目標海域に到達しましたが、敵艦隊はすでに存在しません。`];
 
     const isFighterSweep = flight.waveType === 'fighter_only', attFact = factions?.[flight.owner] || null, defFact = factions?.[targetFleet.owner] || null;
-    const baseOwner = ['JP', 'IT', 'DE', 'MAN', 'TH'].includes(flight.owner) ? 'JP' : 'US';
+    const baseOwner = global.SolomonConstants.SPEC_AXIS_FACTIONS.includes(flight.owner) ? 'JP' : 'US';
     const bombSpec = BOMB_PROFILES[baseOwner]?.[flight.bombType || 'gp'] || BOMB_PROFILES.JP.gp, torpSpec = getActiveTorpedoSpec(flight.owner, attFact);
     const ordLabel = formatStrikeOrdnanceLabel(flight.squadrons, flight.owner, flight.torpedoMode, flight.bombType, attFact, flight.waveType);
     const fleetRearming = (targetFleet?.ordnanceState?.rearmTurnsLeft || 0) > 0;
@@ -1685,7 +1685,7 @@
         if ((fl.reconBaseIds.includes(eb.id) && lv <= 1) || (lv >= 2 && fl.reconBaseIds.includes(`${eb.id}_lv2`))) return;
         fl.reconBaseIds.push(eb.id); if (lv >= 2) fl.reconBaseIds.push(`${eb.id}_lv2`);
 
-        const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, intelTurn: intelTurnBase ?? (turn > 72 ? Math.floor(turn / 72) : turn), phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false, eraYear, reconDoctrine: factions?.[fl.owner]?.reconDoctrine || null, sigintBonus: factions?.[fl.owner]?.techBonuses?.sigintBonus || 0 });
+        const snap = logistics?.recordBaseIntelSnapshot?.(eb, fl.owner, { turn, intelTurn: intelTurnBase ?? global.SolomonConstants.strategicTurnFromHourTurn(turn), phase, spotterName: fl.shortName || fl.name, detailLevel: lv, isCombatReport: false, eraYear, reconDoctrine: factions?.[fl.owner]?.reconDoctrine || null, sigintBonus: factions?.[fl.owner]?.techBonuses?.sigintBonus || 0 });
         if (fl.owner === playerSide && snap) {
           const airSummary = snap.estAirCount === 0 ? '駐機影なし' : snap.confirmedAirKeys?.length ? `駐機約${snap.estAirCount}機（${snap.confirmedAirKeys.map((k) => AIRCRAFT_TYPES[k]?.short || k).join('・')}等）` : `駐機約${snap.estAirCount}機（機種不明）`;
           logs.push(`【拠点航空偵察】${fl.shortName || fl.name}が${eb.short}上空を${isCloseRecon ? '低空精密偵察' : '遠距離偵察'}（滑走路: ${snap.runwayStatus} / ${airSummary}${lv >= 2 && snap.observedDefenses?.length ? `／防空設備: ${snap.observedDefenses.join('・')}` : ''}）。`);
@@ -1800,7 +1800,7 @@
               if (isPlayer || strikeFleet.owner === playerSide || logistics?.isAlliedFaction?.(fl.owner, playerSide) || logistics?.isAlliedFaction?.(strikeFleet.owner, playerSide)) { logs.push(...sLogs); combatMarkers.push({ lat: strikeFleet.lat, lon: strikeFleet.lon, label: `${fl.waveType === 'fighter_only' ? '銃撃' : '空襲'}:${strikeFleet.short}`, kind: 'airstrike' }); }
             } else if (strikeBase) {
               if (strikeBase.knownBy) strikeBase.knownBy[fl.owner] = true;
-              const bLogs = resolveBaseAirStrike(fl, strikeBase, origin, phase, factions, intelCatalog, turn, eraYear, intelTurnBase ?? (turn > 72 ? Math.floor(turn / 72) : turn), playerSide);
+              const bLogs = resolveBaseAirStrike(fl, strikeBase, origin, phase, factions, intelCatalog, turn, eraYear, intelTurnBase ?? global.SolomonConstants.strategicTurnFromHourTurn(turn), playerSide);
               if (isPlayer || strikeBase.owner === playerSide || logistics?.isAlliedFaction?.(fl.owner, playerSide) || logistics?.isAlliedFaction?.(strikeBase.owner, playerSide)) { logs.push(...bLogs); combatMarkers.push({ lat: strikeBase.lat, lon: strikeBase.lon, label: `${fl.waveType === 'fighter_only' ? '拠点銃撃' : '拠点空襲'}:${strikeBase.short}`, kind: 'airstrike' }); }
             } else if (isPlayer) logs.push(`・${fl.name}が目標海域（${fl.lat.toFixed(2)}, ${fl.lon.toFixed(2)}）を捜索しましたが敵影なく帰投。`);
             fl.status = 'returning';

@@ -37,9 +37,11 @@
 
   const bearingToCompass = (deg) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
-  // 13陣営（ソ連SU含む）。FACTION_ALLIANCES は陣営色（技術ツリー・魚雷等）用途のみで、敵味方判定には使わない
+  // 13陣営（ソ連SU含む）。FACTION_ALLIANCES は外交正本（SolomonHistorical）が
+  // 不在・未初期化のときだけ使う静的フォールバックで、直下の getAllianceKey が
+  // 同盟判定に使う（ALLIES側は従来どおり末尾にFRを含む）。
   const ALL_FACTIONS = global.SolomonConstants.ALL_FACTIONS; // 正本: game/constants.js
-  const FACTION_ALLIANCES = { AXIS: ['JP', 'IT', 'DE', 'MAN', 'TH'], ALLIES: ['US', 'UK', 'NL', 'AU', 'CN', 'CCP', 'FR'] };
+  const FACTION_ALLIANCES = { AXIS: global.SolomonConstants.FALLBACK_ALLIANCE_AXIS, ALLIES: Object.freeze([...global.SolomonConstants.FALLBACK_ALLIANCE_ALLIED, 'FR']) };
   const isPlayableFaction = (o) => ALL_FACTIONS.includes(o);
   const getAllianceKey = (side = 'JP') => global.SolomonHistorical?.getAllianceKey?.(side) || (FACTION_ALLIANCES.AXIS.includes(side) ? 'AXIS' : FACTION_ALLIANCES.ALLIES.includes(side) ? 'ALLIES' : 'NEUTRAL');
   const getAlliedOwners = (side = 'JP') => ALL_FACTIONS.filter((o) => o !== side && isAlliedFaction(side,o));
@@ -213,8 +215,8 @@
     if (!Number.isFinite(last) || last <= 0) return Infinity;
     // 時間刻み（ターン×72+時）の記録だけ戦略ターンへ換算する。
     // 現在より先の未来記録（不正セーブ）は鮮度1にせず期限切れ扱いにする（監査）
-    if (last > cur + INTEL_FRESHNESS.maxAgeTurns && last > (cur + 1) * 72) return Infinity;
-    const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= 72) ? Math.floor(last / 72) : last;
+    if (last > cur + INTEL_FRESHNESS.maxAgeTurns && last > global.SolomonConstants.strategicHourTurn(cur + 1)) return Infinity;
+    const lastStrategic = (last > cur + INTEL_FRESHNESS.maxAgeTurns && last >= global.SolomonConstants.STRATEGIC_TURN_HOURS) ? Math.floor(last / global.SolomonConstants.STRATEGIC_TURN_HOURS) : last;
     return Math.max(0, cur - lastStrategic);
   }
   const createEmptyBaseIntel = () => ({ everInspected: false, lastTurn: 0, lastDateText: '', spotterName: '', detailLevel: 0, lastDetailLevel: 0, estGroundBattle: null, estGroundBattlePhase: '', groundBattleTurn: 0, runwayStatus: '未確認', runwayDamageKnown: null, estAirCount: null, estAirbaseLv: null, estPortLv: null, estDefenderMen: null, estCoastalDefense: null, estIndustryLv: null, estBerthedShips: null, estSupplyBand: null, estSupplyTurn: 0, estAirTurn: 0, dockyardKnown: null, dockyardCheckedTurn: 0, dockyardSource: '', dockyardActivityLv: null, dockyardActivityTurn: 0, runwayDamageTurn: 0, estBerthedTurn: 0, observedTurn: 0, confirmedAirKeys: [], observedDefenses: [], combatReportText: '' });
@@ -455,7 +457,7 @@
     if (!base || !observer || base.owner === observer || isAlliedFaction(base.owner, observer)) return null;
     ensureBaseIntel(base);
     const prev = base.intel[observer], turn = Math.max(1, Math.floor(Number(opts.intelTurn ?? opts.turn)) || 1), lv = Math.max(1, Math.min(2, opts.detailLevel || 1));
-    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= 72 ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv), lastDetailLevel: lv };
+    const snap = { ...prev, everInspected: true, lastTurn: turn, lastDateText: turn <= global.SolomonConstants.TACTICAL_MAX_TURN ? getTurnInfo(turn).dateText : '', spotterName: opts.spotterName || prev.spotterName || '偵察部隊', detailLevel: Math.max(prev.detailLevel || 0, lv), lastDetailLevel: lv };
     const rwDmg = base.airType === 'airfield' ? (base.runwayDamage || 0) : 0;
     const errModel = estimateErrorModel({
       eraYear: opts.eraYear, detailLevel: lv, observer,
@@ -3606,7 +3608,7 @@
       if (hazard < 0.3) return;
       // 戦略側の72時間判定（severity = min(1, exposure/18) * hazard）を
       // 1時間あたりの確率へ換算する。exposure は (hazard-0.3)*滞在時間。
-      const severity72 = Math.min(1, ((hazard - 0.3) * 72) / 18) * hazard;
+      const severity72 = Math.min(1, ((hazard - 0.3) * global.SolomonConstants.STRATEGIC_TURN_HOURS) / 18) * hazard;
       const damaged = [];
       let aircraftLost = 0;
       (f.ships || []).forEach((sh, shipIdx) => {
@@ -3617,7 +3619,7 @@
           : role === 'CVL' ? 0.6
           : role === 'SS' ? 0.8 : 0.45;
         const p72 = Math.min(0.8, severity72 * sizeK);
-        const pHour = 1 - Math.pow(1 - p72, 1 / 72);
+        const pHour = 1 - Math.pow(1 - p72, 1 / global.SolomonConstants.STRATEGIC_TURN_HOURS);
         const shipKey = `${sh.name}|${sh.classKey}|${shipIdx}`;
         const roll = weatherHash01(`storm-dmg-h|${f.id}|${turn}|${wx.hazardStormId || wx.stormId || ''}|${shipKey}`);
         if (roll >= pHour) return;
