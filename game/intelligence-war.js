@@ -199,6 +199,7 @@
     });
     normalizeMissions(intel, state);
     normalizeStage3(intel, state);
+    normalizeStage4(intel, state);
     Object.keys(intel.warnedTurn).forEach((k) => {
       if (!ALL().includes(k) || !Number.isFinite(intel.warnedTurn[k])) delete intel.warnedTurn[k];
       else intel.warnedTurn[k] = Math.min(Math.floor(intel.warnedTurn[k]), state.currentTurn || 1);
@@ -283,6 +284,177 @@
     if (Object.keys(intel.capturedUntil).length > 200) {
       intel.capturedUntil = Object.fromEntries(Object.entries(intel.capturedUntil).slice(0, 200));
     }
+  }
+
+  // ===== 諜報戦第4段階「細部」（2026-12-28） =====
+  // 捕虜尋問・監視網整備・方位測定局・破壊工作の投入手段。
+  // 監視網は最初から完成していたのではなく開戦前後に整備された:
+  // 豪州コーストウォッチャーは戦前の骨格（1939年組織化）から1942年に
+  // Ferdinandとして本格化し、日本の特設監視艇は1941年の徴用・編成で
+  // 哨戒線が張られた。初期水準は年代で分け、整備は投資と期間を要する。
+  const WATCH_NET_MAX = { JP: 2, US: 2, UK: 2, AU: 3, NL: 2, FR: 2, CN: 2, CCP: 1, SU: 2, DE: 2, IT: 2, TH: 1, MAN: 1 };
+  function defaultWatchNetLevel(side, year) {
+    // 史実: 豪コーストウォッチャーは戦前の骨格（1939年組織化）、英NZ網は
+    // 1939年拡大・1941年末太平洋58局、米は豪NZ網の受益者で自前網は1943年以降、
+    // 日本の哨戒線は1941年12月徴用〜1942年2月編成。AU以外を戦前に置かない。
+    if (side === 'AU') return year >= 1943.5 ? 2 : 1;
+    if (side === 'UK') return year >= 1943.5 ? 2 : year >= 1939 ? 1 : 0;
+    if (side === 'JP') return year >= 1942 ? 1 : 0;
+    if (side === 'US') return year >= 1943 ? 1 : 0;
+    return year >= 1943.5 ? 1 : 0;
+  }
+  const watchNetRegistry = {};
+  function watchNetworkLevelOf(side, eraYear, state = null) {
+    const w = state?.intelligence?.watchNet?.[side];
+    if (w && Number.isFinite(w.level)) {
+      return Math.max(0, Math.min(WATCH_NET_MAX[side] ?? 2, Math.floor(w.level)));
+    }
+    if (state) return defaultWatchNetLevel(side, Number.isFinite(eraYear) ? eraYear : 1935);
+    const v = watchNetRegistry[side];
+    if (Number.isFinite(v)) return Math.max(0, Math.min(WATCH_NET_MAX[side] ?? 2, v));
+    return defaultWatchNetLevel(side, Number.isFinite(eraYear) ? eraYear : 1935);
+  }
+  // 監視哨通報遅延（時間）。無線連絡網が整うほど速く、孤立哨・戦前は遅い。
+  function watchReportDelayHours(owner, eraYear, watchLv, relayNm, state = null) {
+    const net = watchNetworkLevelOf(owner, eraYear, state);
+    // 機能したコーストウォッチャーの通報は分単位（1942年8月メイソン通報は
+    // 中継を重ねて約20〜25分）。遅延の本体は通信でなく幾何学。逆に無線の
+    // ない孤立哨は伝令で数日遅れるため、Lv0と中継なしを最遅にする。
+    let h = [12, 1.5, 0.75, 0.5][net] ?? 1.5;
+    if ((watchLv || 1) >= 2) h *= 0.7;
+    if (Number.isFinite(relayNm)) h += relayNm > 600 ? 0.5 : relayNm > 300 ? 0.25 : 0;
+    else h += 12; // 中継先なし＝孤立哨。最速にしない
+    if ((eraYear || 1935) < 1939) h *= 1.5;
+    return Math.round(h * 4) / 4;
+  }
+  function normalizeStage4(intel, state) {
+    const turn = state.currentTurn || 1;
+    const year = (state.eraYear || 1935) + ((state.eraMonth || 1) - 1) / 12;
+    if (!intel.watchNet || typeof intel.watchNet !== 'object' || Array.isArray(intel.watchNet)) intel.watchNet = {};
+    ALL().forEach((side) => {
+      const w = intel.watchNet[side];
+      if (!w || typeof w !== 'object' || Array.isArray(w)) {
+        intel.watchNet[side] = { level: defaultWatchNetLevel(side, year), buildingUntilTurn: 0 };
+      } else {
+        w.level = Math.max(0, Math.min(WATCH_NET_MAX[side] ?? 2, Math.floor(Number(w.level)) || 0));
+        w.buildingUntilTurn = Math.max(0, Math.min(Math.floor(Number(w.buildingUntilTurn)) || 0, turn + 30));
+      }
+      watchNetRegistry[side] = intel.watchNet[side].level;
+    });
+    Object.keys(intel.watchNet).forEach((k) => { if (!ALL().includes(k)) delete intel.watchNet[k]; });
+    if (!intel.powLastTurn || typeof intel.powLastTurn !== 'object' || Array.isArray(intel.powLastTurn)) intel.powLastTurn = {};
+    ALL().forEach((side) => {
+      intel.powLastTurn[side] = Number.isFinite(intel.powLastTurn[side])
+        ? Math.min(Math.floor(intel.powLastTurn[side]), turn) : -999;
+    });
+    Object.keys(intel.powLastTurn).forEach((k) => { if (!ALL().includes(k)) delete intel.powLastTurn[k]; });
+    // 方位測定局は戦前からある施設。主要拠点へ一度だけ初期配置する
+    // （日本1934年追跡・大和田1936年、米HF/DF 1937-38年、英独も戦前整備）
+    // 施設Lvの改竄クランプ（df.lv=99で探知範囲が際限なく伸びないように）
+    (state.bases || []).forEach((b) => {
+      if (b.facilities?.df) {
+        b.facilities.df.lv = Math.max(0, Math.min(3, Math.floor(Number(b.facilities.df.lv)) || 0));
+        b.facilities.df.maxLv = 3;
+      }
+    });
+    if (intel.dfSeeded !== true && (state.bases || []).length) {
+      intel.dfSeeded = true;
+      // 年代×所有者条件: 英FECBは1935年香港→1939年シンガポール→1942年コロンボで
+      // 同時保有はほぼ無い。米HF/DFは1937〜38年実用化。占領済み拠点へは湧かせない。
+      const DF_SEED = { tokyo: ['JP', 1935], yokosuka: ['JP', 1935], kure: ['JP', 1935],
+        sasebo: ['JP', 1935], hong_kong: ['UK', 1935], singapore: ['UK', 1939],
+        colombo: ['UK', 1942], pearl_harbor: ['US', 1938], manila: ['US', 1938],
+        san_francisco: ['US', 1938], seattle: ['US', 1938] };
+      (state.bases || []).forEach((b) => {
+        const seed = DF_SEED[b.id];
+        if (!seed || b.owner !== seed[0] || year < seed[1]) return;
+        // 香港は1939年にFECBがシンガポールへ移転。以後の開始では置かない
+        if (b.id === 'hong_kong' && year >= 1939.7) return;
+        b.facilities = b.facilities || {};
+        if (!b.facilities.df) b.facilities.df = { lv: 1, maxLv: 3, progress: 0 };
+      });
+    }
+    if (!intel.powReports || typeof intel.powReports !== 'object' || Array.isArray(intel.powReports)) intel.powReports = {};
+    ALL().forEach((side) => {
+      intel.powReports[side] = (Array.isArray(intel.powReports[side]) ? intel.powReports[side] : [])
+        .filter((r) => r && typeof r === 'object' && ALL().includes(r.target)
+          && typeof r.text === 'string' && !/[<>]/.test(r.text))
+        .map((r) => ({ target: r.target, text: r.text.slice(0, 160),
+          turn: Math.max(1, Math.min(Math.floor(Number(r.turn)) || 1, turn)),
+          confidence: Math.max(1, Math.min(2, Math.floor(Number(r.confidence)) || 1)) }))
+        .slice(-6);
+    });
+    Object.keys(intel.powReports).forEach((k) => { if (!ALL().includes(k)) delete intel.powReports[k]; });
+  }
+  function buildWatchNetwork(state, side) {
+    const intel = ensureIntelligence(state);
+    if (!intel || !ALL().includes(side)) return { ok: false, reason: '対象陣営が不正です。' };
+    const turn = state.currentTurn || 1;
+    const year = (state.eraYear || 1935) + ((state.eraMonth || 1) - 1) / 12;
+    const w = intel.watchNet[side];
+    if (w.buildingUntilTurn && w.buildingUntilTurn <= turn) {
+      // 期限到来分を先に完了させる（再開始で支払い済み整備が消えないように）
+      w.buildingUntilTurn = 0;
+      w.level = Math.min(WATCH_NET_MAX[side] ?? 2, w.level + 1);
+      watchNetRegistry[side] = w.level;
+    }
+    if (w.buildingUntilTurn > turn) return { ok: false, reason: '監視網の整備が進行中です。' };
+    if (w.level >= (WATCH_NET_MAX[side] ?? 2)) return { ok: false, reason: '監視網はこれ以上整備できません。' };
+    // 年代前提は交戦中でも絶対条件。制約は戦争の有無でなく動員体制・無線機
+    // 生産・協力基盤の蓄積であり、1930年代の局地戦でLv3網は作れない。
+    if (w.level === 0 && side !== 'AU' && year < 1940) {
+      return { ok: false, reason: '監視網の本格整備は開戦前後の動員（1940年以降）が前提です。豪州のコーストウォッチャー骨格だけが戦前からあります。' };
+    }
+    if (w.level >= 1 && year < 1941) {
+      return { ok: false, reason: '本格的な監視網の整備は開戦前後の動員（1941年以降）が前提です。' };
+    }
+    if (w.level >= 2 && year < 1942.5) {
+      return { ok: false, reason: '監視網の完成（Lv3）は1942年央以降の戦時体制の整備が前提です。' };
+    }
+    if ((intel.agencies[side]?.level || 0) < 1) return { ok: false, reason: '諜報機関が未編成です（機関Lv1以上が必要）。' };
+    const cost = 120 * (w.level + 1);
+    const pool = skilledPool(state, side);
+    if (!pool || (pool.skilled || 0) < cost) return { ok: false, reason: `監視網の整備に熟練工${cost}名が必要です。` };
+    pool.skilled -= cost;
+    // 1941年12月徴用→1942年2月編成→4月に線として機能。Lv0→1は約2か月、
+    // 上位Lvは約2か月半（1ターン=3日）
+    w.buildingUntilTurn = turn + (w.level === 0 ? 18 : 24);
+    const label = side === 'JP' ? '特設監視艇の徴用・哨戒線の整備'
+      : ['AU', 'UK', 'US'].includes(side) ? 'コーストウォッチャー連絡網の整備' : '沿岸監視網の整備';
+    return { ok: true, message: `${label}を始めました（約${w.level === 0 ? 54 : 72}日でLv${w.level + 1}）。` };
+  }
+  function startDfStation(state, side, baseId) {
+    const intel = ensureIntelligence(state);
+    if (!intel || !ALL().includes(side)) return { ok: false, reason: '対象陣営が不正です。' };
+    const base = (state.bases || []).find((b) => b.id === baseId);
+    if (!base || base.owner !== side) return { ok: false, reason: '自軍拠点を選んでください。' };
+    if ((base.portLv || 0) < 1 && (base.airbaseLv || 0) < 1) {
+      return { ok: false, reason: '方位測定局には港湾か飛行場のある拠点が必要です（電源・通信・補給）。' };
+    }
+    base.facilities = base.facilities || {};
+    const cur = Math.max(0, Math.min(3, base.facilities.df?.lv || 0));
+    if (cur >= 3) return { ok: false, reason: '方位測定局は最大Lv3です。' };
+    if (!Array.isArray(state.facilityQueue)) state.facilityQueue = [];
+    if (state.facilityQueue.some((q) => q.kind === 'dfStation' && q.baseId === baseId)) {
+      return { ok: false, reason: 'この拠点で方位測定局の工事が進行中です。' };
+    }
+    const maxSlots = global.SolomonStrategicEconomy?.getFacilityConstructionSlots?.(base) ?? 3;
+    if (state.facilityQueue.filter((q) => q.baseId === baseId).length >= maxSlots) {
+      return { ok: false, reason: `この拠点の施工枠（最大${maxSlots}件同時）が満杯です。` };
+    }
+    const cement = 60 + cur * 40, iron = 40 + cur * 30, skilled = 60 + cur * 40;
+    if ((base.cement || 0) < cement || (base.iron || 0) < iron) {
+      return { ok: false, reason: `建設資材が不足しています（セメント${cement}・鉄鋼${iron}）。` };
+    }
+    const pool = skilledPool(state, side);
+    if (!pool || (pool.skilled || 0) < skilled) return { ok: false, reason: `方位測定局の建設に熟練工${skilled}名が必要です。` };
+    base.cement -= cement; base.iron -= iron; pool.skilled -= skilled;
+    const days = 60 + cur * 30;
+    state.facilityQueue.push({ id: `df_${baseId}_${state.currentTurn || 1}`, kind: 'dfStation',
+      baseId, baseShort: base.short, owner: side, label: `方位測定局 Lv.${cur + 1}`,
+      targetLv: cur + 1, daysLeft: days, totalDays: days,
+      cost: { cement, iron, skilled } });
+    return { ok: true, message: `${base.short}で方位測定局Lv${cur + 1}の建設を始めました（約${days}日）。` };
   }
   // 同盟共有率。米英は1943年5月BRUSA以降に本格化し、独伊・日独は薄い。
   // 完全共有にはしない（ウルトラの秘匿管理）。
@@ -665,6 +837,27 @@
         }
       });
     }
+
+    // 監視網整備の完了とAI整備（開戦後に整備された資産。1935年初期配置ではない）
+    ALL().forEach((side) => {
+      const w = intel.watchNet[side];
+      if (w.buildingUntilTurn && w.buildingUntilTurn <= turn) {
+        w.buildingUntilTurn = 0;
+        w.level = Math.min(WATCH_NET_MAX[side] ?? 2, w.level + 1);
+        watchNetRegistry[side] = w.level;
+        if (side === playerSide) out.push(`【監視網】${side === 'JP' ? '特設監視艇の哨戒線' : ['AU', 'UK', 'US'].includes(side) ? 'コーストウォッチャー連絡網' : '沿岸監視網'}がLv${w.level}になりました。監視哨の通報が速くなります。`);
+      }
+      if (side !== playerSide && !w.buildingUntilTurn
+        && (intel.agencies[side]?.level || 0) >= 1
+        && (state.bases || []).some((b) => b.owner === side)) {
+        const warNow = ALL().some((t) => t !== side && !allied(side, t) && atWar(state, side, t));
+        const target = warNow && year >= 1943.5 ? 3 : warNow && year >= 1942 ? 2 : warNow ? 1 : w.level;
+        const pool = skilledPool(state, side);
+        if (w.level < Math.min(target, WATCH_NET_MAX[side] ?? 2)
+          && pool && (pool.skilled || 0) > 120 * (w.level + 1) * 4) buildWatchNetwork(state, side);
+      }
+    });
+    processPowInterrogation(state, out, playerSide);
     processCaptureCrib(state, out, playerSide);
     processDeceptions(state, out, playerSide);
     processMissions(state, out, playerSide);
@@ -818,6 +1011,8 @@
       if (m.id <= 0 || seenIds.has(m.id)) m.id = ++intel.missionSeq;
       seenIds.add(m.id);
       if (m.id > intel.missionSeq) intel.missionSeq = m.id;
+      m.insertion = ['現地網経由', '潜水艦上陸', '偽装小舟＋カヤック', '落下傘投入', '飛行艇投入'].includes(m.insertion) ? m.insertion : null;
+      delete m.sabotageGreat;
       m.startedTurn = Number.isFinite(m.startedTurn) ? Math.max(1, Math.min(Math.floor(m.startedTurn), turn)) : turn;
       m.resolveTurn = Number.isFinite(m.resolveTurn)
         ? Math.max(m.startedTurn, Math.min(Math.floor(m.resolveTurn), turn + 200)) : turn + 10;
@@ -942,8 +1137,26 @@
         : type === 'supply' ? 0.04 : type === 'sabotage' ? 0.02 : 0.03);
     }
     p = clamp(p, 0.02, 0.92);
-    const detectP = clamp(0.03 + def.detect * 0.06 + (1 - coop) * 0.05
+    let detectP = clamp(0.03 + def.detect * 0.06 + (1 - coop) * 0.05
       + localCounter / 400 + alert / 500 - ag.level * 0.006, 0.015, 0.35);
+    // 投入手段は1か所で決める。港湾有無は真値でなく推定帯で判定し、
+    // 未偵察拠点の手段名から港湾の有無が確定しないようにする。
+    let insertionKey = null;
+    if (type === 'sabotage') {
+      const est = global.SolomonLogistics?.estimateBaseForObserver?.(base, side, state.currentTurn || 1);
+      const knownPort = est && est.detailLevel >= 1 ? (est.portLv || 0) > 0 : null;
+      const eraF = (state.eraYear || 1935) + ((state.eraMonth || 1) - 1) / 12;
+      insertionKey = strength >= 30 || coop >= 0.55 ? 'local'
+        : eraF >= 1944.9 && ag.level >= 3 && reach >= 0.55 ? 'para'
+        : knownPort === false ? (reach >= 0.55 ? 'flyingboat' : 'local')
+        : reach >= 0.55 ? 'sub' : 'boat';
+      // 偽装小舟は長距離航行が実態（ジェイウィック）。到達圏が悪いほど
+      // 小舟になる逆転は避け、潜水艦が割けるか（到達圏）で分ける。
+      const insMul = { local: 1.05, sub: 0.9, boat: 0.85, para: 0.8, flyingboat: 0.85 };
+      const insDetect = { local: 0.9, sub: 1.0, boat: 1.1, para: 1.15, flyingboat: 1.2 };
+      p = clamp(p * insMul[insertionKey], 0.02, 0.92);
+      detectP = clamp(detectP * insDetect[insertionKey], 0.015, 0.4);
+    }
     const band = p >= 0.6 ? '高' : p >= 0.4 ? '中' : p >= 0.18 ? '低' : '極低';
     const notes = [];
     notes.push(strength >= 20 ? `継続資産あり（${zoneLabelOf(base.zoneId)}）` : strength > 0 ? '骨格資産のみ（まず網の再建）' : '継続資産なし（まず網構築）');
@@ -952,7 +1165,13 @@
     if (reach <= 0.38) notes.push('投入・補給到達圏の外側');
     if (localCounter >= 25) notes.push('相手の警戒が強い様子');
     if (!war) notes.push('平時（領事・商社カバーあり、発覚時は外交問題）');
-    return { p, detectP, band, notes, strength, coop, war, homeland: isHardHomeland(base) };
+    // 破壊工作の投入手段は距離・協力基盤・年代から自動決定する
+    // （手段が射程・発覚率・期間を決める。操作は増やさない）
+    const insertion = insertionKey
+      ? { local: '現地網経由', sub: '潜水艦上陸', boat: '偽装小舟＋カヤック',
+        para: '落下傘投入', flyingboat: '飛行艇投入' }[insertionKey] : null;
+    if (insertion) notes.push(`投入手段: ${insertion}`);
+    return { p, detectP, band, notes, strength, coop, war, homeland: isHardHomeland(base), insertion, insertionKey };
   }
   const missionSlotsUsed = (intel, side) =>
     intel.missions.filter((m) => m.side === side).length;
@@ -1025,7 +1244,8 @@
     const turn = state.currentTurn || 1;
     const mission = { id: ++intel.missionSeq, side, type, target: base.owner, baseId,
       zoneId: base.zoneId, phase: building ? 'build' : 'run',
-      startedTurn: turn, resolveTurn: turn + Math.max(2, dur) };
+      startedTurn: turn, resolveTurn: turn + Math.max(2, dur),
+      insertion: odds.insertion || null };
     intel.missions.push(mission);
     return { ok: true, mission, building, band: odds.band, notes: odds.notes };
   }
@@ -1290,6 +1510,60 @@
     });
   }
   // 捕獲／クリブ。交戦中のみ低頻度。通知は解読した側だけ。
+
+  // 捕虜尋問（自動要素）。組織化は1942年後半〜1943年（ATIS 1942年9月発足、
+  // JICPOA 1943年9月）。それ以前は捕まえても読める人が乏しい。
+  // 日本側は少数精鋭型で中位止まり。成果は推定帯の断片のみ。
+  function powOrgFactor(side, year) {
+    // ATIS 1942年9月発足（当初26名）→JICPOA 1943年9月改編。段差は緩やかに。
+    // 英SEATICは1944年。日本は戦術尋問は徹底していたが文書の体系処理で伸びず、
+    // 捕虜源の枯れる後期に緩やかに下がる。
+    if (side === 'US' || side === 'AU') return year >= 1945 ? 1.6 : year >= 1944 ? 1.2 : year >= 1943.4 ? 0.8 : year >= 1942.7 ? 0.5 : 0.3;
+    if (side === 'UK') return year >= 1944 ? 1.1 : year >= 1943 ? 0.8 : year >= 1942 ? 0.6 : 0.4;
+    if (side === 'JP') return year >= 1944 ? 0.45 : year >= 1942 ? 0.65 : year >= 1941.9 ? 0.5 : 0.3;
+    if (side === 'SU') return year >= 1943 ? 0.8 : year >= 1941.5 ? 0.55 : 0.3;
+    if (side === 'CN' || side === 'CCP') return year >= 1942 ? 0.7 : 0.45;
+    return year >= 1942 ? 0.5 : 0.35;
+  }
+  function processPowInterrogation(state, logs, playerSide) {
+    const intel = state.intelligence;
+    const turn = state.currentTurn || 1;
+    const year = (state.eraYear || 1935) + ((state.eraMonth || 1) - 1) / 12;
+    ALL().forEach((side) => {
+      const ag = intel.agencies[side];
+      if (!ag || ag.level < 1) return;
+      if (turn - (intel.powLastTurn[side] ?? -999) < 5) return;
+      const enemies = ALL().filter((t) => t !== side && !allied(side, t) && atWar(state, side, t));
+      if (!enemies.length) return;
+      // 試行した時点で間隔を進める（成功するまで毎ターン引き直さない）
+      intel.powLastTurn[side] = turn;
+      const org = powOrgFactor(side, year);
+      const intensity = Math.max(...enemies.map((t) => trafficFactor(state, t)));
+      const chance = Math.min(0.35, ag.level * 0.035 * org * intensity);
+      if (rng() >= chance) return;
+      // 対象は自軍・同盟が関与する地上戦の拠点か、既に偵察記録のある敵拠点
+      // （第三者同士の戦闘から捕虜は得られない。真の守備では選ばない）
+      const involved = (b) => {
+        const gb = b.groundBattle;
+        if (!gb?.active) return false;
+        const parts = [gb.attacker, gb.defender, ...(gb.participants || [])].filter(Boolean);
+        return parts.some((p) => p === side || allied(p, side));
+      };
+      const cands = (state.bases || []).filter((b) => enemies.includes(b.owner)
+        && (involved(b) || b.intel?.[side]?.everInspected));
+      if (!cands.length) return;
+      const base = cands[Math.floor(rng() * cands.length)];
+      const confidence = ag.level >= 4 && org >= 1 ? 2 : 1;
+      recordMissionIntel(state, { side, type: 'garrison', target: base.owner, zoneId: base.zoneId },
+        base, confidence, false);
+      const snap = base.intel?.[side];
+      if (snap) { snap.estSource = '捕虜尋問の断片'; snap.estConfidence = confidence; }
+      const text = `${base.name}方面の捕虜・鹵獲文書から、守備と在泊の推定帯を更新しました（断片情報のため信頼度は${confidence >= 2 ? '中' : '低'}）。`;
+      intel.powReports[side] = [...(intel.powReports[side] || []),
+        { target: base.owner, text, turn, confidence }].slice(-6);
+      if (side === playerSide) logs.push(`【捕虜尋問】${text}`);
+    });
+  }
   function processCaptureCrib(state, logs, playerSide) {
     const intel = state.intelligence;
     const turn = state.currentTurn || 1;
@@ -1487,7 +1761,17 @@
       && rng() < 0.02 + localCounter / 1000;
     let detail = '';
     if (mission.type === 'tech') detail = techReportFor(state, mission, confidence);
-    else if (mission.type === 'sabotage') detail = applySabotage(state, base, mission);
+    else if (mission.type === 'sabotage') {
+      // 手段は解決時に再判定し、確率・発覚率・文面を一致させる
+      mission.insertion = odds.insertion || mission.insertion;
+      // 二極化（ジェイウィック／リマウ）は深部強襲の性格。現地網経由は控えめに
+      const deepRaid = ['sub', 'boat'].includes(odds.insertionKey);
+      const great = rng() < (deepRaid ? 0.18 : 0.06);
+      const first = applySabotage(state, base, mission);
+      detail = great ? `大成功。${first} ${applySabotage(state, base, mission)}` : first;
+      if (mission.insertion) detail = `${mission.insertion}による工作。${detail}`;
+      mission.sabotageGreat = great;
+    }
     else if (mission.type === 'deception' || mission.type === 'deceptionStrategic') {
       const strategic = mission.type === 'deceptionStrategic';
       // 解決時に前提を再検証する（陽動部隊・機関Lv・効果先）
@@ -1525,7 +1809,7 @@
       intel.counter[mission.target][mission.zoneId] = {
         level: clamp(cur.level + 15, 0, 100), untilTurn: turn + 30 };
       intel.cooperation[mission.side][mission.zoneId] = clamp(
-        (intel.cooperation[mission.side][mission.zoneId] || 0) + 15, 0, 60);
+        (intel.cooperation[mission.side][mission.zoneId] || 0) + (mission.sabotageGreat ? 25 : 15), 0, 60);
       // 成功後の報復は現地協力への打撃が中心で、網そのものは壊滅しない
       // （ジェイウィック型。壊滅は失敗・発覚時）
     }
@@ -1671,6 +1955,20 @@
       defense: { ...intel.defense[side], alert: undefined,
         alertBand: alertBandOf(intel.defense[side]?.alert || 0) },
       cover: intel.cover[side] === true,
+      watchNet: { level: intel.watchNet[side]?.level || 0,
+        maxLevel: WATCH_NET_MAX[side] ?? 2,
+        building: (intel.watchNet[side]?.buildingUntilTurn || 0) > (state.currentTurn || 1) },
+      powReports: [...(intel.powReports[side] || [])].reverse(),
+      dfStations: (state.bases || []).filter((b) => b.owner === side && (b.facilities?.df?.lv || 0) > 0)
+        .map((b) => ({ baseId: b.id, name: b.name, lv: b.facilities.df.lv })),
+      dfCandidates: (state.bases || []).filter((b) => b.owner === side
+        && ((b.portLv || 0) >= 1 || (b.airbaseLv || 0) >= 1) && (b.facilities?.df?.lv || 0) < 3)
+        .sort((a, b) => ((b.portLv || 0) + (b.airbaseLv || 0)) - ((a.portLv || 0) + (a.airbaseLv || 0)))
+        .map((b) => { const lv = b.facilities?.df?.lv || 0;
+          return { baseId: b.id, name: b.name, lv,
+            cement: 60 + lv * 40, iron: 40 + lv * 30, skilled: 60 + lv * 40,
+            days: 60 + lv * 30,
+            building: (state.facilityQueue || []).some((q) => q.kind === 'dfStation' && q.baseId === b.id) }; }),
       deceptions: intel.deceptions.filter((d) => d.side === side).map((d) => ({
         target: d.target, zoneLabel: zoneLabelOf(d.zoneId),
         remainTurns: Math.max(0, d.untilTurn - (state.currentTurn || 1)) })),
@@ -1681,6 +1979,7 @@
     cryptoCap, ensureIntelligence, cryptoLevel, sharedCryptoLevel, shareRate,
     estimateCryptoLevel, stageOf, alertBandOf, coverAction, feintFleetNear,
     setAgencyLevel, setPriority, defenseAction, processIntelligenceTurn, summaryFor,
-    MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor
+    MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor,
+    buildWatchNetwork, startDfStation, watchNetworkLevelOf, watchReportDelayHours, powOrgFactor
   };
 })(window);

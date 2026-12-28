@@ -11,7 +11,7 @@
 
     const fFleets = (fleets || []).filter((f) => (f.owner === playerSide || logi.isAlliedFaction?.(f.owner, playerSide)) && (f.ships || []).some((s) => !s.sunk));
     const fFlights = (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0 && (fl.owner === playerSide || logi.isAlliedFaction?.(fl.owner, playerSide))); // 発進待ち（二段索敵第二波）はセンサーにしない
-    const sigintBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
+    const sigintBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.facilities?.radar?.lv || 0) >= 1 || (b.facilities?.df?.lv || 0) >= 1));
     const pScale = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
 
     hiddenBases.forEach((hb) => {
@@ -27,7 +27,7 @@
         || fFlights.find((fl) => logi.calcPointToSegmentNm(hb.lat, hb.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon) <= airWatchRange);
 
       if (observedUnit && sigintBases.length) {
-        const dfHits = sigintBases.filter((sb) => logi.calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 && rngRandom() < 0.30);
+        const dfHits = sigintBases.filter((sb) => logi.calcNauticalMiles(sb.lat, sb.lon, hb.lat, hb.lon) <= 320 + (sb.facilities?.df?.lv || 0) * 160 && rngRandom() < Math.min(0.8, 0.30 + (sb.facilities?.df?.lv || 0) * 0.07));
         if (dfHits.length >= 2) {
           hb.knownBy = { ...(hb.knownBy || {}), [playerSide]: true };
           logs.push(`【無線逆探知】${dfHits.map((b) => b.short).join('・')}の交差方位測定により、${hb.short}から発せられた敵沿岸監視員の秘密無線発信源を特定しました！`);
@@ -97,37 +97,81 @@
       likelyStrike: detected && closing && estCount >= 10 };
   }
 
-  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day', eraYear = null) {
+  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day', eraYear = null, hourTurn = null, consumer = 'air') {
     const logi = getLogi();
     const list = baseList || logi.bases || [];
     const reports = [];
     const watchtowers = list.filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && logi.isPlayableFaction?.(b.owner));
     const mul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
+    const nowHour = Number.isFinite(hourTurn) ? hourTurn : null;
+    // 到着した通報を先に返す（遅延は監視網の整備・中継距離で決まる）
+    // 消費者キーは 'air:JP' / 'ai:US' のように陣営別。陣営指定があれば
+    // 報告者（または同盟）の通報だけを配信済みにし、他陣営分を食わない。
+    const consumerSide = typeof consumer === 'string' && consumer.includes(':')
+      ? consumer.split(':')[1] : null;
+    watchtowers.forEach((wt) => {
+      if (!Array.isArray(wt.pendingWatchReports)) wt.pendingWatchReports = [];
+      // 改竄セーブ正規化: report本体・deliverHour範囲・deliveredTo・keyを検証
+      wt.pendingWatchReports = wt.pendingWatchReports.filter((r) => r && typeof r === 'object'
+        && Number.isFinite(r.deliverHour)
+        && (nowHour == null || (r.deliverHour > nowHour - 48 && r.deliverHour <= nowHour + 24))
+        && r.report && typeof r.report === 'object'
+        && typeof r.report.reporterOwner === 'string'
+        && typeof r.key === 'string' && r.key.length <= 80).slice(-12);
+      if (nowHour == null) return;
+      wt.pendingWatchReports.forEach((r) => {
+        r.deliveredTo = (Array.isArray(r.deliveredTo) ? r.deliveredTo : [])
+          .filter((c) => typeof c === 'string' && c.length <= 16);
+        const forConsumer = !consumerSide || r.report.reporterOwner === consumerSide
+          || logi.isAlliedFaction?.(r.report.reporterOwner, consumerSide);
+        // 監視哨の所有者が変わっていたら旧所有者宛て通報は届けない
+        if (r.deliverHour <= nowHour && forConsumer
+          && r.report.reporterOwner === wt.owner
+          && !r.deliveredTo.includes(consumer)) {
+          r.deliveredTo.push(consumer);
+          reports.push(r.report);
+        }
+      });
+      wt.pendingWatchReports = wt.pendingWatchReports.filter((r) => r.deliverHour > nowHour - 48);
+    });
 
     (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0).forEach((fl) => watchtowers.forEach((wt) => {
       if (!logi.isEnemyFaction?.(wt.owner, fl.owner)) return;
       const dist = logi.calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
       // 監視哨は目視報告が基本。電探施設を持つ哨だけ電探分を加える
-      // （2026-12-28警戒圏分離。通報遅延は残課題のまま）
       const radarLv = Math.max(0, wt.facilities?.radar?.lv || 0);
       const sensorNm = Math.round(Math.max((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul,
         radarLv * 20 * (logi.warningRadarEraMul?.(eraYear) ?? 1)));
       if (dist <= sensorNm) {
-        // 編隊名・真の目標方位は出さない。針路は移動ベクトル、距離は
-        // 10nm刻みの概数、規模は推定帯だけを報告する（2026-12-28）
         const threat = perceivedAirThreat(fl, wt.owner, wt,
           { phase, eraYear, sensorNm, distanceOverrideNm: dist });
         if (!threat.detected) return;
-        reports.push({
+        // 中継先（最寄りの自軍・同盟の飛行場/港）までの距離が遅延を決める
+        let relayNm = Infinity;
+        list.forEach((b) => {
+          if (b === wt || !(b.owner === wt.owner || logi.isAlliedFaction?.(b.owner, wt.owner))) return;
+          if ((b.airbaseLv || 0) < 1 && (b.portLv || 0) < 2) return;
+          relayNm = Math.min(relayNm, logi.calcNauticalMiles(wt.lat, wt.lon, b.lat, b.lon));
+        });
+        const delayHours = global.SolomonIntelligence?.watchReportDelayHours
+          ? global.SolomonIntelligence.watchReportDelayHours(wt.owner, eraYear, wt.airbaseLv, relayNm)
+          : 0;
+        const report = {
           watchtowerId: wt.id,
           watchtowerName: wt.name,
           reporterOwner: wt.owner,
           targetName: '敵編隊',
           estCount: threat.estCount, closing: threat.closing,
-          likelyStrike: threat.likelyStrike,
+          // 遅延が大きい通報は迎撃警報としては間に合わない
+          likelyStrike: threat.likelyStrike && delayHours <= 2,
+          delayHours,
           distanceNm: Math.max(10, Math.round(dist / 10) * 10),
           headingText: threat.headingText
-        });
+        };
+        if (nowHour == null || delayHours <= 0) { reports.push(report); return; }
+        const key = `${fl.id || 'flight'}|${wt.id}|${Math.floor(nowHour / 6)}`;
+        if (wt.pendingWatchReports.some((r) => r.key === key)) return;
+        wt.pendingWatchReports.push({ key, deliverHour: nowHour + delayHours, report });
       }
     }));
     return reports;
@@ -511,16 +555,20 @@
     const logi = getLogi();
     const list = baseList || logi.bases || [];
     const reports = [];
-    const intelBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1));
+    const intelBases = list.filter((b) => (b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide)) && ((b.facilities?.radar?.lv || 0) >= 1 || (b.facilities?.df?.lv || 0) >= 1));
     if (!intelBases.length) return reports;
 
     const sigintProb = Math.min(0.88, 0.55 + (factions?.[playerSide]?.techBonuses?.sigintBonus || 0));
     (fleets || []).filter((f) => logi.isEnemyFaction?.(f.owner, playerSide) && f.radioSilence === false && !f.intel?.[playerSide]?.visible).forEach((ef) => {
       const antiSigint = factions?.[ef.owner]?.techBonuses?.antiSigintBonus || 0;
       const effProb = Math.max(0.15, sigintProb - antiSigint * 0.5);
+      // 抽選は最寄り2局までに集約する（拠点数で複利して確実化しない。
+      // 1局は方位線のみ、2局交差で概略海域。全体上限0.8）
       const hits = intelBases
         .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
-        .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < effProb)
+        .filter((x) => x.d <= 360 + (x.b.airbaseLv || 0) * 80 + (x.b.facilities?.df?.lv || 0) * 160)
+        .sort((a, b) => a.d - b.d).slice(0, 2)
+        .filter((x) => rngRandom() < Math.min(0.8, effProb + (x.b.facilities?.df?.lv || 0) * 0.07))
         .map((x) => `${x.b.short}より${logi.bearingToCompass(logi.calcBearingDeg(x.b.lat, x.b.lon, ef.lat, ef.lon))}方位`);
       if (hits.length) {
         reports.push(`【通信傍受】${hits.join('・')}に${logi.ownerLabel(ef.owner)}艦隊の通信電波を傍受${hits.length >= 2 ? '（交差方位測定により概略海域を特定）' : '（単一局傍受のため距離不明）'}！`);

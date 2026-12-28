@@ -161,7 +161,7 @@
     airfield:   { key: 'airfield', label: '飛行場', shortIcon: '[飛]', rangePerLv: 85, ringLabel: '航空行動圏', ringStroke: 'rgba(255,224,130,0.30)', ringFill: 'rgba(255,224,130,0.04)', ringText: 'rgba(255,224,130,0.85)', ringDash: [6, 4], canLaunch: true, summary: '全機種運用可（Lv3以上で大型機解禁）・攻撃隊発進/補給/退避受入' },
     seaplane:   { key: 'seaplane', label: '水上機基地', shortIcon: '[水]', rangePerLv: 110, ringLabel: '水上機哨戒圏', ringStroke: 'rgba(77,208,225,0.34)', ringFill: 'rgba(77,208,225,0.04)', ringText: 'rgba(128,222,234,0.88)', ringDash: [6, 4], canLaunch: true, summary: '水上機・飛行艇専用・広域哨戒・滑走路破壊無効' },
     emergency:  { key: 'emergency', label: '不時着場', shortIcon: '[救]', rangePerLv: 60, ringLabel: '不時着回収圏', ringStroke: 'rgba(129,199,132,0.34)', ringFill: 'rgba(129,199,132,0.04)', ringText: 'rgba(165,214,167,0.88)', ringDash: [3, 4], canLaunch: false, summary: '攻撃発進不可・圏内で燃料切れ/被弾帰還中の味方機を回収し全損防止' },
-    watchtower: { key: 'watchtower', label: '監視哨', shortIcon: '[哨]', rangePerLv: 18, ringLabel: '早期警戒監視圏', ringStroke: 'rgba(186,104,200,0.36)', ringFill: 'rgba(186,104,200,0.04)', ringText: 'rgba(206,147,216,0.88)', ringDash: [2, 4], canLaunch: false, summary: '航空機発着不可・付近を通過する敵機/敵艦を探知し司令部へ即時通報' }
+    watchtower: { key: 'watchtower', label: '監視哨', shortIcon: '[哨]', rangePerLv: 18, ringLabel: '早期警戒監視圏', ringStroke: 'rgba(186,104,200,0.36)', ringFill: 'rgba(186,104,200,0.04)', ringText: 'rgba(206,147,216,0.88)', ringDash: [2, 4], canLaunch: false, summary: '航空機発着不可・付近を通過する敵機/敵艦を探知し司令部へ通報（遅延は監視網の整備で変わる）' }
   };
   // 航空施設として数えるのは飛行場・水上機基地だけ。監視哨のairbaseLvは
   // 監視レベル、不時着場のairbaseLvは回収圏の広さで、どちらも滑走路・駐機の
@@ -205,7 +205,11 @@
       bunker:   { lv: d.bunker || 0, maxLv: t.maxBunkerLv, progress: 0 },
       coastal:  { lv: d.coastal || 0, maxLv: t.maxCoastalLv, progress: 0 },
       mines:    { lv: d.mines || 0, maxLv: 3, progress: 0 },
-      radar:    { lv: d.radar || 0, maxLv: t.maxAirfieldLv >= 3 ? 3 : 1, progress: 0 }
+      radar:    { lv: d.radar || 0, maxLv: t.maxAirfieldLv >= 3 ? 3 : 1, progress: 0 },
+      // 方位測定局は戦前からある（日本1934年追跡・大和田1936年、米HF/DF 1937-38年）。
+      // 主要拠点に初期配置し、増設は諜報画面から建設する（第4段階）
+      df:       { lv: d.df ?? (['tokyo', 'yokosuka', 'kure', 'sasebo', 'singapore', 'hong_kong',
+        'trincomalee', 'pearl_harbor', 'manila', 'san_francisco', 'seattle'].includes(b.id) ? 1 : 0), maxLv: 3, progress: 0 }
     };
   }
 

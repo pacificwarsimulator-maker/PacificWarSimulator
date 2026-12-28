@@ -1781,6 +1781,11 @@
             logs.push(`【大鉱床発見・開鉱】${targetBase.short}にて「${dep.name}」の試掘に成功！${world.INDUSTRIAL_FACILITY_TYPES?.[dep.facilityKey]?.label || ''}Lv.${targetBase.industry[dep.facilityKey]}が稼働開始（最大Lv.${dep.newMaxLv}まで拡張可能）！`);
           }
         }
+      } else if (job.kind === 'dfStation') {
+        targetBase.facilities = targetBase.facilities || {};
+        if (!targetBase.facilities.df) targetBase.facilities.df = { lv: 0, maxLv: 3, progress: 0 };
+        targetBase.facilities.df.lv = Math.min(3, Math.max(targetBase.facilities.df.lv || 0, job.targetLv || 1));
+        if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し、電波探知の範囲と精度が上がりました！`);
       } else if (job.kind === 'facility' && world.INDUSTRIAL_FACILITY_TYPES?.[job.facilityKey]) {
         if (!targetBase.industry) targetBase.industry = {};
         targetBase.industry[job.facilityKey] = (targetBase.industry[job.facilityKey] || 0) + 1;
@@ -2621,7 +2626,7 @@
   // 施設建設・試掘・港湾/飛行場拡張・鉄道工事の取消（facilityQueue）。
   // 編成取消は既存 cancelUnitFormation が担当し、ここでは弾く。
   // 効果は完了時に一括適用されるため、取消はジョブ除去＋逓減返還のみでよい。
-  const CONSTRUCTION_CANCEL_KINDS = ['facility', 'survey', 'baseExpansion', 'railwayConstruction'];
+  const CONSTRUCTION_CANCEL_KINDS = ['facility', 'survey', 'baseExpansion', 'railwayConstruction', 'dfStation'];
   function cancelConstructionJob(strategicState, jobId, actorSide = null) {
     const idx = (strategicState?.facilityQueue || []).findIndex((q) => q.id === jobId);
     if (idx < 0) return { ok: false, reason: '取消できる工事が見つかりません。' };

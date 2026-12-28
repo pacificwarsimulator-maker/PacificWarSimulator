@@ -35,16 +35,18 @@
 
   // runEnemyAI の通信傍受（SIGINT）判定。乱数消費順序は従来通り。
   function collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn) {
-  const sigintBases = aiBases.filter((b) => (b.airbaseLv || 0) >= 2 || (b.facilities?.radar?.lv || 0) >= 1);
+  const sigintBases = aiBases.filter((b) => (b.facilities?.radar?.lv || 0) >= 1 || (b.facilities?.df?.lv || 0) >= 1);
   const sigintFixes = [];
   const aiSigintProb = Math.min(0.88, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
   allEnemyFleets.forEach((ef) => {
     if (ef.radioSilence !== false || ef.intel?.[aiSide]?.visible) return;
     const hits = sigintBases
       .map((b) => ({ b, d: logi.calcNauticalMiles(b.lat, b.lon, ef.lat, ef.lon) }))
-      .filter((x) => x.d <= 360 + (x.b.airbaseLv || 2) * 80 && rngRandom() < aiSigintProb);
+      .filter((x) => x.d <= 360 + (x.b.airbaseLv || 0) * 80 + (x.b.facilities?.df?.lv || 0) * 160)
+      .sort((a, b) => a.d - b.d).slice(0, 2)
+      .filter((x) => rngRandom() < Math.min(0.8, aiSigintProb + (x.b.facilities?.df?.lv || 0) * 0.07));
     if (hits.length) {
-      const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon);
+      const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon) + (rngRandom() - 0.5) * (hits.length >= 2 ? 12 : 30);
       const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (rngRandom() - 0.5) * 45)) : 240);
       sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1], crossFixed: hits.length >= 2 });
       Object.assign(mem, { lastSigintBearing: brg, lastSigintOrigin: { lat: origin.lat, lon: origin.lon }, lastSigintTurn: turn });
@@ -149,7 +151,7 @@
 
       const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn);
 
-      const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase, eraYear) || []).filter((rep) => rep.reporterOwner === aiSide);
+      const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase, eraYear, turn, `ai:${aiSide}`) || []).filter((rep) => rep.reporterOwner === aiSide);
       // 警戒は任務種別・真の目標を読まず、接近する大編隊の推定だけで決める
       // （真値漏れ残課題2026-12-28）。警戒圏は年代・電探・CIC・哨戒機で
       // 分離する（2026-12-28。1935年目視網は狭く、電探・CIC後は広い）

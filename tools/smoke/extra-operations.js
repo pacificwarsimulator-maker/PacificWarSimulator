@@ -3731,4 +3731,92 @@ try {
 
 
 
+// 諜報戦第4段階「細部」回帰（2026-12-28）
+try {
+  const intelApi4 = global.SolomonIntelligence;
+  const st4 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelApi4.ensureIntelligence(st4);
+  check('諜報第4段階: 1935年初期は豪のみ監視網骨格Lv1・英日米は未整備',
+    st4.intelligence.watchNet.AU.level === 1 && st4.intelligence.watchNet.UK.level === 0
+    && st4.intelligence.watchNet.JP.level === 0 && st4.intelligence.watchNet.US.level === 0,
+    JSON.stringify(st4.intelligence.watchNet));
+  const rWatchEarly = intelApi4.buildWatchNetwork(st4, 'JP');
+  check('諜報第4段階: 日本の哨戒線は1935年には整備できない（開戦前後の動員が前提）',
+    !rWatchEarly.ok, JSON.stringify(rWatchEarly));
+  st4.eraYear = 1941; st4.eraMonth = 12;
+  const rWatch = intelApi4.buildWatchNetwork(st4, 'JP');
+  check('諜報第4段階: 1941年12月に特設監視艇の整備を開始できる',
+    rWatch.ok && st4.intelligence.watchNet.JP.buildingUntilTurn > st4.currentTurn,
+    JSON.stringify(rWatch));
+  st4.currentTurn = st4.intelligence.watchNet.JP.buildingUntilTurn;
+  intelApi4.processIntelligenceTurn(st4, [], 'JP');
+  check('諜報第4段階: 整備完了で監視網Lv1になる',
+    st4.intelligence.watchNet.JP.level === 1, JSON.stringify(st4.intelligence.watchNet.JP));
+  check('諜報第4段階: 通報遅延は監視網Lvで短くなる',
+    intelApi4.watchReportDelayHours('JP', 1942, 1, 100) > 0
+    && intelApi4.watchReportDelayHours('JP', 1935, 1, 100) > intelApi4.watchReportDelayHours('JP', 1942, 1, 100)
+    && intelApi4.watchReportDelayHours('JP', 1942, 1, 900) > intelApi4.watchReportDelayHours('JP', 1942, 1, 100));
+  // 方位測定局: 主要拠点に初期配置、建設で増設
+  const dfInit = st4.bases.filter((b) => (b.facilities?.df?.lv || 0) > 0);
+  check('諜報第4段階: 方位測定局が年代・所有者条件で初期配置される（1935年は日英のみ）',
+    dfInit.length >= 4 && dfInit.every((b) => ['JP', 'UK'].includes(b.owner))
+    && dfInit.some((b) => b.id === 'hong_kong') && !dfInit.some((b) => b.id === 'singapore'),
+    JSON.stringify(dfInit.map((b) => b.id)));
+  const dfBase = st4.bases.find((b) => b.owner === 'JP' && (b.portLv || 0) >= 1 && (b.facilities?.df?.lv || 0) < 3);
+  dfBase.cement = 999; dfBase.iron = 999;
+  const rDf = intelApi4.startDfStation(st4, 'JP', dfBase.id);
+  check('諜報第4段階: 方位測定局の建設を開始できる',
+    rDf.ok && st4.facilityQueue.some((q) => q.kind === 'dfStation' && q.baseId === dfBase.id),
+    JSON.stringify(rDf));
+  const rDfDup = intelApi4.startDfStation(st4, 'JP', dfBase.id);
+  check('諜報第4段階: 同一拠点で方位測定局工事は重複しない', !rDfDup.ok);
+  // 捕虜尋問の組織カーブ
+  check('諜報第4段階: 捕虜尋問は1942年前半は低く1944年に米豪が本格化・日本は中位止まり',
+    intelApi4.powOrgFactor('US', 1942.2) < intelApi4.powOrgFactor('US', 1944)
+    && intelApi4.powOrgFactor('JP', 1944) < intelApi4.powOrgFactor('US', 1944));
+  // 破壊工作の投入手段
+  const sabBase = st4.bases.find((b) => b.owner === 'UK' && (b.portLv || 0) > 0);
+  const oddsSab = intelApi4.missionOdds(st4, 'JP', 'sabotage', sabBase);
+  check('諜報第4段階: 破壊工作の投入手段が自動決定される',
+    typeof oddsSab.insertion === 'string' && oddsSab.insertion.length > 0,
+    JSON.stringify(oddsSab.insertion));
+  // 改竄セーブの正規化
+  st4.intelligence.watchNet.JP.level = 99;
+  st4.intelligence.watchNet.XX = { level: 3 };
+  st4.intelligence.powReports.JP = [{ target: 'US', text: '<script>x</script>報告', turn: 1, confidence: 9 }];
+  intelApi4.ensureIntelligence(st4);
+  check('諜報第4段階: 監視網・捕虜報告の改竄が正規化される',
+    st4.intelligence.watchNet.JP.level <= 3 && !st4.intelligence.watchNet.XX
+    && st4.intelligence.powReports.JP.length === 0,
+    JSON.stringify(st4.intelligence.powReports.JP));
+  const sum4 = intelApi4.summaryFor(st4, 'JP');
+  check('諜報第4段階: summaryに監視網・方位測定局・捕虜報告が出る',
+    sum4.watchNet && Array.isArray(sum4.dfStations) && Array.isArray(sum4.powReports));
+  // 監視哨通報は航空処理とAI警戒の両経路へ届く（二重消費しない）
+  const wtBase = { id: 'wt_test', name: '検証監視哨', owner: 'AU', airType: 'watchtower',
+    airbaseLv: 1, lat: -9, lon: 160, facilities: {},
+    pendingWatchReports: [{ key: 'k1', deliverHour: 10, report: { reporterOwner: 'AU', estCount: 12 } }] };
+  const logi4 = global.SolomonLogistics;
+  const repOther = logi4.checkWatchtowerDetections([], [wtBase], 'day', 1942, 12, 'ai:JP');
+  const repAir = logi4.checkWatchtowerDetections([], [wtBase], 'day', 1942, 12, 'air:AU');
+  const repAi = logi4.checkWatchtowerDetections([], [wtBase], 'day', 1942, 12, 'ai:AU');
+  const repAir2 = logi4.checkWatchtowerDetections([], [wtBase], 'day', 1942, 13, 'air:AU');
+  check('諜報第4段階: 監視哨通報は陣営別に両経路へ1回ずつ届き他陣営に食われない',
+    repOther.length === 0 && repAir.length === 1 && repAi.length === 1 && repAir2.length === 0,
+    JSON.stringify([repOther.length, repAir.length, repAi.length, repAir2.length]));
+  wtBase.pendingWatchReports.push({ key: 'bad', deliverHour: 12, report: null },
+    { key: 'future', deliverHour: 1e9, report: { reporterOwner: 'AU' } });
+  const repBad = logi4.checkWatchtowerDetections([], [wtBase], 'day', 1942, 12, 'air:AU');
+  check('諜報第4段階: 改竄保留通報（null・未来時刻）は配信されない',
+    repBad.length === 0 && wtBase.pendingWatchReports.every((r) => r.report && r.deliverHour <= 36),
+    JSON.stringify(wtBase.pendingWatchReports));
+  check('諜報第4段階: 中継なし孤立哨は最遅・Lv1網は迎撃に間に合う遅延',
+    intelApi4.watchReportDelayHours('AU', 1942, 1, Infinity, st4) > 12
+    && intelApi4.watchReportDelayHours('AU', 1942, 1, 100, st4) <= 2);
+  const wiki4 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('諜報第4段階: wikiに捕虜尋問・監視網・方位測定の説明がある',
+    wiki4.includes('捕虜尋問は操作しなくても自動で進み')
+    && wiki4.includes('特設監視艇の哨戒線もコーストウォッチャー連絡網も'));
+} catch (e) { check('諜報戦第4段階回帰', false, e.stack); }
+
 };

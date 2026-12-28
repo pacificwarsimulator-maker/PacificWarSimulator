@@ -1873,7 +1873,7 @@
       remaining.push(fl);
     });
 
-    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase, eraYear) || []).forEach((rep) => { if (rep.reporterOwner === playerSide) logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の上空通過を探知（距離約${rep.distanceNm}nm / ${rep.headingText}）！`); });
+    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase, eraYear, turn, `air:${playerSide}`) || []).forEach((rep) => { if (rep.reporterOwner === playerSide) logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の上空通過を探知（距離約${rep.distanceNm}nm / ${rep.headingText}${rep.delayHours > 0 ? ` / 通報遅延約${rep.delayHours}時間` : ''}）！`); });
     return { flights: remaining, logs, combatMarkers };
   }
 

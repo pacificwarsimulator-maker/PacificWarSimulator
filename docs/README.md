@@ -388,3 +388,6 @@
 - [intelligence-missions-audit-2026-12-28.md](intelligence-missions-audit-2026-12-28.md)
 - [intelligence-deception-implementation-2026-12-28.md](intelligence-deception-implementation-2026-12-28.md)
 - [intelligence-deception-audit-2026-12-28.md](intelligence-deception-audit-2026-12-28.md)
+
+- [intelligence-details-implementation-2026-12-28.md](intelligence-details-implementation-2026-12-28.md)
+- [intelligence-details-audit-2026-12-28.md](intelligence-details-audit-2026-12-28.md)
