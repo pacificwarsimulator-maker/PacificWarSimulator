@@ -1918,6 +1918,8 @@ try {
     const ki2Hidden = silUi.buildCatalogEntryArt('air', 'ki2_93_twinlight', '九三式双発軽爆撃機', { allowArt: false });
     const a4nArt = silUi.buildCatalogEntryArt('air', 'a4n_95', '九五式艦上戦闘機', { allowArt: true });
     const a4nHidden = silUi.buildCatalogEntryArt('air', 'a4n_95', '九五式艦上戦闘機', { allowArt: false });
+    const f4bArt = silUi.buildCatalogEntryArt('air', 'f4b_4', 'F4B-4艦上戦闘機', { allowArt: true });
+    const f4bHidden = silUi.buildCatalogEntryArt('air', 'f4b_4', 'F4B-4艦上戦闘機', { allowArt: false });
     const lexArt = silUi.buildCatalogEntryArt('ship', 'lexington_cv', 'レキシントン級空母',
       { allowArt: true, fallbackHtml: '<svg data-fallback="1"></svg>' });
     const lexHidden = silUi.buildCatalogEntryArt('ship', 'lexington_cv', 'レキシントン級空母',
@@ -1944,6 +1946,9 @@ try {
       && a4nArt.includes('src="assets/weapon-art/air/a4n_95.svg?v=')
       && a4nArt.includes('width="1280" height="720"') && a4nArt.includes('loading="lazy"')
       && a4nArt.includes('alt="九五式艦上戦闘機のイラスト"') && a4nHidden === ''
+      && f4bArt.includes('src="assets/weapon-art/air/f4b_4.svg?v=')
+      && f4bArt.includes('width="1280" height="720"') && f4bArt.includes('loading="lazy"')
+      && f4bArt.includes('alt="F4B-4艦上戦闘機のイラスト"') && f4bHidden === ''
       && lexArt.includes('src="assets/weapon-art/ship/lexington_cv.svg?v=')
       && !lexArt.includes('lexington_cv_fire') && !lexArt.includes('lexington_cv_refit')
       && lexArt.includes('width="1280" height="480"') && lexArt.includes('loading="lazy"')

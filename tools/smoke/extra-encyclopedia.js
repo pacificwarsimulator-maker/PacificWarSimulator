@@ -2260,7 +2260,7 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3
-      && Object.keys(manifest.air).length === 10
+      && Object.keys(manifest.air).length === 11
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
@@ -2341,6 +2341,35 @@ try {
         && manifest.air.a4n_95[2] !== manifest.air.a2n_90[2]
         && manifest.path('air', 'a5m_96', false) === null
         && !a5mHtml.includes('<img'));
+    }
+    // F4B-4艦上戦闘機イラスト登録（2026-12-28）: 通常絵のみ・
+    // 隣接機種（F3F）へ漏れない
+    {
+      const f4b = all.find((e) => e.kind === 'air' && e.key === 'f4b_4');
+      const f4bHtml = enc.detailHtml(f4b);
+      const f3fHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'f3f'));
+      check('兵器イラスト: F4B-4艦上戦闘機は通常絵のみ・隣接機種へ漏れない',
+        all.filter((e) => e.key === 'f4b_4').length === 1
+        && enc.filterEntries({ query: 'F4B-4艦上戦闘機' })
+          .some((e) => e.key === 'f4b_4')
+        && f4bHtml.includes('src="assets/weapon-art/air/f4b_4.svg?v=')
+        && !f4bHtml.includes('f4b_4_fire.svg')
+        && !f4bHtml.includes('f4b_4_submerged.svg')
+        && (f4bHtml.match(/<img/g) || []).length === 1
+        && f4bHtml.includes('width="1280" height="720"')
+        && f4bHtml.includes('class="enc-art enc-art-air"')
+        && f4bHtml.includes('alt="F4B-4艦上戦闘機のイラスト"')
+        && f4bHtml.includes('1930年代前半の米空母主力複葉艦戦')
+        && f4bHtml.includes('ボーイング製の複葉艦上戦闘機F4B系列の後期型')
+        && manifest.path('air', 'f4b_4', false)
+          === `assets/weapon-art/air/f4b_4.svg?v=${manifest.air.f4b_4[2]}`
+        && /^[0-9a-f]{8}$/.test(manifest.air.f4b_4[2])
+        && manifest.path('air', 'f4b_4', true) === null
+        && manifest.path('air', 'f4b_4', 'submerged') === null
+        && JSON.stringify(manifest.size('air', 'f4b_4', false)) === '[1280,720]'
+        && manifest.air.f4b_4[2] !== manifest.air.a4n_95[2]
+        && manifest.path('air', 'f3f', false) === null
+        && !f3fHtml.includes('<img'));
     }
     // 九五式水上偵察機イラスト登録（2026-12-25）: 通常絵のみ・単フロート文面・未登録機はフォールバック
     {

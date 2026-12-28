@@ -68,3 +68,12 @@
 - push直前に `npm install` 後 `eslint data game map ui tools` でESLintクリーンとスモーク全合格を再確認する。スモークのシード再現性の揺れが出た場合は再実行で切り分ける。
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-28）
+
+- コミット `3fac259fe19bb532b43b923aab8afe855ad3022d`（main、承認カード承認済み）。push後、main先頭が `3fac259` になっていることを読み戻して確認した。
+- push対象14ファイル（変更13＋新規1）。新バージョン `v=20261228-my6rs0bu`、374拠点、カタログ全1,230件、登録総数91枚。
+- push直前に再実行: `npm install` 後 `eslint data game map ui tools` でESLintクリーン、スモーク全セクション合格（「全て合格」、実時間約2分59秒、シード揺れなし）。
+- 公開ページ（strategic.html）は応答しスタート画面が表示されるが、取得コピー（2026-12-28 04:39 UTC取得）にバージョン文字列が含まれないため、新バージョンの配信そのものは未確認。再読み込みで新版になるはず。
+- CI緑化はActions結果の読み取り手段がこの経路にないため未確認。実機・実ブラウザでの目視確認と実プレイでの読み味も未確認。
+- 本追記のみ作業コピー側に残り、次回pushに含められる。
