@@ -387,7 +387,7 @@
     const strikeCap = strikeCapArg !== undefined ? strikeCapArg : (airSrc && airApi?.getStrikeCapability?.(airSrc.type, airSrc.unit, strikeOrdnance, battleState.factions));
     map.drawMap(ctx, viewW, viewH, {
       bases: battleState.bases, fleets: battleState.fleets, airFlights: battleState.airFlights, combatMarkers: battleState.combatMarkers || [], withdrawalZones: battleState.withdrawalZones || [],
-      selectedType, selectedId, phase: info.phase, playerSide: getPlayerSide(), factionState: getFactionOf(getPlayerSide()), currentTurn: battleState.currentTurn, timeBaseHour: battleState.timeBaseHour,
+      selectedType, selectedId, phase: info.phase, playerSide: getPlayerSide(), factionState: getFactionOf(getPlayerSide()), factions: battleState.factions, eraYear: battleState.eraYear, currentTurn: battleState.currentTurn, timeBaseHour: battleState.timeBaseHour,
       reconSource: activeMode === 'air_recon' && airSrc && reconCap ? airSrc.unit : null, reconPreview: activeMode === 'air_recon' && airSrc && reconCap ? reconParams : null, reconWidthNm: reconCap ? reconCap.reconWidthNm : 24,
       strikeSource: activeMode === 'air_strike' && airSrc && strikeCap?.canStrike ? airSrc.unit : null, strikePreview: activeMode === 'air_strike' && airSrc && strikeCap?.canStrike ? strikeCap : null
     });

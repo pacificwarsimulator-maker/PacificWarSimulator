@@ -107,7 +107,11 @@
     (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0).forEach((fl) => watchtowers.forEach((wt) => {
       if (!logi.isEnemyFaction?.(wt.owner, fl.owner)) return;
       const dist = logi.calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
-      const sensorNm = Math.round((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul);
+      // 監視哨は目視報告が基本。電探施設を持つ哨だけ電探分を加える
+      // （2026-12-28警戒圏分離。通報遅延は残課題のまま）
+      const radarLv = Math.max(0, wt.facilities?.radar?.lv || 0);
+      const sensorNm = Math.round(Math.max((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul,
+        radarLv * 20 * (logi.warningRadarEraMul?.(eraYear) ?? 1)));
       if (dist <= sensorNm) {
         // 編隊名・真の目標方位は出さない。針路は移動ベクトル、距離は
         // 10nm刻みの概数、規模は推定帯だけを報告する（2026-12-28）

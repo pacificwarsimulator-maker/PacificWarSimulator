@@ -578,21 +578,31 @@
     if (label && ringLabels) ringLabels.push([label, center, radius, labelColor || stroke]);
   }
 
-  function isFlightVisible(fl, fleets, baseList, playerSide, phase = 'day') {
+  function isFlightVisible(fl, fleets, baseList, playerSide, phase = 'day', ctx = {}) {
     if (fl.owner === playerSide
       || global.SolomonLogistics?.isAlliedFaction?.(fl.owner, playerSide)) return true;
     const logistics = global.SolomonLogistics;
     if (!logistics?.perceivedAirThreat) return false;
-    // 敵航空隊は探知判定を通った場合だけ表示する（監査2026-12-28。
-    // 圏内なら無条件・真位置常時追跡だった）
+    // 敵航空隊は探知判定を通った場合だけ表示する（監査2026-12-28）。
+    // センサー圏はAI警戒・緊急発進と同じ警戒圏ヘルパーを使う
+    // （旧表示圏は基地180nm・艦隊24nmで年代・電探が反映されなかった）
+    const eraYear = Number.isFinite(ctx.eraYear) ? ctx.eraYear : 1942;
+    const friendly = (owner) => owner === playerSide
+      || logistics.isAlliedFaction?.(owner, playerSide);
+    const warnOpts = (unit) => ({ eraYear, phase,
+      factionState: ctx.factions?.[unit.owner] || null,
+      patrolAir: logistics.hasPatrolAirNear?.(ctx.airFlights, unit.owner, unit) });
     const sensors = [
-      ...(baseList || []).filter((b) => b.owner === playerSide && (b.airbaseLv || 0) > 0)
-        .map((b) => ({ unit: b, nm: Math.min(180, logistics.getBaseAirSpec(b)?.rangeNm || 0) })),
-      ...(fleets || []).filter((f) => f.owner === playerSide)
-        .map((f) => ({ unit: f, nm: logistics.getFleetSensors ? logistics.getFleetSensors(f, phase).airEffNm : 24 }))
+      ...(baseList || []).filter((b) => friendly(b.owner) && (b.airbaseLv || 0) > 0
+        && ['airfield', 'seaplane', 'watchtower'].includes(b.airType))
+        .map((b) => ({ unit: b, nm: logistics.airWarningRangeNm?.('base', b, warnOpts(b)) || 0 })),
+      ...(fleets || []).filter((f) => friendly(f.owner))
+        .map((f) => ({ unit: f, nm: logistics.airWarningRangeNm?.('fleet', f, warnOpts(f)) || 0 }))
     ];
     return sensors.some(({ unit, nm }) => nm > 0
-      && logistics.perceivedAirThreat(fl, playerSide, unit, { phase, sensorNm: nm }).detected);
+      && logistics.perceivedAirThreat(fl, playerSide, unit,
+        { phase, eraYear, sensorNm: nm,
+          reconDoctrine: ctx.factions?.[unit.owner]?.reconDoctrine }).detected);
   }
 
   function drawMap(ctx, w, h, state) {
@@ -604,7 +614,7 @@
     const friendlyFleets = allFleets.filter((f) => f.owner === playerSide), friendlyBases = baseList.filter((b) => b.owner === playerSide);
     const friendlyFlights = (state?.airFlights || []).filter((fl) => fl.owner === playerSide);
     const selType = state?.selectedType || 'base', selId = state?.selectedId || null, phase = state?.phase || 'day';
-    const airFlights = (state?.airFlights || []).filter((fl) => isFlightVisible(fl, allFleets, baseList, playerSide, phase));
+    const airFlights = (state?.airFlights || []).filter((fl) => isFlightVisible(fl, allFleets, baseList, playerSide, phase, { eraYear: state?.eraYear, factions: state?.factions, airFlights: state?.airFlights }));
     const combatMarkers = Array.isArray(state?.combatMarkers) ? state.combatMarkers : [];
     const pxPerNm = (getPpd(w, h) / 60) * view.scale, occupied = [], ringLabels = [];
     registerTacticalOverlayOccupied(occupied, w, h);

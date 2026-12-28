@@ -1344,7 +1344,8 @@
     if (turn != null) { targetUnit.capUsedTurn = turn; targetUnit.capUsedCount = usedThisTurn + capCount; }
 
     capFighters.forEach((k) => logistics?.recordCatalogIntel?.(intelCatalog, flight.owner, 'aircraft', k, 2, `${targetUnit.short}上空で迎撃戦闘機として交戦を確認`));
-    const radarBonus = radarRangeNm >= 50 ? 1.28 : radarRangeNm > 0 ? 1.12 : 1.0;
+    const radarEffNm = radarRangeNm * (logistics?.warningRadarEraMul?.(eraYear) ?? 1);
+    const radarBonus = radarEffNm >= 50 ? 1.28 : radarEffNm > 0 ? 1.12 : 1.0;
     const attEvasionMul = attFact?.techBonuses?.airEvasionMul || 1.0;
     const defEvasionMul = defFact?.techBonuses?.airEvasionMul || 1.0;
     const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => { const sp = AIRCRAFT_TYPES[k]; return (!sp || c <= 0) ? a : a + (isEscortFighter(k) ? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) * attEvasionMul : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0)); }, 0);
@@ -1872,7 +1873,7 @@
       remaining.push(fl);
     });
 
-    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase) || []).forEach((rep) => { if (rep.reporterOwner === playerSide) logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の上空通過を探知（距離約${rep.distanceNm}nm / ${rep.headingText}）！`); });
+    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase, eraYear) || []).forEach((rep) => { if (rep.reporterOwner === playerSide) logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の上空通過を探知（距離約${rep.distanceNm}nm / ${rep.headingText}）！`); });
     return { flights: remaining, logs, combatMarkers };
   }
 

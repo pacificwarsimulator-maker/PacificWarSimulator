@@ -372,3 +372,6 @@
 - [solomon-recon-bombardment-fix-2026-12-28.md](solomon-recon-bombardment-fix-2026-12-28.md)
 
 - [solomon-short-recheck-2026-12-28.md](solomon-short-recheck-2026-12-28.md)
+
+- [warning-zone-era-radar-2026-12-28.md](warning-zone-era-radar-2026-12-28.md)
+- [warning-zone-era-radar-audit-2026-12-28.md](warning-zone-era-radar-audit-2026-12-28.md)

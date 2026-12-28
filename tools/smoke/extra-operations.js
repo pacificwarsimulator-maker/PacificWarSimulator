@@ -2517,6 +2517,47 @@ try {
     && trans28.includes('maskPhaseLine')
     && solMap28.includes('perceivedAirThreat(fl, playerSide, unit')
     && !solMap28.includes("敵航空隊${fl.status === 'shadowing'"));
+  // 警戒圏の年代・電探分離（2026-12-28）: 1935年目視網は狭く、
+  // 電探・CIC・哨戒機で広がる。艦隊も艦載対空電探を読む
+  const warnBase28 = { id: 'wb28', owner: 'JP', lat: 35, lon: 140,
+    airType: 'airfield', airbaseLv: 3, facilities: { radar: { lv: 0 } } };
+  const warnRadarBase28 = { ...warnBase28, facilities: { radar: { lv: 2 } } };
+  const cic28 = { reconDoctrine: { airDefenseDetectBonusNm: 30 } };
+  const w1935 = api.airWarningRangeNm('base', warnBase28, { eraYear: 1935, phase: 'day' });
+  const w1944vis = api.airWarningRangeNm('base', warnBase28, { eraYear: 1944, phase: 'day' });
+  const w1942radar = api.airWarningRangeNm('base', warnRadarBase28, { eraYear: 1942, phase: 'day' });
+  const w1944cic = api.airWarningRangeNm('base', warnRadarBase28,
+    { eraYear: 1944, phase: 'day', factionState: cic28, patrolAir: true });
+  const wCicNoRadar = api.airWarningRangeNm('base', warnBase28,
+    { eraYear: 1944, phase: 'day', factionState: cic28 });
+  const warnFleet28 = { id: 'wf28', owner: 'US', lat: 35, lon: 140, type: 'CV',
+    ships: [{ classKey: 'yorktown_cv', name: 'ヨークタウン' }] };
+  const wFleet1935 = api.airWarningRangeNm('fleet', warnFleet28, { eraYear: 1935, phase: 'day' });
+  globalThis.SolomonShips?.setEraYear?.(1942); // 艦載電探の年代ゲートを同期
+  const wFleet1942 = api.airWarningRangeNm('fleet', warnFleet28, { eraYear: 1942, phase: 'day' });
+  globalThis.SolomonShips?.setEraYear?.(1935);
+  const patrol28 = api.hasPatrolAirNear(
+    [{ mission: 'recon', status: 'outbound', squadrons: { e13a: 1 }, owner: 'JP', lat: 35.5, lon: 140 },
+     { mission: 'strike', status: 'outbound', squadrons: { b5n: 9 }, owner: 'JP', lat: 35.1, lon: 140 }], 'JP', warnBase28);
+  const patrolReturn28 = api.hasPatrolAirNear(
+    [{ mission: 'recon', status: 'returning', squadrons: { e13a: 1 }, owner: 'JP', lat: 35.5, lon: 140 },
+     null], 'JP', warnBase28);
+  const wNight28 = api.airWarningRangeNm('base', warnBase28, { eraYear: 1935, phase: 'night' });
+  const wWatch28 = api.airWarningRangeNm('base',
+    { id: 'ww28', owner: 'JP', lat: 35, lon: 140, airType: 'watchtower', airbaseLv: 3,
+      facilities: { radar: { lv: 3 } } }, { eraYear: 1935, phase: 'day' });
+  const wSub28 = api.airWarningRangeNm('fleet',
+    { id: 'ws28', owner: 'JP', lat: 35, lon: 140, type: 'SS', subDepth: 'deep',
+      ships: [{ classKey: 'i121', name: '伊121' }] }, { eraYear: 1944, phase: 'day' });
+  check('警戒圏分離: 1935年目視は狭く電探・CIC・哨戒機で広がる',
+    w1935 < w1944vis && w1944vis < w1942radar && w1942radar < w1944cic
+    && wCicNoRadar - w1944vis === 15
+    && wFleet1935 <= 50 && wFleet1942 > wFleet1935 + 30 && patrol28
+    && !patrolReturn28 && wNight28 <= 25 && wWatch28 < w1935 && wSub28 === 0
+    && w1944cic <= 145
+    && tacAi28.includes('airWarningRangeNm') && airSo28.includes('airWarningRangeNm'),
+    JSON.stringify({ w1935, w1944vis, w1942radar, w1944cic, wCicNoRadar,
+      wFleet1935, wFleet1942, patrol28 }));
 } catch (e) { check('真値漏れ残課題回帰', false, e.stack); }
 
 // AI細部5件（2026-12-26）: 港1→2枠予約・資材航路、特設艦艇/AO造船、

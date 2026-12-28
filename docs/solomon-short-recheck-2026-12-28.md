@@ -99,3 +99,11 @@
 - 手順: push前にGitHub main先頭が `c12f6fe` のままか再確認し、スモーク全件とESLint（`eslint data game map ui tools`）をpush直前に再実行する。シード揺れで失敗した場合は再実行で切り分ける。
 - 対象外: `package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVG、`.github/workflows/smoke-test.yml`（既知の乖離）。
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する（確認できなければ未確認と明記）。
+
+### push結果（2026-12-28再送）
+
+- コミット `d83cf1caf850b8e0beb9ecccdf3f0fef96a35cc4`（main、承認カード承認済み）。push前にmain先頭 `c12f6fe` を再確認し競合なし。対象21ファイル。
+- push直前検証: ESLintクリーン、スモーク全セクション合格（「全て合格」、exit 0、実時間約3分6秒、シード揺れなし）。
+- push後、main先頭が `d83cf1c` になっていることを読み戻して確認。新バージョン `v=20261228-my6yd2ee`、374拠点、カタログ全1,230件、登録総数92枚。
+- 公開確認: 公開ページ（strategic.html）は200応答だが、取得時点では旧バージョン `v=20261228-my6x4oym` で、新バージョンの配信は未確認。再読み込みで新版になるはず。CI緑化・実機目視・実プレイの手触りも未確認。
+- 未pushで残るもの: 本記録のpush結果追記のみ（次回pushに含める）。

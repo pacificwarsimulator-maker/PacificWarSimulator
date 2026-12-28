@@ -3781,6 +3781,94 @@
 
   const getEffectiveReconRange = (sourceType, unit, phase = 'day') => sourceType === 'fleet' ? getFleetSensors(unit, phase).surfaceEffNm : getBaseAutoGuardRange(unit, phase);
 
+  // 警戒圏の年代・電探分離（2026-12-28）: 接近する敵航空隊を警戒・緊急
+  // 発進の対象にする圏。従来は基地=哨戒圏+60nm・艦隊=対空センサー+40nm・
+  // 防空=昼60nmが全年代共通で、1935年の目視・聴音網でも電探時代と同じ
+  // 約50分の警告になっていた。目視網の基礎圏は年代アンカーで狭く始め、
+  // 電探（基地施設／艦載対空電探）がある場合だけ電探到達圏を主にする。
+  // CIC・戦闘機管制等のドクトリンボーナスは電探なしでは半分だけ効く
+  // （管制組織だけでは探知距離は伸びない）。哨戒機が実際に飛んでいれば
+  // 外周哨戒として上乗せする。入力は自軍センサー性能だけで、敵の任務
+  // 種別・真の目標・編隊名は読まない。
+  const WARNING_ERA_ANCHORS = {
+    visualNetNm: [[1935, 20], [1939, 23], [1941, 25], [1942, 27], [1944, 30], [1948, 35]],
+    fleetVisualNm: [[1935, 45], [1941, 50], [1942, 52], [1944, 55], [1948, 60]],
+    radarEraMul: [[1935, 0.3], [1938, 0.5], [1940, 0.75], [1941, 0.9], [1942, 1.0], [1944, 1.15], [1948, 1.3]],
+    picketNm: [[1935, 15], [1941, 18], [1942, 20], [1944, 30], [1948, 38]]
+  };
+  const warningEraValue = (eraYear, anchors) => {
+    const y = Number.isFinite(eraYear) ? eraYear : 1942;
+    if (y <= anchors[0][0]) return anchors[0][1];
+    for (let i = 1; i < anchors.length; i++) {
+      if (y <= anchors[i][0]) {
+        const [y0, v0] = anchors[i - 1], [y1, v1] = anchors[i];
+        return v0 + (v1 - v0) * (y - y0) / (y1 - y0);
+      }
+    }
+    return anchors[anchors.length - 1][1];
+  };
+  const warningRadarEraMul = (eraYear) =>
+    warningEraValue(Number.isFinite(eraYear) ? eraYear : 1942, WARNING_ERA_ANCHORS.radarEraMul);
+  // opts: { eraYear, phase, factionState, patrolAir (哨戒機が飛んでいるか) }
+  // 監査2026-12-28: 夜間目視は昼の約1/3（電探なし夜間警戒は実質崩壊）、
+  // 監視哨は専用圏のみ、電探フロアの二重計上を除去、CIC満額条件を
+  // 基地・艦隊で「電探圏＞目視圏」に統一、潜航SS・空艦隊は0。
+  function airWarningRangeNm(sourceType, unit, opts = {}) {
+    if (!unit) return 0;
+    const eraYear = Number.isFinite(opts.eraYear) ? opts.eraYear : 1942;
+    const phase = opts.phase || 'day';
+    const phaseMul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.65 : 1.0;
+    const doctrineBonus = Math.min(60, Math.max(0,
+      Number(opts.factionState?.reconDoctrine?.airDefenseDetectBonusNm) || 0));
+    const patrolBonus = opts.patrolAir ? (phase === 'night' ? 5 : 10) : 0;
+    if (sourceType === 'base') {
+      const radarLv = Math.min(5, Math.max(0, unit.facilities?.radar?.lv || 0));
+      if (unit.airType === 'watchtower') {
+        // 監視哨は目視報告が基本で、電探分にも年代係数を掛ける
+        return Math.round(Math.max((getBaseAirSpec(unit)?.rangeNm || 18) * phaseMul,
+          radarLv * 20 * warningRadarEraMul(eraYear)));
+      }
+      if ((unit.airbaseLv || 0) <= 0) return 0;
+      const baseGuard = unit.airType === 'airfield' ? (32 + unit.airbaseLv * 5)
+        : unit.airType === 'seaplane' ? (28 + unit.airbaseLv * 6) : 20;
+      const visualNm = (baseGuard
+        + warningEraValue(eraYear, WARNING_ERA_ANCHORS.visualNetNm)) * phaseMul;
+      // 基地電探は施設Lv×35nmが到達値。年代係数で初期型の短さを表し、
+      // 前進配置・中継分を上乗せする。夜間も電探は縮まない。
+      const radarNm = radarLv > 0
+        ? radarLv * 35 * warningRadarEraMul(eraYear) + baseGuard * 0.45
+        : 0;
+      const bonus = doctrineBonus * (radarNm > visualNm ? 1 : 0.5);
+      return Math.round(Math.max(visualNm, radarNm) + bonus + patrolBonus);
+    }
+    if (!(unit.ships || []).some((sh) => sh && !sh.sunk)) return 0;
+    if (unit.type === 'SS' && unit.subDepth !== 'surface') return 0;
+    const sensors = getFleetSensors(unit, phase, opts.factionState || null);
+    const visualNm = Math.max(sensors.visualNm * phaseMul,
+      warningEraValue(eraYear, WARNING_ERA_ANCHORS.fleetVisualNm) * phaseMul);
+    // 艦載電探は年代ゲート済みだが、eraYear指定と大域年代がずれた場合の
+    // 先取り防止に1940年未満は電探分を数えない
+    const shipRadarNm = eraYear >= 1940 ? sensors.airRadarNm : 0;
+    const radarNm = shipRadarNm > 0
+      ? shipRadarNm * warningRadarEraMul(eraYear)
+        + warningEraValue(eraYear, WARNING_ERA_ANCHORS.picketNm)
+      : 0;
+    const bonus = doctrineBonus * (radarNm > visualNm ? 1 : 0.5);
+    return Math.round(Math.max(visualNm, radarNm) + bonus + patrolBonus);
+  }
+  // 自軍・同盟の哨戒／索敵飛行隊が近傍を飛んでいるか（外周哨戒の有無）。
+  // 敵飛行隊の情報は読まない。
+  function hasPatrolAirNear(flights, owner, unit, radiusNm = 180) {
+    if (!unit || !Array.isArray(flights)) return false;
+    return flights.some((fl) => fl && (fl.mission === 'recon' || fl.mission === 'asw')
+      && (fl.status === 'outbound' || fl.status === 'crossleg')
+      && Object.values(fl.squadrons || {}).reduce((a, c) => a + Math.max(0, Number(c) || 0), 0) > 0
+      && (fl.delayTurns || 0) <= 0
+      && (fl.owner === owner || isAlliedFaction(fl.owner, owner))
+      && Number.isFinite(fl.lat) && Number.isFinite(fl.lon)
+      && calcNauticalMiles(unit.lat, unit.lon, fl.lat, fl.lon) <= radiusNm);
+  }
+
   function calcFleetRouteStats(fleet, waypointsOverride, factionState = null, opts = {}) {
     const wps = waypointsOverride !== undefined ? waypointsOverride : (fleet?.waypoints || []);
     if (!fleet || !wps.length) return { nm: 0, hours: 0, fuelCost: 0, outOfFuel: false };
@@ -3846,7 +3934,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap, exportPendingAirScrap, importPendingAirScrap, recordAirScrap,
     airFacilityLvOf, findNearbyFriendlyBase, canUnloadAtFriendlyBase, findNearbyFriendlyUnloadBase, findNearbyEnemyBase, findNearbyLandingTarget, findNearbyMergeableFleets,

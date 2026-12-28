@@ -212,8 +212,11 @@ if (type === 'fleet' && (unit.radioSilence !== false || unit.withdrawDest
 const rdDef = state.factions?.[unit.owner]?.reconDoctrine || null;
 if (ctx.phase === 'night' && !rdDef?.nightRecon) return;
 const isPlayer = unit.owner === ctx.playerSide;
-const radarNm = type === 'base'? (logi()?.summarizeBaseDefense?.(unit, state.factions?.[unit.owner])?.radarRangeNm || 0): 0;
-const detectionNm = radarNm + (ctx.phase === 'twilight'? 40: ctx.phase === 'night' ? 35 : 60) + (rdDef?.airDefenseDetectBonusNm || 0);
+// 警戒圏は年代・電探・CIC・哨戒機で分離する共通ヘルパーを使う
+// （2026-12-28。従来は艦隊の艦載対空電探を読まず昼60nm固定だった）
+const detectionNm = logi()?.airWarningRangeNm?.(type, unit,
+{ eraYear: ctx.year, phase: ctx.phase, factionState: state.factions?.[unit.owner],
+patrolAir: logi()?.hasPatrolAirNear?.(state.airFlights, unit.owner, unit) }) || 45;
 const ready = air().getReadyAirMap(type, unit, false);
 const fighterKeys = Object.keys(ready).filter((k) => ready[k] > 0 && air().AIRCRAFT_TYPES[k]?.category === 'fighter');
 const totalFighters = fighterKeys.reduce((a, k) => a + ready[k], 0);
