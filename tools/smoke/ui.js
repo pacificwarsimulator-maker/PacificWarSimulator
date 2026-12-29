@@ -1645,6 +1645,63 @@ module.exports = async (ctx) => {
         torpCap.strikeCount > 0 && torpCap.maxRangeNm >= 565
         && torpCap.maxRangeNm < escortCap.longRangeNm,
         `torpCap=${torpCap.maxRangeNm} strike=${torpCap.strikeCount}`);
+      // AI戦力発揮第4段階（2026-12-29）: 離脱・中止判断の拡張。
+      // 中破2隻を護衛付きで分離帰投させ、本隊は作戦を続ける。
+      const bsDetach = freshBattle();
+      const detachFleet = bsDetach.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const detachAliveBefore = detachFleet.ships.filter((sh) => !sh.sunk).length;
+      detachFleet.ships.filter((sh) => !sh.sunk).slice(0, 2)
+        .forEach((sh) => { if (sh.parts?.[0]) sh.parts[0].hp = 0; });
+      runDelegatedJp(bsDetach, 2);
+      const detachedFleet = bsDetach.fleets.find((f) => f.aiRetreatOrder === true);
+      const mainMediumLeft = detachFleet.ships.filter((sh) => !sh.sunk
+        && globalThis.SolomonShips.getShipEffectiveStats(sh).severity >= 2).length;
+      check('離脱判断: 中破艦を分離帰投させ本隊は残る',
+        Boolean(detachedFleet) && mainMediumLeft === 0
+        && detachFleet.ships.filter((sh) => !sh.sunk).length >= 2
+        && detachAliveBefore > detachFleet.ships.filter((sh) => !sh.sunk).length
+        && detachedFleet.speedMode === 'max',
+        `detached=${detachedFleet?.id} mainMedium=${mainMediumLeft} speed=${detachedFleet?.speedMode}`);
+      // 監査回帰（第4段階）: 未接触（ゴースト）状態の敵分離は観測者へ
+      // 漏らさない。分派にゴーストが複製されず、本隊推定隻数も変わらない。
+      const bsGhost = freshBattle();
+      const ghostFleet = bsGhost.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      ghostFleet.intel = { US: { visible: false, everSpotted: true, lastTurn: 1,
+        lastLat: ghostFleet.lat, lastLon: ghostFleet.lon, detailLevel: 3,
+        estimatedCount: 10 } };
+      ghostFleet.knownBy = { US: true };
+      const ghostSplit = globalThis.SolomonShips.splitFleet(ghostFleet, [0], bsGhost);
+      check('離脱判断監査: ゴースト状態の分離は観測者へ漏れない',
+        ghostSplit.ok && !ghostSplit.newFleet.intel?.US?.everSpotted
+        && ghostFleet.intel.US.estimatedCount === 10,
+        `detIntel=${JSON.stringify(ghostSplit.newFleet?.intel?.US)} mainEst=${ghostFleet.intel.US.estimatedCount}`);
+      // 大破艦隊はeco固定でなく最大船速で帰投する。
+      const bsFastRetreat = freshBattle();
+      const fastFleet = bsFastRetreat.fleets.find((f) => f.id === 'jp_cruiser_div6');
+      fastFleet.ships.forEach((sh) => (sh.parts || []).forEach((pt) => { pt.hp = 0; }));
+      runDelegatedJp(bsFastRetreat, 2);
+      check('離脱判断: 大破艦隊は最大船速で帰投する',
+        fastFleet.speedMode === 'max' && (fastFleet.waypoints?.length || 0) > 0,
+        `speed=${fastFleet.speedMode} wp=${JSON.stringify(fastFleet.waypoints)}`);
+      // 攻撃隊が枯渇した空母は推定航空圏の深部から昼間に退く。
+      const bsCvRetreat = freshBattle();
+      const ryujoFleet = bsCvRetreat.fleets.find((f) => f.id === 'jp_ryujo_det');
+      const hendersonCv = bsCvRetreat.bases.find((b) => b.id === 'guadalcanal');
+      ryujoFleet.ships.forEach((sh) => { if (sh.airUnits) sh.airUnits = {}; });
+      if (ryujoFleet.airUnits) ryujoFleet.airUnits = {};
+      // 偵察で推定駐機40機を確認済みの状態にする（推定航空圧の前提）
+      hendersonCv.intel = { JP: { everInspected: true, lastTurn: 1, estAirTurn: 1,
+        observedTurn: 1, estAirCount: 40, estAirbaseLv: 2, detailLevel: 2,
+        confirmedAirKeys: ['sbd_3'] } };
+      const ryujoDistBefore = api.calcNauticalMiles(
+        ryujoFleet.lat, ryujoFleet.lon, hendersonCv.lat, hendersonCv.lon);
+      runDelegatedJp(bsCvRetreat, 2);
+      const ryujoWp = ryujoFleet.waypoints?.[ryujoFleet.waypoints.length - 1];
+      check('離脱判断: 攻撃隊枯渇の空母は推定航空圏深部から退く',
+        ryujoFleet.speedMode === 'max' && Boolean(ryujoWp)
+        && api.calcNauticalMiles(ryujoWp[0], ryujoWp[1],
+          hendersonCv.lat, hendersonCv.lon) > ryujoDistBefore,
+        `speed=${ryujoFleet.speedMode} dist=${Math.round(ryujoDistBefore)} wp=${JSON.stringify(ryujoWp)}`);
       // 航空機・地上部隊損失: ヘンダーソン駐機全滅と地上1,250名減で米側損失点が付く。
       const bsLoss = freshBattle();
       const hendersonBase = bsLoss.bases.find((b) => b.id === 'guadalcanal');

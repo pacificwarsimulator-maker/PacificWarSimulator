@@ -157,7 +157,10 @@ function runOnce(seed, bothAi, trace = false) {
     bombardEvents,
     longRangeLaunches: longRangeSeen.size,
     longRangeByOrigin,
-    maxRunwayDamage: Math.round(maxRunwayDamage)
+    maxRunwayDamage: Math.round(maxRunwayDamage),
+    // 第4段階: 損傷艦分離で生まれた帰投艦隊の残存数（戦域離脱分含む）
+    detachedRetreatFleets: [...(tac.fleets || []), ...(tac.withdrawnFleets || [])]
+      .filter((f) => f.aiRetreatOrder === true).length
   };
 }
 
@@ -217,7 +220,7 @@ for (let seed = 1; seed <= 5; seed++) idle.push(runIsolated(seed, false));
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ bothAi, idle, bothAiSummary: summarize(bothAi), idleSummary: summarize(idle) }, null, 1));
 } else {
-  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage}`;
+  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage} 分離帰投${r.detachedRetreatFleets}`;
   console.log(`[両軍AI ${bothAi.length}ラン]`);
   bothAi.forEach((r) => console.log(' ', line(r)));
   console.log('  要約', JSON.stringify(summarize(bothAi)));

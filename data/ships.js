@@ -1143,13 +1143,17 @@
     const ratio = detachedShips.length / alive.length;
     // 燃料容量・消費率は分離前後で合計を保存する（下限の二重適用で水増ししない）
     const totalMaxFuel = Math.max(0, sourceFleet.maxFuel || 1000);
-    const detMaxFuel = Math.min(totalMaxFuel, Math.max(1, Math.round(totalMaxFuel * ratio)));
-    const detFuel = Math.min(detMaxFuel, Math.round((sourceFleet.fuel || 0) * ratio));
+    const detMaxFuel = totalMaxFuel >= 2
+      ? Math.max(1, Math.min(totalMaxFuel - 1, Math.round(totalMaxFuel * ratio)))
+      : Math.min(totalMaxFuel, Math.max(1, Math.round(totalMaxFuel * ratio)));
+    const detFuel = Math.max(0, Math.min(detMaxFuel, Math.round((sourceFleet.fuel || 0) * ratio)));
     sourceFleet.maxFuel = totalMaxFuel - detMaxFuel;
     sourceFleet.fuel = Math.max(0, Math.min(sourceFleet.maxFuel, (sourceFleet.fuel || 0) - detFuel));
 
     const totalBaseFuelPerHour = Math.max(0, sourceFleet.baseFuelPerHour || 10);
-    const detBaseFuelPerHour = Math.min(totalBaseFuelPerHour, Math.max(1, Math.round(totalBaseFuelPerHour * ratio)));
+    const detBaseFuelPerHour = totalBaseFuelPerHour >= 2
+      ? Math.max(1, Math.min(totalBaseFuelPerHour - 1, Math.round(totalBaseFuelPerHour * ratio)))
+      : Math.min(totalBaseFuelPerHour, Math.max(1, Math.round(totalBaseFuelPerHour * ratio)));
     sourceFleet.baseFuelPerHour = totalBaseFuelPerHour - detBaseFuelPerHour;
 
     let detCargo = null;
@@ -1204,7 +1208,18 @@
     if (sourceFleet.intel) {
       newFleet.intel = JSON.parse(JSON.stringify(sourceFleet.intel));
       newFleet.knownBy = { ...(sourceFleet.knownBy || {}) };
-      const scaleIntel = (fl, share) => Object.values(fl.intel || {}).forEach((intel) => {
+      // 現在接触していない観測者へは分離を漏らさない（第4段階監査
+      // 2026-12-29）: 未探知・ゴースト状態の敵分離でゴーストが増え、
+      // 推定隻数が真の分離比で書き換わる真値漏れを止める。接触中の
+      // 観測者だけ従来どおり按分する。
+      const visibleObservers = new Set(Object.entries(sourceFleet.intel)
+        .filter(([, intel]) => intel && intel.visible).map(([obs]) => obs));
+      Object.keys(newFleet.intel).forEach((obs) => {
+        if (!visibleObservers.has(obs)) { delete newFleet.intel[obs]; delete newFleet.knownBy[obs]; }
+      });
+      const scaleIntel = (fl, share) => Object.entries(fl.intel || {})
+        .filter(([obs]) => visibleObservers.has(obs))
+        .forEach(([, intel]) => {
         if (!intel || typeof intel !== 'object') return;
         if (Number.isFinite(intel.estimatedCount) && intel.estimatedCount > 0) {
           intel.estimatedCount = Math.max(1, Math.round(intel.estimatedCount * share));
@@ -1227,6 +1242,9 @@
       scaleIntel(newFleet, ratio);
       scaleIntel(sourceFleet, 1 - ratio);
     }
+    // 本隊の型も残存編成で再判定する（空母を分離した本隊がCVのまま
+    // 残る食い違いの防止。監査2026-12-29）
+    sourceFleet.type = inferFleetTypeFromShips(keptShips);
     global.SolomonLogistics?.ensureFleetIntel?.(newFleet);
     if (Array.isArray(battleState?.fleets)) battleState.fleets.push(newFleet);
 

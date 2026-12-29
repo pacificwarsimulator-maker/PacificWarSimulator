@@ -209,7 +209,7 @@ const order = unit.airStandingOrder;
 if (order) ['cooldownUntilHour', 'pendingReadyHour', 'pendingContactHour'].forEach((k) => {
 if (typeof order[k] === 'number') order[k] += delta;
 });
-['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn'].forEach((k) => {
+['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn', 'aiLastDetachTurn'].forEach((k) => {
 if (typeof unit[k] === 'number' && Number.isFinite(unit[k])) unit[k] += delta;
 });
 (unit.pendingWatchReports || []).forEach((r) => {
@@ -631,6 +631,7 @@ subDepth: c.subDepth, suppressedTurns: c.suppressedTurns, subStrikeCooldown: c.s
 intel: c.intel, knownBy: c.knownBy, amphibPrep: c.amphibPrep,
 aiLastReconTurn: c.aiLastReconTurn, aiLastBaseStrikeTurn: c.aiLastBaseStrikeTurn, aiLastStrikeTurn: c.aiLastStrikeTurn,
 portOpDoneTurn: c.portOpDoneTurn, tacticalCommand: c.tacticalCommand,
+baseFuelPerHour: c.baseFuelPerHour, ecoFuelMultiplier: c.ecoFuelMultiplier,
 dockedBaseId: null, waypoints: [], collisionIsland: null, withdrawDest: null
 });
 if (c.airStandingOrder) sf.airStandingOrder = c.airStandingOrder; else delete sf.airStandingOrder;
@@ -640,6 +641,16 @@ if (c.aiTpMission && typeof c.aiTpMission === 'object') sf.aiTpMission = c.aiTpM
 // 砲撃時刻を戦略側へ持ち込まない（AI戦力発揮第2段階2026-12-29）
 delete sf.aiSurfaceMission;
 delete sf.aiLastBombard;
+// 損傷艦分離の帰投指令は戦略側へも書き戻す（第4段階2026-12-29）。
+// 入港した艦隊では解く（修理後に通常判断へ戻す）。
+if (c.aiRetreatOrder === true) {
+sf.aiRetreatOrder = true;
+if (typeof c.aiRetreatPrevStance === 'string') sf.aiRetreatPrevStance = c.aiRetreatPrevStance;
+} else { delete sf.aiRetreatOrder; delete sf.aiRetreatPrevStance; }
+// 再分離6時間制限の時刻も書き戻す（海戦を跨いで制限が消えない。
+// 時刻換算済みの絶対時刻。監査2026-12-29）
+if (Number.isFinite(c.aiLastDetachTurn)) sf.aiLastDetachTurn = c.aiLastDetachTurn;
+else delete sf.aiLastDetachTurn;
 delete sf.withdrawnTurn; delete sf.withdrawnZoneId; delete sf.withdrawnDestName;
 delete sf.withdrawnTargetBaseId; delete sf.withdrawReason;
 // 離脱艦隊は離脱海域に残さず、目標基地へ入港させる
@@ -647,6 +658,8 @@ const targetBase = withdrawnIds.has(tf.id) && tf.withdrawnTargetBaseId ? stateBa
 if (targetBase && (targetBase.owner === sf.owner || logi.isAlliedFaction?.(targetBase.owner, sf.owner)) && (targetBase.portLv || 0) > 0 && targetBase.isPort !== false && logi.canFleetDock(sf, targetBase).ok) {
 sf.lat = targetBase.lat; sf.lon = targetBase.lon;
 sf.dockedBaseId = targetBase.id;
+delete sf.aiRetreatOrder; // 入港で帰投指令は完了
+if (sf.aiRetreatPrevStance) { sf.stance = sf.aiRetreatPrevStance; delete sf.aiRetreatPrevStance; }
 sf.strategicZoneId = targetBase.zoneId || c.strategicZoneId || sf.strategicZoneId;
 } else {
 sf.strategicZoneId = nearestZoneId(sf.lat, sf.lon) || c.strategicZoneId || sf.strategicZoneId;

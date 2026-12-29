@@ -1199,6 +1199,32 @@
       f.lon = Math.max(-180, Math.min(180, numOr(f.lon, 0)));
       f.fuel = Math.max(0, numOr(f.fuel, 0));
       f.maxFuel = Math.max(0, numOr(f.maxFuel, f.fuel));
+      if (f.maxFuel > 0) f.fuel = Math.min(f.fuel, f.maxFuel);
+      // 損傷分離の帰投指令・再分離制限の正規化（第4段階監査2026-12-29）:
+      // 型違いは落とし、入港中は指令を解いて姿勢を戻す（プレイヤー艦隊の
+      // 永久ラッチ防止）。制限時刻は戦略絶対時刻の妥当範囲外を落とす。
+      if (f.aiRetreatOrder !== true || f.dockedBaseId) {
+        delete f.aiRetreatOrder;
+        if (f.dockedBaseId && typeof f.aiRetreatPrevStance === 'string') {
+          f.stance = f.aiRetreatPrevStance;
+        }
+        delete f.aiRetreatPrevStance;
+      } else if (typeof f.aiRetreatPrevStance !== 'string') {
+        delete f.aiRetreatPrevStance;
+      }
+      if (!Number.isFinite(f.aiLastDetachTurn)
+        || f.aiLastDetachTurn < 0
+        || f.aiLastDetachTurn > (parsed.currentTurn || 1) * 72 + 72) {
+        delete f.aiLastDetachTurn;
+      } else {
+        f.aiLastDetachTurn = Math.floor(f.aiLastDetachTurn);
+      }
+      if (f.baseFuelPerHour !== undefined) {
+        f.baseFuelPerHour = Math.max(0, Math.min(1000, numOr(f.baseFuelPerHour, 10)));
+      }
+      if (f.ecoFuelMultiplier !== undefined) {
+        f.ecoFuelMultiplier = Math.max(0.1, Math.min(3, numOr(f.ecoFuelMultiplier, 1)));
+      }
       f.ammoPct = Math.max(0, Math.min(100, numOr(f.ammoPct, 100)));
       f.waterPct = Math.max(0, Math.min(100, numOr(f.waterPct, 100)));
       if (!Array.isArray(f.ships)) f.ships = [];

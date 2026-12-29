@@ -1932,7 +1932,14 @@
   }
   function fleetOnAiMission(f, routeFleetIds) {
     return Boolean(f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport
-      || f.aiEvacuation || f.withdrawDest || routeFleetIds?.has(f.id));
+      || f.aiEvacuation || f.withdrawDest || f.aiRetreatOrder === true
+      || routeFleetIds?.has(f.id));
+  }
+  // 損傷分離の帰投指令を解き、分離前の交戦姿勢へ戻す（監査2026-12-29）
+  function clearAiRetreatOrder(f) {
+    if (f.aiRetreatOrder !== true && !f.aiRetreatPrevStance) return;
+    delete f.aiRetreatOrder;
+    if (f.aiRetreatPrevStance) { f.stance = f.aiRetreatPrevStance; delete f.aiRetreatPrevStance; }
   }
   function fleetCargoOrTroops(f) {
     return Boolean((f.troopLoad || []).length
@@ -2169,7 +2176,15 @@
     // 港Lv1の海洋港も候補に含める（帰れる港を少しでも増やす。中止帰投と
     // 同じ下限）。非含有艦隊は従来どおり港Lv2以上の海洋港のみ。
     const homePortsFor = (f) => {
-      if (!fleetHasRiverineShips(f)) return ownPorts.slice();
+      if (!fleetHasRiverineShips(f)) {
+        if (ownPorts.length) return ownPorts.slice();
+        // 自軍Lv2港を失った場合の段階的フォールバック（同盟港・Lv1港。
+        // 帰る港がなく帰投指令が永久化する経路の是正。監査2026-12-29）
+        return (strategicState.bases || []).filter((b) => b.isPort !== false && !b.riverPort
+          && (b.portLv || 0) >= 1
+          && (b.owner === side || logi.isAlliedFaction?.(b.owner, side))
+          && logi.canFleetDock(f, b).ok);
+      }
       return (strategicState.bases || []).filter((b) => b.owner === side && b.isPort !== false
         && (b.portLv || 0) >= 1 && (!b.riverPort || logi.canFleetDock(f, b).ok));
     };
@@ -2185,6 +2200,7 @@
         if (!home) return false;
         if (logi.calcNauticalMiles(f.lat, f.lon, home.lat, home.lon) <= 30) {
           f.dockedBaseId = home.id; f.lat = home.lat; f.lon = home.lon;
+          clearAiRetreatOrder(f); // 入港で帰投指令は完了
           return true;
         }
         f.dockedBaseId = null;
@@ -2234,6 +2250,9 @@
       && (cf.owner === side || cf.owner === (strategicState.playerSide || 'JP')));
     (strategicState.fleets || []).forEach((f) => {
       if (f.owner !== side) return;
+      // 入港済みの帰投指令は任務・修理の早期returnより前に解く
+      // （修理完了直後に撤収・鼠輸送・侵攻へ回される穴の是正）
+      if (f.dockedBaseId) clearAiRetreatOrder(f);
       if (f.aiInvasionTargetId || f.aiRiverBlockade || f.ratTransport || f.aiEvacuation
         || routeFleetIds.has(f.id)) {
         // 任務中艦隊は転進させないが、給油を受けるだけは許可する
@@ -2284,8 +2303,11 @@
       // （洋上給油で42%以上へ回復すれば燃料理由の帰港は取り消される）
       const needsResupply = (f.fuel || 0) < (f.maxFuel || 1000) * 0.42 || (f.ammoPct ?? 100) < 55;
       const hasDamaged = alive.some((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2);
+      // 損傷艦分離の帰投指令（第4段階2026-12-29）: 入港で解き、
+      // 未入港の間は通常出撃へ回さず帰投を続ける
+      if (f.dockedBaseId) clearAiRetreatOrder(f);
 
-      if (needsResupply || hasDamaged) {
+      if (needsResupply || hasDamaged || f.aiRetreatOrder === true) {
         sailHome(f);
         return;
       }
@@ -2902,7 +2924,7 @@
     const routeFleetIds = new Set((strategicState.autoConvoys || [])
       .filter((ac) => ac.active || ac.suspended).map((ac) => ac.fleetId));
     const candidates = candidateFleets
-      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id) && !f.aiRiverBlockade && !f.ratTransport && !f.aiEvacuation
+      .filter((f) => f.dockedBaseId && !f.waypoints?.length && (f.ammoPct ?? 100) >= 35 && !routeFleetIds.has(f.id) && !f.aiRiverBlockade && !f.ratTransport && !f.aiEvacuation && f.aiRetreatOrder !== true
         // 燃料・修理・重損傷ゲート（案A）: 他ミッションと揃え、低燃料で
         // 出撃して途中で燃料0滞留する経路を止める
         && (logi.fleetUsableFuel?.(f)?.total ?? (f.fuel || 0)) >= (f.maxFuel || 1000) * 0.5
@@ -4662,7 +4684,7 @@
       if (!dest) continue;
       const fleet = (strategicState.fleets || []).find((f) => f.owner === side
         && f.dockedBaseId === base.id && !f.aiInvasionTargetId && !f.aiRiverBlockade
-        && !f.ratTransport && !f.aiEvacuation && !routeFleetIds.has(f.id)
+        && !f.ratTransport && !f.aiEvacuation && f.aiRetreatOrder !== true && !routeFleetIds.has(f.id)
         && (f.fuel || 0) >= (f.maxFuel || 1000) * 0.35
         && (f.ships || []).some((sh) => !sh.sunk)
         && !(f.ships || []).some((sh) => !sh.sunk && (sh.repairJob || sh.refitJob))
@@ -4747,6 +4769,7 @@
     if (!targets.length) return 0;
     const fleets = (strategicState.fleets || []).filter((f) => f.owner === side
       && f.dockedBaseId && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.aiEvacuation
+      && f.aiRetreatOrder !== true
       && (f.fuel || 0) >= (f.maxFuel || 1000) * 0.5);
     for (const { b: target, rate } of targets) {
       for (const fleet of fleets) {

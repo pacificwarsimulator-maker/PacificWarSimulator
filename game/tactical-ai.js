@@ -432,6 +432,10 @@
           : 0;
         return {
           lat: eb.lat, lon: eb.lon, baseId: eb.id,
+          // 推定航空圧の強さ（第4段階の圏外退避判定用。推定駐機と
+          // 推定飛行場規模だけから作り、真の駐機構成は読まない）
+          strength: Math.round(((est.airCount || 0) + (est.airbaseLv || 0) * 12)
+            * damageMul),
           radiusNm: Math.round(Math.min(Math.max(420, est.estAirRangeNm || 0),
             Math.max(scaleRadius, confirmedRadius)))
         };
@@ -441,7 +445,7 @@
         // 空母の標準攻撃半径（艦爆・艦攻級）まで見る。320nm固定では
         // 長距離編隊どころか標準編隊の圏内でも安全扱いだった（監査2026-12-29）
         .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, baseId: null,
-          radiusNm: Math.round(420 * radiusMul) }));
+          strength: 70, radiusNm: Math.round(420 * radiusMul) }));
       const dangerAt = (lat, lon) => dangerZones
         .map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) }))
         .filter((x) => x.d <= x.z.radiusNm)
@@ -505,6 +509,11 @@
             cruiseKt, maxKt: Math.max(cruiseKt, spec.maxKt || cruiseKt),
             fuelRatio: (f.fuel || 0) / Math.max(1, f.maxFuel || 1000),
             heavyDamaged: alive.some((sh) => (shipApi.getShipEffectiveStats(sh, aiFact).severity || 0) >= 3),
+            // 中破以上の割合（第4段階: 損傷の進んだ艦隊へ砲撃・掩護
+            // 任務を新たに割り当てない）
+            mediumRatio: alive.length ? alive.filter((sh) =>
+              (shipApi.getShipEffectiveStats(sh, aiFact).severity || 0) >= 2).length
+              / alive.length : 0,
             existing: validSurfaceMission(f.aiSurfaceMission) };
         };
         const surfaceFleets = aiFleets.map(surfaceInfo).filter(Boolean);
@@ -537,7 +546,7 @@
         // 保持者も弾薬50%以上を必須にする（35〜49%では砲撃も帰投も
         // できず任務を占有し続けた）。
         const bombardCapable = surfaceFleets.filter((i) => i.gun >= 70
-          && i.maxKt >= 24 && !i.heavyDamaged && i.fuelRatio >= 0.45
+          && i.maxKt >= 24 && !i.heavyDamaged && i.mediumRatio < 0.5 && i.fuelRatio >= 0.45
           && (i.f.ammoPct ?? 100) >= 50);
         if (canBombardDoctrine && bombardCapable.length) {
           const targetPick = enemyAirBases
@@ -597,7 +606,7 @@
         for (const convoyPick of convoyCandidates) {
           const coverPick = surfaceFleets
             .filter((i) => !surfaceMissionByFleetId.has(i.f.id)
-              && i.gun >= 45 && !i.heavyDamaged && i.fuelRatio >= 0.4
+              && i.gun >= 45 && !i.heavyDamaged && i.mediumRatio < 0.5 && i.fuelRatio >= 0.4
               && (i.f.ammoPct ?? 100) >= 35
               && logi.calcNauticalMiles(i.f.lat, i.f.lon, convoyPick.lat, convoyPick.lon) <= 380)
             .map((i) => {
@@ -618,7 +627,7 @@
         // 接近路で哨戒する。米警戒隊の対称化（砲撃には回さない）。
         surfaceFleets
           .filter((i) => !surfaceMissionByFleetId.has(i.f.id)
-            && (i.f.type === 'DD' || i.gun < 70) && !i.heavyDamaged
+            && (i.f.type === 'DD' || i.gun < 70) && !i.heavyDamaged && i.mediumRatio < 0.5
             && i.fuelRatio >= 0.4 && (i.f.ammoPct ?? 100) >= 35)
           .forEach((i) => {
             const ownBase = aiBases
@@ -658,7 +667,11 @@
         const ammoLow = (f.ammoPct ?? 100) < 35;
         const damagedShips = (f.ships || []).filter((sh) => !sh.sunk && shipApi.getShipEffectiveStats(sh, aiFact).severity >= 3);
         // 河川港は遡航区分内で入港可な場合だけ帰投先にし、内陸拠点への誤帰投をしない
-        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2 && b.isPort !== false && logi.canFleetDock(f, b).ok).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
+        const nearestPort = aiBases.filter((b) => (b.portLv || 0) >= 2 && b.isPort !== false && logi.canFleetDock(f, b).ok).sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0]
+          // 自軍港が無ければ同盟港へ帰る（監査2026-12-29）
+          || (battleState.bases || []).filter((b) => logi.isAlliedFaction?.(b.owner, aiSide)
+            && (b.portLv || 0) >= 1 && b.isPort !== false && logi.canFleetDock(f, b).ok)
+            .sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
         const nearestExit = aiExitZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
         const nearBaseInfo = logi.findNearbyFriendlyBase?.(f, 15, battleState.bases);
 
@@ -721,7 +734,7 @@
         }
 
         const cvShips = (f.ships || []).filter((sh) => !sh.sunk && global.SolomonConstants.CARRIER_ROLES.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
-        const cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
+        let cvInoperable = cvShips.length > 0 && cvShips.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
         if (nearBaseInfo && (fuelRatio < 0.85 || (f.ammoPct ?? 100) < 85 || (f.waterPct ?? 100) < 80)) {
           logi.resupplyFleetAtBase?.(f, nearBaseInfo.base, turn);
         }
@@ -738,6 +751,145 @@
           });
           if (refueled.ok) fuelRatio = refueled.ratioAfter;
         }
+        // 離脱・中止判断の拡張（AI戦力発揮第4段階2026-12-29）:
+        // 中破艦の分離帰投、損傷割合による艦隊ごと帰投、損傷艦隊の
+        // 高速帰投。判断材料は自軍損傷と推定航空圏・個性だけ。
+        const aliveShipsNow = (f.ships || []).filter((sh) => !sh.sunk);
+        const severityNow = (sh) => shipApi.getShipEffectiveStats(sh, aiFact).severity || 0;
+        const mediumShips = aliveShipsNow.filter((sh) => severityNow(sh) >= 2);
+        const healthyShips = aliveShipsNow.filter((sh) => severityNow(sh) < 2);
+        let mediumRatio = aliveShipsNow.length
+          ? mediumShips.length / aliveShipsNow.length : 0;
+        // 艦隊ごと帰投する損傷割合: 慎重な国は早め、過信・維持固執の
+        // 強い国は粘る（日本1942年は約0.85、米1942年は約0.64）
+        const fleetRetreatDamageRatio = Math.max(0.45, Math.min(0.9,
+          0.70 - personality.caution * 0.15 + personality.overconfidence * 0.1
+          + personality.holdfast * 0.05
+          + (f.stance === 'aggressive' ? 0.1 : f.stance === 'avoid' ? -0.1 : 0)));
+        const dangerHere = dangerAt(f.lat, f.lon);
+        // 退避判定の有効半径: 長航続基地航空の推定圏（最大約1,050nm）
+        // の縁まで艦隊を退かせると作戦海域から消えてしまうため、
+        // 基地圏は480nm（標準攻撃半径＋余裕）で頭打ちにする。
+        // 空母圏は標準攻撃半径420nmそのまま。
+        const dangerEffRadius = dangerHere
+          ? Math.min(dangerHere.z.radiusNm, dangerHere.z.baseId ? 480 : dangerHere.z.radiusNm)
+          : 0;
+        const dangerDepth = dangerHere ? dangerEffRadius - dangerHere.d : -Infinity;
+        // 中破艦分離: 大破艦がいる／中破2隻以上／中破の主力艦が推定
+        // 航空圏の深部にいる場合、損傷艦だけを護衛付きで切り離して
+        // 帰投させ、本隊は任務を続ける（神通型。歴史考証2026-12-29:
+        // 巡洋艦級には駆逐艦1〜2隻、護衛は艦隊駆逐艦の1/3まで）。
+        // 損傷が艦隊の大半なら分離せず艦隊ごと帰投する（下の判定）。
+        let soleCvRetreat = false;
+        if (!airOnly && mediumShips.length && healthyShips.length >= 2
+          && mediumRatio < fleetRetreatDamageRatio
+          && !['TP', 'SS'].includes(f.type) && !f.dockedBaseId
+          && !f.aiInvasionTargetId && !f.ratTransport && !f.aiEvacuation
+          && !f.aiRiverBlockade && !f.pendingConvoyRouteId
+          && !(f.troopLoad || []).some((u) => (u.manpower || 0) > 0)
+          && !Object.values(f.cargoLoad || {}).some((v) => (v || 0) > 0)
+          && !Object.values(f.equipmentCargo?.aircraft || {}).some((v) => (v || 0) > 0)
+          && !Object.values(f.equipmentCargo?.weapons || {}).some((v) => (v || 0) > 0)
+          // 再分離の間隔（護衛を少しずつ削るループ防止。監査2026-12-29）
+          && !(Number.isFinite(f.aiLastDetachTurn) && f.aiLastDetachTurn <= turn
+            && turn - f.aiLastDetachTurn < 6)
+          && f.aiRetreatOrder !== true && shipApi.splitFleet) {
+          const capitalRoles = ['CV', 'CVL', 'CVE', 'BB', 'BC', 'CA', 'CL', 'CS', 'AV'];
+          const roleNow = (sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
+          const detachDepth = Math.max(20, Math.min(140,
+            70 - personality.caution * 50 + personality.overconfidence * 30
+            + personality.holdfast * 20
+            + (f.stance === 'aggressive' ? 40 : f.stance === 'avoid' ? -40 : 0)));
+          const detachWarranted = damagedShips.length > 0
+            || mediumShips.length >= 2
+            || (mediumShips.some((sh) => capitalRoles.includes(roleNow(sh)))
+              && !isDark && dangerDepth > detachDepth * 0.6)
+            || (!isDark && dangerDepth > detachDepth);
+          // 混成（輸送船・潜水艦入り）・修理改装中・配備予約艦を含む
+          // 艦隊は分離しない（貨物・部隊・電池の巻き込み防止）
+          const detachable = aliveShipsNow.every((sh) => !sh.repairJob && !sh.refitJob
+            && !sh.pendingDetach && !sh.pendingConvoyRouteId
+            && !['TP', 'SS'].includes(roleNow(sh)));
+          if (detachWarranted && detachable) {
+            const healthyEscorts = healthyShips
+              .filter((sh) => ['DD', 'DE', 'PB'].includes(roleNow(sh)))
+              .sort((a, b) => severityNow(a) - severityNow(b));
+            const needsEscort = mediumShips.some((sh) => capitalRoles.includes(roleNow(sh)));
+            // 護衛は最大2隻・艦隊駆逐艦の1/3まで。本隊に最低2隻残す。
+            const escortCount = needsEscort
+              ? Math.min(healthyEscorts.length >= 4 ? 2 : 1, Math.ceil(healthyEscorts.length / 3),
+                Math.max(0, healthyShips.length - 2)) : 0;
+            // 主力艦分離に護衛が付けられない場合は分離しない（単独帰投防止。
+            // 監査2026-12-29）。単独空母の分離もせず艦隊ごと退避へ回す
+            // （エンタープライズ型。本隊に空母が残る場合のみ分離する）。
+            const soleCvDetach = mediumShips.some((sh) => roleNow(sh) === 'CV')
+              && !healthyShips.some((sh) => roleNow(sh) === 'CV');
+            if (soleCvDetach) soleCvRetreat = true;
+            const detachedSet = new Set([...mediumShips,
+              ...healthyEscorts.slice(0, escortCount)]);
+            const indices = aliveShipsNow
+              .map((sh, idx) => (detachedSet.has(sh) ? idx : -1))
+              .filter((idx) => idx >= 0);
+            const splitRes = indices.length && indices.length < aliveShipsNow.length
+              && !soleCvDetach && !(needsEscort && escortCount === 0)
+              ? shipApi.splitFleet(f, indices, battleState) : null;
+            if (splitRes?.ok && splitRes.newFleet) {
+              const det = splitRes.newFleet;
+              det.aiRetreatOrder = true;
+              det.aiLastDetachTurn = turn;
+              f.aiLastDetachTurn = turn;
+              det.aiRetreatPrevStance = f.stance || 'cautious';
+              det.stance = 'avoid';
+              det.strategicZoneId = f.strategicZoneId;
+              det.ecoFuelMultiplier = f.ecoFuelMultiplier;
+              det.tacticalCommand = f.tacticalCommand;
+              delete det.aiSurfaceMission;
+              delete det.aiTpMission;
+              delete det.airStandingOrder;
+              // 母艦が分離側へ移り本隊に空母が残らない場合、飛行中の
+              // 航空隊の帰還先も分離艦隊へ付け替える
+              const mainHasCv = (f.ships || []).some((sh) => !sh.sunk
+                && global.SolomonConstants.CARRIER_ROLES.includes(roleNow(sh)));
+              const detHasCv = (det.ships || []).some((sh) => !sh.sunk
+                && global.SolomonConstants.CARRIER_ROLES.includes(roleNow(sh)));
+              if (!mainHasCv && detHasCv) {
+                (battleState.airFlights || []).forEach((fl) => {
+                  if (fl.originType === 'fleet' && fl.originId === f.id) fl.originId = det.id;
+                });
+              }
+              // 分離艦隊は次ターンの帰投判定で即座に帰投経路へ入る。
+              // 今ターンは推定航空圏の縁か帰投先へ向けて離脱を始める。
+              const detFuelRatio = (det.fuel || 0) / Math.max(1, det.maxFuel || 1000);
+              det.speedMode = detFuelRatio < 0.18 ? 'cruise'
+                : (!isDark && dangerHere) || damagedShips.length ? 'max' : 'cruise';
+              det.formation = 'ring'; det.radioSilence = true;
+              if (nearestPort && logi.canFleetDock(det, nearestPort).ok
+                && logi.calcNauticalMiles(det.lat, det.lon,
+                nearestPort.lat, nearestPort.lon) > 12) {
+                assignSeaRoute(det, nearestPort.lat, nearestPort.lon);
+              } else if (nearestExit) {
+                assignSeaRoute(det, nearestExit.lat, nearestExit.lon);
+              }
+              // 敵の損傷分離は漏らさない（自軍・同盟分だけ伝える）
+              if (aiSide === viewerSide || logi.isAlliedFaction?.(aiSide, viewerSide)) {
+                logs.push(`・${f.short}は損傷艦を分離艦隊（${splitRes.detachedNames.join('・')}）として帰投させ、本隊は作戦を続けます。`);
+              }
+              // 本隊の損傷艦は分離済みのため、このターンの帰投判定は
+              // 残存艦で再評価する（大破艦の残留で本隊まで帰らない）
+              damagedShips.length = 0;
+              mediumShips.length = 0;
+              // 本隊の帰投判定は残存艦で再評価する（分離した運用不能
+              // 空母の stale 値で本隊まで帰らない。監査2026-12-29）
+              const mainAlive = (f.ships || []).filter((sh) => !sh.sunk);
+              mediumRatio = mainAlive.length
+                ? mainAlive.filter((sh) => severityNow(sh) >= 2).length / mainAlive.length : 0;
+              const mainCv = mainAlive.filter((sh) => global.SolomonConstants.CARRIER_ROLES.includes(roleNow(sh)));
+              cvInoperable = mainCv.length > 0
+                && mainCv.every((sh) => !shipApi.getShipEffectiveStats(sh, aiFact).canOperateAircraft);
+            }
+          }
+        }
+
         const isLatePhaseRetreat = turn >= 58 && (f.type === 'CV' || fuelRatio < 0.48);
         // 交戦姿勢（プレイヤー指定）を個性より優先する: 回避優先は早めに引き、
         // 積極は粘る。慎重は従来どおり。
@@ -745,19 +897,38 @@
         const retreatFuelThreshold = Math.max(0.15, Math.min(0.6,
           doctrine.retreatFuelThreshold + stanceRetreatAdj
           + personality.caution * 0.03 - personality.holdfast * 0.02));
-        if (!airOnly && (fuelRatio < retreatFuelThreshold || ammoLow || damagedShips.length > 0 || cvInoperable || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
-          f.speedMode = damagedShips.length > 0 ? 'eco' : 'cruise'; f.formation = 'ring'; f.radioSilence = true;
+        if (!airOnly && (fuelRatio < retreatFuelThreshold || ammoLow || damagedShips.length > 0 || mediumRatio >= fleetRetreatDamageRatio || f.aiRetreatOrder === true || cvInoperable || soleCvRetreat || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
+          // 損傷艦隊の高速帰投（第4段階）: 推定航空圏内・大破艦ありでは
+          // eco固定にせず最大船速で離脱し、圏外では巡航、燃料が乏しい
+          // 場合だけ経済航行で帰る（圏内滞在を長引かせない）。
+          f.speedMode = fuelRatio < 0.15 ? 'eco'
+            : ((!isDark && dangerDepth > -60) || damagedShips.length > 0) && fuelRatio >= 0.22 ? 'max'
+            : fuelRatio < retreatFuelThreshold && dangerDepth <= -60 ? 'eco' : 'cruise';
+          f.formation = 'ring'; f.radioSilence = true;
+          if (nearestPort && logi.calcNauticalMiles(f.lat, f.lon,
+            nearestPort.lat, nearestPort.lon) <= 12) {
+            // 帰投先へ着いた艦隊は港前で待機する。帰投指令は入港
+            // （戦略側）で解く。ここで解くと翌ターンに損傷したまま
+            // 哨戒等へ再出港するため解かない（監査2026-12-29）。
+            f.waypoints = []; f.collisionIsland = null;
+            return;
+          }
           const preferExit = nearestExit && (cvInoperable || damagedShips.length >= 2 || isLatePhaseRetreat || !nearestPort || logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) < logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon));
           if (preferExit) {
             if (logi.calcNauticalMiles(f.lat, f.lon, nearestExit.lat, nearestExit.lon) <= (nearestExit.radiusNm || 32)) {
               const wRes = logi.withdrawFleetFromTheater?.(f, battleState, nearestExit, damagedShips.length > 0 || cvInoperable ? '損傷退避' : '作戦完了帰投');
-              if (wRes?.ok) logs.push('【敵艦隊戦域離脱】敵艦隊が戦域から離脱した模様です。');
+              if (wRes?.ok) logs.push((aiSide === viewerSide || logi.isAlliedFaction?.(aiSide, viewerSide))
+                ? `【戦域離脱】${f.name}は${wRes.destLabel}へ向けて戦域から離脱しました（生還${wRes.shipCount}隻）。`
+                : '【戦域離脱】敵艦隊が戦域から離脱した模様です。');
             } else {
               assignSeaRoute(f, nearestExit.lat, nearestExit.lon);
             }
           } else if (nearestPort) {
             if (logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
-            else { f.waypoints = []; f.collisionIsland = null; }
+            else {
+              f.waypoints = []; f.collisionIsland = null;
+              // 港前待機。帰投指令の解除は入港時（戦略側・書き戻し時）
+            }
           }
           return;
         }
@@ -816,7 +987,40 @@
 
         if (f.type === 'CV') {
           f.formation = eraYear <= 1938 ? 'double_column' : 'ring';
-          if (nearestContact) {
+          // 推定航空優勢下の圏外退避（第4段階2026-12-29）: 接触が
+          // 無くても、推定航空圏の深部に昼間留まらない。圏の強さと
+          // 深さの閾値は個性で振らす（日本1942年は深さ約75nm・
+          // 強さ約51、米1942年は深さ約32nm・強さ約28で退く）。
+          // 夜間は退避せず、翌日の攻撃位置へ戻れる。
+          const cvDangerDepth = Math.max(10, Math.min(130,
+            45 - personality.caution * 30 + personality.overconfidence * 20
+            + personality.holdfast * 10
+            + (f.stance === 'aggressive' ? 40 : f.stance === 'avoid' ? -20 : 0)));
+          const cvDangerStrength = Math.max(15,
+            35 - personality.caution * 20 + personality.overconfidence * 15);
+          if (!isDark && dangerHere && dangerDepth > cvDangerDepth
+            && (dangerHere.z.strength || 0) >= cvDangerStrength
+            && (mediumShips.length > 0 || dangerDepth > 170
+              || !airApi.getStrikeCapability('fleet', f, { bombType: 'gp' },
+                battleState.factions).canStrike)
+            && !(nearestContact && nearestContact.d < doctrine.cvStandOffMinNm)) {
+            f.speedMode = 'max';
+            const brg = logi.calcBearingDeg(dangerHere.z.lat, dangerHere.z.lon, f.lat, f.lon);
+            // 退避先が別の推定航空圏の深部へ入らないよう候補を採点する
+            // （監査2026-12-29）
+            const retreatDist = Math.max(60, dangerEffRadius - cvDangerDepth + 20, dangerHere.d + 40);
+            const pt = [0, 45, -45, 90, -90].map((delta) => {
+              const cand = logi.calcDestinationPoint(dangerHere.z.lat, dangerHere.z.lon,
+                (brg + delta + 360) % 360, retreatDist);
+              const candDanger = dangerAt(cand[0], cand[1]);
+              const candDepth = candDanger
+                ? Math.min(candDanger.z.radiusNm,
+                  candDanger.z.baseId ? 480 : candDanger.z.radiusNm) - candDanger.d
+                : -100;
+              return { cand, score: candDepth + Math.abs(delta) * 0.2 };
+            }).sort((a, b) => a.score - b.score)[0].cand;
+            assignSeaRoute(f, pt[0], ((pt[1] + 540) % 360) - 180);
+          } else if (nearestContact) {
             const d = nearestContact.d, brgToEnemy = logi.calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon);
             if (d < doctrine.cvStandOffMinNm) {
               f.speedMode = 'max';
@@ -1209,13 +1413,18 @@
             f.speedMode = dist > 35 ? 'max' : dist > 14 ? 'cruise' : 'eco';
             if (dist > 8) assignSeaRoute(f, pt[0], ((pt[1] + 540) % 360) - 180);
             else { f.waypoints = []; f.collisionIsland = null; }
-          } else if (phase === 'day' && (dangerAt(f.lat, f.lon)?.d ?? Infinity)
-            < (dangerAt(f.lat, f.lon)?.z.radiusNm ?? 0) - 60) {
+          } else if (!isDark && dangerHere && dangerDepth > Math.max(15, Math.min(140,
+            85 - personality.caution * 40 + personality.overconfidence * 30
+            + personality.holdfast * 15
+            + (f.stance === 'aggressive' ? 40 : f.stance === 'avoid' ? -25 : 0)))
+            && (dangerHere.z.strength || 0) >= Math.max(15,
+              35 - personality.caution * 20 + personality.overconfidence * 15)) {
             // 任務のない水上艦隊も、昼間は推定航空圏の深部に留まらない
-            const danger = dangerAt(f.lat, f.lon);
+            // （第4段階: 深さ・強さの閾値を個性で振らす。任務艦隊は
+            // 砲撃・掩護・哨戒の周期判断に委ねる）
             f.formation = eraYear >= 1939 ? 'ring' : 'double_column';
-            routeToStandoff({ lat: danger.z.lat, lon: danger.z.lon },
-              danger.z.radiusNm + 10, danger.d < danger.z.radiusNm - 120 ? 'max' : 'cruise');
+            routeToStandoff({ lat: dangerHere.z.lat, lon: dangerHere.z.lon },
+              Math.max(60, dangerEffRadius - 40, dangerHere.d + 40), dangerDepth > 120 ? 'max' : 'cruise');
           } else {
             f.speedMode = 'cruise';
             f.formation = (mem.alertLevel > 0 || enemyCvPerceived) && eraYear >= 1939 ? 'ring' : 'double_column';
@@ -1240,7 +1449,7 @@
       }
       if (logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) <= (targetZone.radiusNm || 32)) {
         const wRes = logi.withdrawFleetFromTheater?.(f, battleState, targetZone, `戦域離脱指令（${f.withdrawDest}）`);
-        if (wRes?.ok) logs.push((f.owner === battleState.playerSide || logi.isAlliedFaction?.(f.owner, battleState.playerSide))
+        if (wRes?.ok) logs.push((f.owner === viewerSide || logi.isAlliedFaction?.(f.owner, viewerSide))
           ? `【戦域離脱】${f.name}は${wRes.destLabel}へ向けて戦域から離脱しました（生還${wRes.shipCount}隻）。`
           : '【戦域離脱】敵艦隊が戦域から離脱した模様です。');
       }

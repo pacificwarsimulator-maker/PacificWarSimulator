@@ -123,3 +123,27 @@
   `main`、source-dir 作業コピー、paths-file はNUL区切り）。
   push後にmain先頭を読み戻し、公開ページへの新バージョン配信と
   CI緑化を確認し、確認できなければ未確認と明記する。
+
+## push結果（2026-12-29）
+
+- コミット `2d7aea0`（main、承認カード承認済み）でpush済み。
+  push前にGitHub main先頭が `405836b` のままであることを確認し、
+  競合なし。push後、main先頭が `2d7aea0` になっていることを
+  読み戻して確認した。
+- push対象は18ファイル（変更16＋新規2）: `data/aircraft.js`、
+  `docs/README.md`、第2段階監査記録のpush結果追記、第3段階実装・
+  監査記録2件（新規）、`game/air-standing-orders.js`、
+  `game/logistics.js`、`game/tactical-ai.js`、
+  `game/tactical-transition.js`、`index.html`、`map/solomon-map.js`、
+  `strategic.html`、`tools/measure-solomon-ai.js`、`tools/smoke/ui.js`、
+  `ui/air-panel.js`、`ui/strategic-app.js`、`ui/tactical-app.js`、
+  `ui/wiki.js`。`package-lock.json`・`node_modules`・WebP原本・
+  内容不変のmanifest・SVG・CIワークフロー乖離分は対象外。
+- 新バージョンは `v=20261229-my8djixc`（両HTML一致）、374拠点、
+  カタログ全1,230件、登録総数92枚。
+- push直前検証: `npm install` 後 `eslint data game map ui tools`
+  クリーン、スモーク全セクション合格（「全て合格」、exit 0、
+  実時間約3分10秒。シード再現性の揺れは出なかった）。
+- 公開ページへの新バージョン配信とCI緑化は未確認。
+  本push結果追記のみが作業コピー側に未pushで残る
+  （次回pushに含める）。
