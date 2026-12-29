@@ -423,3 +423,4 @@
 - [pearl-harbor-forces-2026-12-30.md](pearl-harbor-forces-2026-12-30.md)
 
 - [pearl-harbor-map-implementation-2026-12-30.md](pearl-harbor-map-implementation-2026-12-30.md)
+- [pearl-harbor-map-audit-2026-12-30.md](pearl-harbor-map-audit-2026-12-30.md)

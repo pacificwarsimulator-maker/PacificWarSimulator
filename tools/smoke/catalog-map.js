@@ -1135,10 +1135,28 @@ try {
     fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
     createLinearGradient: () => ({ addColorStop() {} }),
     strokeText() {}, fillText: (t) => phTexts.push(String(t)) };
-  ph.drawMap(phCtx, 900, 700, { view: { scale: 2.4, offsetX: 0, offsetY: 0 }, selectedId: 'arizona' });
+  ph.drawMap(phCtx, 900, 700, { view: { scale: 3.2, offsetX: 0, offsetY: 0 }, selectedId: 'arizona' });
   check('真珠湾マップ: 描画で飛行場・戦艦列・縮尺ラベルが出る',
     ['エワ飛行場', 'ヒッカム飛行場', 'ホイーラー飛行場', 'バトルシップ・ロウ', 'アリゾナ', '2海里']
       .every((t) => phTexts.includes(t)), phTexts.join(','));
+  // 監査回帰（2026-12-30）: エワ実位置・艦首方位・第2波進入・当たり判定の境界
+  const ewa = ph.AIRFIELDS.find((a) => a.id === 'ewa');
+  const wheeler = ph.AIRFIELDS.find((a) => a.id === 'wheeler');
+  check('真珠湾マップ監査: エワは実位置（西側）・ホイーラー滑走路06/24・戦艦列艦首は南西・第2波北東進入あり',
+    ewa.lon < -158.04 && wheeler.runwayHeadingDeg === 68
+    && mooring.arizona.headingDeg === 215 && mooring.nevada.headingDeg === 215
+    && ph.ENTRY_POINTS.some((e) => e.id === 'jp_northeast_approach')
+    && ph.FEATURES.some((f) => f.id === 'wahiawa'));
+  check('真珠湾マップ監査: 全27ターンと攻撃110分の関係がカード文面と一致する',
+    ph.SCENARIO.fullTurns === 27 && sc.badge.includes('全27ターン')
+    && sc.summary.includes('攻撃本体は約110分') && sc.summary.includes('全27ターン')
+    && ph.SCENARIO.waves[0].torpedoAircraft === 40
+    && ph.SCENARIO.waves[0].aircraft + ph.SCENARIO.waves[1].aircraft === 350
+    && mooring.vestal.torpedoReachable === true);
+  check('真珠湾マップ監査: 当たり判定は半径0で正確な中心だけ拾い、NaN倍率でも投影が有限',
+    ph.featureAtPixel(px.x, px.y, 900, 700, view, 0)?.id === 'ford_island_nas'
+    && ph.featureAtPixel(px.x + 5, px.y, 900, 700, view, 0) === null
+    && Number.isFinite(ph.geoToPixel(ford.lat, ford.lon, 900, 700, { scale: NaN }).x));
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
 };

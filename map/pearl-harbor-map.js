@@ -48,53 +48,53 @@
       [21.362, -157.960], [21.388, -157.960], [21.410, -157.954], [21.420, -157.946],
       [21.412, -157.940], [21.390, -157.948], [21.370, -157.952]] },
     { id: 'east_loch', name: '東入り江', coords: [
-      [21.358, -157.946], [21.380, -157.938], [21.400, -157.928], [21.406, -157.918],
-      [21.398, -157.912], [21.378, -157.924], [21.364, -157.936]] },
+      [21.358, -157.946], [21.378, -157.942], [21.398, -157.936], [21.404, -157.930],
+      [21.398, -157.926], [21.380, -157.934], [21.364, -157.940]] },
     { id: 'ford_surround_channel', name: 'フォード島周囲水路', coords: [
       [21.352, -157.971], [21.374, -157.971], [21.376, -157.945], [21.352, -157.944]] },
     { id: 'southeast_loch', name: '南東入り江・海軍工廠水域', coords: [
-      [21.350, -157.944], [21.360, -157.938], [21.362, -157.926], [21.352, -157.920],
-      [21.342, -157.930], [21.342, -157.940]] }
+      [21.356, -157.944], [21.362, -157.938], [21.364, -157.928], [21.358, -157.920],
+      [21.355, -157.930], [21.3545, -157.940]] }
   ].map((w) => Object.freeze({ ...w, coords: Object.freeze(w.coords.map((p) => Object.freeze(p))) })));
   const FORD_ISLAND = Object.freeze({ id: 'ford_island', name: 'フォード島', coords: Object.freeze([
-    [21.373, -157.966], [21.373, -157.957], [21.367, -157.9535], [21.359, -157.9535],
-    [21.354, -157.958], [21.355, -157.967], [21.363, -157.970]
+    [21.3725, -157.964], [21.3725, -157.957], [21.367, -157.954], [21.361, -157.9555],
+    [21.3555, -157.959], [21.356, -157.966], [21.362, -157.9685], [21.368, -157.967]
   ].map((p) => Object.freeze(p))) });
 
   const AIRFIELDS = Object.freeze([
-    { id: 'ewa', name: 'エワ飛行場', service: 'USMC', lat: 21.313, lon: -158.008, runwayHeadingDeg: 90, runwayNm: 0.9, labelPriority: 1 },
+    { id: 'ewa', name: 'エワ飛行場', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 90, runwayNm: 0.9, labelPriority: 1 },
     { id: 'ford_island_nas', name: 'フォード島海軍航空基地', service: 'USN', lat: 21.366, lon: -157.962, runwayHeadingDeg: 125, runwayNm: 0.65, labelPriority: 1 },
     { id: 'hickam', name: 'ヒッカム飛行場', service: 'USAAC', lat: 21.318, lon: -157.922, runwayHeadingDeg: 90, runwayNm: 1.1, labelPriority: 1 },
-    { id: 'wheeler', name: 'ホイーラー飛行場', service: 'USAAC', lat: 21.483, lon: -158.039, runwayHeadingDeg: 90, runwayNm: 0.95, labelPriority: 1 }
+    { id: 'wheeler', name: 'ホイーラー飛行場', service: 'USAAC', lat: 21.483, lon: -158.039, runwayHeadingDeg: 68, runwayNm: 0.95, labelPriority: 1 }
   ].map((a) => Object.freeze(a)));
 
   // 係留アンカー。torpedoReachable は二重係留の外側・単独係留だけ true。
   // 内側艦は隣艦に遮蔽され魚雷不可、乾ドック艦も魚雷不可（次段階の個別目標用）。
   const MOORINGS = Object.freeze([
-    { id: 'california', name: 'カリフォルニア', kind: 'battleship', lat: 21.3595, lon: -157.9545, headingDeg: 35, berth: 'single', torpedoReachable: true },
-    { id: 'maryland', name: 'メリーランド', kind: 'battleship', lat: 21.3618, lon: -157.9528, headingDeg: 35, berth: 'inner', pairId: 'oklahoma', torpedoReachable: false },
-    { id: 'oklahoma', name: 'オクラホマ', kind: 'battleship', lat: 21.3618, lon: -157.9502, headingDeg: 35, berth: 'outer', pairId: 'maryland', torpedoReachable: true },
-    { id: 'tennessee', name: 'テネシー', kind: 'battleship', lat: 21.3632, lon: -157.9515, headingDeg: 35, berth: 'inner', pairId: 'west_virginia', torpedoReachable: false },
-    { id: 'west_virginia', name: 'ウェストバージニア', kind: 'battleship', lat: 21.3632, lon: -157.9489, headingDeg: 35, berth: 'outer', pairId: 'tennessee', torpedoReachable: true },
-    { id: 'arizona', name: 'アリゾナ', kind: 'battleship', lat: 21.3652, lon: -157.9502, headingDeg: 35, berth: 'inner', pairId: 'vestal', torpedoReachable: false },
-    { id: 'vestal', name: 'ヴェスタル', kind: 'repair_ship', lat: 21.3652, lon: -157.9478, headingDeg: 35, berth: 'alongside', pairId: 'arizona', torpedoReachable: true },
-    { id: 'nevada', name: 'ネバダ', kind: 'battleship', lat: 21.3672, lon: -157.9485, headingDeg: 35, berth: 'single', torpedoReachable: true, canAttemptSortie: true },
+    { id: 'california', name: 'カリフォルニア', kind: 'battleship', lat: 21.3595, lon: -157.9545, headingDeg: 215, berth: 'single', torpedoReachable: true },
+    { id: 'maryland', name: 'メリーランド', kind: 'battleship', lat: 21.3618, lon: -157.9528, headingDeg: 215, berth: 'inner', pairId: 'oklahoma', torpedoReachable: false },
+    { id: 'oklahoma', name: 'オクラホマ', kind: 'battleship', lat: 21.3618, lon: -157.9502, headingDeg: 215, berth: 'outer', pairId: 'maryland', torpedoReachable: true },
+    { id: 'tennessee', name: 'テネシー', kind: 'battleship', lat: 21.3632, lon: -157.9515, headingDeg: 215, berth: 'inner', pairId: 'west_virginia', torpedoReachable: false },
+    { id: 'west_virginia', name: 'ウェストバージニア', kind: 'battleship', lat: 21.3632, lon: -157.9489, headingDeg: 215, berth: 'outer', pairId: 'tennessee', torpedoReachable: true },
+    { id: 'arizona', name: 'アリゾナ', kind: 'battleship', lat: 21.3652, lon: -157.9502, headingDeg: 215, berth: 'inner', pairId: 'vestal', torpedoReachable: false },
+    { id: 'vestal', name: 'ヴェスタル', kind: 'repair_ship', lat: 21.3652, lon: -157.9478, headingDeg: 215, berth: 'alongside', pairId: 'arizona', torpedoReachable: true },
+    { id: 'nevada', name: 'ネバダ', kind: 'battleship', lat: 21.3672, lon: -157.9485, headingDeg: 215, berth: 'single', torpedoReachable: true, canAttemptSortie: true },
     { id: 'pennsylvania', name: 'ペンシルベニア', kind: 'battleship', lat: 21.3502, lon: -157.9408, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
     { id: 'utah', name: 'ユタ', kind: 'target_ship', lat: 21.3700, lon: -157.9660, headingDeg: 55, berth: 'single', torpedoReachable: true, nearlyDefenseless: true }
   ].map((m) => Object.freeze(m)));
 
   const FEATURES = Object.freeze([
-    { id: 'pearl_harbor', name: '真珠湾', kind: 'harbor', lat: 21.360, lon: -157.958, labelPriority: 0 },
-    { id: 'battleship_row', name: 'バトルシップ・ロウ', kind: 'mooring_area', lat: 21.362, lon: -157.9455, labelPriority: 1 },
+    { id: 'pearl_harbor', name: '真珠湾', kind: 'harbor', lat: 21.345, lon: -157.963, labelPriority: 0 },
+    { id: 'battleship_row', name: 'バトルシップ・ロウ', kind: 'mooring_area', lat: 21.362, lon: -157.9455, labelPriority: 2 },
     { id: 'naval_shipyard', name: '海軍工廠・乾ドック', kind: 'shipyard', lat: 21.3510, lon: -157.9395, labelPriority: 2 },
     { id: 'dock_1010', name: '1010ドック', kind: 'dock', lat: 21.3525, lon: -157.9428, labelPriority: 2 },
     { id: 'submarine_base', name: '潜水艦基地', kind: 'base', lat: 21.3535, lon: -157.9375, labelPriority: 3 },
     { id: 'harbor_entrance', name: '真珠湾口', kind: 'channel', lat: 21.322, lon: -157.976, labelPriority: 2 },
     { id: 'honolulu', name: 'ホノルル', kind: 'city', lat: 21.310, lon: -157.858, labelPriority: 1 },
     { id: 'pearl_city', name: 'パールシティ', kind: 'city', lat: 21.397, lon: -157.973, labelPriority: 3 },
-    { id: 'aiea', name: 'アイエア', kind: 'city', lat: 21.385, lon: -157.916, labelPriority: 3 },
+    { id: 'aiea', name: 'アイエア', kind: 'city', lat: 21.386, lon: -157.929, labelPriority: 3 },
     { id: 'waipahu', name: 'ワイパフ', kind: 'city', lat: 21.386, lon: -158.009, labelPriority: 3 },
-    { id: 'waiawa', name: 'ワヒアワ', kind: 'city', lat: 21.502, lon: -158.023, labelPriority: 3 },
+    { id: 'wahiawa', name: 'ワヒアワ', kind: 'city', lat: 21.502, lon: -158.023, labelPriority: 3 },
     { id: 'koolau_range', name: 'コオラウ山脈', kind: 'terrain', lat: 21.445, lon: -157.885, labelPriority: 3 },
     { id: 'waianae_range', name: 'ワイアナエ山脈', kind: 'terrain', lat: 21.455, lon: -158.085, labelPriority: 3 }
   ].map((f) => Object.freeze(f)));
@@ -103,11 +103,13 @@
   const ENTRY_POINTS = Object.freeze([
     { id: 'jp_north_approach', name: '日本軍攻撃隊 進入（北方）', side: 'JP', lat: 21.520, lon: -157.985, headingDeg: 180 },
     { id: 'jp_west_approach', name: '日本軍攻撃隊 進入（西方）', side: 'JP', lat: 21.430, lon: -158.100, headingDeg: 105 },
+    { id: 'jp_northeast_approach', name: '日本軍攻撃隊 進入（北東・第2波）', side: 'JP', lat: 21.520, lon: -157.870, headingDeg: 195 },
     { id: 'jp_north_exit', name: '日本軍攻撃隊 離脱（北方・母艦へ）', side: 'JP', lat: 21.520, lon: -158.030, headingDeg: 0 },
     { id: 'us_harbor_sortie', name: '米艦艇 出港航路（真珠湾口）', side: 'US', lat: 21.300, lon: -157.977, headingDeg: 180 }
   ].map((e) => Object.freeze(e)));
 
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
+  const viewScale = (view) => (view && Number.isFinite(view.scale) ? clamp(view.scale, 0.5, 16) : 1);
   const isInBounds = (lat, lon) => lat >= BOUNDS.minLat && lat <= BOUNDS.maxLat
     && lon >= BOUNDS.minLon && lon <= BOUNDS.maxLon;
   function distanceNm(aLat, aLon, bLat, bLon) {
@@ -127,19 +129,19 @@
   }
   function geoToPixel(lat, lon, w, h, view) {
     const v = view || createView();
-    const pxPerNm = fitScale(w, h) * clamp(v.scale || 1, 0.5, 16);
+    const pxPerNm = fitScale(w, h) * viewScale(v);
     return {
-      x: w / 2 + (lon - CENTER.lon) * 60 * COS_CENTER_LAT * pxPerNm + (v.offsetX || 0),
-      y: h / 2 - (lat - CENTER.lat) * 60 * pxPerNm + (v.offsetY || 0),
+      x: w / 2 + (lon - CENTER.lon) * 60 * COS_CENTER_LAT * pxPerNm + (Number.isFinite(v.offsetX) ? v.offsetX : 0),
+      y: h / 2 - (lat - CENTER.lat) * 60 * pxPerNm + (Number.isFinite(v.offsetY) ? v.offsetY : 0),
       pxPerNm
     };
   }
   function pixelToGeo(x, y, w, h, view) {
     const v = view || createView();
-    const pxPerNm = fitScale(w, h) * clamp(v.scale || 1, 0.5, 16);
+    const pxPerNm = fitScale(w, h) * viewScale(v);
     return {
-      lat: CENTER.lat - (y - h / 2 - (v.offsetY || 0)) / (60 * pxPerNm),
-      lon: CENTER.lon + (x - w / 2 - (v.offsetX || 0)) / (60 * COS_CENTER_LAT * pxPerNm)
+      lat: CENTER.lat - (y - h / 2 - (Number.isFinite(v.offsetY) ? v.offsetY : 0)) / (60 * pxPerNm),
+      lon: CENTER.lon + (x - w / 2 - (Number.isFinite(v.offsetX) ? v.offsetX : 0)) / (60 * COS_CENTER_LAT * pxPerNm)
     };
   }
   function allAnchors() {
@@ -150,13 +152,40 @@
       ...ENTRY_POINTS.map((e) => ({ ...e, anchorKind: 'entry' }))
     ];
   }
-  function featureAtPixel(x, y, w, h, view, radiusPx) {
-    const radius = radiusPx || 18;
+  function segmentDistancePx(x, y, cx, cy, headingDeg, halfLen) {
+    const rad = ((headingDeg - 90) * Math.PI) / 180;
+    const dx = Math.cos(rad); const dy = Math.sin(rad);
+    const t = clamp((x - cx) * dx + (y - cy) * dy, -halfLen, halfLen);
+    return Math.hypot(x - (cx + dx * t), y - (cy + dy * t));
+  }
+  // options: {showMoorings, showAirfields} で非表示種別を当たり判定から外せる
+  function featureAtPixel(x, y, w, h, view, radiusPx, options) {
+    const radius = Number.isFinite(radiusPx) ? radiusPx : 18;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || radius < 0) return null;
+    if (x < 0 || x > w || y < 0 || y > h) return null;
+    const opts = options || {};
+    // 係留艦・飛行場（操作対象）を地点・進入点より優先する。
+    // 全体表示では二重係留の内外が数pxしか離れないため、最近傍だけでは
+    // ラベル点（バトルシップ・ロウ等）に吸われて艦を選べない。
+    const rank = (a) => (a.anchorKind === 'mooring' || a.anchorKind === 'airfield' ? 0 : 1);
     let best = null;
     for (const a of allAnchors()) {
+      if (a.anchorKind === 'mooring' && opts.showMoorings === false) continue;
+      if (a.anchorKind === 'airfield' && opts.showAirfields === false) continue;
       const p = geoToPixel(a.lat, a.lon, w, h, view);
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= radius && (!best || d < best.distancePx)) best = { ...a, distancePx: d, x: p.x, y: p.y };
+      // 艦影・滑走路は描画形状（線分）までの距離で判定し、艦首・滑走路端の
+      // クリックが隣の艦・地点へ吸われないようにする
+      let d = Math.hypot(p.x - x, p.y - y);
+      if (a.anchorKind === 'mooring') {
+        d = segmentDistancePx(x, y, p.x, p.y, a.headingDeg, clamp(0.14 * p.pxPerNm, 9, 30) / 2);
+      } else if (a.anchorKind === 'airfield') {
+        d = segmentDistancePx(x, y, p.x, p.y, a.runwayHeadingDeg,
+          Math.max(7, (a.runwayNm * p.pxPerNm) / 2));
+      }
+      if (d <= radius && (!best || rank(a) < rank(best)
+        || (rank(a) === rank(best) && d < best.distancePx))) {
+        best = { ...a, distancePx: d, x: p.x, y: p.y };
+      }
     }
     return best;
   }
@@ -180,11 +209,11 @@
     ctx.fillText(text, x, y);
     ctx.restore();
   }
-  // options: {view, showMoorings=true, showLabels=true, selectedId}
+  // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId}
   function drawMap(ctx, w, h, options) {
+    if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
     const opts = options || {};
     const view = opts.view || createView();
-    const scale = clamp(view.scale || 1, 0.5, 16);
     ctx.save();
     // 海
     const sea = ctx.createLinearGradient(0, 0, 0, h);
@@ -238,23 +267,25 @@
         ctx.lineTo(-len / 2, wid / 2); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(8,20,34,0.85)'; ctx.lineWidth = 0.8; ctx.stroke();
         ctx.restore();
-        if (opts.showLabels !== false && scale >= 1.6) {
-          drawLabel(ctx, m.name, p.x + 14, p.y, '#e8f4ff', 10, 'left');
+        if (opts.showLabels !== false && p.pxPerNm >= 110) {
+          const innerSide = m.berth === 'inner';
+          drawLabel(ctx, m.name, p.x + (innerSide ? -14 : 14), p.y, '#e8f4ff', 10,
+            innerSide ? 'right' : 'left');
         }
       }
     }
     // 地点ラベル（優先度と倍率で間引く）
     if (opts.showLabels !== false) {
       for (const f of FEATURES) {
-        if (f.labelPriority >= 3 && scale < 1.8) continue;
-        if (f.labelPriority === 2 && scale < 1.15) continue;
+        if (f.labelPriority >= 3 && geoToPixel(f.lat, f.lon, w, h, view).pxPerNm < 35) continue;
+        if (f.labelPriority === 2 && geoToPixel(f.lat, f.lon, w, h, view).pxPerNm < 27) continue;
         const p = geoToPixel(f.lat, f.lon, w, h, view);
         if (p.x < -40 || p.x > w + 40 || p.y < -20 || p.y > h + 20) continue;
         drawLabel(ctx, f.name, p.x, p.y, f.kind === 'terrain' ? '#cfe3c2' : '#e8f4ff',
           f.labelPriority === 0 ? 15 : 11);
       }
       const ford = geoToPixel(21.366, -157.966, w, h, view);
-      if (scale >= 1.15) drawLabel(ctx, 'フォード島', ford.x, ford.y + 16, '#e8f4ff', 11);
+      if (ford.pxPerNm >= 22) drawLabel(ctx, 'フォード島', ford.x, ford.y + 16, '#e8f4ff', 11);
     }
     // 進入矢印（日本軍航空部隊）
     if (opts.showEntryArrows !== false) {
@@ -273,13 +304,26 @@
         ctx.restore();
       }
     }
+    // 選択ハイライト（地点・進入点。飛行場・係留艦は塗り色で表示済み）
+    if (opts.selectedId) {
+      const sel = allAnchors().find((a) => a.id === opts.selectedId
+        && a.anchorKind !== 'mooring' && a.anchorKind !== 'airfield');
+      if (sel) {
+        const p = geoToPixel(sel.lat, sel.lon, w, h, view);
+        ctx.save();
+        ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
     // 縮尺（2nm）と方位
     const pxPerNm = geoToPixel(CENTER.lat, CENTER.lon, w, h, view).pxPerNm;
+    const barNm = pxPerNm * 2 <= Math.max(40, w - 90) ? 2 : 0.5;
     ctx.save();
     ctx.strokeStyle = '#e8f4ff'; ctx.fillStyle = '#e8f4ff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(16, h - 18); ctx.lineTo(16 + pxPerNm * 2, h - 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(16, h - 18); ctx.lineTo(16 + pxPerNm * barNm, h - 18); ctx.stroke();
     ctx.font = '11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText('2海里', 16, h - 22);
+    ctx.fillText(barNm === 2 ? '2海里' : '0.5海里', 16, h - 22);
     ctx.textAlign = 'center';
     ctx.fillText('N', w - 22, 30);
     ctx.beginPath(); ctx.moveTo(w - 22, 34); ctx.lineTo(w - 27, 48); ctx.lineTo(w - 17, 48);
