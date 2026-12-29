@@ -1097,4 +1097,48 @@ try {
     && mapSrc.includes('const SNOW_LAT = [38.5, 39, 42, 46, 54, 60, 66, 62, 56, 48, 42, 39.5]'));
 } catch (e) { check('地図東・北拡張監査回帰', false, e.stack); }
 
+
+// 真珠湾攻撃ショートシナリオ詳細マップ回帰（2026-12-30）
+try {
+  const ph = globalThis.SolomonPearlHarborMap;
+  const sc = world.STRATEGIC_SCENARIOS.find((x) => x.id === 'short_1941_12_07_pearl_harbor');
+  check('真珠湾マップ: シナリオ枠は準備中（disabled）で1ターン5分・攻撃110分22ターン',
+    Boolean(sc) && sc.disabled === true && ph.SCENARIO.turnMinutes === 5
+    && ph.SCENARIO.attackMinutes === 110 && ph.SCENARIO.attackTurns === 22
+    && ph.SCENARIO.japaneseUnit.operateAircraft === 9 && ph.SCENARIO.japaneseUnit.displayAircraft === 3
+    && ph.SCENARIO.waves[0].aircraft === 183 && ph.SCENARIO.waves[1].aircraft === 167
+    && ph.SCENARIO.waves[1].torpedoAircraft === 0);
+  const span = ph.spanNm();
+  check('真珠湾マップ: 範囲はエワ〜ホノルル・ホイーラー〜湾口沖（約16×17海里）で主要地点が範囲内',
+    span.widthNm > 15 && span.widthNm < 17.5 && span.heightNm > 16.5 && span.heightNm < 18.5
+    && ph.allAnchors().every((a) => ph.isInBounds(a.lat, a.lon))
+    && ['ewa', 'hickam', 'wheeler', 'ford_island_nas'].every((id) => ph.AIRFIELDS.some((a) => a.id === id)));
+  const mooring = Object.fromEntries(ph.MOORINGS.map((m) => [m.id, m]));
+  check('真珠湾マップ: 戦艦8隻＋ヴェスタル＋ユタ、二重係留内側と乾ドックは魚雷不可・外側は可',
+    ph.MOORINGS.filter((m) => m.kind === 'battleship').length === 8
+    && ['maryland', 'tennessee', 'arizona', 'pennsylvania'].every((id) => mooring[id].torpedoReachable === false)
+    && ['oklahoma', 'west_virginia', 'california', 'nevada', 'utah'].every((id) => mooring[id].torpedoReachable === true)
+    && mooring.pennsylvania.berth === 'drydock' && mooring.utah.nearlyDefenseless === true
+    && mooring.nevada.canAttemptSortie === true
+    && mooring.oklahoma.lon > mooring.maryland.lon && mooring.west_virginia.lon > mooring.tennessee.lon);
+  const view = ph.createView();
+  const ford = ph.AIRFIELDS.find((a) => a.id === 'ford_island_nas');
+  const px = ph.geoToPixel(ford.lat, ford.lon, 900, 700, view);
+  const back = ph.pixelToGeo(px.x, px.y, 900, 700, view);
+  check('真珠湾マップ: 投影往復が一致し当たり判定でフォード島飛行場を拾う',
+    Math.abs(back.lat - ford.lat) < 1e-9 && Math.abs(back.lon - ford.lon) < 1e-9
+    && ph.featureAtPixel(px.x, px.y, 900, 700, view, 20)?.id === 'ford_island_nas'
+    && ph.distanceNm(ford.lat, ford.lon, ford.lat, ford.lon) === 0);
+  const phTexts = [];
+  const phCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'middle',
+    save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+    fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    strokeText() {}, fillText: (t) => phTexts.push(String(t)) };
+  ph.drawMap(phCtx, 900, 700, { view: { scale: 2.4, offsetX: 0, offsetY: 0 }, selectedId: 'arizona' });
+  check('真珠湾マップ: 描画で飛行場・戦艦列・縮尺ラベルが出る',
+    ['エワ飛行場', 'ヒッカム飛行場', 'ホイーラー飛行場', 'バトルシップ・ロウ', 'アリゾナ', '2海里']
+      .every((t) => phTexts.includes(t)), phTexts.join(','));
+} catch (e) { check('真珠湾マップ回帰', false, e.stack); }
+
 };

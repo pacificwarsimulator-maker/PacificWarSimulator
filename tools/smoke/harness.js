@@ -46,7 +46,7 @@ const loadOrder = [
   'data/ground.js', 'data/tech-tree.js', 'game/ally-requests.js', 'game/historical-systems.js', 'game/air-damage-repair.js', 'game/save-migrations.js', 'game/logistics.js', 'game/intelligence-war.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-save.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-offmap.js', 'game/strategic-ai-personality.js', 'game/strategic-ai-import.js', 'game/strategic-ai-riverine.js', 'game/strategic-ai.js',
-  'data/sea-route-nm.js', 'data/sea-route-waypoints.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
+  'data/sea-route-nm.js', 'data/sea-route-waypoints.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js', 'map/pearl-harbor-map.js',
   'ui/common.js', 'ui/wiki.js', 'ui/weapon-art-manifest.js', 'ui/weapon-episodes.js', 'ui/weapon-encyclopedia.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/ship-parametric-art.js', 'ui/tactical-modals.js', 'ui/strategic-staff-todo.js', 'ui/strategic-modals.js'
 ];
 console.log('[1] モジュール読み込み');
@@ -184,7 +184,7 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShi
   'SolomonAllyRequests', 'SolomonHistorical', 'SolomonAirDamageRepair', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonIntelligence', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy', 'SolomonStrategicSave',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport', 'SolomonStrategicOffmap',
   'SolomonStrategicAIPersonality', 'SolomonStrategicAIImport', 'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonSeaRouteNm', 'SolomonSeaRouteWaypoints', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
-  'SolomonMapHelpers', 'SolomonGeoData', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest']) {
+  'SolomonMapHelpers', 'SolomonGeoData', 'SolomonPearlHarborMap', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }
 

@@ -72,3 +72,10 @@
 - push直前にスモーク全合格とESLintクリーン（`eslint data game map ui tools`）を再確認する。スモークのシード再現性の揺れが出た場合は再実行で切り分ける。
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`
 - push後、main先頭を読み戻して確認。公開ページへの新バージョン配信とCI緑化を確認し、確認できなければ未確認と明記する。
+
+## push結果（2026-12-30）
+
+- コミット `3185000e7b6a13dd7eb1d411ed569bd85e509ba6`（main、承認カード承認済み）。メッセージ「巨大ファイル分割＋バグチェック修正」。push対象20ファイル（新規4モジュール含む）。
+- push直前検証: ESLintクリーン。スモークは初回1セクション失敗、再実行で全セクション合格（exit 0）のため既知のシード再現性の揺れと切り分けた。
+- 公開ページは応答しスタート画面表示。取得コピー（2026-12-29 15:36 UTC取得）にバージョン文字列が含まれないため、新バージョン `v=20261229-my8uv2xh` の配信は未確認。CI緑化・実機目視も未確認。
+- 本追記のみ作業コピー側に残り、次回pushに含める。

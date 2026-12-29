@@ -420,3 +420,6 @@
 - [lightweight-main-audit-2026-12-29.md](lightweight-main-audit-2026-12-29.md)
 - [file-split-implementation-2026-12-30.md](file-split-implementation-2026-12-30.md)
 - [file-split-audit-2026-12-30.md](file-split-audit-2026-12-30.md)
+- [pearl-harbor-forces-2026-12-30.md](pearl-harbor-forces-2026-12-30.md)
+
+- [pearl-harbor-map-implementation-2026-12-30.md](pearl-harbor-map-implementation-2026-12-30.md)
