@@ -1275,6 +1275,54 @@ try {
     })());
   check('真珠湾: 戦略状態生成はショートシナリオを受けず1935年ロングへ落ちる',
     world.createStrategicScenarioState('short_1941_12_07_pearl_harbor', 'JP').scenarioId === 'long_1935_01_01');
+  check('真珠湾監査: 兵装転換は再命令で前倒しできず、甲標的序盤の経過時間が換算される',
+    (() => {
+      const stA = phs.createState({ seed: 1 });
+      const torpA = stA.units.find((u) => u.role === 'torpedo');
+      const conv = phs.issueOrder(stA, torpA.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
+      const again = phs.issueOrder(stA, torpA.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
+      const stB = phs.createState({ seed: 1, skipMidget: true });
+      const torpB = stB.units.find((u) => u.role === 'torpedo');
+      const late = phs.issueOrder(stB, torpB.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
+      return conv.ok && again.ok && torpA.attackTurn === 2
+        && late.ok && torpB.attackTurn === 7;
+    })());
+  check('真珠湾監査: 甲標的警報が未来時刻でも攻撃開始で警報が成立し、即応度が逆転しない',
+    (() => {
+      const st = phs.createState({ seed: 1 });
+      st.preAlertMinute = 475; st.alertTurn = 3; st.phase = 'air'; st.turn = 1;
+      const before = phs.readiness(st).id;
+      phs.advanceTurn(st, () => 0.99);
+      phs.advanceTurn(st, () => 0.99);
+      return before === 'peacetime' && st.alertTurn === 2
+        && phs.minutesSinceAlert(st) >= 0;
+    })());
+  check('真珠湾監査: 使用不能艦は目標にできず、終了後は命令を受け付けない',
+    (() => {
+      const st = phs.createState({ seed: 1 });
+      st.ships.find((x) => x.id === 'pennsylvania').status = 'disabled';
+      const dive = st.units.find((u) => u.role === 'dive');
+      const rejected = phs.issueOrder(st, dive.id, { targetId: 'pennsylvania' }).ok === false;
+      st.finished = true;
+      return rejected
+        && phs.issueOrder(st, dive.id, { targetId: 'wheeler' }).ok === false
+        && phs.issueMidgetOrder(st, 'jp_midget_1', { stance: 'cautious' }).ok === false
+        && phs.orderSortie(st, 'nevada').ok === false;
+    })());
+  check('真珠湾監査: 破損セーブは検証で弾かれ、正常セーブは往復できる',
+    (() => {
+      const good = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+      const badStats = JSON.parse(JSON.stringify(good)); badStats.stats = null;
+      const badTurn = JSON.parse(JSON.stringify(good)); badTurn.turn = 'x';
+      const badLoadout = JSON.parse(JSON.stringify(good)); badLoadout.units[0].loadout = 'warp';
+      const nanShip = JSON.parse(JSON.stringify(good)); nanShip.ships[0].damage = null;
+      return phs.validateState(good) === true
+        && phs.validateState(badStats) === true && badStats.stats.japaneseLost === 0
+        && phs.validateState(badTurn) === true && Number.isFinite(badTurn.turn)
+        && phs.validateState(badLoadout) === false
+        && phs.validateState(nanShip) === true && Number.isFinite(nanShip.ships[0].damage)
+        && phs.validateState(null) === false && phs.validateState({}) === false;
+    })());
   check('真珠湾次段階: ネバダ出港は即応度不足では不可、二重係留艦は常時不可',
     (() => {
       const st2 = phs.createState();

@@ -322,7 +322,9 @@ module.exports = async (ctx) => {
       phUi.isOpen() && phState && phState.phase === 'midget'
       && phState.midgets.length === 5 && phState.clock === '06:00'
       && Boolean($('pearl-harbor-screen'))
-      && $('ph-phase').textContent.includes('甲標的'));
+      && $('ph-phase').textContent.includes('甲標的')
+      && $('ph-midget-panel').innerHTML.includes('湾口接近中')
+      && !$('ph-midget-panel').innerHTML.includes('infiltrating'));
     // 甲標的の姿勢指定がUI経路で届く
     const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];
     stanceSel.value = 'cautious';
