@@ -692,7 +692,7 @@ try {
     && stUK.bases.flatMap((b) => b.groundUnits || []).some((u) => (u.equipment?.fr_fm2429 || 0) > 0)
     && stUK.bases.flatMap((b) => b.groundUnits || []).some((u) => (u.equipment?.uk_lee_enfield_set || 0) > 0));
   // 輸入補充の機種・装備選択が自陣営カタログから選ばれる（ソース配線）
-  const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  const aiSrc = fs.readFileSync(path.join(root, 'game/strategic-ai-import.js'), 'utf8'); // 輸入補充は2026-12-30に切り出し
   check('英蘭仏: 輸入補充は能力・年代スコアと自陣営陸上カタログで選択する',
     aiSrc.includes('airScore') && aiSrc.includes('ownGround') && aiSrc.includes('getAvailableGroundCatalog'));
   // 解禁年サンプル（派遣開始年）

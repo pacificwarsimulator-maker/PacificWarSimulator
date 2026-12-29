@@ -17,8 +17,8 @@ global.window = globalThis;
 const root = path.join(__dirname, '..');
 const loadOrder = [
   'game/weather.js', 'game/rng.js', 'game/constants.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js',
-  'data/aircraft.js', 'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js',
-  'game/logistics.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js'
+  'data/aircraft.js', 'data/ground.js', 'data/tech-tree.js', 'game/ally-requests.js', 'game/historical-systems.js',
+  'game/air-damage-repair.js', 'game/logistics.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js'
 ];
 for (const f of loadOrder) vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 

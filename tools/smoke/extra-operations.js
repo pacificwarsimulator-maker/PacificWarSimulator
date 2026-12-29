@@ -773,7 +773,7 @@ try {
   check('全体監査: 戦術帰還は手動セーブを上書きせずオートセーブへ',
     app.includes("saveGameToSlot('pacificwar_strategic_autosave', 'strategic-autosave')")
     && !app.includes("saveGameToSlot('pacificwar_strategic_save', 'strategic-autosave')"));
-  const ai = readSrc('game/strategic-ai.js'), econ = readSrc('game/strategic-economy.js');
+  const ai = readSrc('game/strategic-ai.js') + readSrc('game/strategic-ai-import.js'), econ = readSrc('game/strategic-economy.js'); // 輸入配備は2026-12-30に切り出し
   check('全体監査: AI退役・輸入配備が搭乗員基準へ通知される',
     ai.includes('noteAircraftTransfer?.(strategicState, side, -retire)')
     && ai.includes('noteAircraftTransfer?.(strategicState, side, delivered)'));

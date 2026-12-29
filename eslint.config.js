@@ -15,10 +15,10 @@ const browserGlobals = {
 // Solomon* はモジュール間共有グローバル（各モジュールが window へ公開する）。
 const solomonGlobals = Object.fromEntries([
   'SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
-  'SolomonHistorical', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonIntelligence', 'SolomonReconCombat', 'SolomonTacticalAI',
+  'SolomonAllyRequests', 'SolomonHistorical', 'SolomonAirDamageRepair', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonIntelligence', 'SolomonReconCombat', 'SolomonTacticalAI',
   'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicSave', 'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
-  'SolomonStrategicOffmap', 'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers', 'SolomonGeoData',
+  'SolomonStrategicOffmap', 'SolomonStrategicAIPersonality', 'SolomonStrategicAIImport', 'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers', 'SolomonGeoData',
   'SolomonStrategicMap', 'SolomonMap', 'SolomonCommonUI', 'SolomonAirPanel',
   'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonCoastline', 'SolomonWiki',
   'SolomonShipParametricArt', 'SolomonWeaponEncyclopedia', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest',

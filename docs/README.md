@@ -418,3 +418,5 @@
 
 - [lightweight-main-implementation-2026-12-29.md](lightweight-main-implementation-2026-12-29.md)
 - [lightweight-main-audit-2026-12-29.md](lightweight-main-audit-2026-12-29.md)
+- [file-split-implementation-2026-12-30.md](file-split-implementation-2026-12-30.md)
+- [file-split-audit-2026-12-30.md](file-split-audit-2026-12-30.md)

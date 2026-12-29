@@ -43,9 +43,9 @@ const cancelAnimationFrames = () => { rafQueue.clear(); };
 
 const loadOrder = [
   'game/weather.js', 'game/rng.js', 'game/constants.js', 'data/ships.js', 'data/ships-jp.js', 'data/ships-allies.js', 'data/aircraft.js',
-  'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/save-migrations.js', 'game/logistics.js', 'game/intelligence-war.js', 'game/recon-combat.js',
+  'data/ground.js', 'data/tech-tree.js', 'game/ally-requests.js', 'game/historical-systems.js', 'game/air-damage-repair.js', 'game/save-migrations.js', 'game/logistics.js', 'game/intelligence-war.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-save.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
-  'game/strategic-transport.js', 'game/strategic-offmap.js', 'game/strategic-ai-riverine.js', 'game/strategic-ai.js',
+  'game/strategic-transport.js', 'game/strategic-offmap.js', 'game/strategic-ai-personality.js', 'game/strategic-ai-import.js', 'game/strategic-ai-riverine.js', 'game/strategic-ai.js',
   'data/sea-route-nm.js', 'data/sea-route-waypoints.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js',
   'ui/common.js', 'ui/wiki.js', 'ui/weapon-art-manifest.js', 'ui/weapon-episodes.js', 'ui/weapon-encyclopedia.js', 'ui/air-panel.js', 'ui/tactical-battle.js', 'ui/ship-parametric-art.js', 'ui/tactical-modals.js', 'ui/strategic-staff-todo.js', 'ui/strategic-modals.js'
 ];
@@ -136,6 +136,9 @@ check('HTML一致: 河川艦隊分離は戦略ページで strategic-ai の直�
     return i >= 0 && pageScripts['strategic.html'][i + 1] === 'game/strategic-ai.js'
       && !pageScripts['index.html'].includes('game/strategic-ai-riverine.js');
   })());
+check('HTML一致: AI人格・輸入補充は戦略ページのみで戦術ページでは読まない',
+  ['game/strategic-ai-personality.js', 'game/strategic-ai-import.js'].every((f) =>
+    pageScripts['strategic.html'].includes(f) && !pageScripts['index.html'].includes(f)));
 check('HTML一致: 旧セーブ移行群は両ページとも logistics の直前に読む',
   ['strategic.html', 'index.html'].every((page) => {
     const i = pageScripts[page].indexOf('game/save-migrations.js');
@@ -178,9 +181,9 @@ for (const f of loadOrder) {
   }
 }
 for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShips', 'SolomonAircraft', 'SolomonGround', 'SolomonTechTree',
-  'SolomonHistorical', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonIntelligence', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy', 'SolomonStrategicSave',
+  'SolomonAllyRequests', 'SolomonHistorical', 'SolomonAirDamageRepair', 'SolomonSaveMigrations', 'SolomonLogistics', 'SolomonIntelligence', 'SolomonReconCombat', 'SolomonTacticalAI', 'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy', 'SolomonStrategicSave',
   'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport', 'SolomonStrategicOffmap',
-  'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonSeaRouteNm', 'SolomonSeaRouteWaypoints', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
+  'SolomonStrategicAIPersonality', 'SolomonStrategicAIImport', 'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonSeaRouteNm', 'SolomonSeaRouteWaypoints', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
   'SolomonMapHelpers', 'SolomonGeoData', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
 }

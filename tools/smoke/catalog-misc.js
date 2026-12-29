@@ -452,6 +452,28 @@ try {
     && globalThis.SolomonStrategicAI.fleetHasRiverineShips({ ships: [] }) === false
     && globalThis.SolomonStrategicAI.runAiRiverineFleetSeparation === globalThis.SolomonStrategicAIRiverine.runAiRiverineFleetSeparation
     && globalThis.SolomonStrategicAI.fleetHasRiverineShips === globalThis.SolomonStrategicAIRiverine.fleetHasRiverineShips);
+  // 切り出しモジュールの全キー照合: ホストへ再公開される名前は同一参照、
+  // 再公開されない名前は内部専用リストと完全一致すること（公開APIの増減も固定）。
+  const splitRefBad = (host, mod, internalOnly) => Object.keys(mod).filter((k) =>
+    internalOnly.includes(k) ? k in host : host[k] !== mod[k])
+    .concat(internalOnly.filter((k) => !(k in mod)));
+  const splitRefCases = [
+    ['AI人格・学習・士気', globalThis.SolomonStrategicAI, globalThis.SolomonStrategicAIPersonality,
+      ['AI_PERSONALITY_NEUTRAL', 'isFactionAtWarWithAnyone']],
+    ['AI輸入・供与補充', globalThis.SolomonStrategicAI, globalThis.SolomonStrategicAIImport,
+      ['IMPORT_SUPPLIERS', 'IMPORT_BASE_RATE', 'IMPORT_POOL_COST']],
+    ['航空損傷・修理', globalThis.SolomonLogistics, globalThis.SolomonAirDamageRepair, []],
+    ['同盟国要請', globalThis.SolomonHistorical, globalThis.SolomonAllyRequests,
+      ['ALLY_REQUEST_OPTIONS', 'allyOptionDef', 'ALLY_AID_CAP_MAX', 'ALLY_AID_BONUS_THRESHOLD',
+        'ALLY_FR_INDOCHINA_BASES', 'allyBurdenApplies', 'pruneIneligibleAllyRequests', 'allyRequestScore']],
+  ];
+  for (const [label, host, mod, internalOnly] of splitRefCases) {
+    const bad = splitRefBad(host, mod, internalOnly);
+    check(`保守性: ${label}の切り出し後も公開API全件が同一参照（内部専用${internalOnly.length}件を除く）`,
+      bad.length === 0, bad.join(','));
+  }
+  check('保守性: AI人格パラメータは13個',
+    globalThis.SolomonStrategicAI.AI_PERSONALITY_KEYS.length === 13);
   // 保守性・軽量化（2026-12-27）: 艦載機上限参照の一本化
   const shipApiC = globalThis.SolomonShips;
   check('保守性: shipAirCap は全艦級で艦級値と一致し実効0・負値で艦級値へ戻らない',
