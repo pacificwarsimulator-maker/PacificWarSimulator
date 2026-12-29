@@ -2565,8 +2565,8 @@ try {
   check('駐機掃射: 護衛戦闘機は係数0.35で寄与し掃射特性0.65・戦闘機のみ1.15と二重計上しない',
     airSrc3.includes("const coef = isFighterSweep ? 1.15 : (tr.strafeBonus ? 0.65 : 0.35);")
     && airSrc3.includes('clusterActive ? clusterGroundMulFor(flight.owner, attFact) : 1'));
-  check('駐機掃射: 撃破率上限0.30・除数2400で上限張り付きを緩和',
-    airSrc3.includes('Math.min(0.30, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400)'));
+  check('駐機掃射: 撃破率上限0.38・除数2400（第5段階較正）',
+    airSrc3.includes('Math.min(0.38, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400)'));
   check('駐機掃射: 撃破ゼロでも報告行・攻撃側は駐機有無を漏らさず防御側プレイヤーは正確表示',
     airSrc3.includes('駐機被害は確認されず（駐機の有無・被害の有無は未確認）')
     && airSrc3.includes('自軍駐機${destroyedPlanes}機（${destroyedDetail.join')
@@ -2626,6 +2626,14 @@ try {
   const rAgain = logiDR.applyParkedAirDamage(bHeavy, 0.30, () => 0);
   check('損傷修理: 修理中機は再攻撃対象外', rAgain.destroyed === 0 && rAgain.damaged === 0
     && logiDR.airRepairQueueCount(bHeavy) === 4);
+  // 監査2026-12-29: 共通判定の上限も0.38（下流0.30クランプで第5段階の
+  // 引き上げが無効化されていた）。p=0.38・ロール0.22は撃破帯
+  // （0.65×0.38=0.247）に入るが旧上限0.30の撃破帯（0.195）では損傷になる。
+  const bCap38 = { owner: 'JP', short: '試験', airbaseLv: 2, airUnits: { zero_52: 10 }, aluminum: 99, iron: 99 };
+  const rCap38 = logiDR.applyParkedAirDamage(bCap38, 0.38, () => 0.22);
+  check('駐機上限監査: p=0.38で撃破帯が0.30上限を超えて効く',
+    rCap38.destroyed === 10 && rCap38.damaged === 0,
+    `destroyed=${rCap38.destroyed} damaged=${rCap38.damaged}`);
   // 旧セーブ・改竄正規化
   const bNorm = { airUnits: {}, airRepairQueue: [
     { key: 'zero_52', severity: 'heavy', turnsLeft: 99, count: 3, started: true },
@@ -2645,8 +2653,8 @@ try {
   const saveSrcDR = fs.readFileSync(path.join(root, 'game/strategic-save.js'), 'utf8');
   const logiSrcDR = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
   const wikiSrcDR = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
-  check('損傷修理: 艦砲上限0.30・ターン開始修理・セーブ正規化・占領破棄・wiki明記',
-    shipsSrcDR.includes('Math.min(0.30, (totalBombardPower / 850)')
+  check('損傷修理: 艦砲上限0.38・ターン開始修理・セーブ正規化・占領破棄・wiki明記',
+    shipsSrcDR.includes('Math.min(0.38, (totalBombardPower / 850)')
     && ecoSrcDR.includes('processAirRepairTurn?.(strategicState.bases, playerSide, nextTurn)')
     && saveSrcDR.includes('normalizeAirRepairQueue?.(b)')
     && logiSrcDR.includes('delete base.airRepairQueue;')

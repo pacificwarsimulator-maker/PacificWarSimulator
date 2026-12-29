@@ -1650,6 +1650,13 @@
         wtOwners.forEach((owner) => logi.checkWatchtowerDetections(
           [], strategicState.bases, phase, dateInfo.year, hourTurn, `ai:${owner}`));
       }
+      // 滑走路復旧・水際制圧の経過も戦略側の毎時ループで進める
+      // （従来は戦術画面・委任解決のみで、戦略側では滑走路被害が
+      // 永続していた同種欠陥。第5段階2026-12-29）。順序は戦術・委任と
+      // 揃え、常設命令・航空隊解決より前に置く（監査2026-12-29）。
+      if ((strategicState.bases || []).some((b) => (b.runwayDamage || 0) > 0 || (b.prepSuppressTurns || 0) > 0)) {
+        logs.push(...(logi.processHourlyBaseRepairs?.(strategicState.bases, playerSide, strategicState.factions, { hourStamp: hourTurn }) || []));
+      }
       if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(strategicState, soCtx));
       if (global.SolomonAircraft?.processAirFlightsTurn
         && (strategicState.airFlights.length

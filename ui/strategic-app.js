@@ -1658,7 +1658,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             else if (hit2?.type === 'base' && hit2.item.owner !== strategicState.playerSide && hit2.item.owner !== 'NEUTRAL') { tLat = hit2.item.lat; tLon = hit2.item.lon; tbId = hit2.item.id; tShort = hit2.item.short; }
             if (encounterLockBlocks('攻撃発進', [...(src.type === 'fleet' ? [src.unit.id] : []), tfId], [...(src.type === 'base' ? [src.unit.id] : []), tbId])) return;
             if (!Array.isArray(strategicState.airFlights)) strategicState.airFlights = [];
-            const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, 'day', null, strikeOrdnance, strategicState.factions, tShort, tbId);
+            const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, 'day', null, { ...strikeOrdnance, nowHour: ((strategicState.currentTurn || 1) + 1) * 72, airborneEscortCount: airApi.countAirborneEscort?.(strategicState.airFlights, src.type, src.unit.id) || 0 }, strategicState.factions, tShort, tbId);
             if (!res.ok) { addStratLog(`【警告】発進不可: ${res.reason}`, 'combat'); return; }
             strategicState.airFlights.push(res.flight);
             addStratLog(`【攻撃隊発進】${src.unit.short}より発進（${res.summary}）。ターン進行で解決します。`, 'combat');

@@ -1562,12 +1562,12 @@ module.exports = async (ctx) => {
       // ラバウル標準編隊は九九艦爆420nmで頭打ちだが、ヘンダーソン
       // （約565nm）へは陸攻＋増槽長距離護衛の零戦だけで届く。
       const bsLong = freshBattle();
-      const rabaulLong = bsLong.bases.find((b) => b.id === 'rabaul');
+      const rabaulTempo = bsLong.bases.find((b) => b.id === 'rabaul');
       const hendersonLong = bsLong.bases.find((b) => b.id === 'guadalcanal');
       const airApiLong = globalThis.SolomonAircraft;
-      const rabaulCap = airApiLong.getStrikeCapability('base', rabaulLong,
+      const rabaulCap = airApiLong.getStrikeCapability('base', rabaulTempo,
         { bombType: 'gp' }, bsLong.factions);
-      const rabaulLaunch = airApiLong.launchAirMission('base', rabaulLong, 'strike',
+      const rabaulLaunch = airApiLong.launchAirMission('base', rabaulTempo, 'strike',
         hendersonLong.lat, hendersonLong.lon, null, 'day', null,
         { bombType: 'gp', baseTargetMode: 'airfield' }, bsLong.factions,
         hendersonLong.short, hendersonLong.id);
@@ -1702,6 +1702,72 @@ module.exports = async (ctx) => {
         && api.calcNauticalMiles(ryujoWp[0], ryujoWp[1],
           hendersonCv.lat, hendersonCv.lon) > ryujoDistBefore,
         `speed=${ryujoFleet.speedMode} dist=${Math.round(ryujoDistBefore)} wp=${JSON.stringify(ryujoWp)}`);
+      // AI戦力発揮第5段階（2026-12-29）: 威力・テンポ較正。
+      // 滑走路復旧は大拠点でも毎時4ptが上限（夜間砲撃の被害が
+      // 1時間未満で消えない）。
+      const bsRunway = freshBattle();
+      const hendersonRw = bsRunway.bases.find((b) => b.id === 'guadalcanal');
+      hendersonRw.runwayDamage = 55; hendersonRw.cement = 999;
+      api.processHourlyBaseRepairs(bsRunway.bases, 'JP', bsRunway.factions);
+      check('テンポ較正: 滑走路復旧は毎時4ptが上限',
+        hendersonRw.runwayDamage >= 51 && hendersonRw.runwayDamage < 55,
+        `rw=${hendersonRw.runwayDamage}`);
+      // 空母の出撃枠は搭載機の約4割強（大型空母2隻編成で48機超）。
+      const bsSortie = freshBattle();
+      const jpCvFleet = bsSortie.fleets.filter((f) => f.owner === 'JP' && f.type === 'CV')
+        .sort((a, b) => (b.ships?.length || 0) - (a.ships?.length || 0))[0];
+      const sortieCap = globalThis.SolomonAircraft.getStrikeCapability(
+        'fleet', jpCvFleet, { bombType: 'gp' }, bsSortie.factions);
+      check('テンポ較正: 空母の1波出撃枠が48機を超える',
+        sortieCap.strikeCount > 48, `strike=${sortieCap.strikeCount} fleet=${jpCvFleet.id}`);
+      // 長距離基地攻撃は目標が艦隊でも12時間間隔（往復8時間級は1日1回）。
+      const bsLongInt = freshBattle();
+      const rabaulTempo2 = bsLongInt.bases.find((b) => b.id === 'rabaul');
+      rabaulTempo2.aiLastLongBaseStrikeTurn = 2;
+      runDelegatedJp(bsLongInt, 3);
+      const rabaulTempo2Flights = (bsLongInt.airFlights || [])
+        .filter((fl) => fl.originId === 'rabaul' && fl.longRange);
+      check('テンポ較正: 長距離基地攻撃は12時間間隔',
+        rabaulTempo2Flights.length === 0, `flights=${rabaulTempo2Flights.length}`);
+      // 監査2026-12-29: 直掩留保は飛行中護衛込みの総数基準（第2波で
+      // 直掩分まで護衛へ転用しない）。戦闘機54・飛行中護衛24・留保率0.38
+      // なら留保21・護衛可能は残30-21=9機。
+      const bsCapAlloc = freshBattle();
+      const rabaulCapAudit = bsCapAlloc.bases.find((b) => b.id === 'rabaul');
+      rabaulCapAudit.airUnits = { zero_52: 30 };
+      rabaulCapAudit.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 0.38 };
+      const capAllocAudit = globalThis.SolomonAircraft.getCapAndEscortAllocation('base', rabaulCapAudit, 24);
+      check('テンポ監査: 直掩留保は飛行中護衛込み総数基準',
+        capAllocAudit.capReserved === 21 && capAllocAudit.escortAvail === 9,
+        `reserved=${capAllocAudit.capReserved} avail=${capAllocAudit.escortAvail}`);
+      // 監査2026-12-29: 戦略側で復旧済みの被害分（フロア）は二重復旧せず、
+      // 新規被害分だけ直す。小被害のセメント消費も実修理量に連動する。
+      const bsFloor = freshBattle();
+      const hendersonFloor = bsFloor.bases.find((b) => b.id === 'guadalcanal');
+      hendersonFloor.runwayDamage = 55; hendersonFloor.cement = 999;
+      api.processHourlyBaseRepairs(bsFloor.bases, 'JP', bsFloor.factions,
+        { hourStamp: 10, damageFloors: { guadalcanal: 55 } });
+      const floorHeld = hendersonFloor.runwayDamage === 55 && hendersonFloor.cement === 999;
+      hendersonFloor.runwayDamage = 58;
+      api.processHourlyBaseRepairs(bsFloor.bases, 'JP', bsFloor.factions,
+        { hourStamp: 11, damageFloors: { guadalcanal: 55 } });
+      check('テンポ監査: 復旧フロアで二重復旧せず新規被害分だけ直す',
+        floorHeld && hendersonFloor.runwayDamage === 55
+        && hendersonFloor.cement === 999 - 5 && hendersonFloor.lastBaseRepairHour === 11,
+        `rw=${hendersonFloor.runwayDamage} cement=${hendersonFloor.cement}`);
+      // 監査2026-12-29: 発進刻印は手動・常設命令・AI共通（nowHour一元化）。
+      const bsStamp = freshBattle();
+      const rabaulStamp = bsStamp.bases.find((b) => b.id === 'rabaul');
+      const hendersonStamp = bsStamp.bases.find((b) => b.id === 'guadalcanal');
+      const stampLaunch = globalThis.SolomonAircraft.launchAirMission('base', rabaulStamp,
+        'strike', hendersonStamp.lat, hendersonStamp.lon, null, 'day', null,
+        { bombType: 'gp', baseTargetMode: 'airfield', nowHour: 7 }, bsStamp.factions,
+        hendersonStamp.short, hendersonStamp.id);
+      check('テンポ監査: 発進刻印が経路共通で刻まれる',
+        stampLaunch.ok && rabaulStamp.aiLastStrikeTurn === 7
+        && rabaulStamp.aiLastBaseStrikeTurn === 7
+        && (!stampLaunch.flight.longRange || rabaulStamp.aiLastLongBaseStrikeTurn === 7),
+        `ok=${stampLaunch.ok} stamp=${rabaulStamp.aiLastStrikeTurn}/${rabaulStamp.aiLastLongBaseStrikeTurn}`);
       // 航空機・地上部隊損失: ヘンダーソン駐機全滅と地上1,250名減で米側損失点が付く。
       const bsLoss = freshBattle();
       const hendersonBase = bsLoss.bases.find((b) => b.id === 'guadalcanal');

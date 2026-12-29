@@ -293,7 +293,10 @@
               ? 'torpedo' : airApi.ensureUnitOrdnance(sourceType, unit).mode };
         const stdCap = airApi.getStrikeCapability(sourceType, unit,
           ordnance, battleState.factions);
-        if (targetPick.dist <= stdCap.maxRangeNm) return true;
+        // 長距離かどうかも実兵装の標準半径で決め、間隔ゲートと共有する
+        // （徹甲・雷装の航続短縮帯で12時間間隔を迂回しない。監査2026-12-29）
+        targetPick.isLongRange = targetPick.dist > stdCap.maxRangeNm;
+        if (!targetPick.isLongRange) return true;
         const cap = airApi.getStrikeCapability(sourceType, unit,
           { ...ordnance, targetRangeNm: targetPick.dist }, battleState.factions);
         if (!cap.canStrike || cap.strikeCount < 4) return false;
@@ -348,27 +351,33 @@
         ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
 
         const availAvgas = getBaseAvailAvgas(b);
-        const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp' }, battleState.factions);
+        const baseAirborneEscort = airApi.countAirborneEscort?.(battleState.airFlights, 'base', b.id) || 0;
+        const stCap = airApi.getStrikeCapability('base', b, { bombType: 'gp', airborneEscortCount: baseAirborneEscort }, battleState.factions);
         const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
 
         if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && availAvgas >= 65 && (b.ammo || 0) >= 65) {
+          // 再出撃テンポ（第5段階2026-12-29）: 長距離任務（往復8時間級）は
+          // 目標が飛行場でも艦隊でも乗員疲労・整備で1日1回が史実。
+          // 従来12時間間隔は基地目標のみで、長距離の対艦攻撃
+          // （ラバウル陸攻・エスピリトゥサントB-17）に間隔がなかった。
           const targetPick = pickAllowedStrikeTarget('base', b, stCap, (picked) =>
-            picked.kind === 'base' && (hoursSinceStamp(b.aiLastBaseStrikeTurn) < 4
-              || (picked.dist > stCap.maxRangeNm
-                && hoursSinceStamp(b.aiLastLongBaseStrikeTurn) < 12)));
+            (picked.kind === 'base' && hoursSinceStamp(b.aiLastBaseStrikeTurn) < 4)
+            || (picked.isLongRange
+              && hoursSinceStamp(b.aiLastLongBaseStrikeTurn) < 12));
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
               airApi.startOrdnanceConversion('base', b); return;
             }
-            const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 3 ? c.fleetRef.short : '敵艦隊');
+            const launchRes = airApi.launchAirMission('base', b, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp', nowHour: turn, airborneEscortCount: baseAirborneEscort }, battleState.factions, c.lv >= 3 ? c.fleetRef.short : '敵艦隊');
             if (launchRes.ok && launchRes.flight) {
               battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastStrikeTurn = turn;
+              if (launchRes.flight.longRange) b.aiLastLongBaseStrikeTurn = turn;
               if (stCap.strikeCount <= 6) mem.strikeCooldownUntil = turn + 2;
               return;
             }
           } else if (targetPick?.kind === 'base' && hoursSinceStamp(b.aiLastBaseStrikeTurn) >= 4
-            && (targetPick.dist <= stCap.maxRangeNm
+            && (!targetPick.isLongRange
               || hoursSinceStamp(b.aiLastLongBaseStrikeTurn) >= 12)) {
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) {
               airApi.startOrdnanceConversion('base', b); return;
@@ -376,9 +385,9 @@
             const useAtomicBomb = Boolean(airApi.isAtomicStrikeAvailable?.(battleState.factions, b.owner)
               && Object.entries(airApi.getReadyAirMap('base', b, false)).some(([k, c]) => c > 0 && airApi.isStrategicBomber?.(k))
               && ((targetPick.est?.portLv || 0) >= 3.5 || (targetPick.est?.airbaseLv || 0) >= 3.5));
-            const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb }, battleState.factions, targetPick.base.short, targetPick.base.id);
+            const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb, nowHour: turn, airborneEscortCount: baseAirborneEscort }, battleState.factions, targetPick.base.short, targetPick.base.id);
             if (launchRes.ok && launchRes.flight) {
-              battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
+              battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn; b.aiLastStrikeTurn = turn;
               if (launchRes.flight.longRange) b.aiLastLongBaseStrikeTurn = turn;
               return;
             }
@@ -388,7 +397,7 @@
           if (ftrCap.canStrike && ftrCap.strikeCount >= 4 && ftrCap.maxRangeNm >= 120) {
             const targetPick = pickStrikeTargetFromIntel(b, Math.min(ftrCap.maxRangeNm, 180), true);
             if (targetPick?.kind === 'base') {
-              const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { waveType: 'fighter_only', baseTargetMode: 'airfield' }, battleState.factions, targetPick.base.short, targetPick.base.id);
+              const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { waveType: 'fighter_only', baseTargetMode: 'airfield', nowHour: turn, airborneEscortCount: baseAirborneEscort }, battleState.factions, targetPick.base.short, targetPick.base.id);
               if (launchRes.ok && launchRes.flight) {
                 battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
                 return;
@@ -398,7 +407,7 @@
         }
 
         const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
-        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && (turn - (b.aiLastReconTurn || -9)) >= 4 && availAvgas >= 40) {
+        if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && hoursSinceStamp(b.aiLastReconTurn) >= 4 && availAvgas >= 40) {
           const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
           const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
           const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines, twoStage: Boolean(reconCap.twoStageSearch) }, phase, battleState.factions);
@@ -937,8 +946,18 @@
         if (isDayOrTwilight && f.type === 'CV' && !cvInoperable) {
           const ord = airApi.ensureUnitOrdnance('fleet', f);
           ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
-          const stCap = airApi.getStrikeCapability('fleet', f, { bombType: 'gp' }, battleState.factions);
-          if (stCap.canStrike && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'strike') && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
+          const fleetAirborneEscort = airApi.countAirborneEscort?.(battleState.airFlights, 'fleet', f.id) || 0;
+          const stCap = airApi.getStrikeCapability('fleet', f, { bombType: 'gp', airborneEscortCount: fleetAirborneEscort }, battleState.factions);
+          // 空母の第2波（第5段階2026-12-29）: 史実では第1波の約70分後に
+          // 予備甲板分の第2波を発進させた（第二次ソロモン海戦の翔鶴・瑞鶴）。
+          // 従来AIは攻撃隊飛行中は次波を出せず単波運用だった。第1波発進から
+          // 1時間以上経ち、残存攻撃機が8機以上あれば第2波を許可する
+          // （同時2波まで。帰還機の再出撃は従来どおり飛行終了後）。
+          const ownStrikeFlights = activeAiFlights.filter((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'strike').length;
+          const secondWaveOk = ownStrikeFlights === 1 && stCap.strikeCount >= 8
+            && Number.isFinite(f.aiLastStrikeTurn)
+            && hoursSinceStamp(f.aiLastStrikeTurn) >= 1;
+          if (stCap.canStrike && (ownStrikeFlights === 0 || secondWaveOk) && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
             const targetPick = pickAllowedStrikeTarget('fleet', f, stCap,
               (picked) => picked.kind === 'base');
             if (targetPick?.kind === 'fleet') {
@@ -947,9 +966,9 @@
                 airApi.startOrdnanceConversion('fleet', f);
               } else {
                 const prevSilence = f.radioSilence; f.radioSilence = false;
-                const launchRes = airApi.launchAirMission('fleet', f, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp' }, battleState.factions, c.lv >= 3 ? c.fleetRef.short : '敵艦隊');
+                const launchRes = airApi.launchAirMission('fleet', f, 'strike', c.estLat, c.estLon, c.fleetRef.id, phase, null, { bombType: c.hasHeavyArmor ? 'ap' : 'gp', nowHour: turn, airborneEscortCount: fleetAirborneEscort }, battleState.factions, c.lv >= 3 ? c.fleetRef.short : '敵艦隊');
                 if (launchRes.ok && launchRes.flight) {
-                  battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); launchedAirThisTurn = true;
+                  battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); launchedAirThisTurn = true; f.aiLastStrikeTurn = turn;
                   if (stCap.strikeCount <= 8) mem.strikeCooldownUntil = turn + 2;
                 } else {
                   f.radioSilence = prevSilence;
@@ -958,7 +977,7 @@
             }
           }
           const reconCap = airApi.getReconCapability('fleet', f, 3, battleState.factions);
-          if (!launchedAirThisTurn && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'recon') && !visibleContacts.length && (turn - (f.aiLastReconTurn || -9)) >= 3) {
+          if (!launchedAirThisTurn && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'recon') && !visibleContacts.length && hoursSinceStamp(f.aiLastReconTurn) >= 3) {
             const prevSilence = f.radioSilence; f.radioSilence = false;
             const bearing = chooseSearchBearing(f.lat, f.lon, keyBase && logi.calcNauticalMiles(f.lat, f.lon, keyBase.lat, keyBase.lon) > 30 ? logi.calcBearingDeg(f.lat, f.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
             const lines = Math.min(reconCap.maxLines, 3);

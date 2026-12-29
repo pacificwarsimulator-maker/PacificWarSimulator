@@ -790,7 +790,7 @@
         } else if (hitB) {
           tLat = hitB.item.lat; tLon = hitB.item.lon; tbId = hitB.item.id; tShort = hitB.item.short;
         }
-        const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, api.getTurnInfo(battleState.currentTurn, maxTurn, battleState).phase, null, strikeOrdnance, battleState.factions, tShort, tbId);
+        const res = airApi.launchAirMission(src.type, src.unit, 'strike', tLat, tLon, tfId, api.getTurnInfo(battleState.currentTurn, maxTurn, battleState).phase, null, { ...strikeOrdnance, nowHour: battleState.currentTurn, airborneEscortCount: airApi.countAirborneEscort?.(battleState.airFlights, src.type, src.unit.id) || 0 }, battleState.factions, tShort, tbId);
         if (!res.ok) return addLog(`【警告】発進不可: ${res.reason}`);
         battleState.airFlights.push(res.flight); addLog(`【攻撃隊発進】${src.unit.short}より発進（${res.summary}）。`);
         setMode('inspect'); refreshUnitPanel(src.type, src.unit); return;
@@ -869,7 +869,7 @@
     addSectionLogs('艦隊行動・補給・整備', [
       ...(api.processHourlyWeatherHazard?.(battleState, ps) || []),
       ...(api.processSubmarineHourlyCycle?.(battleState.fleets, ps) || []),
-      ...(api.processHourlyBaseRepairs?.(battleState.bases, ps, battleState.factions) || []),
+      ...(api.processHourlyBaseRepairs?.(battleState.bases, ps, battleState.factions, { hourStamp: nextTurn, damageFloors: battleState.baseRepairFloors }) || []),
       ...(info.hour === 6 ? (api.processDailyBaseLogistics?.(battleState.bases, ps, battleState.fleets) || []) : []),
       ...(airApi?.advanceOrdnanceConversionTurn?.(battleState.fleets, battleState.bases, ps) || [])
     ]);

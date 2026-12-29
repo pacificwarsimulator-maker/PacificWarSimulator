@@ -125,3 +125,33 @@
   NUL区切りパスファイル）。承認カードが出たら本人が承認する。
 - push後にmain先頭を読み戻し、公開ページへの新バージョン配信と
   CI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-29）
+
+- コミット `52cffa2`（main、承認カード承認済み）でpush済み。
+  push前にGitHub main先頭が `2d7aea0` のままであることを確認し、
+  競合なし。push後、main先頭が `52cffa2` になっていることを
+  読み戻して確認した。
+- push対象は14ファイル（変更12＋新規2）: `data/ships.js`、
+  `docs/README.md`、第3段階監査記録のpush結果追記、
+  `game/strategic-ai.js`、`game/strategic-save.js`、`game/tactical-ai.js`、
+  `game/tactical-transition.js`、`index.html`、`strategic.html`、
+  `tools/measure-solomon-ai.js`、`tools/smoke/ui.js`、`ui/wiki.js`、
+  新規の第4段階実装・監査記録2件。対象は前回push
+  （2026-12-29 07:26 UTC）以降に作業コピーで更新されたファイルで
+  確定した。`package-lock.json`、`node_modules`、WebP原本92枚、
+  内容不変のmanifest・SVGは対象外で、`.github/workflows/smoke-test.yml`
+  は作業コピーとGitHub側で乖離している既知の差分のため含めていない。
+- 新バージョンは `v=20261229-my8jo2o6`（両HTML一致）、374拠点、
+  カタログ全1,230件、登録総数92枚。
+- push直前検証: `npm install` 後 `eslint data game map ui tools` で
+  ESLintクリーン、スモーク全セクション合格（「全て合格」、exit 0、
+  実時間約3分18秒。シード再現性の揺れは出なかった）。
+- 公開ページ（strategic.html）は応答しスタート画面が表示されるが、
+  取得コピー（2026-12-29 10:56 UTC取得）にバージョン文字列が
+  含まれないため、新バージョン `v=20261229-my8jo2o6` の配信そのものは
+  未確認。再読み込みで新版になるはず。CI緑化も未確認で、
+  GitHub側のCI表示で確認をお願いする。実機・実ブラウザでの目視確認と
+  第4段階の手触りも未確認。
+- 未pushで残るもの: 本push結果追記のみが作業コピー側に未pushで残る
+  （次回pushに含める）。

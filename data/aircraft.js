@@ -652,11 +652,23 @@
     return unit.ordnanceState;
   }
 
-  function getCapAndEscortAllocation(sourceType, unit) {
+  function getCapAndEscortAllocation(sourceType, unit, airborneEscortCount = 0) {
     const ord = ensureUnitOrdnance(sourceType, unit), ready = getReadyAirMap(sourceType, unit, false);
     const totalFighters = Object.keys(ready).filter((k) => (ready[k] || 0) > 0 && isEscortFighter(k)).reduce((a, k) => a + ready[k], 0);
-    const capRatio = Math.max(0, Math.min(1, ord.capRatio)), capReserved = Math.round(totalFighters * capRatio);
-    return { capRatio, capPct: Math.round(capRatio * 100), escortPct: Math.round((1 - capRatio) * 100), totalFighters, capReserved, escortAvail: Math.max(0, totalFighters - capReserved) };
+    // 直掩留保は「飛行中護衛＋残存戦闘機」の総数基準にする。残存だけで
+    // 再計算すると第2波・複数波で直掩分まで護衛へ転用され、空母・基地が
+    // 無防備になる（監査2026-12-29）。
+    const airborne = Math.max(0, Math.min(200, Math.floor(Number(airborneEscortCount) || 0)));
+    const capRatio = Math.max(0, Math.min(1, ord.capRatio));
+    const capReserved = Math.round((totalFighters + airborne) * capRatio);
+    return { capRatio, capPct: Math.round(capRatio * 100), escortPct: Math.round((1 - capRatio) * 100), totalFighters, airborneEscort: airborne, capReserved, escortAvail: Math.max(0, totalFighters - capReserved) };
+  }
+
+  // 同一発進元から飛行中の護衛戦闘機数（直掩留保の総数基準に使う）。
+  function countAirborneEscort(flights, sourceType, unitId) {
+    return (flights || []).filter((fl) => fl && fl.originType === sourceType && fl.originId === unitId && fl.mission === 'strike')
+      .reduce((a, fl) => a + Object.entries(fl.squadrons || {})
+        .reduce((x, [k, c]) => x + (c > 0 && isEscortFighter(k) ? c : 0), 0), 0);
   }
 
   const hasTorpedoCapableAircraft = (sourceType, unit) => Object.entries(getReadyAirMap(sourceType, unit, true)).some(([k, v]) => v > 0 && isTorpedoCapable(k));
@@ -851,13 +863,16 @@
     let strikeCount = 0, fCount = 0;
     if (isFighterOnly) {
       strikeCount = fCount = allocateGroup(isEscortFighter,
-        scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail), sortieMul));
+        scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit, strikeOrdnance?.airborneEscortCount).escortAvail), sortieMul));
     } else {
-      const rawCap = sourceType === 'fleet' ? Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => { const st = shipApi?.getShipEffectiveStats(sh); return a + (st?.canOperateAircraft ? Math.max(0, st.airCap || 0) : 0); }, 0) * 0.34) : (unit.airbaseLv || 1) * 6;
-      const maxStrikeCap = sourceType === 'fleet' ? (unit.type === 'SS' ? Math.max(3, rawCap) : Math.max(12, Math.min(48, rawCap))) : Math.max(12, Math.min(30, rawCap));
+      // 出撃枠（第5段階2026-12-29）: 空母の1波は搭載機の約4割強を
+      // 出せた（翔鶴・瑞鶴第1波54機）。従来×0.34・最大48機では
+      // 大型空母2隻編成の波が痩せていたため×0.42・最大60機へ。
+      const rawCap = sourceType === 'fleet' ? Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => { const st = shipApi?.getShipEffectiveStats(sh); return a + (st?.canOperateAircraft ? Math.max(0, st.airCap || 0) : 0); }, 0) * 0.42) : (unit.airbaseLv || 1) * 6;
+      const maxStrikeCap = sourceType === 'fleet' ? (unit.type === 'SS' ? Math.max(3, rawCap) : Math.max(12, Math.min(60, rawCap))) : Math.max(12, Math.min(30, rawCap));
       strikeCount = allocateGroup((k) => isStrikeAircraft(k) && reachesTarget(k), scaleSortieCap(maxStrikeCap, sortieMul));
       fCount = strikeCount > 0 ? allocateGroup((k) => isEscortFighter(k) && reachesTarget(k),
-        scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail), sortieMul)) : 0;
+        scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit, strikeOrdnance?.airborneEscortCount).escortAvail), sortieMul)) : 0;
     }
 
     const keys = Object.keys(sq);
@@ -1417,6 +1432,14 @@
     const takenStrike = consumeAirFromSource(sourceType, sourceUnit, sq);
     Object.keys(sq).forEach((k) => { sq[k] = takenStrike[k] || 0; if (!sq[k]) delete sq[k]; });
     if (!sumSquadrons(sq)) return { ok: false, reason: '発進可能な航空機がありません。' };
+    // 発進刻印は経路を問わず一元化する（手動・常設命令・AI）。AIの
+    // 第2波・長距離間隔判断が他経路の発進を知らない欠陥の修正
+    // （監査2026-12-29）。時刻は呼び出し側の時刻系（nowHour）で刻む。
+    if (Number.isFinite(strikeOrdnance?.nowHour)) {
+      sourceUnit.aiLastStrikeTurn = strikeOrdnance.nowHour;
+      if (longRange && sourceType === 'base') sourceUnit.aiLastLongBaseStrikeTurn = strikeOrdnance.nowHour;
+      if (targetBaseId && sourceType === 'base') sourceUnit.aiLastBaseStrikeTurn = strikeOrdnance.nowHour;
+    }
     const flight = { id: nextFlightId(sourceUnit.id), name: waveType === 'fighter_only' ? `${sourceUnit.short}戦闘機隊` : `${sourceUnit.short}攻撃隊`, shortName: waveType === 'fighter_only' ? `${sourceUnit.short}戦隊` : `${sourceUnit.short}攻撃`, owner: sourceUnit.owner, mission: 'strike', waveType, status: 'outbound', shadowTurns: 0, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat, targetLon, targetFleetId, targetBaseId, baseStrikeMode: strikeOrdnance?.baseTargetMode === 'troops' ? 'troops' : 'airfield', targetShort: targetShort || '', atomicStrike: useAtomicBomb, speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq, torpedoMode, bombType, knownBy: { [sourceUnit.owner]: true },
       // 長距離編隊の刻印（第3段階）: 延伸護衛は滞空が短く迎撃対抗力が落ちる。
       ...(longRange ? { longRange: true, escortExtended: Boolean(wave.escortExtended), escortPowerMul: wave.escortExtended ? 0.8 : 1 } : {}) };
@@ -1626,9 +1649,10 @@
     } else if (targetBase.airType === 'seaplane' && (targetBase.airbaseLv || 0) > 0) logs.push(`・${targetBase.short}は水上機基地のため、爆弾・銃撃は水上機係留施設・桟橋周辺へ着弾した${defFriendlyBase ? '' : '模様'}。`);
 
     // 駐機被害は案A分割型（2026-12-27）: 現行撃破率pを撃破0.65p・損傷1.05pへ分け、
-    // 損傷機は修理キューへ移す（修理中機は再攻撃対象外）。上限0.30・除数2400は
-    // 修正1〜3（2026-12-26）のまま。
-    const parkedProb = Math.min(0.30, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400) * (1 - (defSpec.bunkerBonus || 0)) * (mode === 'airfield' ? 1.15 : 0.45));
+    // 損傷機は修理キューへ移す（修理中機は再攻撃対象外）。上限は第5段階
+    // （2026-12-29）に0.30→0.38へ。史実の大規模砲撃・空襲では駐機の
+    // 約半数が破壊・損傷しており、従来上限では頭打ちだった。除数2400は維持。
+    const parkedProb = Math.min(0.38, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400) * (1 - (defSpec.bunkerBonus || 0)) * (mode === 'airfield' ? 1.15 : 0.45));
     const parkedDmg = logistics?.applyParkedAirDamage
       ? logistics.applyParkedAirDamage(targetBase, parkedProb, rngRandom)
       : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };
@@ -1978,7 +2002,7 @@
 
   global.SolomonAircraft = {
     AIRCRAFT_TYPES, TORPEDO_PROFILES, BOMB_PROFILES, getActiveTorpedoSpec, isDedicatedRecon, hasStrikeAircraft, hasFighterAircraft,
-    initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, hasTorpedoCapableAircraft,
+    initShipAirUnits, initBaseAirUnits, ensureUnitOrdnance, getCapAndEscortAllocation, countAirborneEscort, hasTorpedoCapableAircraft,
     startOrdnanceConversion, advanceOrdnanceConversionTurn,
     getReadyAirMap, getAirStatusBreakdown, getReconCapability, getStrikeCapability,
     formatAirSummary, getFlightReconPower, getFlightReconWidthNm,

@@ -121,8 +121,18 @@ const conv = air().startOrdnanceConversion(type, unit);
 if (conv.ok && isPlayer) logs.push(`【常設命令・兵装転換】${unit.short}の攻撃機を「${conv.label}」へ転換開始（本日の空爆は転換完了後の発進に備えます）。`);
 return; // 転換中は発進しない（翌日06時に発進）
 }
+// 長距離12時間間隔は常設命令でも守る（他経路の発進刻印も参照。監査2026-12-29）
+const bsCap = air().getStrikeCapability(type, unit, { bombType: order.bombType, torpedoMode: 'bomb' }, state.factions);
+const bsDist = logi().calcNauticalMiles(unit.lat, unit.lon, target.lat, target.lon);
+if (type === 'base' && bsDist > bsCap.maxRangeNm
+&& Number.isFinite(unit.aiLastLongBaseStrikeTurn) && unit.aiLastLongBaseStrikeTurn <= ctx.hourTurn
+&& ctx.hourTurn - unit.aiLastLongBaseStrikeTurn < 12) {
+if (isPlayer) logs.push(`【常設命令・敵基地空爆待機】${unit.short}: 長距離攻撃の間隔（12時間）を空けるため発進を見送りました。`);
+return;
+}
 const res = air().launchAirMission(type, unit, 'strike', target.lat, target.lon, null, 'day', null,
-{ bombType: order.bombType, baseTargetMode: order.baseTargetMode}, state.factions, target.short, target.id);
+{ bombType: order.bombType, baseTargetMode: order.baseTargetMode, nowHour: ctx.hourTurn,
+airborneEscortCount: air().countAirborneEscort?.(state.airFlights, type, unit.id) || 0 }, state.factions, target.short, target.id);
 if (!res.ok) { if (isPlayer) logs.push(`【常設命令・敵基地空爆見送り】${unit.short}: ${res.reason}`); return;}
 tagFlights(res.flights, source, order);
 state.airFlights.push(...res.flights);
@@ -202,8 +212,16 @@ if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}
 order.cooldownUntilHour = ctx.hourTurn + 2;
 return;
 }
+// 同時2波・甲板サイクル1時間は常設命令でも守る（AI・手動の波と合算。監査2026-12-29）
+const ownStrikeFlights = (state.airFlights || []).filter((fl) => fl.originType === type && fl.originId === unit.id && fl.mission === 'strike').length;
+if (ownStrikeFlights >= 2 || (ownStrikeFlights === 1
+&& (!Number.isFinite(unit.aiLastStrikeTurn) || ctx.hourTurn - unit.aiLastStrikeTurn < 1))) {
+order.cooldownUntilHour = ctx.hourTurn + 1;
+return;
+}
 const res = air().launchAirMission(type, unit, 'strike', contactVisible ? pending.lat : pendingLat, contactVisible ? pending.lon : pendingLon, pending.id, ctx.phase, null,
-{ bombType: order.bombType, baseTargetMode: 'airfield'}, state.factions, pending.short, null);
+{ bombType: order.bombType, baseTargetMode: 'airfield', nowHour: ctx.hourTurn,
+airborneEscortCount: air().countAirborneEscort?.(state.airFlights, type, unit.id) || 0 }, state.factions, pending.short, null);
 if (!res.ok) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃見送り】${unit.short}: ${res.reason}`);
 order.cooldownUntilHour = ctx.hourTurn + 3;

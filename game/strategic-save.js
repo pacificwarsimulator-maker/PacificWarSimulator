@@ -139,6 +139,12 @@
         b.fortLevel = Math.round(clampNum(b.fortLevel || 0, 0, 5));
         b.minefields = Math.round(clampNum(b.minefields || 0, 0, 10));
         if (b.security != null) b.security = clampNum(b.security, 0, 100, 70);
+        // 滑走路被害・水際制圧の異常値正規化（監査2026-12-29）:
+        // 巨大値だと毎時4pt復旧でも事実上永久に使用不能になる。
+        b.runwayDamage = clampNum(Number(b.runwayDamage), 0, 100, 0);
+        b.prepSuppressTurns = Math.round(clampNum(Number(b.prepSuppressTurns), 0, 72, 0));
+        b.prepSuppressPower = clampNum(Number(b.prepSuppressPower), 0, 200, 0);
+        if (!Number.isFinite(b.lastBaseRepairHour)) delete b.lastBaseRepairHour;
         if (b.occupationResistance != null) b.occupationResistance = clampNum(b.occupationResistance, 0, 100, 0);
         if (!b.industry || typeof b.industry !== 'object' || Array.isArray(b.industry)) b.industry = { ...(ref?.industry || {}) };
         if (!Array.isArray(b.groundUnits)) b.groundUnits = [];

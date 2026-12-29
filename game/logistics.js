@@ -1282,13 +1282,15 @@
     return done;
   }
 
-  // 駐機被害の共通判定。baseProb は現行の撃破率 p（上限0.30で頭打ち）。
+  // 駐機被害の共通判定。baseProb は現行の撃破率 p（上限0.38で頭打ち。
+  // 第5段階2026-12-29に呼び出し側と揃えた。監査で下流の旧上限0.30が
+  // 残り変更が無効化されていた欠陥を修正）。
   // 1機ごとに排他カテゴリで撃破／損傷／無事を決め、損傷機は修理キューへ移す。
   function applyParkedAirDamage(base, baseProb, rngFn = null) {
     const result = { destroyed: 0, damaged: 0, light: 0, heavy: 0, minor: 0, moderate: 0, scrapped: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {}, scrappedByKey: {} };
     if (!base || !base.airUnits || typeof base.airUnits !== 'object') return result;
     const rng = typeof rngFn === 'function' ? rngFn : global.SolomonRng.randomOrFallback;
-    const p = Math.min(0.30, Math.max(0, Number(baseProb) || 0));
+    const p = Math.min(0.38, Math.max(0, Number(baseProb) || 0));
     const killProb = AIR_REPAIR_BALANCE.killShare * p;
     const damageProb = AIR_REPAIR_BALANCE.damageShare * p;
     const queue = normalizeAirRepairQueue(base);
@@ -1835,15 +1837,33 @@
     return logs;
   }
 
-  function processHourlyBaseRepairs(baseList = bases, playerSide = 'JP', factions = null) {
+  function processHourlyBaseRepairs(baseList = bases, playerSide = 'JP', factions = null, opts = null) {
     const logs = [];
+    const hourStamp = Number.isFinite(opts?.hourStamp) ? opts.hourStamp : null;
+    const damageFloors = (opts?.damageFloors && typeof opts.damageFloors === 'object') ? opts.damageFloors : null;
     (baseList || []).forEach((b) => {
       if ((b.prepSuppressTurns || 0) > 0 && --b.prepSuppressTurns === 0) { b.prepSuppressPower = 0; if (b.owner === playerSide) logs.push(`・${b.short}の水際防御陣地が艦砲準備砲撃による制圧状態から復旧しました。`); }
-      if ((b.runwayDamage || 0) <= 0) return;
-      const hasCement = (b.cement || 0) > 0, repairPts = hasCement ? Math.max(2, Math.round(summarizeBaseDefense(b, factions?.[b.owner]).buildPower * 0.14)) : 1;
-      if (hasCement) b.cement = Math.max(0, b.cement - Math.min(b.cement, Math.max(2, Math.round(repairPts * 1.5))));
+      // 異常値（改竄セーブ等）は0〜100へ丸める。NaN・文字列は被害なし扱い。
+      const rawDamage = Number(b.runwayDamage);
+      b.runwayDamage = Number.isFinite(rawDamage) ? Math.max(0, Math.min(100, rawDamage)) : 0;
+      if (b.runwayDamage <= 0) return;
+      // 戦略側で復旧済みの被害分（フロア）は戦術・委任側で二重に復旧しない。
+      // 戦闘中に新たに受けた被害（フロア超過分）だけを復旧する（監査2026-12-29）。
+      const floor = damageFloors ? Math.max(0, Math.min(100, Number(damageFloors[b.id]) || 0)) : 0;
+      const repairable = b.runwayDamage - floor;
+      if (repairable <= 0) return;
+      // 滑走路復旧は設営隊の規模で速くなるが上限を付ける（第5段階2026-12-29）。
+      // 従来は大拠点で毎時47pt超となり夜間砲撃の被害が1時間未満で消えていた。
+      // 史実でも重砲撃後の応急復旧は数時間〜半日かかるため毎時4ptで頭打ちにする。
+      const cement = Math.max(0, Number(b.cement) || 0);
+      let repairPts = cement > 0 ? Math.max(2, Math.min(4, Math.round(summarizeBaseDefense(b, factions?.[b.owner]).buildPower * 0.14))) : 1;
+      // セメント残量が満額に足りない時間は速度を落とす（微量で全速にしない）。
+      if (cement > 0 && cement < repairPts * 1.5) repairPts = Math.max(1, Math.floor(cement / 1.5));
+      repairPts = Math.min(repairPts, repairable);
+      if (cement > 0) b.cement = Math.max(0, cement - Math.min(cement, Math.ceil(repairPts * 1.5)));
       const prev = b.runwayDamage;
-      b.runwayDamage = Math.max(0, prev - repairPts);
+      b.runwayDamage = Math.max(floor, prev - repairPts);
+      if (hourStamp != null) b.lastBaseRepairHour = hourStamp;
       if (b.owner === playerSide) {
         if (b.runwayDamage === 0) logs.push(`【滑走路復旧完了】${b.name}の設営隊が滑走路の修復を完了しました！`);
         else if (prev >= 90 && b.runwayDamage < 90) logs.push(`【滑走路応急復旧】${b.name}の滑走路は「${runwayDamageBandLabel(b.runwayDamage)}」まで回復し、戦闘機のみ緊急発進が可能になりました。`);

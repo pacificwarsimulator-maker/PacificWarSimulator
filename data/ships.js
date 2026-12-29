@@ -1197,6 +1197,10 @@
       detFuel, detMaxFuel, detBaseFuelPerHour, sourceFleet.maxFuelMultiplier || 1.8, detachedShips,
       { maxShips: sourceFleet.maxShips || FLEET_SIZE_RULES.defaultMaxShips, ammoPct: sourceFleet.ammoPct ?? 100, waterPct: sourceFleet.waterPct ?? 100, cargoLoad: detCargo, equipmentCargo: detEquipmentCargo, troopLoad: detTroops, waypoints: [], collisionIsland: null }
     );
+    // 発進刻印は分派へも引き継ぐ（分離直後に「第1波」として即時発進し
+    // 甲板サイクルを迂回しないため。監査2026-12-29）
+    ['aiLastStrikeTurn', 'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastLongBaseStrikeTurn']
+      .forEach((k) => { if (Number.isFinite(sourceFleet[k])) newFleet[k] = sourceFleet[k]; });
     if (detType === 'SS') {
       newFleet.subDepth = sourceFleet.subDepth || 'periscope';
       newFleet.batteryPct = sourceFleet.batteryPct ?? 100;
@@ -2416,9 +2420,9 @@
     }
 
     // 駐機被害は案A分割型（2026-12-27）: 空襲と同じ分け方を適用し、
-    // 上限も0.45→0.30へ揃える。損傷機は修理キューへ移し再攻撃対象外。
+    // 上限は空襲と揃え第5段階（2026-12-29）に0.38。損傷機は修理キューへ。
     const parkedProb = mode !== 'amphib_prep'
-      ? Math.min(0.30, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul) : 0;
+      ? Math.min(0.38, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul) : 0;
     const parkedDmg = logistics?.applyParkedAirDamage
       ? logistics.applyParkedAirDamage(base, parkedProb, rngRandom)
       : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };

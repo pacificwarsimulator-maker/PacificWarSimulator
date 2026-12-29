@@ -209,7 +209,7 @@ const order = unit.airStandingOrder;
 if (order) ['cooldownUntilHour', 'pendingReadyHour', 'pendingContactHour'].forEach((k) => {
 if (typeof order[k] === 'number') order[k] += delta;
 });
-['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn', 'aiLastDetachTurn'].forEach((k) => {
+['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn', 'aiLastDetachTurn', 'lastBaseRepairHour'].forEach((k) => {
 if (typeof unit[k] === 'number' && Number.isFinite(unit[k])) unit[k] += delta;
 });
 (unit.pendingWatchReports || []).forEach((r) => {
@@ -335,6 +335,13 @@ if (state.aiPersonalityDisabled) tac.aiPersonalityDisabled = true; // 比較用�
 if (state.aiLearning) { tac.aiLearning = clone(state.aiLearning); tac.aiLearningTurnBase = state.currentTurn || 1; }
 // AI疲労・士気（第3段階）も戦術AIへ引き継ぐ（減衰基準は戦略ターン）
 if (state.aiCondition) { tac.aiCondition = clone(state.aiCondition); tac.aiConditionTurnBase = state.currentTurn || 1; }
+// 戦略側の毎時復旧で既に直した被害分は戦術・委任側で二重復旧しない。
+// 抽出時点の被害をフロアとし、戦闘中の新規被害だけ復旧する（監査2026-12-29）。
+tac.baseRepairFloors = {};
+bases.forEach((b) => {
+if (Number.isFinite(b.lastBaseRepairHour) && b.lastBaseRepairHour >= 0
+&& (b.runwayDamage || 0) > 0) tac.baseRepairFloors[b.id] = Math.min(100, b.runwayDamage);
+});
 tac.encounter = clone(enc);
 tac.tacticalCenter = { lat: enc.lat, lon: enc.lon};
 tac.pendingReinforcements = pendingReinforcements;
@@ -706,7 +713,7 @@ convertUnitTimesToStrategic(c, state, timeBaseHour, tacEndTurn);
 const ownerChanged = sb.owner !== c.owner;
 sb.owner = c.owner; sb.knownBy = c.knownBy || sb.knownBy;
 if ('accessOwner' in c) sb.accessOwner = c.accessOwner; else if (ownerChanged) sb.accessOwner = null;
-sb.runwayDamage = c.runwayDamage || 0;
+sb.runwayDamage = Number.isFinite(Number(c.runwayDamage)) ? Math.max(0, Math.min(100, Number(c.runwayDamage))) : 0;
 if (c.airUnits) sb.airUnits = { ...c.airUnits };
 if (ownerChanged) delete sb.airRepairQueue;
 else if (Array.isArray(c.airRepairQueue)) { sb.airRepairQueue = clone(c.airRepairQueue); logi.normalizeAirRepairQueue?.(sb); } // 戦術側ハンドオフ改竄・破損でも異常キューを戦略側へ持ち込まない
@@ -716,8 +723,9 @@ sb.groundUnits = c.groundUnits || [];
 sb.groundBattle = c.groundBattle || null;
 if (c.facilities) sb.facilities = c.facilities;
 if (c.ordnanceState) sb.ordnanceState = c.ordnanceState;
-sb.prepSuppressTurns = c.prepSuppressTurns || 0;
-sb.prepSuppressPower = c.prepSuppressPower || 0;
+sb.prepSuppressTurns = Number.isFinite(Number(c.prepSuppressTurns)) ? Math.max(0, Math.min(72, Number(c.prepSuppressTurns))) : 0;
+sb.prepSuppressPower = Number.isFinite(Number(c.prepSuppressPower)) ? Math.max(0, Math.min(200, Number(c.prepSuppressPower))) : 0;
+if (Number.isFinite(c.lastBaseRepairHour)) sb.lastBaseRepairHour = c.lastBaseRepairHour;
 if (c.intel) sb.intel = c.intel;
 ['fortLevel', 'fortIntegrity', 'minefields', 'security', 'occupationResistance',
 'airbaseLv', 'portLv', 'airType', 'lastOperationReport', 'industryDamage',
@@ -832,7 +840,7 @@ if (steamed > 0) {
 });
 logs.push(...(logi.processHourlyWeatherHazard?.(tac, tac.playerSide) || []));
 logs.push(...(logi.processSubmarineHourlyCycle?.(tac.fleets, tac.playerSide) || []));
-logs.push(...(logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions) || []));
+logs.push(...(logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions, { hourStamp: h, damageFloors: tac.baseRepairFloors }) || []));
 if (info.hour === 6) logs.push(...(logi.processDailyBaseLogistics?.(tac.bases, tac.playerSide, tac.fleets) || []));
 logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(tac.fleets, tac.bases, tac.playerSide) || []));
 const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2 };
