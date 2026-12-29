@@ -411,3 +411,7 @@
 - [ai-force-balance-stage4-audit-2026-12-29.md](ai-force-balance-stage4-audit-2026-12-29.md)
 - [ai-force-balance-stage5-implementation-2026-12-29.md](ai-force-balance-stage5-implementation-2026-12-29.md)
 - [ai-force-balance-stage5-audit-2026-12-29.md](ai-force-balance-stage5-audit-2026-12-29.md)
+
+- [watchpost-picket-implementation-2026-12-29.md](watchpost-picket-implementation-2026-12-29.md)
+
+- [watchpost-picket-audit-2026-12-29.md](watchpost-picket-audit-2026-12-29.md)

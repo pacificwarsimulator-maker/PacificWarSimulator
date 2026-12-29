@@ -603,6 +603,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       const ml = strategicState.mapLayers;
       ml.supply = ml.supply === 'arrival' ? 'arrival' : (ml.supply === true || ml.supply === 'routes') ? 'routes' : 'off';
       ml.recon = ml.recon === 'freshness' ? 'freshness' : (ml.recon === true || ml.recon === 'range') ? 'range' : 'off';
+      ml.watch = ml.watch === true; // 監視レイヤー（2026-12-29）既定OFF
       return strategicState.mapLayers;
     }
     // 天候第1段階: 観測点（自軍・同盟の拠点／艦隊）と接近中個体の表示
@@ -1429,7 +1430,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       if (jump.dataset.jumpHtml !== jumpHtml) { jump.innerHTML = jumpHtml; jump.dataset.jumpHtml = jumpHtml; }
       if (Array.from(jump.options).some((o) => o.value === `${selectedType}:${selectedId}`)) jump.value = `${selectedType}:${selectedId}`;
 
-      [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
+      [['control','layer-control'],['airRange','layer-air'],['seaControl','layer-sea'],['watch','layer-watch']].forEach(([k,id]) => { const el = $(id); if (el) el.style.background = strategicState.mapLayers?.[k] ? 'rgba(37,99,235,0.75)' : ''; });
       // 補給・索敵は3状態循環（天候と同じ作法。文言と色で状態を示す）
       const mlNow = ensureMapLayers();
       const supplyBtn = $('layer-supply');
@@ -1484,6 +1485,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         aidRoutes: strategicState.aidRoutes,
         playerSide: strategicState.playerSide, eraYear: dInfo.year, eraMonth: dInfo.month, eraDay: dInfo.day,
         selectedType, selectedId, pendingEncounters: strategicState.pendingEncounters, mapLayers: strategicState.mapLayers, anim: window.__stratAnim || null, currentTurn: strategicState.currentTurn, tradeContracts: strategicState.tradeContracts, historical: strategicState.historical, airFlights: strategicState.airFlights || [], combatMarkers: strategicState.combatMarkers || [],
+        watchView: strategicState.mapLayers?.watch ? window.SolomonIntelligence?.watchMapViewFor?.(strategicState, strategicState.playerSide) : null,
         reconPreview: getReconPreview(), weatherAnim: strategicState.mapLayers?.weatherAnim !== false, weatherTime: weatherClockSec(), weatherSeed: strategicState.weatherSeed,
         // シーレーン折れ線の漸進生成（1フレーム10ms予算）の続きを次フレームで描く
         onNeedRedraw: (done) => { if (drawMapOnly.redrawQueued) { done(); return; } drawMapOnly.redrawQueued = true; requestAnimationFrame(() => { drawMapOnly.redrawQueued = false; done(); drawMapOnly(); }); } // 背景＋場の静止再構築通知を1回の再描画へ合流
@@ -1740,6 +1742,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
     $('layer-control').onclick = () => toggleLayer('control', 'layer-control');
     $('layer-air').onclick = () => toggleLayer('airRange', 'layer-air');
     $('layer-sea').onclick = () => toggleLayer('seaControl', 'layer-sea');
+    $('layer-watch').onclick = () => toggleLayer('watch', 'layer-watch');
     $('layer-recon').onclick = () => {
       ensureMapLayers();
       const cur = strategicState.mapLayers.recon;

@@ -184,11 +184,51 @@
       reporterOwner: report.reporterOwner, untilHour };
   }
 
-  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day', eraYear = null, hourTurn = null, consumer = 'air') {
+  // 区画（哨戒線）センサー: 線分が区画矩形（目視余裕つき）を横切るか。
+  // 経度は日付変更線を跨がない区画だけを対象にする（主線147〜153度等）。
+  function segmentCrossesBox(box, aLat, aLon, bLat, bLon, padDeg = 0.4) {
+    if (!box || ![aLat, aLon, bLat, bLon].every(Number.isFinite)) return false;
+    // 日付変更線を跨ぐ線分は経度を展開し、区画を線分近傍へ寄せて判定する
+    // （179→-179 の線分が東経147〜153度区画を誤横断しない。監査2026-12-29）
+    const dLonSeg = (((bLon - aLon + 540) % 360) - 180);
+    bLon = aLon + dLonSeg;
+    const midLon = (aLon + bLon) / 2;
+    const boxMid = (box.lonMin + box.lonMax) / 2;
+    const shift = Math.round((midLon - boxMid) / 360) * 360;
+    const latMin = box.latMin - padDeg, latMax = box.latMax + padDeg;
+    const lonMin = box.lonMin - padDeg + shift, lonMax = box.lonMax + padDeg + shift;
+    const inside = (lat, lon) => lat >= latMin && lat <= latMax && lon >= lonMin && lon <= lonMax;
+    if (inside(aLat, aLon) || inside(bLat, bLon)) return true;
+    const seg = (p1, p2, p3, p4) => {
+      const d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0]);
+      if (Math.abs(d) < 1e-9) return false;
+      const t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d;
+      const u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d;
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+    };
+    const a = [aLat, aLon], b = [bLat, bLon];
+    const corners = [[latMin, lonMin], [latMin, lonMax], [latMax, lonMax], [latMax, lonMin]];
+    return corners.some((c, i) => seg(a, b, c, corners[(i + 1) % 4]));
+  }
+
+  // 保留通報配列を参照を保ったまま間引く（状態側配列との同一性を壊さない）
+  function pruneInPlace(arr, keep) {
+    for (let i = arr.length - 1; i >= 0; i--) if (!keep(arr[i])) arr.splice(i, 1);
+    return arr;
+  }
+
+  function checkWatchtowerDetections(airFlights, baseList = null, phase = 'day', eraYear = null, hourTurn = null, consumer = 'air', extraSensors = null) {
     const logi = getLogi();
     const list = baseList || logi.bases || [];
     const reports = [];
-    const watchtowers = list.filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && logi.isPlayableFaction?.(b.owner));
+    // 戦略監視哨・哨戒区画は拠点ではないセンサーとして追加で受ける
+    // （2026-12-29）。警報先・中継先の候補は拠点リストだけから選ぶ。
+    // 非稼働センサーも保留通報の失効・配信判定の対象に含める（再稼働時の
+    // 古い警報の蘇生防止）。探知判定だけ active で絞る（監査2026-12-29）。
+    const watchtowers = list.filter((b) => b.airType === 'watchtower' && b.airbaseLv > 0 && logi.isPlayableFaction?.(b.owner))
+      .concat((Array.isArray(extraSensors) ? extraSensors : []).filter((wt) => wt
+        && Number.isFinite(wt.lat) && Number.isFinite(wt.lon)
+        && logi.isPlayableFaction?.(wt.owner)));
     const mul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
     const nowHour = Number.isFinite(hourTurn) ? hourTurn : null;
     // 到着した通報を先に返す（遅延は監視網の整備・中継距離で決まる）
@@ -198,19 +238,26 @@
       ? consumer.split(':')[1] : null;
     watchtowers.forEach((wt) => {
       if (!Array.isArray(wt.pendingWatchReports)) wt.pendingWatchReports = [];
-      // 改竄セーブ正規化: report本体・deliverHour範囲・deliveredTo・keyを検証
-      wt.pendingWatchReports = wt.pendingWatchReports.filter((r) => r && typeof r === 'object'
+      // 改竄セーブ正規化: report本体・deliverHour範囲・deliveredTo・keyを検証。
+      // 配列は差し替えず in-place で間引く（状態側の同一配列参照を保ち、
+      // センサー作り直しを跨いで保留通報が消えない。監査2026-12-29の重大欠陥）
+      pruneInPlace(wt.pendingWatchReports, (r) => r && typeof r === 'object'
         && Number.isFinite(r.deliverHour)
         && (nowHour == null || (r.deliverHour > nowHour - 48 && r.deliverHour <= nowHour + 48))
         && r.report && typeof r.report === 'object'
         && typeof r.report.reporterOwner === 'string'
-        && typeof r.key === 'string' && r.key.length <= 80).slice(-24);
+        && typeof r.key === 'string' && r.key.length <= 80);
+      if (wt.pendingWatchReports.length > 24) {
+        wt.pendingWatchReports.splice(0, wt.pendingWatchReports.length - 24);
+      }
       if (nowHour == null) return;
       wt.pendingWatchReports.forEach((r) => {
         r.deliveredTo = (Array.isArray(r.deliveredTo) ? r.deliveredTo : [])
           .filter((c) => typeof c === 'string' && c.length <= 16);
         const forConsumer = !consumerSide || r.report.reporterOwner === consumerSide
           || logi.isAlliedFaction?.(r.report.reporterOwner, consumerSide);
+        // 配信予定を大きく過ぎた通報（戦術凍結・非稼働明け）は破棄する
+        if (nowHour - r.deliverHour > 2) return;
         // 監視哨の所有者が変わっていたら旧所有者宛て通報は届けない
         if (r.deliverHour <= nowHour && forConsumer
           && r.report.reporterOwner === wt.owner
@@ -221,20 +268,41 @@
           reports.push(r.report);
         }
       });
-      wt.pendingWatchReports = wt.pendingWatchReports.filter((r) => r.deliverHour > nowHour - 48);
+      pruneInPlace(wt.pendingWatchReports, (r) => r.deliverHour > nowHour - 48);
     });
 
     (airFlights || []).filter((fl) => (fl.delayTurns || 0) <= 0).forEach((fl) => watchtowers.forEach((wt) => {
+      if (wt.active === false) return;
       if (!logi.isEnemyFaction?.(wt.owner, fl.owner)) return;
       const dist = logi.calcPointToSegmentNm(wt.lat, wt.lon, fl.prevLat, fl.prevLon, fl.lat, fl.lon);
       // 監視哨は目視報告が基本。電探施設を持つ哨だけ電探分を加える
       const radarLv = Math.max(0, wt.facilities?.radar?.lv || 0);
       const sensorNm = Math.round(Math.max((logi.getBaseAirSpec?.(wt)?.rangeNm || 18) * mul,
+        (Number.isFinite(wt.sensorNmOverride) ? wt.sensorNmOverride * mul : 0),
         radarLv * 20 * (logi.warningRadarEraMul?.(eraYear) ?? 1)));
-      if (dist <= sensorNm) {
+      const inRange = wt.box
+        ? segmentCrossesBox(wt.box, Number.isFinite(fl.prevLat) ? fl.prevLat : fl.lat,
+          Number.isFinite(fl.prevLon) ? fl.prevLon : fl.lon, fl.lat, fl.lon)
+        : dist <= sensorNm;
+      if (inRange) {
         const threat = perceivedAirThreat(fl, wt.owner, wt,
-          { phase, eraYear, sensorNm, distanceOverrideNm: dist });
-        if (!threat.detected) return;
+          { phase, eraYear, sensorNm: wt.box ? Math.max(sensorNm, 180) : sensorNm,
+            distanceOverrideNm: wt.box ? Math.min(dist, 120) : dist,
+            weatherReconMul: global.SolomonWeather?.getWeatherAt?.(wt.lat, wt.lon)?.reconMul });
+        // 区画センサーは区画率が最終率（perceivedAirThreat の距離・天候
+        // 判定と二重に掛けない。推定機数だけ借りる。監査2026-12-29）
+        if (!threat.detected && !wt.box) return;
+        // 区画・残留網などセンサー固有の探知率（充足率・昼夜・規模・天候は
+        // 呼び出し側が detectionChance として渡す）。引きは編隊×センサー×
+        // 6時間バケットで固定し、毎時引き直して平均化できないようにする。
+        if (Number.isFinite(wt.detectionChance)) {
+          const bucket = nowHour == null ? 0 : Math.floor(nowHour / 6);
+          const draw = logi.intelEstimateDraw
+            ? logi.intelEstimateDraw(fl.id || 'flight', wt.owner, bucket, `watchSensor:${wt.id}`) : 0;
+          const sizeMul = threat.estCount >= 20 ? 1 : threat.estCount >= 10 ? 0.85
+            : threat.estCount >= 3 ? 0.65 : 0.45;
+          if (draw >= Math.max(0, Math.min(0.98, wt.detectionChance * sizeMul))) return;
+        }
         // 中継先（最寄りの自軍・同盟の飛行場/港）までの距離が遅延を決める。
         // 警報先の候補も同じ集合（自軍拠点なので名前を出してよい）。
         // 中継先と警報先を分ける（監査2026-12-28）: 警報先は戦闘機を
@@ -272,6 +340,9 @@
               watchNetLevel = intelApi.watchNetworkLevelOf?.(o, eraYear) || 0;
             }
           });
+        }
+        if (Number.isFinite(wt.delayExtraHours)) {
+          delayHours = Math.round((delayHours + Math.max(0, Math.min(24, wt.delayExtraHours))) * 4) / 4;
         }
         // 幾何学: 推定進路（前位置→現位置）から警報先への最接近時刻を
         // 求める。真の目標・真の速力・機種内訳は読まず、速力は観測
@@ -336,7 +407,7 @@
           defendedBaseId: defendedBase?.id || null,
           defendedBaseName: defendedBase?.name || null,
           delayHours,
-          distanceNm: Math.max(10, Math.round(dist / 10) * 10),
+          distanceNm: wt.box ? 60 : Math.max(10, Math.round(dist / 20) * 20),
           headingText: threat.headingText
         });
         if (nowHour == null || delayHours <= 0) {
@@ -348,6 +419,115 @@
         wt.pendingWatchReports.push({ key, deliverHour: nowHour + delayHours, report });
       }
     }));
+    return reports;
+  }
+
+  // 戦略監視哨・哨戒区画による敵艦隊の目視通報（2026-12-29）。
+  // 通報は遅延して届き、届いた時点で精度1の推定記録だけを残す
+  // （艦名・正確な隻数は出さない）。消費者キーは陣営単位で1回だけ配信する。
+  function checkWatchFleetDetections(fleets, baseList = null, sensors = null, phase = 'day', eraYear = null, hourTurn = null) {
+    const logi = getLogi();
+    const list = baseList || logi.bases || [];
+    const reports = [];
+    const nowHour = Number.isFinite(hourTurn) ? hourTurn : null;
+    const sensorList = (Array.isArray(sensors) ? sensors : []).filter((wt) => wt
+      && Number.isFinite(wt.lat) && Number.isFinite(wt.lon)
+      && logi.isPlayableFaction?.(wt.owner));
+    sensorList.forEach((wt) => {
+      if (!Array.isArray(wt.pendingFleetReports)) wt.pendingFleetReports = [];
+      pruneInPlace(wt.pendingFleetReports, (r) => r && typeof r === 'object'
+        && Number.isFinite(r.deliverHour)
+        && (nowHour == null || (r.deliverHour > nowHour - 72 && r.deliverHour <= nowHour + 72))
+        && typeof r.fleetId === 'string' && r.fleetId.length <= 80
+        && typeof r.key === 'string' && r.key.length <= 100
+        // 探知時点固定の推定記録が無い通報（旧セーブ・改竄）は破棄する
+        && Number.isFinite(r.estLat) && Math.abs(r.estLat) <= 90
+        && Number.isFinite(r.estLon) && Math.abs(r.estLon) <= 180
+        && Number.isFinite(r.seenHour));
+      if (wt.pendingFleetReports.length > 24) {
+        wt.pendingFleetReports.splice(0, wt.pendingFleetReports.length - 24);
+      }
+      if (nowHour == null) return;
+      wt.pendingFleetReports.forEach((r) => {
+        if (r.deliverHour > nowHour || r.delivered) return;
+        r.delivered = true;
+        // 配信予定を大きく過ぎた通報は破棄（戦術凍結・非稼働明けの蘇生防止）
+        if (nowHour - r.deliverHour > 6) return;
+        const fleet = (fleets || []).find((f) => f.id === r.fleetId
+          && (f.ships || []).some((sh) => !sh.sunk));
+        if (!fleet || !logi.isEnemyFaction?.(wt.owner, fleet.owner)) return;
+        // 探知時点に固定した推定記録を登録する（配信時点の真の現在位置・
+        // 編成を登録しない。監査2026-12-29の重大欠陥）
+        const sighting = registerFleetSighting(wt.owner, fleet,
+          cleanWatchText(wt.name, 40) || '監視哨', 40, 60, 'base', r.seenHour, phase,
+          false, false, false, null, 1, { eraYear, fixedSighting: {
+            lat: r.estLat, lon: r.estLon, sizeBand: r.estSizeBand,
+            count: r.estCount } });
+        reports.push({ reporterOwner: wt.owner,
+          watchtowerName: cleanWatchText(wt.name, 40) || '監視哨',
+          estSizeBand: sighting.estimate?.sizeBand || '不明',
+          headingText: sighting.estimate?.headingText || '針路不明',
+          delayHours: Math.max(0, Math.min(48, Number(r.delayHours) || 0)) });
+      });
+      pruneInPlace(wt.pendingFleetReports, (r) => r.deliverHour > nowHour - 72);
+    });
+    if (nowHour == null) return reports;
+    const mul = phase === 'night' ? 0.35 : phase === 'twilight' ? 0.70 : 1.0;
+    (fleets || []).filter((f) => !f.dockedBaseId
+      && (f.ships || []).some((sh) => !sh.sunk)
+      && !(f.type === 'SS' && f.subDepth !== 'surface')).forEach((fleet) => {
+      sensorList.forEach((wt) => {
+        if (wt.active === false) return;
+        if (!logi.isEnemyFaction?.(wt.owner, fleet.owner)) return;
+        const prevLat = Number.isFinite(fleet.prevLat) ? fleet.prevLat : fleet.lat;
+        const prevLon = Number.isFinite(fleet.prevLon) ? fleet.prevLon : fleet.lon;
+        const inRange = wt.box
+          ? segmentCrossesBox(wt.box, prevLat, prevLon, fleet.lat, fleet.lon, 0.25)
+          : logi.calcPointToSegmentNm(wt.lat, wt.lon, prevLat, prevLon, fleet.lat, fleet.lon)
+            <= Math.max(18, (wt.sensorNmOverride || 36) * mul);
+        if (!inRange) return;
+        // 艦隊移動はターン単位のため引きも戦略ターン単位（区画滞在中の
+        // 12時間ごと引き直しで累積確実化しない）
+        const bucket = Math.floor(nowHour / 72);
+        const key = `${fleet.id}|${wt.id}|${bucket}`;
+        if (wt.pendingFleetReports.some((r) => r.key === key)) return;
+        const alive = (fleet.ships || []).filter((sh) => !sh.sunk).length;
+        const sizeMul = alive >= 12 ? 1 : alive >= 5 ? 0.85 : alive >= 2 ? 0.65 : 0.45;
+        const wxMul = global.SolomonWeather?.getWeatherAt?.(wt.lat, wt.lon)?.reconMul ?? 1;
+        const baseChance = Number.isFinite(wt.fleetDetectionChance)
+          ? wt.fleetDetectionChance : (phase === 'night' ? 0.18 : phase === 'twilight' ? 0.45 : 0.75);
+        // 区画率は天候込みで渡されるため天候を二重に掛けない
+        const chance = Math.max(0, Math.min(0.95, baseChance * sizeMul
+          * (wt.box ? 1 : Math.max(0.2, Math.min(1, wxMul)))
+          * Math.max(0.2, Math.min(1, Number(wt.fleetChanceMul) || 1))));
+        const draw = logi.intelEstimateDraw
+          ? logi.intelEstimateDraw(fleet.id || 'fleet', wt.owner, bucket, `watchFleet:${wt.id}`) : 0;
+        if (draw >= chance) return;
+        let relayNm = Infinity;
+        list.forEach((b) => {
+          if (!(b.owner === wt.owner || logi.isAlliedFaction?.(b.owner, wt.owner))) return;
+          if ((['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) >= 1)
+            || (b.portLv || 0) >= 2) {
+            relayNm = Math.min(relayNm, logi.calcNauticalMiles(wt.lat, wt.lon, b.lat, b.lon));
+          }
+        });
+        const intelApi = global.SolomonIntelligence;
+        let delayHours = intelApi?.watchReportDelayHours
+          ? intelApi.watchReportDelayHours(wt.owner, eraYear, wt.airbaseLv || 1, relayNm) : 3;
+        if (Number.isFinite(wt.delayExtraHours)) {
+          delayHours = Math.round((delayHours + Math.max(0, Math.min(24, wt.delayExtraHours))) * 4) / 4;
+        }
+        // 探知時点の推定記録を固定する（位置は1度格子へ丸め、規模帯は
+        // 誤差込み推定から。真の現在位置・編成は保持しない）
+        const est = generateEstimatedReport(fleet, 1,
+          { observer: wt.owner, turn: Math.floor(nowHour / 72), eraYear });
+        wt.pendingFleetReports.push({ key, fleetId: fleet.id,
+          deliverHour: nowHour + delayHours, delayHours, delivered: false,
+          seenHour: nowHour, estLat: Math.round(fleet.lat),
+          estLon: Math.round(fleet.lon), estSizeBand: est.sizeBand,
+          estCount: est.count });
+      });
+    });
     return reports;
   }
 
@@ -658,6 +838,15 @@
       headingDeg = logi.calcBearingDeg(intel.lastLat, intel.lastLon, targetFleet.lat, targetFleet.lon);
     }
 
+    // 精度1の通報（監視哨等）で既存の高精度接触を格下げ・上書きしない
+    if (lvOverride === 1 && intel.visible && prevLv > 1 && !opts.closeVisual) {
+      return { isNewDiscovery: false, isUpgraded: false, detailLevel: prevLv,
+        isRadarOnly, isSilentSpotter: isSilent,
+        estimate: { count: intel.estimatedCount, roles: intel.estimatedRoles,
+          sizeBand: intel.estimatedSizeBand, topLabel: intel.estimatedTopLabel,
+          headingText: intel.headingText, speedBand: intel.estSpeedBand,
+          closeVisual: Boolean(intel.closeVisual) } };
+    }
     let newLv = isShadowing ? 3 : (Number.isFinite(lvOverride) ? lvOverride : computeDetailLevel(distNm, maxRangeNm, sourceType, phase, isRadarOnly));
     // 近接目視（戦闘・対潜攻撃等）は距離比の精度が低くても精密識別として扱う
     // （精度1のまま正確値を出す／出さないの不整合を作らない。監査2026-12-26）
@@ -678,7 +867,18 @@
       observer, turn: estTurn, eraYear: opts.eraYear, reconDoctrine: opts.reconDoctrine,
       sigintBonus: opts.sigintBonus, closeVisual
     };
-    if (!wasVis || finalLv !== prevLv || intel.estimatedCount === 0
+    if (opts.fixedSighting && finalLv <= 1) {
+      // 探知時点固定の推定（監視哨通報）。配信時点の編成から再生成しない
+      intel.estimatedCount = Math.max(1, Math.min(999,
+        Math.floor(Number(opts.fixedSighting.count)) || 1));
+      intel.estimatedRoles = '艦影のみ';
+      intel.misidentifiedNote = '';
+      intel.estimatedSizeBand = typeof opts.fixedSighting.sizeBand === 'string'
+        ? opts.fixedSighting.sizeBand.slice(0, 8) : '不明';
+      intel.estimatedTopCategory = null;
+      intel.estimatedTopLabel = '';
+      intel.closeVisual = false;
+    } else if (!wasVis || finalLv !== prevLv || intel.estimatedCount === 0
       || (closeVisual && !intel.closeVisual)) {
       const est = generateEstimatedReport(targetFleet, finalLv, estOpts);
       intel.estimatedCount = est.count;
@@ -689,11 +889,14 @@
       intel.estimatedTopLabel = est.topLabel;
       intel.closeVisual = est.closeVisual;
     }
-    const course = estimateFleetCourse(targetFleet, finalLv, headingDeg,
-      logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18, estOpts);
+    const course = opts.fixedSighting
+      ? { headingDeg: null, headingText: '針路不明', estSpeedKt: null, speedBandLabel: '不明' }
+      : estimateFleetCourse(targetFleet, finalLv, headingDeg,
+        logi.getFleetMovementSpec?.(targetFleet)?.speedKt || 18, estOpts);
     const sightData = {
       visible: true, everSpotted: true,
-      lastLat: targetFleet.lat, lastLon: targetFleet.lon,
+      lastLat: opts.fixedSighting ? opts.fixedSighting.lat : targetFleet.lat,
+      lastLon: opts.fixedSighting ? opts.fixedSighting.lon : targetFleet.lon,
       lastTurn: turn, lastDateText: turn <= global.SolomonConstants.TACTICAL_MAX_TURN ? (logi.getTurnInfo?.(turn)?.dateText || '') : '',
       headingDeg: course.headingDeg, headingText: course.headingText,
       estSpeedKt: course.estSpeedKt, estSpeedBand: course.speedBandLabel,
@@ -1074,6 +1277,8 @@
     evaluateHiddenBaseDiscovery,
     perceivedAirThreat,
     checkWatchtowerDetections,
+    checkWatchFleetDetections,
+    segmentCrossesBox,
     getDetailLevelLabel,
     registerFleetSighting,
     evaluateSigintInterceptions,

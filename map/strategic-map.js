@@ -527,7 +527,7 @@
     return arr.sort((a, b) => a[0] - b[0]);
   })();
   function registerMapOverlayOccupied(occupied, w, h, s, layers) {
-    // レイヤーバー実幅は6ボタンで約231px（監査2026-12-24: 旧212px登録では両端約9px不足し
+    // レイヤーバー実幅は7ボタンで約269px（監視追加2026-12-29。旧6ボタン231px）（監査2026-12-24: 旧212px登録では両端約9px不足し
     // ラベルがボタン下へ入った）。非表示状態は「補給×」等3文字で1ボタン約6px太るため
     // 状態に応じて加算する（監査2026-12-25）。CSSの max-width（片側73px確保＋
     // セーフエリア、横画面残り2026-12-26）と揃える。
@@ -535,7 +535,7 @@
     const offCount = (supplyLayerMode(layers) === 'off' ? 1 : 0)
       + (reconLayerMode(layers) === 'off' ? 1 : 0)
       + (layers?.weatherMode === 'off' ? 1 : 0);
-    const layerW = Math.min(231 + offCount * 6, Math.max(0, w - 146 - 2 * Math.max(sa.left, sa.right)));
+    const layerW = Math.min(269 + offCount * 6, Math.max(0, w - 146 - 2 * Math.max(sa.left, sa.right)));
     // 実寸化（2026-12-24）: 情報／報告ボタンは top7px・高さ32px・実幅約62px、
     // レイヤーバーも top7px・高さ32px。旧登録（78x42）は広すぎて端ラベルを脱落させた。
     // セーフエリア分だけボタンが内側へ寄るため、占有もその分広げる（監査2026-12-24）。
@@ -3170,6 +3170,90 @@
         }
         ctx.setLineDash([]); ctx.restore();
       }
+    }
+
+    // 3.5c 監視レイヤー（2026-12-29）: 自軍・同盟の監視哨と哨戒区画のみ。
+    // watchView は観測者向けに濾済み（敵の哨・穴位置は含まれない）。
+    if (layers.watch && state.watchView) {
+      const view = state.watchView;
+      (view.sectors || []).filter((sec) => sec.maxBoats > 0).forEach((sec) => {
+        const pts = [[sec.latMax, sec.lonMin], [sec.latMax, sec.lonMax],
+          [sec.latMin, sec.lonMax], [sec.latMin, sec.lonMin]]
+          .map(([la, lo]) => geoToPixel(la, lo, w, h));
+        const gap = sec.enabled !== false && sec.maxBoats > 0 && sec.boats <= 0;
+        ctx.save();
+        tracePath(ctx, pts);
+        ctx.fillStyle = gap ? 'rgba(239,68,68,0.10)'
+          : sec.starved ? 'rgba(148,163,184,0.10)'
+          : `rgba(186,104,200,${(0.05 + 0.13 * Math.max(0, Math.min(1, sec.fillRate || 0))).toFixed(3)})`;
+        ctx.fill();
+        ctx.strokeStyle = gap ? 'rgba(239,68,68,0.8)' : 'rgba(206,147,216,0.75)';
+        ctx.lineWidth = 1.1; ctx.setLineDash(sec.line === 'sub' ? [5, 4] : [7, 3]);
+        ctx.stroke(); ctx.setLineDash([]);
+        const midLon = (sec.lonMin + sec.lonMax) / 2;
+        const a = geoToPixel(sec.latMax, midLon, w, h);
+        const b = geoToPixel(sec.latMin, midLon, w, h);
+        ctx.strokeStyle = 'rgba(225,190,231,0.55)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        const c = geoToPixel(sec.lat, sec.lon, w, h);
+        if (gap) {
+          withAlpha(ctx, lodAlpha(s, 3.2), () => {
+            ctx.strokeStyle = 'rgba(248,113,113,0.95)'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(c.x - 7, c.y - 7); ctx.lineTo(c.x + 7, c.y + 7);
+            ctx.moveTo(c.x + 7, c.y - 7); ctx.lineTo(c.x - 7, c.y + 7);
+            ctx.stroke();
+          });
+        } else {
+          withAlpha(ctx, lodAlpha(s, 7), () => {
+            ctx.fillStyle = 'rgba(243,229,245,0.95)';
+            const n = Math.min(12, sec.boats || 0);
+            for (let i = 0; i < n; i++) {
+              const t = n === 1 ? 0.5 : i / (n - 1);
+              const la = sec.latMin + (sec.latMax - sec.latMin) * (0.12 + 0.76 * t);
+              const pp = geoToPixel(la, midLon, w, h);
+              ctx.beginPath(); ctx.arc(pp.x, pp.y, 2.2, 0, Math.PI * 2); ctx.fill();
+            }
+          });
+        }
+        ctx.restore();
+        const label = `${sec.name} ${sec.boats}/${sec.maxBoats}隻${sec.enabled === false ? '（解散中）' : sec.starved ? '（維持不足で休止）' : ''}`;
+        const place = () => {
+          withAlpha(ctx, lodAlpha(s, 3.2), () => {
+            tryPlaceLabel(ctx, label, c.x + 10, c.y - 8, '10px sans-serif', w, h, occupied, 11, 2, 8)
+              && fillHaloText(ctx, label, c.x + 10, c.y - 8, 'rgba(243,229,245,0.92)');
+          });
+        };
+        place.prio = 2;
+        deferredLabels.push(place);
+      });
+      (view.posts || []).forEach((post) => {
+        const p = geoToPixel(post.lat, post.lon, w, h);
+        if (p.x < -20 || p.x > w + 20 || p.y < -20 || p.y > h + 20) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - 6); ctx.lineTo(p.x + 5.5, p.y + 4.5); ctx.lineTo(p.x - 5.5, p.y + 4.5);
+        ctx.closePath();
+        if (post.active) {
+          ctx.fillStyle = post.residual ? 'rgba(255,183,77,0.9)' : 'rgba(186,104,200,0.9)';
+          ctx.fill();
+        }
+        ctx.strokeStyle = post.active ? 'rgba(255,255,255,0.9)' : 'rgba(148,163,184,0.8)';
+        ctx.lineWidth = 1.1;
+        if (post.residual) ctx.setLineDash([2, 2]);
+        ctx.stroke(); ctx.setLineDash([]);
+        ctx.restore();
+        occupied.push({ x: p.x - 7, y: p.y - 7, w: 14, h: 14, ownerTag: `watchpost:${post.id}` });
+        const label = post.residual ? `${post.name}（残留）` : post.name;
+        const place = () => {
+          withAlpha(ctx, lodAlpha(s, 7), () => {
+            tryPlaceLabel(ctx, label, p.x + 9, p.y + 3, '10px sans-serif', w, h, occupied, 11, 2, 8)
+              && fillHaloText(ctx, label, p.x + 9, p.y + 3, 'rgba(243,229,245,0.92)');
+          });
+        };
+        place.prio = 2;
+        deferredLabels.push(place);
+      });
     }
 
   }

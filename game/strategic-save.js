@@ -1122,6 +1122,7 @@
       : (parsed.mapLayers.supply === true || parsed.mapLayers.supply === 'routes') ? 'routes' : 'off';
     parsed.mapLayers.recon = parsed.mapLayers.recon === 'freshness' ? 'freshness'
       : (parsed.mapLayers.recon === true || parsed.mapLayers.recon === 'range') ? 'range' : 'off';
+    parsed.mapLayers.watch = parsed.mapLayers.watch === true; // 監視レイヤー（2026-12-29）
     // 乱数内部状態の正規化だけ先に行い、実際の復元は読込処理の最後
     // （return 直前）へ遅らせる。正規化の途中で例外になっても現行ゲームの
     // 乱数列を壊さず、正規化側の乱数消費で保存時点の列がずれないため。

@@ -200,6 +200,7 @@
     normalizeMissions(intel, state);
     normalizeStage3(intel, state);
     normalizeStage4(intel, state);
+    normalizeWatchAssets(intel, state);
     Object.keys(intel.warnedTurn).forEach((k) => {
       if (!ALL().includes(k) || !Number.isFinite(intel.warnedTurn[k])) delete intel.warnedTurn[k];
       else intel.warnedTurn[k] = Math.min(Math.floor(intel.warnedTurn[k]), state.currentTurn || 1);
@@ -339,7 +340,9 @@
     if ((watchLv || 1) >= 2) h *= 0.7;
     if (Number.isFinite(relayNm)) h += relayNm > 600 ? 0.5 : relayNm > 300 ? 0.25 : 0;
     else h += 12; // 中継先なし＝孤立哨。最速にしない
-    if ((eraYear || 1935) < 1939) h *= 1.5;
+    // 1939年以前は無線配備・組織化前で伝令中心（数時間〜半日。監査2026-12-29）
+    if ((eraYear || 1935) < 1939) h *= 4;
+    else if ((eraYear || 1935) < 1940) h *= 1.5;
     return Math.round(h * 4) / 4;
   }
   // 監視哨通報の幾何学化（2026-12-28）: 警報余裕 = 敵到着までの推定
@@ -450,6 +453,402 @@
     });
     Object.keys(intel.powReports).forEach((k) => { if (!ALL().includes(k)) delete intel.powReports[k]; });
   }
+  // ===== 特設監視艇の哨戒線と戦略マップ監視哨（2026-12-29） =====
+  // 哨・区画は拠点ではない（374拠点・占領・所有の対象にしない）。
+  // 定義（座標・年代条件）と状態（充足・穴・保留通報）を分け、状態だけを
+  // セーブへ持つ。表示・要約は自軍・同盟分だけを返し、敵の哨と穴位置は出さない。
+  const WATCH_POST_DEFS = [
+    // 豪コーストウォッチャー: 戦前の骨格（1935年から一部、1940年に組織化）
+    { id: 'cw_bougainville', owner: 'AU', kind: 'coastwatcher', name: 'ブーゲンビル哨', anchorBaseId: 'bougainville', lat: -6.35, lon: 155.45, since: 1935 },
+    { id: 'cw_kavieng', owner: 'AU', kind: 'coastwatcher', name: 'ニューアイルランド哨', anchorBaseId: 'kavieng', lat: -2.75, lon: 150.65, since: 1935 },
+    { id: 'cw_lae', owner: 'AU', kind: 'coastwatcher', name: 'ラエ方面哨', anchorBaseId: 'lae', lat: -6.85, lon: 147.15, since: 1935 },
+    { id: 'cw_admiralty', owner: 'AU', kind: 'coastwatcher', name: 'アドミラルティ哨', anchorBaseId: 'admiralty', lat: -2.15, lon: 147.45, since: 1940 },
+    { id: 'cw_madang', owner: 'AU', kind: 'coastwatcher', name: 'マダン哨', anchorBaseId: 'madang', lat: -5.35, lon: 145.65, since: 1940 },
+    { id: 'cw_wewak', owner: 'AU', kind: 'coastwatcher', name: 'ウェワク哨', anchorBaseId: 'wewak', lat: -3.68, lon: 143.48, since: 1940 },
+    { id: 'cw_green', owner: 'AU', kind: 'coastwatcher', name: 'グリーン島哨', anchorBaseId: 'green_island', lat: -4.58, lon: 154.05, since: 1940, residualCapable: false },
+    { id: 'cw_cape_gloucester', owner: 'AU', kind: 'coastwatcher', name: 'ケープグロスター哨', anchorBaseId: 'cape_gloucester', lat: -5.58, lon: 148.28, since: 1940 },
+    // ソロモン諸島哨は豪Ferdinand管轄（NZ網はフィジー以東・1941年成立。監査2026-12-29）
+    { id: 'cw_santa_isabel', owner: 'AU', kind: 'coastwatcher', name: 'サンタイサベル哨', anchorBaseId: 'santa_isabel', lat: -7.72, lon: 158.52, since: 1940 },
+    { id: 'cw_new_georgia', owner: 'AU', kind: 'coastwatcher', name: 'ニュージョージア哨', anchorBaseId: 'new_georgia', lat: -8.45, lon: 157.12, since: 1940 },
+    { id: 'cw_kolombangara', owner: 'AU', kind: 'coastwatcher', name: 'コロンバンガラ哨', anchorBaseId: 'kolombangara', lat: -8.25, lon: 157.0, since: 1940 },
+    { id: 'cw_vella', owner: 'AU', kind: 'coastwatcher', name: 'ベララベラ哨', anchorBaseId: 'vella_lavella', lat: -7.85, lon: 156.48, since: 1940 },
+    { id: 'cw_tulagi', owner: 'AU', kind: 'coastwatcher', name: 'ツラギ哨', anchorBaseId: 'tulagi', lat: -9.22, lon: 160.0, since: 1940, residualCapable: false },
+    { id: 'cw_guadalcanal', owner: 'AU', kind: 'coastwatcher', name: 'ガ島内陸哨', anchorBaseId: 'guadalcanal', lat: -9.57, lon: 160.2, since: 1940 },
+    { id: 'cw_santa_cruz', owner: 'AU', kind: 'coastwatcher', name: 'サンタクルーズ哨', anchorBaseId: 'santa_cruz', lat: -10.85, lon: 165.65, since: 1940 },
+        // 英NZ網: 1939年計画・1941年太平洋網成立。港湾都市・小環礁は残留不能
+    { id: 'cw_suva', owner: 'UK', kind: 'coastwatcher', name: 'フィジー哨', anchorBaseId: 'suva', lat: -18.28, lon: 178.28, since: 1941, residualCapable: false },
+    { id: 'cw_funafuti', owner: 'UK', kind: 'coastwatcher', name: 'フナフティ哨', anchorBaseId: 'funafuti', lat: -8.65, lon: 179.05, since: 1941, residualCapable: false },
+    // 日本の島嶼見張組織: 特設見張所は1937年頃から（本土・委任統治領）。
+    // 根拠地に付随し、拠点陥落で消える（残留しない）。前進拠点は占領後
+    { id: 'jp_chichijima', owner: 'JP', kind: 'island', name: '父島見張所', anchorBaseId: 'chichijima', lat: 27.22, lon: 142.32, since: 1937 },
+    { id: 'jp_iwo', owner: 'JP', kind: 'island', name: '硫黄島見張所', anchorBaseId: 'iwo_jima', lat: 24.9, lon: 141.45, since: 1937 },
+    { id: 'jp_saipan', owner: 'JP', kind: 'island', name: 'サイパン見張所', anchorBaseId: 'saipan', lat: 15.3, lon: 145.9, since: 1937 },
+    { id: 'jp_truk', owner: 'JP', kind: 'island', name: 'トラック見張所', anchorBaseId: 'truk', lat: 7.55, lon: 152.0, since: 1937 },
+    { id: 'jp_kwajalein', owner: 'JP', kind: 'island', name: 'クェゼリン見張所', anchorBaseId: 'kwajalein', lat: 8.85, lon: 167.88, since: 1937 },
+    { id: 'jp_ponape', owner: 'JP', kind: 'island', name: 'ポナペ見張所', anchorBaseId: 'ponape', lat: 7.08, lon: 158.36, since: 1937 },
+    { id: 'jp_palau', owner: 'JP', kind: 'island', name: 'パラオ見張所', anchorBaseId: 'palau', lat: 7.46, lon: 134.63, since: 1937 },
+    { id: 'jp_rabaul', owner: 'JP', kind: 'island', name: 'ラバウル見張所', anchorBaseId: 'rabaul', lat: -4.08, lon: 152.32, since: 1942 },
+    { id: 'jp_etorofu', owner: 'JP', kind: 'island', name: '択捉見張所', anchorBaseId: 'etorofu', lat: 45.05, lon: 147.92, since: 1937 },
+    // 米沿岸監視・島嶼哨: 本土・領地の見張は戦前から、前進拠点は1942年以降
+    { id: 'us_pearl', owner: 'US', kind: 'island', name: 'オアフ沿岸監視哨', anchorBaseId: 'pearl_harbor', lat: 21.48, lon: -157.8, since: 1939 },
+    { id: 'us_midway', owner: 'US', kind: 'island', name: 'ミッドウェー哨', anchorBaseId: 'midway', lat: 28.34, lon: -177.22, since: 1939 },
+    { id: 'us_wake', owner: 'US', kind: 'island', name: 'ウェーク哨', anchorBaseId: 'wake', lat: 19.42, lon: 166.8, since: 1941 },
+    { id: 'us_guam', owner: 'US', kind: 'island', name: 'グアム哨', anchorBaseId: 'guam', lat: 13.57, lon: 144.94, since: 1941 },
+    { id: 'us_espiritu', owner: 'US', kind: 'island', name: 'エスピリトゥサント哨', anchorBaseId: 'espiritu_santo', lat: -15.65, lon: 167.33, since: 1942 },
+    { id: 'us_pago', owner: 'US', kind: 'island', name: 'パゴパゴ哨', anchorBaseId: 'pago_pago', lat: -14.41, lon: -170.55, since: 1939 },
+    { id: 'us_johnston', owner: 'US', kind: 'island', name: 'ジョンストン哨', anchorBaseId: 'johnston', lat: 16.86, lon: -169.38, since: 1939 }
+  ];
+  // 主線は東経147〜153度（試作確定）。副線は監視網Lv2で南方・北東方面へ。
+  const PICKET_SECTOR_DEFS = [
+    { id: 'jp_picket_main_1', owner: 'JP', line: 'main', name: '東方哨戒線・第1区画', latMin: 40, latMax: 44, lonMin: 147, lonMax: 153 },
+    { id: 'jp_picket_main_2', owner: 'JP', line: 'main', name: '東方哨戒線・第2区画', latMin: 36, latMax: 40, lonMin: 147, lonMax: 153 },
+    { id: 'jp_picket_main_3', owner: 'JP', line: 'main', name: '東方哨戒線・第3区画', latMin: 32, latMax: 36, lonMin: 147, lonMax: 153 },
+    { id: 'jp_picket_main_4', owner: 'JP', line: 'main', name: '東方哨戒線・第4区画', latMin: 28, latMax: 32, lonMin: 147, lonMax: 153 },
+    { id: 'jp_picket_main_5', owner: 'JP', line: 'main', name: '東方哨戒線・第5区画', latMin: 24, latMax: 28, lonMin: 147, lonMax: 153 },
+    { id: 'jp_picket_south', owner: 'JP', line: 'sub', name: '南方哨戒線・小笠原南区画', latMin: 20, latMax: 24, lonMin: 141, lonMax: 147 },
+    { id: 'jp_picket_northeast', owner: 'JP', line: 'sub', name: '北東哨戒線・千島東区画', latMin: 44, latMax: 48, lonMin: 153, lonMax: 159 }
+  ];
+  const PICKET_BOAT_TONNAGE = 110; // 徴用漁船1隻あたりの船腹換算（トン。艇は32〜269総トン・多くは100トン前後）
+  const PICKET_TOTAL_REQUISITION_CAP = 400; // 累計徴用の上限（史実の全戦域徴用規模）
+  function picketMaxBoats(def, netLevel) {
+    if (def.line === 'main') return netLevel >= 2 ? 12 : netLevel >= 1 ? 8 : 0;
+    return netLevel >= 2 ? 6 : 0;
+  }
+  // 区画の航空探知率（充足100%・大編隊基準の実効値）。艇間隔は常時線上で
+  // 数十nm、視認半径は十数nmで線は粗いため、昼62%・薄明32%・夜11%を
+  // 基礎に充足率と天候で割り引く。穴（充足0）は0（監査2026-12-29で
+  // 二重判定を一本化し実効値へ寄せた）。
+  function picketDetectionChance(fillRate, phase, weatherMul = 1) {
+    const fill = clamp(Number(fillRate) || 0, 0, 1);
+    if (fill <= 0) return 0;
+    const base = phase === 'night' ? 0.11 : phase === 'twilight' ? 0.32 : 0.62;
+    return clamp(base * Math.pow(fill, 0.7) * clamp(Number(weatherMul) || 1, 0.2, 1), 0, 0.95);
+  }
+  // 艦隊探知は煙視認で航空より昼に強いが、85%級ではない（昼60%・薄明35%・夜15%）
+  function picketFleetDetectionChance(fillRate, phase, weatherMul = 1) {
+    const fill = clamp(Number(fillRate) || 0, 0, 1);
+    if (fill <= 0) return 0;
+    const base = phase === 'night' ? 0.15 : phase === 'twilight' ? 0.35 : 0.60;
+    return clamp(base * Math.pow(fill, 0.7) * clamp(Number(weatherMul) || 1, 0.2, 1), 0, 0.95);
+  }
+  // 哨戒線の年代ゲート: 東方哨戒線の本格編成は1941年12月徴用〜1942年2月。
+  // 対米英開戦が早まればその時点で徴用が始まる。
+  function picketEraOk(state) {
+    return watchYearOf(state) >= 1941.92
+      || atWar(state, 'JP', 'US') || atWar(state, 'JP', 'UK');
+  }
+  function watchYearOf(state) {
+    return (state?.eraYear || 1935) + ((state?.eraMonth || 1) - 1) / 12;
+  }
+  function normalizeWatchAssets(intel, state) {
+    const year = watchYearOf(state);
+    if (!intel.watchPostState || typeof intel.watchPostState !== 'object'
+      || Array.isArray(intel.watchPostState)) intel.watchPostState = {};
+    const postIds = new Set(WATCH_POST_DEFS.map((d) => d.id));
+    Object.keys(intel.watchPostState).forEach((k) => {
+      if (!postIds.has(k)) delete intel.watchPostState[k];
+    });
+    WATCH_POST_DEFS.forEach((def) => {
+      const raw = intel.watchPostState[def.id];
+      const st = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+      // 保留通報の配列は参照を保つ（センサー実体が同じ配列へ積むため）
+      const pendW = Array.isArray(st.pendingWatchReports) ? st.pendingWatchReports : [];
+      const pendF = Array.isArray(st.pendingFleetReports) ? st.pendingFleetReports : [];
+      if (pendW.length > 24) pendW.splice(0, pendW.length - 24);
+      if (pendF.length > 24) pendF.splice(0, pendF.length - 24);
+      intel.watchPostState[def.id] = {
+        discovered: st.discovered === true,
+        pendingWatchReports: pendW, pendingFleetReports: pendF
+      };
+    });
+    const hadPicketState = intel.picketState && typeof intel.picketState === 'object'
+      && !Array.isArray(intel.picketState);
+    if (!hadPicketState) intel.picketState = {};
+    const sectorIds = new Set(PICKET_SECTOR_DEFS.map((d) => d.id));
+    Object.keys(intel.picketState).forEach((k) => {
+      if (!sectorIds.has(k) && !['enabled', 'seeded', 'totalRequisitioned'].includes(k)) {
+        delete intel.picketState[k];
+      }
+    });
+    // 既存セーブで enabled が真偽値でないものは解散中として扱う
+    // （文字列 "false" 等の改竄で運用中へ戻さない。監査2026-12-29）
+    intel.picketState.enabled = hadPicketState
+      ? intel.picketState.enabled === true : true;
+    intel.picketState.totalRequisitioned = Math.max(0,
+      Math.min(PICKET_TOTAL_REQUISITION_CAP,
+        Math.floor(Number(intel.picketState.totalRequisitioned)) || 0));
+    const netLv = intel.watchNet?.JP?.level || 0;
+    PICKET_SECTOR_DEFS.forEach((def) => {
+      const raw = intel.picketState[def.id];
+      const isNew = !raw || typeof raw !== 'object' || Array.isArray(raw);
+      const st = isNew ? {} : raw;
+      const maxBoats = picketMaxBoats(def, netLv);
+      // 1942年以降開始は線が形成途上（充足約7割）から始める。
+      // 1935年開始は0隻で、整備と徴用で育つ。
+      // シードは初回だけ（区画キーを消した改竄セーブで7割が復活し
+      // 解散返還を繰り返せないように seeded フラグで固定する）
+      const seeded = isNew && intel.picketState.seeded !== true
+        && year >= 1942 && maxBoats > 0 ? Math.round(maxBoats * 0.7) : 0;
+      const pendW = Array.isArray(st.pendingWatchReports) ? st.pendingWatchReports : [];
+      const pendF = Array.isArray(st.pendingFleetReports) ? st.pendingFleetReports : [];
+      if (pendW.length > 24) pendW.splice(0, pendW.length - 24);
+      if (pendF.length > 24) pendF.splice(0, pendF.length - 24);
+      // 艇数は現在の定数以下へ丸める（定数超過分を解散で船腹化できない。
+      // シード分は徴用済み勘定に入れない＝未払いの船腹を返還しない）
+      const boatsNorm = intel.picketState.enabled === false ? 0
+        : Math.max(0, Math.min(maxBoats, Math.floor(Number(st.boats)) || seeded));
+      intel.picketState[def.id] = {
+        boats: boatsNorm,
+        accountedBoats: Math.min(boatsNorm, Math.max(0,
+          Math.floor(Number(st.accountedBoats)) || 0)),
+        losses: Math.max(0, Math.min(999, Math.floor(Number(st.losses)) || 0)),
+        starved: st.starved === true,
+        pendingWatchReports: pendW, pendingFleetReports: pendF
+      };
+    });
+    intel.picketState.seeded = true;
+  }
+  // 現在有効なセンサー（戦略哨＋哨戒区画）を実体として返す。
+  // 保留通報は状態オブジェクト側に保持されるため、同じ参照を渡し続ける。
+  function watchSensorsFor(state, phase = 'day') {
+    if (!state) return [];
+    const intel = ensureIntelligence(state);
+    if (!intel) return [];
+    const year = watchYearOf(state);
+    const baseById = new Map((state.bases || []).map((b) => [b.id, b]));
+    const sensors = [];
+    WATCH_POST_DEFS.forEach((def) => {
+      const st = intel.watchPostState[def.id];
+      const anchor = baseById.get(def.anchorBaseId);
+      const netLv = intel.watchNet?.[def.owner]?.level || 0;
+      let active = false, residual = false;
+      if (year >= def.since && netLv >= 1 && anchor) {
+        const anchorFriendly = anchor.owner === def.owner || allied(anchor.owner, def.owner);
+        if (def.kind === 'coastwatcher') {
+          // 占領後も残留網は残る（発見されるまで）。ただし後背地のない
+          // 小環礁・港湾都市の哨は残留できず、中立所有でも稼働しない。
+          residual = !anchorFriendly && anchor.owner !== 'NEUTRAL'
+            && def.residualCapable !== false;
+          active = !st.discovered && (anchorFriendly || residual);
+          if (!active) residual = false;
+        } else {
+          active = anchorFriendly;
+          if (active && st.discovered) st.discovered = false;
+        }
+      }
+      sensors.push({ ...def, airType: 'watchtower', airbaseLv: residual ? 1 : 2,
+        active, residual, sensorNmOverride: residual ? 36 : 50,
+        detectionChance: residual ? 0.75 : null,
+        // 残留網の艦隊探知も昼夜で割り引く（夜間に無傷の哨より強くしない）
+        fleetDetectionChance: null, fleetChanceMul: residual ? 0.65 : 1,
+        // 残留の不利は探知・補給・発見リスクに置く。通報自体は平文＋中継で
+        // 分単位〜数十分だったため遅延上乗せは小さく（ブーゲンビル→
+        // ガダルカナルの史実警報を構造的に不成立にしない。監査2026-12-29）
+        delayExtraHours: residual ? 0.4 : 0,
+        pendingWatchReports: st.pendingWatchReports,
+        pendingFleetReports: st.pendingFleetReports, _stateRef: st });
+    });
+    const netLvJp = intel.watchNet?.JP?.level || 0;
+    PICKET_SECTOR_DEFS.forEach((def) => {
+      const st = intel.picketState[def.id];
+      const maxBoats = picketMaxBoats(def, netLvJp);
+      const fillRate = maxBoats > 0 ? clamp(st.boats / maxBoats, 0, 1) : 0;
+      const lat = (def.latMin + def.latMax) / 2;
+      const lon = (def.lonMin + def.lonMax) / 2;
+      const wxMul = global.SolomonWeather?.getWeatherAt?.(lat, lon)?.reconMul ?? 1;
+      sensors.push({ ...def, lat, lon, airType: 'watchtower', airbaseLv: 1,
+        box: { latMin: def.latMin, latMax: def.latMax, lonMin: def.lonMin, lonMax: def.lonMax },
+        active: intel.picketState.enabled !== false && maxBoats > 0 && st.boats > 0 && !st.starved && picketEraOk(state),
+        boats: st.boats, maxBoats, fillRate, starved: Boolean(st.starved),
+        detectionChance: picketDetectionChance(fillRate, phase, wxMul),
+        fleetDetectionChance: picketFleetDetectionChance(fillRate, phase, wxMul),
+        pendingWatchReports: st.pendingWatchReports,
+        pendingFleetReports: st.pendingFleetReports, _stateRef: st });
+    });
+    return sensors;
+  }
+  // 観測者向け表示ビュー（自軍・同盟のみ。敵の哨・穴は含めない）
+  function watchMapViewFor(state, observer) {
+    if (!state || !ALL().includes(observer)) return { posts: [], sectors: [] };
+    const sensors = watchSensorsFor(state);
+    const friendly = (owner) => owner === observer || allied(owner, observer);
+    return {
+      posts: sensors.filter((s) => !s.box && friendly(s.owner)).map((s) => ({
+        id: s.id, owner: s.owner, kind: s.kind, name: s.name, lat: s.lat, lon: s.lon,
+        active: s.active, residual: Boolean(s.residual) })),
+      sectors: sensors.filter((s) => s.box && friendly(s.owner)).map((s) => ({
+        id: s.id, owner: s.owner, line: s.line, name: s.name,
+        latMin: s.latMin, latMax: s.latMax, lonMin: s.lonMin, lonMax: s.lonMax,
+        lat: s.lat, lon: s.lon, boats: s.boats, maxBoats: s.maxBoats,
+        fillRate: s.fillRate, active: s.active, starved: Boolean(s.starved),
+        enabled: state.intelligence?.picketState?.enabled !== false }))
+    };
+  }
+  function setPicketEnabled(state, side, enabled) {
+    const intel = ensureIntelligence(state);
+    if (!intel || side !== 'JP') {
+      return { ok: false, reason: '特設監視艇の哨戒線は日本のみが運用します。' };
+    }
+    const next = enabled === true;
+    if (intel.picketState.enabled === next) {
+      return { ok: false, reason: next ? '哨戒線は既に運用中です。' : '哨戒線は既に解散しています。' };
+    }
+    intel.picketState.enabled = next;
+    if (!next) {
+      // 解散・徴用解除: 徴用中の船腹を戻す（喪失分は戻らない）
+      let returned = 0;
+      PICKET_SECTOR_DEFS.forEach((def) => {
+        const st = intel.picketState[def.id];
+        returned += Math.min(st.boats, st.accountedBoats) * PICKET_BOAT_TONNAGE;
+        st.boats = 0; st.accountedBoats = 0;
+        st.pendingWatchReports = []; st.pendingFleetReports = [];
+      });
+      const ship = state.historical?.shipping?.JP;
+      if (ship && returned > 0) ship.cargo = (ship.cargo || 0) + returned;
+      return { ok: true, enabled: false,
+        message: `特設監視艇の哨戒線を解散し、徴用漁船を船腹へ戻しました（約${Math.round(returned / 1000)}千トン）。本土東方の早期警戒は細ります。` };
+    }
+    return { ok: true, enabled: true,
+      message: '特設監視艇の哨戒線の運用を再開しました。徴用と配備は段階的に進みます。' };
+  }
+  // 維持・補充・損耗・残留網の発見（戦略ターン単位）。
+  // コストは軽油・糧食（漁業の代償込み）・熟練工・船腹（徴用）で払う。
+  function processWatchAssetsTurn(state, out, playerSide) {
+    const intel = state.intelligence;
+    if (!intel?.watchPostState || !intel?.picketState) return;
+    const year = watchYearOf(state);
+    const turn = state.currentTurn || 1;
+    const baseById = new Map((state.bases || []).map((b) => [b.id, b]));
+    // 残留網の発見: 占領側の警備・電波探知で少しずつ潰される
+    WATCH_POST_DEFS.filter((d) => d.kind === 'coastwatcher'
+      && d.residualCapable !== false).forEach((def) => {
+      const st = intel.watchPostState[def.id];
+      const anchor = baseById.get(def.anchorBaseId);
+      if (!anchor || st.discovered || year < def.since) return;
+      const anchorFriendly = anchor.owner === def.owner || allied(anchor.owner, def.owner);
+      if (anchorFriendly) { st.discovered = false; return; }
+      if (anchor.owner === 'NEUTRAL') return;
+      const garrison = (anchor.groundUnits || [])
+        .reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+      // 数年生き延びた哨もあるため発見は緩やかに（基礎0.3%/ターン＋警備規模）
+      const p = 0.003 + Math.min(0.012, garrison / 1000000);
+      if (rng() < p) {
+        st.discovered = true;
+        st.pendingWatchReports = []; st.pendingFleetReports = [];
+        if (def.owner === playerSide || allied(def.owner, playerSide)) {
+          out.push(`【監視網】${def.name}との連絡が途絶えました。占領側の捜索で網が潰された模様です。`);
+        }
+      }
+    });
+    // 哨戒線: 徴用・補充・維持・損耗。年代ゲート前（1941年12月・対米英
+    // 開戦前）は徴用も維持もしない。整備中の先行徴用はしない（表示定数と
+    // 食い違う「8/0隻」を作らない。監査2026-12-29）。
+    const netLv = intel.watchNet?.JP?.level || 0;
+    const enabled = intel.picketState.enabled !== false && picketEraOk(state);
+    // 維持費の支払い元は自軍・同盟の横須賀→東京（占領側の在庫を引かない）
+    const homeCandidates = ['yokosuka', 'tokyo'].map((id) => baseById.get(id))
+      .filter((b) => b && (b.owner === 'JP' || allied(b.owner, 'JP')));
+    const pool = skilledPool(state, 'JP');
+    const ship = state.historical?.shipping?.JP;
+    let totalBoats = 0, maintained = true;
+    // 維持不足時に常に南の区画から休止しないよう支払い順をターンで回す
+    const sectorOrder = PICKET_SECTOR_DEFS.map((def, i) =>
+      PICKET_SECTOR_DEFS[(i + turn) % PICKET_SECTOR_DEFS.length]);
+    sectorOrder.forEach((def) => {
+      const st = intel.picketState[def.id];
+      const maxBoats = picketMaxBoats(def, netLv);
+      if (!enabled || maxBoats <= 0) { totalBoats += st.boats; return; }
+      // 補充は徴用キューで自動（1区画1ターン1隻まで）。船腹と熟練工
+      // （艇長・無線員等の海軍派遣分）を払う。累計徴用には上限がある。
+      if (st.boats < maxBoats && ship && (ship.cargo || 0) > PICKET_BOAT_TONNAGE * 4
+        && pool && (pool.skilled || 0) >= 6
+        && (intel.picketState.totalRequisitioned || 0) < PICKET_TOTAL_REQUISITION_CAP) {
+        ship.cargo -= PICKET_BOAT_TONNAGE;
+        pool.skilled -= 6;
+        st.boats += 1;
+        intel.picketState.totalRequisitioned =
+          (intel.picketState.totalRequisitioned || 0) + 1;
+        st.accountedBoats = Math.min(st.boats, st.accountedBoats + 1);
+      }
+      if (st.boats > maxBoats) {
+        // 整備水準が下がった等で定数超過した分は徴用解除して戻す
+        const excess = st.boats - maxBoats;
+        const returned = Math.min(excess, st.accountedBoats) * PICKET_BOAT_TONNAGE;
+        if (ship && returned > 0) ship.cargo = (ship.cargo || 0) + returned;
+        st.accountedBoats = Math.max(0, st.accountedBoats - excess);
+        st.boats = maxBoats;
+      }
+      totalBoats += st.boats;
+      if (st.boats <= 0) return;
+      // 維持: 軽油・糧食は横須賀（無ければ東京）の在庫から、熟練工はプールから。
+      // 糧食には徴用漁船の漁業の代償を含む。払えない区画はそのターン休止扱い。
+      const dieselNeed = Math.ceil(st.boats / 4);
+      const foodNeed = Math.ceil(st.boats / 6);
+      // 維持の熟練工は無線・整備の交代要員分だけ（乗員が毎ターン消えない）
+      const skilledNeed = Math.ceil(st.boats / 12);
+      const home = homeCandidates.find((b) => (b.diesel || 0) >= dieselNeed
+        && (b.food || 0) >= foodNeed);
+      if (home && pool && (pool.skilled || 0) >= skilledNeed) {
+        home.diesel -= dieselNeed;
+        home.food -= foodNeed;
+        pool.skilled -= skilledNeed;
+        st.starved = false;
+      } else {
+        st.starved = true;
+        maintained = false;
+      }
+      // 損耗: 敵艦隊（潜水艦・水上艦艇）が区画を通ると艇が狙われる。
+      // 真の穴位置は敵へ見せず、敵AIも穴を学習しない。
+      // 艦隊移動はターン単位のため、前位置→現位置の線分が区画近傍を
+      // 通ったかで見る（通過して外へ出た艦隊も損耗判定を受ける）
+      const segNear = (f) => {
+        const pts = [[f.lat, f.lon],
+          [Number.isFinite(f.prevLat) ? f.prevLat : f.lat,
+            Number.isFinite(f.prevLon) ? f.prevLon : f.lon]];
+        const inBox = ([la, lo]) => la >= def.latMin - 1 && la <= def.latMax + 1
+          && lo >= def.lonMin - 1 && lo <= def.lonMax + 1;
+        if (pts.some(inBox)) return true;
+        const mid = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
+        return inBox(mid);
+      };
+      const threats = (state.fleets || []).filter((f) => f.owner !== 'JP'
+        && !allied(f.owner, 'JP') && atWar(state, 'JP', f.owner)
+        && !f.dockedBaseId && (f.ships || []).some((sh) => !sh.sunk)
+        && !(f.type === 'SS' && f.subDepth !== 'surface') && segNear(f));
+      // 荒天・故障・哨戒機による日常損耗（1943年以降、月1〜2%程度）
+      let lossP = year >= 1944 ? 0.007 : year >= 1943 ? 0.004 : 0;
+      threats.forEach((f) => {
+        const alive = (f.ships || []).filter((sh) => !sh.sunk).length;
+        lossP += f.type === 'SS' ? 0.10 : alive >= 8 ? 0.22 : alive >= 3 ? 0.15 : 0.08;
+      });
+      // 前線航空基地（航空機がいる場合）が近いほど空からの損耗が増える
+      const airThreat = (state.bases || []).some((b) => b.owner !== 'JP'
+        && !allied(b.owner, 'JP') && atWar(state, 'JP', b.owner)
+        && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) >= 2
+        && Object.values(b.airUnits || {}).some((c) => (Number(c) || 0) > 0)
+        && Math.abs(b.lat - (def.latMin + def.latMax) / 2) <= 7
+        && Math.abs(b.lon - (def.lonMin + def.lonMax) / 2) <= 9);
+      if (airThreat) lossP += year >= 1944 ? 0.05 : 0.025;
+      let lostNow = 0;
+      if (lossP > 0 && rng() < Math.min(0.6, lossP)) lostNow = 1;
+      // 大部隊の掃討では2隻失うこともある（補充が常に先行して穴が
+      // 開かない形を避ける）
+      if (lostNow && lossP > 0.35 && st.boats >= 2 && rng() < lossP - 0.35) lostNow = 2;
+      if (lostNow > 0) {
+        st.boats = Math.max(0, st.boats - lostNow);
+        st.accountedBoats = Math.max(0, Math.min(st.accountedBoats, st.boats));
+        st.losses += lostNow;
+        totalBoats -= lostNow;
+        if (playerSide === 'JP' || allied('JP', playerSide)) {
+          out.push(`【監視艇】${def.name}で特設監視艇${lostNow}隻が敵の攻撃を受けて失われました（残り${st.boats}隻）。区画の探知に穴があきます。`);
+        }
+      }
+    });
+    if (!maintained && enabled && totalBoats > 0
+      && (playerSide === 'JP' || allied('JP', playerSide))) {
+      out.push('【監視艇】軽油・糧食・熟練工の不足で、一部の哨戒区画を維持できていません。');
+    }
+  }
   function buildWatchNetwork(state, side) {
     const intel = ensureIntelligence(state);
     if (!intel || !ALL().includes(side)) return { ok: false, reason: '対象陣営が不正です。' };
@@ -466,10 +865,22 @@
     if (w.level >= (WATCH_NET_MAX[side] ?? 2)) return { ok: false, reason: '監視網はこれ以上整備できません。' };
     // 年代前提は交戦中でも絶対条件。制約は戦争の有無でなく動員体制・無線機
     // 生産・協力基盤の蓄積であり、1930年代の局地戦でLv3網は作れない。
-    if (w.level === 0 && side !== 'AU' && year < 1940) {
-      return { ok: false, reason: '監視網の本格整備は開戦前後の動員（1940年以降）が前提です。豪州・NZのコーストウォッチャー骨格が戦前〜開戦直後にありました。' };
+    // 陣営別年代ゲート（監査2026-12-29）: 日本の哨戒線は1941年9月の
+    // 徴用準備以降（完成は1941年12月〜1942年2月）、米は1942年以降、
+    // 英NZ網は1939年以降、豪は戦前骨格から整備できる。
+    if (w.level === 0) {
+      const gate = side === 'JP' ? 1941.67 : side === 'US' ? 1942
+        : side === 'UK' ? 1939 : side === 'AU' ? 1935 : 1940;
+      if (year < gate) {
+        return { ok: false, reason: side === 'JP'
+          ? '特設監視艇の徴用・哨戒線整備は開戦直前（1941年秋以降）の動員が前提です。'
+          : '監視網の本格整備は開戦前後の動員が前提です。豪州・NZのコーストウォッチャー骨格が戦前〜開戦直後にありました。' };
+      }
     }
-    if (w.level >= 1 && year < 1941) {
+    if (w.level === 1 && side === 'JP' && year < 1942.5) {
+      return { ok: false, reason: '哨戒線の副線整備（Lv2）は1942年央以降の戦時体制が前提です。' };
+    }
+    if (w.level >= 1 && side !== 'AU' && year < 1941) {
       return { ok: false, reason: '本格的な監視網の整備は開戦前後の動員（1941年以降）が前提です。' };
     }
     if (w.level >= 2 && year < 1942.5) {
@@ -954,6 +1365,7 @@
           && pool && (pool.skilled || 0) > 120 * (w.level + 1) * 4) buildWatchNetwork(state, side);
       }
     });
+    processWatchAssetsTurn(state, out, playerSide);
     processPowInterrogation(state, out, playerSide);
     processCaptureCrib(state, out, playerSide);
     processDeceptions(state, out, playerSide);
@@ -2316,6 +2728,15 @@
       watchNet: { level: intel.watchNet[side]?.level || 0,
         maxLevel: WATCH_NET_MAX[side] ?? 2,
         building: (intel.watchNet[side]?.buildingUntilTurn || 0) > (state.currentTurn || 1) },
+      watchView: watchMapViewFor(state, side),
+      picket: (side === 'JP' || allied('JP', side)) ? (() => {
+        const view = watchMapViewFor(state, side);
+        const sectors = view.sectors;
+        return { enabled: intel.picketState.enabled !== false,
+          totalBoats: sectors.reduce((a, x) => a + x.boats, 0),
+          totalMax: sectors.reduce((a, x) => a + x.maxBoats, 0),
+          sectors };
+      })() : null,
       powReports: [...(intel.powReports[side] || [])].reverse(),
       dfStations: (state.bases || []).filter((b) => b.owner === side && (b.facilities?.df?.lv || 0) > 0)
         .map((b) => ({ baseId: b.id, name: b.name, lv: b.facilities.df.lv })),
@@ -2343,6 +2764,8 @@
     estimateCryptoLevel, stageOf, alertBandOf, coverAction, feintFleetNear,
     setAgencyLevel, setPriority, defenseAction, processIntelligenceTurn, summaryFor,
     MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor,
-    buildWatchNetwork, startDfStation, watchNetworkLevelOf, watchReportDelayHours, watchAlertGeometry, powOrgFactor
+    buildWatchNetwork, startDfStation, watchNetworkLevelOf, watchReportDelayHours, watchAlertGeometry, powOrgFactor,
+    WATCH_POST_DEFS, PICKET_SECTOR_DEFS, picketMaxBoats, picketDetectionChance, picketFleetDetectionChance,
+    watchSensorsFor, watchMapViewFor, setPicketEnabled, processWatchAssetsTurn
   };
 })(window);

@@ -2789,7 +2789,7 @@ try {
   const solMap28 = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
   check('真値漏れ残課題監査: 小編隊推定・接近判定・監視哨探知・戦果伏せ',
     threatSmall28.estCount < 3 && !threatStill28.closing
-    && recon28.includes('if (!threat.detected) return;')
+    && recon28.includes('if (!threat.detected && !wt.box) return;')
     && trans28.includes('maskPhaseLine')
     && solMap28.includes('perceivedAirThreat(fl, playerSide, unit')
     && !solMap28.includes("敵航空隊${fl.status === 'shadowing'"));
@@ -3919,6 +3919,228 @@ try {
     && logi4.calcPointToSegmentNm(0, 179.9, 0, -179.9, 0, 179.8) < 20,
     JSON.stringify(wtSlow.pendingWatchReports));
 } catch (e) { check('諜報戦第4段階回帰', false, e.stack); }
+
+// 特設監視艇の哨戒線と戦略マップ監視哨（2026-12-29）回帰
+try {
+  const intelW = global.SolomonIntelligence;
+  const logiW = global.SolomonLogistics;
+  const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelW.ensureIntelligence(stW);
+  const baseIdsW = new Set(stW.bases.map((b) => b.id));
+  check('監視哨配置: 全哨のアンカー拠点が実在し拠点数は増えない',
+    intelW.WATCH_POST_DEFS.every((d) => baseIdsW.has(d.anchorBaseId))
+    && stW.bases.length === 374,
+    JSON.stringify(intelW.WATCH_POST_DEFS.filter((d) => !baseIdsW.has(d.anchorBaseId)).map((d) => d.id)));
+  const viewJp35 = intelW.watchMapViewFor(stW, 'JP');
+  const viewAu35 = intelW.watchMapViewFor(stW, 'AU');
+  check('監視哨配置: 1935年は豪骨格のみ稼働・日本哨戒線は無く敵の哨は見えない',
+    viewAu35.posts.some((x) => x.active)
+    && viewJp35.posts.every((x) => x.owner === 'JP' && !x.active)
+    && viewJp35.sectors.every((x) => x.maxBoats === 0 && x.boats === 0),
+    JSON.stringify({ au: viewAu35.posts.filter((x) => x.active).length, jp: viewJp35.posts.length }));
+  check('哨戒線: 航空探知率は実効で昼62%・夜11%・艦隊は昼60%・夜15%・穴は0',
+    Math.abs(intelW.picketDetectionChance(1, 'day') - 0.62) < 0.001
+    && Math.abs(intelW.picketDetectionChance(1, 'night') - 0.11) < 0.001
+    && Math.abs(intelW.picketFleetDetectionChance(1, 'day') - 0.60) < 0.001
+    && Math.abs(intelW.picketFleetDetectionChance(1, 'night') - 0.15) < 0.001
+    && intelW.picketDetectionChance(0, 'day') === 0
+    && intelW.picketDetectionChance(0.5, 'day') < intelW.picketDetectionChance(1, 'day')
+    && intelW.picketDetectionChance(1, 'day', 0.3) < 0.3);
+  check('哨戒線: 区画横断判定（主線147〜153度）',
+    logiW.segmentCrossesBox({ latMin: 32, latMax: 36, lonMin: 147, lonMax: 153 }, 34, 155, 34, 145)
+    && !logiW.segmentCrossesBox({ latMin: 32, latMax: 36, lonMin: 147, lonMax: 153 }, 20, 155, 20, 145));
+  // 1942年: 日本Lv1で主線が立ち、徴用・維持コストが払われる
+  stW.eraYear = 1942; stW.eraMonth = 3;
+  stW.intelligence.watchNet.JP.level = 1;
+  intelW.ensureIntelligence(stW);
+  const cargoBefore = stW.historical.shipping.JP.cargo;
+  const skilledBefore = stW.historical.mobilization.JP.skilled;
+  const yokoW = stW.bases.find((b) => b.id === 'yokosuka');
+  yokoW.diesel = 999; yokoW.food = 999;
+  intelW.processWatchAssetsTurn(stW, [], 'JP');
+  const viewJp42 = intelW.watchMapViewFor(stW, 'JP');
+  const mainSectors = viewJp42.sectors.filter((x) => x.line === 'main');
+  check('哨戒線: 1942年Lv1で主線5区画に徴用が進み船腹・熟練工を払う',
+    mainSectors.length === 5 && mainSectors.every((x) => x.maxBoats === 8 && x.boats === 1)
+    && stW.historical.shipping.JP.cargo === cargoBefore - 5 * 110
+    && stW.historical.mobilization.JP.skilled < skilledBefore,
+    JSON.stringify(mainSectors.map((x) => [x.boats, x.maxBoats])));
+  check('哨戒線: 敵陣営の要約・表示に日本の区画と穴が出ない',
+    intelW.summaryFor(stW, 'US').picket === null
+    && intelW.watchMapViewFor(stW, 'US').sectors.length === 0);
+  // 残留網: ブーゲンビル占領後も豪哨は残り、発見で消える。日本島嶼哨は陥落で消える
+  const bougW = stW.bases.find((b) => b.id === 'bougainville');
+  const bougOwner = bougW.owner;
+  bougW.owner = 'JP';
+  stW.intelligence.watchNet.AU.level = 2;
+  let sensorW = intelW.watchSensorsFor(stW).find((x) => x.id === 'cw_bougainville');
+  const residualOk = sensorW.active && sensorW.residual;
+  stW.intelligence.watchPostState.cw_bougainville.discovered = true;
+  sensorW = intelW.watchSensorsFor(stW).find((x) => x.id === 'cw_bougainville');
+  const discoveredOk = !sensorW.active;
+  bougW.owner = bougOwner;
+  const trukW = stW.bases.find((b) => b.id === 'truk');
+  const trukOwner = trukW.owner;
+  trukW.owner = 'US';
+  const islandGone = !intelW.watchSensorsFor(stW).find((x) => x.id === 'jp_truk').active;
+  trukW.owner = trukOwner;
+  check('監視哨配置: コーストウォッチャーは占領後も残留し発見で消え、日本島嶼哨は陥落で消える',
+    residualOk && discoveredOk && islandGone);
+  // 艦隊目視通報: 遅延後に精度1推定のみ
+  globalThis.SolomonHistorical.setPair(stW, 'JP', 'US', { alignment: 'hostile', war: true });
+  const sectorSensor = intelW.watchSensorsFor(stW, 'day')
+    .find((x) => x.id === 'jp_picket_main_3');
+  sectorSensor.fleetDetectionChance = 0.95;
+  const enemyFleetW = { id: 'wt_enemy_fleet', owner: 'US', type: 'TF',
+    lat: 34, lon: 150, prevLat: 34, prevLon: 151,
+    ships: Array.from({ length: 12 }, () => ({ sunk: false })) };
+  let fleetReportsW = [];
+  for (let bucket = 0; bucket < 40 && !sectorSensor.pendingFleetReports.length; bucket++) {
+    logiW.checkWatchFleetDetections([enemyFleetW], stW.bases, [sectorSensor],
+      'day', 1942, bucket * 12);
+  }
+  const pendW = sectorSensor.pendingFleetReports[0];
+  if (pendW) {
+    fleetReportsW = logiW.checkWatchFleetDetections([enemyFleetW], stW.bases,
+      [sectorSensor], 'day', 1942, Math.ceil(pendW.deliverHour));
+  }
+  check('哨戒線: 敵艦隊の目視通報は遅延後に推定帯のみ届く',
+    Boolean(pendW) && fleetReportsW.length === 1
+    && typeof fleetReportsW[0].estSizeBand === 'string'
+    && !JSON.stringify(fleetReportsW).includes('wt_enemy_fleet'),
+    JSON.stringify(fleetReportsW));
+  // 解散で船腹が戻る
+  const cargoMid = stW.historical.shipping.JP.cargo;
+  const rDisband = intelW.setPicketEnabled(stW, 'JP', false);
+  check('哨戒線: 解散・徴用解除で船腹が戻り艇は0になる',
+    rDisband.ok && stW.historical.shipping.JP.cargo > cargoMid
+    && intelW.watchMapViewFor(stW, 'JP').sectors.every((x) => x.boats === 0),
+    JSON.stringify(rDisband));
+  // 改竄正規化
+  stW.intelligence.picketState.jp_picket_main_1.boats = 999;
+  stW.intelligence.picketState.evil_sector = { boats: 5 };
+  stW.intelligence.watchPostState.evil_post = { discovered: false };
+  intelW.ensureIntelligence(stW);
+  check('哨戒線: 改竄セーブ（過大艇数・未知区画/哨）が正規化される',
+    stW.intelligence.picketState.jp_picket_main_1.boats <= 8
+    && !stW.intelligence.picketState.evil_sector
+    && !stW.intelligence.watchPostState.evil_post);
+  // 監査2026-12-29回帰: 保留通報がセンサー作り直しを跨いで保存・配信される
+  intelW.setPicketEnabled(stW, 'JP', true);
+  stW.intelligence.picketState.jp_picket_main_3.boats = 8;
+  stW.intelligence.picketState.jp_picket_main_3.accountedBoats = 8;
+  const sensorA = intelW.watchSensorsFor(stW, 'day')
+    .find((x) => x.id === 'jp_picket_main_3');
+  sensorA.detectionChance = 0.98;
+  const flightW = { id: 'wt_flight_1', owner: 'US', lat: 34, lon: 149,
+    prevLat: 34, prevLon: 152, squadrons: { b17: 24 } };
+  let pendAir = null;
+  for (let h = 0; h < 48 && !pendAir; h += 6) {
+    logiW.checkWatchtowerDetections([flightW], stW.bases, 'day', 1942,
+      7200 + h, 'air:JP', [sensorA]);
+    pendAir = stW.intelligence.picketState.jp_picket_main_3
+      .pendingWatchReports[0] || null;
+    flightW.id = `wt_flight_${h}`;
+  }
+  let deliveredAir = [];
+  if (pendAir) {
+    const sensorB = intelW.watchSensorsFor(stW, 'day')
+      .find((x) => x.id === 'jp_picket_main_3');
+    deliveredAir = logiW.checkWatchtowerDetections([], stW.bases, 'day', 1942,
+      Math.ceil(pendAir.deliverHour), 'air:JP', [sensorB]);
+  }
+  check('監査: 哨戒区画の保留通報がセンサー作り直し後も遅延配信される',
+    Boolean(pendAir) && deliveredAir.length === 1,
+    JSON.stringify({ pend: Boolean(pendAir), delivered: deliveredAir.length }));
+  // 艦隊通報は探知時点固定（配信前に移動・入港しても真の現在位置を出さない）
+  const sensorC = intelW.watchSensorsFor(stW, 'day')
+    .find((x) => x.id === 'jp_picket_main_3');
+  sensorC.fleetDetectionChance = 0.98;
+  const fleetFixed = { id: 'wt_fleet_fixed', owner: 'US', type: 'TF',
+    lat: 34.4, lon: 150.4, prevLat: 34.4, prevLon: 151.4,
+    ships: Array.from({ length: 12 }, () => ({ sunk: false })),
+    intel: {}, knownBy: {} };
+  logiW.ensureFleetIntel?.(fleetFixed);
+  let pendFixed = null;
+  for (let t = 0; t < 30 && !pendFixed; t++) {
+    logiW.checkWatchFleetDetections([fleetFixed], stW.bases, [sensorC],
+      'day', 1942, 14400 + t * 72);
+    pendFixed = sensorC.pendingFleetReports[0] || null;
+  }
+  let fixedOk = false;
+  if (pendFixed) {
+    fleetFixed.lat = 35.28; fleetFixed.lon = 139.67;
+    fleetFixed.dockedBaseId = 'yokosuka';
+    const sensorD = intelW.watchSensorsFor(stW, 'day')
+      .find((x) => x.id === 'jp_picket_main_3');
+    logiW.checkWatchFleetDetections([fleetFixed], stW.bases, [sensorD],
+      'day', 1942, Math.ceil(pendFixed.deliverHour));
+    const intelFixed = fleetFixed.intel.JP;
+    fixedOk = intelFixed.visible && intelFixed.detailLevel === 1
+      && Math.abs(intelFixed.lastLat - 34) < 0.01
+      && Math.abs(intelFixed.lastLon - 150) < 0.01;
+    // 精度1通報で高精度接触を格下げしない
+    intelFixed.detailLevel = 3;
+    const sensorE = intelW.watchSensorsFor(stW, 'day')
+      .find((x) => x.id === 'jp_picket_main_3');
+    sensorE.pendingFleetReports.push({ key: 'downgrade-test',
+      fleetId: fleetFixed.id, deliverHour: Math.ceil(pendFixed.deliverHour),
+      delayHours: 1, delivered: false, seenHour: pendFixed.seenHour,
+      estLat: 34, estLon: 150, estSizeBand: '小', estCount: 3 });
+    logiW.checkWatchFleetDetections([fleetFixed], stW.bases, [sensorE],
+      'day', 1942, Math.ceil(pendFixed.deliverHour));
+    fixedOk = fixedOk && fleetFixed.intel.JP.detailLevel === 3;
+  }
+  check('監査: 艦隊通報は探知時点の推定位置のみで高精度接触を格下げしない',
+    fixedOk, JSON.stringify(fleetFixed.intel.JP || {}));
+  // 日付変更線を跨ぐ線分は哨戒区画を誤横断しない
+  check('監査: 日付変更線跨ぎ線分が哨戒区画を誤横断しない',
+    !logiW.segmentCrossesBox({ latMin: 32, latMax: 36, lonMin: 147, lonMax: 153 },
+      34, 179, 34, -179));
+  // 横須賀・東京占領下では占領側在庫を消費しない
+  const tokyoW = stW.bases.find((b) => b.id === 'tokyo');
+  const yokoOwnerW = yokoW.owner, tokyoOwnerW = tokyoW.owner;
+  yokoW.owner = 'US'; tokyoW.owner = 'US';
+  yokoW.diesel = 500; yokoW.food = 500;
+  intelW.processWatchAssetsTurn(stW, [], 'JP');
+  const occupiedOk = yokoW.diesel === 500 && yokoW.food === 500
+    && stW.intelligence.picketState.jp_picket_main_3.starved === true;
+  yokoW.owner = yokoOwnerW; tokyoW.owner = tokyoOwnerW;
+  check('監査: 本土占領下では哨戒線が占領側在庫を消費せず休止する', occupiedOk);
+  // 年代ゲート: 1940年に日本の哨戒線整備は開始できない
+  const stGate = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  intelW.ensureIntelligence(stGate);
+  stGate.eraYear = 1940; stGate.eraMonth = 6;
+  stGate.intelligence.agencies.JP.level = Math.max(1,
+    stGate.intelligence.agencies.JP.level || 0);
+  const gate1940 = intelW.buildWatchNetwork(stGate, 'JP');
+  stGate.eraYear = 1941; stGate.eraMonth = 10;
+  const gate1941 = intelW.buildWatchNetwork(stGate, 'JP');
+  check('監査: 日本の哨戒線整備は1941年秋以降（1940年は不可）',
+    !gate1940.ok && gate1941.ok,
+    JSON.stringify({ gate1940, gate1941 }));
+  // 残留不能哨（フナフティ）は占領で消え、残留遅延上乗せは小さい
+  const funaW = stW.bases.find((b) => b.id === 'funafuti');
+  const funaOwnerW = funaW.owner;
+  funaW.owner = 'JP';
+  stW.intelligence.watchNet.UK.level = 2;
+  const funaSensor = intelW.watchSensorsFor(stW)
+    .find((x) => x.id === 'cw_funafuti');
+  bougW.owner = 'JP';
+  stW.intelligence.watchPostState.cw_bougainville.discovered = false;
+  const bougSensor2 = intelW.watchSensorsFor(stW)
+    .find((x) => x.id === 'cw_bougainville');
+  bougW.owner = bougOwner;
+  funaW.owner = funaOwnerW;
+  check('監査: 小環礁哨は残留できず、残留網の遅延上乗せは0.4時間',
+    !funaSensor.active && bougSensor2.residual && bougSensor2.delayExtraHours === 0.4,
+    JSON.stringify({ funa: funaSensor.active,
+      delay: bougSensor2.delayExtraHours }));
+  const wikiW = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const htmlW = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+  check('監視哨配置: wikiと監視レイヤーボタンがある',
+    wikiW.includes('東経147〜153度の主線') && htmlW.includes('id="layer-watch"'));
+} catch (e) { check('特設監視艇・監視哨回帰', false, e.stack); }
 
 console.log('[諜報戦の残り2026-12-29] 回帰');
 try {

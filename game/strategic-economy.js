@@ -1518,6 +1518,8 @@
 
   function processFleetOpenSeaMovement(f, strategicState, logs, playerSide) {
     const logi = getLogi();
+    // 移動前位置を残す（哨戒区画・監視哨の線分横断判定用。監査2026-12-29）
+    f.prevLat = f.lat; f.prevLon = f.lon;
     const moveSpec = logi.getFleetMovementSpec(f, strategicState.factions?.[f.owner]);
     const speedKt = Math.max(0, moveSpec.speedKt || 0);
     if (speedKt <= 0) { applyStationaryStormDamage(f, strategicState, logs, playerSide); return; }
@@ -1643,12 +1645,45 @@
       const soCtx = { hour, phase, hourTurn, playerSide, year: dateInfo.year, month: dateInfo.month, firstHour: h === 0 };
       // 監視哨通報の配信・警報刻印はAI判断（1日3回）から分離して毎時行う
       // （非プレイヤー陣営の警報が期限切れで刻まれる非対称の修正。監査2026-12-28）
+      // 戦略監視哨・哨戒区画（拠点ではないセンサー。2026-12-29）
+      const watchSensors = global.SolomonIntelligence?.watchSensorsFor
+        ? global.SolomonIntelligence.watchSensorsFor(strategicState, phase) : [];
       if (logi.checkWatchtowerDetections) {
-        const wtOwners = [...new Set((strategicState.bases || [])
-          .filter((b) => b.airType === 'watchtower' && b.owner !== playerSide
-            && (b.pendingWatchReports || []).length).map((b) => b.owner))];
+        const wtOwners = [...new Set([
+          ...(strategicState.bases || [])
+            .filter((b) => b.airType === 'watchtower' && b.owner !== playerSide
+              && (b.pendingWatchReports || []).length).map((b) => b.owner),
+          ...watchSensors.filter((wt) => wt.owner !== playerSide
+            && (wt.pendingWatchReports || []).length).map((wt) => wt.owner)
+        ])];
         wtOwners.forEach((owner) => logi.checkWatchtowerDetections(
-          [], strategicState.bases, phase, dateInfo.year, hourTurn, `ai:${owner}`));
+          [], strategicState.bases, phase, dateInfo.year, hourTurn, `ai:${owner}`,
+          watchSensors.filter((wt) => wt.owner === owner)));
+      }
+      // プレイヤー自軍分も毎時冒頭で配信・警報刻印する（常設命令より後で
+      // 配信されAIより1時間遅れる非対称の修正。監査2026-12-29）。
+      // 消費者キーは processAirFlightsTurn と同じ air:<player> のため
+      // 後段では二重配信・二重ログにならない。
+      if (logi.checkWatchtowerDetections) {
+        (logi.checkWatchtowerDetections([], strategicState.bases, phase,
+          dateInfo.year, hourTurn, `air:${playerSide}`, watchSensors) || [])
+          .forEach((rep) => {
+            if (rep.reporterOwner === playerSide
+              || logi.isAlliedFaction?.(rep.reporterOwner, playerSide)) {
+              logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の通過を探知したとの通報が届いた（距離約${rep.distanceNm}nm / ${rep.headingText}${rep.delayHours > 0 ? ` / 通報遅延${rep.delayHours <= 1 ? '約1時間以内' : rep.delayHours <= 3 ? '数時間' : '半日以上'}` : ''}）。警報：${rep.alertLabel || '警報不成立'}${rep.defendedBaseName ? `（${rep.defendedBaseName}方面）` : ''}。${rep.alertReason || ''}`);
+            }
+          });
+      }
+      // 艦隊の目視通報（遅延後に精度1の推定記録のみ）
+      if (logi.checkWatchFleetDetections && watchSensors.some((wt) => wt.active
+        || (wt.pendingFleetReports || []).length)) {
+        (logi.checkWatchFleetDetections(strategicState.fleets, strategicState.bases,
+          watchSensors, phase, dateInfo.year, hourTurn) || []).forEach((rep) => {
+          if (rep.reporterOwner === playerSide
+            || logi.isAlliedFaction?.(rep.reporterOwner, playerSide)) {
+            logs.push(`【監視哨通報】${rep.watchtowerName}が敵艦隊（${rep.estSizeBand} / ${rep.headingText}）の通過を通報してきました。`);
+          }
+        });
       }
       // 滑走路復旧・水際制圧の経過も戦略側の毎時ループで進める
       // （従来は戦術画面・委任解決のみで、戦略側では滑走路被害が
@@ -1660,9 +1695,10 @@
       if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(strategicState, soCtx));
       if (global.SolomonAircraft?.processAirFlightsTurn
         && (strategicState.airFlights.length
-          || (strategicState.bases || []).some((b) => (b.pendingWatchReports || []).length))) {
+          || (strategicState.bases || []).some((b) => (b.pendingWatchReports || []).length)
+          || watchSensors.some((wt) => (wt.pendingWatchReports || []).length))) {
         const beforeFlights = [...strategicState.airFlights];
-        const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn, dateInfo.year);
+        const airRes = global.SolomonAircraft.processAirFlightsTurn(strategicState.airFlights, strategicState.fleets, strategicState.bases, phase, playerSide, strategicState.factions, strategicState.intelCatalog, hourTurn, dateInfo.year, null, watchSensors);
         strategicState.airFlights = airRes.flights;
         if (airRes.logs?.length) logs.push(...airRes.logs);
         if (airRes.combatMarkers?.length) strategicState.combatMarkers.push(...airRes.combatMarkers);

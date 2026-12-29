@@ -1800,7 +1800,7 @@
     return logs;
   }
 
-  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1, eraYear = 1942, intelTurnBase = null) {
+  function processAirFlightsTurn(airFlights, fleets, bases, phase = 'day', playerSide = 'JP', factions = null, intelCatalog = null, turn = 1, eraYear = 1942, intelTurnBase = null, watchSensors = null) {
     const logistics = global.SolomonLogistics, shipApi = global.SolomonShips, logs = [], remaining = [], combatMarkers = [];
     const isWarTarget = (owner, other) => Boolean(logistics?.areFactionsAtWar?.(owner, other));
     const findRescueBase = (fl, extraNm = 0) => (bases || [])
@@ -1996,7 +1996,7 @@
       remaining.push(fl);
     });
 
-    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase, eraYear, turn, `air:${playerSide}`) || []).forEach((rep) => { if (rep.reporterOwner === playerSide || logistics?.isAlliedFaction?.(rep.reporterOwner, playerSide)) logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の通過を探知したとの通報が届いた（距離約${rep.distanceNm}nm / ${rep.headingText}${rep.delayHours > 0 ? ` / 通報遅延${rep.delayHours <= 1 ? '約1時間以内' : rep.delayHours <= 3 ? '数時間' : '半日以上'}` : ''}）。警報：${rep.alertLabel || '警報不成立'}${rep.defendedBaseName ? `（${rep.defendedBaseName}方面）` : ''}。${rep.alertReason || ''}`); });
+    (logistics?.checkWatchtowerDetections?.(remaining, bases, phase, eraYear, turn, `air:${playerSide}`, watchSensors) || []).forEach((rep) => { if (rep.reporterOwner === playerSide || logistics?.isAlliedFaction?.(rep.reporterOwner, playerSide)) logs.push(`【監視哨通報】${rep.watchtowerName}が敵編隊（推定約${rep.estCount ?? '不明'}機）の通過を探知したとの通報が届いた（距離約${rep.distanceNm}nm / ${rep.headingText}${rep.delayHours > 0 ? ` / 通報遅延${rep.delayHours <= 1 ? '約1時間以内' : rep.delayHours <= 3 ? '数時間' : '半日以上'}` : ''}）。警報：${rep.alertLabel || '警報不成立'}${rep.defendedBaseName ? `（${rep.defendedBaseName}方面）` : ''}。${rep.alertReason || ''}`); });
     return { flights: remaining, logs, combatMarkers };
   }
 
