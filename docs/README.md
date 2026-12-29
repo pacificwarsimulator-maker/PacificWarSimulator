@@ -415,3 +415,6 @@
 - [watchpost-picket-implementation-2026-12-29.md](watchpost-picket-implementation-2026-12-29.md)
 
 - [watchpost-picket-audit-2026-12-29.md](watchpost-picket-audit-2026-12-29.md)
+
+- [lightweight-main-implementation-2026-12-29.md](lightweight-main-implementation-2026-12-29.md)
+- [lightweight-main-audit-2026-12-29.md](lightweight-main-audit-2026-12-29.md)

@@ -22,7 +22,7 @@ const loadOrder = [
   'data/ground.js', 'data/tech-tree.js', 'game/historical-systems.js', 'game/save-migrations.js', 'game/logistics.js', 'game/intelligence-war.js', 'game/recon-combat.js',
   'game/tactical-ai.js', 'game/tactical-transition.js', 'game/air-standing-orders.js', 'game/strategic-economy.js', 'game/strategic-save.js', 'game/strategic-stockpile.js', 'game/strategic-trade.js',
   'game/strategic-transport.js', 'game/strategic-offmap.js', 'game/strategic-ai-riverine.js', 'game/strategic-ai.js',
-  'data/sea-route-nm.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js'
+  'data/sea-route-nm.js', 'data/sea-route-waypoints.js', 'data/strategic-world.js', 'map/coastline-data.js', 'map/sea-route.js', 'map/map-helpers.js', 'map/geo-data.js', 'map/strategic-map.js', 'map/solomon-map.js'
 ];
 for (const f of loadOrder) {
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });

@@ -9,7 +9,7 @@
     else if (cache.size > limit) cache.clear();
   };
   const terrainShapeCache = new Map(); // 地形リージョン番号→不規則輪郭の調和波（決定的・毎回同じ形）
-  const seaLinkCache = new Map(); // 拠点ペア→海路ウェイポイント列（描画用、生成はフレーム予算で漸進）
+  const seaLinkCache = new Map(); // 拠点ペア→海路ウェイポイント列（描画用。焼き込み表で生成は軽くなったが、描画自体のフレーム予算として漸進処理は残す）
   let landLinkState = null; // 陸路リンクの辺マップ・経路キャッシュ（路線定義が変わるまで保持）
   let seaLinkRedrawScheduled = false;
   const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
@@ -1219,8 +1219,10 @@
       if (opts.flow) drawFlowDots(ctx, cmds, strokeStyle, flowPhase, opts.flowArrows !== false);
       return true;
     };
-    // 海路リンク: buildSeaWaypoints結果をペア単位でキャッシュ。シーレーン全ペアの生成は
-    // 合計約2.8秒かかるため、1フレーム10ms予算で漸進生成し、残りは再描画を予約する。
+    // 海路リンク: buildSeaWaypoints結果をペア単位でキャッシュ。ウェイポイントは
+    // 焼き込み表（軽量化2026-12-29）で即引けるが、平滑化・陸地判定を含む描画自体の
+    // 安全弁として1フレーム10ms予算の漸進処理は残し、残りは再描画を予約する
+    // （低速機では初回フレームで一部が次フレーム送りになり得る。監査2026-12-29）。
     // 貿易・船団など少数で重要なリンクは immediate で即時生成する。
     let seaGenStart = null;
     const seaLinkPts = (b1, b2, immediate) => {

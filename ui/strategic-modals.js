@@ -1220,6 +1220,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     // 単位で共有し、実配送と同じ gross（契約量、無ければ上限）で見積もる
     // （満杯港偏在時の表示ずれと再描画コストの是正。2026-12-24監査）
     const importBlockadeByRk = {};
+    const tradeArrivalCache = new Map(); // 到達率結果は陣営ごとに1回だけ引く（軽量化2026-12-29）
     const cards = Object.values(world.STRATEGIC_FACTION_PROFILES || {}).map((fp) => {
       const isPlayer = fp.code === playerSide, isAlly = !isPlayer && isFriendlyOwner(fp.code, playerSide), atWar = api.areFactionsAtWar(fp.code, playerSide, dInfo.year, dInfo.month);
       const rel = isPlayer ? '<span style="color:#60a5fa;">[自国・青]</span>' : isAlly ? '<span style="color:#4ade80;">[同盟・緑]</span>' : atWar ? '<span style="color:#f87171;">[交戦・赤]</span>' : '<span style="color:#facc15;">[非交戦・黄]</span>';
@@ -1232,8 +1233,8 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         const pool = api.getTradePoolInfo ? api.getTradePoolInfo(strategicState, fp.code, rk) : null;
         const gross = cur > 0 ? cur : cap;
         const importKey = `${rk}|${gross}`;
-        if (!(importKey in importBlockadeByRk)) importBlockadeByRk[importKey] = api.tradeImportBlockadeInfo ? api.tradeImportBlockadeInfo(strategicState, playerSide, rk, gross) : null;
-        const blockade = api.tradeBlockadeInfo ? api.tradeBlockadeInfo(strategicState, playerSide, fp.code, rk, gross, importBlockadeByRk[importKey]) : null;
+        if (!(importKey in importBlockadeByRk)) importBlockadeByRk[importKey] = api.tradeImportBlockadeInfo ? api.tradeImportBlockadeInfo(strategicState, playerSide, rk, gross, tradeArrivalCache) : null;
+        const blockade = api.tradeBlockadeInfo ? api.tradeBlockadeInfo(strategicState, playerSide, fp.code, rk, gross, importBlockadeByRk[importKey], tradeArrivalCache) : null;
         const blockadeText = blockade && blockade.factor < 0.97
           ? ` <span style="color:#fbbf24;">港湾封鎖・荒天で到着推定約${Math.round(blockade.factor * 100)}%${blockade.worstSide === 'export' ? '（積出港側）' : ''}${blockade.worst?.cause ? `（主因: ${blockade.worst.cause}）` : ''}</span>` : '';
         const poolText = cap <= 0 ? ' <span style="color:#fca5a5;">経路遮断・輸入不可</span>'

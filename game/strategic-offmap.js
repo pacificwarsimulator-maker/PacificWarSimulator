@@ -570,7 +570,7 @@
         job.daysLeft = Math.max(0, job.daysLeft - days * rate);
         if (job.daysLeft <= 0) {
           job.phase = 'transit';
-          job.transitTotalDays = ukOffmapTransitDays(st, ukOffmapArrivalPort(st));
+          job.transitTotalDays = ukOffmapTransitDays(st, arrivalInfo.port); // 到着港は先頭で1回だけ求める（軽量化2026-12-29）
           job.daysLeft = job.transitTotalDays;
         }
         remaining.push(job);
@@ -597,7 +597,7 @@
         job.waitingShipping = true;
       }
       if (job.daysLeft <= 0) {
-        let port = ukOffmapArrivalPort(st);
+        let port = arrivalInfo.port; // 到着で増えるのは停泊艦・備蓄のみで到達率入力は変わらない（軽量化2026-12-29）
         // 河川艦艇の現地組立配備: 指定先が無効なら最寄りの自軍・同盟
         // 河川港／組立港へ振替え、無ければ沖合待機（消滅しない）。
         if (job.kind === 'ship' && (job.riverDeployBaseId || job.riverDeployMissing)) {

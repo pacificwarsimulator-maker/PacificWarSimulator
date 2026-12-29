@@ -1749,6 +1749,109 @@ try {
     && Object.keys(globalThis.SolomonSeaRouteNm).length === 476
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
+  // ウェイポイント焼き込み（軽量化2026-12-29）: sea/ferry456辺の辞書順方向＋
+  // 逆方向不一致6辺の逆方向エントリを持ち、両方向とも表の値（反転導出含む）と
+  // 完全一致する。表を読んだ状態の buildSeaWaypoints は表そのものを返すため、
+  // 鮮度検証は焼き込み・キャッシュを使わない再計算口と比べる（監査2026-12-29。
+  // ゲート・海岸線変更後の再生成忘れをスモークでも検出する）
+  check('海路是正: ウェイポイント焼き込み462件が両方向とも再計算と完全一致する',
+    (() => {
+      const table = globalThis.SolomonSeaRouteWaypoints || {};
+      const keys = Object.keys(table);
+      if (keys.length !== 462) return false;
+      const revKeys = keys.filter((k) => { const [x, y] = k.split('|'); return x > y; });
+      if (revKeys.length !== 6) return false;
+      const wp = (x, y) => globalThis.SolomonSeaRoute._auditComputeSeaWaypoints(
+        [byId.get(x).lat, byId.get(x).lon], [byId.get(y).lat, byId.get(y).lon]);
+      return keys.every((k) => {
+        const [x, y] = k.split('|');
+        const pts = table[k];
+        const polyNm = Math.round(pts.reduce((acc, q, i) => (i
+          ? acc + api.calcNauticalMiles(pts[i - 1][0], pts[i - 1][1], q[0], q[1]) : acc), 0));
+        return byId.get(x) && byId.get(y)
+          && pts[0][0] === byId.get(x).lat && pts[0][1] === byId.get(x).lon
+          && pts[pts.length - 1][0] === byId.get(y).lat && pts[pts.length - 1][1] === byId.get(y).lon
+          && (x > y || polyNm === globalThis.SolomonSeaRouteNm[k])
+          && JSON.stringify(wp(x, y)) === JSON.stringify(pts.slice(1));
+      }) && [...edges.entries()].filter(([, r]) => (r.kind || 'sea') !== 'river')
+        .every(([k]) => {
+          const [x, y] = k.split('|');
+          const expected = table[`${y}|${x}`]
+            ? table[`${y}|${x}`].slice(1)
+            : [...table[k].slice(1, -1)].reverse().concat([[byId.get(x).lat, byId.get(x).lon]]);
+          return JSON.stringify(wp(y, x)) === JSON.stringify(expected);
+        });
+    })(),
+    JSON.stringify(Object.keys(globalThis.SolomonSeaRouteWaypoints || {}).length));
+  // 補給到達率の平時キャッシュ（軽量化2026-12-29）: 平時は同一結果を返し、
+  // 開戦したら満額キャッシュへ戻らず通常経路（辺あり）へ切り替わる
+  check('軽量化: 平時満額キャッシュ再利用と開戦時の切替',
+    (() => {
+      const h = globalThis.SolomonHistorical;
+      const stP = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      h.ensureHistoricalSystems(stP);
+      const a1 = h.seaSupplyArrival(stP, 'JP');
+      const a2 = h.seaSupplyArrival(stP, 'JP');
+      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 374) return false;
+      // 拠点数が同じままIDが置換されても古い平時結果を返さない（監査2026-12-29）
+      const guamP = stP.bases.find((b) => b.id === 'guam');
+      guamP.id = 'guam_renamed';
+      const aRenamed = h.seaSupplyArrival(stP, 'JP');
+      if (aRenamed === a1 || !aRenamed.byBase.guam_renamed || aRenamed.byBase.guam) return false;
+      guamP.id = 'guam';
+      const pair = stP.historical.diplomacyPairs['JP-US'];
+      if (!pair) return false;
+      pair.war = true; pair.alignment = 'hostile';
+      const a3 = h.seaSupplyArrival(stP, 'JP');
+      return a3 !== a1 && a3.edges.length > 0;
+    })());
+  // intel署名の粗粒度化（軽量化2026-12-29）: 鮮度内のintel更新では再計算せず、
+  // 鮮度切れで既知判定が反転したら再計算する（主因ラベルの鮮度を守る）
+  check('軽量化: intel鮮度内の更新は再計算せず鮮度切れで再計算する',
+    (() => {
+      const h = globalThis.SolomonHistorical;
+      const stW = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      h.ensureHistoricalSystems(stW);
+      stW.currentTurn = 100;
+      const pair = stW.historical.diplomacyPairs['JP-US'];
+      pair.war = true; pair.alignment = 'hostile';
+      const guam = stW.bases.find((b) => b.id === 'guam');
+      guam.intel = { JP: { everInspected: true, lastTurn: 98 } };
+      const r1 = h.seaSupplyArrival(stW, 'JP');
+      guam.intel.JP.lastTurn = 100;
+      const r2 = h.seaSupplyArrival(stW, 'JP');
+      if (r1 !== r2) return false;
+      guam.intel.JP.lastTurn = 95; // 鮮度5ターン境界（既知のまま）
+      if (h.seaSupplyArrival(stW, 'JP') !== r1) return false;
+      guam.intel.JP.lastTurn = 94; // 鮮度6ターンで既知判定が反転
+      const r3 = h.seaSupplyArrival(stW, 'JP');
+      return r3 !== r1;
+    })());
+  // 船団署名（監査2026-12-29）: 停泊中の定期輸送艦隊の輸送船が沈むと、
+  // 艦隊署名（停泊中除外）では拾えないため船団側の真偽値で再計算する
+  check('軽量化: 停泊中船団の輸送船沈没で到達率を再計算する',
+    (() => {
+      const h = globalThis.SolomonHistorical;
+      const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      h.ensureHistoricalSystems(stC);
+      stC.currentTurn = 100;
+      const pair = stC.historical.diplomacyPairs['JP-US'];
+      pair.war = true; pair.alignment = 'hostile';
+      const tpKey = Object.keys(globalThis.SolomonShips.SHIP_CLASSES)
+        .find((k) => globalThis.SolomonShips.SHIP_CLASSES[k].role === 'TP');
+      if (!tpKey) return false;
+      stC.fleets = [...(stC.fleets || []),
+        { id: 'audit-convoy-fleet', owner: 'JP', dockedBaseId: 'tokyo', mission: 'transport',
+          lat: 35.7, lon: 139.8, ships: [{ classKey: tpKey, sunk: false }] }];
+      stC.autoConvoys = [...(stC.autoConvoys || []),
+        { id: 'audit-convoy', active: true, suspended: false, owner: 'JP',
+          fromBaseId: 'tokyo', toBaseId: 'osaka', pathNodeIds: ['tokyo', 'osaka'],
+          fleetId: 'audit-convoy-fleet' }];
+      const c1 = h.seaSupplyArrival(stC, 'JP');
+      if (h.seaSupplyArrival(stC, 'JP') !== c1) return false;
+      stC.fleets.find((f) => f.id === 'audit-convoy-fleet').ships[0].sunk = true;
+      return h.seaSupplyArrival(stC, 'JP') !== c1;
+    })());
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
     st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0 || b.id === 'fairbanks') /* フェアバンクスは下流拠点なしの河川港2026-12-26 */
     && ['jiujiang', 'xiangyang', 'jiamusi', 'blagoveshchensk', 'heihe', 'mandalay', 'phnom_penh', 'yenangyaung', 'kalewa']

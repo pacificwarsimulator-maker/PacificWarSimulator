@@ -2179,7 +2179,22 @@ transitEnemyMax:0.35,transitEnemyMin:0.10,transitNeutral:0.6,
 sourceHomeland:1.0,sourceMajorPort:0.85,sourceFallback:0.8,
 replenishBase:0.45,replenishSens:0.55,isolatedRate:0.35};
 const seaBlockadeCache=new WeakMap();
+const seaBlockadePeaceCache=new WeakMap(); // 平時満額結果（状態×陣営、拠点数で検証）
 const seaBlockadeEdgeHashCache=new WeakMap(); // 辺構成ハッシュ（状態ごとに1回だけ計算）
+// 署名の文字列混合係数キャッシュ（軽量化2026-12-29）: mixStr の逐次混合
+// sig=sig*31+c（各文字）→sig*31+len は、sig*31^(len+1)+add と数学的に
+// 同値（mod 2^32）なため、文字列ごとに {pow,add} を1回だけ求めて再利用する。
+// 署名値そのものが従来と完全一致し、キャッシュ判定・結果は不変。
+const blockadeMixStrCache=new Map();
+function blockadeMixStrCoeff(t){
+let coeff=blockadeMixStrCache.get(t);
+if(!coeff){
+let poly=0;for(let i=0;i<t.length;i++)poly=(Math.imul(poly,31)+t.charCodeAt(i))>>>0;
+let pow=31;for(let i=0;i<t.length;i++)pow=Math.imul(pow,31);
+coeff={pow,add:(Math.imul(poly,31)+t.length)>>>0};
+if(blockadeMixStrCache.size>=8192)blockadeMixStrCache.clear();
+blockadeMixStrCache.set(t,coeff);}
+return coeff;}
 const seaBlockadeEdgeWxCache=new Map(); // 辺天候係数（端点＋評価日＋seedで陣営・呼び出しを跨いで共有）
 function blockadeNum(v){const n=Number(v);return Number.isFinite(n)?n:0;}
 // 署名・圧力計算で拠点ごとに呼ばれるため、Object.values/filter の
@@ -2217,14 +2232,26 @@ if(o!==side&&isWarPair(side,o,state))enemies.push(o);}
 // 平時早期終了（2026-12-24軽量化）: 交戦相手がいなければ封鎖は働かず
 // 全拠点満額。署名ハッシュ（全拠点・全艦船・全辺の走査）より前に返し、
 // 平時ターンの約4割を占めていた署名計算を避ける。交戦判定は毎回行うため
-// 開戦したターンは通常経路へ入り、満額が残ることはない。結果は呼び出し側で
-// 書き換えられない前提だが、念のため毎回新規オブジェクトを返す。
+// 開戦したターンは通常経路へ入り、満額が残ることはない。満額結果は
+// 状態×陣営でキャッシュし拠点数と拠点IDハッシュで検証する（軽量化2026-12-29、
+// 監査でID置換も検出するよう強化。戦時結果も従来から共有オブジェクトを返して
+// おり、呼び出し側は書き換えない前提）。
 if(!enemies.length){
+let peaceIdHash=0;
+for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
+const coeff=blockadeMixStrCoeff(String(b.id));
+peaceIdHash=(Math.imul(peaceIdHash,coeff.pow)+coeff.add)>>>0;}
+let peacePerState=seaBlockadePeaceCache.get(state);
+if(!peacePerState){peacePerState=new Map();seaBlockadePeaceCache.set(state,peacePerState);}
+const peaceCached=peacePerState.get(side);
+if(peaceCached&&peaceCached.baseCount===baseCount&&peaceCached.idHash===peaceIdHash)return peaceCached.result;
 const byBase={};const seen=new Set();
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];
 if(!b||!b.id||seen.has(b.id))continue;seen.add(b.id);
 byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,approachCause:''};}
-return {byBase,edges:[],side};}
+const peaceResult={byBase,edges:[],side};
+peacePerState.set(side,{baseCount,idHash:peaceIdHash,result:peaceResult});
+return peaceResult;}
 const allySet=new Set([side]),enemySet=new Set(enemies);
 {const owners=new Set();
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(b&&b.id)owners.add(effOwner(b));}
@@ -2240,7 +2267,8 @@ for(const o of owners)if(o&&o!==side&&isAlliedPair(o,side,state))allySet.add(o);
 let sigHash=((state.currentTurn||0)*2654435761+(state.eraYear||1935)*100+(state.eraMonth||1))>>>0;
 const mix=(n)=>{sigHash=((sigHash*31)+(n|0))>>>0;};
 const mixStr=(s)=>{const t=typeof s==='string'?s:String(s||'');
-for(let i=0;i<t.length;i++)mix(t.charCodeAt(i));mix(t.length);};
+const coeff=blockadeMixStrCoeff(t);
+sigHash=(Math.imul(sigHash,coeff.pow)+coeff.add)>>>0;};
 for(let i=0;i<enemies.length;i++)mixStr(enemies[i]);
 const allySorted=[...allySet].sort();
 for(let i=0;i<allySorted.length;i++)mixStr(allySorted[i]);
@@ -2259,19 +2287,34 @@ const wxSeed=global.SolomonWeather?.normalizeSeed?.(state.weatherSeed)??20261223
 mix(wxYear*372+wxMonth*31+wxDay);
 mix(wxSeed);
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
-mixStr(effOwner(b));mix(blockadeNum(b.airbaseLv)*16+blockadeNum(b.portLv)*4+blockadeNum(b.fortLevel));
+mixStr(effOwner(b));
+// 施設Lvは合算すると相殺変更（air2/port0→air1/port4等）で決定的に衝突するため分けて混ぜる（監査2026-12-29）
+mix(blockadeNum(b.airbaseLv));mix(blockadeNum(b.portLv));mix(blockadeNum(b.fortLevel));
 mix(Math.round(blockadeAirCount(b)/5));mix(Math.round(blockadeMen(b)/500));
-mix(blockadeNum(b.industry?.militaryFactory));mix(b.riverPort?1:0);mix(b.intel?.[side]?.everInspected?1:0);mix(b.intel?.[side]?.lastTurn||0);}
+mix((b.industry?.militaryFactory||0)>0?1:0);mix(b.riverPort?1:0);
+// intelは主因ラベルの既知判定（鮮度5ターン以内）だけに効くため、真偽値だけを
+// 署名へ入れる（軽量化2026-12-29。intel記録のたびの全面再計算を避け、鮮度切れで
+// 真偽が反転するターンは署名が変わる。軍需工場数も補給源判定は有無だけ）
+{const snap=b.intel?.[side];const last=Number(snap?.lastTurn)||0;
+const age=global.SolomonLogistics?.intelAgeTurns?global.SolomonLogistics.intelAgeTurns(last,state.currentTurn||1):Infinity;
+mix(snap?.everInspected&&last>0&&last<=(state.currentTurn||1)&&age<=5?1:0);}}
 // 辺の種別・via・接続も署名に含める（移行再適用や動的変更で古い封鎖結果を返さない）。
 // 辺構成は通常不変のため状態ごとに1回だけハッシュ化し、辺数が変わったら再計算する。
 {let edgeCount=0,edgeSig=0;
+const edgeMixStr=(s)=>{const coeff=blockadeMixStrCoeff(typeof s==='string'?s:String(s||''));
+edgeSig=(Math.imul(edgeSig,coeff.pow)+coeff.add)>>>0;};
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
+edgeMixStr(b.id);
 const routes=b.routes||[],landRoutes=b.landRoutes||[];
 edgeCount+=routes.length+landRoutes.length;
+// 行き先・陸路名・開通年も検証に含める（監査2026-12-29。従来は種別頭文字等だけで
+// 行き先変更を検出できなかった。河川via座標の変更だけは依然検出対象外）
 for(let j=0;j<routes.length;j++){const r=routes[j];
+edgeMixStr(r.to);
 edgeSig=((edgeSig*31)+(r.kind?.charCodeAt(0)||0)+(r.seaSegment?7:0)+(r.riverClass?.charCodeAt(0)||0))>>>0;}
 for(let j=0;j<landRoutes.length;j++){const lr=landRoutes[j];
-edgeSig=((edgeSig*31)+String(lr.name||'').length+(lr.name?.charCodeAt(0)||0))>>>0;}}
+edgeMixStr(lr.to);edgeMixStr(lr.name||'');
+edgeSig=((edgeSig*31)+blockadeNum(lr.openedYear))>>>0;}}
 const cachedEdge=seaBlockadeEdgeHashCache.get(state);
 if(cachedEdge&&cachedEdge.edgeCount===edgeCount&&cachedEdge.baseCount===baseCount&&cachedEdge.edgeSig===edgeSig)mix(cachedEdge.hash);
 else{let eh=0;const emix=(n)=>{eh=((eh*31)+(n|0))>>>0;};
@@ -2290,7 +2333,11 @@ emixStr(lr.to);emix(blockadeNum(lr.openedYear));emixStr(lr.name||'');}}
 seaBlockadeEdgeHashCache.set(state,{edgeCount,baseCount,edgeSig,hash:eh});mix(eh);}}
 {const fleetList=Array.isArray(state.fleets)?state.fleets:[];
 for(let i=0;i<fleetList.length;i++){const f=fleetList[i];if(!f||f.dockedBaseId)continue;
-mixStr(f.owner);mixStr(f.mission||'patrol');mix(f.intel?.[side]?.visible?1:0);mix(f.intel?.[side]?.detailLevel||0);
+mixStr(f.owner);mixStr(f.mission||'patrol');
+// 艦隊intelも潜水艦名指しの真偽値だけに効くため真偽値だけを署名へ入れる
+// （推定内訳の変化も拾えるようになる。軽量化2026-12-29）
+mix(f.intel?.[side]?.visible&&(f.intel?.[side]?.detailLevel||0)>=2
+&&(f.intel?.[side]?.estimatedRoles||'').includes('潜水')?1:0);
 // 位置は0.1度刻み（河川封鎖の45nm境界を跨ぐ移動を同ターンで拾うため。
 // 旧0.5度刻みでは境界跨ぎが署名に現れず古い到達率を返し得た）
 mix(Math.round(blockadeNum(f.lat)*100));mix(Math.round(blockadeNum(f.lon)*100));
@@ -2298,10 +2345,20 @@ const ships=f.ships||[];
 for(let j=0;j<ships.length;j++){const sh=ships[j];
 if(sh&&!sh.sunk&&!sh.repairJob&&!sh.refitJob)mixStr(sh.classKey);}}}
 {const convoys=Array.isArray(state.autoConvoys)?state.autoConvoys:[];
+const fleetById=new Map();
+const fleetListAll=Array.isArray(state.fleets)?state.fleets:[];
+for(let i=0;i<fleetListAll.length;i++)if(fleetListAll[i]?.id)fleetById.set(fleetListAll[i].id,fleetListAll[i]);
 for(let i=0;i<convoys.length;i++){const ac=convoys[i];
 if(ac&&ac.active&&!ac.suspended){mixStr(ac.owner);mixStr(ac.fromBaseId);mixStr(ac.toBaseId);
 const nodes=ac.pathNodeIds||[];
-for(let j=0;j<nodes.length;j++)mixStr(nodes[j]);}}}
+for(let j=0;j<nodes.length;j++)mixStr(nodes[j]);
+// 護衛加算は船団艦隊に輸送船が生存しているかで決まるが、停泊中艦隊は艦隊署名から
+// 除外されるため、fleetIdと輸送船生存の真偽値をここで混ぜる（監査2026-12-29。
+// 停泊中の空襲沈没・切り離しで古い護衛加算が残る欠陥の修正）
+mixStr(ac.fleetId||'');
+const convoyFleet=fleetById.get(ac.fleetId);
+mix(convoyFleet&&(convoyFleet.ships||[]).some(sh=>sh&&!sh.sunk
+&&['TP','AO','LSV','APD','AF'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role))?1:0);}}}
 {const railways=state.historical?.railways||{};
 for(const k in railways)if(Object.hasOwn(railways,k))
 mix(Math.round(blockadeNum(railways[k]?.condition??100)/5));}
@@ -3629,7 +3686,7 @@ if(h.flags?.dalstroyGold)f*=1.03;
 const fairbanksHeld=(state?.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
 if(h.flags?.alsibRoute&&fairbanksHeld&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06;
 return Math.min(1.10,f);}
-function replenishmentSupplyFactor(state,base,unit){
+function replenishmentSupplyFactor(state,base,unit,arrivalRateOverride=null){
 const owner=unit?.owner||base?.owner;
 const prof=EQUIPMENT_FILL_BALANCE.replenishment[owner]||{shippingSensitivity:0.6};
 const h=state?.historical?.shipping?state.historical:ensureHistoricalSystems(state);
@@ -3673,7 +3730,7 @@ factor*=offmapNorthSupplyFactor(state,owner); // 判断13: ダリストロイ金
 const order=unit?.operationOrder||'defense';
 factor*=EQUIPMENT_FILL_BALANCE.frontlineOrderMul[order]??1;
 // 封鎖: 拠点の補給到達率を感応度付きで掛ける（孤立拠点は補充も細る）
-const arrivalRate=base?supplyArrivalRate(state,owner,base.id):1;
+const arrivalRate=arrivalRateOverride!=null?arrivalRateOverride:(base?supplyArrivalRate(state,owner,base.id):1);
 factor*=SEA_BLOCKADE_BALANCE.replenishBase+SEA_BLOCKADE_BALANCE.replenishSens*arrivalRate;
 return {factor:clamp(factor,0.08,1.5),rear,shippingRatio,rawShipping,arrivalRate};}
 function processGarrisonGrowth(state,logs=[]){
@@ -3856,8 +3913,15 @@ if((unit.owner!==base.owner&&!isAlliedPair(unit.owner,base.owner,state)&&base.ac
  const types=global.SolomonGround?.GROUND_WEAPON_TYPES||{};
  list.sort((a,b)=>(a.fill+a.eqFill)-(b.fill+b.eqFill));
  let totalAdded=0,totalEquip=0;
+ // 到達率表は陣営ごとに1回だけ引く（軽量化2026-12-29）。補充で変わる署名入力は
+ // 兵員数だけで、守備数は敵所有拠点の圧力にしか効かないため、自軍・同盟・中立
+ // 拠点の部隊では結果不変。敵所有拠点（使用権駐留）の部隊が混ざる陣営だけ
+ // 従来どおり部隊ごとに引く。
+ const arrivalByBase=list.some(({base})=>base&&isWarPair(owner,base.owner,state))
+ ?null:(seaSupplyArrival(state,owner)?.byBase||{});
  for(const {unit,base,target,fillGoal} of list){
- const supply=replenishmentSupplyFactor(state,base,unit);
+ const supply=replenishmentSupplyFactor(state,base,unit,
+ arrivalByBase?(arrivalByBase[base?.id]?.rate??1):null);
  const refitMul=supply.rear?EQUIPMENT_FILL_BALANCE.refitManpowerMul:1;
  // 人的補充（供給係数と後方再編成で部隊あたり上限が変わる）
  if(throughput>0&&(mob.manpower||0)>0){

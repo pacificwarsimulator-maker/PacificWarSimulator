@@ -396,12 +396,23 @@
     if (resourceKey === 'machineTools') return (ind.militaryFactory || 0) * 2000 + (ind.civilianFactory || 0) * 800 + port * 100;
     return b.maxStock?.[resourceKey] || 0;
   }
-  function tradeImportBlockadeInfo(strategicState, owner, resourceKey, gross = 0) {
+  // 到達率結果の陣営別キャッシュ（軽量化2026-12-29）: 契約・表示のループで
+  // 同じ陣営の署名計算を繰り返さない。評価中に到達率の入力は変わらない
+  // 前提で呼び出し側が Map を渡す（未指定時は従来どおり都度引く）。
+  // キーは陣営コードのみのため、Map は1回の評価区間専用とし、ターン・状態を
+  // 跨いで使い回さないこと（監査2026-12-29）。
+  function arrivalBySide(strategicState, side, arrivalCache) {
     const hist = global.SolomonHistorical;
+    if (!hist?.seaSupplyArrival) return null;
+    if (!arrivalCache) return hist.seaSupplyArrival(strategicState, side);
+    if (!arrivalCache.has(side)) arrivalCache.set(side, hist.seaSupplyArrival(strategicState, side));
+    return arrivalCache.get(side);
+  }
+  function tradeImportBlockadeInfo(strategicState, owner, resourceKey, gross = 0, arrivalCache = null) {
     // 港ごとに portApproachInfo を呼ぶと封鎖キャッシュ署名（全拠点・全艦隊走査）を
     // 港数だけ再計算する（外交画面は貿易行48件分呼ぶため描画が重くなる）。
     // 到達率表を1回だけ引いて港ごとの接近率を読む（2026-12-24監査）。
-    const arrival = hist?.seaSupplyArrival ? hist.seaSupplyArrival(strategicState, owner) : null;
+    const arrival = arrivalBySide(strategicState, owner, arrivalCache);
     const ports = (strategicState.bases || [])
       .filter((b) => b.owner === owner && !b.riverPort && (b.portLv || 0) >= 3)
       .map((b) => {
@@ -428,12 +439,12 @@
   // 地図内積出港を通らないため、地図外比率の分だけ効きを弱める。
   // 感応度は受け入れ側と同じ半分（船腹係数で商船損耗を既に数える）。
   // 輸出枠在庫の補充側へは重ねて効かせない（二重計上回避）。
-  function tradeExportBlockadeInfo(strategicState, owner, partner, resourceKey) {
+  function tradeExportBlockadeInfo(strategicState, owner, partner, resourceKey, arrivalCache = null) {
     const hist = global.SolomonHistorical;
     const offmap = OFFMAP_SHARE[partner] ?? 0.3;
     if (offmap >= 1 || !hist?.seaSupplyArrival) return { factor: 1, ports: [], worst: null, approachRate: 1 };
-    const ownerArrival = hist.seaSupplyArrival(strategicState, owner);
-    const partnerArrival = partner === owner ? ownerArrival : hist.seaSupplyArrival(strategicState, partner);
+    const ownerArrival = arrivalBySide(strategicState, owner, arrivalCache);
+    const partnerArrival = partner === owner ? ownerArrival : arrivalBySide(strategicState, partner, arrivalCache);
     // 積出港はLv2以上（タラカン等の油田港・満州の安東／営口はLv2で、
     // Lv3条件では積出港が無い相手国が常時満額になる。2026-12-24監査）
     const ports = (strategicState.bases || [])
@@ -460,9 +471,9 @@
     return { factor, ports, worst: worst && worst.approachRate < 0.99 ? worst : null, approachRate };
   }
   // 受け入れ側×積出側の合算（配送・表示の正本）。主因は効きの大きい側。
-  function tradeBlockadeInfo(strategicState, owner, partner, resourceKey, gross = 0, importInfoOverride = null) {
-    const importInfo = importInfoOverride || tradeImportBlockadeInfo(strategicState, owner, resourceKey, gross);
-    const exportInfo = tradeExportBlockadeInfo(strategicState, owner, partner, resourceKey);
+  function tradeBlockadeInfo(strategicState, owner, partner, resourceKey, gross = 0, importInfoOverride = null, arrivalCache = null) {
+    const importInfo = importInfoOverride || tradeImportBlockadeInfo(strategicState, owner, resourceKey, gross, arrivalCache);
+    const exportInfo = tradeExportBlockadeInfo(strategicState, owner, partner, resourceKey, arrivalCache);
     const factor = importInfo.factor * exportInfo.factor;
     const exportWorse = (1 - exportInfo.factor) > (1 - importInfo.factor);
     return {
@@ -519,13 +530,16 @@
         }
       }
     });
-    // 第2パス: 輸出枠在庫残量で制限して配送する
+    // 第2パス: 輸出枠在庫残量で制限して配送する。配送で変わるのは在庫のみで
+    // 到達率の入力（所有・施設・艦隊・船団・鉄道）は変わらないため、到達率結果は
+    // 陣営ごとに1回だけ引く（軽量化2026-12-29）
+    const arrivalCache = new Map();
     plans.forEach(({ c, desired }) => {
       const pool = pools?.[c.partner]?.[c.resourceKey];
       const gross = pool ? Math.min(desired, Math.floor(pool.stock)) : desired;
       // 港ごと封鎖減衰（受け入れ側×積出側）: 届かなかった分は輸出枠在庫を
       // 消費せずプールへ残す
-      const blockade = tradeBlockadeInfo(strategicState, c.owner, c.partner, c.resourceKey, gross);
+      const blockade = tradeBlockadeInfo(strategicState, c.owner, c.partner, c.resourceKey, gross, null, arrivalCache);
       const delivered = Math.round(gross * blockade.factor);
       const blocked = Math.max(0, gross - delivered);
       if (pool) {

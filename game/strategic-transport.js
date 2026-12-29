@@ -1019,12 +1019,22 @@
   // 航路辺通過率の積（封鎖第2段階接続）。宛先到達率ではなく辺の積で
   // 減衰させる（補給源係数の二重計上回避）。並行水運陸路辺は河川辺と
   // 同じ艦隊圧を受けるため重ねて掛けない。
+  // 辺通過率マップは到達率結果オブジェクトごとに1回だけ作る（軽量化2026-12-29。
+  // 従来は船団の区間ごとに全辺約500件のMapを再構築していた。同端点の複数辺は
+  // 従来どおり後勝ちで畳むため結果は不変）
+  const convoyPassMapCache = new WeakMap();
   function convoyLegPass(strategicState, fleet, leg) {
     const hist = global.SolomonHistorical;
     if (!hist?.seaSupplyArrival || !leg?.edges?.length) return 1;
     const arrival = hist.seaSupplyArrival(strategicState, fleet.owner);
     if (!arrival?.edges?.length) return 1; // 交戦相手なしは満額
-    const passByPair = new Map(arrival.edges.map((e) => [convoyPairKey(e.from, e.to), e.pass]));
+    let passCache = convoyPassMapCache.get(arrival);
+    if (!passCache || passCache.edges !== arrival.edges) {
+      passCache = { edges: arrival.edges,
+        map: new Map(arrival.edges.map((e) => [convoyPairKey(e.from, e.to), e.pass])) };
+      convoyPassMapCache.set(arrival, passCache);
+    }
+    const passByPair = passCache.map;
     let pass = 1;
     leg.edges.forEach((e) => {
       const p = passByPair.get(convoyPairKey(e.fromId, e.toId));

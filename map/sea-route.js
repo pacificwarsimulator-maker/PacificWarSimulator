@@ -740,10 +740,40 @@
   // 採用結果は入力座標の完全一致キーでキャッシュする（片方向キャッシュが効いても
   // 毎回スコア計算の線分走査が走っていた分を省く。返り値はコピーで従来どおり）
   const routePairCache=new Map();
-  function buildSeaWaypoints(start,end){
-    const key=start[0]+','+start[1]+'|'+end[0]+','+end[1];
-    const cached=routePairCache.get(key);
-    if(cached)return cached.map(p=>p.slice());
+  // sea/ferry辺のウェイポイント焼き込み表（data/sea-route-waypoints.js、軽量化2026-12-29）。
+  // 値は生成時点の buildSeaWaypoints 出力そのものなので、拠点間辺の冷間生成
+  // （456辺で約1.6秒）を省いても描画・航行の結果は不変。逆方向が順方向の
+  // 反転と一致しない6辺は逆方向エントリを持ち、それ以外は反転で導出する。
+  // 表が未読込のページ（戦術画面）では従来どおり計算する。鮮度は
+  // tools/build-sea-route-nm.js --check が再計算と照合する。
+  let bakedIndex=null,bakedSource=null;
+  const bakedWaypoints=(key)=>{
+    const table=global.SolomonSeaRouteWaypoints;
+    if(!table||typeof table!=='object')return null;
+    if(bakedSource!==table){
+      bakedSource=table;bakedIndex=new Map();
+      const coordKey=(a,b)=>a[0]+','+a[1]+'|'+b[0]+','+b[1];
+      // 辞書順方向を先に登録し、逆方向エントリ（不一致6辺）で上書きする
+      const entries=Object.entries(table).sort(([x],[y])=>{
+        const xr=x.split('|'),yr=y.split('|');
+        return (xr[0]>xr[1]?1:0)-(yr[0]>yr[1]?1:0);});
+      for(const [,pts] of entries){
+        // 壊れたエントリ（null点・非数値）は例外にせず計算フォールバックへ回す（監査2026-12-29）
+        if(!Array.isArray(pts)||pts.length<2
+          ||!pts.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))continue;
+        const startPt=pts[0],endPt=pts[pts.length-1];
+        bakedIndex.set(coordKey(startPt,endPt),pts.slice(1));
+        const revKey=coordKey(endPt,startPt);
+        if(!bakedIndex.has(revKey)){
+          bakedIndex.set(revKey,[...pts.slice(1,-1)].reverse().concat([startPt]));
+        }
+      }
+    }
+    return bakedIndex.get(key)||null;
+  };
+  // 焼き込み表・キャッシュを使わない再計算（監査用。スモークが表の鮮度を
+  // 自己照合にならない形で検証するために使う。監査2026-12-29）
+  function computeSeaWaypoints(start,end){
     const fwd=buildSeaWaypointsOneWay(start,end);
     const revRaw=buildSeaWaypointsOneWay(end,start);
     const rev=revRaw.slice(0,-1).reverse(); rev.push([end[0],end[1]]);
@@ -751,11 +781,26 @@
       pts.forEach((q)=>{const info=segmentLand(prev,q,0.4,0.4);len+=info.len;land+=info.landLen;prev=q;});
       return len+land*10;};
     const chosen=score(rev)<score(fwd)-0.01?rev:fwd;
+    return chosen;
+  }
+  function buildSeaWaypoints(start,end){
+    const key=start[0]+','+start[1]+'|'+end[0]+','+end[1];
+    const cached=routePairCache.get(key);
+    if(cached)return cached.map(p=>p.slice());
+    const baked=bakedWaypoints(key);
+    if(baked){
+      const out=baked.map(p=>p.slice());
+      trimCache(routePairCache,4000);
+      routePairCache.set(key,out.map(p=>p.slice()));
+      return out;
+    }
+    const chosen=computeSeaWaypoints(start,end);
     trimCache(routePairCache,4000);
     routePairCache.set(key,chosen.map(p=>p.slice()));
     return chosen;
   }
   global.SolomonSeaRoute={isLand,segmentCrossesLand,segmentLand,buildSeaWaypoints,nearestSeaPoint,
+    _auditComputeSeaWaypoints:computeSeaWaypoints,
     // 監査用: コリドー・アプローチ経由点列（スモークで陸上横断を機械検証する）
     _auditCorridors:CORRIDORS.map(([x,y,via])=>({from:x,to:y,via:via.map(q=>q.slice())})),
     _auditApproaches:Object.entries(PORT_APPROACH).map(([k,v])=>({at:k,via:(Array.isArray(v[0])?v:[v]).map(q=>q.slice())})),

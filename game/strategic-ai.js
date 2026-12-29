@@ -1576,9 +1576,15 @@
   // 0.5＋0.5×接近率を作り、供給国の積出側係数（貿易の輸出側封鎖と共通）と
   // 合わせてクレジット蓄積へ掛ける。船腹係数とは別要因のため感応度は半分。
   // 原資消費量は変えず、届く頻度だけが細る。
-  function importBlockadeInfo(strategicState, side, supplier) {
+  function importBlockadeInfo(strategicState, side, supplier, arrivalCache = null) {
     const hist = global.SolomonHistorical;
-    const arrival = hist?.seaSupplyArrival ? hist.seaSupplyArrival(strategicState, side) : null;
+    // 到達率結果は供給国ループで共有する（軽量化2026-12-29。Map は1回の
+    // 評価区間専用で、ターン・状態を跨いで使い回さないこと）
+    let arrival = arrivalCache?.get(side);
+    if (!arrival) {
+      arrival = hist?.seaSupplyArrival ? hist.seaSupplyArrival(strategicState, side) : null;
+      if (arrivalCache && arrival) arrivalCache.set(side, arrival);
+    }
     const approachById = new Map();
     let wTotal = 0, wRate = 0;
     (strategicState.bases || []).forEach((b) => {
@@ -1599,7 +1605,7 @@
     });
     const recipientFactor = 0.5 + 0.5 * Math.max(0, Math.min(1, recipientApproach));
     const exportFactor = global.SolomonStrategicTrade?.tradeExportBlockadeInfo
-      ? global.SolomonStrategicTrade.tradeExportBlockadeInfo(strategicState, side, supplier, 'machineTools').factor : 1;
+      ? global.SolomonStrategicTrade.tradeExportBlockadeInfo(strategicState, side, supplier, 'machineTools', arrivalCache).factor : 1;
     return { factor: recipientFactor * exportFactor, recipientFactor, exportFactor, recipientApproach, approachById };
   }
   function runImportedReplenishment(strategicState, side) {
@@ -1640,7 +1646,8 @@
         || (ensureUkOffmap(strategicState)?.stock?.machineTools || 0) >= UK_OFFMAP.supplyAidMachineTools));
     // 供給国選択にも封鎖係数を効かせる（積出港が封鎖された供給国より
     // 安全な供給国を優先する。2026-12-24監査）
-    scored.forEach((x) => { x.blockade = importBlockadeInfo(strategicState, side, x.supplier); });
+    const importArrivalCache = new Map();
+    scored.forEach((x) => { x.blockade = importBlockadeInfo(strategicState, side, x.supplier, importArrivalCache); });
     scored.sort((a, b) => b.factor * b.blockade.factor - a.factor * a.blockade.factor);
     if (!scored.length) {
       const aidBlocked = suppliers.includes(playerSide)
@@ -4320,7 +4327,15 @@
       // 戦時は需要の大きい前線港（港1含む）へ都度輸送（片道）。距離で割り、
       // 近い小拠点が遠い大拠点に常に負ける／空の島が最優先になる両極端を避ける。
       // 既に航路のある宛先への重複作成はしない。
-      const arrivalOf = (b) => global.SolomonHistorical?.supplyArrivalRate?.(strategicState, side, b.id) ?? 1;
+      // 到達率表は港ごとに引かず1回だけ求める（軽量化2026-12-29。署名計算の
+      // 港数分再実行を避ける。評価中に状態は変わらないため結果は不変）
+      let arrivalTable = null;
+      const arrivalOf = (b) => {
+        if (!arrivalTable) {
+          arrivalTable = global.SolomonHistorical?.seaSupplyArrival?.(strategicState, side)?.byBase || {};
+        }
+        return arrivalTable[b.id]?.rate ?? 1;
+      };
       // 天候第2段階: 荒天方面の宛先は優先度を軽く下げる（航路作成は止めない。
       // 到達率側の天候と重なるため係数は控えめにする）。
       const wxDestFactor = (b) => 0.85 + 0.15 * (aiWeatherAt(strategicState, b.lat, b.lon).navMul ?? 1);
