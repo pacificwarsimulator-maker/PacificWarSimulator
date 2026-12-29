@@ -1102,8 +1102,8 @@ try {
 try {
   const ph = globalThis.SolomonPearlHarborMap;
   const sc = world.STRATEGIC_SCENARIOS.find((x) => x.id === 'short_1941_12_07_pearl_harbor');
-  check('真珠湾マップ: シナリオ枠は準備中（disabled）で1ターン5分・攻撃110分22ターン',
-    Boolean(sc) && sc.disabled === true && ph.SCENARIO.turnMinutes === 5
+  check('真珠湾マップ: シナリオ枠は選択可能で1ターン5分・攻撃110分22ターン',
+    Boolean(sc) && sc.disabled === false && sc.kind === 'short' && ph.SCENARIO.turnMinutes === 5
     && ph.SCENARIO.attackMinutes === 110 && ph.SCENARIO.attackTurns === 22
     && ph.SCENARIO.japaneseUnit.operateAircraft === 9 && ph.SCENARIO.japaneseUnit.displayAircraft === 3
     && ph.SCENARIO.waves[0].aircraft === 183 && ph.SCENARIO.waves[1].aircraft === 167
@@ -1148,8 +1148,8 @@ try {
     && ph.ENTRY_POINTS.some((e) => e.id === 'jp_northeast_approach')
     && ph.FEATURES.some((f) => f.id === 'wahiawa'));
   check('真珠湾マップ監査: 全27ターンと攻撃110分の関係がカード文面と一致する',
-    ph.SCENARIO.fullTurns === 27 && sc.badge.includes('全27ターン')
-    && sc.summary.includes('攻撃本体は約110分') && sc.summary.includes('全27ターン')
+    ph.SCENARIO.fullTurns === 27 && ph.SCENARIO.prologueTurns === 21 && ph.SCENARIO.midgetBoats === 5 && sc.badge.includes('甲標的21＋航空27ターン')
+    && sc.summary.includes('甲標的5隻の湾内侵入') && sc.summary.includes('攻撃本体は約110分') && sc.summary.includes('航空全27ターン')
     && ph.SCENARIO.waves[0].torpedoAircraft === 40
     && ph.SCENARIO.waves[0].aircraft + ph.SCENARIO.waves[1].aircraft === 350
     && mooring.vestal.torpedoReachable === true);
@@ -1157,6 +1157,132 @@ try {
     ph.featureAtPixel(px.x, px.y, 900, 700, view, 0)?.id === 'ford_island_nas'
     && ph.featureAtPixel(px.x + 5, px.y, 900, 700, view, 0) === null
     && Number.isFinite(ph.geoToPixel(ford.lat, ford.lon, 900, 700, { scale: NaN }).x));
+  // 次段階（2026-12-30）: 5分ターン換算・中隊行動・係留艦個別目標・即応度
+  const phs = globalThis.SolomonPearlHarborScenario;
+  const phState = phs.createState();
+  check('真珠湾次段階: 日本軍350機（第1波183・第2波167・雷撃40）を中隊9機以下で編成し小隊3機表示を持つ',
+    phState.units.reduce((sum, u) => sum + u.initialAircraft, 0) === 350
+    && phState.units.filter((u) => u.wave === 1).reduce((sum, u) => sum + u.initialAircraft, 0) === 183
+    && phState.units.filter((u) => u.wave === 2).reduce((sum, u) => sum + u.initialAircraft, 0) === 167
+    && phState.units.filter((u) => u.loadout === 'torpedo').reduce((sum, u) => sum + u.initialAircraft, 0) === 40
+    && phState.units.every((u) => u.initialAircraft <= 9
+      && u.flights.reduce((sum, f) => sum + f, 0) === u.initialAircraft
+      && u.flights.every((f) => f <= 3)));
+  check('真珠湾次段階: 5分ターン換算（時刻・移動・修理・兵装転換が実時間から導かれる）',
+    phs.clockForTurn(1) === '07:45' && phs.clockForTurn(27) === '09:55'
+    && phs.minutesToTurns(45) === 9 && phs.movementNm(180, 5) === 15
+    && phs.minutesToTurns(phs.TIME_RULES.repairMinutes.aircraftLight) > phs.FULL_TURNS
+    && phs.readinessForMinutes(-1).aaFactor < phs.readinessForMinutes(3).aaFactor
+    && phs.readinessForMinutes(15).aaFactor < phs.readinessForMinutes(60).aaFactor);
+  const torpUnit = phState.units.find((u) => u.role === 'torpedo');
+  const wave2Level = phState.units.find((u) => u.wave === 2 && u.role === 'level');
+  check('真珠湾次段階: 内側艦への雷撃と第2波雷撃は不可、外側艦への雷撃は可',
+    phs.issueOrder(phState, torpUnit.id, { targetId: 'maryland' }).ok === false
+    && phs.issueOrder(phState, torpUnit.id, { targetId: 'pennsylvania' }).ok === false
+    && phs.issueOrder(phState, torpUnit.id, { targetId: 'oklahoma' }).ok === true
+    && phs.issueOrder(phState, wave2Level.id, { loadout: 'torpedo', targetId: 'oklahoma' }).ok === false);
+  // 決定的RNGで全27ターンを回し、帰還・警報・密集解消・発進を確認する
+  let phSeed = 123456789;
+  const phRng = () => { phSeed = (phSeed * 1664525 + 1013904223) >>> 0; return phSeed / 4294967296; };
+  while (!phState.finished) phs.advanceTurn(phState, phRng);
+  const phSummary = phs.summary(phState);
+  check('真珠湾次段階: 全27ターンで警報成立・密集解消・米戦闘機発進・日本軍帰還まで進む',
+    phState.turn === 27 && phState.clock === '10:00' && phState.alertTurn != null
+    && phState.airfields.every((a) => a.denseParking === false)
+    && phSummary.airfields.reduce((sum, a) => sum + a.scrambled, 0) > 0
+    && phSummary.japanese.returned > 250
+    && phSummary.torpedo.launched > 0 && phSummary.ships.damaged.length > 0,
+    JSON.stringify(phSummary));
+  check('真珠湾次段階監査: seedで再現し、攻撃遅延でも警報が成立し、沈没艦は目標にできない',
+    (() => {
+      const run = () => { const x = phs.createState({ seed: 42 }); while (!x.finished) phs.advanceTurn(x); return JSON.stringify(phs.summary(x)); };
+      const delayed = phs.createState({ seed: 7 });
+      delayed.units.filter((u) => u.wave === 1).forEach((u) => phs.issueOrder(delayed, u.id, { attackTurn: 27 }));
+      while (delayed.phase === 'midget') phs.advanceTurn(delayed);
+      phs.advanceTurn(delayed); phs.advanceTurn(delayed);
+      const sunkState = phs.createState();
+      sunkState.ships.find((x) => x.id === 'oklahoma').status = 'sunk';
+      const torp2 = sunkState.units.find((u) => u.role === 'torpedo');
+      return run() === run() && delayed.alertTurn === 2
+        && delayed.units.filter((u) => u.wave === 1).every((u) => u.attackTurn <= 11)
+        && phs.issueOrder(sunkState, torp2.id, { targetId: 'oklahoma' }).ok === false;
+    })());
+  check('真珠湾甲標的: 06:00に5隻で開始し、内側艦目標は不可・姿勢指定は可、07:45に航空へ接続する',
+    (() => {
+      const st = phs.createState({ seed: 11 });
+      const startOk = st.phase === 'midget' && st.clock === '06:00' && st.midgets.length === 5
+        && st.midgets.every((m) => m.torpedoes === 2 && m.battery > 0)
+        && phs.MIDGET_TURNS === 21 && phs.clockForPrologueTurn(21) === '07:40';
+      const orderOk = phs.issueMidgetOrder(st, 'jp_midget_1', { targetId: 'maryland' }).ok === false
+        && phs.issueMidgetOrder(st, 'jp_midget_1', { targetId: 'pennsylvania' }).ok === false
+        && phs.issueMidgetOrder(st, 'jp_midget_1', { stance: 'cautious' }).ok === true
+        && phs.issueMidgetOrder(st, 'jp_midget_1', { stance: 'warp' }).ok === false;
+      let guard = 0;
+      while (st.phase === 'midget' && guard++ < 30) phs.advanceTurn(st);
+      return startOk && orderOk && st.phase === 'air' && st.clock === '07:45' && st.turn === 1
+        && phs.summary(st).midgets.length === 5;
+    })());
+  check('真珠湾甲標的: 射点到達で魚雷2本を発射して離脱へ移り、単発発覚では一般警報にならない',
+    (() => {
+      const st = phs.createState({ seed: 3, skipMidget: false });
+      const m = st.midgets[0];
+      const ship = st.ships.find((x) => x.id === m.targetId);
+      m.lat = ship.lat - 0.006; m.lon = ship.lon; m.enteredHarbor = true; m.status = 'inside';
+      phs.advanceTurn(st, () => 0.99);
+      const fired = m.torpedoes === 0 && m.status === 'escaping'
+        && st.stats.midgetTorpedoLaunched === 2;
+      const st2 = phs.createState({ seed: 3 });
+      st2.reportScore = 1;
+      while (st2.phase === 'midget') phs.advanceTurn(st2, () => 0.99);
+      return fired && st2.alertTurn === null && st2.phase === 'air';
+    })());
+  // 遊べる状態（2026-12-30）: 勝敗判定・ネバダ自動出港・戦略状態を作らない
+  check('真珠湾判定: 既定プレイ終了時に得点とランクが出て内訳が合計と一致する',
+    (() => {
+      const st3 = phs.createState({ seed: 19411207 });
+      let guard = 0;
+      while (!st3.finished && guard++ < 80) phs.advanceTurn(st3);
+      const j = phs.judge(st3);
+      const b = j.breakdown;
+      return st3.finished && ['大勝利', '勝利', '引き分け', '敗北'].includes(j.rank)
+        && Math.abs(j.score - (b.shipScore + b.airScore + b.channelScore + b.midgetScore + b.lossPenalty)) <= 2
+        && phs.summary(st3).judgment.score === j.score
+        && j.thresholds.great > j.thresholds.victory && j.thresholds.victory > j.thresholds.draw;
+    })());
+  check('真珠湾判定: 戦果ゼロは敗北水準、戦艦4隻沈没級は大勝利水準になる',
+    (() => {
+      const zero = phs.createState({ skipMidget: true });
+      const zeroJudge = phs.judge(zero);
+      const big = phs.createState({ skipMidget: true });
+      ['arizona', 'oklahoma', 'west_virginia', 'california', 'utah'].forEach((id) => {
+        big.ships.find((x) => x.id === id).status = 'sunk';
+      });
+      ['maryland', 'tennessee', 'pennsylvania', 'nevada'].forEach((id) => {
+        big.ships.find((x) => x.id === id).damage = 50;
+      });
+      big.airfields.forEach((a) => { a.destroyed = 35; a.damagedAircraft = 35; });
+      big.stats.japaneseLost = 29; big.stats.japaneseDamaged = 74;
+      return zeroJudge.rank === '敗北' && phs.judge(big).rank === '大勝利';
+    })());
+  check('真珠湾: ネバダは損傷が軽ければ第12ターン以降に自動で出港を試みる',
+    (() => {
+      const st4 = phs.createState({ skipMidget: true, seed: 5 });
+      st4.alertTurn = 2;
+      for (let t = 0; t < 13 && !st4.finished; t++) phs.advanceTurn(st4, () => 0.99);
+      const nev = st4.ships.find((x) => x.id === 'nevada');
+      return ['sortieing', 'escaped', 'grounded'].includes(nev.status)
+        && st4.log.some((e) => e.type === 'nevada_sortie');
+    })());
+  check('真珠湾: 戦略状態生成はショートシナリオを受けず1935年ロングへ落ちる',
+    world.createStrategicScenarioState('short_1941_12_07_pearl_harbor', 'JP').scenarioId === 'long_1935_01_01');
+  check('真珠湾次段階: ネバダ出港は即応度不足では不可、二重係留艦は常時不可',
+    (() => {
+      const st2 = phs.createState();
+      const early = phs.orderSortie(st2, 'nevada').ok === false;
+      const inner = phs.orderSortie(st2, 'maryland').ok === false;
+      st2.alertTurn = 1; st2.turn = 20;
+      return early && inner && phs.orderSortie(st2, 'nevada').ok === true;
+    })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
 };

@@ -140,3 +140,21 @@ push済み、本記録と同文書のpush結果追記は未push）と
   失敗した場合は再実行で切り分ける。
 - push後はmain先頭を読み戻して確認し、公開ページへの新バージョン配信と
   CI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-30）
+
+- コミット `5d989d3699900116b805f67049e7e173001c509a`（main、承認カード承認済み）。
+  メッセージ「真珠湾攻撃マップ バグチェック・歴史考証修正」。
+- push前にGitHub main先頭が `1bc629e` のままであることを確認し、競合なし。
+  push対象は9ファイル（本記録、真珠湾マップ実装記録のpush結果追記、`docs/README.md`、
+  `data/strategic-world.js`、`game/strategic-save.js`、`map/pearl-harbor-map.js`、
+  `tools/smoke/catalog-map.js`、`index.html`、`strategic.html`）。
+  `package-lock.json`・`node_modules`・WebP原本・内容不変のmanifest・SVG・
+  `.github/workflows/smoke-test.yml` は含めていない。
+- push直前にESLintクリーン（`eslint data game map ui tools`）と
+  スモーク全合格（「全て合格」、exit 0、約3分54秒、シード揺れなし）を再確認した。
+- push後、main先頭が `5d989d3` になっていることを読み戻して確認した。
+  新バージョンは `v=20261229-my8x7y5m`（両HTML一致）。
+- 公開ページは応答しスタート画面が表示されるが、取得コピーにバージョン文字列が
+  含まれないため新バージョン配信は未確認。CI緑化・実機目視も未確認。
+- 本節（push結果追記）のみ作業コピー側に未pushとして残る。次回pushに含める。

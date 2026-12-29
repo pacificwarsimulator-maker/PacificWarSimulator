@@ -4,7 +4,7 @@
   const shipApi = window.SolomonShips, airApi = window.SolomonAircraft, groundApi = window.SolomonGround, treeApi = window.SolomonTechTree;
   const stratAi = window.SolomonStrategicAI, ui = window.SolomonStrategicUI, cui = window.SolomonCommonUI;
   // wiki・図鑑・識別図譜（艦影）束は遅延読込のため必須ガードに入れない（ui/common.js のローダ経由で開く）
-  if (!api || !world || !smap || !stratAi || !ui || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers || !window.SolomonRng || !window.SolomonHistorical || !window.SolomonStrategicStockpile || !window.SolomonStrategicTrade || !window.SolomonStrategicTransport || !window.SolomonCoastline || !window.SolomonSeaRoute || !window.SolomonSeaRouteNm || !window.SolomonSeaRouteWaypoints || !window.SolomonWeather) {
+  if (!api || !world || !smap || !stratAi || !ui || !cui || !shipApi || !airApi || !groundApi || !treeApi || !window.SolomonStrategicEconomy || !window.SolomonTacticalBattle || !window.SolomonAirPanel || !window.SolomonMapHelpers || !window.SolomonRng || !window.SolomonHistorical || !window.SolomonStrategicStockpile || !window.SolomonStrategicTrade || !window.SolomonStrategicTransport || !window.SolomonCoastline || !window.SolomonSeaRoute || !window.SolomonSeaRouteNm || !window.SolomonSeaRouteWaypoints || !window.SolomonWeather || !window.SolomonPearlHarborUI) {
     window.__PWS_RENDER_BOOT_ERROR__?.('ゲームの読み込みに失敗しました。ページを再読み込みしてください。');
     return;
   }
@@ -361,6 +361,12 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
 
     $('btn-start-new-game').onclick = async () => {
       if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない
+      if (chosenScenarioId === 'short_1941_12_07_pearl_harbor') {
+        // 真珠湾は専用画面（甲標的侵入→航空攻撃→判定）。戦略状態・セーブには触れない
+        const opened = window.SolomonPearlHarborUI?.open({ onClose: () => renderScenarioCards() });
+        if (!opened) window.noticeDialog?.('真珠湾攻撃シナリオの読み込みに失敗しました。ページを再読み込みしてください。');
+        return;
+      }
       if (chosenScenarioId === 'short_1942_08_24') {
         newGameStartInProgress = true;
         try {

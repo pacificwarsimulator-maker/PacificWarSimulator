@@ -19,7 +19,7 @@ const solomonGlobals = Object.fromEntries([
   'SolomonTacticalTransition', 'SolomonAirStandingOrders', 'SolomonStrategicEconomy',
   'SolomonStrategicSave', 'SolomonStrategicStockpile', 'SolomonStrategicTrade', 'SolomonStrategicTransport',
   'SolomonStrategicOffmap', 'SolomonStrategicAIPersonality', 'SolomonStrategicAIImport', 'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonStrategicWorld', 'SolomonSeaRoute', 'SolomonMapHelpers', 'SolomonGeoData',
-  'SolomonStrategicMap', 'SolomonMap', 'SolomonPearlHarborMap', 'SolomonCommonUI', 'SolomonAirPanel',
+  'SolomonStrategicMap', 'SolomonMap', 'SolomonPearlHarborMap', 'SolomonPearlHarborScenario', 'SolomonPearlHarborUI', 'SolomonCommonUI', 'SolomonAirPanel',
   'SolomonTacticalBattle', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonCoastline', 'SolomonWiki',
   'SolomonShipParametricArt', 'SolomonWeaponEncyclopedia', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest',
   'SolomonSeaRouteNm', 'SolomonSeaRouteWaypoints', 'SolomonCoastlineHoles'

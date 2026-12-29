@@ -1,0 +1,511 @@
+(function (global) {
+  'use strict';
+  // 真珠湾攻撃ショートシナリオの操作画面（2026-12-30 遊べる状態）。
+  // スタート画面のシナリオ選択から開く全画面オーバーレイで、戦略画面の
+  // 状態・セーブには触れない。戦闘解決は game/pearl-harbor-scenario.js、
+  // 地理・描画は map/pearl-harbor-map.js が正本。
+  const SAVE_KEY = 'pacificwar_pearl_harbor_save';
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  const UNIT_STATUS = {
+    reserve: '待機', approaching: '進入中', attacking: '攻撃中',
+    returning: '帰還中', returned: '帰還完了', lost: '全滅'
+  };
+  const MIDGET_STATUS = {
+    approaching: '湾口接近中', inside: '湾内潜入中', escaping: '脱出中',
+    sunk: '撃沈', stranded: '座礁・行動不能', escaped: '脱出完了'
+  };
+  const SHIP_STATUS = {
+    moored: '係留中', drydock: '乾ドック内', sortieing: '出港中',
+    sunk: '沈没', capsized: '転覆', disabled: '使用不能',
+    grounded: '座礁', escaped: '湾外へ離脱'
+  };
+  const LOADOUT_BY_ROLE = {
+    fighter: ['strafe'],
+    dive: ['dive_bomb'],
+    torpedo: ['torpedo', 'level_bomb'],
+    level: ['level_ap', 'level_bomb']
+  };
+
+  let root = null; // オーバーレイ要素
+  let state = null;
+  let selectedUnitId = null;
+  let selectedTargetId = null;
+  let view = null;
+  let onCloseCallback = null;
+  let notice = '';
+
+  const phs = () => global.SolomonPearlHarborScenario;
+  const phm = () => global.SolomonPearlHarborMap;
+  const $ = (id) => (root ? root.querySelector(`#${id}`) : null);
+
+  function saveGame() {
+    if (!state) return;
+    try {
+      global.localStorage?.setItem(SAVE_KEY,
+        JSON.stringify({ version: 1, savedAt: Date.now(), state }));
+    } catch (e) { /* 保存失敗でもプレイは続ける */ }
+  }
+  function loadSaved() {
+    try {
+      const raw = global.localStorage?.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      const st = parsed && parsed.state;
+      if (!st || st.scenarioId !== 'short_1941_12_07_pearl_harbor'
+        || !Array.isArray(st.units) || !Array.isArray(st.ships)
+        || !Array.isArray(st.airfields) || !Array.isArray(st.midgets)) return null;
+      return st;
+    } catch (e) { return null; }
+  }
+  function clearSaved() {
+    try { global.localStorage?.removeItem(SAVE_KEY); } catch (e) { /* noop */ }
+  }
+
+  function targetName(targetId) {
+    const ship = state.ships.find((s) => s.id === targetId);
+    if (ship) return ship.name;
+    const field = state.airfields.find((a) => a.id === targetId);
+    return field ? field.name : targetId;
+  }
+  function phaseLabel() {
+    if (!state) return '';
+    if (state.finished) return '作戦終了（判定）';
+    if (state.phase === 'midget') {
+      return `甲標的湾内侵入 ${state.clock}（序盤 ${state.prologueTurn}/${phs().MIDGET_TURNS}ターン）`;
+    }
+    return `航空攻撃 ${state.clock}（第${state.turn}/${phs().FULL_TURNS}ターン）`;
+  }
+
+  function buildDom() {
+    root = document.createElement('div');
+    root.id = 'pearl-harbor-screen';
+    root.setAttribute('style',
+      'position:fixed;inset:0;z-index:65;background:#050f1a;color:#e8f4ff;'
+      + 'display:flex;flex-direction:column;font-size:12px;');
+    root.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:#0b1d30;border-bottom:1px solid #254e73;">
+        <div style="font-weight:bold;font-size:14px;color:#ffe58f;">1941年12月7日 — 真珠湾攻撃</div>
+        <div id="ph-phase" style="font-weight:bold;color:#7dd3fc;"></div>
+        <div id="ph-readiness" style="color:#a8c7e4;"></div>
+        <div id="ph-score" style="color:#ffd166;font-weight:bold;"></div>
+        <div style="flex:1;"></div>
+        <button type="button" id="ph-advance" style="background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:7px 14px;font-weight:bold;cursor:pointer;">5分進める ▶</button>
+        <button type="button" id="ph-advance-milestone" style="background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:7px 10px;cursor:pointer;">節目まで進める</button>
+        <button type="button" id="ph-restart" style="background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:7px 10px;cursor:pointer;">最初から</button>
+        <button type="button" id="ph-close" style="background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:7px 10px;cursor:pointer;">タイトルへ戻る</button>
+      </div>
+      <div id="ph-notice" style="display:none;padding:5px 10px;background:#451a03;color:#fed7aa;"></div>
+      <div style="flex:1;display:flex;min-height:0;flex-wrap:wrap;">
+        <div style="flex:1 1 520px;min-width:300px;min-height:320px;position:relative;">
+          <canvas id="ph-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
+          <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:4px;">
+            <button type="button" id="ph-zoom-in" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">+</button>
+            <button type="button" id="ph-zoom-out" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">−</button>
+            <button type="button" id="ph-zoom-reset" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">全体</button>
+          </div>
+        </div>
+        <aside style="flex:0 1 360px;min-width:290px;overflow-y:auto;background:#0a1929;border-left:1px solid #254e73;padding:8px;">
+          <div id="ph-judgment"></div>
+          <div id="ph-midget-panel"></div>
+          <div id="ph-unit-panel"></div>
+          <div id="ph-target-panel"></div>
+          <div style="font-weight:bold;color:#7cc4f8;margin:10px 0 4px;">戦況報告</div>
+          <div id="ph-log" style="line-height:1.55;"></div>
+        </aside>
+      </div>`;
+    document.body.appendChild(root);
+    $('ph-advance').onclick = () => advance(1);
+    $('ph-advance-milestone').onclick = () => advanceToMilestone();
+    $('ph-close').onclick = () => close();
+    $('ph-restart').onclick = async () => {
+      const ok = global.confirmDialog
+        ? await global.confirmDialog('真珠湾攻撃シナリオを最初（甲標的の湾内侵入）からやり直しますか？進行中の作戦は破棄されます。')
+        : true;
+      if (!ok) return;
+      clearSaved();
+      startNew();
+    };
+    $('ph-zoom-in').onclick = () => { view.scale = Math.min(16, view.scale * 1.35); draw(); };
+    $('ph-zoom-out').onclick = () => { view.scale = Math.max(0.5, view.scale / 1.35); draw(); };
+    $('ph-zoom-reset').onclick = () => { view = phm().createView(); draw(); };
+    bindCanvas();
+    global.addEventListener?.('resize', draw);
+  }
+
+  function bindCanvas() {
+    const canvas = $('ph-canvas');
+    let drag = null;
+    canvas.addEventListener?.('pointerdown', (e) => {
+      drag = { x: e.clientX, y: e.clientY, moved: false };
+    });
+    canvas.addEventListener?.('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+      if (drag.moved) {
+        view.offsetX += dx; view.offsetY += dy;
+        drag.x = e.clientX; drag.y = e.clientY;
+        draw();
+      }
+    });
+    canvas.addEventListener?.('pointerup', (e) => {
+      const wasDrag = drag && drag.moved;
+      drag = null;
+      if (wasDrag) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left; const y = e.clientY - rect.top;
+      onMapClick(x, y, rect.width, rect.height);
+    });
+  }
+
+  function onMapClick(x, y, w, h) {
+    if (!state) return;
+    // 部隊マーカーを優先して拾う（進入・帰還中の中隊と甲標的）
+    const markers = [
+      ...state.units.filter((u) => ['approaching', 'returning'].includes(u.status))
+        .map((u) => ({ kind: 'unit', id: u.id, lat: u.lat, lon: u.lon })),
+      ...(state.midgets || []).filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status))
+        .map((m) => ({ kind: 'midget', id: m.id, lat: m.lat, lon: m.lon }))
+    ];
+    let best = null;
+    for (const mk of markers) {
+      const p = phm().geoToPixel(mk.lat, mk.lon, w, h, view);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= 16 && (!best || d < best.d)) best = { ...mk, d };
+    }
+    if (best && best.kind === 'unit') {
+      selectedUnitId = best.id;
+      notice = '';
+      render();
+      return;
+    }
+    const hit = phm().featureAtPixel(x, y, w, h, view, 20);
+    if (hit && (hit.anchorKind === 'mooring' || hit.anchorKind === 'airfield')) {
+      selectedTargetId = hit.id;
+      const unit = state.units.find((u) => u.id === selectedUnitId);
+      if (unit && unit.status === 'reserve') {
+        // 選択中中隊の目標として即時指定する（不可なら理由を表示）
+        const res = phs().issueOrder(state, unit.id, { targetId: hit.id });
+        notice = res.ok
+          ? `${unit.carrier} ${unit.roleName}の目標を${targetName(hit.id)}に指定しました。`
+          : res.reason;
+        if (res.ok) saveGame();
+      } else {
+        notice = `目標候補: ${targetName(hit.id)}（中隊を選ぶと目標に指定できます）`;
+      }
+      render();
+    }
+  }
+
+  function advance(count) {
+    if (!state || state.finished) return;
+    for (let i = 0; i < count && !state.finished; i++) phs().advanceTurn(state);
+    notice = '';
+    saveGame();
+    render();
+  }
+  function advanceToMilestone() {
+    if (!state || state.finished) return;
+    let guard = 0;
+    if (state.phase === 'midget') {
+      while (state.phase === 'midget' && guard++ < 30) phs().advanceTurn(state);
+    } else if (state.turn < phs().WAVE2_ENTRY_TURN) {
+      while (!state.finished && state.turn < phs().WAVE2_ENTRY_TURN && guard++ < 30) {
+        phs().advanceTurn(state);
+      }
+    } else {
+      while (!state.finished && guard++ < 40) phs().advanceTurn(state);
+    }
+    notice = '';
+    saveGame();
+    render();
+  }
+
+  function draw() {
+    if (!root || !state) return;
+    const canvas = $('ph-canvas');
+    if (!canvas) return;
+    const w = canvas.clientWidth || 900;
+    const h = canvas.clientHeight || 640;
+    const dpr = Math.min(2, global.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    phm().drawMap(ctx, w, h, { view, selectedId: selectedTargetId });
+    // 部隊表示: 中隊（待機中は進入アンカー付近へ散らす）・甲標的・損傷艦
+    const entryOffsets = {};
+    for (const unit of state.units) {
+      if (['returned', 'lost'].includes(unit.status)) continue;
+      let { lat, lon } = unit;
+      if (unit.status === 'reserve') {
+        const n = entryOffsets[unit.entryId] || 0;
+        entryOffsets[unit.entryId] = n + 1;
+        lat += (n % 5) * 0.006 - 0.012;
+        lon += Math.floor(n / 5) * 0.008 - 0.008;
+      }
+      const p = phm().geoToPixel(lat, lon, w, h, view);
+      const selected = unit.id === selectedUnitId;
+      ctx.save();
+      ctx.fillStyle = unit.wave === 1 ? '#ff8a7a' : '#ffd166';
+      ctx.strokeStyle = selected ? '#ffffff' : 'rgba(8,20,34,0.9)';
+      ctx.lineWidth = selected ? 2.2 : 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, selected ? 7 : 5, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#101820';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(unit.aircraft), p.x, p.y);
+      if (selected) {
+        const t = [...state.ships, ...state.airfields].find((x) => x.id === unit.targetId);
+        if (t) {
+          const tp = phm().geoToPixel(t.lat, t.lon, w, h, view);
+          ctx.strokeStyle = 'rgba(255,209,102,0.85)';
+          ctx.setLineDash?.([5, 4]);
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(tp.x, tp.y); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    for (const m of state.midgets || []) {
+      const p = phm().geoToPixel(m.lat, m.lon, w, h, view);
+      ctx.save();
+      ctx.fillStyle = ['sunk', 'stranded'].includes(m.status) ? '#64748b'
+        : m.status === 'escaped' ? '#86efac' : '#7dd3fc';
+      ctx.strokeStyle = 'rgba(8,20,34,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 6); ctx.lineTo(p.x + 5, p.y + 4); ctx.lineTo(p.x - 5, p.y + 4);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    for (const ship of state.ships) {
+      if (ship.damage <= 0) continue;
+      const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
+      ctx.save();
+      ctx.fillStyle = ['sunk', 'capsized', 'disabled'].includes(ship.status) ? '#ef4444' : '#f59e0b';
+      ctx.beginPath(); ctx.arc(p.x + 9, p.y - 7, 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function midgetPanelHtml() {
+    const rows = (state.midgets || []).map((m) => {
+      const alive = !['sunk', 'stranded', 'escaped'].includes(m.status);
+      const stanceOpts = Object.entries(phs().MIDGET_STANCES).map(([id, s]) =>
+        `<option value="${id}"${id === m.stance ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+      const targetOpts = state.ships.filter((s) => s.torpedoReachable).map((s) =>
+        `<option value="${s.id}"${s.id === m.targetId ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+      return `<div style="border:1px solid #254e73;border-radius:5px;padding:5px 7px;margin-bottom:5px;background:#0b1d30;">
+        <div><b>${esc(m.name)}</b>（${esc(m.mother)}搭載） ${esc(MIDGET_STATUS[m.status] || m.status)}
+        ｜ 電池 ${Math.round(m.battery)} ｜ 魚雷 ${m.torpedoes}本${m.enteredHarbor ? ' ｜ 湾内侵入済み' : ''}</div>
+        ${alive ? `<div style="display:flex;gap:4px;margin-top:4px;">
+          <select data-ph-midget-stance="${m.id}" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${stanceOpts}</select>
+          <select data-ph-midget-target="${m.id}" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+    const head = state.phase === 'midget'
+      ? '甲標的 湾内侵入（姿勢と目標艦を指定して5分進める）'
+      : '甲標的（湾内に残る艇は航空攻撃中も行動）';
+    return `<div style="font-weight:bold;color:#7cc4f8;margin:4px 0;">${head}</div>${rows}`;
+  }
+
+  function unitDetailHtml(unit) {
+    if (!unit) return '<div style="color:#a8c7e4;">中隊を選ぶと目標・兵装・攻撃時刻を指定できます。地図上の艦艇・飛行場を押すと目標指定になります。</div>';
+    const orderable = unit.status === 'reserve'
+      && state.turn <= (unit.wave === 1 ? 1 : 11);
+    const loadouts = (LOADOUT_BY_ROLE[unit.role] || [unit.loadout])
+      .filter((id) => !(unit.wave === 2 && id === 'level_ap'));
+    const loadoutOpts = loadouts.map((id) =>
+      `<option value="${id}"${id === unit.loadout ? ' selected' : ''}>${esc(phs().LOADOUTS[id].name)}</option>`).join('');
+    const targetOpts = [
+      ...state.ships.map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
+      ...state.airfields.map((a) => `<option value="${a.id}"${a.id === unit.targetId ? ' selected' : ''}>${esc(a.name)}</option>`)
+    ].join('');
+    const winStart = unit.wave === 1 ? phs().ATTACK_START_TURN : phs().WAVE2_ENTRY_TURN;
+    const winEnd = unit.wave === 1 ? 11 : 24;
+    const turnOpts = [];
+    for (let t = winStart; t <= winEnd; t++) {
+      turnOpts.push(`<option value="${t}"${t === unit.attackTurn ? ' selected' : ''}>${phs().clockForTurn(t)}（第${t}ターン）</option>`);
+    }
+    return `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#1c1206;">
+      <div><b>第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}</b> ${unit.aircraft}/${unit.initialAircraft}機
+      （小隊 ${unit.flights.join('+')}） ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
+      <div style="color:#a8c7e4;">現在目標: ${esc(targetName(unit.targetId))} ｜ 兵装: ${esc(phs().LOADOUTS[unit.loadout].name)} ｜ 攻撃 ${phs().clockForTurn(unit.attackTurn)}</div>
+      ${orderable ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;">
+        <label>目標<select id="ph-order-target" style="width:100%;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select></label>
+        <label>兵装<select id="ph-order-loadout" style="width:100%;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${loadoutOpts}</select></label>
+        <label>攻撃時刻<select id="ph-order-turn" style="width:100%;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${turnOpts.join('')}</select></label>
+        <button type="button" id="ph-order-apply" style="align-self:end;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">命令を確定</button>
+      </div>
+      <div style="color:#a8c7e4;margin-top:3px;">変更期限: ${unit.wave === 1 ? '航空第1ターン（07:45）まで' : '航空第11ターンまで'}。兵装転換は所要時間分だけ攻撃が遅れます。</div>`
+      : '<div style="color:#a8c7e4;margin-top:3px;">この中隊は命令変更できません（進入済み、または変更期限を過ぎています）。</div>'}
+    </div>`;
+  }
+
+  function unitPanelHtml() {
+    const selected = state.units.find((u) => u.id === selectedUnitId) || null;
+    const rows = [1, 2].map((wave) => {
+      const units = state.units.filter((u) => u.wave === wave);
+      const head = `<div style="font-weight:bold;color:#ffd166;margin:6px 0 3px;">第${wave}波（${units.reduce((s, u) => s + u.aircraft, 0)}機）</div>`;
+      return head + units.map((u) => `<button type="button" data-ph-unit="${u.id}"
+        style="display:block;width:100%;text-align:left;margin-bottom:2px;padding:4px 6px;border-radius:4px;cursor:pointer;
+        background:${u.id === selectedUnitId ? '#7c2d12' : '#0b1d30'};color:#e8f4ff;border:1px solid ${u.id === selectedUnitId ? '#f59e0b' : '#254e73'};">
+        ${esc(u.carrier)} ${esc(u.roleName)} ${u.aircraft}機 → ${esc(targetName(u.targetId))}
+        <span style="color:#a8c7e4;">${phs().clockForTurn(u.attackTurn)} ${esc(UNIT_STATUS[u.status] || u.status)}</span>
+      </button>`).join('');
+    }).join('');
+    return `<div style="font-weight:bold;color:#7cc4f8;margin:10px 0 4px;">飛行中隊（9機単位）</div>
+      ${unitDetailHtml(selected)}${rows}`;
+  }
+
+  function targetPanelHtml() {
+    const shipRows = state.ships.map((s) =>
+      `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ''}</div>`).join('');
+    const fieldRows = state.airfields.map((a) =>
+      `<div>${esc(a.name)}: 駐機 ${a.parked}機 ｜ 破壊 ${a.destroyed} ｜ 損傷 ${a.damagedAircraft} ｜ 滑走路損傷 ${Math.round(a.runwayDamage)}${a.scrambled ? ` ｜ 発進 ${a.scrambled}機` : ''}${a.denseParking ? ' ｜ 密集駐機' : ''}</div>`).join('');
+    return `<div style="font-weight:bold;color:#7cc4f8;margin:10px 0 4px;">米軍戦力の状態</div>
+      ${shipRows}<div style="margin-top:5px;">${fieldRows}</div>`;
+  }
+
+  function logHtml() {
+    const entries = [...(state.log || [])].reverse().slice(0, 60);
+    if (!entries.length) return '<div style="color:#a8c7e4;">まだ報告はありません。</div>';
+    return entries.map((e) => {
+      if (e.message) return `<div>[${esc(e.clock || '')}] ${esc(e.message)}</div>`;
+      const unit = state.units.find((u) => u.id === e.unitId);
+      const who = unit ? `第${unit.wave}波 ${unit.carrier} ${unit.roleName}` : e.unitId;
+      const hits = e.hits ? `命中${e.hits}` : '';
+      const destroyed = e.destroyed ? `地上撃破${e.destroyed}機` : '';
+      const loss = e.japaneseLost ? `自軍損失${e.japaneseLost}機` : '';
+      const dmg = e.japaneseDamaged ? `損傷${e.japaneseDamaged}機` : '';
+      const parts = [hits, destroyed, loss, dmg].filter(Boolean).join('・') || '戦果なし';
+      return `<div>[${esc(e.clock || '')}] ${esc(who)}が${esc(targetName(e.targetId))}を攻撃: ${esc(parts)}</div>`;
+    }).join('');
+  }
+
+  function judgmentHtml() {
+    if (!phs().judge) return '';
+    const j = phs().judge(state);
+    const b = j.breakdown;
+    const head = state.finished
+      ? `<div style="font-size:16px;font-weight:bold;color:#ffd166;">判定: ${esc(j.rank)}（${j.score}点）</div>`
+      : `<div style="font-weight:bold;color:#ffd166;">現在の戦果見込み: ${j.score}点（${esc(j.rank)}水準）</div>`;
+    return `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#140f04;margin-bottom:6px;">
+      ${head}
+      <div style="color:#e8f4ff;line-height:1.55;">
+        艦艇戦果 ${b.shipScore}点 ｜ 基地航空隊戦果 ${b.airScore}点
+        ${b.channelScore ? `｜ 航路閉塞 ${b.channelScore}点` : ''}
+        ${b.midgetScore ? `｜ 甲標的 ${b.midgetScore}点` : ''}
+        ｜ 日本軍損失 ${b.lossPenalty}点<br>
+        沈没・転覆・使用不能: ${esc(b.sunkShips.join('、') || 'なし')} ｜
+        地上撃破 ${b.destroyedAircraft}機 ｜ 日本軍損失 ${b.japaneseLost}機・損傷 ${b.japaneseDamaged}機<br>
+        <span style="color:#a8c7e4;">大勝利 ${j.thresholds.great}点〜 / 勝利 ${j.thresholds.victory}点〜 / 引き分け ${j.thresholds.draw}点〜</span>
+      </div></div>`;
+  }
+
+  function render() {
+    if (!root || !state) return;
+    $('ph-phase').textContent = phaseLabel();
+    const ready = phs().readiness(state);
+    $('ph-readiness').textContent = state.phase === 'midget'
+      ? `米軍: ${ready.name}（発覚報告の蓄積 ${state.reportScore || 0}）`
+      : `米軍即応度: ${ready.name}`;
+    const j = phs().judge ? phs().judge(state) : null;
+    $('ph-score').textContent = j ? `${j.score}点 ${state.finished ? j.rank : ''}` : '';
+    const adv = $('ph-advance');
+    adv.disabled = state.finished;
+    adv.textContent = state.finished ? '作戦終了'
+      : state.phase === 'midget' ? '5分進める（甲標的侵入） ▶' : '5分進める ▶';
+    const mile = $('ph-advance-milestone');
+    mile.disabled = state.finished;
+    mile.textContent = state.phase === 'midget' ? '航空フェーズまで進める'
+      : state.turn < phs().WAVE2_ENTRY_TURN ? '第2波到達まで進める' : '終了（判定）まで進める';
+    const noticeEl = $('ph-notice');
+    noticeEl.style.display = notice ? 'block' : 'none';
+    noticeEl.textContent = notice;
+    $('ph-judgment').innerHTML = judgmentHtml();
+    $('ph-midget-panel').innerHTML = midgetPanelHtml();
+    $('ph-unit-panel').innerHTML = unitPanelHtml();
+    $('ph-target-panel').innerHTML = targetPanelHtml();
+    $('ph-log').innerHTML = logHtml();
+    root.querySelectorAll('[data-ph-unit]').forEach((btn) => {
+      btn.onclick = () => { selectedUnitId = btn.dataset.phUnit; notice = ''; render(); };
+    });
+    root.querySelectorAll('[data-ph-midget-stance]').forEach((sel) => {
+      sel.onchange = () => applyMidgetOrder(sel.dataset.phMidgetStance, { stance: sel.value });
+    });
+    root.querySelectorAll('[data-ph-midget-target]').forEach((sel) => {
+      sel.onchange = () => applyMidgetOrder(sel.dataset.phMidgetTarget, { targetId: sel.value });
+    });
+    const applyBtn = $('ph-order-apply');
+    if (applyBtn) {
+      applyBtn.onclick = () => {
+        const res = phs().issueOrder(state, selectedUnitId, {
+          targetId: $('ph-order-target').value,
+          loadout: $('ph-order-loadout').value,
+          attackTurn: Number($('ph-order-turn').value)
+        });
+        notice = res.ok ? '命令を確定しました。' : res.reason;
+        if (res.ok) saveGame();
+        render();
+      };
+    }
+    draw();
+  }
+
+  function applyMidgetOrder(midgetId, order) {
+    const res = phs().issueMidgetOrder(state, midgetId, order);
+    notice = res.ok ? '' : res.reason;
+    if (res.ok) saveGame();
+    render();
+  }
+
+  function startNew() {
+    state = phs().createState({ seed: (Date.now() % 2147483647) || 19411207 });
+    selectedUnitId = state.units[0]?.id || null;
+    selectedTargetId = null;
+    view = phm().createView();
+    notice = '甲標的5隻が湾口へ接近中です。姿勢と目標艦を指定し、5分ずつ進めてください。飛行中隊の攻撃計画もこの間に変更できます。';
+    saveGame();
+    render();
+  }
+
+  function open(options) {
+    const opts = options || {};
+    if (!phs() || !phm()) return false;
+    if (!root || (document.body && document.body.contains && !document.body.contains(root))) buildDom();
+    onCloseCallback = typeof opts.onClose === 'function' ? opts.onClose : null;
+    root.style.display = 'flex';
+    const saved = opts.fresh ? null : loadSaved();
+    if (saved && !saved.finished) {
+      state = saved;
+      selectedUnitId = state.units[0]?.id || null;
+      view = phm().createView();
+      notice = '保存されていた真珠湾作戦を再開しました。最初から始める場合は「最初から」を押してください。';
+      render();
+    } else {
+      startNew();
+    }
+    return true;
+  }
+  function close() {
+    if (root) root.style.display = 'none';
+    if (onCloseCallback) onCloseCallback();
+  }
+
+  global.SolomonPearlHarborUI = Object.freeze({
+    open, close,
+    getState: () => state,
+    isOpen: () => Boolean(root && root.style.display !== 'none')
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

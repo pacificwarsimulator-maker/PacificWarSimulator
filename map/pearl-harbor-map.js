@@ -13,7 +13,8 @@
     id: 'short_1941_12_07_pearl_harbor', title: '1941年12月7日 — 真珠湾攻撃',
     startYear: 1941, startMonth: 12, startDay: 7, turnMinutes: 5,
     attackMinutes: 110, attackTurns: 22,
-    // 07:45接近〜10:00離脱・判定まで入れた場合の想定ターン数
+    // 甲標的序盤（06:00〜07:45、21ターン）→航空（07:45〜10:00、27ターン）
+    prologueTurns: 21, prologueStartClock: '06:00', midgetBoats: 5,
     fullTurns: 27, startClock: '07:45', endClock: '10:00',
     japaneseUnit: Object.freeze({ operateAircraft: 9, displayAircraft: 3 }),
     waves: Object.freeze([

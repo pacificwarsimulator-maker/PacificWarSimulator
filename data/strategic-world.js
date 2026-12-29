@@ -151,7 +151,7 @@
   const STRATEGIC_SCENARIOS = [
     { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と15物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオ（準備中）。' },
-    { id: 'short_1941_12_07_pearl_harbor', kind: 'short', disabled: true, badge: 'ショートシナリオ（全27ターン・1ターン=5分／準備中）', title: '1941年12月7日 — 真珠湾攻撃（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '真珠湾軍港周辺を舞台に、日本軍航空部隊（中隊9機単位・2波350機）が真珠湾在泊艦艇と基地航空隊を攻撃するショートシナリオ。攻撃本体は約110分で、接近・離脱まで含めると全27ターンです。5分ターン換算と飛行中隊の部隊行動は準備中です。' },
+    { id: 'short_1941_12_07_pearl_harbor', kind: 'short', disabled: false, badge: 'ショートシナリオ（甲標的21＋航空27ターン・1ターン=5分）', title: '1941年12月7日 — 真珠湾攻撃', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '甲標的5隻の湾内侵入（06:00〜）から始まり、日本軍航空部隊（中隊9機単位・2波350機）が真珠湾在泊艦艇と基地航空隊を攻撃するショートシナリオ。攻撃本体は約110分で、接近・離脱まで含めると航空全27ターンです。中隊ごとに目標・兵装・攻撃時刻を指定し、戦果で大勝利〜敗北を判定します。' },
     { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
 
@@ -2667,7 +2667,8 @@
   function createStrategicScenarioState(scenarioId = 'long_1935_01_01', playerSide = 'JP', difficulty = 'NORMAL') {
     const logi = global.SolomonLogistics;
     logi?.importPendingAirScrap?.([]); // 前ゲームの廃棄調整を持ち越さない
-    const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled) || STRATEGIC_SCENARIOS[0];
+    // ショートシナリオ（ソロモン・真珠湾）は専用画面で扱い、戦略状態は作らない
+    const sc = STRATEGIC_SCENARIOS.find((s) => s.id === scenarioId && !s.disabled && s.kind === 'long') || STRATEGIC_SCENARIOS[0];
     const startTurn = dateToStrategicTurn(sc.startYear, sc.startMonth, sc.startDay, 3);
     global.SolomonShips?.setEraYear?.(sc.startYear);
     const stratBases = createStrategicBases(sc.id), factions = {};

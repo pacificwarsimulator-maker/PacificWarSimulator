@@ -303,6 +303,57 @@ module.exports = async (ctx) => {
     stubDraw();
   } catch (e) { check('UI戦略: 実起動', false, e.stack); stubDraw(); }
 
+  console.log('[ui] 真珠湾攻撃ショートシナリオ: 選択から判定まで');
+  try {
+    bootStrategic(null);
+    const pearlCard = $('scenario-list-container')
+      .querySelectorAll('[data-sc-id]')
+      .find((el) => el.dataset.scId === 'short_1941_12_07_pearl_harbor');
+    check('UI真珠湾: シナリオカードが選択可能（準備中ではない）',
+      Boolean(pearlCard) && pearlCard.dataset.scDis === '0'
+      && $('scenario-list-container').innerHTML.includes('真珠湾攻撃')
+      && !$('scenario-list-container').innerHTML.includes('真珠湾攻撃（準備中）'));
+    pearlCard.click();
+    $('btn-start-new-game').click();
+    await tick();
+    const phUi = globalThis.SolomonPearlHarborUI;
+    const phState = phUi.getState();
+    check('UI真珠湾: 開始で甲標的侵入フェーズ（5隻・06:00）から入れる',
+      phUi.isOpen() && phState && phState.phase === 'midget'
+      && phState.midgets.length === 5 && phState.clock === '06:00'
+      && Boolean($('pearl-harbor-screen'))
+      && $('ph-phase').textContent.includes('甲標的'));
+    // 甲標的の姿勢指定がUI経路で届く
+    const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];
+    stanceSel.value = 'cautious';
+    stanceSel.onchange();
+    check('UI真珠湾: 甲標的の航行姿勢を指定できる',
+      phUi.getState().midgets[0].stance === 'cautious');
+    // 中隊選択→目標・兵装・攻撃時刻の命令確定
+    const unitBtn = document.querySelectorAll('[data-ph-unit]')[0];
+    unitBtn.click();
+    $('ph-order-target').value = 'maryland';
+    $('ph-order-loadout').value = 'level_ap';
+    $('ph-order-apply').click();
+    check('UI真珠湾: 中隊の目標指定が命令として確定する',
+      phUi.getState().units[0].targetId === 'maryland'
+      && $('ph-notice').textContent.includes('命令を確定'));
+    $('ph-advance-milestone').click();
+    check('UI真珠湾: 節目進行で航空フェーズ（07:45）へ接続する',
+      phUi.getState().phase === 'air' && phUi.getState().clock === '07:45');
+    $('ph-advance-milestone').click();
+    $('ph-advance-milestone').click();
+    check('UI真珠湾: 終了まで進めると勝敗判定が表示される',
+      phUi.getState().finished === true
+      && $('ph-judgment').innerHTML.includes('判定:')
+      && /大勝利|勝利|引き分け|敗北/.test($('ph-judgment').innerHTML)
+      && $('ph-advance').disabled === true,
+      $('ph-judgment').innerHTML.slice(0, 200));
+    $('ph-close').click();
+    check('UI真珠湾: タイトルへ戻れる', phUi.isOpen() === false);
+    stubDraw();
+  } catch (e) { check('UI真珠湾: 核心操作経路', false, e.stack); stubDraw(); }
+
   console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
   try {
     // 敵拠点（マニラ）沖・部隊積載・甲標的母艦・交戦中 → 上陸/準備砲撃/甲標的が出て入港は出ない
