@@ -2366,7 +2366,8 @@
     const viewerSide = battleState?.playerSide || null;
     const attFriendly = isFriendlyToViewer(fleet.owner, viewerSide);
     const defFriendly = isFriendlyToViewer(base.owner, viewerSide);
-    const logs = [`【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${modeTitle}】${fleet.name}${attFriendly || !viewerSide ? `（${form.name}）` : ''}が${base.name}へ接近し、艦砲射撃を開始した！`];
+    const attLabel = attFriendly || !viewerSide ? fleet.name : '敵艦隊';
+    const logs = [`【${phase === 'night' ? '夜間艦砲射撃' : phase === 'twilight' ? '薄暮・黎明艦砲射撃' : '白昼強行艦砲射撃'}・${modeTitle}】${attLabel}${attFriendly || !viewerSide ? `（${form.name}）` : ''}が${base.name}へ接近し、艦砲射撃を開始した！`];
     if (ineligibleBigGuns > 0 && (attFriendly || !viewerSide)) logs.push('・現ドクトリンの制約により、戦艦の一部は対地観測射撃に参加せず待機した。');
 
     const fireCounterAttack = (shots, prob, hitSpec, onHitMsg) => {
@@ -2382,7 +2383,7 @@
       base.facilities.mines.lv = Math.max(0, base.facilities.mines.lv - 1);
       logs.push(attFriendly || !viewerSide ? `・随伴駆逐艦隊の掃海作業により、${base.short}沖の機雷原を一部啓開した！` : `・${base.short}沖の機雷原が一部啓開された模様。`);
     }
-    if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', category: 'mine', penetration: 18, power: 46 }, (t) => `・接近中の${t.name}が${base.short}沖の機雷原に触雷！`);
+    if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', category: 'mine', penetration: 18, power: 46 }, (t) => `・接近中の${attFriendly || !viewerSide ? t.name : '敵艦'}が${base.short}沖の機雷原に触雷！`);
 
     const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + rngRandom() * 0.30);
     const bunkerMit = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * (mode === 'amphib_prep' ? 0.55 : 0.75));
@@ -2497,10 +2498,10 @@
       (base.groundUnits || []).forEach((u) => Object.entries(u.equipment || {}).forEach(([wk, cnt]) => {
         if (cnt > 0 && ['coastalArtillery', 'antiAir'].includes(logistics?.GROUND_WEAPON_TYPES?.[wk]?.category)) logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'weapons', wk, 2, `${base.short}沖での艦砲射撃時に反撃砲火を受け砲種・射程を確認`);
       }));
-      fireCounterAttack(isDay ? 3 : 2, Math.min(0.65, (coastalPower / 260) / Math.max(0.8, form.evasionMul || 1.0)), { kind: 'shell', penetration: 12, power: Math.round(22 + coastalPower * 0.14), fireBonus: 0.08 }, (t) => `・${base.short}の沿岸砲台が反撃！${t.name}に反撃弾命中！`);
+      fireCounterAttack(isDay ? 3 : 2, Math.min(0.65, (coastalPower / 260) / Math.max(0.8, form.evasionMul || 1.0)), { kind: 'shell', penetration: 12, power: Math.round(22 + coastalPower * 0.14), fireBonus: 0.08 }, (t) => `・${base.short}の沿岸砲台が反撃！${attFriendly || !viewerSide ? t.name : '敵艦'}に反撃弾命中！`);
     }
     if (isDay && (base.runwayDamage || 0) < 80 && base.airUnits && Object.entries(base.airUnits).some(([k, v]) => v > 0 && ['diveBomber', 'torpedoBomber'].includes(global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.category))) {
-      logs.push(defFriendly ? `【緊急発進】${base.short}から自軍攻撃隊が緊急発進し、至近距離の${fleet.short}へ向かった！` : `【白昼砲撃の代償】${base.short}から緊急発進した敵攻撃隊が、至近距離の${fleet.short}へ殺到した！`);
+      logs.push(defFriendly ? `【緊急発進】${base.short}から自軍攻撃隊が緊急発進し、至近距離の敵艦隊へ向かった！` : `【白昼砲撃の代償】${base.short}から緊急発進した敵攻撃隊が、至近距離の${fleet.short}へ殺到した！`);
       Object.entries(base.airUnits).forEach(([k, v]) => { if (v > 0 && ['diveBomber', 'torpedoBomber'].includes(global.SolomonAircraft?.AIRCRAFT_TYPES[k]?.category)) logistics?.recordCatalogIntel?.(intelCatalog, fleet.owner, 'aircraft', k, 2, `${base.short}からの緊急発進急降下爆撃を受け機種を確認`); });
       fireCounterAttack(2, 1.0, { kind: 'bomb', penetration: 12, power: 48, fireBonus: 0.15 }, null);
     }
@@ -2595,7 +2596,7 @@
     const isNight = phase === 'night', nightMul = isNight ? (1 / (prepSpec.nightLandingBonus || 1.0)) : 1.0;
 
     if (isNeutral) {
-      logs.push(showAttDetail ? `【無血上陸】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始した（1回揚陸上限${maxLiftMen}名・${riverLanding ? `河川揚陸受入量 ${lift.beachCap}名/ターン` : `浜辺処理能力 約${lift.beachCap}名`}）！` : `【無血上陸】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始した模様。`);
+      logs.push(showAttDetail ? `【無血上陸】${fleet.name}が未占領の${base.name}へ接岸し、揚陸作業を開始した（1回揚陸上限${maxLiftMen}名・${riverLanding ? `河川揚陸受入量 ${lift.beachCap}名/ターン` : `浜辺処理能力 約${lift.beachCap}名`}）！` : `【無血上陸】敵艦隊が未占領の${base.name}へ接岸し、揚陸作業を開始した模様。`);
     } else {
       if (showAttDetail) logs.push(riverLanding
         ? `・上陸準備度${lift.prepPoints}/5、河川揚陸受入量 約${lift.beachCap}名/ターン。狭い河岸では機雷・沿岸砲の水際損害が通常上陸より重くなります。`
@@ -2603,7 +2604,7 @@
       const craftDetail = [lift.totalCraft > 0 ? `上陸用舟艇計${lift.totalCraft}隻稼働` : '', lift.transportShips > 0 ? `輸送・特殊船${lift.transportShips}隻` : '', `1回揚陸上限${maxLiftMen}名`, lift.hasAssaultShip ? '特殊船ウェルドック高速揚陸' : ''].filter(Boolean).join('／');
       logs.push(showAttDetail
         ? `【${riverLanding ? '河川揚陸作戦' : '強襲上陸作戦'}・${base.name}】${fleet.name}（${craftDetail}）が${isNight ? '闇夜に紛れて' : '白昼強行にて'}水際へ突入を開始した！`
-        : `【${riverLanding ? '河川揚陸' : '強襲上陸'}・${base.name}】${fleet.name}が${isNight ? '闇夜に紛れて' : '白昼に'}${base.short}の水際へ突入を開始した！`);
+        : `【${riverLanding ? '河川揚陸' : '強襲上陸'}・${base.name}】敵艦隊が${isNight ? '闇夜に紛れて' : '白昼に'}${base.short}の水際へ突入を開始した！`);
       if (defSpec.isSuppressed) logs.push(defFriendly ? '・事前の準備砲撃により、自軍水際陣地は制圧状態にある（反撃火力が大幅に低下中）。' : '・事前準備砲撃により、敵水際陣地は制圧状態にある模様（反撃火力が大幅に低下中）！');
       else if ((defSpec.coastalDefense || 0) > 60) logs.push(defFriendly ? '・自軍水際陣地・沿岸砲台が健在で、水際迎撃を行っている。' : '・【警戒】敵水際陣地・沿岸砲台が健在のため、激しい水際迎撃が予想されます！');
       if (showAttDetail && lift.transportShips === 0 && (defSpec.coastalDefense || 0) > 40) logs.push('・【警告】輸送船・上陸用舟艇が不足した即席上陸です。守備の固い拠点では水際で撃退される恐れがあります。');

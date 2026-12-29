@@ -92,6 +92,12 @@
     if (!battleState || !airApi || !shipApi) return { logs, combatMarkers };
 
     const playerSide = battleState.playerSide || 'JP';
+    // 委任解決では自軍AIを回すため playerSide を一時反転する。ログの
+    // 表示判定と表示マスクは実プレイヤー側で評価する（反転したままだと
+    // 自軍の砲撃・上陸ログが敵視点でマスクされ、敵守備の正確値が
+    // 自軍ログへ入る。監査2026-12-29）
+    const viewerSide = options?.viewerSide || options?.delegatedPlayerSide
+      || playerSide;
     const turn = options?.turnOverride || battleState.currentTurn || 1;
     const eraYear = battleState.eraYear || 1942;
     const eraMonth = battleState.eraMonth || 8;
@@ -334,6 +340,233 @@
           }
         }
       });
+
+
+      // 推定航空圏と時刻（輸送・水上任務で共有。AI戦力発揮第2段階
+      // 2026-12-29）。既知の敵飛行場（推定規模・推定駐機・推定被害）と
+      // 知覚した敵空母の推定位置だけから作り、真値は読まない。
+      const hour = Number.isFinite(info?.hour) ? info.hour
+        : (logi.getTurnInfo?.(turn, battleState.maxTurn, battleState)?.hour ?? 12);
+      const isDark = hour >= 18 || hour <= 4; // 薄暮18時から黎明5時前まで
+      const hoursToDusk = hour < 18 ? 18 - hour : 0;
+      const darknessHours = 11; // 18時→翌5時
+      const radiusMul = Math.max(0.85, Math.min(1.15,
+        1 + personality.caution * 0.1 - personality.overconfidence * 0.08));
+      const dangerZones = enemyAirBases.map(({ base: eb, est }) => ({
+        lat: eb.lat, lon: eb.lon, baseId: eb.id,
+        radiusNm: Math.min(420, Math.round((180 + (est.airbaseLv || 0) * 60
+          + Math.min(60, (est.airCount || 0) * 1.2))
+          * ((est.runwayDamageEst || 0) >= 50 ? 0.6 : 1) * radiusMul))
+      }));
+      perceivedContacts
+        .filter((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4))
+        .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, baseId: null, radiusNm: 320 }));
+      const dangerAt = (lat, lon) => dangerZones
+        .map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) }))
+        .filter((x) => x.d <= x.z.radiusNm)
+        .sort((a, b) => (a.d - a.z.radiusNm) - (b.d - b.z.radiusNm))[0] || null;
+
+      // 水上艦隊の任務付与（AI戦力発揮第2段階2026-12-29）: 夜間艦砲
+      // 射撃1艦隊・輸送掩護1艦隊・軽警戒隊の哨戒を、推定と自軍状態
+      // だけで割り当てる。戦略海戦（encounter）では戦略側の作戦命令と
+      // 競合するため付与せず、従来の接触・待機判断に委ねる。
+      const surfaceMissionByFleetId = new Map();
+      // 砲撃記録は任務が外れても艦隊に残す（監査2026-12-29）: 任務ごと
+      // 消えると、別艦隊が同夜に同じ目標を再砲撃し得た。型検証と
+      // 未来値の丸めは任務状態と同じ扱いにする。
+      const validLastBombard = (raw) => (raw && typeof raw === 'object'
+        && !Array.isArray(raw) && typeof raw.targetId === 'string'
+        && Number.isFinite(raw.turn)
+        ? { targetId: raw.targetId,
+          turn: Math.max(0, Math.min(turn, Math.floor(raw.turn))) }
+        : null);
+      const recentBombardOnTarget = (targetId, exceptFleetId = null) =>
+        (battleState.fleets || []).some((f) => f.id !== exceptFleetId
+          && (f.owner === aiSide || logi.isAlliedFaction?.(f.owner, aiSide))
+          && (() => {
+            const lb = validLastBombard(f.aiLastBombard);
+            return Boolean(lb && lb.targetId === targetId && turn - lb.turn < 12);
+          })());
+      if (!airOnly && !battleState.encounter) {
+        const validSurfaceMission = (raw) => (raw && typeof raw === 'object'
+          && !Array.isArray(raw)
+          && ['bombard', 'cover', 'patrol'].includes(raw.kind)
+          && typeof raw.targetId === 'string'
+          ? { kind: raw.kind, targetId: raw.targetId,
+            lastBombardTurn: Number.isFinite(raw.lastBombardTurn)
+              ? Math.max(0, Math.min(turn, Math.floor(raw.lastBombardTurn))) : 0 }
+          : null);
+        const surfaceInfo = (f) => {
+          if (['CV', 'TP', 'SS'].includes(f.type) || f.withdrawDest
+            || f.dockedBaseId || f.stance === 'avoid'
+            || f.aiInvasionTargetId) return null;
+          const alive = (f.ships || []).filter((sh) => !sh.sunk);
+          if (!alive.length) return null;
+          // 種別が水上でも空母・輸送船・潜水艦を含む混成艦隊は回さない
+          // （監査2026-12-29）
+          const carrierRoles = global.SolomonConstants.CARRIER_ROLES || [];
+          if (alive.some((sh) => {
+            const role = shipApi.SHIP_CLASSES?.[sh.classKey]?.role;
+            return carrierRoles.includes(role) || role === 'TP' || role === 'SS';
+          })) return null;
+          const hasRiverine = logi.fleetRiverineShips
+            ? logi.fleetRiverineShips(f).length > 0
+            : alive.some((sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.riverine);
+          if (hasRiverine) return null;
+          const gun = alive.reduce((a, sh) => {
+            const sev = shipApi.getShipEffectiveStats(sh, aiFact).severity || 0;
+            return a + (shipApi.SHIP_CLASSES?.[sh.classKey]?.gunPower || 0)
+              * (sev >= 3 ? 0 : sev >= 2 ? 0.5 : sev >= 1 ? 0.85 : 1);
+          }, 0);
+          const spec = logi.getFleetMovementSpec?.(f, aiFact) || { cruiseKt: 14, maxKt: 18 };
+          const cruiseKt = Math.max(1, spec.cruiseKt || 14);
+          return { f, gun, aliveCount: alive.length,
+            cruiseKt, maxKt: Math.max(cruiseKt, spec.maxKt || cruiseKt),
+            fuelRatio: (f.fuel || 0) / Math.max(1, f.maxFuel || 1000),
+            heavyDamaged: alive.some((sh) => (shipApi.getShipEffectiveStats(sh, aiFact).severity || 0) >= 3),
+            existing: validSurfaceMission(f.aiSurfaceMission) };
+        };
+        const surfaceFleets = aiFleets.map(surfaceInfo).filter(Boolean);
+        const assignMission = (info, kind, targetId) => {
+          // 任務が切り替わっても砲撃時刻は保持する（同夜再砲撃の防止）。
+          // 任務が一度外れた艦隊でも艦隊側の砲撃記録から引き継ぐ。
+          const mission = { kind, targetId,
+            lastBombardTurn: Math.max(info.existing?.lastBombardTurn || 0,
+              validLastBombard(info.f.aiLastBombard)?.turn || 0) };
+          info.f.aiSurfaceMission = mission;
+          surfaceMissionByFleetId.set(info.f.id, { ...mission, info });
+        };
+        // 夜間艦砲射撃: 夜戦志向のドクトリンだけが実施する。目標は
+        // 推定で滑走路がまだ生きている既知の敵飛行場のうち、到達
+        // 可能なもの。1陣営1目標・1艦隊まで。
+        // 国別条件（歴史考証2026-12-29）: 連合/非連合の二分では
+        // ソ連・ドイツ・タイ等まで日本式夜戦志向になり、英国は米式
+        // 電探戦訓まで砲撃できなかった。日本は夜戦志向、英国は1940年
+        // 以降（地中海の沿岸砲撃・夜戦実績）、米豪蘭は1943年の電探
+        // 射撃戦訓の解禁後（SG電探技術単独では開かない。ソロモンで
+        // 米側の夜間飛行場砲撃が始まるのは1943年1月のムンダ・ビラ）、
+        // その他は攻勢個性が突出する場合だけに限る。
+        const canBombardDoctrine = aiSide === 'JP'
+          ? doctrine.nightAggression
+          : aiSide === 'UK' ? eraYear >= 1940
+          : ((aiFact?.unlockedDoctrines || []).includes('us_doc_radar_gunnery')
+            || personality.aggression - personality.caution > 0.75);
+        // 実行可能な艦隊だけで目標を選ぶ（監査2026-12-29）: 条件を
+        // 満たさない艦隊の近さで目標を決めると、届く別目標を塞ぐ。
+        // 保持者も弾薬50%以上を必須にする（35〜49%では砲撃も帰投も
+        // できず任務を占有し続けた）。
+        const bombardCapable = surfaceFleets.filter((i) => i.gun >= 70
+          && i.maxKt >= 24 && !i.heavyDamaged && i.fuelRatio >= 0.45
+          && (i.f.ammoPct ?? 100) >= 50);
+        if (canBombardDoctrine && bombardCapable.length) {
+          const targetPick = enemyAirBases
+            .filter(({ base: eb, est }) => eb.airType === 'airfield'
+              && (est.runwayDamageEst == null || est.runwayDamageEst < 70)
+              // 同夜に同盟艦隊が砲撃済みの目標は今夜は選ばない
+              && !(isDark && recentBombardOnTarget(eb.id)))
+            .map(({ base: eb, est }) => {
+              const nearest = Math.min(...bombardCapable.map((i) =>
+                logi.calcNauticalMiles(i.f.lat, i.f.lon, eb.lat, eb.lon)));
+              return { base: eb, est, nearest,
+                score: est.airbaseLv * 24 + Math.min(60, est.airCount || 0) * 0.5
+                  - (est.runwayDamageEst || 0) * 0.35 - nearest * 0.12 };
+            })
+            .filter((x) => x.nearest <= 460)
+            .sort((a, b) => b.score - a.score)[0] || null;
+          if (targetPick) {
+            const fleetPick = bombardCapable
+              .filter((i) => {
+                const dist = logi.calcNauticalMiles(i.f.lat, i.f.lon,
+                  targetPick.base.lat, targetPick.base.lon);
+                // 薄暮までに待機距離へ詰められるか、夜間に4時までに
+                // 砲撃圏へ入れるか（保持者でも今夜届かない場合は
+                // 届く別艦隊へ回す。監査2026-12-29）
+                const reachable = isDark
+                  ? dist - 15 <= Math.max(0,
+                    (hour >= 18 ? 29 - hour : 5 - hour) - 1) * i.maxKt
+                  : dist - hoursToDusk * i.cruiseKt <= darknessHours * i.maxKt * 0.8 + 40;
+                return dist <= 460 && reachable;
+              })
+              .map((i) => {
+                const dist = logi.calcNauticalMiles(i.f.lat, i.f.lon,
+                  targetPick.base.lat, targetPick.base.lon);
+                const holder = i.existing?.kind === 'bombard'
+                  && i.existing.targetId === targetPick.base.id;
+                return { info: i, score: Math.min(i.gun, 120) + i.maxKt * 2
+                  - dist * 0.25 - i.aliveCount * 4
+                  + personality.aggression * 20 + (holder ? 60 : 0) };
+              })
+              .sort((a, b) => b.score - a.score)[0] || null;
+            if (fleetPick) assignMission(fleetPick.info, 'bombard', targetPick.base.id);
+          }
+        }
+        // 輸送掩護: 兵員・物資を積んだ自軍輸送船団へ、水上艦隊1隊を
+        // 随伴させる。中止済み船団には付けない。
+        const convoyCandidates = aiFleets
+          .filter((f) => f.type === 'TP' && !f.withdrawDest && f.stance !== 'avoid'
+            && f.aiTpMission?.aborted !== true
+            && (f.ships || []).some((sh) => !sh.sunk
+              && shipApi.SHIP_CLASSES?.[sh.classKey]?.role === 'TP')
+            && (((f.troopLoad || []).some((u) => (u.manpower || 0) > 0))
+              || (f.cargoLoad && Object.values(f.cargoLoad).some((v) => (v || 0) > 0))))
+          .sort((a, b) => ((b.troopLoad || []).reduce((x, u) => x + (u.manpower || 0), 0)
+            - (a.troopLoad || []).reduce((x, u) => x + (u.manpower || 0), 0)));
+        // 最大の船団に掩護が届かない場合は、届く別船団へ付ける
+        // （監査2026-12-29）
+        for (const convoyPick of convoyCandidates) {
+          const coverPick = surfaceFleets
+            .filter((i) => !surfaceMissionByFleetId.has(i.f.id)
+              && i.gun >= 45 && !i.heavyDamaged && i.fuelRatio >= 0.4
+              && (i.f.ammoPct ?? 100) >= 35
+              && logi.calcNauticalMiles(i.f.lat, i.f.lon, convoyPick.lat, convoyPick.lon) <= 380)
+            .map((i) => {
+              const dist = logi.calcNauticalMiles(i.f.lat, i.f.lon,
+                convoyPick.lat, convoyPick.lon);
+              const holder = i.existing?.kind === 'cover'
+                && i.existing.targetId === convoyPick.id;
+              return { info: i, score: Math.min(i.gun, 120) + i.maxKt
+                - dist * 0.3 + personality.logisticsCare * 20 + (holder ? 60 : 0) };
+            })
+            .sort((a, b) => b.score - a.score)[0] || null;
+          if (coverPick) {
+            assignMission(coverPick.info, 'cover', convoyPick.id);
+            break;
+          }
+        }
+        // 警戒哨戒: 軽艦隊（駆逐隊・砲撃力の小さい隊）は自軍飛行場の
+        // 接近路で哨戒する。米警戒隊の対称化（砲撃には回さない）。
+        surfaceFleets
+          .filter((i) => !surfaceMissionByFleetId.has(i.f.id)
+            && (i.f.type === 'DD' || i.gun < 70) && !i.heavyDamaged
+            && i.fuelRatio >= 0.4 && (i.f.ammoPct ?? 100) >= 35)
+          .forEach((i) => {
+            const ownBase = aiBases
+              .filter((b) => (b.airbaseLv || 0) > 0
+                && (b.airType === 'airfield' || b.airType === 'seaplane'))
+              // 保持ボーナスは選定順位だけに使い、120nm判定は実距離で
+              // 行う（保持者だけ180nmまで緩んでいた。監査2026-12-29）
+              .map((b) => {
+                const d = logi.calcNauticalMiles(i.f.lat, i.f.lon, b.lat, b.lon);
+                return { b, d, sortD: d
+                  - (i.existing?.kind === 'patrol' && i.existing.targetId === b.id ? 60 : 0) };
+              })
+              .filter((x) => x.d <= 120)
+              .sort((a, b) => a.sortD - b.sortD)[0]?.b || null;
+            if (ownBase) assignMission(i, 'patrol', ownBase.id);
+          });
+        // 未割当艦隊の旧任務は消す（目標喪失・弾薬不足・回避姿勢・
+        // 帰投指令で残さない）
+        aiFleets.forEach((f) => {
+          if (!surfaceMissionByFleetId.has(f.id)) delete f.aiSurfaceMission;
+        });
+      } else {
+        // 付与しない経路（encounter・airOnly）でも旧任務と砲撃記録は
+        // 残さない（監査2026-12-29）
+        aiFleets.forEach((f) => {
+          delete f.aiSurfaceMission;
+          delete f.aiLastBombard;
+        });
+      }
 
       const aiExitZones = (battleState.withdrawalZones || defaultExitZones).filter((z) => z.owner === aiSide || logi.isAlliedFaction?.(z.owner, aiSide));
       aiFleets.forEach((f) => {
@@ -603,24 +836,7 @@
             mission.aborted = mission.aborted === true;
           }
 
-          // 推定航空圏: 既知の敵飛行場（推定規模・推定駐機・推定被害）と
-          // 知覚した敵空母の推定位置だけから作る。真の駐機数・真の空母
-          // 位置は読まない。半径は実効攻撃半径＋個性による見積り誤差。
-          const radiusMul = Math.max(0.85, Math.min(1.15,
-            1 + personality.caution * 0.1 - personality.overconfidence * 0.08));
-          const dangerZones = enemyAirBases.map(({ base: eb, est }) => ({
-            lat: eb.lat, lon: eb.lon,
-            radiusNm: Math.min(420, Math.round((180 + (est.airbaseLv || 0) * 60
-              + Math.min(60, (est.airCount || 0) * 1.2))
-              * ((est.runwayDamageEst || 0) >= 50 ? 0.6 : 1) * radiusMul))
-          }));
-          perceivedContacts
-            .filter((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4))
-            .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, radiusNm: 320 }));
-          const dangerAt = (lat, lon) => dangerZones
-            .map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) }))
-            .filter((x) => x.d <= x.z.radiusNm)
-            .sort((a, b) => (a.d - a.z.radiusNm) - (b.d - b.z.radiusNm))[0] || null;
+          // 推定航空圏 dangerZones / dangerAt は水上任務と共有（上部で定義）
           // 中止材料の敵空母は、船団・目的地の圏が重なる知覚接触だけ
           // （遠方・古いゴーストでは反転しない。監査2026-12-29）。
           const enemyCvNear = dest && perceivedContacts.some((c) => c.perceivesCv
@@ -646,17 +862,12 @@
               || (escortPower <= 0 && tpAlive > 0 && isDayOrTwilight && destDanger)) {
               mission.aborted = true;
               // 委任・自軍分だけ中止理由を伝える（敵の推定は漏らさない）
-              if (aiSide === playerSide || logi.isAlliedFaction?.(aiSide, playerSide)) {
+              if (aiSide === viewerSide || logi.isAlliedFaction?.(aiSide, viewerSide)) {
                 logs.push(`・${f.short}は護衛・輸送船の損耗により輸送任務を中止し、帰投します。`);
               }
             }
           }
 
-          const hour = Number.isFinite(info?.hour) ? info.hour
-            : (logi.getTurnInfo?.(turn, battleState.maxTurn, battleState)?.hour ?? 12);
-          const isDark = hour >= 18 || hour <= 4; // 薄暮18時から黎明5時前まで
-          const hoursToDusk = hour < 18 ? 18 - hour : 0;
-          const darknessHours = 11; // 18時→翌5時
           const moveSpec = logi.getFleetMovementSpec?.(f, aiFact) || { cruiseKt: 11, maxKt: 14, ecoKt: 9 };
           const cruiseKt = Math.max(1, moveSpec.cruiseKt || 11);
           const maxKt = Math.max(cruiseKt, moveSpec.maxKt || cruiseKt);
@@ -688,7 +899,7 @@
                 const unloadRes = logi.unloadFleetCargoToBase?.(f, destBase, turn, battleState);
                 if (unloadRes?.ok) {
                   f.aiTpMission = null; // 任務完了。次任務は新しく始める
-                  if (destBase.owner === playerSide || logi.isAlliedFaction?.(destBase.owner, playerSide)) {
+                  if (destBase.owner === viewerSide || logi.isAlliedFaction?.(destBase.owner, viewerSide)) {
                     logs.push(`・${f.short}が${destBase.short}へ増援物資を揚陸。`);
                   }
                 } else if (mission) {
@@ -697,11 +908,15 @@
                   if (mission.unloadFail >= 3) { mission.aborted = true; routeHome(); }
                 }
               } else if (shipApi.executeAmphibiousLanding) {
+                // 表示マスクは実プレイヤー視点で評価する（委任反転対策）
+                const savedViewer = battleState.playerSide;
+                battleState.playerSide = viewerSide;
                 const res = shipApi.executeAmphibiousLanding(f, destBase, phase, turn, battleState.factions, battleState.intelCatalog, battleState);
+                battleState.playerSide = savedViewer;
                 if (res.ok) {
-                  const involvesPlayer = aiSide === playerSide || logi.isAlliedFaction?.(aiSide, playerSide)
-                    || destBase.owner === playerSide
-                    || logi.isAlliedFaction?.(destBase.owner, playerSide);
+                  const involvesPlayer = aiSide === viewerSide || logi.isAlliedFaction?.(aiSide, viewerSide)
+                    || destBase.owner === viewerSide
+                    || logi.isAlliedFaction?.(destBase.owner, viewerSide);
                   if (involvesPlayer) { logs.push(...(res.logs || [])); if (res.combatMarker) combatMarkers.push(res.combatMarker); }
                 }
               }
@@ -750,28 +965,175 @@
           }
         } else {
           const hasSurfaceRadar = (logi.getFleetSensors?.(f, phase, aiFact)?.surfaceRadarNm || 0) > 0;
+          const mission = surfaceMissionByFleetId.get(f.id) || null;
+          const missionBase = mission && mission.kind !== 'cover'
+            ? (battleState.bases || []).find((b) => b.id === mission.targetId) || null
+            : null;
+          const missionConvoy = mission?.kind === 'cover'
+            ? (battleState.fleets || []).find((x) => x.id === mission.targetId) || null
+            : null;
+          const moveSpec = logi.getFleetMovementSpec?.(f, aiFact) || { cruiseKt: 14, maxKt: 18 };
+          const cruiseKt = Math.max(1, moveSpec.cruiseKt || 14);
+          const maxKt = Math.max(cruiseKt, moveSpec.maxKt || cruiseKt);
+          // 目標から距離distNmの待機点（自艦側の方位）へ寄せる
+          const routeToStandoff = (base, distNm, speed) => {
+            const brg = logi.calcBearingDeg(base.lat, base.lon, f.lat, f.lon);
+            const pt = logi.calcDestinationPoint(base.lat, base.lon, brg, distNm);
+            f.speedMode = speed;
+            assignSeaRoute(f, pt[0], ((pt[1] + 540) % 360) - 180);
+          };
+
+          // 夜間艦砲射撃の実施（AI戦力発揮第2段階）: プレイヤーの
+          // ボタン表示と同じ15nm以内、弾薬50%以上、1艦隊1夜1回まで。
+          // 実施後は夜明け前に離れるため最大船速で待機距離へ退く。
+          if (mission?.kind === 'bombard' && missionBase && isDark && hour !== 5
+            && logi.calcNauticalMiles(f.lat, f.lon, missionBase.lat, missionBase.lon) <= 15
+            && (f.ammoPct ?? 100) >= 50 && f.portOpDoneTurn !== turn
+            && turn - (mission.lastBombardTurn || 0) >= 12
+            // 同夜に同盟の別艦隊が同じ目標を砲撃済みなら重ねない
+            && !recentBombardOnTarget(missionBase.id, f.id)
+            && shipApi.bombardBase) {
+            // 表示マスクは実プレイヤー視点で評価する（委任反転対策）
+            const savedViewer = battleState.playerSide;
+            battleState.playerSide = viewerSide;
+            const res = shipApi.bombardBase(f, missionBase, phase, turn,
+              battleState.factions, 'airfield', battleState.intelCatalog, battleState);
+            battleState.playerSide = savedViewer;
+            if (res?.ok) {
+              mission.lastBombardTurn = turn;
+              if (f.aiSurfaceMission) f.aiSurfaceMission.lastBombardTurn = turn;
+              f.aiLastBombard = { turn, targetId: missionBase.id };
+              const involvesPlayer = aiSide === viewerSide
+                || logi.isAlliedFaction?.(aiSide, viewerSide)
+                || missionBase.owner === viewerSide
+                || logi.isAlliedFaction?.(missionBase.owner, viewerSide);
+              if (involvesPlayer) {
+                logs.push(...(res.logs || []));
+                if (res.combatMarker) combatMarkers.push(res.combatMarker);
+              }
+              f.formation = phase === 'night' && !isAllies && eraYear > 1938
+                ? 'echelon' : 'line_ahead';
+              routeToStandoff(missionBase, Math.min(260, 8 * maxKt), 'max');
+              return;
+            }
+          }
+
           // 交戦姿勢が最優先: 回避優先は交戦を避け、積極は交戦へ寄せる。
           // 個性（攻勢意欲・慎重さ）は姿勢が慎重のときだけ小さく効く。
+          // 任務艦隊は守る対象（飛行場・船団・砲撃目標）の近海では、
+          // ドクトリンが夜戦回避でも迎撃する（米警戒隊の対称化）。
+          const missionGuardPoint = mission?.kind === 'cover' ? missionConvoy
+            : missionBase;
+          const missionEngage = Boolean(mission && nearestContact
+            && !nearestContact.c.perceivesCv && missionGuardPoint
+            && logi.calcNauticalMiles(nearestContact.c.estLat, nearestContact.c.estLon,
+              missionGuardPoint.lat, missionGuardPoint.lon)
+              <= (mission.kind === 'patrol' ? 80 : 90));
           const willingToEngage = f.stance === 'avoid' ? false
-            : f.stance === 'aggressive' ? true
+            : f.stance === 'aggressive' || missionEngage ? true
             : (phase === 'night'
               ? (doctrine.nightAggression || (doctrine.nightRadarEngage && hasSurfaceRadar)
                 || personality.aggression - personality.caution > 0.75)
               : (doctrine.seekSurfaceDay || doctrine.preferBigGunSurface || !enemyCvPerceived));
+          // 任務艦隊は、守る対象の近海（missionEngage）か至近距離で
+          // なければ接触へ引かれて任務を捨てない（砲撃艦隊が敵空母の
+          // 推定位置を追って目標へ届かない欠陥の修正。実測2026-12-29）
+          const contactForMission = mission && nearestContact
+            && !missionEngage && nearestContact.d > 40 ? null : nearestContact;
 
           if (f.aswSweepMode && nearestSubContact) {
             f.speedMode = 'cruise'; f.formation = 'double_column';
             assignSeaRoute(f, nearestSubContact.c.estLat, nearestSubContact.c.estLon);
-          } else if (nearestContact && nearestContact.d <= 150 && willingToEngage) {
-            f.speedMode = nearestContact.d <= 60 ? 'max' : 'cruise';
+          } else if (contactForMission && contactForMission.d <= 150 && willingToEngage) {
+            f.speedMode = contactForMission.d <= 60 ? 'max' : 'cruise';
             f.formation = phase === 'night'
               ? (isAllies || eraYear <= 1938 ? 'line_ahead' : 'echelon')
               : (doctrine.preferBigGunSurface ? 'line_ahead' : (mem.alertLevel > 0 || enemyCvPerceived ? 'ring' : 'line_ahead'));
-            assignSeaRoute(f, nearestContact.c.estLat, nearestContact.c.estLon);
-          } else if (nearestContact && nearestContact.d < 90 && !willingToEngage) {
+            assignSeaRoute(f, contactForMission.c.estLat, contactForMission.c.estLon);
+          } else if (contactForMission && contactForMission.d < 90 && !willingToEngage) {
             f.speedMode = 'cruise'; f.formation = eraYear <= 1938 ? 'double_column' : 'ring';
-            const pt = logi.calcDestinationPoint(f.lat, f.lon, (logi.calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon) + 180) % 360, 55);
+            const pt = logi.calcDestinationPoint(f.lat, f.lon, (logi.calcBearingDeg(f.lat, f.lon, contactForMission.c.estLat, contactForMission.c.estLon) + 180) % 360, 55);
             assignSeaRoute(f, pt[0], pt[1]);
+          } else if (mission?.kind === 'bombard' && missionBase) {
+            // 砲撃任務の周期: 昼間は推定航空圏の縁〜薄暮突入の待機距離、
+            // 夜間は最大船速で突入し、砲撃後は待機距離へ退く。夜明け
+            // までに届かない深さへは入らない。
+            const dist = logi.calcNauticalMiles(f.lat, f.lon, missionBase.lat, missionBase.lon);
+            const stagingDist = Math.min(260, 8 * maxKt);
+            const targetZone = dangerZones.find((z) => z.baseId === missionBase.id);
+            f.formation = phase === 'night'
+              ? (isAllies || eraYear <= 1938 ? 'line_ahead' : 'echelon')
+              : 'ring';
+            if (isDark && turn - (mission.lastBombardTurn || 0) >= 12
+              && (f.ammoPct ?? 100) >= 50
+              && !recentBombardOnTarget(missionBase.id, f.id)) {
+              const hoursLeftDark = hour >= 18 ? 29 - hour : 5 - hour;
+              // 4時までに砲撃圏へ入れる距離だけ突入する（黎明直前に
+              // 60nm先から入って夜明け後に晒される経路の防止。
+              // 監査2026-12-29）
+              if (dist - 15 <= Math.max(0, hoursLeftDark - 1) * maxKt) {
+                f.speedMode = 'max';
+                assignSeaRoute(f, missionBase.lat, missionBase.lon);
+              } else {
+                routeToStandoff(missionBase, stagingDist, 'cruise');
+              }
+            } else if (isDark) {
+              // 砲撃済み・弾薬不足の夜は待機距離まで退いて夜明けを待つ
+              if (dist < stagingDist - 15) routeToStandoff(missionBase, stagingDist, 'max');
+              else { f.speedMode = 'eco'; f.waypoints = []; f.collisionIsland = null; }
+            } else {
+              const desiredDist = Math.min(
+                Math.max(stagingDist, (targetZone?.radiusNm || stagingDist) + 20),
+                stagingDist + hoursToDusk * cruiseKt);
+              if (dist < desiredDist - 15) {
+                routeToStandoff(missionBase, desiredDist, dist < 150 ? 'max' : 'cruise');
+              } else if (dist > desiredDist + 15) {
+                routeToStandoff(missionBase, desiredDist, 'cruise');
+              } else {
+                f.speedMode = 'eco'; f.waypoints = []; f.collisionIsland = null;
+              }
+            }
+          } else if (mission?.kind === 'cover' && missionConvoy
+            && missionConvoy.aiTpMission?.aborted !== true) {
+            // 輸送掩護: 船団の脅威側でなく後方18nmに随伴する。船団が
+            // 中止・揚陸完了すれば次ターンの割当で任務が解ける。
+            const threat = enemyAirBases
+              .map(({ base: eb }) => ({ eb,
+                d: logi.calcNauticalMiles(missionConvoy.lat, missionConvoy.lon, eb.lat, eb.lon) }))
+              .sort((a, b) => a.d - b.d)[0]?.eb || null;
+            const brg = threat
+              ? logi.calcBearingDeg(threat.lat, threat.lon, missionConvoy.lat, missionConvoy.lon)
+              : logi.calcBearingDeg(missionConvoy.lat, missionConvoy.lon, f.lat, f.lon);
+            const pt = logi.calcDestinationPoint(missionConvoy.lat, missionConvoy.lon, brg, 18);
+            const dist = logi.calcNauticalMiles(f.lat, f.lon, pt[0], pt[1]);
+            f.formation = phase === 'night' ? 'line_ahead' : 'ring';
+            f.speedMode = dist > 40 ? 'max' : dist > 18 ? 'cruise' : 'eco';
+            if (dist > 10) assignSeaRoute(f, pt[0], ((pt[1] + 540) % 360) - 180);
+            else { f.waypoints = []; f.collisionIsland = null; }
+          } else if (mission?.kind === 'patrol' && missionBase) {
+            // 警戒哨戒: 自軍飛行場から敵方向へ、夜間32nm・昼間16nmの
+            // 哨戒点に就く（接近路で迎撃できる位置）。
+            const threat = enemyAirBases
+              .map(({ base: eb }) => ({ eb,
+                d: logi.calcNauticalMiles(missionBase.lat, missionBase.lon, eb.lat, eb.lon) }))
+              .sort((a, b) => a.d - b.d)[0]?.eb || null;
+            const brg = threat
+              ? logi.calcBearingDeg(missionBase.lat, missionBase.lon, threat.lat, threat.lon)
+              : (isAllies ? 315 : 135);
+            const pt = logi.calcDestinationPoint(missionBase.lat, missionBase.lon,
+              brg, phase === 'night' ? 32 : 16);
+            const dist = logi.calcNauticalMiles(f.lat, f.lon, pt[0], pt[1]);
+            f.formation = 'line_ahead';
+            f.speedMode = dist > 35 ? 'max' : dist > 14 ? 'cruise' : 'eco';
+            if (dist > 8) assignSeaRoute(f, pt[0], ((pt[1] + 540) % 360) - 180);
+            else { f.waypoints = []; f.collisionIsland = null; }
+          } else if (phase === 'day' && (dangerAt(f.lat, f.lon)?.d ?? Infinity)
+            < (dangerAt(f.lat, f.lon)?.z.radiusNm ?? 0) - 60) {
+            // 任務のない水上艦隊も、昼間は推定航空圏の深部に留まらない
+            const danger = dangerAt(f.lat, f.lon);
+            f.formation = eraYear >= 1939 ? 'ring' : 'double_column';
+            routeToStandoff({ lat: danger.z.lat, lon: danger.z.lon },
+              danger.z.radiusNm + 10, danger.d < danger.z.radiusNm - 120 ? 'max' : 'cruise');
           } else {
             f.speedMode = 'cruise';
             f.formation = (mem.alertLevel > 0 || enemyCvPerceived) && eraYear >= 1939 ? 'ring' : 'double_column';

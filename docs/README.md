@@ -402,3 +402,5 @@
 - [intelligence-remaining-audit-2026-12-29.md](intelligence-remaining-audit-2026-12-29.md)
 - [ai-force-balance-implementation-2026-12-29.md](ai-force-balance-implementation-2026-12-29.md)
 - [ai-force-balance-audit-2026-12-29.md](ai-force-balance-audit-2026-12-29.md)
+- [ai-force-balance-stage2-implementation-2026-12-29.md](ai-force-balance-stage2-implementation-2026-12-29.md)
+- [ai-force-balance-stage2-audit-2026-12-29.md](ai-force-balance-stage2-audit-2026-12-29.md)

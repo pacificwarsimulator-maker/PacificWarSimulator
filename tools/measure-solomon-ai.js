@@ -37,6 +37,7 @@ function runOnce(seed, bothAi, trace = false) {
     scenarioId: 'short_1942_08_24', eraYear: 1942, eraMonth: 8, eraDay: 24, playerSide: 'JP'
   });
   const initialOwners = new Map((tac.bases || []).map((b) => [b.id, b.owner]));
+  const bombardSeen = new Map(); let bombardEvents = 0; let maxRunwayDamage = 0;
   globalThis.SolomonWeather?.setDate?.(tac.eraMonth || 8, tac.eraDay || 24, tac.eraYear || 1942, tac.weatherSeed);
   for (let h = 2; h <= MAX_TURN; h++) {
     tac.currentTurn = h;
@@ -98,7 +99,18 @@ function runOnce(seed, bothAi, trace = false) {
     logi.spawnDueReinforcements?.(tac);
     logi.evaluateHiddenBaseDiscovery?.(tac.fleets, tac.airFlights, tac.bases, tac.playerSide, info.phase);
     logi.evaluateReconVisibility?.(tac.fleets, tac.bases, info.phase, h, tac.airFlights, tac.intelCatalog, tac.factions, { eraYear: tac.eraYear });
+    (tac.fleets || []).forEach((f) => {
+      const lb = Math.max(f.aiSurfaceMission?.lastBombardTurn || 0, f.aiLastBombard?.turn || 0);
+      if (lb > (bombardSeen.get(f.id) || 0)) { bombardSeen.set(f.id, lb); bombardEvents += 1; }
+    });
+    maxRunwayDamage = Math.max(maxRunwayDamage,
+      (tac.bases || []).find((b) => b.id === 'guadalcanal')?.runwayDamage || 0);
     if (trace) {
+      const henderson = (tac.bases || []).find((b) => b.id === 'guadalcanal');
+      ['jp_3rd_vanguard', 'jp_2nd_fleet', 'us_tf62_screen'].forEach((id) => {
+        const f = (tac.fleets || []).find((x) => x.id === id);
+        if (f && henderson) console.log(`    ${id} 任務${f.aiSurfaceMission?.kind || '-'}→${f.aiSurfaceMission?.targetId || '-'} ヘンダーソンまで${Math.round(logi.calcNauticalMiles(f.lat, f.lon, henderson.lat, henderson.lon))}nm 艦艇${(f.ships || []).filter((sh) => !sh.sunk).length}隻 弾薬${Math.round(f.ammoPct ?? 100)}% 速力${f.speedMode} 滑走路被害${Math.round(henderson.runwayDamage || 0)}`);
+      });
       const convoy = (tac.fleets || []).find((f) => f.id === 'jp_reinforce');
       const tassa = (tac.bases || []).find((b) => b.id === 'tassafaronga');
       if (convoy && tassa) {
@@ -134,7 +146,9 @@ function runOnce(seed, bothAi, trace = false) {
     groundLostMen: outcome.stats.AXIS.groundLostMen,
     ownerChanges,
     convoyTpAlive,
-    troopsAboard
+    troopsAboard,
+    bombardEvents,
+    maxRunwayDamage: Math.round(maxRunwayDamage)
   };
 }
 
@@ -194,7 +208,7 @@ for (let seed = 1; seed <= 5; seed++) idle.push(runIsolated(seed, false));
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ bothAi, idle, bothAiSummary: summarize(bothAi), idleSummary: summarize(idle) }, null, 1));
 } else {
-  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}]`;
+  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 滑走路被害最大${r.maxRunwayDamage}`;
   console.log(`[両軍AI ${bothAi.length}ラン]`);
   bothAi.forEach((r) => console.log(' ', line(r)));
   console.log('  要約', JSON.stringify(summarize(bothAi)));

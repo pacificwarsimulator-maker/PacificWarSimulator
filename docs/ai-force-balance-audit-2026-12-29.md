@@ -59,3 +59,12 @@
 - 対象はAI戦力発揮のバランス第0＋第1段階＋バグチェック・歴史考証分と、諜報戦の残り監査記録（`docs/intelligence-remaining-audit-2026-12-29.md`）のpush結果追記。リモート `2cbf3e8` とのblob SHA全件照合で確定し、`package-lock.json`・`node_modules`・WebP原本・内容不変のmanifest・SVGは対象外、`.github/workflows/smoke-test.yml` は作業コピーとGitHub側で乖離している既知の差分のため含めない。
 - push直前にスモーク全セクションとESLint（`eslint data game map ui tools`）を再実行する。スモークのシード再現性の揺れが知られているため、失敗した場合は再実行で切り分ける。
 - push形式は `/opt/hatch/bin/github push-files`（owner `pacificwarsimulator-maker`、repo `PacificWarSimulator`、branch `main`、source-dir は作業コピー、paths-fileはNUL区切り）。push後にmain先頭を読み戻し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-29）
+
+- コミット `6f0eb9e`（main、承認カード承認済み）でpush済み。push前にGitHub main先頭が `2cbf3e8` のままであることを確認し、競合なし。push後、main先頭が `6f0eb9e` になっていることを読み戻して確認した。
+- push対象は12ファイル（変更9＋新規3）: `docs/README.md`、`docs/intelligence-remaining-audit-2026-12-29.md`（諜報戦の残り監査記録のpush結果追記）、`game/logistics.js`、`game/strategic-ai.js`、`game/tactical-ai.js`、`game/tactical-transition.js`、`index.html`、`strategic.html`、`tools/smoke/ui.js`、新規のAI戦力発揮の実装・監査記録2件と `tools/measure-solomon-ai.js`。対象はリモート `2cbf3e8` とのblob SHA全件照合（リモート509ファイル・ローカル605ファイル、`node_modules` 除外）で確定した。`package-lock.json`・`node_modules`・WebP原本92枚・内容不変のmanifest・SVGは対象外で、`.github/workflows/smoke-test.yml` は既知の乖離のため含めていない。
+- 新バージョンは `v=20261228-my7x7g59`（両HTML一致）、374拠点、カタログ全1,230件、登録総数92枚。
+- push直前検証: `npm install` 後 `eslint data game map ui tools` でESLintクリーン、スモーク全セクション合格（「全て合格」、exit 0、実時間約3分18秒。シード再現性の揺れなし）。
+- 公開ページ（strategic.html）は応答しスタート画面が表示されるが、取得コピー（2026-12-29 00:15 UTC取得）にバージョン文字列が含まれないため、新バージョン `v=20261228-my7x7g59` の配信そのものは未確認。再読み込みで新版になるはず。CI緑化もActions結果の読み取り手段がこの経路にないため未確認。実機・実ブラウザでの目視確認と実プレイの手触りも未確認。
+- 本push結果追記のみが作業コピー側に未pushで残る（次回pushに含める）。

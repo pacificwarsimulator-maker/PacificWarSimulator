@@ -1441,6 +1441,123 @@ module.exports = async (ctx) => {
       check('輸送任務AI監査: 中止後の帰港で任務が閉じて再試行できる',
         tpRetry.aiTpMission?.aborted === false,
         `mission=${JSON.stringify(tpRetry.aiTpMission)}`);
+      // AI戦力発揮第2段階（2026-12-29）: 水上艦隊の任務付与。
+      const bsSurf = freshBattle();
+      runDelegatedJp(bsSurf, 2);
+      const surfVanguard = bsSurf.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const surfSecond = bsSurf.fleets.find((f) => f.id === 'jp_2nd_fleet');
+      const surfConvoy = bsSurf.fleets.find((f) => f.id === 'jp_reinforce');
+      const surfCoverWp = surfSecond.waypoints?.[surfSecond.waypoints.length - 1];
+      check('水上任務AI: 砲撃艦隊と輸送掩護艦隊が割り当てられる',
+        surfVanguard.aiSurfaceMission?.kind === 'bombard'
+        && surfVanguard.aiSurfaceMission?.targetId === 'guadalcanal'
+        && surfSecond.aiSurfaceMission?.kind === 'cover'
+        && surfSecond.aiSurfaceMission?.targetId === 'jp_reinforce'
+        && Boolean(surfCoverWp)
+        && api.calcNauticalMiles(surfCoverWp[0], surfCoverWp[1],
+          surfConvoy.lat, surfConvoy.lon) < 90,
+        `vanguard=${JSON.stringify(surfVanguard.aiSurfaceMission)} second=${JSON.stringify(surfSecond.aiSurfaceMission)} wp=${JSON.stringify(surfCoverWp)}`);
+      const bsPatrol = freshBattle();
+      bsPatrol.currentTurn = 2;
+      globalThis.SolomonTacticalAI.runEnemyAI(bsPatrol,
+        api.getTurnInfo(2, 72, bsPatrol), null);
+      const surfScreen = bsPatrol.fleets.find((f) => f.id === 'us_tf62_screen');
+      check('水上任務AI: 米警戒隊はヘンダーソン接近路で哨戒する',
+        surfScreen.aiSurfaceMission?.kind === 'patrol'
+        && surfScreen.aiSurfaceMission?.targetId === 'guadalcanal',
+        `screen=${JSON.stringify(surfScreen.aiSurfaceMission)}`);
+      // 夜間15nm以内で砲撃し、同夜の再砲撃はしない
+      const bsBombard = freshBattle();
+      const bombardFleet = bsBombard.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const hendersonBombard = bsBombard.bases.find((b) => b.id === 'guadalcanal');
+      bombardFleet.lat = hendersonBombard.lat + 0.15;
+      bombardFleet.lon = hendersonBombard.lon;
+      runDelegatedJp(bsBombard, 14); // 19:00 夜間
+      const ammoAfterBombard = bombardFleet.ammoPct;
+      const runwayAfterBombard = hendersonBombard.runwayDamage || 0;
+      bombardFleet.lat = hendersonBombard.lat + 0.15;
+      bombardFleet.lon = hendersonBombard.lon;
+      runDelegatedJp(bsBombard, 15); // 同夜20:00
+      check('水上任務AI: 夜間艦砲射撃は1夜1回で実施後に離れる',
+        bombardFleet.aiLastBombard?.turn === 14
+        && bombardFleet.aiLastBombard?.targetId === 'guadalcanal'
+        && ammoAfterBombard < 100 && runwayAfterBombard > 0
+        && bombardFleet.ammoPct === ammoAfterBombard,
+        `ammo=${ammoAfterBombard}->${bombardFleet.ammoPct} runway=${runwayAfterBombard} mission=${JSON.stringify(bombardFleet.aiSurfaceMission)} last=${JSON.stringify(bombardFleet.aiLastBombard)}`);
+      // 昼間は15nm以内でも砲撃せず圏外へ退く。改竄した未来の砲撃
+      // 時刻でも同夜再砲撃にならない。
+      const bsDayBombard = freshBattle();
+      const dayFleet = bsDayBombard.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const hendersonDay = bsDayBombard.bases.find((b) => b.id === 'guadalcanal');
+      dayFleet.lat = hendersonDay.lat + 0.15; dayFleet.lon = hendersonDay.lon;
+      runDelegatedJp(bsDayBombard, 2);
+      const bsTamperSurf = freshBattle();
+      const tamperFleet = bsTamperSurf.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const hendersonTamper = bsTamperSurf.bases.find((b) => b.id === 'guadalcanal');
+      tamperFleet.lat = hendersonTamper.lat + 0.15;
+      tamperFleet.lon = hendersonTamper.lon;
+      tamperFleet.aiSurfaceMission = { kind: 'bombard',
+        targetId: 'guadalcanal', lastBombardTurn: 9999 };
+      runDelegatedJp(bsTamperSurf, 14);
+      check('水上任務AI監査: 昼間砲撃せず改竄時刻でも再砲撃しない',
+        (hendersonDay.runwayDamage || 0) === 0 && dayFleet.speedMode === 'max'
+        && (hendersonTamper.runwayDamage || 0) === 0
+        && (tamperFleet.ammoPct ?? 100) === 100,
+        `dayRunway=${hendersonDay.runwayDamage} daySpeed=${dayFleet.speedMode} tamperRunway=${hendersonTamper.runwayDamage} tamperAmmo=${tamperFleet.ammoPct}`);
+      // 戦略海戦（encounter）では任務を付与しない。旧任務・砲撃記録も残さない
+      const bsEncounterSurf = freshBattle();
+      bsEncounterSurf.encounter = { fleetIds: [], baseIds: [] };
+      bsEncounterSurf.fleets.find((f) => f.id === 'jp_3rd_vanguard')
+        .aiSurfaceMission = { kind: 'bombard', targetId: 'guadalcanal', lastBombardTurn: 1 };
+      bsEncounterSurf.fleets.find((f) => f.id === 'jp_3rd_vanguard')
+        .aiLastBombard = { turn: 1, targetId: 'guadalcanal' };
+      runDelegatedJp(bsEncounterSurf, 2);
+      check('水上任務AI: 戦略海戦では任務付与しない',
+        bsEncounterSurf.fleets.filter((f) => f.owner === 'JP')
+          .every((f) => !f.aiSurfaceMission && !f.aiLastBombard),
+        `missions=${JSON.stringify(bsEncounterSurf.fleets.filter((f) => f.aiSurfaceMission).map((f) => f.id))}`);
+      // 監査回帰: 同夜に別艦隊が砲撃済みの目標は再砲撃しない
+      // （砲撃艦隊が任務を外れても記録が残る）。
+      const bsSameNight = freshBattle();
+      const sameNightFleet = bsSameNight.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const hendersonSameNight = bsSameNight.bases.find((b) => b.id === 'guadalcanal');
+      sameNightFleet.lat = hendersonSameNight.lat + 0.15;
+      sameNightFleet.lon = hendersonSameNight.lon;
+      bsSameNight.fleets.find((f) => f.id === 'jp_2nd_fleet')
+        .aiLastBombard = { turn: 14, targetId: 'guadalcanal' };
+      runDelegatedJp(bsSameNight, 14);
+      check('水上任務AI監査: 同夜に砲撃済みの目標を別艦隊が再砲撃しない',
+        (hendersonSameNight.runwayDamage || 0) === 0
+        && (sameNightFleet.ammoPct ?? 100) === 100
+        && sameNightFleet.aiSurfaceMission?.kind !== 'bombard',
+        `runway=${hendersonSameNight.runwayDamage} ammo=${sameNightFleet.ammoPct} mission=${JSON.stringify(sameNightFleet.aiSurfaceMission)}`);
+      // 監査回帰: 弾薬35〜49%の保持艦隊は砲撃任務を占有しない
+      const bsAmmoHolder = freshBattle();
+      const ammoHolderFleet = bsAmmoHolder.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      ammoHolderFleet.ammoPct = 46;
+      ammoHolderFleet.aiSurfaceMission = { kind: 'bombard',
+        targetId: 'guadalcanal', lastBombardTurn: 0 };
+      runDelegatedJp(bsAmmoHolder, 2);
+      check('水上任務AI監査: 弾薬不足の保持艦隊は砲撃任務を占有しない',
+        ammoHolderFleet.aiSurfaceMission?.kind !== 'bombard',
+        `mission=${JSON.stringify(ammoHolderFleet.aiSurfaceMission)}`);
+      // 監査回帰: 委任時の砲撃ログは実プレイヤー視点で出す
+      // （自軍艦隊名が出て、敵視点マスクにならない）。
+      const bsViewerMask = freshBattle();
+      const viewerFleet = bsViewerMask.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const hendersonViewer = bsViewerMask.bases.find((b) => b.id === 'guadalcanal');
+      viewerFleet.lat = hendersonViewer.lat + 0.15;
+      viewerFleet.lon = hendersonViewer.lon;
+      bsViewerMask.currentTurn = 14;
+      bsViewerMask.playerSide = 'US';
+      const viewerRes = globalThis.SolomonTacticalAI.runEnemyAI(bsViewerMask,
+        api.getTurnInfo(14, 72, bsViewerMask),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      bsViewerMask.playerSide = 'JP';
+      check('水上任務AI監査: 委任時の砲撃ログは実プレイヤー視点で出す',
+        (viewerRes.logs || []).some((l) => l.includes(viewerFleet.name)
+          && l.includes('艦砲射撃')),
+        `logs=${JSON.stringify(viewerRes.logs)}`);
       // 航空機・地上部隊損失: ヘンダーソン駐機全滅と地上1,250名減で米側損失点が付く。
       const bsLoss = freshBattle();
       const hendersonBase = bsLoss.bases.find((b) => b.id === 'guadalcanal');

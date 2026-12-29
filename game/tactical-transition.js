@@ -354,7 +354,10 @@ tac.pendingReinforcements = tac.pendingReinforcements.filter((r) => (tac.current
 due.forEach((r) => {
 if ((tac.fleets || []).some((f) => f.id === r.fleet.id)) return;
 tac.fleets.push(r.fleet);
+// 未探知の敵増援の艦隊名・到着事実を漏らさない（監査2026-12-29）
+if (r.fleet.owner === tac.playerSide || getLogi().isAlliedFaction?.(r.fleet.owner, tac.playerSide)) {
 logs.push(`${r.fleet.short}が戦域に到着しました。`);
+}
 });
 return logs;
 }
@@ -632,6 +635,10 @@ dockedBaseId: null, waypoints: [], collisionIsland: null, withdrawDest: null
 if (c.airStandingOrder) sf.airStandingOrder = c.airStandingOrder; else delete sf.airStandingOrder;
 // 輸送任務状態も書き戻す（古い値が戦略側に残る不整合の防止。監査2026-12-29）
 if (c.aiTpMission && typeof c.aiTpMission === 'object') sf.aiTpMission = c.aiTpMission; else delete sf.aiTpMission;
+// 水上任務は戦術側だけの状態（encounterでは付与しない）。戦術ターンの
+// 砲撃時刻を戦略側へ持ち込まない（AI戦力発揮第2段階2026-12-29）
+delete sf.aiSurfaceMission;
+delete sf.aiLastBombard;
 delete sf.withdrawnTurn; delete sf.withdrawnZoneId; delete sf.withdrawnDestName;
 delete sf.withdrawnTargetBaseId; delete sf.withdrawReason;
 // 離脱艦隊は離脱海域に残さず、目標基地へ入港させる
