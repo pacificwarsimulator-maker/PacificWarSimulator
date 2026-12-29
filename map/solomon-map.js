@@ -677,7 +677,13 @@
 
     if (state?.strikePreview && state?.strikeSource && state.strikePreview.maxRangeNm > 0) {
       ctx.save();
-      drawRangeRing(ctx, geoToPixel(state.strikeSource.lat, state.strikeSource.lon, w, h), state.strikePreview.maxRangeNm * pxPerNm, 'rgba(255, 120, 117, 0.62)', 'rgba(255, 120, 117, 0.06)', [6, 4], `攻撃行動半径(${state.strikePreview.maxRangeNm}nm)`, 'rgba(255, 163, 158, 0.92)', ringLabels);
+      const strikeCenter = geoToPixel(state.strikeSource.lat, state.strikeSource.lon, w, h);
+      // 長距離半径の輪も描く。標準半径だけだと、届く長距離目標が
+      // 圏外に見えて手動発進の判断を誤る（監査2026-12-29）
+      if (state.strikePreview.longRangeNm > state.strikePreview.maxRangeNm) {
+        drawRangeRing(ctx, strikeCenter, state.strikePreview.longRangeNm * pxPerNm, 'rgba(255, 183, 77, 0.55)', 'rgba(255, 183, 77, 0.04)', [2, 5], `長距離編隊の上限(${state.strikePreview.longRangeNm}nm)`, 'rgba(255, 204, 128, 0.92)', ringLabels);
+      }
+      drawRangeRing(ctx, strikeCenter, state.strikePreview.maxRangeNm * pxPerNm, 'rgba(255, 120, 117, 0.62)', 'rgba(255, 120, 117, 0.06)', [6, 4], `攻撃行動半径(${state.strikePreview.maxRangeNm}nm)`, 'rgba(255, 163, 158, 0.92)', ringLabels);
       ctx.restore();
     }
     if (state?.reconPreview && state?.reconSource) drawReconSectorPreview(ctx, w, h, pxPerNm, state.reconSource, state.reconPreview, state.reconWidthNm || 24, occupied);

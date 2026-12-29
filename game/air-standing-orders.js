@@ -140,14 +140,18 @@ if ((order.cooldownUntilHour || 0) > ctx.hourTurn) return;
 const shadowedIds = new Set((state.airFlights || [])
 .filter((fl) => fl.owner === unit.owner && fl.status === 'shadowing' && fl.targetFleetId)
 .map((fl) => fl.targetFleetId));
-const cap = air().getStrikeCapability(type, unit, { bombType: order.bombType}, state.factions);
+// 候補距離は転換先の兵装で測る（雷装は航続が短く、爆装の半径で拾うと
+// 転換完了後に届かず見送りになる。監査2026-12-29）
+const cap = air().getStrikeCapability(type, unit,
+{ bombType: order.bombType, torpedoMode: order.ordnance === 'torpedo' ? 'torpedo' : 'bomb' },
+state.factions);
 if (!cap.canStrike) { order.pendingTargetFleetId = null; return;}
 const candidates = (state.fleets || [])
 .filter((f) => atWar(unit.owner, f.owner, ctx) &&!(f.type === 'SS' && f.subDepth!== 'surface')
 && (f.ships || []).some((s) =>!s.sunk)
 && (f.intel?.[unit.owner]?.visible || shadowedIds.has(f.id)))
 .map((f) => ({ f, d: logi().calcNauticalMiles(unit.lat, unit.lon, f.lat, f.lon)}))
-.filter((x) => x.d <= cap.maxRangeNm)
+.filter((x) => x.d <= (cap.longRangeNm || cap.maxRangeNm))
 .sort((a, b) => a.d - b.d);
 const target = candidates[0]?.f || null;
 
@@ -184,9 +188,17 @@ const contactVisible = Boolean(pending && (pending.intel?.[unit.owner]?.visible 
 // 接触喪失直後（準備期間＋猶予3時間以内）は最終確認位置への発進を中止しない。
 // 従来は索敵判定で visible が落ちた瞬間に中止となり、1機も発進しなかった。
 const useLastKnown = Boolean(pending && !contactVisible && typeof pendingLat === 'number' && contactAge <= 4
-&& logi().calcNauticalMiles(unit.lat, unit.lon, pendingLat, pendingLon) <= cap.maxRangeNm);
+&& logi().calcNauticalMiles(unit.lat, unit.lon, pendingLat, pendingLon) <= (cap.longRangeNm || cap.maxRangeNm));
 if (!pending || (!contactVisible && !useLastKnown)) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}: 敵艦隊との接触を失ったため発進を中止しました。`);
+order.cooldownUntilHour = ctx.hourTurn + 2;
+return;
+}
+// 準備中に目標が航続圏外へ出たら発進を試みず中止する（監査2026-12-29）
+const launchDistNm = logi().calcNauticalMiles(unit.lat, unit.lon,
+contactVisible ? pending.lat : pendingLat, contactVisible ? pending.lon : pendingLon);
+if (launchDistNm > (cap.absoluteRangeNm || cap.longRangeNm || cap.maxRangeNm)) {
+if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}: 目標が航続圏外へ移動したため発進を中止しました。`);
 order.cooldownUntilHour = ctx.hourTurn + 2;
 return;
 }
@@ -267,11 +279,14 @@ const scrambleCount = Math.min(24, scramblePool - committedThisHour, Math.max(1,
 if (scrambleCount <= 0) return; // 迎撃できなかった編隊へ済みマークを付けない
 fl.scrambledBy[unit.id] = ctx.hourTurn;
 committedThisHour += scrambleCount;
+// 延伸護衛（増槽長距離護衛）は滞空が短く対抗力が落ちる（第3段階2026-12-29）
+const escortPowerMul = (fl.escortExtended === true || fl.longRange === true)
+? Math.max(0.8, Math.min(1, Number.isFinite(fl.escortPowerMul) ? fl.escortPowerMul : 1)) : 1;
 const escortPower = Object.entries(fl.squadrons).reduce((a, [k, c]) => {
 const sp = air().AIRCRAFT_TYPES[k];
 if (!sp || c <= 0) return a;
 return a + (sp.category === 'fighter'
-? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0)
+? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) * escortPowerMul
 : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0));
 }, 0);
 const scramblePower = scrambleCount * 24 * (rdDef?.scrambleMul || 1);

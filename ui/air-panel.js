@@ -77,8 +77,10 @@ const isFtrOnly = strikeOrdnance.waveType === 'fighter_only';
 const bombSide = api.getAllianceKey?.(unit.owner) === 'AXIS'? 'JP': 'US';
 const bombProfiles = airApi.BOMB_PROFILES?.[unit.owner] || airApi.BOMB_PROFILES[bombSide];
 const stCap = airApi.getStrikeCapability?.(sourceType, unit, strikeOrdnance, factions);
+// 長距離半径は攻撃機4機以上で届く目安。少数機だけなら更に遠くまで
+// 届く場合があるため、実構成と合わせて示す（監査2026-12-29）
 const capSummary = stCap?.canStrike
-? `出撃編隊: <b>${stCap.summary}</b>（行動半径 <b>${stCap.maxRangeNm}nm</b>）`
+? `出撃編隊: <b>${stCap.summary}</b>（行動半径 <b>${stCap.maxRangeNm}nm</b>${stCap.longRangeNm > stCap.maxRangeNm ? `／遠距離目標へは届く機種のみ（${stCap.longRangeSummary || `攻撃${stCap.longRangeStrikeCount}機・護衛${stCap.longRangeEscortCount}機`}）で約 <b>${stCap.longRangeNm}nm</b>まで・燃料消費増${stCap.absoluteRangeNm > stCap.longRangeNm ? `・少数機なら最大${stCap.absoluteRangeNm}nm` : ''}` : (stCap.absoluteRangeNm > stCap.maxRangeNm ? `／少数機の長距離編隊なら最大 <b>${stCap.absoluteRangeNm}nm</b>・燃料消費増` : '')}）`
 : null;
 
 if (variant === 'strategic') {

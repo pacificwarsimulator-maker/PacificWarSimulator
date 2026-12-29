@@ -269,3 +269,33 @@ push結果追記も含まれる。push時はそれらをまとめて含めるこ
   `main`、source-dir は作業コピー、paths-fileはNUL区切り）。
   push後にmain先頭を読み戻し、公開ページへの新バージョン配信と
   CI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-29）
+
+- コミット `405836b`（main、承認カード承認済み）でpush済み。
+  push前にGitHub main先頭が `6f0eb9e` のままであることを確認し、
+  競合なし。push後、main先頭が `405836b` になっていることを
+  読み戻して確認した。
+- push対象は11ファイル（変更9＋新規2）: `data/ships.js`、
+  `docs/README.md`、`docs/ai-force-balance-audit-2026-12-29.md`
+  （AI戦力発揮監査記録のpush結果追記）、`game/tactical-ai.js`、
+  `game/tactical-transition.js`、`index.html`、`strategic.html`、
+  `tools/measure-solomon-ai.js`、`tools/smoke/ui.js`、新規の
+  第2段階実装・監査記録2件。対象は前回push（2026-12-29
+  00:15 UTC）以降に作業コピーで更新されたファイルで確定した。
+  `package-lock.json`・`node_modules`・WebP原本92枚・内容不変の
+  manifest・SVGは対象外で、`.github/workflows/smoke-test.yml`
+  は既知の乖離のため含めていない。
+- 新バージョンは `v=20261229-my86rxe9`（両HTML一致）、374拠点、
+  カタログ全1,230件、登録総数92枚。
+- push直前検証: `npm install` 後 `eslint data game map ui tools`
+  でESLintクリーン、スモーク全セクション合格（「全て合格」、
+  exit 0、実時間約3分21秒。シード再現性の揺れなし）。
+- 公開ページ（strategic.html）は応答しスタート画面が表示されるが、
+  取得コピー（2026-12-29 06:50 UTC取得）にバージョン文字列が
+  含まれないため、新バージョン `v=20261229-my86rxe9` の配信
+  そのものは未確認。再読み込みで新版になるはず。CI緑化も
+  Actions結果の読み取り手段がこの経路にないため未確認。
+  実機・実ブラウザでの目視確認と実プレイの手触りも未確認。
+- 本push結果追記のみが作業コピー側に未pushで残る
+  （次回pushに含める）。

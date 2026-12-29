@@ -234,10 +234,10 @@
         fleet.waypoints = []; fleet.collisionIsland = null;
       };
 
-      const pickStrikeTargetFromIntel = (originUnit, maxRangeNm, fighterSweepOnly = false) => {
+      const pickStrikeTargetFromIntel = (originUnit, maxRangeNm, fighterSweepOnly = false, excludeKeys = null) => {
         let best = null;
         visibleContacts.forEach((c) => {
-          if (c.lv < doctrine.strikeConfidenceMinLv || c.perceivesSub || (fighterSweepOnly && (c.hasHeavyArmor || c.perceivesCv))) return;
+          if (c.lv < doctrine.strikeConfidenceMinLv || c.perceivesSub || excludeKeys?.has(`fleet:${c.fleetRef.id}`) || (fighterSweepOnly && (c.hasHeavyArmor || c.perceivesCv))) return;
           const d = logi.calcNauticalMiles(originUnit.lat, originUnit.lon, c.estLat, c.estLon);
           if (d <= maxRangeNm) {
             // 個性: 決戦／象徴は空母・戦艦、補給配慮は輸送船団を優先し、
@@ -252,6 +252,7 @@
         });
         if (!best) {
           enemyAirBases.forEach(({ base: eb, est }) => {
+            if (excludeKeys?.has(`base:${eb.id}`)) return;
             const d = logi.calcNauticalMiles(originUnit.lat, originUnit.lon, eb.lat, eb.lon);
             if (d <= maxRangeNm) {
               // 推定規模＋推定駐機で評価し、被害が大きいと推定される飛行場は
@@ -269,6 +270,61 @@
         return best;
       };
 
+      // 長距離編隊の可否（第3段階2026-12-29）: 標準半径を超える目標へは
+      // 届く機種だけで組み直すが、護衛なしで脆弱な攻撃機（陸攻等）が主体の
+      // 編隊を敵飛行場へ送らない（史実では迎撃で壊滅的損耗。頑丈な重爆の
+      // 無護衛長距離攻撃と、増槽長距離護衛付きは可）。判断材料は自軍編成と
+      // 推定目標のみで真値は読まない。
+      const longRangeStrikeAllowed = (sourceType, unit, stCap, targetPick) => {
+        if (!targetPick) return true;
+        // 実発進の兵装で測る: 装甲艦・空母へは雷装（航続×0.92）・徹甲
+        // （×0.95）へ転換してから出るため、通常爆弾の航続で可否を決めると
+        // 転換後に届かない／脆弱機の無護衛になる編隊を通してしまう
+        // （監査2026-12-29）。拠点目標は爆装で測る。標準半径の判定も
+        // 同じ兵装で行う（通常爆弾では標準内でも雷装では長距離になる）。
+        const fleetTarget = targetPick.kind === 'fleet';
+        const heavy = fleetTarget
+          && (targetPick.contact?.hasHeavyArmor || targetPick.contact?.perceivesCv);
+        const ordnance = { bombType: heavy ? 'ap' : 'gp',
+          // 艦隊目標は軽装甲でも現在の兵装のまま出る（雷装なら航続短縮込み）。
+          // 拠点目標は爆装へ転換してから出る（監査2026-12-29）
+          torpedoMode: !fleetTarget ? 'bomb'
+            : heavy && airApi.hasTorpedoCapableAircraft?.(sourceType, unit)
+              ? 'torpedo' : airApi.ensureUnitOrdnance(sourceType, unit).mode };
+        const stdCap = airApi.getStrikeCapability(sourceType, unit,
+          ordnance, battleState.factions);
+        if (targetPick.dist <= stdCap.maxRangeNm) return true;
+        const cap = airApi.getStrikeCapability(sourceType, unit,
+          { ...ordnance, targetRangeNm: targetPick.dist }, battleState.factions);
+        if (!cap.canStrike || cap.strikeCount < 4) return false;
+        // 護衛なしで脆弱な攻撃機が主体の長距離攻撃は、艦隊目標でも送らない
+        // （一式陸攻の無護衛雷撃は史実でも壊滅的損耗だった）。
+        // 護衛1機で脆弱機の大編隊を通さない（脆弱機4機に護衛1機目安）
+        if (cap.fragileStrikeCount > cap.strikeCount / 2
+          && cap.escortCount < Math.ceil(cap.fragileStrikeCount / 4)) return false;
+        // 長距離の拠点攻撃は推定規模の大きい飛行場に限る。水上機基地級
+        // （推定Lv1・駐機少）への反復長距離爆撃は割に合わない。
+        if (targetPick.kind === 'base' && (targetPick.est?.airbaseLv || 0) < 2
+          && (targetPick.est?.airCount || 0) < 20) return false;
+        return true;
+      };
+
+      // ゲート不許可・間隔待ちの最良目標に遮蔽されて近距離の次点まで
+      // 見送り続けないよう、除外して再選定する（監査2026-12-29）
+      const pickAllowedStrikeTarget = (sourceType, unit, stCap, extraReject = null) => {
+        const excludeKeys = new Set();
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const picked = pickStrikeTargetFromIntel(unit,
+            stCap.longRangeNm || stCap.maxRangeNm, false, excludeKeys);
+          if (!picked) return null;
+          if (longRangeStrikeAllowed(sourceType, unit, stCap, picked)
+            && !(extraReject && extraReject(picked))) return picked;
+          excludeKeys.add(picked.kind === 'fleet'
+            ? `fleet:${picked.contact.fleetRef.id}` : `base:${picked.base.id}`);
+        }
+        return null;
+      };
+
       const chooseSearchBearing = (oLat, oLon, defBrg) => {
         if (recentGhostContacts.length) return logi.calcBearingDeg(oLat, oLon, recentGhostContacts[0].estLat, recentGhostContacts[0].estLon);
         if (sigintFixes.length) return logi.calcBearingDeg(oLat, oLon, sigintFixes[0].estLat, sigintFixes[0].estLon);
@@ -278,6 +334,11 @@
         }
         return (defBrg + (((turn * 29 + Math.round(Math.abs(oLat * 10))) % 50) - 25) + 360) % 360;
       };
+
+      // 発進間隔の時刻刻印は改竄・破損値で永久に止まらないよう検証する
+      // （文字列・NaN・未来値。監査2026-12-29）
+      const hoursSinceStamp = (raw) => (Number.isFinite(raw) && raw <= turn
+        ? turn - raw : Infinity);
 
       aiBases.forEach((b) => {
         if (!isDayOrTwilight) return;
@@ -291,7 +352,10 @@
         const alreadyStriking = activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'strike');
 
         if (stCap.canStrike && !alreadyStriking && turn >= mem.strikeCooldownUntil && availAvgas >= 65 && (b.ammo || 0) >= 65) {
-          const targetPick = pickStrikeTargetFromIntel(b, stCap.maxRangeNm, false);
+          const targetPick = pickAllowedStrikeTarget('base', b, stCap, (picked) =>
+            picked.kind === 'base' && (hoursSinceStamp(b.aiLastBaseStrikeTurn) < 4
+              || (picked.dist > stCap.maxRangeNm
+                && hoursSinceStamp(b.aiLastLongBaseStrikeTurn) < 12)));
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
@@ -303,7 +367,9 @@
               if (stCap.strikeCount <= 6) mem.strikeCooldownUntil = turn + 2;
               return;
             }
-          } else if (targetPick?.kind === 'base' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4) {
+          } else if (targetPick?.kind === 'base' && hoursSinceStamp(b.aiLastBaseStrikeTurn) >= 4
+            && (targetPick.dist <= stCap.maxRangeNm
+              || hoursSinceStamp(b.aiLastLongBaseStrikeTurn) >= 12)) {
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) {
               airApi.startOrdnanceConversion('base', b); return;
             }
@@ -313,10 +379,11 @@
             const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb }, battleState.factions, targetPick.base.short, targetPick.base.id);
             if (launchRes.ok && launchRes.flight) {
               battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); b.aiLastBaseStrikeTurn = turn;
+              if (launchRes.flight.longRange) b.aiLastLongBaseStrikeTurn = turn;
               return;
             }
           }
-        } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && (turn - (b.aiLastBaseStrikeTurn || -9)) >= 4 && availAvgas >= 40 && (b.ammo || 0) >= 30) {
+        } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && hoursSinceStamp(b.aiLastBaseStrikeTurn) >= 4 && availAvgas >= 40 && (b.ammo || 0) >= 30) {
           const ftrCap = airApi.getStrikeCapability('base', b, { waveType: 'fighter_only' }, battleState.factions);
           if (ftrCap.canStrike && ftrCap.strikeCount >= 4 && ftrCap.maxRangeNm >= 120) {
             const targetPick = pickStrikeTargetFromIntel(b, Math.min(ftrCap.maxRangeNm, 180), true);
@@ -352,15 +419,29 @@
       const darknessHours = 11; // 18時→翌5時
       const radiusMul = Math.max(0.85, Math.min(1.15,
         1 + personality.caution * 0.1 - personality.overconfidence * 0.08));
-      const dangerZones = enemyAirBases.map(({ base: eb, est }) => ({
-        lat: eb.lat, lon: eb.lon, baseId: eb.id,
-        radiusNm: Math.min(420, Math.round((180 + (est.airbaseLv || 0) * 60
-          + Math.min(60, (est.airCount || 0) * 1.2))
-          * ((est.runwayDamageEst || 0) >= 50 ? 0.6 : 1) * radiusMul))
-      }));
+      const dangerZones = enemyAirBases.map(({ base: eb, est }) => {
+        const damageMul = (est.runwayDamageEst || 0) >= 50 ? 0.6 : 1;
+        const scaleRadius = (180 + (est.airbaseLv || 0) * 60
+          + Math.min(60, (est.airCount || 0) * 1.2)) * damageMul * radiusMul;
+        // 確認済み長航続機（陸攻・重爆）がいれば、規模式の上限で頭打ちにせず
+        // 推定攻撃半径へ寄せる。駐機推定が少ないほど割り引く（監査2026-12-29:
+        // estAirRangeNm が未配線で、配線後も規模式が律速していた）。
+        const confirmedRadius = est.estAirRangeNm
+          ? est.estAirRangeNm * (0.65 + 0.35 * Math.min(1, (est.airCount || 0) / 60))
+            * damageMul * radiusMul
+          : 0;
+        return {
+          lat: eb.lat, lon: eb.lon, baseId: eb.id,
+          radiusNm: Math.round(Math.min(Math.max(420, est.estAirRangeNm || 0),
+            Math.max(scaleRadius, confirmedRadius)))
+        };
+      });
       perceivedContacts
         .filter((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4))
-        .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, baseId: null, radiusNm: 320 }));
+        // 空母の標準攻撃半径（艦爆・艦攻級）まで見る。320nm固定では
+        // 長距離編隊どころか標準編隊の圏内でも安全扱いだった（監査2026-12-29）
+        .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, baseId: null,
+          radiusNm: Math.round(420 * radiusMul) }));
       const dangerAt = (lat, lon) => dangerZones
         .map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) }))
         .filter((x) => x.d <= x.z.radiusNm)
@@ -687,7 +768,8 @@
           ord.capRatio = mem.alertLevel > 0 || enemyCvPerceived ? doctrine.capAlertRatio : doctrine.capBaseRatio;
           const stCap = airApi.getStrikeCapability('fleet', f, { bombType: 'gp' }, battleState.factions);
           if (stCap.canStrike && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'strike') && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
-            const targetPick = pickStrikeTargetFromIntel(f, stCap.maxRangeNm, false);
+            const targetPick = pickAllowedStrikeTarget('fleet', f, stCap,
+              (picked) => picked.kind === 'base');
             if (targetPick?.kind === 'fleet') {
               const c = targetPick.contact;
               if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {

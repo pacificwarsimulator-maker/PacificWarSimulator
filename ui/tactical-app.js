@@ -418,13 +418,16 @@
     h += `<div class="route-chip-list">${Object.entries(so.MISSIONS).map(([k, m]) => `<button type="button" class="route-chip ${soDraftTac.mission === k ? 'active' : ''}" data-so-mission="${k}"${dis}>${m.label}</button>`).join('')}</div>`;
     h += `<div style="color:#cbd5e1;font-size:10px;">${so.MISSIONS[soDraftTac.mission].desc}${soDraftTac.mission === 'recon' || soDraftTac.mission === 'asw' ? `（方位${String(Math.round(reconParams.bearingDeg) % 360).padStart(3, '0')}°・${reconParams.rangeNm}nm・開き角${reconParams.spreadDeg}°・${reconParams.lineCount}線。諸元は扇形索敵パネルで調整）` : ''}</div>`;
     if (soDraftTac.mission === 'baseStrike') {
+      // 候補上限は固定900nmでなく現在の兵装での実航続（長距離編隊込み。監査2026-12-29）
+      const reachNm = airApi?.getStrikeCapability?.(sourceType, unit,
+        { bombType: strikeOrdnance.bombType }, battleState.factions)?.absoluteRangeNm || 0;
       const targets = (battleState.bases || [])
         .filter((b) => b.owner !== 'NEUTRAL' && b.owner !== unit.owner && !api.isAlliedFaction?.(unit.owner, b.owner)
           && (!api.isBaseKnownTo || api.isBaseKnownTo(b, unit.owner))
           && api.areFactionsAtWar?.(unit.owner, b.owner, battleState.eraYear, battleState.eraMonth))
         .map((b) => ({ b, d: api.calcNauticalMiles(unit.lat, unit.lon, b.lat, b.lon) }))
-        .filter((x) => x.d <= 900).sort((x, y) => x.d - y.d).slice(0, 8);
-      h += `<div class="route-chip-list">${targets.length ? targets.map(({ b, d }) => `<button type="button" class="route-chip ${soDraftTac.targetBaseId === b.id ? 'active' : ''}" data-so-target="${b.id}"${dis}>${b.short}(${Math.round(d)}nm)</button>`).join('') : '<span style="color:#ffa39e;">900nm以内に既知の敵基地なし</span>'}</div>`;
+        .filter((x) => x.d <= reachNm).sort((x, y) => x.d - y.d).slice(0, 8);
+      h += `<div class="route-chip-list">${targets.length ? targets.map(({ b, d }) => `<button type="button" class="route-chip ${soDraftTac.targetBaseId === b.id ? 'active' : ''}" data-so-target="${b.id}"${dis}>${b.short}(${Math.round(d)}nm)</button>`).join('') : `<span style="color:#ffa39e;">航続圏内（${reachNm}nm）に既知の敵基地なし</span>`}</div>`;
     }
     h += `<div class="route-chip-list"><button type="button" class="route-chip port-op" data-so-set="1"${dis}>常設命令を設定${returning ? '（帰投中不可）' : ''}</button></div></div>`;
     return h;

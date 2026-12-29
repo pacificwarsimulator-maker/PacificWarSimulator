@@ -719,7 +719,11 @@
         airCount: Object.values(base.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0),
         berthedShips: null, supplyBand: null, airThreatLevel: null, bunkerObserved: (base.facilities?.bunker?.lv || 0) >= 2,
         runwayDamageEst: base.airType === 'airfield' ? (base.runwayDamage || 0) : 0,
-        dockyardKnown: Boolean(base.isDockyard), dockyardActivityLv: null
+        dockyardKnown: Boolean(base.isDockyard), dockyardActivityLv: null,
+        // 自軍は実在機の最大攻撃半径（長距離編隊込み）。敵側は確認済み機種のみ
+        estAirRangeNm: Math.max(0, ...Object.entries(base.airUnits || {})
+          .filter(([, c]) => (c || 0) > 0)
+          .map(([k]) => { const t = global.SolomonAircraft?.AIRCRAFT_TYPES?.[k]; return t?.isStrike ? (t.rangeNm || 0) : 0; })) || null
       };
     }
     const snap = base.intel?.[observer];
@@ -800,7 +804,18 @@
       dockyardKnown: isDockyardKnownTo(base, observer),
       dockyardActivityLv: (isDockyardKnownTo(base, observer) && snap?.dockyardKnown === true && Number.isFinite(snap?.dockyardActivityLv)
         && activityAge <= INTEL_FRESHNESS.maxAgeTurns) ? snap.dockyardActivityLv : null,
-      dockyardActivityAge: activityAge
+      dockyardActivityAge: activityAge,
+      // 推定攻撃半径（2026-12-29 第3段階）: 鮮度内の確認済み攻撃機種の最大航続だけ。
+      // 未確認・失効はnull（真の駐機構成は読まない）。長距離編隊で陸攻・重爆が
+      // 護衛航続を超えて届くため、推定航空圏もこれに追随させる。
+      estAirRangeNm: airAge <= INTEL_FRESHNESS.maxAgeTurns && base.owner !== 'NEUTRAL'
+        && Number.isFinite(snap?.estAirCount) && snap.estAirCount > 0
+        && intelAgeTurns(snap?.observedTurn, turn) <= INTEL_FRESHNESS.maxAgeTurns
+        ? Math.max(0, ...(snap?.confirmedAirKeys || []).map((k) => {
+          const t = global.SolomonAircraft?.AIRCRAFT_TYPES?.[k];
+          return t?.isStrike ? (t.rangeNm || 0) : 0;
+        })) || null
+        : null
     };
   }
   const dockyardActivityLabel = (lv) => DOCKYARD_ACTIVITY_LABELS[lv] || '';

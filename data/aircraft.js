@@ -801,9 +801,41 @@
     global.SolomonWeather?.getWeatherAt?.(unit?.lat, unit?.lon)?.sortieMul ?? 1));
   const scaleSortieCap = (cap, mul) => cap > 0 ? Math.max(1, Math.floor(cap * mul)) : cap;
 
+  // 航続距離を意識した攻撃配分（AI戦力発揮第3段階2026-12-29）:
+  // 標準編隊は短航続の攻撃機・護衛まで含めた最小航続距離で頭打ちになるため、
+  // ラバウル陸攻（850nm）が九九艦爆（420nm）・零戦護衛（550nm）に引きずられ
+  // ヘンダーソン（約565nm）へ届かなかった。目標距離（targetRangeNm）が
+  // 標準半径を超える場合は、届く機種だけで編隊を組み直す。護衛が届かなければ
+  // 護衛なし長距離攻撃になり、代償は既存の迎撃・対空処理で受ける。
+  // 長距離護衛: 航続500nm以上の戦闘機（零戦・隼・P-38等、増槽前提の設計）は
+  // 護衛任務に限り行動半径×1.15まで護衛できる（史実の零戦ラバウル〜
+  // ガダルカナル長距離護衛）。代償として延伸護衛の迎撃対抗力は0.8倍、
+  // 長距離編隊の燃料消費は1.35倍。直掩・戦闘機のみ編隊には延伸を適用しない。
+  const LONG_ESCORT_MIN_RANGE_NM = 500, LONG_ESCORT_RANGE_MUL = 1.15;
+  const isLongEscortFighter = (k) => isEscortFighter(k)
+    && (AIRCRAFT_TYPES[k]?.rangeNm || 0) >= LONG_ESCORT_MIN_RANGE_NM;
   function buildStrikeWavePreview(sourceType, unit, strikeOrdnance = null, factions = null) {
     const ord = ensureUnitOrdnance(sourceType, unit), ready = getReadyAirMap(sourceType, unit, false), sq = {};
     const shipApi = global.SolomonShips, isFighterOnly = strikeOrdnance?.waveType === 'fighter_only';
+    const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp';
+    // 兵装転換後の編成を先読みする評価（AIゲート・常設命令）では、転換先の
+    // 兵装で航続を測る。未指定なら現在の兵装どおり（監査2026-12-29）。
+    const torpedoMode = strikeOrdnance?.torpedoMode === 'torpedo' ? 'torpedo'
+      : strikeOrdnance?.torpedoMode === 'bomb' ? 'bomb'
+        : ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
+    const fState = factions?.[unit.owner] || null;
+    const targetRangeNm = Number.isFinite(strikeOrdnance?.targetRangeNm) && strikeOrdnance.targetRangeNm > 0
+      ? strikeOrdnance.targetRangeNm : 0;
+    // 機種ごとの実効行動半径。増槽延伸は目標距離を指定した長距離編隊の
+    // 組み直しでのみ効かせる。標準編隊（目標未指定）の行動半径へ常時混ぜると、
+    // 護衛が律速する編隊で延伸分が「標準」扱いになり、燃料増・対抗力低下・
+    // AIゲートを迂回してしまう（監査2026-12-29）。
+    const effRangeOf = (k) => Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380)
+      * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).rangeMul
+      * (!isFighterOnly && targetRangeNm && isLongEscortFighter(k) ? LONG_ESCORT_RANGE_MUL : 1));
+    const rawRangeOf = (k) => Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380)
+      * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).rangeMul);
+    const reachesTarget = (k) => !targetRangeNm || effRangeOf(k) >= targetRangeNm;
 
     // 攻撃枠と護衛枠で同じ残量を共有する。戦闘爆撃機（攻撃・護衛の両該当機種）を
     // 両枠へ二重割当すると発進機数が在庫を超え、帰還のたびに機体が増殖するため。
@@ -823,22 +855,60 @@
     } else {
       const rawCap = sourceType === 'fleet' ? Math.round((unit.ships || []).filter((sh) => !sh.sunk).reduce((a, sh) => { const st = shipApi?.getShipEffectiveStats(sh); return a + (st?.canOperateAircraft ? Math.max(0, st.airCap || 0) : 0); }, 0) * 0.34) : (unit.airbaseLv || 1) * 6;
       const maxStrikeCap = sourceType === 'fleet' ? (unit.type === 'SS' ? Math.max(3, rawCap) : Math.max(12, Math.min(48, rawCap))) : Math.max(12, Math.min(30, rawCap));
-      strikeCount = allocateGroup(isStrikeAircraft, scaleSortieCap(maxStrikeCap, sortieMul));
-      fCount = strikeCount > 0 ? allocateGroup(isEscortFighter,
+      strikeCount = allocateGroup((k) => isStrikeAircraft(k) && reachesTarget(k), scaleSortieCap(maxStrikeCap, sortieMul));
+      fCount = strikeCount > 0 ? allocateGroup((k) => isEscortFighter(k) && reachesTarget(k),
         scaleSortieCap(Math.min(24, getCapAndEscortAllocation(sourceType, unit).escortAvail), sortieMul)) : 0;
     }
 
-    const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp', torpedoMode = ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
-    const fState = factions?.[unit.owner] || null, keys = Object.keys(sq);
+    const keys = Object.keys(sq);
     const minSpeed = keys.length ? Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.speedKt || 140) * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).speedMul))) : 0;
-    const rawMinRange = keys.length ? Math.min(...keys.map((k) => Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380) * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).rangeMul))) : 0;
-    return { sq, strikeCount, fCount, isFighterOnly, bombType, torpedoMode, fState, minSpeed, sortieMul, minRange: isFighterOnly ? Math.round(rawMinRange * 0.85) : rawMinRange };
+    const rawMinRange = keys.length ? Math.min(...keys.map(effRangeOf)) : 0;
+    // 脆弱な攻撃機（防弾・防漏なし）の機数。AIが護衛なし長距離攻撃を
+    // 避ける判断材料（史実では迎撃されると壊滅的損耗）。
+    const fragileStrikeCount = Object.entries(sq).reduce((a, [k, c]) => {
+      const tr = AIRCRAFT_TYPES[k]?.traits || {};
+      return a + (c > 0 && isStrikeAircraft(k) && (tr.fragile || tr.highFireRisk) ? c : 0);
+    }, 0);
+    // 延伸護衛を使っているか（目標が護衛の素の行動半径を超える場合）。
+    const escortExtended = Boolean(targetRangeNm) && Object.entries(sq)
+      .some(([k, c]) => c > 0 && isLongEscortFighter(k) && rawRangeOf(k) < targetRangeNm);
+    return { sq, strikeCount, fCount, isFighterOnly, bombType, torpedoMode, fState, minSpeed, sortieMul, targetRangeNm, fragileStrikeCount, escortExtended, minRange: isFighterOnly ? Math.round(rawMinRange * 0.85) : rawMinRange };
   }
 
   function getStrikeCapability(sourceType, unit, strikeOrdnance = null, factions = null) {
-    if (!unit) return { canStrike: false, isFighterOnly: false, maxRangeNm: 0, speedKt: 0, totalPlanes: 0, strikeCount: 0, escortCount: 0, summary: '' };
+    if (!unit) return { canStrike: false, isFighterOnly: false, maxRangeNm: 0, longRangeNm: 0, speedKt: 0, totalPlanes: 0, strikeCount: 0, escortCount: 0, summary: '' };
     const w = buildStrikeWavePreview(sourceType, unit, strikeOrdnance, factions);
-    return { canStrike: w.strikeCount > 0, isFighterOnly: w.isFighterOnly, maxRangeNm: w.minRange, speedKt: w.minSpeed, totalPlanes: sumSquadrons(w.sq), strikeCount: w.strikeCount, escortCount: w.fCount, sortieMul: w.sortieMul, summary: w.strikeCount > 0 ? formatAirSummary(w.sq) : '' };
+    // 長距離半径: 届く攻撃機だけで組み直した場合に、少なくとも4機
+    // （在庫がそれ未満なら全機）で届く最大距離。1機だけの遠方目標へ
+    // AIが飛びつかないための下限で、目標選定の上限に使う。
+    let longRangeNm = w.minRange, longWave = null, absoluteRangeNm = w.minRange;
+    if (!w.isFighterOnly && w.strikeCount > 0 && !strikeOrdnance?.targetRangeNm) {
+      const ready = getReadyAirMap(sourceType, unit, false);
+      const ord = ensureUnitOrdnance(sourceType, unit);
+      const bombType = strikeOrdnance?.bombType === 'ap' ? 'ap' : 'gp';
+      const torpedoMode = strikeOrdnance?.torpedoMode === 'torpedo' ? 'torpedo'
+        : strikeOrdnance?.torpedoMode === 'bomb' ? 'bomb'
+          : ord.mode === 'torpedo' ? 'torpedo' : 'bomb';
+      const fState = factions?.[unit.owner] || null;
+      const strikeRanges = [];
+      Object.entries(ready).forEach(([k, c]) => {
+        if (!(c > 0) || !isStrikeAircraft(k)) return;
+        const r = Math.round((AIRCRAFT_TYPES[k]?.rangeNm || 380)
+          * getOrdnanceFlightModifiers(k, unit.owner, torpedoMode, bombType, fState).rangeMul);
+        for (let i = 0; i < c; i++) strikeRanges.push(r);
+      });
+      strikeRanges.sort((a, b) => b - a);
+      if (strikeRanges.length) {
+        absoluteRangeNm = Math.max(w.minRange, strikeRanges[0]);
+        longRangeNm = Math.max(w.minRange, strikeRanges[Math.min(4, strikeRanges.length) - 1]);
+        if (longRangeNm > w.minRange) {
+          longWave = buildStrikeWavePreview(sourceType, unit,
+            { ...(strikeOrdnance || {}), targetRangeNm: longRangeNm }, factions);
+          if (!longWave.strikeCount) { longRangeNm = w.minRange; longWave = null; }
+        }
+      }
+    }
+    return { canStrike: w.strikeCount > 0, isFighterOnly: w.isFighterOnly, maxRangeNm: w.minRange, longRangeNm, absoluteRangeNm, longRangeSummary: longWave?.strikeCount ? formatAirSummary(longWave.sq) : '', longRangeStrikeCount: longWave?.strikeCount || 0, longRangeEscortCount: longWave?.fCount || 0, longRangeFragileStrikeCount: longWave?.fragileStrikeCount || 0, speedKt: w.minSpeed, totalPlanes: sumSquadrons(w.sq), strikeCount: w.strikeCount, escortCount: w.fCount, fragileStrikeCount: w.fragileStrikeCount, sortieMul: w.sortieMul, summary: w.strikeCount > 0 ? formatAirSummary(w.sq) : '' };
   }
 
   const formatAirSummary = (airMap) => { const e = Object.entries(airMap || {}).filter(([, c]) => c > 0); return e.length ? e.map(([k, c]) => `${AIRCRAFT_TYPES[k]?.short || k} ${c}機`).join('・') : '稼働機なし'; };
@@ -1296,7 +1366,21 @@
     if (err) return { ok: false, reason: err };
 
     const ord = ensureUnitOrdnance(sourceType, sourceUnit), waveType = strikeOrdnance?.waveType === 'fighter_only' ? 'fighter_only' : 'standard';
-    const { sq, strikeCount, fCount, bombType, torpedoMode, fState, minSpeed, minRange } = buildStrikeWavePreview(sourceType, sourceUnit, strikeOrdnance, factions);
+    // 実発進は現在の兵装で測る。評価用の兵装先読み指定は受け付けない（監査2026-12-29）
+    const launchOrdnance = strikeOrdnance ? { ...strikeOrdnance, torpedoMode: undefined } : strikeOrdnance;
+    const dist = global.SolomonLogistics?.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) || 0;
+    let wave = buildStrikeWavePreview(sourceType, sourceUnit, launchOrdnance, factions);
+    // 航続距離を意識した攻撃配分（第3段階2026-12-29）: 目標が標準編隊の
+    // 行動半径を超える場合は、届く機種だけで組み直す（護衛なし長距離攻撃・
+    // 増槽長距離護衛を含む）。近距離目標では従来の標準編隊を維持する。
+    let longRange = false, bestRangeNm = wave.minRange;
+    if (waveType !== 'fighter_only' && wave.strikeCount > 0 && dist > wave.minRange) {
+      const longWave = buildStrikeWavePreview(sourceType, sourceUnit,
+        { ...(launchOrdnance || {}), targetRangeNm: dist }, factions);
+      bestRangeNm = Math.max(bestRangeNm, longWave.minRange || 0);
+      if (longWave.strikeCount > 0 && dist <= longWave.minRange) { wave = longWave; longRange = true; }
+    }
+    const { sq, strikeCount, fCount, bombType, torpedoMode, fState, minSpeed, minRange } = wave;
     if (!strikeCount) return { ok: false, reason: waveType === 'fighter_only' ? '発進可能な戦闘機がありません（直掩配分を100%未満にするか稼働戦闘機を配備してください）。' : (ord.rearmTurnsLeft > 0 ? '艦攻・陸攻が兵装転換作業中のため発進可能な攻撃機がありません。' : '発進可能な攻撃機（艦爆・艦攻・陸攻・重爆・晴嵐・橘花）がありません。') };
 
     const useAtomicBomb = Boolean(strikeOrdnance?.useAtomicBomb);
@@ -1306,10 +1390,15 @@
       if (!Object.entries(sq).some(([k, c]) => c > 0 && isStrategicBomber(k))) return { ok: false, reason: '原子爆弾の搭載には戦略爆撃機（B-17/B-24/B-29/連山等）が必要です。' };
       if (!isAtomicStrikeAvailable(factions, sourceUnit.owner)) return { ok: false, reason: ATOMIC_BOMB_SEALED ? '原子爆弾は現在封印中です（技術ツリーの研究のみ可能で、生産・配備・実戦使用はできません）。' : '原子爆弾は未配備か、同盟単位で使用済みです。' };
     }
-    const dist = global.SolomonLogistics?.calcNauticalMiles(sourceUnit.lat, sourceUnit.lon, targetLat, targetLon) || 0;
-    if (dist > minRange) return { ok: false, reason: `目標まで${Math.round(dist)}nmあり、現兵装の行動半径(${minRange}nm)を超えています。` };
+    if (dist > minRange) return { ok: false, reason: `目標まで${Math.round(dist)}nmあり、届く機種だけで組んでも行動半径(${bestRangeNm}nm)を超えています。` };
 
-    const fuelCost = Math.max(8, Math.round(sumSquadrons(sq) * (waveType === 'fighter_only' ? 2.5 : 3.5)));
+    // 在庫と編成が食い違う異常状態で資源だけ消費して失敗しない（監査2026-12-29）
+    const readyNow = getReadyAirMap(sourceType, sourceUnit, false);
+    if (Object.entries(sq).some(([k, c]) => c > (readyNow[k] || 0))) {
+      return { ok: false, reason: '発進可能な航空機がありません。' };
+    }
+    // 長距離編隊は増槽・長距離巡航の分だけ燃料消費が増える（第3段階）。
+    const fuelCost = Math.max(8, Math.round(sumSquadrons(sq) * (waveType === 'fighter_only' ? 2.5 : 3.5) * (longRange ? 1.35 : 1)));
     // 撒布弾の代償: 技術取得後の対象機出撃は弾薬消費増（基地+0.5/機、艦隊はammoPct追加減算）。
     const clusterCount = hasClusterBombTech(sourceUnit.owner, fState)
       ? Object.entries(sq).reduce((a, [k, c]) => a + (c > 0 && AIRCRAFT_TYPES[k]?.traits?.clusterBomb ? c : 0), 0) : 0;
@@ -1322,13 +1411,19 @@
       consumeBaseAvgas(sourceUnit, fuelCost);
       sourceUnit.ammo = Math.max(0, sourceUnit.ammo - ammoCost);
     } else if ((sourceUnit.ammoPct ?? 100) < (waveType === 'fighter_only' ? 8 : 15)) return { ok: false, reason: `${sourceUnit.short}の航空弾薬が欠乏しています（泊地補給が必要）。` };
-    else sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(22, Math.max(2, Math.round(strikeCount * (waveType === 'fighter_only' ? 0.25 : 0.6))) + Math.min(4, Math.ceil(clusterCount * 0.15))));
+    // 艦隊側も長距離・護衛機数の代償を弾薬・燃料相当として受ける（監査2026-12-29）
+    else sourceUnit.ammoPct = Math.max(0, (sourceUnit.ammoPct ?? 100) - Math.min(22, Math.max(2, Math.round((strikeCount * (waveType === 'fighter_only' ? 0.25 : 0.6) + fCount * 0.1) * (longRange ? 1.35 : 1))) + Math.min(4, Math.ceil(clusterCount * 0.15))));
 
     const takenStrike = consumeAirFromSource(sourceType, sourceUnit, sq);
     Object.keys(sq).forEach((k) => { sq[k] = takenStrike[k] || 0; if (!sq[k]) delete sq[k]; });
     if (!sumSquadrons(sq)) return { ok: false, reason: '発進可能な航空機がありません。' };
-    const flight = { id: nextFlightId(sourceUnit.id), name: waveType === 'fighter_only' ? `${sourceUnit.short}戦闘機隊` : `${sourceUnit.short}攻撃隊`, shortName: waveType === 'fighter_only' ? `${sourceUnit.short}戦隊` : `${sourceUnit.short}攻撃`, owner: sourceUnit.owner, mission: 'strike', waveType, status: 'outbound', shadowTurns: 0, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat, targetLon, targetFleetId, targetBaseId, baseStrikeMode: strikeOrdnance?.baseTargetMode === 'troops' ? 'troops' : 'airfield', targetShort: targetShort || '', atomicStrike: useAtomicBomb, speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq, torpedoMode, bombType, knownBy: { [sourceUnit.owner]: true } };
-    return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType, fState, waveType)}]` };
+    const flight = { id: nextFlightId(sourceUnit.id), name: waveType === 'fighter_only' ? `${sourceUnit.short}戦闘機隊` : `${sourceUnit.short}攻撃隊`, shortName: waveType === 'fighter_only' ? `${sourceUnit.short}戦隊` : `${sourceUnit.short}攻撃`, owner: sourceUnit.owner, mission: 'strike', waveType, status: 'outbound', shadowTurns: 0, originType: sourceType, originId: sourceUnit.id, prevLat: sourceUnit.lat, prevLon: sourceUnit.lon, lat: sourceUnit.lat, lon: sourceUnit.lon, targetLat, targetLon, targetFleetId, targetBaseId, baseStrikeMode: strikeOrdnance?.baseTargetMode === 'troops' ? 'troops' : 'airfield', targetShort: targetShort || '', atomicStrike: useAtomicBomb, speedKt: minSpeed, maxRangeNm: minRange, flownNm: 0, squadrons: sq, torpedoMode, bombType, knownBy: { [sourceUnit.owner]: true },
+      // 長距離編隊の刻印（第3段階）: 延伸護衛は滞空が短く迎撃対抗力が落ちる。
+      ...(longRange ? { longRange: true, escortExtended: Boolean(wave.escortExtended), escortPowerMul: wave.escortExtended ? 0.8 : 1 } : {}) };
+    // 護衛が素の航続で届く長距離編隊まで「増槽護衛」と表示しない（監査2026-12-29）
+    const longNote = longRange ? (fCount <= 0 ? '（長距離編隊・護衛なし）'
+      : wave.escortExtended ? '（長距離編隊・増槽護衛）' : '（長距離編隊）') : '';
+    return { ok: true, flight, flights: [flight], totalPlanes: sumSquadrons(sq), summary: `${formatAirSummary(sq)}${longNote} [${formatStrikeOrdnanceLabel(sq, sourceUnit.owner, torpedoMode, bombType, fState, waveType)}]` };
   }
 
   function resolveCapInterception(flight, targetType, targetUnit, radarRangeNm, capMul, phase, intelCatalog, radarLabel, attFact = null, defFact = null, turn = null, playerSide = null, eraYear = null) {
@@ -1348,7 +1443,11 @@
     const radarBonus = radarEffNm >= 50 ? 1.28 : radarEffNm > 0 ? 1.12 : 1.0;
     const attEvasionMul = attFact?.techBonuses?.airEvasionMul || 1.0;
     const defEvasionMul = defFact?.techBonuses?.airEvasionMul || 1.0;
-    const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => { const sp = AIRCRAFT_TYPES[k]; return (!sp || c <= 0) ? a : a + (isEscortFighter(k) ? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) * attEvasionMul : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0)); }, 0);
+    // 延伸護衛（増槽長距離護衛）は滞空が短く対抗力が落ちる（第3段階）。
+    // 改竄セーブ対策: 長距離刻印がある便だけ、正規値の範囲0.8〜1に丸める（監査2026-12-29）。
+    const escortPowerMul = (flight.escortExtended === true || flight.longRange === true)
+      ? Math.max(0.8, Math.min(1, Number.isFinite(flight.escortPowerMul) ? flight.escortPowerMul : 1)) : 1;
+    const escortPower = Object.entries(flight.squadrons).reduce((a, [k, c]) => { const sp = AIRCRAFT_TYPES[k]; return (!sp || c <= 0) ? a : a + (isEscortFighter(k) ? c * sp.airCombat * (sp.traits?.dogfightBonus || 1.0) * attEvasionMul * escortPowerMul : c * sp.airCombat * 0.45 * (sp.traits?.heavyGunner ? 1.45 : 1.0)); }, 0);
     const capPower = capCount * 26 * capFighters.reduce((m, k) => Math.max(m, AIRCRAFT_TYPES[k]?.traits?.dogfightBonus || 1.0), 1.0) * radarBonus * capMul * defEvasionMul;
     const attRate = Math.min(0.48, ((capPower / Math.max(80, capPower + escortPower)) * 0.43) / Math.sqrt(attEvasionMul));
     // 撒布弾: 水平爆撃機への損失率だけ強化（護衛・急降下・雷撃・格闘戦には効かせない）。

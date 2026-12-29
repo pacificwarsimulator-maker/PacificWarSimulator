@@ -537,9 +537,13 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         h += `<div class="chip-row"><button type="button" class="chip ${soDraft.ordnance === 'torpedo' ? 'active' : ''}" data-so-ord="torpedo">雷装</button><button type="button" class="chip ${soDraft.ordnance === 'bomb' ? 'active' : ''}" data-so-ord="bomb">爆装</button><button type="button" class="chip ${soDraft.bombType === 'gp' ? 'active' : ''}" data-so-bomb="gp">通常爆弾</button><button type="button" class="chip ${soDraft.bombType === 'ap' ? 'active' : ''}" data-so-bomb="ap">徹甲爆弾</button></div>`;
       }
       if (soDraft.mission === 'baseStrike') {
+        // 候補上限は固定900nmでなく選択兵装での実航続（長距離編隊込み。監査2026-12-29）
+        const reachNm = airApi.getStrikeCapability?.(sourceType, unit,
+          { bombType: soDraft.bombType, torpedoMode: soDraft.ordnance === 'torpedo' ? 'torpedo' : 'bomb' },
+          strategicState.factions)?.absoluteRangeNm || 0;
         const targets = (strategicState.bases || []).filter((b) => b.owner !== 'NEUTRAL' && b.owner !== unit.owner && !api.isAlliedFaction?.(unit.owner, b.owner) && api.isBaseKnownTo?.(b, unit.owner) && api.isAtWar?.(strategicState, unit.owner, b.owner))
-          .map((b) => ({ b, d: api.calcNauticalMiles(unit.lat, unit.lon, b.lat, b.lon) })).filter((x) => x.d <= 900).sort((x, y) => x.d - y.d).slice(0, 8);
-        h += `<div>目標基地:</div><div class="chip-row">${targets.length ? targets.map(({ b, d }) => `<button type="button" class="chip ${soDraft.targetBaseId === b.id ? 'active' : ''}" data-so-target="${b.id}">${b.short}(${Math.round(d)}nm)</button>`).join('') : '<span style="color:#ffa39e;">900nm以内に敵基地なし</span>'}</div>`
+          .map((b) => ({ b, d: api.calcNauticalMiles(unit.lat, unit.lon, b.lat, b.lon) })).filter((x) => x.d <= reachNm).sort((x, y) => x.d - y.d).slice(0, 8);
+        h += `<div>目標基地:</div><div class="chip-row">${targets.length ? targets.map(({ b, d }) => `<button type="button" class="chip ${soDraft.targetBaseId === b.id ? 'active' : ''}" data-so-target="${b.id}">${b.short}(${Math.round(d)}nm)</button>`).join('') : `<span style="color:#ffa39e;">航続圏内（${reachNm}nm）に敵基地なし</span>`}</div>`
           + `<div class="chip-row"><button type="button" class="chip ${soDraft.baseTargetMode === 'airfield' ? 'active' : ''}" data-so-mode="airfield">飛行場・駐機集中</button><button type="button" class="chip ${soDraft.baseTargetMode === 'troops' ? 'active' : ''}" data-so-mode="troops">港湾・守備陣地制圧</button></div>`;
       }
       if (soDraft.mission === 'airDefense') h += `<div style="color:#cbd5e1;">護衛配分の戦闘機が緊急発進します（直掩100%では発進機なし）。探知は防空電探＋見張り次第です。</div>`;

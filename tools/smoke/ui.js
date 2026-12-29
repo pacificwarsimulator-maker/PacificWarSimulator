@@ -1558,6 +1558,93 @@ module.exports = async (ctx) => {
         (viewerRes.logs || []).some((l) => l.includes(viewerFleet.name)
           && l.includes('艦砲射撃')),
         `logs=${JSON.stringify(viewerRes.logs)}`);
+      // AI戦力発揮第3段階（2026-12-29）: 航続距離を意識した攻撃配分。
+      // ラバウル標準編隊は九九艦爆420nmで頭打ちだが、ヘンダーソン
+      // （約565nm）へは陸攻＋増槽長距離護衛の零戦だけで届く。
+      const bsLong = freshBattle();
+      const rabaulLong = bsLong.bases.find((b) => b.id === 'rabaul');
+      const hendersonLong = bsLong.bases.find((b) => b.id === 'guadalcanal');
+      const airApiLong = globalThis.SolomonAircraft;
+      const rabaulCap = airApiLong.getStrikeCapability('base', rabaulLong,
+        { bombType: 'gp' }, bsLong.factions);
+      const rabaulLaunch = airApiLong.launchAirMission('base', rabaulLong, 'strike',
+        hendersonLong.lat, hendersonLong.lon, null, 'day', null,
+        { bombType: 'gp', baseTargetMode: 'airfield' }, bsLong.factions,
+        hendersonLong.short, hendersonLong.id);
+      check('長距離配分: ラバウル陸攻が増槽護衛付きでヘンダーソンへ届く',
+        rabaulCap.maxRangeNm === 420 && rabaulCap.longRangeNm > 565
+        && rabaulLaunch.ok && rabaulLaunch.flight.longRange === true
+        && rabaulLaunch.flight.escortExtended === true
+        && rabaulLaunch.flight.escortPowerMul === 0.8
+        && (rabaulLaunch.flight.squadrons.betty_11 || 0) >= 12
+        && (rabaulLaunch.flight.squadrons.zero_21 || 0) > 0
+        && !(rabaulLaunch.flight.squadrons.val_11 > 0),
+        `cap=${rabaulCap.maxRangeNm}/${rabaulCap.longRangeNm} res=${JSON.stringify(rabaulLaunch.flight?.squadrons)} reason=${rabaulLaunch.reason || ''}`);
+      // エスピリトゥサントB-17は護衛F4F（420nm）が届かず無護衛長距離攻撃になる。
+      const bsB17 = freshBattle();
+      const espirituLong = bsB17.bases.find((b) => b.id === 'espiritu_santo');
+      const hendersonB17 = bsB17.bases.find((b) => b.id === 'guadalcanal');
+      const b17Launch = airApiLong.launchAirMission('base', espirituLong, 'strike',
+        hendersonB17.lat, hendersonB17.lon, null, 'day', null,
+        { bombType: 'gp', baseTargetMode: 'airfield' }, bsB17.factions,
+        hendersonB17.short, hendersonB17.id);
+      check('長距離配分: B-17は護衛なしで長距離攻撃できる',
+        b17Launch.ok && b17Launch.flight.longRange === true
+        && (b17Launch.flight.squadrons.b17_e || 0) >= 4
+        && !(b17Launch.flight.squadrons.f4f_4 > 0),
+        `res=${JSON.stringify(b17Launch.flight?.squadrons)} reason=${b17Launch.reason || ''}`);
+      // 近距離目標では従来の標準編隊（短航続機・護衛込み）を維持する。
+      const bsNear = freshBattle();
+      const rabaulNear = bsNear.bases.find((b) => b.id === 'rabaul');
+      const buinNear = bsNear.bases.find((b) => b.id === 'buin_shortland');
+      const nearLaunch = airApiLong.launchAirMission('base', rabaulNear, 'strike',
+        buinNear.lat, buinNear.lon, null, 'day', null,
+        { bombType: 'gp', baseTargetMode: 'airfield' }, bsNear.factions,
+        buinNear.short, buinNear.id);
+      check('長距離配分: 近距離目標では標準編隊を維持する',
+        nearLaunch.ok && !nearLaunch.flight.longRange
+        && (nearLaunch.flight.squadrons.val_11 || 0) > 0,
+        `res=${JSON.stringify(nearLaunch.flight?.squadrons)} reason=${nearLaunch.reason || ''}`);
+      // 届く攻撃機が無ければ従来どおり発進できない（長距離でも上限あり）。
+      const bsTooFar = freshBattle();
+      const rabaulFar = bsTooFar.bases.find((b) => b.id === 'rabaul');
+      const farLaunch = airApiLong.launchAirMission('base', rabaulFar, 'strike',
+        -20, 170, null, 'day', null, { bombType: 'gp' }, bsTooFar.factions, '遠方', null);
+      check('長距離配分: 届く機種が無い目標へは発進できない',
+        !farLaunch.ok && farLaunch.reason.includes('行動半径'),
+        `reason=${farLaunch.reason || ''}`);
+      // 監査回帰（2026-12-29）: 護衛が律速する編隊でも標準半径へ増槽延伸を
+      // 混ぜない。陸攻＋零戦だけなら標準半径は零戦の素の550nmで、
+      // 565nm先は長距離編隊（燃料増・対抗力低下・AIゲート対象）になる。
+      const bsEscortLimit = freshBattle();
+      const rabaulEscort = bsEscortLimit.bases.find((b) => b.id === 'rabaul');
+      const hendersonEscort = bsEscortLimit.bases.find((b) => b.id === 'guadalcanal');
+      rabaulEscort.airUnits = { betty_11: 12, zero_21: 12 };
+      const escortCap = airApiLong.getStrikeCapability('base', rabaulEscort,
+        { bombType: 'gp' }, bsEscortLimit.factions);
+      const escortLaunch = airApiLong.launchAirMission('base', rabaulEscort, 'strike',
+        hendersonEscort.lat, hendersonEscort.lon, null, 'day', null,
+        { bombType: 'gp', baseTargetMode: 'airfield' }, bsEscortLimit.factions,
+        hendersonEscort.short, hendersonEscort.id);
+      check('長距離配分監査: 護衛律速でも標準半径に増槽延伸を混ぜない',
+        escortCap.maxRangeNm === 550 && escortCap.longRangeNm > 565
+        && escortLaunch.ok && escortLaunch.flight.longRange === true
+        && escortLaunch.flight.escortExtended === true
+        && escortLaunch.flight.escortPowerMul === 0.8
+        && escortLaunch.summary.includes('増槽護衛'),
+        `cap=${escortCap.maxRangeNm}/${escortCap.longRangeNm} res=${JSON.stringify(escortLaunch.flight?.squadrons)} summary=${escortLaunch.summary || ''} reason=${escortLaunch.reason || ''}`);
+      // 監査回帰: 雷装先読みでは航続が短く測れる（AIゲート・常設命令用）。
+      // 実発進へ先読み指定を渡しても現在の兵装で測る。
+      const bsTorp = freshBattle();
+      const rabaulTorp = bsTorp.bases.find((b) => b.id === 'rabaul');
+      rabaulTorp.airUnits = { betty_11: 12, zero_21: 12 };
+      const torpCap = airApiLong.getStrikeCapability('base', rabaulTorp,
+        { bombType: 'ap', torpedoMode: 'torpedo', targetRangeNm: 565 },
+        bsTorp.factions);
+      check('長距離配分監査: 雷装先読みは航続短縮込みで編隊を測る',
+        torpCap.strikeCount > 0 && torpCap.maxRangeNm >= 565
+        && torpCap.maxRangeNm < escortCap.longRangeNm,
+        `torpCap=${torpCap.maxRangeNm} strike=${torpCap.strikeCount}`);
       // 航空機・地上部隊損失: ヘンダーソン駐機全滅と地上1,250名減で米側損失点が付く。
       const bsLoss = freshBattle();
       const hendersonBase = bsLoss.bases.find((b) => b.id === 'guadalcanal');

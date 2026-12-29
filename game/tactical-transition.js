@@ -196,7 +196,8 @@ radiusNm: WITHDRAWAL_ZONE_RADIUS_NM, targetBaseId
 // 抽出時に timeBaseHour = 戦略 currentTurn*72 を基準として差し引き、
 // 書き戻し時に足し戻す。対象フィールド（grep棚卸し済み）:
 //   airStandingOrder.cooldownUntilHour / pendingReadyHour / pendingContactHour
-//   fleet・base の aiLastReconTurn / aiLastBaseStrikeTurn / aiLastStrikeTurn（AI発進判断の絶対時刻）
+//   fleet・base の aiLastReconTurn / aiLastBaseStrikeTurn / aiLastStrikeTurn /
+//   aiLastLongBaseStrikeTurn（AI発進判断の絶対時刻。長距離間隔は監査2026-12-29で追加）
 //   fleet.intel[observer].lastTurn / base.intel[observer].lastTurn
 //   groundUnit.reserveCooldownUntilTurn（戦略ターン単位のため別換算）
 //   fleet.portOpDoneTurn（戦略ターン単位のため別換算）
@@ -208,8 +209,8 @@ const order = unit.airStandingOrder;
 if (order) ['cooldownUntilHour', 'pendingReadyHour', 'pendingContactHour'].forEach((k) => {
 if (typeof order[k] === 'number') order[k] += delta;
 });
-['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => {
-if (typeof unit[k] === 'number') unit[k] += delta;
+['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn'].forEach((k) => {
+if (typeof unit[k] === 'number' && Number.isFinite(unit[k])) unit[k] += delta;
 });
 (unit.pendingWatchReports || []).forEach((r) => {
 if (r && typeof r.deliverHour === 'number') r.deliverHour += delta;
@@ -708,7 +709,8 @@ if (c.intel) sb.intel = c.intel;
 ['fortLevel', 'fortIntegrity', 'minefields', 'security', 'occupationResistance',
 'airbaseLv', 'portLv', 'airType', 'lastOperationReport', 'industryDamage',
 'amphibPrepState', 'landingThroughputUsedTurn', 'landingThroughputUsedMen', 'landingThroughputUsedSupply',
-'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn'].forEach((k) => { if (c[k] !== undefined) sb[k] = c[k]; });
+'aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn',
+'aiLastLongBaseStrikeTurn'].forEach((k) => { if (c[k] !== undefined) sb[k] = c[k]; });
 delete sb.landingThroughputWindowEndTurn;
 // 弾薬・航燃等の消費と集積所炎上を反映（燃料合計は再計算）
 global.SolomonConstants.RESOURCE_KEYS.forEach((k) => { // 物資15種（正本: game/constants.js）

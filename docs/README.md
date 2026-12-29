@@ -404,3 +404,6 @@
 - [ai-force-balance-audit-2026-12-29.md](ai-force-balance-audit-2026-12-29.md)
 - [ai-force-balance-stage2-implementation-2026-12-29.md](ai-force-balance-stage2-implementation-2026-12-29.md)
 - [ai-force-balance-stage2-audit-2026-12-29.md](ai-force-balance-stage2-audit-2026-12-29.md)
+- [ai-force-balance-stage3-implementation-2026-12-29.md](ai-force-balance-stage3-implementation-2026-12-29.md)
+
+- [ai-force-balance-stage3-audit-2026-12-29.md](ai-force-balance-stage3-audit-2026-12-29.md)

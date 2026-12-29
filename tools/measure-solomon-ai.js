@@ -38,6 +38,7 @@ function runOnce(seed, bothAi, trace = false) {
   });
   const initialOwners = new Map((tac.bases || []).map((b) => [b.id, b.owner]));
   const bombardSeen = new Map(); let bombardEvents = 0; let maxRunwayDamage = 0;
+  const longRangeSeen = new Set(); const longRangeByOrigin = {};
   globalThis.SolomonWeather?.setDate?.(tac.eraMonth || 8, tac.eraDay || 24, tac.eraYear || 1942, tac.weatherSeed);
   for (let h = 2; h <= MAX_TURN; h++) {
     tac.currentTurn = h;
@@ -105,6 +106,12 @@ function runOnce(seed, bothAi, trace = false) {
     });
     maxRunwayDamage = Math.max(maxRunwayDamage,
       (tac.bases || []).find((b) => b.id === 'guadalcanal')?.runwayDamage || 0);
+    (tac.airFlights || []).forEach((fl) => {
+      if (!fl.longRange || longRangeSeen.has(fl.id)) return;
+      longRangeSeen.add(fl.id);
+      const key = `${fl.owner}:${fl.originId}->${fl.targetBaseId || fl.targetFleetId || '?'}`;
+      longRangeByOrigin[key] = (longRangeByOrigin[key] || 0) + 1;
+    });
     if (trace) {
       const henderson = (tac.bases || []).find((b) => b.id === 'guadalcanal');
       ['jp_3rd_vanguard', 'jp_2nd_fleet', 'us_tf62_screen'].forEach((id) => {
@@ -148,6 +155,8 @@ function runOnce(seed, bothAi, trace = false) {
     convoyTpAlive,
     troopsAboard,
     bombardEvents,
+    longRangeLaunches: longRangeSeen.size,
+    longRangeByOrigin,
     maxRunwayDamage: Math.round(maxRunwayDamage)
   };
 }
@@ -208,7 +217,7 @@ for (let seed = 1; seed <= 5; seed++) idle.push(runIsolated(seed, false));
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ bothAi, idle, bothAiSummary: summarize(bothAi), idleSummary: summarize(idle) }, null, 1));
 } else {
-  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 滑走路被害最大${r.maxRunwayDamage}`;
+  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage}`;
   console.log(`[両軍AI ${bothAi.length}ラン]`);
   bothAi.forEach((r) => console.log(' ', line(r)));
   console.log('  要約', JSON.stringify(summarize(bothAi)));
