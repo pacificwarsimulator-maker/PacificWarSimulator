@@ -530,43 +530,223 @@
           const hasTroops = Array.isArray(f.troopLoad) && f.troopLoad.some((u) => (u.manpower || 0) > 0);
           // 全物資判定（旧5物資のみだと重油・航燃等だけの船団が止まる）
           const hasSupply = f.cargoLoad && Object.values(f.cargoLoad).some((v) => (v || 0) > 0);
-          const enemyLandingTarget = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false)
+          // 優先目的地も既知拠点だけから選ぶ（未知拠点の真の所有者で
+          // 目的地を切り替えない。監査2026-12-29）。味方橋頭堡も上陸可否を見る。
+          const knownLanding = (b) => ['taivu_point', 'tassafaronga'].includes(b.id)
+            && b.canLand !== false && logi.isBaseKnownTo?.(b, aiSide);
+          const enemyLandingTarget = (battleState.bases || []).find((b) => knownLanding(b) && logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth))
             || (battleState.bases || []).find((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.canLand !== false && logi.isBaseKnownTo?.(b, aiSide));
-          const friendlyBeachhead = (battleState.bases || []).find((b) => ['taivu_point', 'tassafaronga'].includes(b.id) && (b.owner === aiSide || logi.isAlliedFaction?.(b.owner, aiSide)));
+          const friendlyBeachhead = (battleState.bases || []).find((b) => knownLanding(b) && (b.owner === aiSide || logi.isAlliedFaction?.(b.owner, aiSide)));
+          const neutralLandingPoint = (battleState.bases || []).find((b) => knownLanding(b) && !logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && b.owner !== aiSide && !logi.isAlliedFaction?.(b.owner, aiSide));
+          // 目的地の優先順位（AI戦力発揮第1段階2026-12-29）: 味方橋頭堡への
+          // 増援揚陸と中立上陸点の確保を、敵拠点への上陸より先に選ぶ。
+          // 旧順序では増援船団が味方橋頭堡を素通りして敵拠点へ向かい、
+          // 昼間の航空圏で全滅して任務点が常に0になっていた。
+          // 戦略侵攻中の艦隊は戦略目標を尊重する。目標が戦術状態に無い
+          // 場合は無関係な敵拠点へ向かわず、回避・帰投に回す（監査2026-12-29）。
+          const invasionTarget = f.aiInvasionTargetId
+            ? (battleState.bases || []).find((b) => b.id === f.aiInvasionTargetId) || null : null;
+          const dest = f.aiInvasionTargetId
+            ? (invasionTarget && (hasTroops || hasSupply)
+              ? { base: invasionTarget, kind: (invasionTarget.owner === aiSide || logi.isAlliedFaction?.(invasionTarget.owner, aiSide)) ? 'friendly' : 'enemy' }
+              : null)
+            : (hasTroops || hasSupply) && friendlyBeachhead
+              ? { base: friendlyBeachhead, kind: 'friendly' }
+              : hasTroops && neutralLandingPoint
+                ? { base: neutralLandingPoint, kind: 'neutral' }
+                : hasTroops && enemyLandingTarget
+                  ? { base: enemyLandingTarget, kind: 'enemy' }
+                  : null;
 
-          if (nearestContact && nearestContact.d < 65 && isDayOrTwilight) {
+          // 任務状態（護衛・輸送船の初期数と中止判定）。改竄セーブの値は
+          // 型と上限（生存＋沈没の実在数）で検証し、帰港・揚陸完了・
+          // 目的地変更で任務を閉じて次任務を新しく始める（監査2026-12-29）。
+          const aliveShips = (f.ships || []).filter((sh) => !sh.sunk);
+          const roleOf = (sh) => shipApi.SHIP_CLASSES?.[sh.classKey]?.role || 'DD';
+          const severityOf = (sh) => shipApi.getShipEffectiveStats(sh, aiFact).severity || 0;
+          // 護衛は有効戦力で数える: 中破は大幅減、大破は数えない
+          // （神通中破のような旗艦機能低下を反映。歴史考証2026-12-29）。
+          const escortWeight = (sh) => {
+            const role = roleOf(sh);
+            if (role === 'TP' || role === 'SS') return 0;
+            const baseW = role === 'PB' ? 0.5 : 1;
+            const sev = severityOf(sh);
+            return baseW * (sev >= 3 ? 0 : sev >= 2 ? 0.4 : sev >= 1 ? 0.8 : 1);
+          };
+          const escortPower = aliveShips.reduce((a, sh) => a + escortWeight(sh), 0);
+          const escortCeiling = (f.ships || []).reduce((a, sh) => a
+            + (roleOf(sh) === 'TP' || roleOf(sh) === 'SS' ? 0 : roleOf(sh) === 'PB' ? 0.5 : 1), 0);
+          const tpAliveShips = aliveShips.filter((sh) => roleOf(sh) === 'TP');
+          const tpAlive = tpAliveShips.length;
+          const tpCeiling = (f.ships || []).filter((sh) => roleOf(sh) === 'TP').length;
+          const tpDamaged = tpAliveShips.some((sh) => severityOf(sh) >= 2);
+          const homeDist = nearestPort
+            ? logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) : Infinity;
+          const rawMission = (f.aiTpMission && typeof f.aiTpMission === 'object'
+            && !Array.isArray(f.aiTpMission)) ? f.aiTpMission : null;
+          const missionValid = rawMission
+            && Number.isFinite(rawMission.escort0) && rawMission.escort0 >= 0
+            && Number.isFinite(rawMission.tp0) && rawMission.tp0 >= 0
+            && typeof rawMission.destId === 'string';
+          if (!missionValid
+            || (dest && rawMission.destId !== dest.base.id && rawMission.aborted !== true)
+            || (!dest && homeDist <= 20)
+            || (rawMission?.aborted === true && homeDist <= 14)) {
+            f.aiTpMission = dest
+              ? { escort0: escortPower, tp0: tpAlive, destId: dest.base.id, aborted: false }
+              : null;
+          }
+          const mission = f.aiTpMission;
+          if (mission) {
+            mission.escort0 = Math.min(escortCeiling, mission.escort0);
+            mission.tp0 = Math.min(tpCeiling, Math.floor(mission.tp0));
+            mission.aborted = mission.aborted === true;
+          }
+
+          // 推定航空圏: 既知の敵飛行場（推定規模・推定駐機・推定被害）と
+          // 知覚した敵空母の推定位置だけから作る。真の駐機数・真の空母
+          // 位置は読まない。半径は実効攻撃半径＋個性による見積り誤差。
+          const radiusMul = Math.max(0.85, Math.min(1.15,
+            1 + personality.caution * 0.1 - personality.overconfidence * 0.08));
+          const dangerZones = enemyAirBases.map(({ base: eb, est }) => ({
+            lat: eb.lat, lon: eb.lon,
+            radiusNm: Math.min(420, Math.round((180 + (est.airbaseLv || 0) * 60
+              + Math.min(60, (est.airCount || 0) * 1.2))
+              * ((est.runwayDamageEst || 0) >= 50 ? 0.6 : 1) * radiusMul))
+          }));
+          perceivedContacts
+            .filter((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4))
+            .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, radiusNm: 320 }));
+          const dangerAt = (lat, lon) => dangerZones
+            .map((z) => ({ z, d: logi.calcNauticalMiles(lat, lon, z.lat, z.lon) }))
+            .filter((x) => x.d <= x.z.radiusNm)
+            .sort((a, b) => (a.d - a.z.radiusNm) - (b.d - b.z.radiusNm))[0] || null;
+          // 中止材料の敵空母は、船団・目的地の圏が重なる知覚接触だけ
+          // （遠方・古いゴーストでは反転しない。監査2026-12-29）。
+          const enemyCvNear = dest && perceivedContacts.some((c) => c.perceivesCv
+            && (c.visible || c.ageTurns <= 4)
+            && (logi.calcNauticalMiles(f.lat, f.lon, c.estLat, c.estLon) <= 420
+              || logi.calcNauticalMiles(dest.base.lat, dest.base.lon, c.estLat, c.estLon) <= 420));
+
+          // 中止判断: 判断材料は自軍損傷と推定だけ（真値は読まない）。
+          // 史実の田中船団は護衛の大半が残る段階で、輸送船1/3喪失と
+          // 未制圧の基地航空を理由に反転したため、護衛残存率単独では
+          // なく輸送船損耗との複合条件にする（歴史考証2026-12-29）。
+          if (dest && mission && !mission.aborted) {
+            const abortRatio = Math.max(0.25, Math.min(0.5,
+              0.35 + personality.caution * 0.1 - personality.holdfast * 0.05
+              - personality.overconfidence * 0.05));
+            const escortRatio = mission.escort0 > 0 ? escortPower / mission.escort0 : 1;
+            const tpLostRatio = mission.tp0 > 0 ? (mission.tp0 - tpAlive) / mission.tp0 : 0;
+            const destDanger = dangerAt(dest.base.lat, dest.base.lon);
+            if (escortRatio <= abortRatio
+              || (mission.tp0 >= 2 && tpLostRatio >= 1 / 3 && isDayOrTwilight && destDanger)
+              || (tpDamaged && escortRatio <= abortRatio + 0.2)
+              || (enemyCvNear && isDayOrTwilight && escortRatio <= abortRatio + 0.15)
+              || (escortPower <= 0 && tpAlive > 0 && isDayOrTwilight && destDanger)) {
+              mission.aborted = true;
+              // 委任・自軍分だけ中止理由を伝える（敵の推定は漏らさない）
+              if (aiSide === playerSide || logi.isAlliedFaction?.(aiSide, playerSide)) {
+                logs.push(`・${f.short}は護衛・輸送船の損耗により輸送任務を中止し、帰投します。`);
+              }
+            }
+          }
+
+          const hour = Number.isFinite(info?.hour) ? info.hour
+            : (logi.getTurnInfo?.(turn, battleState.maxTurn, battleState)?.hour ?? 12);
+          const isDark = hour >= 18 || hour <= 4; // 薄暮18時から黎明5時前まで
+          const hoursToDusk = hour < 18 ? 18 - hour : 0;
+          const darknessHours = 11; // 18時→翌5時
+          const moveSpec = logi.getFleetMovementSpec?.(f, aiFact) || { cruiseKt: 11, maxKt: 14, ecoKt: 9 };
+          const cruiseKt = Math.max(1, moveSpec.cruiseKt || 11);
+          const maxKt = Math.max(cruiseKt, moveSpec.maxKt || cruiseKt);
+
+          const routeHome = () => {
+            // 自軍港が無ければ同盟港へ（停止ループ防止。監査2026-12-29）
+            const home = nearestPort || (battleState.bases || [])
+              .filter((b) => logi.isAlliedFaction?.(b.owner, aiSide) && (b.portLv || 0) >= 1
+                && b.isPort !== false && logi.canFleetDock(f, b).ok)
+              .sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon)
+                - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
+            f.speedMode = 'max';
+            if (!home) { f.waypoints = []; f.collisionIsland = null; return; }
+            if (logi.calcNauticalMiles(f.lat, f.lon, home.lat, home.lon) > 12) assignSeaRoute(f, home.lat, home.lon);
+            else { f.waypoints = []; f.collisionIsland = null; }
+          };
+
+          if (nearestContact && nearestContact.d < 65 && isDayOrTwilight && !dest) {
             f.speedMode = 'max';
             const pt = logi.calcDestinationPoint(f.lat, f.lon, (logi.calcBearingDeg(f.lat, f.lon, nearestContact.c.estLat, nearestContact.c.estLon) + 180) % 360, 50);
             assignSeaRoute(f, pt[0], pt[1]);
-          } else if (hasTroops && enemyLandingTarget) {
-            if (logi.calcNauticalMiles(f.lat, f.lon, enemyLandingTarget.lat, enemyLandingTarget.lon) <= 14 && shipApi.executeAmphibiousLanding) {
-              const res = shipApi.executeAmphibiousLanding(f, enemyLandingTarget, phase, turn, battleState.factions, battleState.intelCatalog, battleState);
-              if (res.ok) {
-                // 上陸ログは自軍・同盟が関与する場合だけ表示する
-                const involvesPlayer = aiSide === playerSide || logi.isAlliedFaction?.(aiSide, playerSide)
-                  || enemyLandingTarget.owner === playerSide
-                  || logi.isAlliedFaction?.(enemyLandingTarget.owner, playerSide);
-                if (involvesPlayer) { logs.push(...(res.logs || [])); if (res.combatMarker) combatMarkers.push(res.combatMarker); }
+          } else if (!dest || mission?.aborted || tpAlive === 0) {
+            routeHome();
+          } else {
+            const destBase = dest.base;
+            const destDist = logi.calcNauticalMiles(f.lat, f.lon, destBase.lat, destBase.lon);
+            if (destDist <= 14) {
+              if (dest.kind === 'friendly') {
+                const unloadRes = logi.unloadFleetCargoToBase?.(f, destBase, turn, battleState);
+                if (unloadRes?.ok) {
+                  f.aiTpMission = null; // 任務完了。次任務は新しく始める
+                  if (destBase.owner === playerSide || logi.isAlliedFaction?.(destBase.owner, playerSide)) {
+                    logs.push(`・${f.short}が${destBase.short}へ増援物資を揚陸。`);
+                  }
+                } else if (mission) {
+                  // 揚陸失敗が続く場合は滞留せず帰投する（監査2026-12-29）
+                  mission.unloadFail = (Number.isFinite(mission.unloadFail) ? mission.unloadFail : 0) + 1;
+                  if (mission.unloadFail >= 3) { mission.aborted = true; routeHome(); }
+                }
+              } else if (shipApi.executeAmphibiousLanding) {
+                const res = shipApi.executeAmphibiousLanding(f, destBase, phase, turn, battleState.factions, battleState.intelCatalog, battleState);
+                if (res.ok) {
+                  const involvesPlayer = aiSide === playerSide || logi.isAlliedFaction?.(aiSide, playerSide)
+                    || destBase.owner === playerSide
+                    || logi.isAlliedFaction?.(destBase.owner, playerSide);
+                  if (involvesPlayer) { logs.push(...(res.logs || [])); if (res.combatMarker) combatMarkers.push(res.combatMarker); }
+                }
               }
               f.waypoints = []; f.collisionIsland = null;
+            } else if (isDark || (hour === 5 && destDist <= 30)) {
+              // 黎明直前に到達圏内なら退避せず揚陸を終える（監査2026-12-29）
+              // 夜間突入: 暗いうちに届く距離なら最大船速、遠ければ通常航行で
+              // 距離を詰める（翌夜の突入に備える）。
+              const hoursLeftDark = hour >= 18 ? 29 - hour : 5 - hour;
+              f.speedMode = destDist <= (hoursLeftDark + 1) * maxKt ? 'max' : 'cruise';
+              assignSeaRoute(f, destBase.lat, destBase.lon);
             } else {
-              f.speedMode = 'cruise';
-              assignSeaRoute(f, enemyLandingTarget.lat, enemyLandingTarget.lon);
-            }
-          } else if ((hasTroops || hasSupply) && friendlyBeachhead) {
-            if (logi.calcNauticalMiles(f.lat, f.lon, friendlyBeachhead.lat, friendlyBeachhead.lon) <= 14) {
-              if (logi.unloadFleetCargoToBase?.(f, friendlyBeachhead, turn, battleState)?.ok && (friendlyBeachhead.owner === playerSide || logi.isAlliedFaction?.(friendlyBeachhead.owner, playerSide))) {
-                logs.push(`・${f.short}が${friendlyBeachhead.short}へ増援物資を揚陸。`);
+              // 昼間: 目的地が推定航空圏の外なら通常接近。圏内なら薄暮に
+              // 突入開始できる待機距離（突入距離＋薄暮までの巡航分）を
+              // 目的地から保ち、それより内側へは昼間に進まない。圏内深くに
+              // いる場合は待機点へ退く（監査2026-12-29。待機点は推定圏の
+              // 縁とは限らず、時間合わせの位置である）。
+              const destDanger = dangerAt(destBase.lat, destBase.lon);
+              const selfDanger = dangerAt(f.lat, f.lon);
+              const dashDist = Math.max(0, darknessHours - 2) * maxKt * 0.9; // 揚陸・離脱余裕を引いた突入距離
+              const stagingDist = dashDist + hoursToDusk * cruiseKt;
+              const routeToStaging = (speed) => {
+                const brg = logi.calcBearingDeg(destBase.lat, destBase.lon, f.lat, f.lon);
+                const staging = logi.calcDestinationPoint(destBase.lat, destBase.lon, brg, stagingDist);
+                f.speedMode = speed;
+                assignSeaRoute(f, staging[0], ((staging[1] + 540) % 360) - 180);
+              };
+              if (!destDanger && !selfDanger) {
+                f.speedMode = 'cruise';
+                assignSeaRoute(f, destBase.lat, destBase.lon);
+              } else if (destDist > stagingDist + 15) {
+                routeToStaging('cruise'); // 待機点まで昼間に詰める
+              } else if (destDist < stagingDist - 15
+                && selfDanger && selfDanger.d < selfDanger.z.radiusNm - 40) {
+                routeToStaging('max'); // 圏内深部からは待機点へ退く
+              } else if (destDist > dashDist + 15 && destDist < stagingDist - 15) {
+                f.speedMode = 'eco'; // 待機距離の内側では薄暮まで待つ
+                f.waypoints = []; f.collisionIsland = null;
+              } else if (destDist > dashDist + 15) {
+                routeToStaging('cruise');
+              } else {
+                f.speedMode = 'eco';
+                f.waypoints = []; f.collisionIsland = null;
               }
-              f.waypoints = []; f.collisionIsland = null;
-            } else {
-              f.speedMode = 'cruise';
-              assignSeaRoute(f, friendlyBeachhead.lat, friendlyBeachhead.lon);
             }
-          } else if (nearestPort) {
-            f.speedMode = 'cruise';
-            if (logi.calcNauticalMiles(f.lat, f.lon, nearestPort.lat, nearestPort.lon) > 12) assignSeaRoute(f, nearestPort.lat, nearestPort.lon);
-            else { f.waypoints = []; f.collisionIsland = null; }
           }
         } else {
           const hasSurfaceRadar = (logi.getFleetSensors?.(f, phase, aiFact)?.surfaceRadarNm || 0) > 0;

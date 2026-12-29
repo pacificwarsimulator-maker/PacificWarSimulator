@@ -630,6 +630,8 @@ portOpDoneTurn: c.portOpDoneTurn, tacticalCommand: c.tacticalCommand,
 dockedBaseId: null, waypoints: [], collisionIsland: null, withdrawDest: null
 });
 if (c.airStandingOrder) sf.airStandingOrder = c.airStandingOrder; else delete sf.airStandingOrder;
+// 輸送任務状態も書き戻す（古い値が戦略側に残る不整合の防止。監査2026-12-29）
+if (c.aiTpMission && typeof c.aiTpMission === 'object') sf.aiTpMission = c.aiTpMission; else delete sf.aiTpMission;
 delete sf.withdrawnTurn; delete sf.withdrawnZoneId; delete sf.withdrawnDestName;
 delete sf.withdrawnTargetBaseId; delete sf.withdrawReason;
 // 離脱艦隊は離脱海域に残さず、目標基地へ入港させる

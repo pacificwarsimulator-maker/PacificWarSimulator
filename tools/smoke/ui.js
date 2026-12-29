@@ -1362,6 +1362,85 @@ module.exports = async (ctx) => {
         && missionOutcome.playerDiff === 58
         && missionOutcome.verdict.includes('戦術的勝利'),
         `diff=${missionOutcome.playerDiff} ${JSON.stringify(missionOutcome.stats.JP)}`);
+      // AI戦力発揮第1段階（2026-12-29）: 輸送任務AIの目的地・夜間突入・中止。
+      const runDelegatedJp = (bs, turn) => {
+        bs.currentTurn = turn;
+        const info = api.getTurnInfo(turn, 72, bs);
+        bs.playerSide = 'US';
+        globalThis.SolomonTacticalAI.runEnemyAI(bs, info, { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+        bs.playerSide = 'JP';
+        return bs.fleets.find((f) => f.id === 'jp_reinforce');
+      };
+      const bsTpDay = freshBattle();
+      const tpDay = runDelegatedJp(bsTpDay, 2); // 07:00 昼間・航空圏内
+      const tassaDay = bsTpDay.bases.find((b) => b.id === 'tassafaronga');
+      const tulagiDay = bsTpDay.bases.find((b) => b.id === 'tulagi');
+      const wpDay = tpDay.waypoints?.[tpDay.waypoints.length - 1];
+      // 昼間は目的地・ツラギへ直接向かわず、待機距離で止まるか退く
+      // （帰投航路でも合格しないよう目的地種別と速力も固定。監査2026-12-29）
+      check('輸送任務AI: 昼間は敵拠点ツラギへ向かわず待機距離で止まる',
+        tpDay.aiTpMission?.destId === 'tassafaronga' && tpDay.aiTpMission.aborted === false
+        && (!wpDay || (api.calcNauticalMiles(wpDay[0], wpDay[1], tassaDay.lat, tassaDay.lon)
+            >= api.calcNauticalMiles(tpDay.lat, tpDay.lon, tassaDay.lat, tassaDay.lon) - 20
+          && api.calcNauticalMiles(wpDay[0], wpDay[1], tulagiDay.lat, tulagiDay.lon) > 200)),
+        `wp=${JSON.stringify(wpDay)} pos=${tpDay.lat},${tpDay.lon} mission=${JSON.stringify(tpDay.aiTpMission)}`);
+      const bsTpNight = freshBattle();
+      const tpNightFleet = bsTpNight.fleets.find((f) => f.id === 'jp_reinforce');
+      tpNightFleet.lat = -8.6; tpNightFleet.lon = 159.2; // タサファロンガまで約60nm
+      const tpNight = runDelegatedJp(bsTpNight, 14); // 19:00 夜間
+      const tassaNight = bsTpNight.bases.find((b) => b.id === 'tassafaronga');
+      const wpNight = tpNight.waypoints?.[tpNight.waypoints.length - 1];
+      check('輸送任務AI: 夜間は味方橋頭堡へ最大船速で突入する',
+        tpNight.speedMode === 'max' && Boolean(wpNight)
+        && api.calcNauticalMiles(wpNight[0], wpNight[1], tassaNight.lat, tassaNight.lon) < 60,
+        `speed=${tpNight.speedMode} wp=${JSON.stringify(wpNight)}`);
+      const bsTpAbort = freshBattle();
+      const tpAbortFleet = bsTpAbort.fleets.find((f) => f.id === 'jp_reinforce');
+      tpAbortFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga', aborted: false };
+      let escortKept = 0;
+      tpAbortFleet.ships.forEach((sh) => {
+        const role = globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role;
+        if (role !== 'TP' && ++escortKept > 1) sh.sunk = true;
+      });
+      const tpAbort = runDelegatedJp(bsTpAbort, 2);
+      check('輸送任務AI: 護衛をほぼ失うと任務中止して帰投する',
+        tpAbort.aiTpMission?.aborted === true
+        && (tpAbort.waypoints?.length || 0) > 0
+        && tpAbort.waypoints[tpAbort.waypoints.length - 1][1] < tpAbort.lon,
+        `aborted=${tpAbort.aiTpMission?.aborted} wp=${JSON.stringify(tpAbort.waypoints)}`);
+      // 監査回帰（2026-12-29）: 改竄aborted文字列は中止にならない。
+      const bsTpTamper = freshBattle();
+      const tpTamperFleet = bsTpTamper.fleets.find((f) => f.id === 'jp_reinforce');
+      tpTamperFleet.aiTpMission = { escort0: 999, tp0: 999, destId: 'tassafaronga', aborted: 'false' };
+      const tpTamper = runDelegatedJp(bsTpTamper, 14);
+      check('輸送任務AI監査: 改竄aborted文字列・巨大初期値で誤中止しない',
+        tpTamper.aiTpMission?.aborted === false && tpTamper.aiTpMission.escort0 <= 11
+        && tpTamper.aiTpMission.tp0 <= 3,
+        `mission=${JSON.stringify(tpTamper.aiTpMission)}`);
+      // 監査回帰: 輸送船1/3喪失＋昼間＋未制圧圏では護衛が残っていても反転する
+      // （田中船団型。護衛残存率単独では発動しない条件）。
+      const bsTpLoss = freshBattle();
+      const tpLossFleet = bsTpLoss.fleets.find((f) => f.id === 'jp_reinforce');
+      tpLossFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga', aborted: false };
+      let tpSunk = 0;
+      tpLossFleet.ships.forEach((sh) => {
+        const role = globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role;
+        if (role === 'TP' && tpSunk < 1) { sh.sunk = true; tpSunk += 1; }
+      });
+      const tpLoss = runDelegatedJp(bsTpLoss, 2);
+      check('輸送任務AI監査: 輸送船1/3喪失と昼間の未制圧圏で反転する',
+        tpLoss.aiTpMission?.aborted === true,
+        `mission=${JSON.stringify(tpLoss.aiTpMission)}`);
+      // 監査回帰: 中止後に帰港すれば任務が閉じ、再試行できる。
+      const bsTpRetry = freshBattle();
+      const tpRetryFleet = bsTpRetry.fleets.find((f) => f.id === 'jp_reinforce');
+      const buinBase = bsTpRetry.bases.find((b) => b.id === 'buin_shortland');
+      tpRetryFleet.lat = buinBase.lat; tpRetryFleet.lon = buinBase.lon;
+      tpRetryFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga', aborted: true };
+      const tpRetry = runDelegatedJp(bsTpRetry, 2);
+      check('輸送任務AI監査: 中止後の帰港で任務が閉じて再試行できる',
+        tpRetry.aiTpMission?.aborted === false,
+        `mission=${JSON.stringify(tpRetry.aiTpMission)}`);
       // 航空機・地上部隊損失: ヘンダーソン駐機全滅と地上1,250名減で米側損失点が付く。
       const bsLoss = freshBattle();
       const hendersonBase = bsLoss.bases.find((b) => b.id === 'guadalcanal');

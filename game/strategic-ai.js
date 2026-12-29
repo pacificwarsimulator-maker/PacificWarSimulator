@@ -2760,6 +2760,36 @@
         return;
       }
       const dist = logi.calcNauticalMiles(f.lat, f.lon, target.lat, target.lon);
+      // 航行中の中止再評価（AI戦力発揮第1段階2026-12-29）: 護衛損失・
+      // 輸送船損失で出撃時ゲートを満たさなくなったら、揚陸前に反転する。
+      // 判断材料は推定ビューと自軍損傷だけ（真値は読まない）。
+      if (dist > 45 && !op.landedOnce) {
+        const estNow = estimatedEnemyBase(strategicState, side, target);
+        const liftNow = shipApi.computeLandingLift(f,
+          { ...target, portLv: Math.round(estNow.portLv), beachThroughput: undefined,
+            landingThroughputUsedMen: 0, landingThroughputTurn: 0 },
+          strategicState.factions, turn);
+        const carrierNow = (f.ships || []).some((sh) => !sh.sunk
+          && global.SolomonConstants.CARRIER_ROLES.includes(shipApi.SHIP_CLASSES[sh.classKey]?.role));
+        const airSupportNow = airSupportNear(strategicState, side, target);
+        const aliveNow = (f.ships || []).filter((sh) => !sh.sunk);
+        // 欠落時は現在値を書き戻して分母を固定し、改竄巨大値は実在隻数
+        // （生存＋沈没）でクランプする（監査2026-12-29）
+        const shipCeiling = Math.max(aliveNow.length, (f.ships || []).length);
+        if (!Number.isFinite(op.initialShips) || op.initialShips <= 0) op.initialShips = aliveNow.length;
+        op.initialShips = Math.min(shipCeiling, Math.max(aliveNow.length, Math.floor(op.initialShips)));
+        const initialShips = op.initialShips;
+        const damagedOrLost = aliveNow.filter((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2).length
+          + Math.max(0, initialShips - aliveNow.length);
+        if ((liftNow.transportShips > 0 && liftNow.escortGunPower < 8
+              && estNow.defMenPlan > 800 && airSupportNow < 12 && !carrierNow)
+          || (troopsLeft < estNow.defMenPlan * 0.35 && beachheadMen <= 0)
+          || damagedOrLost >= Math.max(1, Math.ceil(initialShips * 0.4))) {
+          abortInvasion(strategicState, side, f, target, logs,
+            '中止し撤退しました（護衛・揚陸戦力の損失）');
+          return;
+        }
+      }
       // 燃料0・進出停滞の期限付き中止（案A）: 燃料切れで動けない作戦が
       // 同時1作戦枠を100ターン超塞ぐ破綻を止める。給油救援が届く猶予
       // として燃料0は6ターン、距離が縮まらない停滞は20ターンまで待つ。
@@ -2835,8 +2865,13 @@
       }
       // 艦隊損傷・弾薬枯渇時は波状揚陸を打ち切って帰投する
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
-      const damaged = alive.filter((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2).length;
-      if (damaged >= Math.max(1, Math.ceil(alive.length / 2)) || (f.ammoPct ?? 100) < 12) {
+      const shipCeiling2 = Math.max(alive.length, (f.ships || []).length);
+      if (!Number.isFinite(op.initialShips) || op.initialShips <= 0) op.initialShips = alive.length;
+      op.initialShips = Math.min(shipCeiling2, Math.max(alive.length, Math.floor(op.initialShips)));
+      const initialShips = op.initialShips;
+      const damaged = alive.filter((sh) => (shipApi.getShipEffectiveStats?.(sh)?.severity || 0) >= 2).length
+        + Math.max(0, initialShips - alive.length);
+      if (damaged >= Math.max(1, Math.ceil(initialShips * 0.4)) || (f.ammoPct ?? 100) < 12) {
         abortInvasion(strategicState, side, f, target, logs, '打ち切り帰投しました（艦隊損傷・弾薬不足）');
       }
     });
@@ -3016,6 +3051,16 @@
           // 輸送船団なし・護衛なしでは守備の固い拠点へ行かない
           if (lift.transportShips === 0 && (defMen > 700 || coastal > 40)) feasible = false;
           if (lift.transportShips > 0 && lift.escortGunPower < 8 && defMen > 800 && airSupport < 12 && !carrierSupport) feasible = false;
+          // 敵航空圏（AI戦力発揮第1段階2026-12-29）: 推定駐機数で脅威を
+          // 見て、味方航空・空母支援で相殺した分だけ減点する。支援なしで
+          // 敵航空が厚い目標は護衛が薄い場合に出撃自体を見送る。
+          // 掩護相殺は一律24機分にしない（艦艇対空は制空の代替に
+          // ならず、ヘンダーソン約30機でも低速船団は止まった。
+          // 歴史考証2026-12-29。閾値は推定分布に合わせて30）
+          const enemyAirThreat = Math.max(0, (est.airCount || 0)
+            - (airSupport >= 12 ? 16 : 0) - (carrierSupport ? 16 : 0));
+          if (enemyAirThreat >= 30 && lift.escortGunPower < 24
+            && airSupport < 12 && !carrierSupport) feasible = false;
           // 前進基地から遠い深部目標は守備が薄い場合のみ
           if (distStaging > 1300 && defMen > 600) feasible = false;
           // 本土決戦は前進基地・圧倒的兵力・1944年以降が揃うまで行わない。
@@ -3096,6 +3141,7 @@
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
             - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260
+            - Math.min(180, enemyAirThreat * 1.2)
             + cutInfo.cutScore - bypassPenalty + personalityScore;
           return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity, cutInfo, bypass, kind };
         })
@@ -3142,7 +3188,8 @@
       fleet.aiInvasion = {
         targetId: target.id, homeId: home.id, phase: 'sail',
         prepTurnsLeft: chosen.prepTurns, launchedTurn: turn,
-        embarkedMen: embarkedTotal, airSupport: chosen.airSupport, landedOnce: false
+        embarkedMen: embarkedTotal, airSupport: chosen.airSupport, landedOnce: false,
+        initialShips: (fleet.ships || []).filter((sh) => !sh.sunk).length
       };
       if (invasionRelevant(strategicState, side, target)) {
         const playerSide = strategicState.playerSide || 'JP';

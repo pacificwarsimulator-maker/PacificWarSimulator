@@ -741,8 +741,6 @@
       airCount: airScale * 8,
       berthedShips: portScale * 2
     };
-    const blend = (snapVal, priorVal) => Number.isFinite(snapVal)
-      ? snapVal * freshness + priorVal * (1 - freshness) : priorVal;
     // 守備・工業は項目別確認ターンで鮮度を測る（諜報任務の範囲限定記録で
     // 他項目の鮮度を水増ししない。2026-12-28）
     const fieldFresh = (fieldTurn) => inspected
@@ -769,7 +767,10 @@
       estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane'
         || airFacilityLvOf(base) > 0) ? scaleMid(base.maxAirbaseLv || airFacilityLvOf(base)) : 0,
       industrySum: blendAt(snap?.estIndustryLv, prior.industrySum, fieldFresh(snap?.estIndustryTurn)),
-      airCount: Math.round(blend(snap?.estAirCount, prior.airCount)),
+      // 駐機推定は項目別確認ターンで鮮度を測る（他項目の再偵察で
+      // 古い駐機推定を新鮮扱いしない。監査2026-12-29）
+      airCount: Math.round(blendAt(snap?.estAirCount, prior.airCount,
+        intelFreshnessWeight(airAge))),
       berthedShips: Math.round(Number.isFinite(snap?.estBerthedShips)
         ? snap.estBerthedShips * intelFreshnessWeight(intelAgeTurns(snap.estBerthedTurn || snap.lastTurn, turn))
           + prior.berthedShips * (1 - intelFreshnessWeight(intelAgeTurns(snap.estBerthedTurn || snap.lastTurn, turn)))
