@@ -325,6 +325,22 @@ module.exports = async (ctx) => {
       && $('ph-phase').textContent.includes('甲標的')
       && $('ph-midget-panel').innerHTML.includes('湾口接近中')
       && !$('ph-midget-panel').innerHTML.includes('infiltrating'));
+    // 地図非表示回帰（2026-12-30実機）: 本文がflex-wrap:wrapだと行高さが
+    // 右パネルの内容高さで決まり地図領域が画面外へ伸びる。単一行＋高さ拘束を固定する
+    const phCss = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    const phScreenHtml = $('pearl-harbor-screen').innerHTML;
+    check('UI真珠湾: 地図領域の高さが画面内に拘束される（wrap行高さ欠陥の回帰）',
+      phScreenHtml.includes('class="ph-body"')
+      && phScreenHtml.includes('class="ph-map-wrap"')
+      && phScreenHtml.includes('class="ph-aside"')
+      // flex-wrap:wrap はヘッダーのボタン列だけ（本文に戻ると地図が消える）
+      && phScreenHtml.split('flex-wrap:wrap;').length === 2,
+      phScreenHtml.slice(0, 200));
+    check('UI真珠湾: レイアウトCSSが単一行・高さ拘束・縦画面積み上げを持つ',
+      /\.ph-body \{[^}]*flex-wrap: nowrap;[^}]*min-height: 0;[^}]*overflow: hidden;/.test(phCss)
+      && /\.ph-map-wrap \{[^}]*min-height: 0;[^}]*max-height: 100%;/.test(phCss)
+      && /\.ph-aside \{[^}]*min-height: 0;[^}]*max-height: 100%;[^}]*overflow-y: auto;/.test(phCss)
+      && /@media \(max-width: 640px\) \{[^}]*\.ph-body \{ flex-direction: column; \}/.test(phCss));
     // 甲標的の姿勢指定がUI経路で届く
     const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];
     stanceSel.value = 'cautious';
@@ -344,6 +360,11 @@ module.exports = async (ctx) => {
     check('UI真珠湾: 節目進行で航空フェーズ（07:45）へ接続する',
       phUi.getState().phase === 'air' && phUi.getState().clock === '07:45');
     $('ph-advance-milestone').click();
+    $('ph-advance-milestone').click();
+    check('UI真珠湾: 第3波の決定パネルが09:10に表示される',
+      phUi.getState().turn === 18 && Boolean($('ph-third-launch'))
+      && $('ph-third-wave').innerHTML.includes('第3波を実施しますか'));
+    $('ph-third-decline').click();
     $('ph-advance-milestone').click();
     check('UI真珠湾: 終了まで進めると勝敗判定が表示される',
       phUi.getState().finished === true

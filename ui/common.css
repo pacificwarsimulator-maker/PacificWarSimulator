@@ -553,3 +553,18 @@ canvas:active { cursor: grabbing; }
 .base-facts { grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); }
 .ind-badge-row { grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); }
 .base-primary-actions .chip { min-width: 0; overflow-wrap: anywhere; }
+
+/* 真珠湾攻撃ショートシナリオ画面レイアウト（2026-12-30 地図非表示修正）。
+   本文を flex-wrap:wrap にすると複数行フレックスの行高さが右パネルの
+   内容高さ（数千px）で決まり、地図領域が画面外まで引き伸ばされて
+   地図が canvas 中央＝画面下方に描かれ何も見えなくなる。単一行に固定し、
+   地図・パネルとも高さをコンテナ内に拘束する。狭い画面では縦積みにする。 */
+#pearl-harbor-screen { overflow: hidden; }
+.ph-body { flex: 1 1 auto; display: flex; flex-wrap: nowrap; min-height: 0; overflow: hidden; }
+.ph-map-wrap { flex: 1 1 0; min-width: 0; min-height: 0; max-height: 100%; position: relative; overflow: hidden; }
+.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 8px; }
+@media (max-width: 640px) {
+  .ph-body { flex-direction: column; }
+  .ph-map-wrap { flex: 0 0 42dvh; width: 100%; }
+  .ph-aside { flex: 1 1 auto; width: auto; min-width: 0; border-left: none; border-top: 1px solid #254e73; }
+}

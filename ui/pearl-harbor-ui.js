@@ -47,7 +47,7 @@
     if (!state) return false;
     try {
       global.localStorage?.setItem(SAVE_KEY,
-        JSON.stringify({ version: 1, savedAt: Date.now(), state }));
+        JSON.stringify({ version: 2, savedAt: Date.now(), state }));
       saveFailed = false;
       return true;
     } catch (e) {
@@ -60,7 +60,7 @@
       const raw = global.localStorage?.getItem(SAVE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || parsed.version !== 1) return null;
+      if (!parsed || parsed.version !== 2) return null; // 艦艇・目標追加で旧セーブは破棄
       const st = parsed.state;
       if (!st || !phs().validateState || !phs().validateState(st)) return null;
       return st;
@@ -74,7 +74,9 @@
     const ship = state.ships.find((s) => s.id === targetId);
     if (ship) return ship.name;
     const field = state.airfields.find((a) => a.id === targetId);
-    return field ? field.name : targetId;
+    if (field) return field.name;
+    const facility = (state.facilities || []).find((f) => f.id === targetId);
+    return facility ? facility.name : targetId;
   }
   function phaseLabel() {
     if (!state) return '';
@@ -82,7 +84,8 @@
     if (state.phase === 'midget') {
       return `甲標的湾内侵入 ${state.clock}（序盤 ${state.prologueTurn}/${phs().MIDGET_TURNS}ターン）`;
     }
-    return `航空攻撃 ${state.clock}（第${state.turn}/${phs().FULL_TURNS}ターン）`;
+    const wave3 = state.thirdWaveLaunched && state.turn >= phs().WAVE3_ENTRY_TURN ? '第3波攻撃 ' : '航空攻撃 ';
+    return `${wave3}${state.clock}（第${state.turn}/${state.endTurn || phs().FULL_TURNS}ターン）`;
   }
 
   function buildDom() {
@@ -104,8 +107,8 @@
         <button type="button" id="ph-close" style="background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:7px 10px;cursor:pointer;">タイトルへ戻る</button>
       </div>
       <div id="ph-notice" style="display:none;padding:5px 10px;background:#451a03;color:#fed7aa;"></div>
-      <div style="flex:1;display:flex;min-height:0;flex-wrap:wrap;">
-        <div style="flex:1 1 0;min-width:min(300px,100%);min-height:200px;position:relative;">
+      <div class="ph-body">
+        <div class="ph-map-wrap">
           <canvas id="ph-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
           <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:4px;">
             <button type="button" id="ph-zoom-in" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">+</button>
@@ -114,9 +117,10 @@
             <button type="button" id="ph-zoom-reset" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">全体</button>
           </div>
         </div>
-        <aside style="flex:0 1 min(360px,44vw);min-width:min(290px,100%);overflow-y:auto;background:#0a1929;border-left:1px solid #254e73;padding:8px;">
+        <aside class="ph-aside">
           <div id="ph-candidates"></div>
           <div id="ph-judgment"></div>
+          <div id="ph-third-wave"></div>
           <div id="ph-midget-panel"></div>
           <div id="ph-unit-panel"></div>
           <div id="ph-target-panel"></div>
@@ -214,7 +218,7 @@
       }
     }
     targetCandidates = [];
-    if (hit && (hit.anchorKind === 'mooring' || hit.anchorKind === 'airfield')) {
+    if (hit && ['mooring', 'airfield', 'facility'].includes(hit.anchorKind)) {
       selectedTargetId = hit.id;
       const unit = state.units.find((u) => u.id === selectedUnitId);
       if (unit && unit.status === 'reserve') {
@@ -222,6 +226,8 @@
         const res = phs().issueOrder(state, unit.id, { targetId: hit.id });
         notice = res.ok
           ? `${unit.carrier} ${unit.roleName}の目標を${targetName(hit.id)}に指定しました。`
+            + (res.congestion && res.congestion.sameTarget >= 2
+              ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
           : res.reason;
         if (res.ok) saveGame();
       } else {
@@ -245,6 +251,10 @@
       while (state.phase === 'midget' && guard++ < 30) phs().advanceTurn(state);
     } else if (state.turn < phs().WAVE2_ENTRY_TURN) {
       while (!state.finished && state.turn < phs().WAVE2_ENTRY_TURN && guard++ < 30) {
+        phs().advanceTurn(state);
+      }
+    } else if (state.turn < phs().WAVE3_DECISION_START_TURN && !state.thirdWaveDecided) {
+      while (!state.finished && state.turn < phs().WAVE3_DECISION_START_TURN && guard++ < 30) {
         phs().advanceTurn(state);
       }
     } else {
@@ -275,6 +285,8 @@
     const entryOffsets = {};
     for (const unit of state.units) {
       if (['returned', 'lost'].includes(unit.status)) continue;
+      // 第3波は発進前（母艦で再武装中）は地図に出さない
+      if (unit.wave === 3 && unit.status === 'reserve' && state.turn < phs().WAVE3_ENTRY_TURN) continue;
       let { lat, lon } = unit;
       if (unit.status === 'reserve') {
         const n = entryOffsets[unit.entryId] || 0;
@@ -285,7 +297,7 @@
       const p = phm().geoToPixel(lat, lon, w, h, view);
       const selected = unit.id === selectedUnitId;
       ctx.save();
-      ctx.fillStyle = unit.wave === 1 ? '#ff8a7a' : '#ffd166';
+      ctx.fillStyle = unit.wave === 1 ? '#ff8a7a' : unit.wave === 2 ? '#ffd166' : '#c4b5fd';
       ctx.strokeStyle = selected ? '#ffffff' : 'rgba(8,20,34,0.9)';
       ctx.lineWidth = selected ? 2.2 : 1;
       ctx.beginPath();
@@ -296,7 +308,7 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(unit.aircraft), p.x, p.y);
       if (selected) {
-        const t = [...state.ships, ...state.airfields].find((x) => x.id === unit.targetId);
+        const t = [...state.ships, ...state.airfields, ...(state.facilities || [])].find((x) => x.id === unit.targetId);
         if (t) {
           const tp = phm().geoToPixel(t.lat, t.lon, w, h, view);
           ctx.strokeStyle = 'rgba(255,209,102,0.85)';
@@ -353,17 +365,20 @@
   function unitDetailHtml(unit) {
     if (!unit) return '<div style="color:#a8c7e4;">中隊を選ぶと目標・兵装・攻撃時刻を指定できます。地図上の艦艇・飛行場を押すと目標指定になります。</div>';
     const orderable = unit.status === 'reserve'
-      && state.turn <= (unit.wave === 1 ? 1 : 11);
+      && state.turn <= (unit.wave === 1 ? 1 : unit.wave === 2 ? 11 : phs().FULL_TURNS);
     const loadouts = (LOADOUT_BY_ROLE[unit.role] || [unit.loadout])
-      .filter((id) => !(unit.wave === 2 && id === 'level_ap'));
+      .filter((id) => !(unit.wave >= 2 && id === 'level_ap'));
     const loadoutOpts = loadouts.map((id) =>
       `<option value="${id}"${id === unit.loadout ? ' selected' : ''}>${esc(phs().LOADOUTS[id].name)}</option>`).join('');
+    const kindLabel = { heavy_cruiser: '重巡', light_cruiser: '軽巡', destroyer: '駆逐艦' };
     const targetOpts = [
-      ...state.ships.map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
-      ...state.airfields.map((a) => `<option value="${a.id}"${a.id === unit.targetId ? ' selected' : ''}>${esc(a.name)}</option>`)
+      ...state.ships.map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${kindLabel[s.kind] ? `（${kindLabel[s.kind]}）` : ''}${s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
+      ...state.airfields.map((a) => `<option value="${a.id}"${a.id === unit.targetId ? ' selected' : ''}>${esc(a.name)}</option>`),
+      ...(state.facilities || []).map((f) => `<option value="${f.id}"${f.id === unit.targetId ? ' selected' : ''}>${esc(f.name)}（施設）</option>`)
     ].join('');
-    const winStart = unit.wave === 1 ? phs().ATTACK_START_TURN : phs().WAVE2_ENTRY_TURN;
-    const winEnd = unit.wave === 1 ? 11 : 24;
+    const winStart = unit.wave === 1 ? phs().ATTACK_START_TURN
+      : unit.wave === 2 ? phs().WAVE2_ENTRY_TURN : phs().WAVE3_ENTRY_TURN + 1;
+    const winEnd = unit.wave === 1 ? 11 : unit.wave === 2 ? 24 : phs().WAVE3_END_TURN - 1;
     const turnOpts = [];
     for (let t = winStart; t <= winEnd; t++) {
       turnOpts.push(`<option value="${t}"${t === unit.attackTurn ? ' selected' : ''}>${phs().clockForTurn(t)}（第${t}ターン）</option>`);
@@ -378,14 +393,14 @@
         <label>攻撃時刻<select id="ph-order-turn" style="width:100%;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${turnOpts.join('')}</select></label>
         <button type="button" id="ph-order-apply" style="align-self:end;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">命令を確定</button>
       </div>
-      <div style="color:#a8c7e4;margin-top:3px;">変更期限: ${unit.wave === 1 ? '航空第1ターン（07:45）まで' : '航空第11ターンまで'}。兵装転換は所要時間分だけ攻撃が遅れます。</div>`
+      <div style="color:#a8c7e4;margin-top:3px;">変更期限: ${unit.wave === 1 ? '航空第1ターン（07:45）まで' : unit.wave === 2 ? '航空第11ターンまで' : '第3波発進（13:00）まで'}。兵装転換は所要時間分だけ攻撃が遅れます。同じ時刻・同じ目標への集中は混雑で効果が下がります。</div>`
       : '<div style="color:#a8c7e4;margin-top:3px;">この中隊は命令変更できません（進入済み、または変更期限を過ぎています）。</div>'}
     </div>`;
   }
 
   function unitPanelHtml() {
     const selected = state.units.find((u) => u.id === selectedUnitId) || null;
-    const rows = [1, 2].map((wave) => {
+    const rows = [1, 2, 3].filter((wave) => state.units.some((u) => u.wave === wave)).map((wave) => {
       const units = state.units.filter((u) => u.wave === wave);
       const head = `<div style="font-weight:bold;color:#ffd166;margin:6px 0 3px;">第${wave}波（${units.reduce((s, u) => s + u.aircraft, 0)}機）</div>`;
       return head + units.map((u) => `<button type="button" data-ph-unit="${u.id}"
@@ -404,8 +419,11 @@
       `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ''}</div>`).join('');
     const fieldRows = state.airfields.map((a) =>
       `<div>${esc(a.name)}: 駐機 ${a.parked}機 ｜ 破壊 ${a.destroyed} ｜ 損傷 ${a.damagedAircraft} ｜ 滑走路損傷 ${Math.round(a.runwayDamage)}${a.scrambled ? ` ｜ 発進 ${a.scrambled}機` : ''}${a.denseParking ? ' ｜ 密集駐機' : ''}</div>`).join('');
+    const facilityRows = (state.facilities || []).map((f) =>
+      `<div>${esc(f.name)}: ${f.status === 'disabled' ? '使用不能' : f.damage > 0 ? `損傷 ${Math.round(f.damage)}` : '無傷'}</div>`).join('');
     return `<div style="font-weight:bold;color:#7cc4f8;margin:10px 0 4px;">米軍戦力の状態</div>
-      ${shipRows}<div style="margin-top:5px;">${fieldRows}</div>`;
+      ${shipRows}<div style="margin-top:5px;">${fieldRows}</div>
+      <div style="margin-top:5px;">${facilityRows}</div>`;
   }
 
   function logHtml() {
@@ -419,7 +437,8 @@
       const destroyed = e.destroyed ? `地上撃破${e.destroyed}機` : '';
       const loss = e.japaneseLost ? `自軍損失${e.japaneseLost}機` : '';
       const dmg = e.japaneseDamaged ? `損傷${e.japaneseDamaged}機` : '';
-      const parts = [hits, destroyed, loss, dmg].filter(Boolean).join('・') || '戦果なし';
+      const crowd = e.congestion != null && e.congestion < 0.85 ? '混雑で効果低下' : '';
+      const parts = [hits, destroyed, loss, dmg, crowd].filter(Boolean).join('・') || '戦果なし';
       return `<div>[${esc(e.clock || '')}] ${esc(who)}が${esc(targetName(e.targetId))}を攻撃: ${esc(parts)}</div>`;
     }).join('');
   }
@@ -437,10 +456,37 @@
         艦艇戦果 ${b.shipScore}点 ｜ 基地航空隊戦果 ${b.airScore}点
         ${b.channelScore ? `｜ 航路閉塞 ${b.channelScore}点` : ''}
         ${b.midgetScore ? `｜ 甲標的 ${b.midgetScore}点` : ''}
+        ${b.facilityScore ? `｜ 施設戦果 ${b.facilityScore}点` : ''}
+        ${b.thirdWaveRisk ? `｜ 第3波リスク ${b.thirdWaveRisk}点` : ''}
         ｜ 日本軍損失 ${b.lossPenalty}点<br>
         沈没・転覆・使用不能: ${esc(b.sunkShips.join('、') || 'なし')} ｜
         地上撃破 ${b.destroyedAircraft}機 ｜ 日本軍損失 ${b.japaneseLost}機・損傷 ${b.japaneseDamaged}機<br>
         <span style="color:#a8c7e4;">大勝利 ${j.thresholds.great}点〜 / 勝利 ${j.thresholds.victory}点〜 / 引き分け ${j.thresholds.draw}点〜</span>
+      </div></div>`;
+  }
+
+  function thirdWavePanelHtml() {
+    if (state.phase !== 'air' || state.finished) return '';
+    if (state.thirdWaveLaunched) {
+      const aircraft = state.units.filter((u) => u.wave === 3)
+        .reduce((sum, u) => sum + u.initialAircraft, 0);
+      return `<div style="border:1px solid #7c6aae;border-radius:5px;padding:6px 8px;background:#171126;margin-bottom:6px;">
+        <b>第3波${aircraft}機</b>を13:00に発進予定。目標・攻撃時刻は下の中隊一覧で変更できます。</div>`;
+    }
+    if (state.thirdWaveDecided) {
+      return `<div style="color:#a8c7e4;margin-bottom:6px;">第3波は実施しません（史実どおり離脱を優先）。</div>`;
+    }
+    if (state.turn < phs().WAVE3_DECISION_START_TURN) {
+      return `<div style="color:#a8c7e4;margin-bottom:6px;">第3波の発進可否は${phs().clockForTurn(phs().WAVE3_DECISION_START_TURN)}〜${phs().clockForTurn(phs().WAVE3_DECISION_END_TURN)}に決定できます（史実では未実施）。</div>`;
+    }
+    if (state.turn > phs().WAVE3_DECISION_END_TURN) return '';
+    return `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
+      <div style="font-weight:bold;color:#ffd166;">第3波を実施しますか？</div>
+      <div style="line-height:1.55;">帰還機を再武装し、13:00に燃料タンク群・乾ドック工廠等を攻撃します。
+      米軍は戦闘配置を完了し戦闘機も介入するため損失が増え、離脱遅延のリスクも差し引かれます。</div>
+      <div style="display:flex;gap:5px;margin-top:5px;">
+        <button type="button" id="ph-third-launch" style="flex:1;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">第3波を実施する</button>
+        <button type="button" id="ph-third-decline" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:6px;cursor:pointer;">実施しない（史実どおり）</button>
       </div></div>`;
   }
 
@@ -460,7 +506,9 @@
     const mile = $('ph-advance-milestone');
     mile.disabled = state.finished;
     mile.textContent = state.phase === 'midget' ? '航空フェーズまで進める'
-      : state.turn < phs().WAVE2_ENTRY_TURN ? '第2波到達まで進める' : '終了（判定）まで進める';
+      : state.turn < phs().WAVE2_ENTRY_TURN ? '第2波到達まで進める'
+        : state.turn < phs().WAVE3_DECISION_START_TURN && !state.thirdWaveDecided
+          ? '第3波の決定時刻まで進める' : '終了（判定）まで進める';
     const noticeEl = $('ph-notice');
     const latest = [...(state.log || [])].reverse().find((e) => e.message);
     const noticeText = [notice,
@@ -474,7 +522,7 @@
           <div style="font-weight:bold;color:#ffd166;">目標艦の候補</div>
           ${targetCandidates.map((id) => {
             const ship = state.ships.find((x) => x.id === id);
-            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷可'}）</button>` : '';
+            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}）</button>` : '';
           }).join('')}</div>`
       : '';
     root.querySelectorAll('[data-ph-candidate]').forEach((btn) => {
@@ -496,6 +544,21 @@
       };
     });
     $('ph-judgment').innerHTML = judgmentHtml();
+    $('ph-third-wave').innerHTML = thirdWavePanelHtml();
+    const thirdLaunch = $('ph-third-launch');
+    if (thirdLaunch) thirdLaunch.onclick = () => {
+      const res = phs().decideThirdWave(state, true);
+      notice = res.ok ? `第3波${res.aircraft}機の発進を決定しました。` : res.reason;
+      if (res.ok) saveGame();
+      render();
+    };
+    const thirdDecline = $('ph-third-decline');
+    if (thirdDecline) thirdDecline.onclick = () => {
+      const res = phs().decideThirdWave(state, false);
+      notice = res.ok ? '第3波は実施しません。' : res.reason;
+      if (res.ok) saveGame();
+      render();
+    };
     $('ph-midget-panel').innerHTML = midgetPanelHtml();
     $('ph-unit-panel').innerHTML = unitPanelHtml();
     $('ph-target-panel').innerHTML = targetPanelHtml();
@@ -517,7 +580,10 @@
           loadout: $('ph-order-loadout').value,
           attackTurn: Number($('ph-order-turn').value)
         });
-        notice = res.ok ? '命令を確定しました。' : res.reason;
+        notice = res.ok ? '命令を確定しました。'
+          + (res.congestion && res.congestion.sameTarget >= 2
+            ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
+          : res.reason;
         if (res.ok) saveGame();
         render();
       };
@@ -563,6 +629,11 @@
       render();
     } else {
       startNew();
+    }
+    // 表示直後のレイアウト確定後にもう一度描き、初回描画時の
+    // canvas実寸が未確定でも地図が画面内に収まるようにする
+    if (typeof global.requestAnimationFrame === 'function') {
+      global.requestAnimationFrame(() => draw());
     }
     return true;
   }

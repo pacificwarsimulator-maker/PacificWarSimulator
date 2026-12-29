@@ -428,3 +428,5 @@
 - [pearl-harbor-stage2-implementation-2026-12-30.md](pearl-harbor-stage2-implementation-2026-12-30.md)
 - [pearl-harbor-playable-2026-12-30.md](pearl-harbor-playable-2026-12-30.md)
 - [pearl-harbor-audit-2026-12-30.md](pearl-harbor-audit-2026-12-30.md)
+- [pearl-harbor-remaining-implementation-2026-12-30.md](pearl-harbor-remaining-implementation-2026-12-30.md)
+- [pearl-harbor-map-display-fix-2026-12-30.md](pearl-harbor-map-display-fix-2026-12-30.md)

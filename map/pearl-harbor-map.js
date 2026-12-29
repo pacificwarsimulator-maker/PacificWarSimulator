@@ -20,7 +20,9 @@
     waves: Object.freeze([
       Object.freeze({ id: 'wave1', name: '第1波', aircraft: 183, torpedoAircraft: 40 }),
       Object.freeze({ id: 'wave2', name: '第2波', aircraft: 167, torpedoAircraft: 0 })
-    ])
+    ]),
+    // 第3波は史実では実施されなかった条件付き選択肢（再武装後に午後の攻撃）。
+    thirdWave: Object.freeze({ optional: true, historical: false, maxAircraft: 81 })
   });
 
   // 陸地（オアフ島南部〜中部）。真珠湾の入り江は WATER_POLYGONS を上へ重ねて切る。
@@ -81,8 +83,41 @@
     { id: 'vestal', name: 'ヴェスタル', kind: 'repair_ship', lat: 21.3652, lon: -157.9478, headingDeg: 215, berth: 'alongside', pairId: 'arizona', torpedoReachable: true },
     { id: 'nevada', name: 'ネバダ', kind: 'battleship', lat: 21.3672, lon: -157.9485, headingDeg: 215, berth: 'single', torpedoReachable: true, canAttemptSortie: true },
     { id: 'pennsylvania', name: 'ペンシルベニア', kind: 'battleship', lat: 21.3502, lon: -157.9408, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
-    { id: 'utah', name: 'ユタ', kind: 'target_ship', lat: 21.3700, lon: -157.9660, headingDeg: 55, berth: 'single', torpedoReachable: true, nearlyDefenseless: true }
+    { id: 'utah', name: 'ユタ', kind: 'target_ship', lat: 21.3700, lon: -157.9660, headingDeg: 55, berth: 'single', torpedoReachable: true, nearlyDefenseless: true },
+    // 巡洋艦8隻（重巡2隻は工廠整備中、軽巡6隻）。魚雷が届いたのは史実で被雷した
+    // ヘレナ（1010ドック）とローリー（フォード島北西岸）だけで、他は入れ子・工廠側で届かない。
+    { id: 'helena', name: 'ヘレナ', kind: 'light_cruiser', lat: 21.3540, lon: -157.9418, headingDeg: 80, berth: 'dock', torpedoReachable: true },
+    { id: 'raleigh', name: 'ローリー', kind: 'light_cruiser', lat: 21.3715, lon: -157.9628, headingDeg: 55, berth: 'single', torpedoReachable: true },
+    { id: 'detroit', name: 'デトロイト', kind: 'light_cruiser', lat: 21.3728, lon: -157.9655, headingDeg: 55, berth: 'nest', torpedoReachable: false },
+    { id: 'phoenix', name: 'フェニックス', kind: 'light_cruiser', lat: 21.3658, lon: -157.9438, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'honolulu', name: 'ホノルル', kind: 'light_cruiser', lat: 21.3552, lon: -157.9398, headingDeg: 80, berth: 'dock', torpedoReachable: false },
+    { id: 'st_louis', name: 'セントルイス', kind: 'light_cruiser', lat: 21.3578, lon: -157.9378, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'new_orleans', name: 'ニューオーリンズ', kind: 'heavy_cruiser', lat: 21.3518, lon: -157.9372, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'san_francisco', name: 'サンフランシスコ', kind: 'heavy_cruiser', lat: 21.3498, lon: -157.9388, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    // 駆逐艦は代表6隻（港内約30隻のうち史実で大破した艦と水道側の艦）。
+    // カシン・ダウンズはペンシルベニアと同じ乾ドック、ショーは浮きドック。
+    { id: 'cassin', name: 'カシン', kind: 'destroyer', lat: 21.3494, lon: -157.9416, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
+    { id: 'downes', name: 'ダウンズ', kind: 'destroyer', lat: 21.3510, lon: -157.9416, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
+    { id: 'shaw', name: 'ショー', kind: 'destroyer', lat: 21.3588, lon: -157.9358, headingDeg: 190, berth: 'floating_dock', torpedoReachable: false },
+    { id: 'bagley', name: 'バグレイ', kind: 'destroyer', lat: 21.3608, lon: -157.9368, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'patterson', name: 'パターソン', kind: 'destroyer', lat: 21.3622, lon: -157.9412, headingDeg: 215, berth: 'nest', torpedoReachable: false },
+    { id: 'henley', name: 'ヘンリー', kind: 'destroyer', lat: 21.3565, lon: -157.9448, headingDeg: 200, berth: 'nest', torpedoReachable: false }
   ].map((m) => Object.freeze(m)));
+
+  // 施設目標（第3波の主目標候補。史実では攻撃されなかった燃料・修理基盤）。
+  const FACILITIES = Object.freeze([
+    { id: 'oil_storage', name: '燃料タンク群', kind: 'facility', lat: 21.3465, lon: -157.9315, labelPriority: 2 },
+    { id: 'drydock_yard', name: '乾ドック・海軍工廠', kind: 'facility', lat: 21.3508, lon: -157.9362, labelPriority: 2 },
+    { id: 'submarine_base_facility', name: '潜水艦基地', kind: 'facility', lat: 21.3548, lon: -157.9352, labelPriority: 3 }
+  ].map((f) => Object.freeze(f)));
+
+  // マップ外の飛行場目標（実座標は表示範囲外。地図には方向ラベルだけ出す）。
+  // カネオヘはPBY 36機、ベローズ・ハレイワはホイーラーからの派遣分。
+  const OFF_MAP_AIRFIELDS = Object.freeze([
+    { id: 'kaneohe', name: 'カネオヘ海軍航空基地（マップ外）', service: 'USN', lat: 21.451, lon: -157.768, edge: 'east' },
+    { id: 'bellows', name: 'ベローズ飛行場（マップ外）', service: 'USAAC', lat: 21.358, lon: -157.712, edge: 'east' },
+    { id: 'haleiwa', name: 'ハレイワ飛行場（マップ外）', service: 'USAAC', lat: 21.592, lon: -158.103, edge: 'northwest' }
+  ].map((a) => Object.freeze(a)));
 
   const FEATURES = Object.freeze([
     { id: 'pearl_harbor', name: '真珠湾', kind: 'harbor', lat: 21.345, lon: -157.963, labelPriority: 0 },
@@ -149,6 +184,7 @@
     return [
       ...AIRFIELDS.map((a) => ({ ...a, anchorKind: 'airfield' })),
       ...MOORINGS.map((m) => ({ ...m, anchorKind: 'mooring' })),
+      ...FACILITIES.map((f) => ({ ...f, anchorKind: 'facility' })),
       ...FEATURES.map((f) => ({ ...f, anchorKind: 'feature' })),
       ...ENTRY_POINTS.map((e) => ({ ...e, anchorKind: 'entry' }))
     ];
@@ -168,7 +204,7 @@
     // 係留艦・飛行場（操作対象）を地点・進入点より優先する。
     // 全体表示では二重係留の内外が数pxしか離れないため、最近傍だけでは
     // ラベル点（バトルシップ・ロウ等）に吸われて艦を選べない。
-    const rank = (a) => (a.anchorKind === 'mooring' || a.anchorKind === 'airfield' ? 0 : 1);
+    const rank = (a) => (['mooring', 'airfield', 'facility'].includes(a.anchorKind) ? 0 : 1);
     let best = null;
     for (const a of allAnchors()) {
       if (a.anchorKind === 'mooring' && opts.showMoorings === false) continue;
@@ -255,7 +291,9 @@
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
         const p = geoToPixel(m.lat, m.lon, w, h, view);
-        const len = clamp(0.14 * p.pxPerNm, 9, 30);
+        const kindScale = m.kind === 'destroyer' ? 0.55
+          : m.kind === 'light_cruiser' || m.kind === 'heavy_cruiser' ? 0.78 : 1;
+        const len = clamp(0.14 * p.pxPerNm, 9, 30) * kindScale;
         const wid = Math.max(2.6, len * 0.22);
         ctx.save();
         ctx.translate(p.x, p.y);
@@ -274,6 +312,24 @@
             innerSide ? 'right' : 'left');
         }
       }
+    }
+    // 施設目標（燃料タンク群・工廠・潜水艦基地）
+    for (const f of FACILITIES) {
+      const p = geoToPixel(f.lat, f.lon, w, h, view);
+      ctx.save();
+      ctx.fillStyle = opts.selectedId === f.id ? '#ffd166' : '#c9a86a';
+      ctx.strokeStyle = 'rgba(8,20,34,0.9)'; ctx.lineWidth = 0.8;
+      ctx.fillRect(p.x - 5, p.y - 4, 10, 8);
+      ctx.strokeRect(p.x - 5, p.y - 4, 10, 8);
+      ctx.restore();
+      if (opts.showLabels !== false && p.pxPerNm >= 55) {
+        drawLabel(ctx, f.name, p.x + 9, p.y, '#ffe9a8', 10, 'left');
+      }
+    }
+    // マップ外目標の方向ラベル（カネオヘ等は範囲外のため端に示す）
+    if (opts.showLabels !== false) {
+      drawLabel(ctx, 'カネオヘ・ベローズ（マップ外）→', w - 8, 52, '#ffe9a8', 10, 'right');
+      drawLabel(ctx, '← ハレイワ（マップ外）', 8, 52, '#ffe9a8', 10, 'left');
     }
     // 地点ラベル（優先度と倍率で間引く）
     if (opts.showLabels !== false) {
@@ -308,7 +364,7 @@
     // 選択ハイライト（地点・進入点。飛行場・係留艦は塗り色で表示済み）
     if (opts.selectedId) {
       const sel = allAnchors().find((a) => a.id === opts.selectedId
-        && a.anchorKind !== 'mooring' && a.anchorKind !== 'airfield');
+        && a.anchorKind !== 'mooring' && a.anchorKind !== 'airfield' && a.anchorKind !== 'facility');
       if (sel) {
         const p = geoToPixel(sel.lat, sel.lon, w, h, view);
         ctx.save();
@@ -335,7 +391,7 @@
 
   global.SolomonPearlHarborMap = Object.freeze({
     BOUNDS, CENTER, SCENARIO, LAND_POLYGONS, WATER_POLYGONS, FORD_ISLAND,
-    AIRFIELDS, MOORINGS, FEATURES, ENTRY_POINTS,
+    AIRFIELDS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
     isInBounds, distanceNm, spanNm, createView, geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, drawMap
   });

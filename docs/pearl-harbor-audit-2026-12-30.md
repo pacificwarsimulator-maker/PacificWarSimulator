@@ -156,3 +156,22 @@
   既知のシード再現性の揺れかどうかを切り分ける。
 - push後はmain先頭を読み戻して確認し、公開ページへの新バージョン
   配信とCI緑化は確認できなければ未確認と明記する。
+
+## push結果
+
+- コミット `80666a706a576a0dffe021c1f025ab193d20f3a8`（main、承認カード承認済み）。
+  メッセージ「真珠湾攻撃シナリオ バグチェック・歴史考証修正」。
+- push対象は11ファイル（本監査記録、真珠湾操作記録のpush結果追記、
+  `docs/README.md`、`game/pearl-harbor-scenario.js`、
+  `data/strategic-world.js`、`ui/wiki.js`、`ui/pearl-harbor-ui.js`、
+  `tools/smoke/catalog-map.js`、`tools/smoke/ui.js`、
+  `strategic.html`、`index.html`）。
+- push直前検証: ESLintクリーン、スモーク全セクション合格
+  （「全て合格」、exit 0、実時間約3分53秒、シード揺れなし）。
+- push後、main先頭が `80666a7` であることを読み戻して確認した。
+  新バージョン `v=20261229-my8zm3kt`（両HTML一致）、374拠点、
+  カタログ全1,230件、登録総数92枚。
+- 公開ページは応答しスタート画面が表示されるが、取得コピーは
+  push前のクロール（2026-12-29 17:28 UTC）のため新バージョン配信は
+  未確認。CI緑化・実機目視・実プレイの手触りも未確認。
+- 本追記のみが作業コピー側に未pushで残る（次回pushに含められる）。

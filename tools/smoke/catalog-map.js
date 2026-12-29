@@ -1245,7 +1245,7 @@ try {
       const j = phs.judge(st3);
       const b = j.breakdown;
       return st3.finished && ['大勝利', '勝利', '引き分け', '敗北'].includes(j.rank)
-        && Math.abs(j.score - (b.shipScore + b.airScore + b.channelScore + b.midgetScore + b.lossPenalty)) <= 2
+        && Math.abs(j.score - (b.shipScore + b.airScore + b.channelScore + b.midgetScore + b.facilityScore + b.thirdWaveRisk + b.lossPenalty)) <= 2
         && phs.summary(st3).judgment.score === j.score
         && j.thresholds.great > j.thresholds.victory && j.thresholds.victory > j.thresholds.draw;
     })());
@@ -1322,6 +1322,84 @@ try {
         && phs.validateState(badLoadout) === false
         && phs.validateState(nanShip) === true && Number.isFinite(nanShip.ships[0].damage)
         && phs.validateState(null) === false && phs.validateState({}) === false;
+    })());
+  // 残課題実装（2026-12-30）: ネバダ較正・混雑・マップ外目標・巡洋艦駆逐艦・第3波・警報分岐
+  check('真珠湾残課題: 巡洋艦8隻・駆逐艦6隻が目標に加わり魚雷可否は史実の被雷艦に寄る',
+    ph.MOORINGS.filter((m) => m.kind === 'heavy_cruiser').length === 2
+    && ph.MOORINGS.filter((m) => m.kind === 'light_cruiser').length === 6
+    && ph.MOORINGS.filter((m) => m.kind === 'destroyer').length === 6
+    && mooring.helena.torpedoReachable === true && mooring.raleigh.torpedoReachable === true
+    && ['honolulu', 'new_orleans', 'cassin', 'downes', 'shaw'].every((id) => mooring[id].torpedoReachable === false)
+    && mooring.cassin.berth === 'drydock');
+  check('真珠湾残課題: カネオヘ等マップ外目標と施設目標が既定目標・命令経路に乗る',
+    (() => {
+      const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+      const offMap = st.airfields.filter((a) => a.offMap).map((a) => a.id);
+      const shokakuFighter = st.units.find((u) => u.wave === 1 && u.carrier === '翔鶴' && u.role === 'fighter');
+      const wave2LevelTargets = st.units.filter((u) => u.wave === 2 && u.role === 'level').map((u) => u.targetId);
+      const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+      return offMap.join(',') === 'kaneohe,bellows,haleiwa'
+        && st.airfields.find((a) => a.id === 'kaneohe').parked === 36
+        && st.airfields.find((a) => a.id === 'wheeler').parked === 139
+        && shokakuFighter.targetId === 'kaneohe'
+        && wave2LevelTargets.includes('kaneohe')
+        && st.facilities.length === 3
+        && phs.issueOrder(st, dive.id, { targetId: 'oil_storage' }).ok === true
+        && phs.issueOrder(st, dive.id, { targetId: 'helena' }).ok === true;
+    })());
+  check('真珠湾残課題: 同時攻撃の混雑で集中攻撃の効果が逓減する',
+    phs.congestionEffect(0, 0) === 1
+    && phs.congestionEffect(3, 10) < phs.congestionEffect(1, 3)
+    && phs.congestionEffect(20, 30) >= 0.35
+    && (() => {
+      const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+      const torp = st.units.filter((u) => u.role === 'torpedo');
+      torp.forEach((u) => phs.issueOrder(st, u.id, { targetId: 'oklahoma', attackTurn: 2 }));
+      const res = phs.issueOrder(st, torp[0].id, { targetId: 'oklahoma', attackTurn: 2 });
+      return res.ok && res.congestion.sameTarget >= 5 && res.congestion.effect < 0.75;
+    })());
+  check('真珠湾残課題: オパナ・ウォード警報分岐で一般警報が航空開始前に成立する',
+    (() => {
+      const run = (branch) => {
+        const st = phs.createState({ seed: 1, warningBranch: branch });
+        while (st.phase === 'midget') phs.advanceTurn(st, () => 0.99);
+        return st;
+      };
+      const hist = run('historical'); const ward = run('ward'); const opana = run('opana');
+      return hist.alertTurn === null
+        && ward.alertTurn === -3 && ward.log.some((e) => e.type === 'ward_warning')
+        && opana.alertTurn === -5 && opana.log.some((e) => e.type === 'opana_warning')
+        && phs.readiness(opana).aaFactor > phs.readiness(hist).aaFactor;
+    })());
+  check('真珠湾残課題: 第3波は決定時刻内だけ選べ、実施時は13:00攻撃へ延長される',
+    (() => {
+      const early = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      const earlyRes = phs.decideThirdWave(early, true);
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 18;
+      const res = phs.decideThirdWave(st, true);
+      const again = phs.decideThirdWave(st, false);
+      const wave3 = st.units.filter((u) => u.wave === 3);
+      let guard = 0;
+      while (!st.finished && guard++ < 60) phs.advanceTurn(st, () => 0.99);
+      const saved = JSON.parse(JSON.stringify(st));
+      return earlyRes.ok === false && res.ok && res.aircraft > 0 && again.ok === false
+        && wave3.length > 0 && wave3.every((u) => u.loadout !== 'torpedo' && u.loadout !== 'level_ap')
+        && st.finished && st.clock === '13:30' && st.endTurn === phs.WAVE3_END_TURN
+        && phs.clockForTurn(phs.WAVE3_ENTRY_TURN) === '13:00'
+        && phs.validateState(saved) === true;
+    })());
+  check('真珠湾残課題: ネバダは航路経由で低速移動し損傷時は座礁する',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.alertTurn = 1; st.turn = 12;
+      phs.advanceTurn(st, () => 0.99);
+      const nev = st.ships.find((x) => x.id === 'nevada');
+      const moving = nev.status === 'sortieing' && nev.speedKt <= 1 && nev.lat < 21.3672;
+      nev.damage = 20;
+      let guard = 0;
+      while (nev.status === 'sortieing' && guard++ < 30) phs.advanceTurn(st, () => 0);
+      return moving && nev.status === 'grounded';
     })());
   check('真珠湾次段階: ネバダ出港は即応度不足では不可、二重係留艦は常時不可',
     (() => {
