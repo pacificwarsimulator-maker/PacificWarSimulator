@@ -359,19 +359,26 @@ module.exports = async (ctx) => {
     check('UI真珠湾: 中隊の目標指定が命令として確定する',
       phUi.getState().units[0].targetId === 'maryland'
       && $('ph-notice').textContent.includes('命令を確定'));
+    const realConfirmPearl = globalThis.confirmDialog;
+    const pearlConfirmMsgs = [];
+    globalThis.confirmDialog = async (msg) => { pearlConfirmMsgs.push(msg); return true; };
     $('ph-advance-milestone').click();
+    await tick();
     check('UI真珠湾: 節目進行で航空フェーズ（07:45）へ接続する',
       phUi.getState().phase === 'air' && phUi.getState().clock === '07:45');
     // 初期表示のままなら航空フェーズの初期表示（1.45倍）へ自動で切り替わる
     check('UI真珠湾: フェーズ移行で初期表示が航空1.45倍（B案）へ切り替わる',
       phUi.getView()?.scale === 1.45 && phUi.getView()?.initialPhase === 'air');
     $('ph-advance-milestone').click();
+    await tick();
     $('ph-advance-milestone').click();
+    await tick();
     check('UI真珠湾: 第3波の決定パネルが09:10に表示される',
       phUi.getState().turn === 18 && Boolean($('ph-third-launch'))
       && $('ph-third-wave').innerHTML.includes('第3波を実施しますか'));
     $('ph-third-decline').click();
     $('ph-advance-milestone').click();
+    await tick();
     check('UI真珠湾: 終了まで進めると勝敗判定が表示される',
       phUi.getState().finished === true
       && $('ph-judgment').innerHTML.includes('判定:')
@@ -383,6 +390,8 @@ module.exports = async (ctx) => {
     $('ph-zoom-in').click();
     const manualScale = phUi.getView()?.scale;
     $('ph-advance-milestone').click();
+    await tick();
+    if (realConfirmPearl) globalThis.confirmDialog = realConfirmPearl;
     check('UI真珠湾: 手動ズーム後はフェーズ移行でも表示を戻さない',
       phUi.getState().phase === 'air' && manualScale > 1.75
       && phUi.getView()?.scale === manualScale && !phUi.getView()?.initialPhase);
@@ -394,6 +403,139 @@ module.exports = async (ctx) => {
     check('UI真珠湾: タイトルへ戻れる', phUi.isOpen() === false);
     stubDraw();
   } catch (e) { check('UI真珠湾: 核心操作経路', false, e.stack); stubDraw(); }
+
+  console.log('[ui] 真珠湾UI改善: パネル順序・折りたたみ・期限警告・期限表示');
+  try {
+    const phUi2 = globalThis.SolomonPearlHarborUI;
+    const realConfirm2 = globalThis.confirmDialog;
+    let confirmAnswer = true;
+    const confirmMsgs2 = [];
+    globalThis.confirmDialog = async (msg) => { confirmMsgs2.push(msg); return confirmAnswer; };
+    const orderOf = (id) => $(id).style.order;
+    // 甲標的序盤: 甲標的が最上部、中隊詳細はその直下、判定は折りたたみ
+    phUi2.open({ fresh: true });
+    check('UI真珠湾改善: 序盤は甲標的→中隊詳細の順で判定は折りたたみ・次の期限を常時表示',
+      orderOf('ph-midget-panel') === '1' && orderOf('ph-unit-detail') === '2'
+      && $('ph-judgment').innerHTML.includes('▶')
+      && !$('ph-judgment').innerHTML.includes('艦艇戦果')
+      && $('ph-deadline').textContent.includes('第1波の計画変更は第1ターン（07:45〜07:50）まで')
+      && $('ph-unit-detail').innerHTML.includes('変更期限: 第1ターン（07:45〜07:50）まで'),
+      $('ph-deadline').textContent);
+    // 折りたたみ開閉が効く
+    document.querySelectorAll('[data-ph-section]')
+      .find((b) => b.dataset.phSection === 'judgment').click();
+    const judgmentOpened = $('ph-judgment').innerHTML.includes('艦艇戦果');
+    document.querySelectorAll('[data-ph-section]')
+      .find((b) => b.dataset.phSection === 'judgment').click();
+    check('UI真珠湾改善: 判定パネルを開閉できる',
+      judgmentOpened && !$('ph-judgment').innerHTML.includes('艦艇戦果'));
+    // 航空フェーズ: 中隊詳細が最上部、甲標的は折りたたみ、第2波一覧は既定で閉じている
+    const st2 = phUi2.getState();
+    st2.phase = 'air'; st2.turn = 7; st2.clock = '08:15'; st2.prologueTurn = 22;
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    check('UI真珠湾改善: 航空時は中隊詳細が最上部で甲標的・第2波一覧は折りたたみ',
+      orderOf('ph-unit-detail') === '1' && orderOf('ph-unit-list') === '2' && orderOf('ph-midget-panel') === '4'
+      && document.querySelectorAll('[data-ph-midget-stance]').length === 0
+      && !document.querySelectorAll('[data-ph-unit]')
+        .some((b) => st2.units.find((u) => u.id === b.dataset.phUnit)?.wave === 2)
+      && $('ph-deadline').textContent.includes('第2波の計画変更は第11ターン（08:35〜08:40）まで'),
+      $('ph-deadline').textContent);
+    // 第2波一覧を開いて選ぶと期限表示が第11ターンで統一される
+    document.querySelectorAll('[data-ph-wave]')
+      .find((b) => b.dataset.phWave === '2').click();
+    const wave2Btn = document.querySelectorAll('[data-ph-unit]')
+      .find((b) => st2.units.find((u) => u.id === b.dataset.phUnit)?.wave === 2);
+    wave2Btn.click();
+    check('UI真珠湾改善: 第2波の変更期限は時刻＋ターンで表示される',
+      $('ph-unit-detail').innerHTML.includes('変更期限: 第11ターン（08:35〜08:40）まで'),
+      $('ph-unit-detail').innerHTML.slice(0, 300));
+    // 第2波期限ターンで単発進行: キャンセルでは進まず、承認で進む
+    st2.turn = 11; st2.clock = '08:35';
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    confirmAnswer = false;
+    $('ph-advance').click();
+    await tick();
+    const stayedAt11 = st2.turn === 11
+      && confirmMsgs2.at(-1).includes('第2波の計画変更期限（第11ターン（08:35〜08:40））');
+    confirmAnswer = true;
+    $('ph-advance').click();
+    await tick();
+    check('UI真珠湾改善: 期限跨ぎ単発進行は警告しキャンセルで止まる',
+      stayedAt11 && st2.turn === 12, confirmMsgs2.at(-1));
+    // 第3波決定窓の最終ターンで節目進行: 決定権が消える警告
+    st2.turn = 24; st2.clock = '09:40'; st2.thirdWaveDecided = false;
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    check('UI真珠湾改善: 決定窓では決定パネルが中隊詳細より上・期限を常時表示',
+      orderOf('ph-third-wave') === '1' && orderOf('ph-unit-detail') === '2'
+      && $('ph-deadline').textContent.includes('第3波の決定は第24ターン（09:40〜09:45）まで'),
+      $('ph-deadline').textContent);
+    confirmAnswer = false;
+    $('ph-advance-milestone').click();
+    await tick();
+    check('UI真珠湾改善: 決定窓を跨ぐ節目進行は警告しキャンセルで決定権が残る',
+      st2.turn === 24 && !st2.finished
+      && confirmMsgs2.at(-1).includes('第3波の決定期限（第24ターン（09:40〜09:45））'),
+      confirmMsgs2.at(-1));
+    // 第3波実施後の変更期限表示（13:00までではない）
+    st2.turn = 18; st2.clock = '09:10';
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    $('ph-third-launch').click();
+    document.querySelectorAll('[data-ph-wave]')
+      .find((b) => b.dataset.phWave === '3').click();
+    const wave3Btn = document.querySelectorAll('[data-ph-unit]')
+      .find((b) => st2.units.find((u) => u.id === b.dataset.phUnit)?.wave === 3);
+    wave3Btn.click();
+    check('UI真珠湾改善: 第3波の変更期限は第27ターン（09:55〜10:00）で13:00表示が残らない',
+      $('ph-unit-detail').innerHTML.includes('変更期限: 第27ターン（09:55〜10:00）まで')
+      && !$('ph-unit-detail').innerHTML.includes('13:00）まで')
+      && $('ph-third-wave').innerHTML.includes('変更は第27ターン（09:55〜10:00）まで'),
+      $('ph-unit-detail').innerHTML.slice(0, 300));
+    // 第3波期限ターンで節目進行（終了まで）も警告する
+    st2.turn = 27; st2.clock = '09:55';
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    confirmAnswer = false;
+    $('ph-advance-milestone').click();
+    await tick();
+    check('UI真珠湾改善: 第3波変更期限を跨ぐ節目進行も警告する',
+      st2.turn === 27 && !st2.finished
+      && confirmMsgs2.at(-1).includes('第3波の計画変更期限（第27ターン（09:55〜10:00））'),
+      confirmMsgs2.at(-1));
+    // 監査2026-12-30: 決定窓が開く前のヘッダーは09:10〜09:45（09:40ではない）
+    st2.turn = 15; st2.clock = '08:55';
+    st2.thirdWaveDecided = false; st2.thirdWaveLaunched = false;
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    check('UI真珠湾改善監査: 決定窓前の次の期限は第18〜24ターン（09:10〜09:45）',
+      $('ph-deadline').textContent.includes('第3波の決定は第18〜24ターン（09:10〜09:45）'),
+      $('ph-deadline').textContent);
+    // 監査2026-12-30: 中隊選択の自動スクロールは命令欄の実位置へ寄せる
+    // （offsetTop単独だとヘッダー分だけ行き過ぎ、航空時は先頭固定で埋まる）
+    const asideEl = $('ph-aside');
+    const detailEl = $('ph-unit-detail');
+    asideEl.scrollTop = 500;
+    asideEl.getBoundingClientRect = () => ({ top: 100, left: 0, width: 360, height: 290 });
+    detailEl.getBoundingClientRect = () => ({ top: 200, left: 0, width: 344, height: 216 });
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    check('UI真珠湾改善監査: 中隊選択で命令欄の実位置へスクロールする',
+      asideEl.scrollTop === 592, String(asideEl.scrollTop));
+    // 監査2026-12-30: 確認表示中に状態が変わったら進行を中止する
+    // （決定期限の警告中に第3波を実施しても、変更期限を無警告で跨がない）
+    st2.turn = 24; st2.clock = '09:40';
+    st2.thirdWaveDecided = false; st2.thirdWaveLaunched = false;
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    globalThis.confirmDialog = async (msg) => {
+      confirmMsgs2.push(msg);
+      globalThis.SolomonPearlHarborScenario.decideThirdWave(st2, true);
+      return true;
+    };
+    $('ph-advance-milestone').click();
+    await tick();
+    check('UI真珠湾改善監査: 確認中に状態が変わったら進行を中止する',
+      st2.turn === 24 && st2.thirdWaveLaunched === true && !st2.finished,
+      `turn=${st2.turn} launched=${st2.thirdWaveLaunched}`);
+    if (realConfirm2) globalThis.confirmDialog = realConfirm2;
+    $('ph-close').click();
+    stubDraw();
+  } catch (e) { check('UI真珠湾改善: パネル・期限経路', false, e.stack); stubDraw(); }
 
   console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
   try {

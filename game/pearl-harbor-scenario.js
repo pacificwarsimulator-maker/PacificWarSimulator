@@ -13,7 +13,7 @@
   // 第3波（史実では未実施の条件付き選択肢）。第2波攻撃中に発進を決めると、
   // 再武装・再発進の時間跳躍を挟んで13:00から午後の攻撃として解決する。
   const WAVE3_DECISION_START_TURN = 18; // 09:10〜決定可能
-  const WAVE3_DECISION_END_TURN = 24; // 09:40まで
+  const WAVE3_DECISION_END_TURN = 24; // 第24ターン（09:40〜09:45）まで
   const WAVE3_ENTRY_TURN = 28; // 13:00（時間跳躍後）
   const WAVE3_END_TURN = 33; // 13:25〜13:30で終了
   const WAVE3_MAX_AIRCRAFT = 81;
@@ -504,7 +504,7 @@
   }
 
   // 第3波の発進決定（史実では南雲長官が実施しなかった選択肢）。
-  // 第2波攻撃中（09:10〜09:40）に決め、実施時は帰還機の再武装を経て
+  // 第2波攻撃中（09:10〜09:45）に決め、実施時は帰還機の再武装を経て
   // 13:00から燃料タンク群・乾ドック・海軍工廠等を攻撃する。対空は戦闘配置完了で、
   // 米戦闘機の介入も強まるため、戦果と損失のトレードオフになる。
   function decideThirdWave(state, launch) {
@@ -512,7 +512,7 @@
     if (state.phase !== 'air') return { ok: false, reason: '航空攻撃フェーズで決定してください' };
     if (state.thirdWaveDecided) return { ok: false, reason: '第3波の可否は決定済みです' };
     if (state.turn < WAVE3_DECISION_START_TURN || state.turn > WAVE3_DECISION_END_TURN) {
-      return { ok: false, reason: `第3波の決定は${clockForTurn(WAVE3_DECISION_START_TURN)}〜${clockForTurn(WAVE3_DECISION_END_TURN)}の間に行ってください` };
+      return { ok: false, reason: `第3波の決定は${clockForTurn(WAVE3_DECISION_START_TURN)}〜${clockForTurn(WAVE3_DECISION_END_TURN + 1)}の間に行ってください` };
     }
     state.thirdWaveDecided = true;
     if (!launch) {
@@ -1201,6 +1201,14 @@
       state.warningTriggered = state.warningTriggered === true;
       state.thirdWaveDecided = state.thirdWaveDecided === true;
       state.thirdWaveLaunched = state.thirdWaveLaunched === true;
+      // 局面の相互整合（改竄セーブで二重生成・期限表示の食い違いを防ぐ）
+      if (state.thirdWaveLaunched
+        && !state.units.some((u) => /^jp_w3_\d+$/.test(u.id))) {
+        state.thirdWaveLaunched = false;
+        state.thirdWaveDecided = false;
+      }
+      if (state.thirdWaveLaunched) state.thirdWaveDecided = true;
+      if (state.phase === 'midget') state.turn = 1;
       state.endTurn = state.thirdWaveLaunched ? WAVE3_END_TURN : FULL_TURNS;
       if (!state.attackCounts || typeof state.attackCounts !== 'object'
         || !state.attackCounts.byTarget) state.attackCounts = null;

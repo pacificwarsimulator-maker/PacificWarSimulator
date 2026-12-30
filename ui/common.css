@@ -562,7 +562,8 @@ canvas:active { cursor: grabbing; }
 #pearl-harbor-screen { overflow: hidden; }
 .ph-body { flex: 1 1 auto; display: flex; flex-wrap: nowrap; min-height: 0; overflow: hidden; }
 .ph-map-wrap { flex: 1 1 0; min-width: 0; min-height: 0; max-height: 100%; position: relative; overflow: hidden; }
-.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 8px; }
+.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 8px; display: flex; flex-direction: column; }
+.ph-aside > div { flex: 0 0 auto; }
 @media (max-width: 640px) {
   .ph-body { flex-direction: column; }
   .ph-map-wrap { flex: 0 0 42dvh; width: 100%; }

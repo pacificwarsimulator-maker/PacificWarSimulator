@@ -456,3 +456,6 @@
 - [pearl-harbor-detail-5d-light-air-prototype-2026-12-30.md](pearl-harbor-detail-5d-light-air-prototype-2026-12-30.md)
 - [pearl-harbor-detail-5d-light-air-implementation-2026-12-30.md](pearl-harbor-detail-5d-light-air-implementation-2026-12-30.md)
 - [pearl-harbor-detail-5d-light-air-audit-2026-12-30.md](pearl-harbor-detail-5d-light-air-audit-2026-12-30.md)
+- [pearl-harbor-ui-readability-check-2026-12-30.md](pearl-harbor-ui-readability-check-2026-12-30.md)
+- [pearl-harbor-ui-improvement-implementation-2026-12-30.md](pearl-harbor-ui-improvement-implementation-2026-12-30.md)
+- [pearl-harbor-ui-improvement-audit-2026-12-30.md](pearl-harbor-ui-improvement-audit-2026-12-30.md)
