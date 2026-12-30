@@ -1910,6 +1910,132 @@ try {
       && texts.includes('航路・鉄道・機影は模式')
       && midgetOverlaps <= 1 && sweepBad <= 2;
   })());
+  // ディテールアップ5d回帰（2026-12-30）: 時刻の光・粗い煙/油膜・
+  // 序盤に対空砲火なし・凡例の演出注記・描画例外なし
+  check('真珠湾5d: 光の単調性と粗化、序盤に対空砲火なし、演出注記', (() => {
+    const dawn = ph.lightAtMinute(360);
+    const sunrise = ph.lightAtMinute(390);
+    const morning = ph.lightAtMinute(465);
+    const noon = ph.lightAtMinute(780);
+    const lightOk = dawn.dim > sunrise.dim && sunrise.dim > morning.dim
+      && morning.dim > noon.dim && noon.dim === 0
+      && dawn.dim <= 0.17 && sunrise.warm > morning.warm
+      && dawn.azimuthDeg >= 110 && dawn.azimuthDeg <= 116
+      && noon.azimuthDeg >= 195 && noon.azimuthDeg <= 207
+      && ph.lightAtMinute(NaN).minute === 465
+      && ph.lightAtMinute(0).minute === 360
+      && ph.lightAtMinute(9999).minute === 780
+      && ph.lightAtMinute(Infinity).minute === 780
+      && ph.lightAtMinute(-Infinity).minute === 360;
+    const shipOk = ph.coarseShipState(null).smoke === 0
+      && ph.coarseShipState({ damage: 0, fire: 0, maxHp: 100 }).oil === 0
+      && ph.coarseShipState({ damage: 10, fire: 20, maxHp: 100 }).smoke === 1
+      && ph.coarseShipState({ damage: 90, fire: 90, maxHp: 100 }).smoke === 3
+      && ph.coarseShipState({ damage: 5, fire: 0, maxHp: 100,
+        status: 'sunk' }).smoke === 1
+      && ph.coarseShipState({ damage: 5, fire: 0, maxHp: 100,
+        status: 'sunk' }).oil >= 2
+      && ph.coarseShipState({ damage: 9999, fire: 9999, maxHp: 1 }).smoke === 3
+      && ph.coarseShipState({ damage: NaN, fire: NaN }).oil === 0
+      // 掃射等の軽損傷・消火後・魚雷のみでは炎上煙を出さない（監査2026-12-30）
+      && ph.coarseShipState({ damage: 0.1, fire: 0, maxHp: 100 }).smoke === 0
+      && ph.coarseShipState({ damage: 0.1, fire: 0, maxHp: 100 }).oil === 0
+      && ph.coarseShipState({ damage: 80, fire: 0, maxHp: 100 }).smoke === 0
+      && ph.coarseShipState({ damage: 24, fire: 0, flooding: 22,
+        torpedoHits: 1, maxHp: 100 }).smoke === 0
+      && ph.coarseShipState({ damage: 24, fire: 0, flooding: 22,
+        torpedoHits: 1, maxHp: 100 }).oil === 1
+      && ph.coarseShipState({ damage: 0, fire: 0, flooding: 90,
+        maxHp: 100 }).oil >= 2
+      && ph.coarseShipState({ damage: 50, fire: 30, berth: 'drydock',
+        maxHp: 100 }).oil === 0
+      && ph.coarseShipState({ damage: 50, fire: 30, status: 'escaped',
+        maxHp: 100 }).smoke === 0
+      && ph.coarseFacilityState({ damage: 1.5, maxHp: 100 }).burning === 0
+      && ph.coarseFacilityState({ damage: 7, maxHp: 100 }).burning === 1
+      && ph.SPLASH_SPOTS.every(([lat, lon]) => !ph.isLand(lat, lon));
+    const drawTexts = (opts) => {
+      const texts = []; const entries = []; const ellipses = [];
+      let arcs = 0; let strokes = 0;
+      const ctx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
+        textAlign: 'left', textBaseline: 'middle', lineCap: '',
+        save() {}, restore() {}, beginPath() {}, closePath() {},
+        moveTo() {}, lineTo() {}, stroke() { strokes++; }, fill() {},
+        fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+        rect() {}, arc() { arcs++; },
+        ellipse(x, y, rx, ry) { ellipses.push({ x, y, rx, ry }); },
+        clip() {}, setLineDash() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        strokeText() {},
+        fillText(t, x, y) {
+          texts.push(String(t));
+          entries.push({ t: String(t), x, y, font: this.font });
+        } };
+      ph.drawMap(ctx, 390, 354,
+        { view: ph.initialView(390, 354, 'air'), ...opts });
+      return { texts, entries, ellipses, arcs, strokes };
+    };
+    const states = {
+      shipStates: { arizona: { smoke: 3, oil: 3 },
+        oklahoma: { smoke: 2, oil: 2 } },
+      airfieldStates: { wheeler: { burnedRatio: 0.5, craters: 3 } },
+      facilityStates: { oil_storage: { burning: 3 } }
+    };
+    const prologue = drawTexts({ ...states,
+      atmosphere: { minute: 390, aaLevel: 3 } });
+    const battle = drawTexts({ ...states,
+      atmosphere: { minute: 530, aaLevel: 3 } });
+    const calm = drawTexts({ atmosphere: { minute: 530, aaLevel: 0 } });
+    const unknown = drawTexts({ atmosphere: { minute: NaN, aaLevel: 3 } });
+    // 対空砲火・水柱は攻撃時間帯だけ増え、序盤（07:45前）・時刻不明では増えない
+    const aaOk = battle.strokes > calm.strokes
+      && prologue.strokes < battle.strokes
+      && unknown.strokes === calm.strokes;
+    // 実プレイ状態からaaLevelが実際に上がる（'attacking'状態は無い。監査2026-12-30）
+    const aaRun = (() => {
+      const st = phs.createState({ seed: 42, skipMidget: true });
+      const levels = {};
+      while (!st.finished) {
+        levels[st.turn] = ph.coarseAaLevel({ phase: st.phase,
+          finished: st.finished, turn: st.turn, units: st.units,
+          aaFactor: phs.readiness(st).aaFactor });
+        phs.advanceTurn(st);
+      }
+      const wave1 = Object.keys(levels).map(Number)
+        .filter((t) => t >= 3 && t <= 13).map((t) => levels[t]);
+      const wave2 = Object.keys(levels).map(Number)
+        .filter((t) => t >= 15).map((t) => levels[t]);
+      return levels[1] === 0 && levels[2] === 1
+        && Math.max(...wave1) >= 2 && levels[14] === 0
+        && Math.max(...wave2) === 3
+        && ph.coarseAaLevel({ phase: st.phase, finished: true,
+          turn: st.turn, units: st.units, aaFactor: 1 }) === 0;
+    })();
+    // 凡例注記が枠内に収まる（全角=1em概算。監査2026-12-30）
+    const legendRect = ph.insetLegendRect(390, 354, 25);
+    const legendFit = battle.entries
+      .filter((e) => e.t.includes('模式') || e.t.includes('演出'))
+      .every((e) => {
+        const size = parseFloat(e.font) || 11;
+        return e.x + e.t.length * size <= legendRect.x + legendRect.w;
+      });
+    const legendOk = battle.texts.includes('煙・砲火・水柱は演出')
+      && battle.texts.includes('航路・鉄道・機影は模式') && legendFit;
+    // ネバダ出港時は煙・油膜が現在位置へ付く（係留位置に残らない）
+    const nevadaMoved = drawTexts({
+      shipStates: { nevada: { smoke: 2, oil: 2, flame: 1,
+        lat: 21.3, lon: -157.99 } },
+      atmosphere: { minute: 530, aaLevel: 0 } });
+    const movedPx = ph.geoToPixel(21.3, -157.99, 390, 354,
+      ph.initialView(390, 354, 'air'));
+    const nevadaOk = nevadaMoved.ellipses.some((e) =>
+      Math.abs(e.x - movedPx.x) < 70 && Math.abs(e.y - movedPx.y) < 70);
+    // 改竄値でも例外なく描ける
+    drawTexts({ shipStates: { arizona: { smoke: 99, oil: -5 } },
+      atmosphere: { minute: NaN, aaLevel: 99 } });
+    return lightOk && shipOk && aaOk && aaRun && legendOk && nevadaOk
+      && battle.arcs > calm.arcs;
+  })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
 };

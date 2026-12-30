@@ -447,8 +447,22 @@
     // 地図ラベル配置の障害物として渡す（ステップ3）
     const { chips, selectedChip, labelObstacles, labels } = mapLabelLayout(w, h);
     // 状態反映は粗い段階だけを渡す（正確な残存機数・損傷値が読めない形）
+    // 5d「光と空気」: 時刻と、攻撃集中・即応度から決まる粗い対空砲火段階のみ。
+    // 甲標的序盤・終了後は対空砲火を出さない（地図側でも07:45前は抑止する）。
+    const clockMatch = /^(\d+):(\d+)$/.exec(state.clock || '');
+    const minute = clockMatch
+      ? Number(clockMatch[1]) * 60 + Number(clockMatch[2]) : 465;
+    // 攻撃解決はターン内で完結し'attacking'状態は無いため、地図側の
+    // coarseAaLevelでそのターン・直前ターンの攻撃中隊数から決める
+    const aaLevel = phm().coarseAaLevel({
+      phase: state.phase, finished: state.finished, turn: state.turn,
+      units: state.units, aaFactor: phs().readiness(state).aaFactor
+    });
     phm().drawMap(ctx, w, h, {
       view, selectedId: selectedTargetId, labelObstacles, placedLabels: labels,
+      atmosphere: { minute, aaLevel },
+      shipStates: Object.fromEntries((state.ships || [])
+        .map((ship) => [ship.id, phm().coarseShipState(ship)])),
       airfieldStates: Object.fromEntries((state.airfields || [])
         .map((a) => [a.id, phm().coarseAirfieldState(a)])),
       facilityStates: Object.fromEntries((state.facilities || [])

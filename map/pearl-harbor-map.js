@@ -337,7 +337,77 @@
     if (!facility) return { burning: 0 };
     const ratio = Number.isFinite(facility.maxHp) && facility.maxHp > 0
       ? (Number.isFinite(facility.damage) ? facility.damage : 0) / facility.maxHp : 0;
-    return { burning: coarseCount3(ratio) };
+    return { burning: ratio < 0.03 ? 0 : coarseCount3(ratio) };
+  }
+
+  // 艦の煙・炎・油膜も粗い段階のみ（5d）。火災・損傷の正確な値は渡さない。
+  // 煙は火災主体（掃射等の軽損傷や消火後には出さない）、炎は火災時のみ、
+  // 油膜は魚雷命中・浸水・大損傷時のみ。沈没・転覆艦は油膜を濃くし、
+  // 火災が消えていても残り煙を一段だけ残す。脱出艦は演出なし。
+  // 乾ドック内艦には水面の油膜を出さない。現在位置は損傷ドット等で
+  // 既に表示されている範囲のみ添える（ネバダ出港時に煙が係留位置へ残らない）。
+  function coarseShipState(ship) {
+    if (!ship) return { smoke: 0, oil: 0, flame: 0 };
+    const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+    const damageRatio = Number.isFinite(ship.maxHp) && ship.maxHp > 0
+      ? num(ship.damage) / ship.maxHp : num(ship.damage) / 100;
+    const lost = ['sunk', 'capsized'].includes(ship.status);
+    const escaped = ship.status === 'escaped';
+    const fire = num(ship.fire);
+    let smoke = escaped ? 0 : coarseCount3(fire / 100);
+    if (!escaped && lost && smoke < 1) smoke = 1;
+    const oilBase = Math.max(num(ship.flooding) / 100, damageRatio * 0.8);
+    const oil = escaped || ship.berth === 'drydock' ? 0
+      : Math.max(oilBase < 0.08 ? 0 : coarseCount3(oilBase),
+        num(ship.torpedoHits) > 0 ? 1 : 0, lost ? 2 : 0);
+    const out = { smoke: Math.min(3, smoke), oil: Math.min(3, oil),
+      flame: !escaped && fire > 0 ? 1 : 0 };
+    if (Number.isFinite(ship.lat) && Number.isFinite(ship.lon)) {
+      out.lat = ship.lat; out.lon = ship.lon;
+    }
+    return out;
+  }
+
+  // 対空砲火の粗い段階（5d）。攻撃解決はターン内で完結し中隊に
+  // 'attacking' 状態は無いため、そのターンに攻撃する進入中中隊と
+  // 直前ターンに攻撃した中隊の数で決める。即応度で上限を抑える。
+  // 07:45の接近ターン・波間・終了後は0（最初の攻撃ターンから出る）。
+  function coarseAaLevel(input) {
+    if (!input || input.phase !== 'air' || input.finished
+      || !Number.isFinite(input.turn) || !Array.isArray(input.units)) return 0;
+    const active = input.units.filter((u) => u && (
+      (u.status === 'approaching' && u.attackTurn === input.turn)
+      || (u.ordnanceUsed === true && u.attackTurn === input.turn - 1))).length;
+    if (active === 0) return 0;
+    const aaFactor = Number.isFinite(input.aaFactor)
+      ? Math.max(0, Math.min(1, input.aaFactor)) : 0;
+    const byReadiness = aaFactor < 0.2 ? 1 : aaFactor < 0.5 ? 2 : 3;
+    const byActive = active <= 1 ? 1 : active <= 3 ? 2 : 3;
+    return Math.min(byReadiness, byActive);
+  }
+  // 時刻の光（5d）: 1941-12-07 ハワイ時間(UTC-10:30)ホノルルの概算。
+  // 市民薄明開始約06:02・日の出約06:26・太陽方位は東南東約114度から南へ回る。
+  // dimは全面の薄暗さ、warmは太陽側の暖色の濃さ（どちらも薄く・ラベル可読域）。
+  const LIGHT_ANCHORS = Object.freeze([
+    [360, -6.5, 112, 0.16, 0.04], [390, -0.1, 114, 0.085, 0.15],
+    [465, 15.3, 122, 0.02, 0.09], [475, 17.3, 124, 0.013, 0.08],
+    [530, 27.0, 132, 0.004, 0.045], [600, 38.2, 146, 0, 0.022],
+    [780, 43.2, 201, 0, 0.01]
+  ]);
+  function lightAtMinute(minute) {
+    const m = minute === Infinity ? LIGHT_ANCHORS[LIGHT_ANCHORS.length - 1][0]
+      : minute === -Infinity ? LIGHT_ANCHORS[0][0]
+        : Number.isFinite(minute)
+          ? Math.max(LIGHT_ANCHORS[0][0],
+            Math.min(LIGHT_ANCHORS[LIGHT_ANCHORS.length - 1][0], minute))
+          : 465;
+    let i = 0;
+    while (i < LIGHT_ANCHORS.length - 2 && m > LIGHT_ANCHORS[i + 1][0]) i++;
+    const a = LIGHT_ANCHORS[i]; const b = LIGHT_ANCHORS[i + 1];
+    const t = b[0] > a[0] ? (m - a[0]) / (b[0] - a[0]) : 0;
+    const mix = (j) => a[j] + (b[j] - a[j]) * t;
+    return { minute: m, elevationDeg: mix(1), azimuthDeg: mix(2),
+      dim: mix(3), warm: mix(4) };
   }
 
   // マップ外の飛行場目標（実座標は表示範囲外。地図には方向ラベルだけ出す）。
@@ -566,7 +636,7 @@
   // 状態値の正規化（Infinityは最大側へ倒す。描画側でも粗化を強制し、
   // 生の割合が渡されても1/8刻みより細かく読めない形にする。監査2026-12-30）
   const clampState = (v, lo, hi) => (Number.isFinite(v)
-    ? Math.max(lo, Math.min(hi, v)) : (v > 0 ? hi : lo));
+    ? Math.max(lo, Math.min(hi, v)) : (v === Infinity ? hi : lo));
   const coarseDrawRatio = (v) => coarseRatio(clampState(v, 0, 1));
   // count個をtotal個へ均等に散らす決定的配分（先頭行への集中を避ける）
   const spreadPick = (idx, count, total) => count > 0 && total > 0
@@ -812,13 +882,11 @@
       }
     }
     ctx.restore();
-    // 炎・煙は画面の上方向へ（回転の影響を受けない）
+    // 炎のみ（煙は5dの南西へ流れるプルームへ一本化。監査2026-12-30）
     for (const [x, y] of smoke) {
       ctx.save();
       ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,140,60,0.88)'; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(x + 1, y - 12, 5.5, 7.5, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(55,55,60,0.66)'; ctx.fill();
       ctx.restore();
     }
     // ラベルはステップ3の決定的配置（layoutLabels）でまとめて描く
@@ -840,13 +908,10 @@
       opts.facilityStates && opts.facilityStates[id]
         ? opts.facilityStates[id].burning : 0, 0, 3));
     const flame = (x, y, radius) => {
+      // 炎のみ（煙は5dプルームへ一本化。監査2026-12-30）
       ctx.save();
       ctx.beginPath(); ctx.arc(x, y, radius * 0.5, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,140,60,0.9)'; ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(x + radius * 0.15, y - radius * 1.4,
-        radius * 0.55, radius * 0.8, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(50,50,54,0.62)'; ctx.fill();
       ctx.restore();
     };
     if (phase !== 'overlay') {
@@ -1798,9 +1863,13 @@
     });
     // 模式配置の明示（監査2026-12-30）
     ctx.fillStyle = 'rgba(190,210,228,0.85)';
-    ctx.font = `${rect.compact ? 7.5 : 8.5}px sans-serif`;
+    ctx.font = `${rect.compact ? 6.5 : 8}px sans-serif`;
     ctx.fillText('航路・鉄道・機影は模式', x0 + (rect.compact ? 6 : 8),
-      y0 + bh - (rect.compact ? 7 : 9));
+      y0 + bh - (rect.compact ? 14 : 13));
+    // 5d演出の明示（煙・砲火・水柱は損傷・戦力の真値を示さない。
+    // 枠内に収まる文言とし、模式の説明はwikiに置く。監査2026-12-30）
+    ctx.fillText('煙・砲火・水柱は演出', x0 + (rect.compact ? 6 : 8),
+      y0 + bh - (rect.compact ? 5 : 4));
     ctx.restore();
   }
 
@@ -1897,8 +1966,269 @@
     ctx.restore();
   }
 
+
+  // 光と空気（5d・推し案「薄く・粗く・隠さない」2026-12-30本人が確定）。
+  // 煙・炎・油膜・対空砲火・水柱・雲は演出で、損傷の正確な位置・量、
+  // 対空砲の基数、残存戦力は示さない。入力は粗い段階のみ
+  // （shipStates/airfieldStates/facilityStatesの0〜3・1/8刻み、
+  // atmosphere={minute, aaLevel 0〜3}）。決定的生成で再描画でも泳がず、
+  // ラベル配置の障害物には入れない（ラベルは煙・光より手前に描く）。
+  const CLOUD_PATCHES = Object.freeze([
+    [21.475, -157.875, 0.85], [21.435, -157.895, 0.65], [21.395, -157.865, 0.5],
+    [21.475, -158.085, 0.7], [21.425, -158.095, 0.55], [21.505, -157.965, 0.6]
+  ]);
+  function drawClouds(ctx, w, h, view, pxPerNm, minute) {
+    // 雲影は太陽方位の反対側へ落とす（朝は北西、第3波の午後は北北東）。
+    // 雲そのものは山地にかかる地形性雲として位置・量を固定する模式。
+    const light = lightAtMinute(minute);
+    const rad = (light.azimuthDeg * Math.PI) / 180;
+    const shadowDx = -Math.sin(rad); const shadowDy = Math.cos(rad);
+    ctx.save();
+    for (const [lat, lon, scale] of CLOUD_PATCHES) {
+      const p = geoToPixel(lat, lon, w, h, view);
+      const rx = clamp(0.55 * scale * pxPerNm, 14, 130);
+      const ry = rx * 0.32;
+      const marginX = rx * 1.4; const marginY = ry * 2.2;
+      if (p.x < -marginX || p.x > w + marginX
+        || p.y < -marginY || p.y > h + marginY) continue;
+      ctx.fillStyle = 'rgba(8,18,30,0.16)';
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(p.x + shadowDx * rx * 0.28, p.y + shadowDy * ry * 0.7,
+          rx, ry, -0.18, 0, Math.PI * 2);
+      } else {
+        ctx.arc(p.x + shadowDx * rx * 0.28, p.y + shadowDy * ry * 0.7,
+          ry, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.fillStyle = 'rgba(225,238,248,0.13)';
+      for (const [dx, dy, r] of [[-0.45, 0.1, 0.55], [0, -0.12, 0.75], [0.45, 0.08, 0.5]]) {
+        ctx.beginPath();
+        if (typeof ctx.ellipse === 'function') {
+          ctx.ellipse(p.x + dx * rx, p.y + dy * ry, rx * r, ry * r * 1.5, -0.1, 0, Math.PI * 2);
+        } else ctx.arc(p.x + dx * rx, p.y + dy * ry, ry * r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+  // 煙柱: 貿易風（北東風）で南西＝画面左下へ流れる。半透明で目標を隠し切らない。
+  // levelは0〜3の粗い段階。大きさに最小／最大clampを設ける（初期表示でも読める）。
+  function drawSmokePlume(ctx, x, y, pxPerNm, level, seed, flame) {
+    const lv = Math.round(clampState(level, 0, 3));
+    if (lv <= 0) return;
+    const rng = seededRand(seed);
+    const base = clamp(0.16 * pxPerNm, 7, 46) * (0.55 + lv * 0.3);
+    const puffs = 4 + lv * 2;
+    ctx.save();
+    // 根元の炎は火災がある場合のみ（小さく。正確な炎上位置は示さない）
+    if (flame) {
+      ctx.beginPath(); ctx.arc(x, y, clamp(base * 0.16, 2, 7), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,140,60,0.75)'; ctx.fill();
+    }
+    for (let i = 0; i < puffs; i++) {
+      const t = puffs > 1 ? i / (puffs - 1) : 0;
+      // 軸は南西（方位約239度）へ。末端が根元より大きく沈まない高さに留める
+      const cx = x - t * base * 1.9 + (rng() - 0.5) * base * 0.22;
+      const cy = y - base * 0.45 + t * base * 1.15 + (rng() - 0.5) * base * 0.18;
+      const r = base * (0.32 + t * 0.85);
+      const shade = Math.round(38 + t * 46);
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(cx, cy, r, r * 0.72, -0.5, 0, Math.PI * 2);
+      } else ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${shade},${shade + 2},${shade + 8},${(0.2 - t * 0.1).toFixed(3)})`;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 油膜: 艦の周囲〜南西側の水面に薄く広がる（粗い段階のみ・艦影より前に描く）。
+  // 陸地・フォード島・小島を除いた水面へクリップし、岸壁や島の上に乗せない。
+  function shipStatePixel(m, st, w, h, view) {
+    const lat = st && Number.isFinite(st.lat) ? st.lat : m.lat;
+    const lon = st && Number.isFinite(st.lon) ? st.lon : m.lon;
+    const ok = lat >= BOUNDS.minLat - 0.1 && lat <= BOUNDS.maxLat + 0.1
+      && lon >= BOUNDS.minLon - 0.1 && lon <= BOUNDS.maxLon + 0.1;
+    return geoToPixel(ok ? lat : m.lat, ok ? lon : m.lon, w, h, view);
+  }
+  function drawOilSlicks(ctx, w, h, view, opts) {
+    if (!opts.shipStates) return;
+    ctx.save();
+    if (typeof ctx.clip === 'function' && typeof ctx.rect === 'function') {
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      tracePolygon(ctx, LAND_POLYGON, w, h, view);
+      tracePolygon(ctx, FORD_POLYGON, w, h, view);
+      for (const island of ISLAND_POLYGONS) tracePolygon(ctx, island, w, h, view);
+      ctx.clip('evenodd');
+    }
+    for (const m of MOORINGS) {
+      const st = opts.shipStates[m.id];
+      const lv = st ? Math.round(clampState(st.oil, 0, 3)) : 0;
+      if (lv <= 0) continue;
+      const p = shipStatePixel(m, st, w, h, view);
+      const rx = clamp(0.1 * p.pxPerNm, 6, 40) * (0.55 + lv * 0.3);
+      if (p.x < -rx * 2 || p.x > w + rx * 2 || p.y < -rx || p.y > h + rx) continue;
+      ctx.fillStyle = 'rgba(24,20,34,0.42)';
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(p.x - rx * 0.25, p.y + rx * 0.2, rx, rx * 0.42, -0.5,
+          0, Math.PI * 2);
+      } else ctx.arc(p.x - rx * 0.25, p.y + rx * 0.2, rx * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,130,190,0.28)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(p.x - rx * 0.25, p.y + rx * 0.2, rx * 0.72, rx * 0.3, -0.5,
+          0, Math.PI * 2);
+      } else ctx.arc(p.x - rx * 0.25, p.y + rx * 0.2, rx * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 煙源は艦・飛行場・施設の粗い段階から。施設は損傷した場合のみ煙が出る
+  // （第1・第2波で施設を狙えばその時点で燃える。既定目標には含まれない）。
+  // シードは源の並びで固定し、状態オブジェクトの有無で模様が変わらない。
+  function drawSmokeSources(ctx, w, h, view, pxPerNm, opts) {
+    const onScreen = (p) => p.x > -190 && p.x < w + 60 && p.y > -120 && p.y < h + 120;
+    MOORINGS.forEach((m, i) => {
+      const st = opts.shipStates ? opts.shipStates[m.id] : null;
+      const lv = st ? Math.round(clampState(st.smoke, 0, 3)) : 0;
+      if (lv <= 0) return;
+      const p = shipStatePixel(m, st, w, h, view);
+      if (onScreen(p)) {
+        drawSmokePlume(ctx, p.x, p.y, pxPerNm, lv, 4100 + i * 17,
+          Math.round(clampState(st.flame, 0, 1)) > 0);
+      }
+    });
+    AIRFIELDS.forEach((af, i) => {
+      const st = opts.airfieldStates ? opts.airfieldStates[af.id] || {} : {};
+      const ratio = coarseDrawRatio(st.burnedRatio);
+      if (ratio <= 0) return;
+      // 根元は駐機場側へ寄せる（焼けた機影の位置に合わせる模式）
+      const layout = AIRFIELD_LAYOUTS[af.id] || {};
+      const [rootLat, rootLon] = localGeo(af.lat, af.lon,
+        af.runwayHeadingDeg || 0, layout.apronCx || 0,
+        (layout.apronSide || 1) * 0.09);
+      const p = geoToPixel(rootLat, rootLon, w, h, view);
+      if (onScreen(p)) {
+        drawSmokePlume(ctx, p.x, p.y, pxPerNm,
+          Math.max(1, Math.round(ratio * 3)), 4100 + (MOORINGS.length + i) * 17, true);
+      }
+    });
+    FACILITIES.forEach((f, i) => {
+      const st = opts.facilityStates ? opts.facilityStates[f.id] || {} : {};
+      const lv = Math.round(clampState(st.burning, 0, 3));
+      if (lv <= 0) return;
+      const p = geoToPixel(f.lat, f.lon, w, h, view);
+      if (onScreen(p)) {
+        drawSmokePlume(ctx, p.x, p.y, pxPerNm, lv,
+          4100 + (MOORINGS.length + AIRFIELDS.length + i) * 17, true);
+      }
+    });
+  }
+  // 対空砲火・曳光・水柱（演出）: 攻撃が集中する時間帯だけ粗い段階で出す。
+  // 甲標的序盤（07:45前）はaaLevelが渡されても出さない。位置は決定的な模式配置で、
+  // 砲の基数・命中位置・残存戦力は示さない。
+  const AA_BURST_SPOTS = Object.freeze([
+    [21.362, -157.942], [21.352, -157.955], [21.372, -157.965],
+    [21.345, -157.935], [21.338, -157.960], [21.382, -157.945],
+    [21.455, -158.012], [21.332, -157.925], [21.315, -158.055],
+    [21.360, -157.985], [21.395, -157.955], [21.330, -157.975]
+  ]);
+  const SPLASH_SPOTS = Object.freeze([
+    [21.348, -157.958], [21.358, -157.938], [21.342, -157.955],
+    [21.368, -157.952], [21.328, -157.965], [21.355, -157.968]
+  ]);
+  function drawAntiAir(ctx, w, h, view, pxPerNm, opts) {
+    const atmo = opts.atmosphere || {};
+    // 時刻が不明・範囲外なら出さない側へ倒す（甲標的序盤・終了後・改竄値）
+    if (!Number.isFinite(atmo.minute) || atmo.minute < 465 || atmo.minute > 810) return;
+    const lv = Math.round(clampState(atmo.aaLevel, 0, 3));
+    if (lv <= 0) return;
+    const rng = seededRand(5200 + lv * 131);
+    ctx.save();
+    // 曳光: 地上・艦上から斜め上へ短い光跡（模式）
+    ctx.strokeStyle = 'rgba(255,214,140,0.55)'; ctx.lineWidth = 1.1;
+    const tracers = lv * 7;
+    for (let i = 0; i < tracers; i++) {
+      const spot = AA_BURST_SPOTS[Math.floor(rng() * AA_BURST_SPOTS.length)];
+      const p = geoToPixel(spot[0] + (rng() - 0.5) * 0.012,
+        spot[1] + (rng() - 0.5) * 0.014, w, h, view);
+      const len = clamp(0.09 * pxPerNm, 7, 30) * (0.6 + rng() * 0.7);
+      const ang = -Math.PI / 2 + (rng() - 0.5) * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + Math.cos(ang) * len, p.y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+    // 破裂: 小さな星形の閃光
+    const bursts = lv * 6;
+    for (let i = 0; i < bursts; i++) {
+      const spot = AA_BURST_SPOTS[Math.floor(rng() * AA_BURST_SPOTS.length)];
+      const p = geoToPixel(spot[0] + (rng() - 0.5) * 0.02,
+        spot[1] + (rng() - 0.5) * 0.024, w, h, view);
+      const r = clamp(0.035 * pxPerNm, 2.4, 9) * (0.6 + rng() * 0.8);
+      ctx.strokeStyle = 'rgba(255,226,170,0.8)'; ctx.lineWidth = 1;
+      for (let k = 0; k < 4; k++) {
+        const ang = (k * Math.PI) / 4 + rng() * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x - Math.cos(ang) * r, p.y - Math.sin(ang) * r);
+        ctx.lineTo(p.x + Math.cos(ang) * r, p.y + Math.sin(ang) * r);
+        ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, r * 0.28), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,240,210,0.85)'; ctx.fill();
+    }
+    // 水柱: 港内水面の白い柱（模式）
+    const splashes = lv * 3;
+    for (let i = 0; i < splashes; i++) {
+      const spot = SPLASH_SPOTS[Math.floor(rng() * SPLASH_SPOTS.length)];
+      let lat = spot[0] + (rng() - 0.5) * 0.004;
+      let lon = spot[1] + (rng() - 0.5) * 0.005;
+      if (isLand(lat, lon)) { lat = spot[0]; lon = spot[1]; }
+      const p = geoToPixel(lat, lon, w, h, view);
+      const sh = clamp(0.11 * pxPerNm, 7, 34) * (0.6 + rng() * 0.7);
+      ctx.fillStyle = 'rgba(235,246,252,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(p.x - sh * 0.16, p.y);
+      ctx.lineTo(p.x, p.y - sh);
+      ctx.lineTo(p.x + sh * 0.16, p.y);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(p.x, p.y, sh * 0.3, sh * 0.09, 0, 0, Math.PI * 2);
+      } else ctx.arc(p.x, p.y, sh * 0.18, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(235,246,252,0.4)'; ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 時刻の光: 全体の薄暗さ＋太陽側（東〜南東→南）の暖色。ラベルより前に描き、
+  // ラベル・位置図・縮尺は光の影響を受けず読める形にする。
+  function drawLightOverlay(ctx, w, h, opts) {
+    if (!opts.atmosphere) return;
+    const light = lightAtMinute(opts.atmosphere.minute);
+    ctx.save();
+    if (light.dim > 0.001) {
+      ctx.fillStyle = `rgba(10,20,45,${light.dim.toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (light.warm > 0.001 && typeof ctx.createLinearGradient === 'function') {
+      const rad = (light.azimuthDeg * Math.PI) / 180;
+      const sx = Math.sin(rad); const sy = -Math.cos(rad);
+      const grad = ctx.createLinearGradient(
+        w / 2 + sx * w * 0.55, h / 2 + sy * h * 0.55, w / 2, h / 2);
+      grad.addColorStop(0, `rgba(255,168,84,${light.warm.toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255,168,84,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
   // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId,
-  //   airfieldStates, facilityStates, labelObstacles}（状態は粗い段階のみ）
+  //   airfieldStates, facilityStates, shipStates, atmosphere, labelObstacles}
+  //   （状態は粗い段階のみ。atmosphere={minute, aaLevel 0〜3}）
   function drawMap(ctx, w, h, options) {
     if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
     const opts = options || {};
@@ -1957,10 +2287,15 @@
     ctx.restore();
     // 陸の質感（ブラッシュアップ: 植生・市街・畑・山地・道路・建物群）
     drawLandTexture(ctx, w, h, view, pxPerNm0);
+    // 山地の雲・雲影（5d・模式。目標・ラベルより下に置く）
+    drawClouds(ctx, w, h, view, pxPerNm0,
+      opts.atmosphere ? opts.atmosphere.minute : undefined);
     // 飛行場（ステップ2: 駐機場・誘導路・格納庫・密集駐機まで描く）
     for (const af of AIRFIELDS) drawAirfield(ctx, w, h, view, af, opts);
     // 施設の構造物は係留艦より前に描く（ドック底面が艦を隠さない。監査2026-12-30）
     drawFacilities(ctx, w, h, view, opts, 'base');
+    // 油膜は水面の演出として艦影より前に描く（5d）
+    drawOilSlicks(ctx, w, h, view, opts);
     // 係留艦（ブラッシュアップ: 濃紺シルエット＋拡大時に砲塔・艦橋。
     // 選択は金色、内側艦はやや淡くする。アリゾナの常時赤色強調はしない）
     if (opts.showMoorings !== false) {
@@ -2132,6 +2467,11 @@
         ctx.restore();
       }
     }
+    // 煙柱・対空砲火・水柱と時刻の光（5d）。ラベルはこの後に描き、
+    // 煙・光で艦名・目標ラベルが隠れない形にする
+    drawSmokeSources(ctx, w, h, view, pxPerNm0, opts);
+    drawAntiAir(ctx, w, h, view, pxPerNm0, opts);
+    drawLightOverlay(ctx, w, h, opts);
     // ラベル（ステップ3: 決定的配置。進入矢印・選択枠より後に描き覆われない）
     drawPlacedLabels(ctx, Array.isArray(opts.placedLabels)
       ? opts.placedLabels : layoutLabels(w, h, view, opts));
@@ -2168,8 +2508,10 @@
     BOUNDS, CENTER, SCENARIO, COASTLINE, LAND_POLYGON, FORD_ISLAND, FORD_POLYGON,
     ISLANDS, ISLAND_POLYGONS, REEF_LINES, REEF_POLYLINES, COAST_POLYLINE, isLand,
     AIRFIELDS, AIRFIELD_LAYOUTS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
-    coarseAirfieldState, coarseFacilityState, shipKindScale, shipLabelMinPx,
-    lodDetail, insetLegendRect, CHANNEL_LINES,
+    coarseAirfieldState, coarseFacilityState, coarseShipState, coarseAaLevel,
+    lightAtMinute,
+    shipKindScale, shipLabelMinPx,
+    lodDetail, insetLegendRect, CHANNEL_LINES, SPLASH_SPOTS,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
     geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, layoutLabels, drawMap
