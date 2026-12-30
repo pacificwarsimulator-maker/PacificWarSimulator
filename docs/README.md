@@ -459,3 +459,5 @@
 - [pearl-harbor-ui-readability-check-2026-12-30.md](pearl-harbor-ui-readability-check-2026-12-30.md)
 - [pearl-harbor-ui-improvement-implementation-2026-12-30.md](pearl-harbor-ui-improvement-implementation-2026-12-30.md)
 - [pearl-harbor-ui-improvement-audit-2026-12-30.md](pearl-harbor-ui-improvement-audit-2026-12-30.md)
+- [pearl-harbor-ui-improvement2-implementation-2026-12-30.md](pearl-harbor-ui-improvement2-implementation-2026-12-30.md)
+- [pearl-harbor-ui-improvement2-audit-2026-12-30.md](pearl-harbor-ui-improvement2-audit-2026-12-30.md)

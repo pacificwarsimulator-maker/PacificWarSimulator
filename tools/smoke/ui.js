@@ -537,6 +537,127 @@ module.exports = async (ctx) => {
     stubDraw();
   } catch (e) { check('UI真珠湾改善: パネル・期限経路', false, e.stack); stubDraw(); }
 
+  console.log('[ui] 真珠湾UI改善第2弾: 地図クリック確認・損傷マーカー');
+  try {
+    const phUi3 = globalThis.SolomonPearlHarborUI;
+    const phm3 = globalThis.SolomonPearlHarborMap;
+    phUi3.open({ fresh: true });
+    const st3 = phUi3.getState();
+    const canvas3 = $('ph-canvas');
+    const clickMap = (x, y) => {
+      canvas3.dispatch('pointerdown', { clientX: x, clientY: y });
+      canvas3.dispatch('pointerup', { clientX: x, clientY: y });
+    };
+    const view3 = phm3.resolveView(phUi3.getView(), 800, 500);
+    // 飛行場を目標にできる中隊（雷撃中隊以外）を選んでから確認する
+    const unit3 = st3.units.find((u) => u.wave === 1 && ['fighter', 'dive'].includes(u.role));
+    document.querySelectorAll('[data-ph-unit]')
+      .find((b) => b.dataset.phUnit === unit3.id).click();
+    const targetBefore = unit3.targetId;
+    // 密集する艦中心を押しても即時命令にならず、候補一覧が出る
+    const shipPts = st3.ships.map((ship) => ({
+      ship, p: phm3.geoToPixel(ship.lat, ship.lon, 800, 500, view3)
+    }));
+    const dense = shipPts.find((a) => shipPts.some((b) => b.ship.id !== a.ship.id
+      && Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y) < 4));
+    clickMap(dense.p.x, dense.p.y);
+    check('UI真珠湾改善2: 密集艦中心クリックは候補一覧を出し命令を変えない',
+      document.querySelectorAll('[data-ph-candidate]').length > 1
+      && unit3.targetId === targetBefore,
+      `candidates=${document.querySelectorAll('[data-ph-candidate]').length}`);
+    // 候補一覧は閉じられ、閉じても命令は変わらない（閲覧で開いた場合）
+    $('ph-candidates-close').click();
+    check('UI真珠湾改善2: 候補一覧を閉じても命令は変わらない',
+      document.querySelectorAll('[data-ph-candidate]').length === 0
+      && unit3.targetId === targetBefore);
+    // 飛行場を押すと目標の確認が開くだけで、命令はまだ変わらない
+    let inspected = null;
+    for (const field of st3.airfields) {
+      const p = phm3.geoToPixel(field.lat, field.lon, 800, 500, view3);
+      clickMap(p.x, p.y);
+      if ($('ph-inspect-confirm')) { inspected = field; break; }
+      if ($('ph-candidates-close')) $('ph-candidates-close').click();
+      if ($('ph-inspect-close')) $('ph-inspect-close').click();
+    }
+    check('UI真珠湾改善2: 地図クリックは目標の確認を開くだけで命令を変えない',
+      Boolean(inspected) && unit3.targetId === targetBefore
+      && $('ph-candidates').innerHTML.includes('目標の確認')
+      && $('ph-candidates').innerHTML.includes('この目標にする'),
+      inspected ? inspected.id : 'no-inspect');
+    // 「この目標にする」で初めて命令が確定し、確認パネルは閉じる
+    $('ph-inspect-confirm').click();
+    check('UI真珠湾改善2: 「この目標にする」で命令が確定する',
+      unit3.targetId === inspected.id && !$('ph-inspect-confirm')
+      && $('ph-notice').textContent.includes('目標を'),
+      `${targetBefore} -> ${unit3.targetId} inspected=${inspected.id} notice=${$('ph-notice').textContent}`);
+    // 確認パネルを閉じるだけでは命令は変わらない
+    let reopened = false;
+    for (const field of st3.airfields) {
+      if (field.id === inspected.id) continue;
+      const p = phm3.geoToPixel(field.lat, field.lon, 800, 500, view3);
+      clickMap(p.x, p.y);
+      if ($('ph-inspect-close')) { reopened = true; break; }
+      if ($('ph-candidates-close')) $('ph-candidates-close').click();
+    }
+    if (reopened) $('ph-inspect-close').click();
+    check('UI真珠湾改善2: 確認パネルを閉じても命令は変わらない',
+      reopened && unit3.targetId === inspected.id && !$('ph-inspect-confirm'));
+    // 損傷マーカー: 艦中心描画で最近傍誤認が起きない（横スマホ・横PC）
+    const uiSrc3 = fs.readFileSync(path.join(root, 'ui/pearl-harbor-ui.js'), 'utf8');
+    let centerMisattr = 0;
+    for (const [w3, h3] of [[484, 292], [374, 240], [920, 620]]) {
+      const v3 = phm3.resolveView(phm3.initialView(w3, h3, 'air'), w3, h3);
+      const pts3 = st3.ships.map((ship) => ({
+        ship, p: phm3.geoToPixel(ship.lat, ship.lon, w3, h3, v3)
+      }));
+      for (const a of pts3) {
+        let nearest = null; let nd = Infinity;
+        for (const b of pts3) {
+          const d = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y);
+          if (d < nd) { nd = d; nearest = b.ship; }
+        }
+        if (nearest.id !== a.ship.id) centerMisattr++;
+      }
+    }
+    check('UI真珠湾改善2: 損傷マーカーは艦中心描画で他艦のものに見えない',
+      centerMisattr === 0
+      && !uiSrc3.includes('p.x + 9, p.y - 7')
+      && uiSrc3.includes("'#f59e0b'") && uiSrc3.includes("'#ef4444'"),
+      `misattr=${centerMisattr}`);
+    // 監査回帰: 兵装不適合では確定ボタンを出さず理由をパネル内に出す
+    const torpUnit = st3.units.find((u) => u.wave === 1 && u.role === 'torpedo');
+    document.querySelectorAll('[data-ph-unit]')
+      .find((b) => b.dataset.phUnit === torpUnit.id).click();
+    let blockedPanel = false;
+    for (const field of st3.airfields) {
+      const p = phm3.geoToPixel(field.lat, field.lon, 800, 500, view3);
+      clickMap(p.x, p.y);
+      if ($('ph-candidates').innerHTML.includes('目標の確認')) {
+        blockedPanel = !$('ph-inspect-confirm')
+          && $('ph-candidates').innerHTML.includes('攻撃できません');
+        break;
+      }
+      if ($('ph-candidates-close')) $('ph-candidates-close').click();
+    }
+    check('UI真珠湾改善2監査: 兵装不適合では確定ボタンを出さず理由を示す', blockedPanel);
+    if ($('ph-inspect-close')) $('ph-inspect-close').click();
+    // 監査回帰: 候補一覧は先頭へ戻り、中隊選択でも消えず、拒否時も維持される
+    const aside3 = $('ph-aside');
+    aside3.scrollTop = 999;
+    clickMap(dense.p.x, dense.p.y);
+    const candOpened = document.querySelectorAll('[data-ph-candidate]').length > 1;
+    const scrolledTop = aside3.scrollTop === 0;
+    document.querySelectorAll('[data-ph-unit]')
+      .find((b) => b.dataset.phUnit === unit3.id).click();
+    const candKept = document.querySelectorAll('[data-ph-candidate]').length > 1;
+    check('UI真珠湾改善2監査: 候補一覧は先頭表示で中隊選択でも消えない',
+      candOpened && scrolledTop && candKept && aside3.scrollTop === 0,
+      `opened=${candOpened} top=${scrolledTop} kept=${candKept}`);
+    if ($('ph-candidates-close')) $('ph-candidates-close').click();
+    $('ph-close').click();
+    stubDraw();
+  } catch (e) { check('UI真珠湾改善2: 地図クリック確認経路', false, e.stack); stubDraw(); }
+
   console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
   try {
     // 敵拠点（マニラ）沖・部隊積載・甲標的母艦・交戦中 → 上陸/準備砲撃/甲標的が出て入港は出ない

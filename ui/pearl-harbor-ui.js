@@ -38,6 +38,9 @@
   let notice = '';
   let saveFailed = false;
   let targetCandidates = [];
+  // 地図クリックで確認中の目標（UI改善第2弾）。確認パネルの
+  // 「この目標にする」を押すまで命令は変わらない（閲覧クリックで誤命令しない）。
+  let inspectedTargetId = null;
   // 右パネルの折りたたみ状態（セーブには含めない画面側の状態）。
   // 既定値は局面で決め、本人が開閉したらその選択を優先する。
   let sectionOverrides = {};
@@ -376,23 +379,32 @@
     const insetRect = phm().insetLegendRect(w, h, pxPerNmClick);
     if (insetRect && x >= insetRect.x && x <= insetRect.x + insetRect.w
       && y >= insetRect.y && y <= insetRect.y + insetRect.h) return;
-    // 艦影の中心近傍はラベルより艦を優先する（ラベルが艦中心を覆う場合）
-    let centerShip = null;
-    for (const ship of state.ships) {
+    // 艦影の中心近傍はラベルより艦を優先する（ラベルが艦中心を覆う場合）。
+    // ただし中心近道にも曖昧判定を適用し、次点と離れていない密集時は
+    // 候補一覧を出す（隣の艦を無言で選ばない。UI改善第2弾）
+    const nearShips = state.ships.map((ship) => {
       const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= 6 && (!centerShip || d < centerShip.d)) centerShip = { ship, d };
+      return { ship, d: Math.hypot(p.x - x, p.y - y) };
+    }).filter((e) => e.d <= 22).sort((a, b) => a.d - b.d);
+    if (nearShips.length && nearShips[0].d <= 6) {
+      const ambiguous = nearShips.length > 1
+        && nearShips[1].d - nearShips[0].d < 4;
+      if (ambiguous && view.scale < 6) {
+        openCandidates(nearShips.slice(0, 8).map((e) => e.ship.id));
+        return;
+      }
+      inspectTarget(nearShips[0].ship.id);
+      return;
     }
-    if (centerShip) { selectTarget(centerShip.ship.id); return; }
     // ラベル矩形を先に当たり判定し、ラベルを押したらその目標を選ぶ。
     // 地名・画面端チップ等の非目標ラベルでは別目標へ命令しない（監査2026-12-30）
-    const labelHit = layout.labels.find((l) => x >= l.rect.x && x <= l.rect.x + l.rect.w
+    const labelHit = [...layout.labels].reverse().find((l) => x >= l.rect.x && x <= l.rect.x + l.rect.w
       && y >= l.rect.y && y <= l.rect.y + l.rect.h);
     if (labelHit) {
       const targetIds = new Set([...state.ships, ...state.airfields,
         ...(state.facilities || [])].map((t) => t.id));
       if (!targetIds.has(labelHit.id)) return;
-      selectTarget(labelHit.id);
+      inspectTarget(labelHit.id);
       return;
     }
     // 部隊マーカーを優先して拾う（進入・帰還中の中隊と甲標的）
@@ -415,43 +427,158 @@
     if (best && best.kind === 'midget') return; // 甲標的マーカーでは航空命令を出さない
     const hit = phm().featureAtPixel(x, y, w, h, view, 20);
     if (hit && hit.anchorKind === 'mooring') {
-      // 艦が密集する場所では候補一覧から選ばせ、誤った艦への即時命令を防ぐ
-      const near = state.ships.map((ship) => {
-        const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
-        return { ship, d: Math.hypot(p.x - x, p.y - y) };
-      }).filter((e) => e.d <= 22).sort((a, b) => a.d - b.d);
+      // 艦が密集する場所では候補一覧から選ばせ、誤った艦への命令を防ぐ
       // 最近傍が明確（中心近傍で次点と離れている）なら候補一覧を出さない
-      const ambiguous = near.length > 1
-        && !(near[0].d <= 7 && near[1].d - near[0].d >= 4);
+      const ambiguous = nearShips.length > 1
+        && !(nearShips[0].d <= 7 && nearShips[1].d - nearShips[0].d >= 4);
       if (ambiguous && view.scale < 6) {
-        targetCandidates = near.slice(0, 8).map((e) => e.ship.id);
-        notice = '艦が密集しています。目標艦を候補から選んでください（「戦艦列へ拡大」も使えます）。';
-        render();
+        // 押した艦影の艦を候補先頭へ必ず含める（中心距離順の8件打ち切りで
+        // 押した艦自体が候補から漏れないように。監査2026-12-30）
+        const ids = [hit.id, ...nearShips.map((e) => e.ship.id)
+          .filter((id) => id !== hit.id)].slice(0, 8);
+        openCandidates(ids);
         return;
       }
     }
     if (hit && ['mooring', 'airfield', 'facility'].includes(hit.anchorKind)) {
-      selectTarget(hit.id);
+      inspectTarget(hit.id);
     }
   }
 
-  function selectTarget(targetId) {
+  // 地図クリックは目標の確認まで。命令は確認パネルの
+  // 「この目標にする」を押して初めて確定する（UI改善第2弾）。
+  function openCandidates(ids) {
+    targetCandidates = ids;
+    inspectedTargetId = null;
+    selectedTargetId = null;
+    notice = '艦が密集しています。目標艦を候補から選んでください（選ぶとそのまま目標になります。「戦艦列へ拡大」も使えます）。';
+    render();
+    const aside = $('ph-aside');
+    if (aside) aside.scrollTop = 0;
+  }
+  function inspectTarget(targetId) {
     targetCandidates = [];
+    inspectedTargetId = targetId;
     selectedTargetId = targetId;
+    notice = '';
+    render();
+    const aside = $('ph-aside');
+    if (aside) aside.scrollTop = 0;
+  }
+  function closeInspectedTarget() {
+    inspectedTargetId = null;
     const unit = state.units.find((u) => u.id === selectedUnitId);
-    if (unit && unit.status === 'reserve') {
-      // 選択中中隊の目標として即時指定する（不可なら理由を表示）
-      const res = phs().issueOrder(state, unit.id, { targetId });
-      notice = res.ok
-        ? `${unit.carrier} ${unit.roleName}の目標を${targetName(targetId)}に指定しました。`
-          + (res.congestion && res.congestion.sameTarget >= 2
-            ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
-        : res.reason;
-      if (res.ok) saveGame();
-    } else {
-      notice = `目標候補: ${targetName(targetId)}（中隊を選ぶと目標に指定できます）`;
+    selectedTargetId = unit ? unit.targetId : null;
+    render();
+  }
+  // 確認パネルの事前判定。エンジン（issueOrder）と同じ条件で、
+  // 押しても必ず拒否される組み合わせでは確定ボタンを出さない（監査2026-12-30）。
+  function inspectedTargetBlockReason(unit, targetId) {
+    const ship = state.ships.find((x) => x.id === targetId);
+    const field = state.airfields.find((x) => x.id === targetId);
+    const facility = (state.facilities || []).find((x) => x.id === targetId);
+    if (!ship && !field && !facility) return '目標が見つかりません。';
+    if (ship && ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) {
+      return 'この艦艇は既に戦闘不能・離脱済みのため、目標にできません。';
+    }
+    if (facility && facility.status === 'disabled') {
+      return 'この施設は既に使用不能のため、目標にできません。';
+    }
+    const loadout = phs().LOADOUTS[unit.loadout];
+    if (!loadout) return '兵装が不明です。';
+    const kind = ship ? 'mooring' : field ? 'airfield' : 'facility';
+    if (!loadout.targetKinds.includes(kind)) {
+      const alt = (LOADOUT_BY_ROLE[unit.role] || [])
+        .find((id) => id !== unit.loadout
+          && phs().LOADOUTS[id]?.targetKinds.includes(kind));
+      return `${loadout.name}ではこの目標を攻撃できません。`
+        + (alt ? `中隊詳細で${phs().LOADOUTS[alt].name}へ兵装転換すれば狙えます。` : '');
+    }
+    if (unit.loadout === 'torpedo' && ship && !ship.torpedoReachable) {
+      return '魚雷はこの艦へ届きません。中隊詳細で250kg爆弾（水平爆撃）へ兵装転換すれば狙えます。';
+    }
+    return '';
+  }
+  function confirmInspectedTarget() {
+    const targetId = inspectedTargetId;
+    if (!targetId) return;
+    const unit = state.units.find((u) => u.id === selectedUnitId);
+    if (!unit || unit.status !== 'reserve') {
+      notice = '命令を変更できる中隊が選ばれていません。待機中の中隊を選んでください。';
+      render();
+      return;
+    }
+    const res = phs().issueOrder(state, unit.id, { targetId });
+    notice = res.ok
+      ? `${unit.carrier} ${unit.roleName}の目標を${targetName(targetId)}に指定しました。`
+        + (res.congestion && res.congestion.sameTarget >= 2
+          ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
+      : res.reason;
+    if (res.ok) {
+      saveGame();
+      inspectedTargetId = null;
     }
     render();
+  }
+  // 確認パネルの状態表示は粗い段階語のみ（正確な損傷値は新たに出さない）
+  function coarseTargetStateLabel(targetId) {
+    const ship = state.ships.find((s) => s.id === targetId);
+    if (ship) {
+      const kind = SHIP_KIND[ship.kind] || ship.kind;
+      const berth = ship.torpedoReachable ? '魚雷が届きます'
+        : ship.berth === 'inner' ? '内側係留で魚雷は届きません'
+          : ship.berth === 'drydock' ? '乾ドック内で魚雷は届きません'
+            : '魚雷は届きません';
+      const stateLabel = ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
+        .includes(ship.status)
+        ? SHIP_STATUS[ship.status] + (ship.damage > 0 ? '・損傷しています' : '')
+        : ship.damage > 0 ? '損傷しています' : '無傷です';
+      return `${kind} ｜ ${stateLabel} ｜ ${berth}`;
+    }
+    const field = state.airfields.find((a) => a.id === targetId);
+    if (field) {
+      const cs = phm().coarseAirfieldState(field);
+      const dmg = cs.burnedRatio > 0 || cs.damagedRatio > 0 || cs.craters > 0
+        ? '被害が出ています' : '無傷です';
+      return `飛行場 ｜ ${dmg}`;
+    }
+    const facility = (state.facilities || []).find((f) => f.id === targetId);
+    if (facility) {
+      const cs = phm().coarseFacilityState(facility);
+      return `施設目標 ｜ ${facility.status === 'disabled' ? '使用不能'
+        : cs.burning > 0 ? '損傷しています'
+          : facility.damage > 0 ? '軽い被害が出ています' : '無傷です'}`;
+    }
+    return '';
+  }
+  function inspectedTargetHtml() {
+    if (!inspectedTargetId) return '';
+    const unit = state.units.find((u) => u.id === selectedUnitId);
+    const orderable = Boolean(unit) && !state.finished && unit.status === 'reserve'
+      && state.turn <= orderDeadlineTurn(unit.wave);
+    const already = Boolean(unit) && unit.targetId === inspectedTargetId;
+    let action;
+    if (already) {
+      action = `<div style="color:#a8c7e4;margin-top:4px;">選択中の中隊（第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}）の現在の目標です。</div>`;
+    } else if (orderable && inspectedTargetBlockReason(unit, inspectedTargetId)) {
+      action = `<div style="color:#a8c7e4;margin-top:4px;">選択中: 第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}（現在の目標: ${esc(targetName(unit.targetId))}）</div>
+        <div style="color:#fca5a5;margin-top:4px;">${esc(inspectedTargetBlockReason(unit, inspectedTargetId))}</div>`;
+    } else if (orderable) {
+      action = `<div style="color:#a8c7e4;margin-top:4px;">選択中: 第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}（現在の目標: ${esc(targetName(unit.targetId))}）</div>
+        <button type="button" id="ph-inspect-confirm" style="display:block;width:100%;margin-top:5px;padding:7px;border-radius:5px;background:#b45309;color:#fff;border:1px solid #f59e0b;cursor:pointer;font-weight:bold;">この目標にする</button>`;
+    } else {
+      action = `<div style="color:#a8c7e4;margin-top:4px;">${state.finished
+        ? '作戦は終了しています。'
+        : '選択中の中隊は命令を変更できません（進入済み、または変更期限を過ぎています）。待機中の中隊を選ぶと目標に指定できます。'}</div>`;
+    }
+    return `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="font-weight:bold;color:#ffd166;">目標の確認: ${esc(targetName(inspectedTargetId))}</div>
+        <button type="button" id="ph-inspect-close" style="padding:3px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">閉じる</button>
+      </div>
+      <div style="color:#e8f4ff;margin-top:2px;">${esc(coarseTargetStateLabel(inspectedTargetId))}</div>
+      ${action}
+    </div>`;
   }
 
   async function advance(count) {
@@ -467,6 +594,8 @@
     const prevPhase = state.phase;
     const prevTurn = state.turn;
     targetCandidates = [];
+    inspectedTargetId = null;
+    selectedTargetId = state.units.find((u) => u.id === selectedUnitId)?.targetId || null;
     for (let i = 0; i < count && !state.finished; i++) phs().advanceTurn(state);
     if (state.finished) delete sectionOverrides.judgment;
     syncViewOnPhaseChange(prevPhase);
@@ -488,6 +617,8 @@
     const prevPhase = state.phase;
     const prevTurn = state.turn;
     targetCandidates = [];
+    inspectedTargetId = null;
+    selectedTargetId = state.units.find((u) => u.id === selectedUnitId)?.targetId || null;
     let guard = 0;
     if (state.phase === 'midget') {
       while (state.phase === 'midget' && guard++ < 30) phs().advanceTurn(state);
@@ -579,10 +710,14 @@
         .filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status))
         .map((m) => { const p = phm().geoToPixel(m.lat, m.lon, w, h, view);
           return { x: p.x, y: p.y, r: 9 }; }),
-      ...state.ships.filter((ship) => ship.damage > 0).map((ship) => {
-        const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
-        return { x: p.x + 9, y: p.y - 7, r: 5 };
-      })
+      // 損傷マーカーは艦中心上に描く（固定オフセットだと他艦のものに見える。
+      // UI改善第2弾）。障害物も実描画と一致させる
+      ...state.ships.filter((ship) => ship.damage > 0 && ship.status !== 'escaped')
+        .map((ship) => {
+          const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
+          const half = Math.max(2.4, Math.min(5, (p.pxPerNm || 20) * 0.09));
+          return { x: p.x, y: p.y, r: half + 2 };
+        })
     ];
     const labels = phm().layoutLabels(w, h, view,
       { selectedId: selectedTargetId, labelObstacles });
@@ -681,12 +816,36 @@
         selectedInWave ? '#ffd166' : 'rgba(125,211,252,0.6)');
     }
     if (selectedChip) drawChip(ctx, selectedChip, 'rgba(60,32,4,0.9)', '#ffd166');
+    // 損傷マーカーは艦中心上に、大きさはpx/海里連動で描く（UI改善第2弾）。
+    // 損傷艦は橙の×印、沈没・転覆・使用不能は赤の◆印と形でも区別する。
+    // 粗表示のまま（損傷の有無と戦闘不能かだけ）で真値は漏らさない。
     for (const ship of state.ships) {
-      if (ship.damage <= 0) continue;
+      if (ship.damage <= 0 || ship.status === 'escaped') continue;
       const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
+      const s = Math.max(2.4, Math.min(5, (p.pxPerNm || 20) * 0.09));
+      const lost = ['sunk', 'capsized', 'disabled'].includes(ship.status);
       ctx.save();
-      ctx.fillStyle = ['sunk', 'capsized', 'disabled'].includes(ship.status) ? '#ef4444' : '#f59e0b';
-      ctx.beginPath(); ctx.arc(p.x + 9, p.y - 7, 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.lineCap = 'round';
+      if (lost) {
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x + s, p.y);
+        ctx.lineTo(p.x, p.y + s); ctx.lineTo(p.x - s, p.y);
+        ctx.closePath();
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = 'rgba(8,20,34,0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.fill(); ctx.stroke();
+      } else {
+        for (const [style, width] of [['rgba(8,20,34,0.9)', Math.max(2.6, s * 0.8)],
+          ['#f59e0b', Math.max(1.4, s * 0.45)]]) {
+          ctx.strokeStyle = style;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(p.x - s, p.y - s); ctx.lineTo(p.x + s, p.y + s);
+          ctx.moveTo(p.x + s, p.y - s); ctx.lineTo(p.x - s, p.y + s);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
     ctx.restore();
@@ -748,13 +907,19 @@
     }
   }
   function selectUnit(unitId) {
-    targetCandidates = [];
     selectedUnitId = unitId;
     const unit = state.units.find((u) => u.id === unitId);
     if (unit) activeWave = unit.wave;
     notice = '';
     render();
-    scrollPanelToDetail();
+    // 確認パネル・候補一覧が開いている間は最上部へ戻し、確定ボタンを
+    // 画面外へ送らない（監査2026-12-30）
+    if (inspectedTargetId || targetCandidates.length) {
+      const aside = $('ph-aside');
+      if (aside) aside.scrollTop = 0;
+    } else {
+      scrollPanelToDetail();
+    }
   }
   function sectionToggleHtml(id, label, summary, collapsed) {
     return `<button type="button" data-ph-section="${id}" aria-expanded="${!collapsed}"
@@ -793,7 +958,7 @@
   }
 
   function unitDetailHtml(unit) {
-    if (!unit) return '<div style="color:#a8c7e4;">中隊を選ぶと目標・兵装・攻撃時刻を指定できます。地図上の艦艇・飛行場を押すと目標指定になります。</div>';
+    if (!unit) return '<div style="color:#a8c7e4;">中隊を選ぶと目標・兵装・攻撃時刻を指定できます。地図上の艦艇・飛行場を押すと目標の確認が開き、「この目標にする」で指定できます。</div>';
     const orderable = !state.finished && unit.status === 'reserve'
       && state.turn <= (unit.wave === 1 ? 1 : unit.wave === 2 ? 11 : phs().FULL_TURNS);
     const loadouts = (LOADOUT_BY_ROLE[unit.role] || [unit.loadout])
@@ -993,28 +1158,46 @@
       .filter(Boolean).join(' ');
     noticeEl.style.display = noticeText ? 'block' : 'none';
     noticeEl.textContent = noticeText;
-    $('ph-candidates').innerHTML = targetCandidates.length
+    $('ph-candidates').innerHTML = inspectedTargetHtml() + (targetCandidates.length
       ? `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
-          <div style="font-weight:bold;color:#ffd166;">目標艦の候補</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-weight:bold;color:#ffd166;">目標艦の候補（近い順・選ぶとそのまま目標になります）</div>
+            <button type="button" id="ph-candidates-close" style="padding:3px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">閉じる</button>
+          </div>
           ${targetCandidates.map((id) => {
             const ship = state.ships.find((x) => x.id === id);
-            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${esc(SHIP_KIND[ship.kind] || ship.kind)}・${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}）</button>` : '';
+            const candState = ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
+              .includes(ship?.status) ? `・${SHIP_STATUS[ship.status]}`
+              : ship && ship.damage > 0 ? '・損傷' : '';
+            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${esc(SHIP_KIND[ship.kind] || ship.kind)}・${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}${candState}）</button>` : '';
           }).join('')}</div>`
-      : '';
+      : '');
+    const inspectConfirm = $('ph-inspect-confirm');
+    if (inspectConfirm) inspectConfirm.onclick = () => confirmInspectedTarget();
+    const inspectClose = $('ph-inspect-close');
+    if (inspectClose) inspectClose.onclick = () => closeInspectedTarget();
+    const candidatesClose = $('ph-candidates-close');
+    if (candidatesClose) candidatesClose.onclick = () => { targetCandidates = []; render(); };
     root.querySelectorAll('[data-ph-candidate]').forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.phCandidate;
-        targetCandidates = [];
-        selectedTargetId = id;
         const unit = state.units.find((u) => u.id === selectedUnitId);
-        if (unit && unit.status === 'reserve') {
+        if (state.finished) {
+          notice = '作戦は終了しています。候補は閲覧のみです。';
+        } else if (unit && unit.status === 'reserve'
+          && state.turn <= orderDeadlineTurn(unit.wave)) {
           const res = phs().issueOrder(state, unit.id, { targetId: id });
           notice = res.ok
             ? `${unit.carrier} ${unit.roleName}の目標を${targetName(id)}に指定しました。`
             : res.reason;
-          if (res.ok) saveGame();
+          if (res.ok) {
+            targetCandidates = [];
+            selectedTargetId = id;
+            saveGame();
+          }
+          // 拒否時は候補一覧を維持し、選び直せる形にする（監査2026-12-30）
         } else {
-          notice = `目標候補: ${targetName(id)}（命令可能な中隊を選ぶと目標に指定できます）`;
+          notice = `目標候補: ${targetName(id)}（命令を変更できる待機中の中隊を選ぶと、この候補から目標に指定できます）`;
         }
         render();
       };
@@ -1077,7 +1260,10 @@
           + (res.congestion && res.congestion.sameTarget >= 2
             ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
           : res.reason;
-        if (res.ok) saveGame();
+        if (res.ok) {
+          selectedTargetId = $('ph-order-target').value;
+          saveGame();
+        }
         render();
       };
     }
@@ -1096,6 +1282,7 @@
     selectedUnitId = state.units[0]?.id || null;
     selectedTargetId = null;
     targetCandidates = [];
+    inspectedTargetId = null;
     sectionOverrides = {};
     activeWave = null;
     view = initialViewForPhase(state.phase);
@@ -1120,6 +1307,7 @@
       selectedUnitId = state.units[0]?.id || null;
       selectedTargetId = null;
       targetCandidates = [];
+      inspectedTargetId = null;
       // 折りたたみ・表示中の波は前回の表示から持ち越さない
       // （終了判定が閉じたまま再開する等。監査2026-12-30）
       sectionOverrides = {};
