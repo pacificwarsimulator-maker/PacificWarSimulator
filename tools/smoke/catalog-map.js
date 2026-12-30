@@ -1775,6 +1775,7 @@ try {
       while (st.phase === 'midget') phs.advanceTurn(st, () => 0.99);
       phs.advanceTurn(st, () => 0.99);
       phs.advanceTurn(st, () => 0.99);
+      phs.advanceTurn(st, () => 0.99); // 第4ターン（緊急放送まで発火済みにする）
       const saved = JSON.parse(JSON.stringify(st));
       const validSaved = phs.validateState(saved);
       const logCount = saved.log.filter((e) => e.type === 'signal_event').length;
@@ -1786,7 +1787,8 @@ try {
       const validOld = phs.validateState(old);
       phs.advanceTurn(old, () => 0.99);
       return validSaved && noRefire && validOld
-        && ['kgmb', 'to_signal', 'tora_signal', 'air_raid_message'].every((id) => old.events[id])
+        && ['kgmb', 'to_signal', 'tora_signal', 'air_raid_message', 'emergency_broadcast']
+          .every((id) => old.events[id])
         && old.log.filter((e) => e.type === 'signal_event').length === 0;
     })());
   check('真珠湾信号イベント: KGMB補正は第1波のみ相対+2%で乱数消費を変えない',
@@ -1817,7 +1819,7 @@ try {
       const validEmpty = phs.validateState(empty);
       phs.advanceTurn(empty, () => 0.99);
       const noRefire = empty.log.filter((e) => e.type === 'signal_event').length === 0
-        && Object.keys(empty.events).length === 4
+        && Object.keys(empty.events).length === 5
         && empty.events.tora_signal.title === '奇襲ならず';
       // 未来イベントの先行記録は落とし、時期が来たら通常発火する
       const future = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
@@ -1845,6 +1847,270 @@ try {
       phs.validateState(dup);
       const dedupOk = dup.log.filter((e) => e.type === 'signal_event' && e.eventId === 'kgmb').length === 1;
       return validEmpty && noRefire && futureDropped && firedLater && guardOk && msgOk && dedupOk;
+    })());
+  // 独自イベント5・6（緊急放送・知事宣言、2026-12-30）
+  check('真珠湾緊急放送: 第4ターンで一度だけ発火し即応度を二重に上げない',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      phs.advanceTurn(st, () => 0.99); // 第2ターン
+      phs.advanceTurn(st, () => 0.99); // 第3ターン
+      const notYet = !st.events.emergency_broadcast && st.alertTurn === 2;
+      phs.advanceTurn(st, () => 0.99); // 第4ターン（08:00〜08:05、08:04頃の放送）
+      const entry = st.log.find((e) => e.eventId === 'emergency_broadcast');
+      const rngBefore = st.rngState;
+      phs.fireDueSignalEvents(st);
+      const midget = phs.createState({ seed: 1, warningBranch: 'historical' });
+      const guardOk = phs.fireSignalEvent(midget, 'emergency_broadcast') === null
+        && phs.fireSignalEvent(midget, 'governor_declaration') === null
+        && phs.fireSignalEvent(st, 'governor_declaration') === null;
+      return notYet && entry && entry.clock === '08:04頃'
+        && entry.message.includes('全軍人は直ちに帰隊せよ')
+        && entry.message.includes('市民は道路に出ず')
+        && entry.message.includes('砲員配置中')
+        && !/\d\.\d/.test(entry.message)
+        && st.alertTurn === 2 // 警報成立は第2ターンのまま（二重上昇なし）
+        && st.log.filter((e) => e.eventId === 'emergency_broadcast').length === 1
+        && st.rngState === rngBefore && guardOk;
+    })());
+  check('真珠湾知事宣言: 第3波実施時は進入直前、未実施時は終了後エピローグで一度だけ発火する',
+    (() => {
+      const noThird = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      let guard = 0;
+      while (!noThird.finished && guard++ < 60) phs.advanceTurn(noThird, () => 0.99);
+      const epi = noThird.log.find((e) => e.eventId === 'governor_declaration');
+      const epiOk = epi && epi.clock === '11:15頃' && epi.message.includes('その後')
+        && epi.message.includes('戒厳令')
+        && noThird.log.filter((e) => e.type === 'signal_event').length === 6;
+      const savedEpi = JSON.parse(JSON.stringify(noThird));
+      const epiSaveOk = phs.validateState(savedEpi)
+        && savedEpi.log.filter((e) => e.eventId === 'governor_declaration').length === 1
+        && Boolean(savedEpi.events.governor_declaration);
+      const oldEpi = JSON.parse(JSON.stringify(noThird));
+      delete oldEpi.events;
+      oldEpi.log = oldEpi.log.filter((e) => e.type !== 'signal_event');
+      const oldEpiOk = phs.validateState(oldEpi)
+        && Object.keys(oldEpi.events).length === 6
+        && oldEpi.log.filter((e) => e.type === 'signal_event').length === 0;
+      const third = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      third.turn = 18;
+      phs.decideThirdWave(third, true);
+      const notYet = !third.events.governor_declaration;
+      guard = 0;
+      while (!third.finished && guard++ < 60) phs.advanceTurn(third, () => 0.99);
+      const govIdx = third.log.findIndex((e) => e.eventId === 'governor_declaration');
+      const entryIdx = third.log.findIndex((e) => e.type === 'third_wave_entry');
+      const gov = third.log[govIdx];
+      const thirdOk = notYet && gov && gov.message.includes('対空による損失・損傷+5%')
+        && !gov.message.includes('その後')
+        && govIdx >= 0 && entryIdx > govIdx
+        && third.log.filter((e) => e.eventId === 'governor_declaration').length === 1;
+      const savedThird = JSON.parse(JSON.stringify(third));
+      const thirdSaveOk = phs.validateState(savedThird)
+        && savedThird.log.filter((e) => e.eventId === 'governor_declaration').length === 1;
+      return epiOk && epiSaveOk && oldEpiOk && thirdOk && thirdSaveOk;
+    })());
+  check('真珠湾知事宣言: 対空補正は第3波のみ相対+5%で乱数消費を変えない',
+    (() => {
+      const mk = (withGovernor) => {
+        const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+        st.turn = 18;
+        phs.decideThirdWave(st, true);
+        st.turn = phs.WAVE3_ENTRY_TURN; st.alertTurn = 2;
+        st.airfields.forEach((a) => { a.scrambled = 0; });
+        if (withGovernor) st.events.governor_declaration = { clock: '11:15頃', title: '知事の緊急事態宣言' };
+        const unit = st.units.find((u) => u.wave === 3 && u.role === 'dive');
+        unit.status = 'approaching'; unit.attackTurn = phs.WAVE3_ENTRY_TURN;
+        unit.targetId = 'oil_storage';
+        return { st, unit };
+      };
+      // 損失閾値（補正なし約0.110、補正あり約0.116）の間に入るロールで差が出る
+      const run = (withGovernor) => {
+        const { st, unit } = mk(withGovernor);
+        const res = phs.resolveAttack(st, unit, () => 0.113);
+        return res ? res.japaneseLost : -1;
+      };
+      return phs.GOVERNOR_AA_FACTOR === 1.05 && run(false) === 0 && run(true) > 0;
+    })());
+  // 条件発火の被害イベント5〜9（2026-12-30）
+  check('真珠湾被害イベント: アリゾナ誘爆とショー大爆発が一度だけ発火し隣接被害が出る',
+    (() => {
+      const queueRng = (unit, tail) => {
+        const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+        let i = 0;
+        return () => rolls[i++] ?? 0.99;
+      };
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 2; st.clock = phs.clockForTurn(2);
+      const level = st.units.find((u) => u.wave === 1 && u.role === 'level');
+      level.status = 'approaching'; level.attackTurn = 2; level.targetId = 'arizona';
+      // 1機目が徹甲弾命中（特大帯）→誘爆ロール成功、残りは外れ
+      phs.resolveAttack(st, level, queueRng(level, [0.01, 0.01]));
+      const arizona = st.ships.find((s) => s.id === 'arizona');
+      const vestal = st.ships.find((s) => s.id === 'vestal');
+      const arizonaOk = arizona.status === 'sunk' && vestal.damage === 12 && vestal.fire > 0
+        && st.log.filter((e) => e.eventId === 'arizona_magazine').length === 1;
+      const level2 = st.units.find((u) => u.wave === 1 && u.role === 'level' && u.id !== level.id);
+      level2.status = 'approaching'; level2.attackTurn = 2; level2.targetId = 'arizona';
+      const noRefire = phs.resolveAttack(st, level2, () => 0.01) === null
+        && st.log.filter((e) => e.eventId === 'arizona_magazine').length === 1;
+      const st2 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st2.turn = 14; st2.clock = phs.clockForTurn(14); st2.alertTurn = 2;
+      const dive = st2.units.find((u) => u.wave === 2 && u.role === 'dive');
+      dive.status = 'approaching'; dive.attackTurn = 14; dive.targetId = 'shaw';
+      phs.resolveAttack(st2, dive, queueRng(dive, [0.01, 0.01]));
+      const shaw = st2.ships.find((s) => s.id === 'shaw');
+      const bagley = st2.ships.find((s) => s.id === 'bagley');
+      const yard = st2.facilities.find((f) => f.id === 'drydock_yard');
+      const shawOk = shaw.status === 'disabled' && bagley.damage === 6 && yard.damage === 6
+        && st2.log.filter((e) => e.eventId === 'shaw_explosion').length === 1
+        && !st2.ships.find((s) => s.id === 'cassin').damage;
+      return arizonaOk && noRefire && shawOk
+        && phs.ARIZONA_MAGAZINE_P === 0.15 && phs.SHAW_EXPLOSION_P === 0.25;
+    })());
+  check('真珠湾被害イベント: 転覆・重油火災・乾ドック延焼と煙の照準悪化',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 5; st.clock = phs.clockForTurn(5); st.alertTurn = 2;
+      const ship = (id) => st.ships.find((s) => s.id === id);
+      Object.assign(ship('oklahoma'), { torpedoHits: 5, damage: 120, status: 'sunk', flooding: 100 });
+      Object.assign(ship('utah'), { torpedoHits: 2, damage: 70, status: 'sunk', flooding: 44 });
+      ship('cassin').fire = 30;
+      phs.advanceTurn(st, () => 0.99);
+      const capsizeOk = ship('oklahoma').status === 'capsized'
+        && ship('utah').status === 'capsized'
+        && st.log.filter((e) => e.eventId === 'oklahoma_capsize').length === 1
+        && st.log.filter((e) => e.eventId === 'utah_capsize').length === 1;
+      const oilOk = ship('maryland').oilFireDamage === 0.3 && ship('maryland').damage >= 0.3
+        && st.log.filter((e) => e.eventId === 'oil_fire_spread').length === 1;
+      const drydockOk = ship('pennsylvania').drydockFireDamage === 0.7
+        && ship('downes').drydockFireDamage === 0.4
+        && st.log.filter((e) => e.eventId === 'drydock_fire_spread').length === 1;
+      // 累計上限を超えない
+      ship('maryland').oilFireDamage = phs.OIL_FIRE_DAMAGE_CAP;
+      ship('pennsylvania').drydockFireDamage = 7;
+      const marylandDamage = ship('maryland').damage;
+      const pennDamage = ship('pennsylvania').damage;
+      phs.advanceTurn(st, () => 0.99);
+      const capOk = ship('maryland').damage === marylandDamage
+        && ship('pennsylvania').damage === pennDamage
+        && st.log.filter((e) => e.type === 'damage_event').length === 4;
+      // 煙の照準悪化: 命中閾値0.24と0.24*0.92の間のロールで差が出る
+      const mk = (withOil) => {
+        const s2 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+        s2.turn = 14; s2.alertTurn = 2;
+        if (withOil) Object.assign(s2.ships.find((s) => s.id === 'oklahoma'),
+          { damage: 120, status: 'sunk' });
+        const unit = s2.units.find((u) => u.wave === 2 && u.role === 'dive');
+        unit.status = 'approaching'; unit.attackTurn = 14; unit.targetId = 'maryland';
+        const rolls = [...Array(unit.aircraft).fill(0.99), 0.23];
+        let i = 0;
+        const res = phs.resolveAttack(s2, unit, () => rolls[i++] ?? 0.99);
+        return res ? res.hits : -1;
+      };
+      const smokeOk = phs.OIL_FIRE_ACCURACY_FACTOR === 0.92 && mk(false) >= 1 && mk(true) === 0;
+      return capsizeOk && oilOk && drydockOk && capOk && smokeOk;
+    })());
+  check('真珠湾被害イベント: セーブ往復で再発火せず改竄の先行記録は落とす',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 5; st.clock = phs.clockForTurn(5); st.alertTurn = 2;
+      const ship = (id) => st.ships.find((s) => s.id === id);
+      Object.assign(ship('oklahoma'), { torpedoHits: 5, damage: 120, status: 'sunk', flooding: 100 });
+      Object.assign(ship('arizona'), { damage: 100, status: 'sunk', fire: 100 });
+      st.events.arizona_magazine = { clock: '08:05', title: 'アリゾナ弾薬庫大爆発' };
+      st.log.push({ type: 'damage_event', eventId: 'arizona_magazine', clock: '08:05',
+        title: '改竄', message: '徹甲爆弾がアリゾナの前部弾薬庫を誘爆させ、大爆発とともに沈没した' });
+      phs.advanceTurn(st, () => 0.99); // 転覆・重油火災が発火する
+      const saved = JSON.parse(JSON.stringify(st));
+      const validSaved = phs.validateState(saved);
+      const logCount = saved.log.filter((e) => e.type === 'damage_event').length;
+      const keptOk = ['arizona_magazine', 'oklahoma_capsize', 'oil_fire_spread']
+        .every((id) => saved.events[id])
+        && saved.log.find((e) => e.eventId === 'arizona_magazine').title === 'アリゾナ弾薬庫大爆発';
+      phs.advanceTurn(saved, () => 0.99);
+      const noRefire = saved.log.filter((e) => e.type === 'damage_event').length === logCount;
+      // 証拠のない先行記録は落とし、後で通常発火できる状態に戻す
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 5;
+      tampered.events.arizona_magazine = { clock: '08:05', title: 'アリゾナ弾薬庫大爆発' };
+      tampered.events.oil_fire_spread = { clock: '08:05', title: '重油流出と海面火災' };
+      tampered.log.push({ type: 'damage_event', eventId: 'arizona_magazine',
+        clock: '08:05', title: 'x', message: 'x' });
+      const validTampered = phs.validateState(tampered);
+      const droppedOk = !tampered.events.arizona_magazine && !tampered.events.oil_fire_spread
+        && tampered.log.filter((e) => e.type === 'damage_event').length === 0;
+      return validSaved && keptOk && noRefire && validTampered && droppedOk;
+    })());
+  check('真珠湾独自イベント監査: 早期終了・警報未来・沈没後判定・継続被害上限の迂回防止',
+    (() => {
+      const ship = (st, id) => st.ships.find((x) => x.id === id);
+      // 早期finished改竄は進行可能へ戻り、知事宣言が通常経路で発火する
+      const early = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      early.turn = 10; early.finished = true;
+      const earlyOk = phs.validateState(early) && early.finished === false;
+      // 警報未来のまま第10ターン保存でも、警報は電文発火ターンへ寄る
+      const future = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      future.turn = 10; future.alertTurn = 20;
+      const futureOk = phs.validateState(future) && future.alertTurn === 3
+        && Boolean(future.events.emergency_broadcast);
+      // 改竄文面の重複ログは落ち、本物が残る
+      const dup = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      dup.turn = 5; dup.alertTurn = 2;
+      phs.fireDueSignalEvents(dup);
+      const genuine = dup.log.find((e) => e.eventId === 'emergency_broadcast');
+      dup.log.unshift({ type: 'signal_event', eventId: 'emergency_broadcast',
+        clock: '99:99', title: '改竄', message: '改竄文面' });
+      const dupOk = phs.validateState(dup)
+        && dup.log.filter((e) => e.eventId === 'emergency_broadcast').length === 1
+        && dup.log.find((e) => e.eventId === 'emergency_broadcast').message === genuine.message;
+      // 沈没させた後の命中ではアリゾナ誘爆を再判定しない
+      const queueRng = (unit, tail) => {
+        const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+        let i = 0;
+        return () => rolls[i++] ?? 0.99;
+      };
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 2; ship(st, 'arizona').damage = 80;
+      const level = st.units.find((u) => u.wave === 1 && u.role === 'level');
+      level.status = 'approaching'; level.attackTurn = 2; level.targetId = 'arizona';
+      phs.resolveAttack(st, level, queueRng(level, [0.01, 0.99, 0.01, 0.01]));
+      const noPostSunk = !st.events.arizona_magazine && ship(st, 'vestal').damage === 0;
+      // イベント起因の火災上昇は汎用火災被害の閾値70を跨がない
+      const oil = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      oil.turn = 5; oil.alertTurn = 2;
+      Object.assign(ship(oil, 'oklahoma'), { damage: 120, status: 'sunk' });
+      ship(oil, 'maryland').fire = 66;
+      phs.advanceTurn(oil, () => 0.99);
+      phs.advanceTurn(oil, () => 0.99);
+      const fireCapOk = ship(oil, 'maryland').oilFireDamage === 0.6
+        && ship(oil, 'maryland').damage < 1;
+      // 無関係艦の累計では先行記録が残らず、累計も0へ寄る
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 5; tampered.alertTurn = 2;
+      ship(tampered, 'nevada').oilFireDamage = 1;
+      ship(tampered, 'maryland').oilFireDamage = '2.9';
+      tampered.events.oil_fire_spread = { clock: '08:05', title: '重油流出と海面火災' };
+      const evidenceOk = phs.validateState(tampered)
+        && !tampered.events.oil_fire_spread
+        && ship(tampered, 'nevada').oilFireDamage === 0
+        && ship(tampered, 'maryland').oilFireDamage === 0;
+      // 第3波では重油の煙も乾ドック延焼も止まる
+      const third = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      third.turn = phs.WAVE3_ENTRY_TURN; third.alertTurn = 2;
+      third.thirdWaveLaunched = true; third.thirdWaveDecided = true;
+      third.endTurn = phs.WAVE3_END_TURN;
+      Object.assign(ship(third, 'oklahoma'), { damage: 120, status: 'sunk' });
+      Object.assign(ship(third, 'cassin'), { damage: 100, status: 'disabled', fire: 80 });
+      phs.advanceTurn(third, () => 0.99);
+      const thirdOk = ship(third, 'maryland').oilFireDamage === 0
+        && ship(third, 'pennsylvania').drydockFireDamage === 0;
+      // 乾ドック火災20ちょうどでも延焼する（消火前判定）
+      const dock = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      dock.turn = 5; dock.alertTurn = 2; ship(dock, 'cassin').fire = 20;
+      phs.advanceTurn(dock, () => 0.99);
+      const dockOk = ship(dock, 'pennsylvania').drydockFireDamage === 0.7;
+      return earlyOk && futureOk && dupOk && noPostSunk && fireCapOk
+        && evidenceOk && thirdOk && dockOk;
     })());
   check('真珠湾残課題: 第3波は決定時刻内だけ選べ、実施時は13:00攻撃へ延長される',
     (() => {

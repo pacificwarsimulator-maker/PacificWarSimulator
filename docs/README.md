@@ -466,3 +466,6 @@
 - [pearl-harbor-ui-item5-audit-2026-12-30.md](pearl-harbor-ui-item5-audit-2026-12-30.md)
 - [pearl-harbor-signal-events-implementation-2026-12-30.md](pearl-harbor-signal-events-implementation-2026-12-30.md)
 - [pearl-harbor-signal-events-audit-2026-12-30.md](pearl-harbor-signal-events-audit-2026-12-30.md)
+- [pearl-harbor-emergency-events-implementation-2026-12-30.md](pearl-harbor-emergency-events-implementation-2026-12-30.md)
+- [pearl-harbor-damage-events-implementation-2026-12-30.md](pearl-harbor-damage-events-implementation-2026-12-30.md)
+- [pearl-harbor-emergency-damage-events-audit-2026-12-30.md](pearl-harbor-emergency-damage-events-audit-2026-12-30.md)

@@ -1231,6 +1231,7 @@
     ward_warning: 'ウォード号の報告', midget_alert: '甲標的の発覚報告' };
   function bannerEntries() {
     return (state?.log || []).filter((e) => e.type === 'signal_event'
+      || e.type === 'damage_event'
       || Object.hasOwn(BANNER_TITLES, e.type));
   }
   function nextBannerEntry() {
@@ -1247,7 +1248,7 @@
     const charsPerLine = Math.max(10, Math.floor((width - 16) / (narrow ? 11 : 12)));
     const lines = Math.max(1, Math.ceil([...(entry.message || '')].length / charsPerLine));
     const height = banner?.offsetHeight > 0 ? banner.offsetHeight
-      : 34 + lines * (narrow ? 16 : 18) + 8;
+      : (narrow ? 50 : 52) + lines * (narrow ? 16 : 18);
     const bottom = narrow ? 44 : 48;
     return { x: 8, y: Math.max(0, h - bottom - height), w: width, h: height };
   }

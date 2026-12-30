@@ -791,16 +791,21 @@ module.exports = async (ctx) => {
     await tick();
     const bannerRamsey = closeBannerUntil('真珠湾空襲さる')
       && st6.log.filter((e) => e.type === 'signal_event').length === 4;
+    if ($('ph-event-banner-close')) $('ph-event-banner-close').click();
+    $('ph-advance').click();
+    await tick();
+    const bannerEmergency = closeBannerUntil('緊急放送')
+      && st6.log.filter((e) => e.type === 'signal_event').length === 5;
     // 再開（セーブから）では発火済みバナーを再表示しない
     $('ph-close').click();
     phUi6.open({});
     await tick();
     const bannerNotReshown = $('ph-event-banner').style.display === 'none'
-      && phUi6.getState().log.filter((e) => e.type === 'signal_event').length === 4;
+      && phUi6.getState().log.filter((e) => e.type === 'signal_event').length === 5;
     check('UI真珠湾信号イベント: バナーが順に出て閉じられ、再開で再表示されない',
       bannerHiddenAtStart && bannerKgmb && bannerTo && bannerClosed && bannerTora
-      && bannerRamsey && bannerNotReshown,
-      `start=${bannerHiddenAtStart} kgmb=${bannerKgmb} to=${bannerTo} closed=${bannerClosed} tora=${bannerTora} ramsey=${bannerRamsey} resume=${bannerNotReshown}`);
+      && bannerRamsey && bannerEmergency && bannerNotReshown,
+      `start=${bannerHiddenAtStart} kgmb=${bannerKgmb} to=${bannerTo} closed=${bannerClosed} tora=${bannerTora} ramsey=${bannerRamsey} emergency=${bannerEmergency} resume=${bannerNotReshown}`);
     if (realConfirm6) globalThis.confirmDialog = realConfirm6;
     $('ph-close').click();
     stubDraw();

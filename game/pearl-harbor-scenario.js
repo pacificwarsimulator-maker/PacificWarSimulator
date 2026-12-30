@@ -64,21 +64,55 @@
     repairMinutes: Object.freeze({ aircraftLight: 180, aircraftHeavy: 720, runwayEmergency: 60, shipDamageControl: 30 })
   });
 
-  // 独自イベント1〜4（信号・通信）。史実時刻は5分ターンへ丸め、
-  // ログには代表時刻を記す。発火は決定的で乱数を消費しない。
+  // 独自イベント1〜6（信号・通信・緊急放送・知事宣言）。史実時刻は
+  // 5分ターンへ丸め、ログには代表時刻を記す。発火は決定的で乱数を消費しない。
   // 記録: docs/pearl-harbor-signal-events-implementation-2026-12-30.md
+  //       docs/pearl-harbor-emergency-events-implementation-2026-12-30.md
   const SIGNAL_EVENTS = Object.freeze({
     kgmb: Object.freeze({ clock: '07:45', title: 'ホノルルのラジオ放送' }),
     to_signal: Object.freeze({ clock: '07:49頃', title: 'ト・ト・ト' }),
     tora_signal: Object.freeze({ clock: '07:53頃', title: 'トラ・トラ・トラ' }),
-    air_raid_message: Object.freeze({ clock: '07:58頃', title: '真珠湾空襲さる。演習にあらず' })
+    air_raid_message: Object.freeze({ clock: '07:58頃', title: '真珠湾空襲さる。演習にあらず' }),
+    emergency_broadcast: Object.freeze({ clock: '08:04頃', title: '緊急放送——全軍人帰隊せよ' }),
+    governor_declaration: Object.freeze({ clock: '11:15頃', title: '知事の緊急事態宣言' })
   });
   // KGMB等の通常放送による方位確認の補正（第1波の攻撃精度のみ、相対+2%）
   const KGMB_ACCURACY_FACTOR = 1.02;
-  // 信号イベントが発火する航空ターン（これより前に発火させない）
+  // 知事の緊急事態宣言（第3波到着前）による警戒一段上げの補正
+  // （第3波への対空損失のみ、相対+5%。13:00時点の即応度は通常
+  // 「戦闘配置完了」に達しているため、段階の上乗せではなく損失倍率で表す）
+  const GOVERNOR_AA_FACTOR = 1.05;
+  // 信号イベントが発火する航空ターン（これより前に発火させない）。
+  // 知事宣言は第3波進入（第28ターン13:00）直前か、第3波未実施時の
+  // 終了後エピローグでのみ発火する（fireSignalEvent 側で判定する）
   const SIGNAL_EVENT_MIN_TURN = Object.freeze({
-    kgmb: 1, to_signal: 1, tora_signal: 2, air_raid_message: 3
+    kgmb: 1, to_signal: 1, tora_signal: 2, air_raid_message: 3,
+    emergency_broadcast: 4, governor_declaration: WAVE3_ENTRY_TURN
   });
+
+  // 独自イベント（条件発火の被害イベント5〜9）。戦況条件で一度だけ発火し、
+  // バナー＋戦況報告へ残す。乱数は攻撃解決の乱数列だけを使い、表示や
+  // セーブ／ロードでは消費しない。記録:
+  // docs/pearl-harbor-damage-events-implementation-2026-12-30.md
+  const DAMAGE_EVENTS = Object.freeze({
+    arizona_magazine: Object.freeze({ title: 'アリゾナ弾薬庫大爆発' }),
+    shaw_explosion: Object.freeze({ title: '駆逐艦ショー大爆発' }),
+    oil_fire_spread: Object.freeze({ title: '重油流出と海面火災' }),
+    oklahoma_capsize: Object.freeze({ title: 'オクラホマ転覆' }),
+    utah_capsize: Object.freeze({ title: 'ユタ転覆' }),
+    drydock_fire_spread: Object.freeze({ title: '乾ドック内の延焼' })
+  });
+  const ARIZONA_MAGAZINE_P = 0.15; // 800kg徹甲弾の命中ごとの誘爆確率
+  const SHAW_EXPLOSION_P = 0.25; // 爆弾命中ごとの弾薬庫爆発確率
+  const OIL_FIRE_DAMAGE_PER_TURN = 0.3;
+  const OIL_FIRE_DAMAGE_CAP = 3; // 艦ごとの累計上限（得点の歪み防止）
+  const OIL_FIRE_ACCURACY_FACTOR = 0.92; // 煙による照準悪化（火災ペアへの攻撃のみ）
+  const DRYDOCK_FIRE_PENNSYLVANIA_PER_TURN = 0.7;
+  const DRYDOCK_FIRE_PENNSYLVANIA_CAP = 7;
+  const DRYDOCK_FIRE_DESTROYER_PER_TURN = 0.4;
+  const DRYDOCK_FIRE_DESTROYER_CAP = 4;
+  // 転覆する魚雷命中数（史実: オクラホマ5本、ユタ2本）
+  const CAPSIZE_TORPEDO_HITS = Object.freeze({ oklahoma: 5, utah: 2 });
 
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
   const clockForTurn = (turn) => {
@@ -344,6 +378,7 @@
         aa: Number.isFinite(m.aaOverride) ? m.aaOverride : profile.aa,
         sinkThreshold: profile.sinkThreshold,
         damage: 0, fire: 0, flooding: 0, torpedoHits: 0, bombHits: 0,
+        oilFireDamage: 0, drydockFireDamage: 0, // 継続被害の累計（上限管理用）
         status: m.berth === 'drydock' ? 'drydock' : 'moored', // moored/drydock/sortieing/sunk/capsized/grounded
         sortieOrdered: false, speedKt: 0, routeIndex: 0
       };
@@ -452,13 +487,22 @@
     ? null : (state.turn - state.alertTurn) * TURN_MINUTES);
   const readiness = (state) => readinessForMinutes(minutesSinceAlert(state));
 
-  // 独自イベント1〜4の発火。一度だけ発火し、戦況報告（log）へ残す。
+  // 独自イベント1〜6の発火。一度だけ発火し、戦況報告（log）へ残す。
   // 即応度は段階語だけを示し、正確な内部値（aaFactor）は出さない。
   function fireSignalEvent(state, eventId) {
     if (!state || !Object.hasOwn(SIGNAL_EVENTS, eventId)) return null;
     // 局面・時期外の直接呼び出しでは発火させない（甲標的序盤に米軍警報が
-    // 出て警報成立が前倒しになる等。監査2026-12-30）
-    if (state.phase !== 'air' || state.finished
+    // 出て警報成立が前倒しになる等。監査2026-12-30）。
+    // 知事宣言だけは、第3波進入直前か、第3波未実施時の終了後
+    // エピローグでの発火を許す（史実11:15頃は通常終了10:00より後）
+    if (state.phase !== 'air') return null;
+    if (eventId === 'governor_declaration') {
+      const beforeThirdWave = !state.finished && state.thirdWaveLaunched
+        && state.turn >= WAVE3_ENTRY_TURN;
+      const epilogue = state.finished && !state.thirdWaveLaunched
+        && state.turn >= FULL_TURNS;
+      if (!beforeThirdWave && !epilogue) return null;
+    } else if (state.finished
       || !(state.turn >= SIGNAL_EVENT_MIN_TURN[eventId])) return null;
     if (!state.events || typeof state.events !== 'object'
       || Array.isArray(state.events)) state.events = {};
@@ -494,6 +538,27 @@
       message = 'フォード島から米軍警報電文「AIR RAID, PEARL HARBOR. THIS IS NO DRILL.」'
         + '（真珠湾空襲さる。演習にあらず）が発信された。'
         + '米軍即応度は時間とともに段階的に上がっていく';
+    } else if (eventId === 'emergency_broadcast') {
+      // 既存の即応度4段階への接続。「演習にあらず」電文と合わせて
+      // 二重に上げず、帰隊した兵員で砲員配置が進む根拠として示す。
+      // 警報未成立・未来の場合だけ、この放送をもって警報成立とする。
+      if (state.alertTurn == null || state.alertTurn > state.turn) {
+        state.alertTurn = state.turn;
+      }
+      const readyNow = readiness(state);
+      message = 'ホノルルのKGMB等が通常番組を中断し、緊急放送を開始した。'
+        + '「全軍人は直ちに帰隊せよ。市民は道路に出ず、電話を使わず、屋内にとどまれ」。'
+        + `帰隊した兵員で砲員配置が進み、米軍即応度は「${readyNow.name}」から段階的に上がっていく`;
+    } else if (eventId === 'governor_declaration') {
+      if (state.thirdWaveLaunched) {
+        message = 'ポインデクスター知事がラジオで緊急事態を宣言し、'
+          + '11:30に防衛期間を布告して準州防衛隊の動員を命じた。'
+          + '第3波の到着前に米軍の警戒は一段上がっている（第3波への対空による損失・損傷+5%）。'
+          + '同日午後には戒厳令が布告され、軍政へ移行する';
+      } else {
+        message = 'その後、ポインデクスター知事はラジオで緊急事態を宣言し、'
+          + '11:30に防衛期間を布告した。同日午後には戒厳令が布告され、ハワイは軍政下に入った';
+      }
     }
     const entry = { type: 'signal_event', eventId,
       clock: SIGNAL_EVENTS[eventId].clock, title, message };
@@ -509,6 +574,158 @@
     fireSignalEvent(state, 'to_signal');
     if (state.turn >= 2) fireSignalEvent(state, 'tora_signal');
     if (state.turn >= 3) fireSignalEvent(state, 'air_raid_message');
+    if (state.turn >= 4) fireSignalEvent(state, 'emergency_broadcast');
+    if (state.thirdWaveLaunched && state.turn >= WAVE3_ENTRY_TURN) {
+      fireSignalEvent(state, 'governor_declaration');
+    }
+  }
+
+  // 条件発火の被害イベント。一度だけ発火し、戦況報告へ残す。
+  // 損傷の正確な内部値は出さず、粗い段階語だけを示す。
+  function fireDamageEvent(state, eventId, message) {
+    if (!state || state.phase !== 'air' || !Object.hasOwn(DAMAGE_EVENTS, eventId)) return null;
+    if (!state.events || typeof state.events !== 'object'
+      || Array.isArray(state.events)) state.events = {};
+    if (state.events[eventId]) return null;
+    const entry = { type: 'damage_event', eventId, clock: state.clock,
+      title: DAMAGE_EVENTS[eventId].title, message };
+    state.events[eventId] = { clock: entry.clock, title: entry.title };
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push(entry);
+    return entry;
+  }
+  const shipDead = (ship) => ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status);
+  // 転覆（オクラホマ魚雷5本、ユタ2本）。到達時点で既に沈没判定域のため
+  // 得点は変わらず、状態を転覆へ寄せてイベントを出す。
+  function checkCapsize(state, ship) {
+    if (!ship || !Object.hasOwn(CAPSIZE_TORPEDO_HITS, ship.id)) return null;
+    if (ship.torpedoHits < CAPSIZE_TORPEDO_HITS[ship.id]) return null;
+    if (['escaped', 'disabled'].includes(ship.status)) return null;
+    ship.status = 'capsized';
+    ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+    ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    return fireDamageEvent(state, `${ship.id}_capsize`,
+      `${ship.name}は魚雷${CAPSIZE_TORPEDO_HITS[ship.id]}本を受けて転覆した`);
+  }
+  // アリゾナ弾薬庫大爆発。800kg徹甲弾の命中ごとに判定する。
+  function checkArizonaMagazine(state, ship, rng, wasDead) {
+    // 既に沈没・大破した艦への命中では再判定しない（沈没させた命中自体は対象）
+    if (!ship || ship.id !== 'arizona' || wasDead || state.events?.arizona_magazine) return null;
+    if (rng() >= ARIZONA_MAGAZINE_P) return null;
+    ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+    ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    ship.status = 'sunk';
+    ship.fire = 100;
+    const vestal = findShip(state, 'vestal');
+    const vestalHit = Boolean(vestal && !shipDead(vestal));
+    if (vestalHit) {
+      applyShipDamage(vestal, 12, 'fire');
+      vestal.fire = clamp(vestal.fire + 40, 0, 100);
+    }
+    return fireDamageEvent(state, 'arizona_magazine',
+      '徹甲爆弾がアリゾナの前部弾薬庫を誘爆させ、大爆発とともに沈没した。'
+      + (vestalHit ? '横付けの工作艦ヴェスタルにも火災が移っている' : ''));
+  }
+  // 駆逐艦ショーの大爆発。爆弾命中ごとに判定する。カシン・ダウンズは
+  // 別の乾ドックのため被害は浮きドックと近傍艦への破片に留める。
+  function checkShawExplosion(state, ship, rng, wasDead) {
+    if (!ship || ship.id !== 'shaw' || wasDead || state.events?.shaw_explosion) return null;
+    if (rng() >= SHAW_EXPLOSION_P) return null;
+    ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+    ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    ship.status = 'disabled';
+    ship.fire = Math.max(ship.fire, 80);
+    applyFacilityDamage(findFacility(state, 'drydock_yard'), 6);
+    const bagley = findShip(state, 'bagley');
+    const bagleyHit = Boolean(bagley && !shipDead(bagley));
+    if (bagleyHit) {
+      applyShipDamage(bagley, 6, 'fire');
+      bagley.fire = clamp(bagley.fire + 20, 0, 100);
+    }
+    return fireDamageEvent(state, 'shaw_explosion',
+      '浮きドック内の駆逐艦ショーが火災から前部弾薬庫を爆発させ、'
+      + '艦首を吹き飛ばして大破した。浮きドック'
+      + (bagleyHit ? 'と近傍艦にも破片の被害が出ている' : 'にも破片の被害が出ている'));
+  }
+  // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破）。
+  function oilFireSource(state, ship) {
+    if (!ship || !ship.pairId || ship.berth === 'drydock') return false;
+    return ['sunk', 'capsized'].includes(ship.status) || ship.damage >= 70;
+  }
+  function oilFireActive(state, ship) {
+    // 第3波（時間跳躍後）は燃え尽きた扱いで、煙の照準悪化も止める
+    if (!ship || !ship.pairId || state.turn > FULL_TURNS) return false;
+    const mate = findShip(state, ship.pairId);
+    return oilFireSource(state, ship) || oilFireSource(state, mate);
+  }
+  // 継続被害（重油火災と乾ドック延焼）。ターン進行の最後に一度だけ適用し、
+  // 艦ごとの累計上限で得点の歪みを抑える。乱数は消費しない。
+  // イベント起因の火災上昇は、汎用火災被害（火災70以上で2点/ターン）の
+  // 閾値を跨がせない（累計上限の迂回防止。既に70以上ならそのまま）
+  const raiseEventFire = (ship) => {
+    if (ship.fire < 70) ship.fire = Math.min(69, ship.fire + 6);
+  };
+  function resolveContinuingFires(state, drydockSourceIds) {
+    if (!state || state.phase !== 'air') return;
+    // 重油火災: ペアの相手艦へ継続被害（第3波の時間跳躍後は燃え尽きた扱い）
+    if (state.turn <= FULL_TURNS) {
+      // 発火源はターン開始時点の状態で固定し、同一ターン内の連鎖を防ぐ
+      const sourceIds = new Set(state.ships.filter((s) => oilFireSource(state, s))
+        .map((s) => s.id));
+      for (const ship of state.ships) {
+        if (!ship.pairId || shipDead(ship)) continue;
+        const mate = findShip(state, ship.pairId);
+        if (!mate || !sourceIds.has(mate.id)) continue;
+        const amount = Math.min(OIL_FIRE_DAMAGE_PER_TURN,
+          OIL_FIRE_DAMAGE_CAP - (ship.oilFireDamage || 0));
+        if (amount <= 0) {
+          // 累計上限まで入ったセーブでも、バナーは一度だけ出す
+          fireDamageEvent(state, 'oil_fire_spread',
+            `${mate.name}から流出した重油が海面で燃え、${ship.name}へ火災が移りつつある。`
+            + '煙で照準も悪くなっている');
+          continue;
+        }
+        ship.oilFireDamage = (ship.oilFireDamage || 0) + amount;
+        applyShipDamage(ship, amount, 'fire');
+        raiseEventFire(ship);
+        fireDamageEvent(state, 'oil_fire_spread',
+          `${mate.name}から流出した重油が海面で燃え、${ship.name}へ火災が移りつつある。`
+          + '煙で照準も悪くなっている');
+      }
+    }
+    // 乾ドック延焼: カシン・ダウンズの火災がペンシルベニアともう一方を脅かす。
+    // 第3波（時間跳躍後）は注水が進んだ扱いで止める。火源判定は消火処理前の
+    // 状態（drydockSourceIds）を使い、火災20ちょうどが消火で消えないようにする
+    if (state.turn > FULL_TURNS) return;
+    const drydockSources = ['cassin', 'downes'].map((id) => findShip(state, id))
+      .filter((s) => s && (drydockSourceIds
+        ? drydockSourceIds.includes(s.id) : (s.fire >= 20 || s.damage >= 30)));
+    if (drydockSources.length) {
+      const targets = [
+        { ship: findShip(state, 'pennsylvania'),
+          perTurn: DRYDOCK_FIRE_PENNSYLVANIA_PER_TURN, cap: DRYDOCK_FIRE_PENNSYLVANIA_CAP },
+        ...['cassin', 'downes'].map((id) => ({ ship: findShip(state, id),
+          perTurn: DRYDOCK_FIRE_DESTROYER_PER_TURN, cap: DRYDOCK_FIRE_DESTROYER_CAP }))
+      ];
+      for (const { ship, perTurn, cap } of targets) {
+        if (!ship || shipDead(ship)) continue;
+        // 自分が火災源の駆逐艦は、もう一方も燃えている場合だけ延焼を受ける
+        if (drydockSources.includes(ship) && drydockSources.length < 2) continue;
+        const amount = Math.min(perTurn, cap - (ship.drydockFireDamage || 0));
+        if (amount <= 0) {
+          fireDamageEvent(state, 'drydock_fire_spread',
+            `乾ドック内で炎上する${drydockSources.map((s) => s.name).join('・')}の火災が、`
+            + '同ドックの艦艇へ移りつつある');
+          continue;
+        }
+        ship.drydockFireDamage = (ship.drydockFireDamage || 0) + amount;
+        applyShipDamage(ship, amount, 'fire');
+        raiseEventFire(ship);
+        fireDamageEvent(state, 'drydock_fire_spread',
+          `乾ドック内で炎上する${drydockSources.map((s) => s.name).join('・')}の火災が、`
+          + '同ドックの艦艇へ移りつつある');
+      }
+    }
   }
 
   // 目標・兵装指定。進入前（reserve）だけ変更でき、兵装転換は所要ターンを
@@ -760,8 +977,13 @@
     const interceptorFactor = 1 + Math.min(0.16, scrambled * 0.01);
     const congestionLoss = 1 + Math.min(0.35,
       0.025 * Math.max(0, totalBefore - 6) + 0.02 * sameTargetBefore);
+    // 知事の緊急事態宣言（第3波到着前）による警戒一段上げ。
+    // 第3波への対空損失のみ相対+5%（第1・第2波には効かない）
+    const governorFactor = unit.wave === 3 && state.thirdWaveLaunched
+      && state.turn >= WAVE3_ENTRY_TURN && state.events
+      && state.events.governor_declaration ? GOVERNOR_AA_FACTOR : 1;
     const lossP = clamp((0.018 + ready.aaFactor * 0.12) * targetAa * roleExposure
-      * interceptorFactor * congestionLoss, 0, 0.35);
+      * interceptorFactor * congestionLoss * governorFactor, 0, 0.35);
     const damageP = clamp(lossP * 2.4, 0, 0.45);
     for (let i = 0; i < unit.aircraft; i++) {
       const roll = rng();
@@ -774,33 +996,45 @@
       ? KGMB_ACCURACY_FACTOR : 1;
     if (found.kind === 'mooring') {
       const ship = found.target;
+      // 重油火災の煙で照準が悪くなる（火災ペアへの攻撃のみ相対-8%）
+      const smokeFactor = oilFireActive(state, ship) ? OIL_FIRE_ACCURACY_FACTOR : 1;
       for (let i = 0; i < attackers; i++) {
         const roll = rng();
         if (unit.loadout === 'torpedo') {
           state.stats.torpedoLaunched++;
           // 停泊目標への奇襲雷撃は約50%命中（史実40本中約19本）。
-          if (ship.torpedoReachable && roll < 0.48 * congestion * navFactor) {
+          if (ship.torpedoReachable && roll < 0.48 * congestion * navFactor * smokeFactor) {
             result.hits++; state.stats.torpedoHits++;
             applyShipDamage(ship, 24 / ship.armor, 'torpedo');
+            checkCapsize(state, ship);
           }
         } else if (unit.loadout === 'level_ap') {
           // 800kg徹甲弾は低命中・命中時特大（アリゾナ誘爆型の非対称性）。
-          if (roll < 0.08 * congestion * navFactor) {
+          if (roll < 0.08 * congestion * navFactor * smokeFactor) {
             result.hits++; state.stats.bombHits++;
-            applyShipDamage(ship, (roll < 0.012 * congestion * navFactor ? 85 : 34) / ship.armor, 'bomb');
+            // アリゾナの特大命中は弾薬庫誘爆イベントへ置き換える（二重計上防止）
+            const critical = ship.id !== 'arizona' && roll < 0.012 * congestion * navFactor * smokeFactor;
+            const wasDead = shipDead(ship);
+            applyShipDamage(ship, (critical ? 85 : 34) / ship.armor, 'bomb');
+            checkArizonaMagazine(state, ship, rng, wasDead);
+            checkShawExplosion(state, ship, rng, wasDead);
           }
         } else if (unit.loadout === 'dive_bomb') {
-          if (roll < 0.24 * congestion * navFactor) {
+          if (roll < 0.24 * congestion * navFactor * smokeFactor) {
             result.hits++; state.stats.bombHits++;
+            const wasDead = shipDead(ship);
             applyShipDamage(ship, 7 / ship.armor, 'bomb');
+            checkShawExplosion(state, ship, rng, wasDead);
           }
         } else if (unit.loadout === 'level_bomb') {
-          if (roll < 0.14 * congestion * navFactor) {
+          if (roll < 0.14 * congestion * navFactor * smokeFactor) {
             result.hits++; state.stats.bombHits++;
+            const wasDead = shipDead(ship);
             applyShipDamage(ship, 6 / ship.armor, 'bomb');
+            checkShawExplosion(state, ship, rng, wasDead);
           }
         } else if (unit.loadout === 'strafe') {
-          if (roll < 0.3 * congestion * navFactor) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
+          if (roll < 0.3 * congestion * navFactor * smokeFactor) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
         }
       }
     } else if (found.kind === 'facility') {
@@ -996,6 +1230,7 @@
             state.stats.midgetTorpedoHits++;
             state.stats.torpedoHits++;
             applyShipDamage(ship, 20 / ship.armor, 'torpedo');
+            checkCapsize(state, ship);
           }
         }
         midget.firedTurn = state.phase === 'midget' ? state.prologueTurn : state.turn;
@@ -1052,6 +1287,9 @@
         state.log.push({ type: 'air_phase', clock: state.clock,
           message: '第1波がオアフ島へ接近。航空攻撃フェーズ開始' });
         fireSignalEvent(state, 'to_signal');
+        // 甲標的雷撃で転覆していた場合、航空フェーズ開始時点で知らせる
+        checkCapsize(state, findShip(state, 'oklahoma'));
+        checkCapsize(state, findShip(state, 'utah'));
       } else {
         state.clock = clockForPrologueTurn(state.prologueTurn);
       }
@@ -1060,6 +1298,9 @@
     state.clock = clockForTurn(state.turn);
     // 信号イベントの取りこぼし防止（通常はターンへ入った時点で発火済み）
     fireDueSignalEvents(state);
+    // 甲標的序盤に転覆条件へ達していた場合の取りこぼし防止
+    checkCapsize(state, findShip(state, 'oklahoma'));
+    checkCapsize(state, findShip(state, 'utah'));
     // 湾内に残る甲標的は航空攻撃中も行動を続ける（探知は警報で強まる）。
     resolveMidgets(state, random);
     // 進入と攻撃
@@ -1105,6 +1346,10 @@
         }
       }
     }
+    // 乾ドック延焼の火源は消火処理前の状態で判定する（火災20ちょうど対策）
+    const drydockSourceIds = ['cassin', 'downes']
+      .filter((id) => { const s = findShip(state, id);
+        return s && (s.fire >= 20 || s.damage >= 30); });
     // 在泊艦の応急処置と出港移動。修理はシナリオ内では完了せず、
     // 火災・浸水の進行を抑えるだけ（5分ターン換算の帰結）。
     for (const ship of state.ships) {
@@ -1149,6 +1394,8 @@
         }
       }
     }
+    // 継続被害（重油火災・乾ドック延焼）。攻撃解決の後に一度だけ適用する
+    resolveContinuingFires(state, drydockSourceIds);
     // 滑走路応急復旧は60分級のため、シナリオ後半にわずかだけ効く。
     if (since != null && since >= TIME_RULES.repairMinutes.runwayEmergency) {
       state.airfields.forEach((a) => { a.runwayDamage = clamp(a.runwayDamage - 1.5, 0, 100); });
@@ -1161,6 +1408,9 @@
       state.units.forEach((u) => {
         if (u.status === 'returning' || u.status === 'approaching') u.status = 'returned';
       });
+      // 第3波未実施時は、知事の緊急事態宣言（史実11:15頃）を
+      // 終了後のエピローグとして戦況報告へ残す（戦闘効果なし）
+      if (!state.thirdWaveLaunched) fireSignalEvent(state, 'governor_declaration');
     } else {
       state.turn++;
       state.clock = clockForTurn(state.turn);
@@ -1311,9 +1561,27 @@
       // 改竄・破損で空・欠落・falsy・未来イベント先行になっていても、
       // 局面から発火済みであるべき集合へ寄せて再発火・発火抑制を防ぐ
       // （ログへの遡及追加はしない。監査2026-12-30）
+      // 知事宣言は第3波進入後か、第3波未実施の終了後（エピローグ）で
+      // 発火済みであるべきものとして扱う（通常終了は第27ターンで、
+      // 最低ターン28には届かないため個別に判定する）
+      // 局面と矛盾する終了扱いは戻す（早期finishedで知事宣言等が
+      // 永久に発火抑制されるのを防ぐ。監査2026-12-30）
+      state.finished = state.finished === true && state.phase === 'air'
+        && state.turn >= state.endTurn;
+      // 米軍警報電文（第3ターン）が発火済みであるべき局面では、警報も
+      // 成立済みに寄せる（発火済み推定で安全側接続が迂回されるのを防ぐ）
+      if (state.phase === 'air' && state.turn >= 3
+        && (state.alertTurn == null || state.alertTurn > state.turn)) {
+        state.alertTurn = 3;
+      }
+      const governorDue = state.phase === 'air' && (
+        (state.thirdWaveLaunched && state.turn >= WAVE3_ENTRY_TURN)
+        || (state.finished === true && !state.thirdWaveLaunched
+          && state.turn >= FULL_TURNS));
       const dueSignalIds = state.phase === 'air'
         ? Object.keys(SIGNAL_EVENTS)
-          .filter((id) => state.turn >= SIGNAL_EVENT_MIN_TURN[id])
+          .filter((id) => id === 'governor_declaration'
+            ? governorDue : state.turn >= SIGNAL_EVENT_MIN_TURN[id])
         : [];
       {
         const savedEvents = state.events && typeof state.events === 'object'
@@ -1332,6 +1600,44 @@
           }
           normalized[id] = { clock: SIGNAL_EVENTS[id].clock, title };
         }
+        // 条件発火の被害イベントは、艦の状態に発火の証拠がある場合だけ
+        // 発火済みとして残す（先行記録による発火抑制と再発火の両方を防ぐ）
+        const shipById = new Map((state.ships || []).map((s) => [s && s.id, s]));
+        // 証拠判定は艦状態・累計の正規化前でも成り立つよう、損傷値と
+        // 関係艦の有限な累計だけを見る（無関係艦・文字列累計の改竄対策）
+        const deadStatus = (id) => {
+          const s = shipById.get(id);
+          return Boolean(s) && (['sunk', 'capsized', 'disabled'].includes(s.status)
+            || (Number.isFinite(s.damage) && s.damage >= s.sinkThreshold));
+        };
+        const capsizeEvidence = (id) => {
+          const s = shipById.get(id);
+          return Boolean(s) && s.status === 'capsized'
+            && Number.isFinite(s.torpedoHits)
+            && s.torpedoHits >= CAPSIZE_TORPEDO_HITS[id];
+        };
+        const cumulativeEvidence = (ids, key) => ids.some((id) => {
+          const v = shipById.get(id)?.[key];
+          return Number.isFinite(v) && v > 0;
+        });
+        const damageEvidence = {
+          arizona_magazine: deadStatus('arizona'),
+          shaw_explosion: deadStatus('shaw'),
+          oklahoma_capsize: capsizeEvidence('oklahoma'),
+          utah_capsize: capsizeEvidence('utah'),
+          oil_fire_spread: cumulativeEvidence(
+            ['maryland', 'oklahoma', 'tennessee', 'west_virginia', 'arizona', 'vestal'],
+            'oilFireDamage'),
+          drydock_fire_spread: cumulativeEvidence(
+            ['pennsylvania', 'cassin', 'downes'], 'drydockFireDamage')
+        };
+        for (const id of Object.keys(DAMAGE_EVENTS)) {
+          if (savedEvents[id] && damageEvidence[id]) {
+            const clock = typeof savedEvents[id].clock === 'string'
+              ? savedEvents[id].clock : state.clock;
+            normalized[id] = { clock, title: DAMAGE_EVENTS[id].title };
+          }
+        }
         state.events = normalized;
       }
       state.reportScore = clamp(state.reportScore, 0, 999);
@@ -1339,7 +1645,6 @@
       state.alertTurn = state.alertTurn == null ? null
         : clamp(Math.floor(state.alertTurn), -6, state.endTurn);
       state.preAlertMinute = Number.isFinite(state.preAlertMinute) ? state.preAlertMinute : null;
-      state.finished = state.finished === true;
       if (!state.stats || typeof state.stats !== 'object') state.stats = {};
       const statsCaps = { torpedoLaunched: 50, torpedoHits: 50, bombHits: 400,
         japaneseLost: 350, japaneseDamaged: 350, midgetDetected: 99,
@@ -1349,18 +1654,61 @@
         state.stats[key] = clamp(state.stats[key], 0, statsCaps[key] || 999);
       }
       if (!Array.isArray(state.log)) state.log = [];
-      state.log = state.log.filter((e) => e && typeof e === 'object').slice(-300);
+      state.log = state.log.filter((e) => e && typeof e === 'object');
+      // 信号・被害イベントのログは上限切り捨てから守る（改竄重複で
+      // 本物が押し出されるのを防ぐ）
+      if (state.log.length > 300) {
+        const eventLogs = state.log.filter((e) => e.type === 'signal_event'
+          || e.type === 'damage_event');
+        const others = state.log.filter((e) => e.type !== 'signal_event'
+          && e.type !== 'damage_event');
+        const kept = new Set([...eventLogs,
+          ...others.slice(-Math.max(0, 300 - eventLogs.length))]);
+        state.log = state.log.filter((e) => kept.has(e));
+      }
       // 信号イベントのログは eventId ごとに先頭1件だけ残し、まだ発火時期で
       // ないもの・未知IDは落とす（改竄ログの重複表示防止。監査2026-12-30）
       {
         const seenSignalIds = new Set();
+        // 改竄文面は正規文面の冒頭と一致しないものとして落とし、
+        // 後ろにある本物のログが残るようにする
+        const messagePrefixes = {
+          kgmb: ['ホノルルのKGMB等は'], to_signal: ['淵田隊長が'],
+          tora_signal: ['「トラ・トラ・トラ」', '米軍は既に警戒態勢'],
+          air_raid_message: ['フォード島から米軍警報電文'],
+          emergency_broadcast: ['ホノルルのKGMB等が'],
+          governor_declaration: ['ポインデクスター知事が', 'その後、ポインデクスター知事は'],
+          arizona_magazine: ['徹甲爆弾がアリゾナ'],
+          shaw_explosion: ['浮きドック内の駆逐艦ショー'],
+          oklahoma_capsize: ['オクラホマは魚雷'],
+          utah_capsize: ['ユタは魚雷'],
+          drydock_fire_spread: ['乾ドック内で炎上する']
+        };
+        const messageOk = (e) => typeof e.message === 'string'
+          && e.message.length <= 240
+          && (e.eventId === 'oil_fire_spread'
+            ? e.message.includes('から流出した重油が海面で燃え')
+            : (messagePrefixes[e.eventId] || [])
+              .some((prefix) => e.message.startsWith(prefix)));
         state.log = state.log.filter((e) => {
+          if (e.type === 'damage_event') {
+            // 被害イベントのログも eventId ごとに1件へ寄せ、発火済み記録の
+            // ないもの（先行・改竄）は落とす
+            if (!state.events[e.eventId] || seenSignalIds.has(e.eventId)
+              || !messageOk(e)) return false;
+            seenSignalIds.add(e.eventId);
+            e.title = DAMAGE_EVENTS[e.eventId].title;
+            if (!/^\d{2}:\d{2}$/.test(e.clock || '')) {
+              e.clock = state.events[e.eventId].clock;
+            }
+            return true;
+          }
           if (e.type !== 'signal_event') return true;
-          if (!dueSignalIds.includes(e.eventId) || seenSignalIds.has(e.eventId)) return false;
+          if (!dueSignalIds.includes(e.eventId) || seenSignalIds.has(e.eventId)
+            || !messageOk(e)) return false;
           seenSignalIds.add(e.eventId);
           e.clock = SIGNAL_EVENTS[e.eventId].clock;
           e.title = state.events[e.eventId].title;
-          if (typeof e.message !== 'string') e.message = '';
           return true;
         });
       }
@@ -1392,6 +1740,13 @@
         ship.flooding = clamp(ship.flooding, 0, 100);
         ship.torpedoHits = clamp(Math.floor(ship.torpedoHits), 0, 99);
         ship.bombHits = clamp(Math.floor(ship.bombHits), 0, 99);
+        // 継続被害の累計は関係艦だけに残す（無関係艦の改竄累計対策）
+        ship.oilFireDamage = ship.pairId
+          ? clamp(ship.oilFireDamage, 0, OIL_FIRE_DAMAGE_CAP) : 0;
+        ship.drydockFireDamage = ['pennsylvania', 'cassin', 'downes'].includes(ship.id)
+          ? clamp(ship.drydockFireDamage, 0,
+            ship.id === 'pennsylvania' ? DRYDOCK_FIRE_PENNSYLVANIA_CAP
+              : DRYDOCK_FIRE_DESTROYER_CAP) : 0;
         ship.lat = clamp(ship.lat, 20, 23); ship.lon = clamp(ship.lon, -160, -156);
         ship.speedKt = clamp(ship.speedKt, 0, 20);
         ship.hp = Math.max(0, ship.maxHp - ship.damage);
@@ -1512,7 +1867,9 @@
     WAVE3_DECISION_START_TURN, WAVE3_DECISION_END_TURN, WAVE3_ENTRY_TURN, WAVE3_END_TURN,
     MIDGET_TURNS, MIDGET_START_MINUTE, MIDGET_STANCES, MIDGET_ORDER, MIDGET_TARGET_IDS,
     TIME_RULES, JAPANESE_ORDER, ROLE_INFO, LOADOUTS, US_AIRFIELD_FORCES, FACILITY_PROFILE,
-    SIGNAL_EVENTS, KGMB_ACCURACY_FACTOR, fireSignalEvent, fireDueSignalEvents,
+    SIGNAL_EVENTS, KGMB_ACCURACY_FACTOR, GOVERNOR_AA_FACTOR, fireSignalEvent, fireDueSignalEvents,
+    DAMAGE_EVENTS, ARIZONA_MAGAZINE_P, SHAW_EXPLOSION_P, OIL_FIRE_ACCURACY_FACTOR,
+    OIL_FIRE_DAMAGE_CAP, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion,
     splitSquadrons, createState, issueOrder, issueMidgetOrder, orderSortie, decideThirdWave, resolveAttack,
