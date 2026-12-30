@@ -447,3 +447,6 @@
 - [pearl-harbor-map-quality-step3-prototype-2026-12-30.md](pearl-harbor-map-quality-step3-prototype-2026-12-30.md)
 - [pearl-harbor-map-quality-step3-implementation-2026-12-30.md](pearl-harbor-map-quality-step3-implementation-2026-12-30.md)
 - [pearl-harbor-map-quality-step3-audit-2026-12-30.md](pearl-harbor-map-quality-step3-audit-2026-12-30.md)
+- [pearl-harbor-brushup-reference-prototype-2026-12-30.md](pearl-harbor-brushup-reference-prototype-2026-12-30.md)
+- [pearl-harbor-brushup-implementation-2026-12-30.md](pearl-harbor-brushup-implementation-2026-12-30.md)
+- [pearl-harbor-brushup-audit-2026-12-30.md](pearl-harbor-brushup-audit-2026-12-30.md)

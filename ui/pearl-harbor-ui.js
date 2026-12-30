@@ -41,6 +41,11 @@
 
   const phs = () => global.SolomonPearlHarborScenario;
   const phm = () => global.SolomonPearlHarborMap;
+  const SHIP_KIND = { battleship: '戦艦', heavy_cruiser: '重巡', light_cruiser: '軽巡',
+    destroyer: '駆逐艦', repair_ship: '工作艦', target_ship: '標的艦',
+    submarine: '潜水艦', minelayer: '敷設艦', minesweeper: '掃海艦', gunboat: '砲艦',
+    auxiliary: '補助艦', destroyer_tender: '駆逐艦母艦', submarine_tender: '潜水母艦',
+    seaplane_tender: '水上機母艦', oiler: '給油艦' };
   const $ = (id) => (root ? root.querySelector(`#${id}`) : null);
 
   // 初期表示はフェーズ別（B案）: 甲標的序盤1.75倍・航空1.45倍。
@@ -225,6 +230,18 @@
     const selChip = layout.selectedChip;
     if (selChip && x >= selChip.x && x <= selChip.x + selChip.w
       && y >= selChip.y && y <= selChip.y + selChip.h) return;
+    // 位置図・凡例の上では下の目標へ命令を落とさない
+    const pxPerNmClick = phm().geoToPixel(phm().CENTER.lat, phm().CENTER.lon, w, h, view).pxPerNm;
+    if (pxPerNmClick < 45 && w >= 520 && h >= 260
+      && x >= w - 118 && x <= w - 8 && y >= 54 && y <= 172) return;
+    // 艦影の中心近傍はラベルより艦を優先する（ラベルが艦中心を覆う場合）
+    let centerShip = null;
+    for (const ship of state.ships) {
+      const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= 6 && (!centerShip || d < centerShip.d)) centerShip = { ship, d };
+    }
+    if (centerShip) { selectTarget(centerShip.ship.id); return; }
     // ラベル矩形を先に当たり判定し、ラベルを押したらその目標を選ぶ。
     // 地名・画面端チップ等の非目標ラベルでは別目標へ命令しない（監査2026-12-30）
     const labelHit = layout.labels.find((l) => x >= l.rect.x && x <= l.rect.x + l.rect.w
@@ -259,12 +276,15 @@
     const hit = phm().featureAtPixel(x, y, w, h, view, 20);
     if (hit && hit.anchorKind === 'mooring') {
       // 艦が密集する場所では候補一覧から選ばせ、誤った艦への即時命令を防ぐ
-      const near = state.ships.filter((ship) => {
+      const near = state.ships.map((ship) => {
         const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
-        return Math.hypot(p.x - x, p.y - y) <= 22;
-      });
-      if (near.length > 1 && view.scale < 6) {
-        targetCandidates = near.map((ship) => ship.id);
+        return { ship, d: Math.hypot(p.x - x, p.y - y) };
+      }).filter((e) => e.d <= 22).sort((a, b) => a.d - b.d);
+      // 最近傍が明確（中心近傍で次点と離れている）なら候補一覧を出さない
+      const ambiguous = near.length > 1
+        && !(near[0].d <= 7 && near[1].d - near[0].d >= 4);
+      if (ambiguous && view.scale < 6) {
+        targetCandidates = near.slice(0, 8).map((e) => e.ship.id);
         notice = '艦が密集しています。目標艦を候補から選んでください（「戦艦列へ拡大」も使えます）。';
         render();
         return;
@@ -499,7 +519,8 @@
       const alive = !['sunk', 'stranded', 'escaped'].includes(m.status);
       const stanceOpts = Object.entries(phs().MIDGET_STANCES).map(([id, s]) =>
         `<option value="${id}"${id === m.stance ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
-      const targetOpts = state.ships.filter((s) => s.torpedoReachable && !['sunk', 'capsized', 'disabled', 'escaped'].includes(s.status)).map((s) =>
+      const targetOpts = state.ships.filter((s) => (phs().MIDGET_TARGET_IDS || []).includes(s.id)
+        && !['sunk', 'capsized', 'disabled', 'escaped'].includes(s.status)).map((s) =>
         `<option value="${s.id}"${s.id === m.targetId ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
       return `<div style="border:1px solid #254e73;border-radius:5px;padding:5px 7px;margin-bottom:5px;background:#0b1d30;">
         <div><b>${esc(m.name)}</b>（${esc(m.mother)}搭載） ${esc(MIDGET_STATUS[m.status] || m.status)}
@@ -524,8 +545,7 @@
       .filter((id) => !(unit.wave >= 2 && id === 'level_ap'));
     const loadoutOpts = loadouts.map((id) =>
       `<option value="${id}"${id === unit.loadout ? ' selected' : ''}>${esc(phs().LOADOUTS[id].name)}</option>`).join('');
-    const kindLabel = { battleship: '戦艦', heavy_cruiser: '重巡', light_cruiser: '軽巡',
-      destroyer: '駆逐艦', repair_ship: '工作艦', target_ship: '標的艦' };
+    const kindLabel = SHIP_KIND;
     const targetOpts = [
       ...state.ships.map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${kindLabel[s.kind] ? `（${kindLabel[s.kind]}）` : ''}${s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
       ...state.airfields.map((a) => `<option value="${a.id}"${a.id === unit.targetId ? ' selected' : ''}>${esc(a.name)}</option>`),
@@ -570,8 +590,14 @@
   }
 
   function targetPanelHtml() {
-    const shipRows = state.ships.map((s) =>
-      `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ''}</div>`).join('');
+    // 艦数が増えたため、主力艦と損傷艦だけを列挙し無傷の小型艦・補助艦は件数で示す
+    const listedShips = state.ships.filter((s) => s.damage > 0
+      || ['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(s.kind));
+    const intactOthers = state.ships.length - listedShips.length;
+    const shipRows = listedShips.map((s) =>
+      `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ''}</div>`).join('')
+      + (intactOthers > 0
+        ? `<div style="color:#a8c7e4;">駆逐艦・潜水艦・補助艦など無傷 ${intactOthers}隻（地図と目標一覧から個別に狙えます）</div>` : '');
     const fieldRows = state.airfields.map((a) =>
       `<div>${esc(a.name)}: 駐機 ${a.parked}機 ｜ 破壊 ${a.destroyed} ｜ 損傷 ${a.damagedAircraft} ｜ 滑走路損傷 ${Math.round(a.runwayDamage)}${a.scrambled ? ` ｜ 発進 ${a.scrambled}機` : ''}${a.denseParking ? ' ｜ 密集駐機' : ''}</div>`).join('');
     const facilityRows = (state.facilities || []).map((f) =>
@@ -677,7 +703,7 @@
           <div style="font-weight:bold;color:#ffd166;">目標艦の候補</div>
           ${targetCandidates.map((id) => {
             const ship = state.ships.find((x) => x.id === id);
-            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}）</button>` : '';
+            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${esc(SHIP_KIND[ship.kind] || ship.kind)}・${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}）</button>` : '';
           }).join('')}</div>`
       : '';
     root.querySelectorAll('[data-ph-candidate]').forEach((btn) => {

@@ -1165,13 +1165,13 @@ try {
         && ph.initialView(390, 354, 'unknown').scale === 1;
     })());
   // マップ品質ステップ1c（2026-12-30）: 参考地図をもとに海岸線・島形を精密化
-  check('真珠湾海岸線精密化1c: 海岸線167点・フォード島21点・小島4つで飛行場は陸側・係留艦24隻は水側',
+  check('真珠湾海岸線精密化1c: 海岸線167点・フォード島21点・小島4つで飛行場は陸側・係留艦65隻は水側',
     ph.COASTLINE.length === 167 && ph.FORD_ISLAND.coords.length === 21
     && ph.ISLANDS.length === 4 && ph.ISLAND_POLYGONS.length === 4
     && ph.REEF_LINES.length === 2
     && ph.LAND_POLYGON.length > 1300 && ph.FORD_POLYGON.length > 160
     && ph.AIRFIELDS.every((a) => ph.isLand(a.lat, a.lon))
-    && ph.MOORINGS.length === 24
+    && ph.MOORINGS.length === 65
     && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
     // 小島の中心は陸側（モクヌイ島ほか・キーイ礁湖）
     && ph.ISLANDS.every((isle) => {
@@ -1204,7 +1204,7 @@ try {
     const fire = {
       utah: [21.370, -157.9705], raleigh: [21.3735, -157.9655], helena: [21.351, -157.9418]
     };
-    const reachable = ph.MOORINGS.filter((m) => m.torpedoReachable);
+    const reachable = ph.MOORINGS.filter((m) => ['california', 'oklahoma', 'west_virginia', 'vestal', 'nevada', 'utah', 'helena', 'raleigh'].includes(m.id));
     const midgetOk = reachable.length === 8 && reachable.every((m) => {
       const f = fire[m.id] || [m.lat - 0.006, m.lon + 0.002];
       const westSide = m.id === 'utah' || m.id === 'raleigh';
@@ -1406,7 +1406,7 @@ try {
       && midget.some((l) => l.id === 'wheeler' && l.kind === 'edge_chip')
       && air.some((l) => l.id === 'wheeler' && l.kind === 'airfield');
   })());
-  check('真珠湾ステップ3: 艦名は70px/nmで戦艦のみ・110px/nmで全艦・選択艦は常時', (() => {
+  check('真珠湾ステップ3: 艦名は戦艦70・巡洋艦と大型補助艦110・小型艦170px/nm・選択艦は常時', (() => {
     const shipsAt = (scale, opts) => ph.layoutLabels(900, 700,
       { scale, offsetX: 0, offsetY: 0 }, opts).filter((l) => l.kind === 'ship');
     const at70 = shipsAt(1.9);
@@ -1416,7 +1416,9 @@ try {
     const battleships = ph.MOORINGS.filter((m) => m.kind === 'battleship').map((m) => m.id);
     return at70.length === battleships.length
       && at70.every((l) => battleships.includes(l.id))
-      && at110.length === ph.MOORINGS.length
+      && at110.length >= 24
+      && at110.every((l) => ph.shipLabelMinPx(ph.MOORINGS.find((m) => m.id === l.id).kind) <= 110)
+      && ph.shipLabelMinPx('destroyer') === 170 && ph.shipLabelMinPx('submarine') === 170
       && initial.length === 1 && initial[0].id === 'arizona'
       && shipsAt(1.45).length === 0;
   })());
@@ -1645,10 +1647,10 @@ try {
         && phs.validateState(null) === false && phs.validateState({}) === false;
     })());
   // 残課題実装（2026-12-30）: ネバダ較正・混雑・マップ外目標・巡洋艦駆逐艦・第3波・警報分岐
-  check('真珠湾残課題: 巡洋艦8隻・駆逐艦6隻が目標に加わり魚雷可否は史実の被雷艦に寄る',
+  check('真珠湾残課題: 巡洋艦8隻・駆逐艦22隻が目標に加わり魚雷可否は史実の被雷艦に寄る',
     ph.MOORINGS.filter((m) => m.kind === 'heavy_cruiser').length === 2
     && ph.MOORINGS.filter((m) => m.kind === 'light_cruiser').length === 6
-    && ph.MOORINGS.filter((m) => m.kind === 'destroyer').length === 6
+    && ph.MOORINGS.filter((m) => m.kind === 'destroyer').length === 22
     && mooring.helena.torpedoReachable === true && mooring.raleigh.torpedoReachable === true
     && ['honolulu', 'new_orleans', 'cassin', 'downes', 'shaw'].every((id) => mooring[id].torpedoReachable === false)
     && mooring.cassin.berth === 'drydock');
@@ -1730,6 +1732,84 @@ try {
       st2.alertTurn = 1; st2.turn = 20;
       return early && inner && phs.orderSortie(st2, 'nevada').ok === true;
     })());
+  // ブラッシュアップ（2026-12-30）: 推し案A＋主力艦以外も攻撃可能
+  check('真珠湾ブラッシュアップ: 駆逐艦・潜水艦・補助艦など65隻が全て攻撃可能で得点は艦種別に低め', (() => {
+    const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+    const kinds = {};
+    st.ships.forEach((x) => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
+    const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+    const torp = st.units.find((u) => u.role === 'torpedo');
+    const ordersOk = ['dewey', 'tautog', 'oglala', 'neosho', 'dobbin', 'bobolink']
+      .every((id) => phs.issueOrder(st, dive.id, { targetId: id }).ok === true);
+    const torpOk = phs.issueOrder(st, torp.id, { targetId: 'oglala' }).ok === true
+      && phs.issueOrder(st, torp.id, { targetId: 'dewey' }).ok === false;
+    const midgetOk = phs.issueMidgetOrder(st, 'jp_midget_1', { targetId: 'oglala' }).ok === false
+      && phs.MIDGET_TARGET_IDS.length === 8;
+    const sunkScore = (id) => {
+      const x = phs.createState({ skipMidget: true });
+      x.ships.find((y) => y.id === id).status = 'sunk';
+      return phs.judge(x).breakdown.shipScore;
+    };
+    return st.ships.length === 65 && kinds.destroyer === 22 && kinds.submarine === 4
+      && kinds.minelayer === 5 && kinds.minesweeper === 3 && kinds.oiler === 2
+      && !st.ships.some((x) => x.id === 'solace' || x.id === 'ward')
+      && ordersOk && torpOk && midgetOk
+      && sunkScore('arizona') === 100 && sunkScore('dewey') === 8
+      && sunkScore('tautog') === 7 && sunkScore('neosho') === 20
+      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon));
+  })());
+  check('真珠湾ブラッシュアップ: 入り江名・位置図凡例・字間表記が出て旧セーブは追加艦を補って読める', (() => {
+    const texts = [];
+    const ctxB = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left',
+      textBaseline: 'middle', save() {}, restore() {}, beginPath() {}, closePath() {},
+      moveTo() {}, lineTo() {}, stroke() {}, fill() {}, fillRect() {}, strokeRect() {},
+      translate() {}, rotate() {}, rect() {}, arc() {}, ellipse() {}, clip() {},
+      setLineDash() {}, createLinearGradient: () => ({ addColorStop() {} }),
+      strokeText() {}, fillText: (t) => texts.push(String(t)) };
+    ph.drawMap(ctxB, 900, 700, { view: ph.createView() });
+    const airLabels = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
+    const oldSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    oldSave.ships = oldSave.ships.slice(0, 24);
+    const migrated = phs.validateState(oldSave) === true && oldSave.ships.length === 65;
+    const dupSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    dupSave.ships[1] = { ...dupSave.ships[0] };
+    return texts.includes('P E A R L   H A R B O R')
+      && texts.includes('オアフ島・真珠湾') && texts.includes('小型艦・補助艦')
+      && airLabels.some((l) => l.kind === 'feature' && ['west_loch', 'middle_loch', 'east_loch', 'southeast_loch'].includes(l.id))
+      && migrated && phs.validateState(dupSave) === false;
+  })());
+  // ブラッシュアップ監査回帰（2026-12-30）: 係留区域・魚雷可否・セーブ移行の堅牢化
+  check('真珠湾ブラッシュアップ監査: タンジャーはキャリア・ロウ側、入れ子・岸壁は魚雷不可、破損セーブは復活しない', (() => {
+    const tangier = ph.MOORINGS.find((m) => m.id === 'tangier');
+    const utah = ph.MOORINGS.find((m) => m.id === 'utah');
+    const torpIds = ph.MOORINGS.filter((m) => m.torpedoReachable).map((m) => m.id);
+    const zeroSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    zeroSave.ships = [];
+    const tamperSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    const dewey = tamperSave.ships.find((x) => x.id === 'dewey');
+    dewey.kind = 'battleship'; dewey.torpedoReachable = true; dewey.status = 'sunk';
+    tamperSave.stats.midgetTorpedoHits = 100000;
+    const tamperOk = phs.validateState(tamperSave) === true
+      && dewey.kind === 'destroyer' && dewey.torpedoReachable === false
+      && tamperSave.stats.midgetTorpedoHits === 10;
+    const airLabels = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
+    const selectedBad = ph.MOORINGS.filter((m) => {
+      const labels = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'),
+        { selectedId: m.id });
+      const sel = labels.find((l) => l.id === m.id);
+      return !sel || labels.some((l) => l.id !== m.id
+        && l.rect.x < sel.rect.x + sel.rect.w && sel.rect.x < l.rect.x + l.rect.w
+        && l.rect.y < sel.rect.y + sel.rect.h && sel.rect.y < l.rect.y + l.rect.h);
+    }).length;
+    return tangier.lon < utah.lon
+      && !torpIds.includes('monaghan') && !torpIds.includes('argonne')
+      && torpIds.includes('tangier') && torpIds.includes('curtiss')
+      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+      && phs.validateState(zeroSave) === false && tamperOk
+      && airLabels.filter((l) => l.id.includes('loch')).length >= 3
+      && !airLabels.some((l) => l.id === 'pearl_harbor')
+      && selectedBad === 0;
+  })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
 };

@@ -160,7 +160,40 @@
     target_ship: Object.freeze({ hp: 70, armor: 0.7, aa: 0.02, sinkThreshold: 65 }),
     heavy_cruiser: Object.freeze({ hp: 75, armor: 0.65, aa: 0.6, sinkThreshold: 75 }),
     light_cruiser: Object.freeze({ hp: 60, armor: 0.55, aa: 0.55, sinkThreshold: 62 }),
-    destroyer: Object.freeze({ hp: 35, armor: 0.35, aa: 0.32, sinkThreshold: 38 })
+    destroyer: Object.freeze({ hp: 35, armor: 0.35, aa: 0.32, sinkThreshold: 38 }),
+    // 主力艦以外も攻撃可能にする追加艦種（ブラッシュアップ）。
+    // 小型艦は急降下爆撃1〜2命中で大破し得るが、得点は低く抑える。
+    submarine: Object.freeze({ hp: 25, armor: 0.3, aa: 0.18, sinkThreshold: 30 }),
+    minelayer: Object.freeze({ hp: 30, armor: 0.35, aa: 0.28, sinkThreshold: 34 }),
+    minesweeper: Object.freeze({ hp: 22, armor: 0.28, aa: 0.22, sinkThreshold: 26 }),
+    gunboat: Object.freeze({ hp: 30, armor: 0.35, aa: 0.35, sinkThreshold: 34 }),
+    auxiliary: Object.freeze({ hp: 40, armor: 0.4, aa: 0.3, sinkThreshold: 45 }),
+    destroyer_tender: Object.freeze({ hp: 55, armor: 0.5, aa: 0.45, sinkThreshold: 60 }),
+    submarine_tender: Object.freeze({ hp: 55, armor: 0.5, aa: 0.45, sinkThreshold: 60 }),
+    seaplane_tender: Object.freeze({ hp: 55, armor: 0.5, aa: 0.5, sinkThreshold: 60 }),
+    oiler: Object.freeze({ hp: 50, armor: 0.45, aa: 0.35, sinkThreshold: 55 })
+  });
+  // 艦種別の戦果点（沈没/転覆/使用不能と損傷上限）。
+  // 主力艦以外は低めにし、小型艦・補助艦だけを狙う得点稼ぎが
+  // 戦艦・飛行場を狙う史実寄りの作戦を上回らない形にする。
+  const SHIP_SCORE = Object.freeze({
+    battleship: Object.freeze([100, 55, 0.55]),
+    target_ship: Object.freeze([30, 20, 0.25]),
+    heavy_cruiser: Object.freeze([45, 25, 0.35]),
+    light_cruiser: Object.freeze([38, 20, 0.32]),
+    // 監査2026-12-30: 急降下爆撃隊を小型艦へ集中すると沈没が量産でき
+    // 大勝利へ直結したため、小型艦・補助艦はさらに低めへ較正した。
+    destroyer: Object.freeze([8, 4, 0.15]),
+    submarine: Object.freeze([7, 4, 0.15]),
+    minelayer: Object.freeze([8, 4, 0.15]),
+    minesweeper: Object.freeze([6, 3, 0.12]),
+    gunboat: Object.freeze([8, 4, 0.15]),
+    auxiliary: Object.freeze([12, 6, 0.18]),
+    destroyer_tender: Object.freeze([18, 9, 0.2]),
+    submarine_tender: Object.freeze([18, 9, 0.2]),
+    seaplane_tender: Object.freeze([18, 9, 0.2]),
+    oiler: Object.freeze([20, 10, 0.2]),
+    repair_ship: Object.freeze([15, 8, 0.2])
   });
 
   function splitSquadrons(aircraft) {
@@ -291,7 +324,8 @@
         torpedoReachable: m.torpedoReachable === true,
         nearlyDefenseless: m.nearlyDefenseless === true,
         canAttemptSortie: m.canAttemptSortie === true,
-        hp: profile.hp, maxHp: profile.hp, armor: profile.armor, aa: profile.aa,
+        hp: profile.hp, maxHp: profile.hp, armor: profile.armor,
+        aa: Number.isFinite(m.aaOverride) ? m.aaOverride : profile.aa,
         sinkThreshold: profile.sinkThreshold,
         damage: 0, fire: 0, flooding: 0, torpedoHits: 0, bombHits: 0,
         status: m.berth === 'drydock' ? 'drydock' : 'moored', // moored/drydock/sortieing/sunk/capsized/grounded
@@ -439,7 +473,7 @@
       return { ok: false, reason: `${LOADOUTS[loadout].name}ではその目標を攻撃できません` };
     }
     if (loadout === 'torpedo' && !found.target.torpedoReachable) {
-      return { ok: false, reason: '二重係留の内側艦・乾ドック艦へ魚雷は届きません' };
+      return { ok: false, reason: 'その艦は入れ子・岸壁・乾ドックのため魚雷が届きません' };
     }
     const changed = loadout !== unit.loadout;
     const windowStart = unit.wave === 1 ? ATTACK_START_TURN
@@ -540,6 +574,10 @@
   }
 
   const findMidget = (state, midgetId) => (state.midgets || []).find((m) => m.id === midgetId) || null;
+  // 甲標的の目標は史実どおり戦艦列・フォード島西岸・1010ドックの8隻に限る。
+  // 追加した小型艦・補助艦は航空攻撃の目標で、甲標的の航路は用意しない。
+  const MIDGET_TARGET_IDS = Object.freeze(['california', 'oklahoma', 'west_virginia',
+    'vestal', 'nevada', 'utah', 'helena', 'raleigh']);
 
   // 甲標的への命令。目標は魚雷到達可能な係留艦だけ、姿勢は速度・探知・電池の
   // トレードオフ。発射は射点到達時に自動で行う（2本一斉）。
@@ -556,8 +594,8 @@
     const targetId = o.targetId || midget.targetId;
     const ship = findShip(state, targetId);
     if (!ship) return { ok: false, reason: '目標艦が見つかりません' };
-    if (!ship.torpedoReachable) {
-      return { ok: false, reason: '二重係留の内側艦・乾ドック艦へ魚雷は届きません' };
+    if (!ship.torpedoReachable || !MIDGET_TARGET_IDS.includes(ship.id)) {
+      return { ok: false, reason: '甲標的の目標は戦艦列・フォード島西岸・1010ドックの艦に限ります' };
     }
     if (o.targetId && ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) {
       return { ok: false, reason: 'その艦艇は既に戦闘不能・離脱済みです' };
@@ -1076,19 +1114,9 @@
     for (const ship of state.ships) {
       const dead = ['sunk', 'capsized', 'disabled'].includes(ship.status);
       if (dead) sunkShips.push(ship.name);
-      if (ship.kind === 'battleship') {
-        shipScore += dead ? 100 : Math.min(55, ship.damage * 0.55);
-      } else if (ship.kind === 'target_ship') {
-        shipScore += dead ? 30 : Math.min(20, ship.damage * 0.25);
-      } else if (ship.kind === 'heavy_cruiser') {
-        shipScore += dead ? 45 : Math.min(25, ship.damage * 0.35);
-      } else if (ship.kind === 'light_cruiser') {
-        shipScore += dead ? 38 : Math.min(20, ship.damage * 0.32);
-      } else if (ship.kind === 'destroyer') {
-        shipScore += dead ? 15 : Math.min(8, ship.damage * 0.25);
-      } else {
-        shipScore += dead ? 25 : Math.min(15, ship.damage * 0.3);
-      }
+      const scoreSpec = SHIP_SCORE[ship.kind] || SHIP_SCORE.auxiliary;
+      shipScore += dead ? scoreSpec[0]
+        : Math.min(scoreSpec[1], ship.damage * scoreSpec[2]);
     }
     const nevada = findShip(state, 'nevada');
     // ネバダが航路上で座礁すれば湾口閉塞に近い効果として加点する
@@ -1130,9 +1158,34 @@
       if (state.scenarioId !== template.scenarioId) return false;
       if (!['midget', 'air'].includes(state.phase)) return false;
       const idSet = (arr) => arr.map((x) => x && x.id).sort().join(',');
-      for (const key of ['ships', 'airfields', 'facilities', 'midgets']) {
+      for (const key of ['airfields', 'facilities', 'midgets']) {
         if (!Array.isArray(state[key]) || state[key].length !== template[key].length) return false;
         if (idSet(state[key]) !== idSet(template[key])) return false;
+      }
+      // 艦艇は追加艦（主力艦以外）導入前のセーブも読めるよう、
+      // 既存艦が正本の部分集合なら不足分を無傷で補う（重複・未知IDは不可）
+      if (!Array.isArray(state.ships)) return false;
+      const templateShipIds = new Set(template.ships.map((x) => x.id));
+      const seenShipIds = new Set();
+      for (const ship of state.ships) {
+        if (!ship || !templateShipIds.has(ship.id) || seenShipIds.has(ship.id)) return false;
+        seenShipIds.add(ship.id);
+      }
+      // 移行は旧24隻が全て含まれるセーブだけを許す（0隻等の破損セーブで
+      // 無傷艦が復活しない。監査2026-12-30）
+      if (template.ships.slice(0, 24).some((ship) => !seenShipIds.has(ship.id))) return false;
+      for (const ship of template.ships) {
+        if (!seenShipIds.has(ship.id)) state.ships.push({ ...ship });
+      }
+      // 静的フィールド（艦種・魚雷可否・装甲・対空等）は正本から再導出し、
+      // 改竄セーブで得点・命令可否が変わらないようにする
+      const templateShipById = new Map(template.ships.map((x) => [x.id, x]));
+      for (const ship of state.ships) {
+        const t = templateShipById.get(ship.id);
+        for (const key of ['name', 'kind', 'berth', 'pairId', 'headingDeg',
+          'torpedoReachable', 'nearlyDefenseless', 'canAttemptSortie',
+          'maxHp', 'armor', 'aa', 'sinkThreshold']) ship[key] = t[key];
+        if (ship.id !== 'nevada') { ship.lat = t.lat; ship.lon = t.lon; }
       }
       // 中隊は第3波決定後に増えるため、既定編成＋第3波（jp_w3_*）だけを許す
       if (!Array.isArray(state.units)) return false;
@@ -1160,13 +1213,25 @@
       state.preAlertMinute = Number.isFinite(state.preAlertMinute) ? state.preAlertMinute : null;
       state.finished = state.finished === true;
       if (!state.stats || typeof state.stats !== 'object') state.stats = {};
+      const statsCaps = { torpedoLaunched: 50, torpedoHits: 50, bombHits: 400,
+        japaneseLost: 350, japaneseDamaged: 350, midgetDetected: 99,
+        midgetSunk: 5, midgetEntered: 5, midgetTorpedoLaunched: 10,
+        midgetTorpedoHits: 10 };
       for (const key of Object.keys(template.stats)) {
-        state.stats[key] = clamp(state.stats[key], 0, 100000);
+        state.stats[key] = clamp(state.stats[key], 0, statsCaps[key] || 999);
       }
       if (!Array.isArray(state.log)) state.log = [];
       state.log = state.log.filter((e) => e && typeof e === 'object').slice(-300);
       const unitStatus = ['reserve', 'approaching', 'attacking', 'returning', 'returned', 'lost'];
+      const templateUnitById = new Map(template.units.map((u) => [u.id, u]));
       for (const unit of state.units) {
+        const tu = templateUnitById.get(unit.id);
+        if (tu) {
+          unit.wave = tu.wave; unit.role = tu.role; unit.carrier = tu.carrier;
+          unit.initialAircraft = tu.initialAircraft;
+        } else {
+          unit.initialAircraft = clamp(Math.floor(unit.initialAircraft) || 9, 1, 9);
+        }
         if (![1, 2, 3].includes(unit.wave) || !ROLE_INFO[unit.role]) return false;
         if (!LOADOUTS[unit.loadout] || !unitStatus.includes(unit.status)) return false;
         if (!targetOf(state, unit.targetId)) return false;
@@ -1187,8 +1252,17 @@
         ship.bombHits = clamp(Math.floor(ship.bombHits), 0, 99);
         ship.lat = clamp(ship.lat, 20, 23); ship.lon = clamp(ship.lon, -160, -156);
         ship.speedKt = clamp(ship.speedKt, 0, 20);
-        if (!Number.isFinite(ship.sinkThreshold)) {
-          ship.sinkThreshold = (SHIP_PROFILE[ship.kind] || SHIP_PROFILE.battleship).sinkThreshold;
+        ship.hp = Math.max(0, ship.maxHp - ship.damage);
+        // 損傷と状態の整合（大破したまま係留中、等の改竄を正規化する）
+        if (ship.damage >= ship.sinkThreshold
+          && ['moored', 'drydock', 'sortieing'].includes(ship.status)) {
+          ship.status = ship.berth === 'drydock' ? 'disabled'
+            : ship.flooding >= 55 ? 'capsized' : 'sunk';
+        }
+        if (['sunk', 'capsized', 'disabled'].includes(ship.status)
+          && ship.damage < ship.sinkThreshold) {
+          ship.damage = ship.sinkThreshold;
+          ship.hp = Math.max(0, ship.maxHp - ship.damage);
         }
       }
       for (const field of state.airfields) {
@@ -1203,22 +1277,35 @@
             || (field.parked + field.destroyed + field.damagedAircraft + field.scrambled);
         }
         field.denseParking = field.denseParking === true;
+        // 駐機・撃破・損傷・発進の合計が初期駐機数を超えないよう寄せる
+        field.destroyed = Math.min(field.destroyed, field.initialParked);
+        field.damagedAircraft = Math.min(field.damagedAircraft,
+          Math.max(0, field.initialParked - field.destroyed));
+        field.scrambled = Math.min(field.scrambled,
+          Math.max(0, field.initialParked - field.destroyed - field.damagedAircraft));
+        field.parked = Math.min(field.parked,
+          Math.max(0, field.initialParked - field.destroyed
+            - field.damagedAircraft - field.scrambled));
       }
       for (const ship of state.ships) {
         ship.routeIndex = clamp(Math.floor(ship.routeIndex) || 0, 0, 9);
       }
+      const templateFacilityById = new Map(template.facilities.map((f) => [f.id, f]));
       for (const facility of state.facilities) {
         if (!['intact', 'damaged', 'disabled'].includes(facility.status)) return false;
+        const tf = templateFacilityById.get(facility.id);
+        facility.name = tf.name; facility.kind = tf.kind;
+        facility.maxHp = tf.maxHp; facility.aa = tf.aa;
+        facility.scoreCap = tf.scoreCap; facility.lat = tf.lat; facility.lon = tf.lon;
         facility.damage = clamp(facility.damage, 0, 140);
-        if (!Number.isFinite(facility.maxHp) || facility.maxHp <= 0) {
-          facility.maxHp = (FACILITY_PROFILE[facility.id] || {}).hp || 100;
-        }
-        facility.lat = clamp(facility.lat, 20, 23); facility.lon = clamp(facility.lon, -160, -156);
+        facility.hp = Math.max(0, facility.maxHp - facility.damage);
+        facility.status = facility.damage >= facility.maxHp ? 'disabled'
+          : facility.damage > 0 ? 'damaged' : 'intact';
       }
       const midgetStatus = ['infiltrating', 'inside', 'escaping', 'escaped', 'sunk', 'stranded'];
       for (const midget of state.midgets) {
         if (!MIDGET_STANCES[midget.stance] || !midgetStatus.includes(midget.status)) return false;
-        if (!findShip(state, midget.targetId)) return false;
+        if (!MIDGET_TARGET_IDS.includes(midget.targetId)) return false;
         midget.lat = clamp(midget.lat, 20, 23); midget.lon = clamp(midget.lon, -160, -156);
         midget.battery = clamp(midget.battery, 0, 100);
         midget.torpedoes = clamp(Math.floor(midget.torpedoes), 0, 2);
@@ -1280,7 +1367,7 @@
   global.SolomonPearlHarborScenario = Object.freeze({
     TURN_MINUTES, FULL_TURNS, ATTACK_START_TURN, WAVE2_ENTRY_TURN,
     WAVE3_DECISION_START_TURN, WAVE3_DECISION_END_TURN, WAVE3_ENTRY_TURN, WAVE3_END_TURN,
-    MIDGET_TURNS, MIDGET_START_MINUTE, MIDGET_STANCES, MIDGET_ORDER,
+    MIDGET_TURNS, MIDGET_START_MINUTE, MIDGET_STANCES, MIDGET_ORDER, MIDGET_TARGET_IDS,
     TIME_RULES, JAPANESE_ORDER, ROLE_INFO, LOADOUTS, US_AIRFIELD_FORCES, FACILITY_PROFILE,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion,

@@ -84,3 +84,24 @@
   --paths-file <NUL区切りパスファイル>`
 - push後、main先頭を読み戻して確認する。公開ページへの新バージョン配信と
   CI緑化を確認し、確認できなければ未確認と明記する。
+
+## push結果（2026-12-30）
+
+- コミット `7ca216bf37bb871453894bf99059fcf2927ae8d5`（main、承認カード承認済み）。
+- メッセージ: 「真珠湾マップ品質改善 ステップ3 ラベル・アイコンの重なり解消＋
+  バグチェック・歴史考証・軍事考証修正」。
+- push前にGitHub main先頭が `a889b1c` のままであることを確認し、競合なし。
+  push対象は12ファイル（ステップ2監査記録のpush結果追記、ステップ3試作記録、
+  ステップ3実装記録、本記録、`docs/README.md`、`map/pearl-harbor-map.js`、
+  `ui/pearl-harbor-ui.js`、`game/pearl-harbor-scenario.js`、`ui/wiki.js`、
+  `tools/smoke/catalog-map.js`、`index.html`、`strategic.html`）。
+  `package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは
+  対象外で、`.github/workflows/smoke-test.yml` は既知の乖離のため含めていない。
+- 検証（push直前に再実行）: `npm install` 後 `eslint data game map ui tools`
+  クリーン、スモーク全セクション合格（「全て合格」、exit 0、実時間約3分10秒、
+  シード揺れなし）。新バージョン `v=20261230-my9k1i5w`（両HTML一致）、
+  374拠点、カタログ全1,230件、登録総数92枚。
+- 公開ページは応答しスタート画面が表示されるが、取得テキストに
+  バージョン文字列が含まれないため、新バージョン配信そのものは未確認。
+  CI緑化・実機目視・実プレイの手触りも未確認。
+- 本追記自体は作業コピー側に残り、次回pushに含められる。
