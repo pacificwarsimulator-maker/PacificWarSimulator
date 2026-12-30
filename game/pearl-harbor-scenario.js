@@ -922,8 +922,11 @@
     return ['sunk', 'capsized'].includes(ship.status) || ship.damage >= 70;
   }
   function oilFireActive(state, ship) {
-    // 第3波（時間跳躍後）は燃え尽きた扱いで、煙の照準悪化も止める
-    if (!ship || !ship.pairId || state.turn > FULL_TURNS) return false;
+    // 第3波（時間跳躍後）は燃え尽きた扱いで、煙の照準悪化も止める。
+    // 地図表示用に公開したため、state欠落・改竄値でも落ちない形にする
+    // （監査2026-12-31）。
+    if (!state || !Number.isFinite(state.turn) || !ship || !ship.pairId
+      || state.turn > FULL_TURNS) return false;
     const mate = findShip(state, ship.pairId);
     return oilFireSource(state, ship) || oilFireSource(state, mate);
   }
@@ -2486,7 +2489,7 @@
     checkSakamakiCapture,
     DAMAGE_EVENTS, ARIZONA_MAGAZINE_P, SHAW_EXPLOSION_P, OIL_FIRE_ACCURACY_FACTOR,
     NEOSHO_FIRE_BOMB_P, NEOSHO_FIRE_TORPEDO_P, NEOSHO_FIRE_ACCURACY_FACTOR,
-    NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive,
+    NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive, oilFireActive,
     OIL_FIRE_DAMAGE_CAP, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion,

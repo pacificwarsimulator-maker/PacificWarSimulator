@@ -865,8 +865,13 @@
     phm().drawMap(ctx, w, h, {
       view, selectedId: selectedTargetId, labelObstacles, placedLabels: labels,
       atmosphere: { minute, aaLevel },
+      // 火災ビジュアル改善: 油火災の有無（戦況報告で既に知らされる
+      // 粗い0/1）と、大爆発ターンだけの火球（イベント記録のclockと
+      // 現在時刻の差で判定）も粗い段階だけを渡す
       shipStates: Object.fromEntries((state.ships || [])
-        .map((ship) => [ship.id, phm().coarseShipState(ship)])),
+        .map((ship) => [ship.id, { ...phm().coarseShipState(ship),
+          oilFire: phs().oilFireActive(state, ship) ? 1 : 0 }])),
+      explosions: phm().coarseExplosionStates(state.events, minute),
       airfieldStates: Object.fromEntries((state.airfields || [])
         .map((a) => [a.id, phm().coarseAirfieldState(a)])),
       facilityStates: Object.fromEntries((state.facilities || [])

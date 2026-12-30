@@ -480,3 +480,6 @@
 - [pearl-harbor-judgment-art-prototype-2026-12-31.md](pearl-harbor-judgment-art-prototype-2026-12-31.md)
 - [pearl-harbor-judgment-art-implementation-2026-12-31.md](pearl-harbor-judgment-art-implementation-2026-12-31.md)
 - [pearl-harbor-events-15-16-judgment-art-audit-2026-12-31.md](pearl-harbor-events-15-16-judgment-art-audit-2026-12-31.md)
+- [pearl-harbor-fire-visuals-prototype-2026-12-31.md](pearl-harbor-fire-visuals-prototype-2026-12-31.md)
+- [pearl-harbor-fire-visuals-implementation-2026-12-31.md](pearl-harbor-fire-visuals-implementation-2026-12-31.md)
+- [pearl-harbor-fire-visuals-audit-2026-12-31.md](pearl-harbor-fire-visuals-audit-2026-12-31.md)

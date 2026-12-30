@@ -1360,7 +1360,9 @@ try {
     const view = { scale: 9, offsetX: 450 - p0.x, offsetY: 350 - p0.y };
     const p = ph.geoToPixel(apronLat, apronLon, 900, 700, view);
     return fine.arc + fine.fillRect > mid.arc + mid.fillRect
-      && yardBurning.ellipse > mid.ellipse && subBurning.ellipse > mid.ellipse
+      // 黒煙v2は楕円でなく円の塊で描くため、円＋楕円の合計で見る
+      && yardBurning.arc + yardBurning.ellipse > mid.arc + mid.ellipse
+      && subBurning.arc + subBurning.ellipse > mid.arc + mid.ellipse
       && ph.featureAtPixel(p.x, p.y, 900, 700, view, 20)?.id === 'wheeler';
   })());
   // マップ品質ステップ3（2026-12-30）: ラベル・アイコンの重なり解消
@@ -2831,6 +2833,147 @@ try {
       atmosphere: { minute: NaN, aaLevel: 99 } });
     return lightOk && shipOk && aaOk && aaRun && legendOk && nevadaOk
       && battle.arcs > calm.arcs;
+  })());
+  // 火災ビジュアル改善回帰（2026-12-31）: 火災3段階・黒煙上限・
+  // 大爆発の表示ターン・油火災・描画順（ラベル最前面）
+  check('真珠湾火災: 段階判定・黒煙上限・大爆発ターン・油火災', (() => {
+    // 火災段階は煙と同じ粗い境界（真値は渡らない）
+    const stageOk = ph.coarseShipState({ fire: 0, maxHp: 100 }).flame === 0
+      && ph.coarseShipState({ fire: 10, maxHp: 100 }).flame === 1
+      && ph.coarseShipState({ fire: 40, maxHp: 100 }).flame === 2
+      && ph.coarseShipState({ fire: 90, maxHp: 100 }).flame === 3
+      && ph.coarseShipState({ fire: 90, status: 'escaped' }).flame === 0
+      && ph.coarseShipState({ fire: NaN }).flame === 0;
+    // 黒煙上限: 強い順4本まで全長、残り55%。同点は並び順で決定的
+    const scales = ph.smokeLengthScales([3, 1, 3, 2, 3, 1, 0], true);
+    const capOk = scales.join(',') === '1,0.55,1,1,1,0.55,1'
+      && ph.smokeLengthScales([3, 3, 3, 3, 3], false)
+        .every((v) => v === 1)
+      && ph.smokeLengthScales(null, true).length === 0;
+    // 大爆発: 発火clockから0〜5分だけ。次ターン以降・旧セーブ・
+    // 改竄値では出ない
+    const boom = (events, minute) => ph.coarseExplosionStates(events, minute);
+    const explosionOk = boom({ arizona_magazine: { clock: '08:05' } }, 490)
+        .arizona === 3
+      && boom({ arizona_magazine: { clock: '08:05' } }, 485).arizona === 3
+      && !boom({ arizona_magazine: { clock: '08:05' } }, 495).arizona
+      && boom({ shaw_explosion: { clock: '09:10' } }, 555).shaw === 2
+      && boom({ neosho_fire: { clock: '08:00' } }, 485).neosho === 2
+      && Object.keys(boom({ arizona_magazine: {} }, 490)).length === 0
+      && Object.keys(boom({ arizona_magazine: { clock: '不明' } }, 490))
+        .length === 0
+      && Object.keys(boom(null, 490)).length === 0
+      && Object.keys(boom({ arizona_magazine: { clock: '08:05' } }, NaN))
+        .length === 0
+      // 改竄clock・範囲外の現在時刻では出ない（監査2026-12-31）
+      && Object.keys(boom({ arizona_magazine: { clock: '8:99' } }, 579))
+        .length === 0
+      && Object.keys(boom({ arizona_magazine: { clock: '24:00' } }, 1440))
+        .length === 0
+      && Object.keys(boom({ arizona_magazine: { clock: '08:05' } }, -1))
+        .length === 0;
+    // 油火災: 実状態のフラグがあるときだけ。粗い段階が強くても
+    // フラグが無ければ出さない（継続被害・照準悪化と食い違わせない。
+    // 監査2026-12-31）。脱出・無関係でも出ない
+    const pairOk = ph.pairOilFireLevel(
+        { oil: 3, flame: 3, smoke: 3, oilFire: 1 },
+        { oil: 1, flame: 1, smoke: 1 }) === 3
+      && ph.pairOilFireLevel({ oil: 3, flame: 3, smoke: 3 },
+        { oil: 3, flame: 3, smoke: 3 }) === 0
+      && phs.oilFireActive(null, { pairId: 'x' }) === false
+      && phs.oilFireActive({ turn: NaN }, { pairId: 'x' }) === false
+      && ph.pairOilFireLevel({ oil: 2, flame: 0, smoke: 1, oilFire: 1 },
+        { oil: 0, flame: 0, smoke: 0 }) >= 1
+      && ph.pairOilFireLevel({ oil: 1, flame: 1, smoke: 1 },
+        { oil: 1, flame: 0, smoke: 0 }) === 0
+      && ph.pairOilFireLevel({ oil: 3, flame: 3, departed: 1 },
+        { oil: 3, flame: 3 }) === 0
+      && ph.pairOilFireLevel(null, null) === 0;
+    // 描画: 黒煙の塊（多数の円・ほぼ黒い芯）と炎の舌が出て、
+    // 艦名ラベルは煙・炎より後に描かれる。大爆発は指定時のみ増える
+    const drawSeq = (opts) => {
+      const seq = [];
+      const ctx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
+        textAlign: 'left', textBaseline: 'middle', lineCap: '',
+        save() {}, restore() {}, beginPath() {}, closePath() {},
+        moveTo() {}, lineTo() {}, stroke() { seq.push(['stroke', this.strokeStyle]); },
+        fill() { seq.push(['fill', this.fillStyle]); },
+        fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+        rect() {}, arc() { seq.push(['arc', this.fillStyle]); },
+        ellipse() { seq.push(['ellipse', this.fillStyle]); },
+        quadraticCurveTo(cx, cy, ex, ey) {
+          seq.push(['quad', this.fillStyle, cx, cy, ex, ey]); },
+        clip() {}, setLineDash() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        strokeText() {},
+        fillText(t) { seq.push(['text', String(t)]); } };
+      ph.drawMap(ctx, 844, 390,
+        { view: ph.initialView(844, 390, 'air'), ...opts });
+      return seq;
+    };
+    const burning = {
+      shipStates: {
+        arizona: { smoke: 3, oil: 3, flame: 3, oilFire: 1 },
+        vestal: { smoke: 2, oil: 2, flame: 2, oilFire: 1 },
+        oklahoma: { smoke: 2, oil: 3, flame: 1 },
+        california: { smoke: 3, oil: 2, flame: 3 },
+        nevada: { smoke: 1, oil: 1, flame: 1 },
+        west_virginia: { smoke: 3, oil: 3, flame: 3 },
+        tennessee: { smoke: 1, oil: 1, flame: 1 }
+      },
+      atmosphere: { minute: 490, aaLevel: 0 }
+    };
+    const seq = drawSeq(burning);
+    const darkFills = seq.filter(([kind, style]) => kind === 'fill'
+      && typeof style === 'string' && style.startsWith('rgba(6,9,15,0.9'));
+    const quads = seq.filter(([kind]) => kind === 'quad').length;
+    const lastSmokeArc = seq.map(([kind, style], i) => [kind, style, i])
+      .filter(([kind, style]) => kind === 'arc'
+        && typeof style === 'string' && style.startsWith('rgba(6,9,15'))
+      .map(([, , i]) => i).pop();
+    // 初期表示の艦名は集約チップで出る。煙より後に描かれること
+    const arizonaLabel = seq.findIndex(([kind, t]) => kind === 'text'
+      && t.startsWith('バトルシップ・ロウ'));
+    const drawOk = darkFills.length >= 20 && quads >= 40
+      && arizonaLabel > lastSmokeArc;
+    // 炎の舌は艦首方位によらず画面上へ立つ（南西向き艦で横・下向きに
+    // ならない。監査2026-12-31）。アリゾナ単独・炎のみで先端座標を見る
+    const flameSeq = drawSeq({ shipStates: {
+        arizona: { smoke: 0, oil: 0, flame: 3 } },
+      atmosphere: { minute: 490, aaLevel: 0 } });
+    const az = ph.MOORINGS.find((m) => m.id === 'arizona');
+    const azPx = ph.geoToPixel(az.lat, az.lon, 844, 390,
+      ph.initialView(844, 390, 'air'));
+    const quadEnds = flameSeq.filter(([kind]) => kind === 'quad')
+      .map(([, , , , ex, ey]) => [ex, ey]);
+    const flameUpOk = quadEnds.length >= 20
+      && quadEnds.every(([, ey]) => ey <= azPx.y + 12)
+      && Math.min(...quadEnds.map(([, ey]) => ey)) < azPx.y - 8;
+    const withBoom = drawSeq({ ...burning, explosions: { arizona: 3 } });
+    const boomOk = withBoom.filter(([kind]) => kind === 'arc').length
+      > seq.filter(([kind]) => kind === 'arc').length;
+    // 改竄値でも例外なく描ける（拡大・縮小の両端）
+    drawSeq({ shipStates: { arizona: { smoke: 99, oil: 99, flame: 99,
+      oilFire: 99 } }, explosions: { arizona: 99, shaw: -1 },
+      atmosphere: { minute: NaN, aaLevel: 99 } });
+    const zoomCtxSeq = (() => {
+      const seq2 = [];
+      const ctx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
+        textAlign: 'left', textBaseline: 'middle', lineCap: '',
+        save() {}, restore() {}, beginPath() {}, closePath() {},
+        moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+        fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+        rect() { seq2.push(1); }, arc() {}, ellipse() {},
+        quadraticCurveTo() {}, clip() {}, setLineDash() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        strokeText() {}, fillText() {} };
+      ph.drawMap(ctx, 844, 390, { view: { scale: 8, offsetX: 0, offsetY: 0 },
+        ...burning, explosions: { arizona: 3, shaw: 2, neosho: 2 } });
+      ph.drawMap(ctx, 844, 390, { view: ph.createView(), ...burning });
+      return seq2.length > 0;
+    })();
+    return stageOk && capOk && explosionOk && pairOk && drawOk && flameUpOk && boomOk
+      && zoomCtxSeq;
   })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
