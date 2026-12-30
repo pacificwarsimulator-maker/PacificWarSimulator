@@ -244,7 +244,7 @@
     { id: 'farragut', name: 'ファラガット', kind: 'destroyer', lat: 21.3805, lon: -157.9375, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'dale', name: 'デール', kind: 'destroyer', lat: 21.3793, lon: -157.9368, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'aylwin', name: 'エイルウィン', kind: 'destroyer', lat: 21.3781, lon: -157.9361, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'monaghan', name: 'モナガン', kind: 'destroyer', lat: 21.3769, lon: -157.9354, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'monaghan', name: 'モナハン', kind: 'destroyer', lat: 21.3769, lon: -157.9354, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'selfridge', name: 'セルフリッジ', kind: 'destroyer', lat: 21.3920, lon: -157.9365, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'case', name: 'ケース', kind: 'destroyer', lat: 21.3908, lon: -157.9358, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'tucker', name: 'タッカー', kind: 'destroyer', lat: 21.3896, lon: -157.9351, headingDeg: 200, berth: 'nest', torpedoReachable: false },
@@ -377,7 +377,8 @@
       || !Number.isFinite(input.turn) || !Array.isArray(input.units)) return 0;
     const active = input.units.filter((u) => u && (
       (u.status === 'approaching' && u.attackTurn === input.turn)
-      || (u.ordnanceUsed === true && u.attackTurn === input.turn - 1))).length;
+      || (!input.aaSilencedPrevious && u.ordnanceUsed === true
+        && u.attackTurn === input.turn - 1))).length;
     if (active === 0) return 0;
     const aaFactor = Number.isFinite(input.aaFactor)
       ? Math.max(0, Math.min(1, input.aaFactor)) : 0;

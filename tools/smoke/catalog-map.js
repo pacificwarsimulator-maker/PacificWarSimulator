@@ -1564,7 +1564,7 @@ try {
       const sunkState = phs.createState();
       sunkState.ships.find((x) => x.id === 'oklahoma').status = 'sunk';
       const torp2 = sunkState.units.find((u) => u.role === 'torpedo');
-      return run() === run() && delayed.alertTurn === 2
+      return run() === run() && delayed.alertTurn === 3
         && delayed.units.filter((u) => u.wave === 1).every((u) => u.attackTurn <= 11)
         && phs.issueOrder(sunkState, torp2.id, { targetId: 'oklahoma' }).ok === false;
     })());
@@ -1645,7 +1645,7 @@ try {
       const stB = phs.createState({ seed: 1, skipMidget: true });
       const torpB = stB.units.find((u) => u.role === 'torpedo');
       const late = phs.issueOrder(stB, torpB.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
-      return conv.ok && again.ok && torpA.attackTurn === 2
+      return conv.ok && again.ok && torpA.attackTurn === 3
         && late.ok && torpB.attackTurn === 7;
     })());
   check('真珠湾監査: 甲標的警報が未来時刻でも攻撃開始で警報が成立し、即応度が逆転しない',
@@ -1655,7 +1655,7 @@ try {
       const before = phs.readiness(st).id;
       phs.advanceTurn(st, () => 0.99);
       phs.advanceTurn(st, () => 0.99);
-      return before === 'peacetime' && st.alertTurn === 2
+      return before === 'peacetime' && st.alertTurn === 3
         && phs.minutesSinceAlert(st) >= 0;
     })());
   check('真珠湾監査: 使用不能艦は目標にできず、終了後は命令を受け付けない',
@@ -1752,7 +1752,7 @@ try {
         && entries[1].clock === '07:49頃' && entries[2].title === 'トラ・トラ・トラ'
         && entries[2].message.includes('奇襲に成功せり')
         && entries[3].clock === '07:58頃' && entries[3].message.includes('THIS IS NO DRILL')
-        && st.alertTurn === 2 // 米軍警報で二重に上げない（警報成立は第2ターンのまま）
+        && st.alertTurn === 3 // 米軍警報で二重に上げない（警報成立は第3ターンのまま）
         && refire === undefined && st.rngState === rngBefore
         && st.log.filter((e) => e.type === 'signal_event').length === 4;
     })());
@@ -1796,9 +1796,9 @@ try {
       const mk = (withKgmb) => {
         const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
         if (!withKgmb) delete st.events.kgmb;
-        st.turn = 2;
+        st.turn = 3;
         const unit = st.units.find((u) => u.wave === 1 && u.role === 'torpedo');
-        unit.status = 'approaching'; unit.attackTurn = 2;
+        unit.status = 'approaching'; unit.attackTurn = 3;
         return { st, unit };
       };
       // 命中閾値0.48と0.48*1.02の間に入るロールで差が出る
@@ -1818,8 +1818,9 @@ try {
       empty.turn = 5; empty.events = {}; empty.log = [];
       const validEmpty = phs.validateState(empty);
       phs.advanceTurn(empty, () => 0.99);
-      const noRefire = empty.log.filter((e) => e.type === 'signal_event').length === 0
-        && Object.keys(empty.events).length === 5
+      const noRefire = empty.log.filter((e) => e.type === 'signal_event')
+          .every((e) => e.eventId === 'b17_arrival')
+        && Object.keys(empty.events).length === 7
         && empty.events.tora_signal.title === '奇襲ならず';
       // 未来イベントの先行記録は落とし、時期が来たら通常発火する
       const future = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
@@ -1854,7 +1855,7 @@ try {
       const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
       phs.advanceTurn(st, () => 0.99); // 第2ターン
       phs.advanceTurn(st, () => 0.99); // 第3ターン
-      const notYet = !st.events.emergency_broadcast && st.alertTurn === 2;
+      const notYet = !st.events.emergency_broadcast && st.alertTurn === 3;
       phs.advanceTurn(st, () => 0.99); // 第4ターン（08:00〜08:05、08:04頃の放送）
       const entry = st.log.find((e) => e.eventId === 'emergency_broadcast');
       const rngBefore = st.rngState;
@@ -1868,7 +1869,7 @@ try {
         && entry.message.includes('市民は道路に出ず')
         && entry.message.includes('砲員配置中')
         && !/\d\.\d/.test(entry.message)
-        && st.alertTurn === 2 // 警報成立は第2ターンのまま（二重上昇なし）
+        && st.alertTurn === 3 // 警報成立は第3ターンのまま（二重上昇なし）
         && st.log.filter((e) => e.eventId === 'emergency_broadcast').length === 1
         && st.rngState === rngBefore && guardOk;
     })());
@@ -1880,7 +1881,7 @@ try {
       const epi = noThird.log.find((e) => e.eventId === 'governor_declaration');
       const epiOk = epi && epi.clock === '11:15頃' && epi.message.includes('その後')
         && epi.message.includes('戒厳令')
-        && noThird.log.filter((e) => e.type === 'signal_event').length === 6;
+        && ['kgmb','to_signal','tora_signal','air_raid_message','emergency_broadcast','governor_declaration'].every((id) => noThird.events[id]);
       const savedEpi = JSON.parse(JSON.stringify(noThird));
       const epiSaveOk = phs.validateState(savedEpi)
         && savedEpi.log.filter((e) => e.eventId === 'governor_declaration').length === 1
@@ -1889,7 +1890,7 @@ try {
       delete oldEpi.events;
       oldEpi.log = oldEpi.log.filter((e) => e.type !== 'signal_event');
       const oldEpiOk = phs.validateState(oldEpi)
-        && Object.keys(oldEpi.events).length === 6
+        && ['kgmb','to_signal','tora_signal','air_raid_message','emergency_broadcast','governor_declaration'].every((id) => oldEpi.events[id])
         && oldEpi.log.filter((e) => e.type === 'signal_event').length === 0;
       const third = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
       third.turn = 18;
@@ -2111,6 +2112,151 @@ try {
       const dockOk = ship(dock, 'pennsylvania').drydockFireDamage === 0.7;
       return earlyOk && futureOk && dupOk && noPostSunk && fireCapOk
         && evidenceOk && thirdOk && dockOk;
+    })());
+  // 攻撃開始07:55寄せ・08:00前対空不可・到着イベント11/12・10/13/14（2026-12-30）
+  check('真珠湾攻撃時刻: 第1波攻撃開始は07:55で変更期限は第2ターン、08:00前は警戒なしで対空不可',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      const wave1 = st.units.filter((u) => u.wave === 1);
+      const startOk = phs.ATTACK_START_TURN === 3 && phs.clockForTurn(3) === '07:55'
+        && wave1.every((u) => u.attackTurn >= 3 && u.attackTurn <= 8)
+        && phs.ORDER_DEADLINE_TURNS[1] === 2;
+      // 警戒なし: 第3ターン（07:55〜08:00）の攻撃で対空損失なし
+      st.turn = 3;
+      const unit = wave1.find((u) => u.role === 'torpedo');
+      unit.status = 'approaching'; unit.attackTurn = 3;
+      const silenced = phs.aaSilenced(st);
+      const res = phs.resolveAttack(st, unit, () => 0);
+      const noLoss = silenced && res.aaSilenced === true
+        && res.japaneseLost === 0 && res.japaneseDamaged === 0;
+      // 警報先行（オパナ）: 08:00前でも対空射撃可
+      const alerted = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'opana' });
+      alerted.turn = 3;
+      const unit2 = alerted.units.find((u) => u.wave === 1 && u.role === 'torpedo');
+      unit2.status = 'approaching'; unit2.attackTurn = 3;
+      const res2 = phs.resolveAttack(alerted, unit2, () => 0);
+      const alertedOk = !phs.aaSilenced(alerted) && res2.aaSilenced === false
+        && res2.japaneseLost > 0;
+      // 08:00以降（第4ターン）は警戒なしでも対空射撃可
+      const after = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      after.turn = 4; after.alertTurn = 3;
+      const afterOk = !phs.aaSilenced(after);
+      return startOk && noLoss && alertedOk && afterOk;
+    })());
+  check('真珠湾到着イベント: B-17は誤射損傷のみで着陸後ヒッカム駐機へ、SBDは誤射撃墜あり',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      const hickam = st.airfields.find((a) => a.id === 'hickam');
+      const parkedBefore = hickam.parked;
+      const initialBefore = hickam.initialParked;
+      st.turn = 5; st.alertTurn = 3;
+      // 全ロール0で誤射損傷が最大化しても撃墜はなく、損傷機は遅延着陸する
+      const entry = phs.resolveB17Arrival(st, () => 0);
+      const arrivalOk = entry && st.b17Arrival.damaged === 12
+        && st.b17Arrival.landed === 0 && hickam.parked === parkedBefore
+        && entry.message.includes('撃墜された機はない');
+      st.turn = 7;
+      phs.advanceTurn(st, () => 0.99);
+      const delayedOk = st.b17Arrival.delayedPending === 0
+        && st.b17Arrival.landed === 12 && hickam.initialParked === initialBefore + 12;
+      const refire = phs.resolveB17Arrival(st, () => 0);
+      // SBD先行組: 警戒なし08:00前は誤射なし（日本軍機による喪失はあり得る）
+      const sbd = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      sbd.turn = 3;
+      phs.resolveSbdGroup(sbd, 'sbd_arrival_early', () => 0);
+      const earlyOk = sbd.sbdArrival.lostFriendly === 0
+        && sbd.log.find((e) => e.eventId === 'sbd_arrival_early')
+          .message.includes('誤射はなかった');
+      // SBD本隊: 対空本格化後は誤射撃墜が起きる
+      sbd.turn = 7; sbd.alertTurn = 3;
+      phs.resolveSbdGroup(sbd, 'sbd_arrival_main', () => 0);
+      const mainOk = sbd.sbdArrival.lostFriendly > 0;
+      // セーブ往復で再発火しない
+      const saved = JSON.parse(JSON.stringify(sbd));
+      const saveOk = phs.validateState(saved)
+        && phs.resolveSbdGroup(saved, 'sbd_arrival_main', () => 0) === null
+        && saved.log.filter((e) => e.eventId === 'sbd_arrival_main').length === 1;
+      return arrivalOk && delayedOk && refire === null && earlyOk && mainOk && saveOk;
+    })());
+  check('真珠湾イベント10/13/14: ハレイワ発進・モナハン体当たり・酒巻捕虜エピローグ',
+    (() => {
+      // ハレイワ: 発進機が残ればイベント、破壊済みなら起きない
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      const haleiwa = st.airfields.find((a) => a.id === 'haleiwa');
+      haleiwa.scrambled = 4; st.turn = 7;
+      const scramble = phs.checkHaleiwaScramble(st);
+      const scrambleOk = scramble && scramble.message.includes('テイラー少尉とウェルチ少尉')
+        && phs.checkHaleiwaScramble(st) === null;
+      const destroyed = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      destroyed.airfields.find((a) => a.id === 'haleiwa').parked = 0;
+      const destroyedOk = phs.checkHaleiwaScramble(destroyed) === null;
+      // モナハン: 湾内深くの甲標的が08:40以降に残れば体当たりで撃沈
+      const mon = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      mon.turn = 12;
+      const m = mon.midgets[0];
+      m.enteredHarbor = true; m.status = 'inside'; m.lat = 21.36; m.lon = -157.96;
+      const ram = phs.checkMonaghanRam(mon, () => 0);
+      const ramOk = ram && m.status === 'sunk'
+        && ram.message.includes('モナハンが体当たり')
+        && phs.checkMonaghanRam(mon, () => 0) === null;
+      const shallow = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      shallow.turn = 12;
+      shallow.midgets[0].enteredHarbor = false;
+      shallow.midgets[0].lat = 21.30;
+      const shallowOk = phs.checkMonaghanRam(shallow, () => 0) === null;
+      // 酒巻: 座礁した甲標的がある場合だけ終了後エピローグ
+      const epi = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      epi.midgets[4].status = 'stranded'; // 伊24甲標的
+      const notYet = phs.checkSakamakiCapture(epi) === null;
+      epi.finished = true; epi.turn = phs.FULL_TURNS;
+      const capture = phs.checkSakamakiCapture(epi);
+      const captureOk = notYet && capture
+        && capture.message.includes('酒巻和男少尉')
+        && phs.checkSakamakiCapture(epi) === null;
+      const noStrand = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      noStrand.finished = true; noStrand.turn = phs.FULL_TURNS;
+      const noStrandOk = phs.checkSakamakiCapture(noStrand) === null;
+      return scrambleOk && destroyedOk && ramOk && shallowOk && captureOk && noStrandOk;
+    })());
+  check('真珠湾監査: 変更期限内の命令・到着イベントのセーブ境界・モナハン健在・合計上限',
+    (() => {
+      // 第1波は第2ターン（変更期限）でも命令変更できる
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      phs.advanceTurn(st, () => 0.99); // 第2ターンへ
+      const unit = st.units.find((u) => u.wave === 1 && u.role === 'torpedo');
+      const orderOk = st.turn === 2 && unit.status === 'reserve'
+        && phs.issueOrder(st, unit.id, { targetId: 'oklahoma' }).ok === true;
+      // 到着イベント解決ターン開始時点のセーブ／ロードで消えない
+      const b17 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      b17.turn = 5; b17.alertTurn = 3;
+      const b17Saved = JSON.parse(JSON.stringify(b17));
+      const b17LoadOk = phs.validateState(b17Saved)
+        && !b17Saved.events.b17_arrival && b17Saved.b17Arrival === null;
+      phs.advanceTurn(b17Saved, () => 0.99);
+      const b17FireOk = Boolean(b17Saved.events.b17_arrival)
+        && b17Saved.b17Arrival.landed + b17Saved.b17Arrival.delayedPending === 12;
+      // 改竄した到着記録の合計は12機を超えない
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 8; tampered.alertTurn = 3;
+      tampered.b17Arrival = { damaged: 12, delayedPending: 12, landed: 12 };
+      const tamperOk = phs.validateState(tampered)
+        && tampered.b17Arrival.landed + tampered.b17Arrival.delayedPending <= 12;
+      // 沈んだモナハンは体当たりしない
+      const mon = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      mon.turn = 12;
+      const mship = mon.ships.find((x) => x.id === 'monaghan');
+      mship.status = 'sunk'; mship.damage = mship.sinkThreshold;
+      mon.midgets[0].enteredHarbor = true; mon.midgets[0].status = 'inside';
+      mon.midgets[0].lat = 21.36;
+      const monOk = phs.checkMonaghanRam(mon, () => 0) === null
+        && mship.name === 'モナハン';
+      // 伊24以外・時間跳躍で座礁した甲標的では酒巻エピローグは出ない
+      const epi = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      epi.finished = true; epi.turn = phs.FULL_TURNS;
+      epi.midgets[0].status = 'stranded';
+      epi.midgets[4].status = 'stranded'; epi.midgets[4].jumpStranded = true;
+      const epiOk = phs.checkSakamakiCapture(epi) === null;
+      return orderOk && b17LoadOk && b17FireOk && tamperOk && monOk && epiOk;
     })());
   check('真珠湾残課題: 第3波は決定時刻内だけ選べ、実施時は13:00攻撃へ延長される',
     (() => {
@@ -2423,7 +2569,7 @@ try {
         .filter((t) => t >= 3 && t <= 13).map((t) => levels[t]);
       const wave2 = Object.keys(levels).map(Number)
         .filter((t) => t >= 15).map((t) => levels[t]);
-      return levels[1] === 0 && levels[2] === 1
+      return levels[1] === 0 && levels[2] === 0 && levels[3] === 1
         && Math.max(...wave1) >= 2 && levels[14] === 0
         && Math.max(...wave2) === 3
         && ph.coarseAaLevel({ phase: st.phase, finished: true,

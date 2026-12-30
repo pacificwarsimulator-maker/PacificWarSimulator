@@ -469,3 +469,7 @@
 - [pearl-harbor-emergency-events-implementation-2026-12-30.md](pearl-harbor-emergency-events-implementation-2026-12-30.md)
 - [pearl-harbor-damage-events-implementation-2026-12-30.md](pearl-harbor-damage-events-implementation-2026-12-30.md)
 - [pearl-harbor-emergency-damage-events-audit-2026-12-30.md](pearl-harbor-emergency-damage-events-audit-2026-12-30.md)
+- [pearl-harbor-b17-sbd-friendly-fire-investigation-2026-12-30.md](pearl-harbor-b17-sbd-friendly-fire-investigation-2026-12-30.md)
+- [pearl-harbor-attack-timing-b17-sbd-implementation-2026-12-30.md](pearl-harbor-attack-timing-b17-sbd-implementation-2026-12-30.md)
+- [pearl-harbor-events-10-13-14-implementation-2026-12-30.md](pearl-harbor-events-10-13-14-implementation-2026-12-30.md)
+- [pearl-harbor-timing-events-audit-2026-12-30.md](pearl-harbor-timing-events-audit-2026-12-30.md)

@@ -8,7 +8,12 @@
   const TURN_MINUTES = 5;
   const START_MINUTE = 7 * 60 + 45; // 07:45 接近開始
   const FULL_TURNS = 27; // 07:45〜10:00
-  const ATTACK_START_TURN = 2; // 07:50〜07:55（第1波攻撃開始）
+  const ATTACK_START_TURN = 3; // 07:55〜08:00（第1波攻撃開始。史実の攻撃開始07:55頃へ寄せた）
+  // 08:00より前の攻撃枠は第3ターン（07:55〜08:00）だけ。警戒態勢でない間は
+  // 米軍対空射撃不可（砲員配置が間に合わない。最初の撃墜は07:58〜08:02頃）
+  const AA_SILENCE_END_TURN = 4; // 第4ターン開始＝08:00
+  // 計画変更期限（攻撃開始の1ターン前を第1波の期限とする従来の関係を維持）
+  const ORDER_DEADLINE_TURNS = Object.freeze({ 1: 2, 2: 11, 3: FULL_TURNS });
   const WAVE2_ENTRY_TURN = 14; // 08:50〜08:55（第2波到達）
   // 第3波（史実では未実施の条件付き選択肢）。第2波攻撃中に発進を決めると、
   // 再武装・再発進の時間跳躍を挟んで13:00から午後の攻撃として解決する。
@@ -50,10 +55,12 @@
     turnMinutes: TURN_MINUTES,
     // 警報到達からの米軍即応度。史実は艦艇対空が2〜5分で一部開始、
     // 10〜20分で密度上昇、第2波までにほぼ戦闘配置完了。
+    // 攻撃開始07:55寄せで警報成立が1ターン遅れる分、部分戦闘配置・
+    // 戦闘配置完了へ届く時刻が従来とほぼ同じになるよう刻みを較正した
     readinessStages: Object.freeze([
       Object.freeze({ id: 'surprise', name: '奇襲直後', maxMinutes: 5, aaFactor: 0.15 }),
-      Object.freeze({ id: 'manning', name: '砲員配置中', maxMinutes: 20, aaFactor: 0.45 }),
-      Object.freeze({ id: 'partial', name: '部分戦闘配置', maxMinutes: 55, aaFactor: 0.75 }),
+      Object.freeze({ id: 'manning', name: '砲員配置中', maxMinutes: 15, aaFactor: 0.45 }),
+      Object.freeze({ id: 'partial', name: '部分戦闘配置', maxMinutes: 50, aaFactor: 0.75 }),
       Object.freeze({ id: 'full', name: '戦闘配置完了', maxMinutes: Infinity, aaFactor: 1 })
     ]),
     fighterScrambleMinutes: 30, // 米戦闘機が少数介入し始める目安
@@ -74,8 +81,30 @@
     tora_signal: Object.freeze({ clock: '07:53頃', title: 'トラ・トラ・トラ' }),
     air_raid_message: Object.freeze({ clock: '07:58頃', title: '真珠湾空襲さる。演習にあらず' }),
     emergency_broadcast: Object.freeze({ clock: '08:04頃', title: '緊急放送——全軍人帰隊せよ' }),
-    governor_declaration: Object.freeze({ clock: '11:15頃', title: '知事の緊急事態宣言' })
+    governor_declaration: Object.freeze({ clock: '11:15頃', title: '知事の緊急事態宣言' }),
+    // 独自イベント11・12（到着機）と10・13・14。発火は専用関数が行い、
+    // ここは題名・代表時刻の正本として使う（記録:
+    // docs/pearl-harbor-attack-timing-b17-sbd-implementation-2026-12-30.md
+    // docs/pearl-harbor-events-10-13-14-implementation-2026-12-30.md）
+    sbd_arrival_early: Object.freeze({ clock: '07:55頃', title: 'エンタープライズの偵察機' }),
+    b17_arrival: Object.freeze({ clock: '08:05頃', title: '本土から飛来したB-17' }),
+    sbd_arrival_main: Object.freeze({ clock: '08:15頃', title: 'エンタープライズの偵察機（続報）' }),
+    sbd_arrival_late: Object.freeze({ clock: '08:30頃', title: 'エンタープライズの偵察機（続報）' }),
+    haleiwa_scramble: Object.freeze({ clock: '08:15頃', title: 'ハレイワからP-40発進' }),
+    monaghan_ram: Object.freeze({ clock: '08:43頃', title: 'モナハン、甲標的に体当たり' }),
+    sakamaki_capture: Object.freeze({ clock: '12月8日', title: '酒巻少尉、捕虜に' })
   });
+  // 到着イベントの解決ターン（枠の開始時刻）。SBDは史実のばらばら到着を
+  // 3組（2機・8機・8機）に分け、08:00前の先行組は対空不可条件の対象になる
+  const ARRIVAL_EVENT_TURNS = Object.freeze({
+    sbd_arrival_early: 3, b17_arrival: 5, sbd_arrival_main: 7, sbd_arrival_late: 10
+  });
+  const SBD_GROUP_SIZES = Object.freeze({
+    sbd_arrival_early: 2, sbd_arrival_main: 8, sbd_arrival_late: 8
+  });
+  const B17_COUNT = 12;
+  const B17_DELAYED_LANDING_TURN = 7; // 08:25〜08:30（損傷機の遅延着陸。史実は全機08:20頃までに着陸）
+  const MONAGHAN_TURN = 12; // 08:40〜08:45（史実08:43頃）
   // KGMB等の通常放送による方位確認の補正（第1波の攻撃精度のみ、相対+2%）
   const KGMB_ACCURACY_FACTOR = 1.02;
   // 知事の緊急事態宣言（第3波到着前）による警戒一段上げの補正
@@ -87,8 +116,17 @@
   // 終了後エピローグでのみ発火する（fireSignalEvent 側で判定する）
   const SIGNAL_EVENT_MIN_TURN = Object.freeze({
     kgmb: 1, to_signal: 1, tora_signal: 2, air_raid_message: 3,
-    emergency_broadcast: 4, governor_declaration: WAVE3_ENTRY_TURN
+    emergency_broadcast: 4, governor_declaration: WAVE3_ENTRY_TURN,
+    sbd_arrival_early: ARRIVAL_EVENT_TURNS.sbd_arrival_early,
+    b17_arrival: ARRIVAL_EVENT_TURNS.b17_arrival,
+    sbd_arrival_main: ARRIVAL_EVENT_TURNS.sbd_arrival_main,
+    sbd_arrival_late: ARRIVAL_EVENT_TURNS.sbd_arrival_late,
+    haleiwa_scramble: 1, monaghan_ram: MONAGHAN_TURN,
+    sakamaki_capture: FULL_TURNS
   });
+  // fireSignalEvent で直接発火できる信号・通信イベント（到着・条件イベントは専用関数）
+  const DIRECT_SIGNAL_IDS = Object.freeze(['kgmb', 'to_signal', 'tora_signal',
+    'air_raid_message', 'emergency_broadcast', 'governor_declaration']);
 
   // 独自イベント（条件発火の被害イベント5〜9）。戦況条件で一度だけ発火し、
   // バナー＋戦況報告へ残す。乱数は攻撃解決の乱数列だけを使い、表示や
@@ -353,12 +391,12 @@
           damaged: 0, lost: 0, loadout: group.wave === 2 && group.role === 'level'
             ? 'level_bomb' : ROLE_INFO[group.role].loadout,
           status: 'reserve', // reserve→approaching→attacking→returning→returned
-          entryTurn: group.wave === 1 ? 1 : WAVE2_ENTRY_TURN,
+          entryTurn: group.wave === 1 ? ORDER_DEADLINE_TURNS[1] : WAVE2_ENTRY_TURN,
           entryId, lat: entry.lat, lon: entry.lon,
           targetId: null, attackTurn: null, ordnanceUsed: false, loiterTurns: 0
         };
         // 攻撃順序を分散させる（全中隊が同ターンに一斉解決しない）。
-        // 第1波は07:50〜08:20頃、第2波は08:50〜09:35頃に攻撃が集中する。
+        // 第1波は07:55〜08:25頃、第2波は08:50〜09:35頃に攻撃が集中する。
         const windowStart = group.wave === 1 ? ATTACK_START_TURN : WAVE2_ENTRY_TURN;
         const spread = group.wave === 1 ? 6 : 9;
         unit.attackTurn = windowStart + (indexInRole % spread);
@@ -435,6 +473,9 @@
       // 単発の発覚では警報は成立せず、蓄積か湾内雷撃命中で初めて波及する。
       reportScore: 0, preAlertMinute: skipMidget ? warningAlertMinute : null,
       events: {}, // 独自イベントの発火済み記録（旧セーブは validateState で補う）
+      // 到着イベントの結果（得点には直接響かせない。B-17は着陸後に駐機へ加わる）
+      b17Arrival: null, // { damaged, delayed, landed }
+      sbdArrival: null, // { arrived, lostFriendly, lostJapanese, damaged }
       units, ships, airfields, facilities, midgets, log: [],
       stats: { torpedoLaunched: 0, torpedoHits: 0, bombHits: 0, japaneseLost: 0, japaneseDamaged: 0,
         midgetDetected: 0, midgetSunk: 0, midgetEntered: 0,
@@ -486,11 +527,156 @@
   const minutesSinceAlert = (state) => (state.alertTurn == null || state.turn < state.alertTurn
     ? null : (state.turn - state.alertTurn) * TURN_MINUTES);
   const readiness = (state) => readinessForMinutes(minutesSinceAlert(state));
+  // 08:00前対空不可: 警戒態勢でない（平時配置／奇襲直後）間は、砲員配置が
+  // 間に合わず米軍対空射撃は始まらない。警報が先行して「砲員配置中」以上に
+  // なっていれば08:00前でも対空射撃可（オパナ・ウォード・甲標的発覚分岐）。
+  const aaSilenced = (state) => Boolean(state) && state.phase === 'air'
+    && state.turn < AA_SILENCE_END_TURN
+    && ['peacetime', 'surprise'].includes(readiness(state).id);
+
+  // 到着・条件イベントの共通記録（バナー＋戦況報告、一度だけ）。
+  function recordNarrativeEvent(state, eventId, message, clock) {
+    if (!state || state.phase !== 'air' || !Object.hasOwn(SIGNAL_EVENTS, eventId)) return null;
+    if (!state.events || typeof state.events !== 'object'
+      || Array.isArray(state.events)) state.events = {};
+    if (state.events[eventId]) return null;
+    const entry = { type: 'signal_event', eventId,
+      clock: clock || SIGNAL_EVENTS[eventId].clock,
+      title: SIGNAL_EVENTS[eventId].title, message };
+    state.events[eventId] = { clock: entry.clock, title: entry.title };
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push(entry);
+    return entry;
+  }
+  // 候補11 B-17到着（08:05頃）。誤射は損傷・着陸遅延のみで撃墜なし。
+  // 着陸後はヒッカム駐機へ加わり、その後の攻撃で被害を受ける対象になる。
+  function resolveB17Arrival(state, rng) {
+    if (!state || state.phase !== 'air' || state.finished
+      || state.turn < ARRIVAL_EVENT_TURNS.b17_arrival
+      || (state.events && state.events.b17_arrival)) return null;
+    const ready = readiness(state);
+    const damagedP = 0.05 + 0.12 * ready.aaFactor;
+    let damaged = 0;
+    for (let i = 0; i < B17_COUNT; i++) if (rng() < damagedP) damaged++;
+    const landed = B17_COUNT - damaged;
+    const hickam = findAirfield(state, 'hickam');
+    if (hickam && landed > 0) {
+      hickam.parked += landed;
+      hickam.initialParked += landed;
+    }
+    state.b17Arrival = { damaged, delayedPending: damaged, landed };
+    return recordNarrativeEvent(state, 'b17_arrival',
+      '本土から飛来したB-17 12機が、弾薬も積まず丸腰のまま攻撃の最中にヒッカムへ着陸を試みている。'
+      + (damaged > 0
+        ? `味方と分からない米軍対空砲火を浴びて${damaged}機が損傷し、着陸が遅れている。撃墜された機はない`
+        : '米軍対空砲火を浴びながらも全機が着陸した'));
+  }
+  function resolveB17DelayedLanding(state) {
+    const arrival = state && state.b17Arrival;
+    if (!state || state.phase !== 'air' || state.finished || !arrival
+      || !(arrival.delayedPending > 0)
+      || state.turn < B17_DELAYED_LANDING_TURN) return null;
+    const count = arrival.delayedPending;
+    arrival.delayedPending = 0;
+    arrival.landed = (arrival.landed || 0) + count;
+    const hickam = findAirfield(state, 'hickam');
+    if (hickam) { hickam.parked += count; hickam.initialParked += count; }
+    const entry = { type: 'b17_delayed_landing', clock: state.clock,
+      message: `損傷して着陸が遅れていたB-17 ${count}機もヒッカムへ着陸した` };
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push(entry);
+    return entry;
+  }
+  // 候補12 エンタープライズSBD。誤射撃墜あり（期待約1機）、日本軍機による
+  // 撃墜分も含める。得点には響かせない。08:00前の先行組は、警戒態勢でない
+  // 間は米軍対空砲火自体が始まっていないため誤射は起きない。
+  function resolveSbdGroup(state, eventId, rng) {
+    if (!state || state.phase !== 'air' || state.finished
+      || !Object.hasOwn(SBD_GROUP_SIZES, eventId)
+      || state.turn < ARRIVAL_EVENT_TURNS[eventId]
+      || (state.events && state.events[eventId])) return null;
+    const count = SBD_GROUP_SIZES[eventId];
+    const ready = readiness(state);
+    const silenced = aaSilenced(state);
+    const friendlyP = silenced ? 0 : 0.02 + 0.04 * ready.aaFactor;
+    const fighterPresence = state.units.some((u) => u.wave <= 2 && u.role === 'fighter'
+      && u.attackTurn >= state.turn - 3 && u.attackTurn <= state.turn + 2);
+    const japaneseP = fighterPresence ? 0.28 : 0.12;
+    const damagedP = 0.08 + 0.06 * ready.aaFactor;
+    let lostFriendly = 0; let lostJapanese = 0; let damaged = 0;
+    for (let i = 0; i < count; i++) {
+      const roll = rng();
+      if (roll < friendlyP) lostFriendly++;
+      else if (roll < friendlyP + japaneseP) lostJapanese++;
+      else if (roll < friendlyP + japaneseP + damagedP) damaged++;
+    }
+    const arrived = count - lostFriendly - lostJapanese;
+    const total = state.sbdArrival && typeof state.sbdArrival === 'object'
+      ? state.sbdArrival : { arrived: 0, lostFriendly: 0, lostJapanese: 0, damaged: 0 };
+    total.arrived += arrived;
+    total.lostFriendly += lostFriendly;
+    total.lostJapanese += lostJapanese;
+    total.damaged += damaged;
+    state.sbdArrival = total;
+    const parts = [];
+    if (lostJapanese > 0) parts.push(`日本軍機に${lostJapanese}機が撃墜された`);
+    if (lostFriendly > 0) parts.push(`味方と分からない米軍対空砲火の誤射で${lostFriendly}機が失われた`);
+    if (silenced) parts.push('米軍対空砲火はまだ始まっておらず、誤射はなかった');
+    return recordNarrativeEvent(state, eventId,
+      `エンタープライズから発進したSBD偵察機${count}機がフォード島へ到着しつつある。`
+      + (parts.length ? `${parts.join('。')}。` : '')
+      + `${arrived}機が着陸した`
+      + (damaged > 0 ? `（うち${damaged}機は損傷）` : ''));
+  }
+  // 独自イベント10 ハレイワからのP-40発進。迎撃効果は既存の戦闘機発進
+  // （scrambled→迎撃係数）へ接続済みで、ここでは二重に強くしない。
+  // ハレイワ駐機が先に破壊されて発進機が残らなければイベントは起きない。
+  function checkHaleiwaScramble(state) {
+    // 史実の第1回出撃は08:15頃（第7ターン）。警報分岐で発進準備が
+    // 早まっても、人物名付きイベントはその時刻より前に出さない（監査2026-12-30）
+    if (!state || state.phase !== 'air' || state.finished || state.turn < 7
+      || (state.events && state.events.haleiwa_scramble)) return null;
+    const haleiwa = findAirfield(state, 'haleiwa');
+    if (!haleiwa || !(haleiwa.scrambled > 0)) return null;
+    const who = haleiwa.scrambled >= 2
+      ? 'テイラー少尉とウェルチ少尉らがP-40で' : 'P-40が';
+    return recordNarrativeEvent(state, 'haleiwa_scramble',
+      `ハレイワ飛行場から${who}発進した。迎撃に加わっている`);
+  }
+  // 独自イベント13 モナハンと甲標的。湾内深く入った甲標的が08:40以降も
+  // 残っていた場合、モナハンが体当たり・爆雷で撃沈を試みる。
+  function checkMonaghanRam(state, rng) {
+    if (!state || state.phase !== 'air' || state.finished
+      || state.turn < MONAGHAN_TURN
+      || (state.events && state.events.monaghan_ram)) return null;
+    const monaghan = findShip(state, 'monaghan');
+    if (!monaghan || ['sunk', 'capsized', 'disabled', 'escaped'].includes(monaghan.status)) return null;
+    const target = (state.midgets || []).find((m) => m.enteredHarbor
+      && m.lat >= 21.345 && ['inside', 'escaping'].includes(m.status));
+    if (!target) return null;
+    if (rng() >= 0.65) return null; // 回避されれば次のターンに再試行
+    target.status = 'sunk';
+    state.stats.midgetSunk++;
+    return recordNarrativeEvent(state, 'monaghan_ram',
+      `湾内深く侵入していた${target.name}へ駆逐艦モナハンが体当たりし、`
+      + '爆雷攻撃で撃沈した', `${state.clock}頃`);
+  }
+  // 独自イベント14 酒巻少尉の捕虜。座礁・行動不能の甲標的がある場合の
+  // 終了後エピローグ（得点には響かせない）。
+  function checkSakamakiCapture(state) {
+    if (!state || state.phase !== 'air' || !state.finished
+      || (state.events && state.events.sakamaki_capture)) return null;
+    if (!(state.midgets || []).some((m) => m.mother === '伊24'
+      && m.status === 'stranded' && !m.jumpStranded)) return null;
+    return recordNarrativeEvent(state, 'sakamaki_capture',
+      '座礁した甲標的の乗員、酒巻和男少尉はオアフ島東岸で米軍の捕虜となった。'
+      + '米軍にとって最初の捕虜である');
+  }
 
   // 独自イベント1〜6の発火。一度だけ発火し、戦況報告（log）へ残す。
   // 即応度は段階語だけを示し、正確な内部値（aaFactor）は出さない。
   function fireSignalEvent(state, eventId) {
-    if (!state || !Object.hasOwn(SIGNAL_EVENTS, eventId)) return null;
+    if (!state || !DIRECT_SIGNAL_IDS.includes(eventId)) return null;
     // 局面・時期外の直接呼び出しでは発火させない（甲標的序盤に米軍警報が
     // 出て警報成立が前倒しになる等。監査2026-12-30）。
     // 知事宣言だけは、第3波進入直前か、第3波未実施時の終了後
@@ -735,7 +921,7 @@
     const unit = findUnit(state, unitId);
     if (!unit) return { ok: false, reason: '部隊が見つかりません' };
     if (unit.status !== 'reserve') return { ok: false, reason: '進入後は目標・兵装を変更できません' };
-    const orderDeadline = unit.wave === 1 ? 1 : unit.wave === 2 ? 11 : FULL_TURNS;
+    const orderDeadline = ORDER_DEADLINE_TURNS[unit.wave] || FULL_TURNS;
     if (state.turn > orderDeadline) {
       return { ok: false, reason: '攻撃計画の変更期限を過ぎています' };
     }
@@ -982,9 +1168,12 @@
     const governorFactor = unit.wave === 3 && state.thirdWaveLaunched
       && state.turn >= WAVE3_ENTRY_TURN && state.events
       && state.events.governor_declaration ? GOVERNOR_AA_FACTOR : 1;
-    const lossP = clamp((0.018 + ready.aaFactor * 0.12) * targetAa * roleExposure
+    // 08:00前対空不可: 警戒態勢でない間は対空射撃による撃墜・損傷なし
+    const silenced = aaSilenced(state);
+    result.aaSilenced = silenced;
+    const lossP = silenced ? 0 : clamp((0.018 + ready.aaFactor * 0.12) * targetAa * roleExposure
       * interceptorFactor * congestionLoss * governorFactor, 0, 0.35);
-    const damageP = clamp(lossP * 2.4, 0, 0.45);
+    const damageP = silenced ? 0 : clamp(lossP * 2.4, 0, 0.45);
     for (let i = 0; i < unit.aircraft; i++) {
       const roll = rng();
       if (roll < lossP) result.japaneseLost++;
@@ -1301,6 +1490,14 @@
     // 甲標的序盤に転覆条件へ達していた場合の取りこぼし防止
     checkCapsize(state, findShip(state, 'oklahoma'));
     checkCapsize(state, findShip(state, 'utah'));
+    // 到着イベント（SBD先行組07:55頃、B-17 08:05頃、SBD続報）と
+    // モナハンの体当たり（08:40以降、湾内深くの甲標的が対象）
+    resolveSbdGroup(state, 'sbd_arrival_early', random);
+    resolveB17Arrival(state, random);
+    resolveSbdGroup(state, 'sbd_arrival_main', random);
+    resolveB17DelayedLanding(state);
+    resolveSbdGroup(state, 'sbd_arrival_late', random);
+    checkMonaghanRam(state, random);
     // 湾内に残る甲標的は航空攻撃中も行動を続ける（探知は警報で強まる）。
     resolveMidgets(state, random);
     // 進入と攻撃
@@ -1346,6 +1543,8 @@
         }
       }
     }
+    // ハレイワP-40発進イベント（迎撃効果は上記の発進機数へ接続済み）
+    checkHaleiwaScramble(state);
     // 乾ドック延焼の火源は消火処理前の状態で判定する（火災20ちょうど対策）
     const drydockSourceIds = ['cassin', 'downes']
       .filter((id) => { const s = findShip(state, id);
@@ -1411,6 +1610,8 @@
       // 第3波未実施時は、知事の緊急事態宣言（史実11:15頃）を
       // 終了後のエピローグとして戦況報告へ残す（戦闘効果なし）
       if (!state.thirdWaveLaunched) fireSignalEvent(state, 'governor_declaration');
+      // 酒巻少尉の捕虜（座礁した甲標的がある場合のエピローグ）
+      checkSakamakiCapture(state);
     } else {
       state.turn++;
       state.clock = clockForTurn(state.turn);
@@ -1437,7 +1638,9 @@
           }
         });
         (state.midgets || []).forEach((m) => {
-          if (['infiltrating', 'inside'].includes(m.status)) m.status = 'stranded';
+          if (['infiltrating', 'inside'].includes(m.status)) {
+            m.status = 'stranded'; m.jumpStranded = true;
+          }
         });
         state.log.push({ type: 'third_wave_entry', clock: state.clock,
           message: '再武装した第3波がオアフ島へ接近。米軍は戦闘配置を完了している' });
@@ -1578,10 +1781,37 @@
         (state.thirdWaveLaunched && state.turn >= WAVE3_ENTRY_TURN)
         || (state.finished === true && !state.thirdWaveLaunched
           && state.turn >= FULL_TURNS));
+      // 到着イベントはターンで発火済みを推定する。条件イベント（ハレイワ発進・
+      // モナハン・酒巻）は局面の証拠がある場合だけ発火済みとして扱い、
+      // ターンだけで先行記録にしない（発火抑制防止）
+      const haleiwaRaw = (state.airfields || []).find((a) => a && a.id === 'haleiwa');
+      const conditionalEvidence = {
+        haleiwa_scramble: state.turn >= 7 && Boolean(haleiwaRaw)
+          && Number.isFinite(haleiwaRaw.scrambled) && haleiwaRaw.scrambled > 0,
+        monaghan_ram: Boolean(state.events && state.events.monaghan_ram)
+          && state.turn >= MONAGHAN_TURN
+          && (state.midgets || []).some((m) => m && m.status === 'sunk'
+            && Number.isFinite(m.lat) && m.lat >= 21.345),
+        sakamaki_capture: state.finished === true
+          && (state.midgets || []).some((m) => m && m.mother === '伊24'
+            && m.status === 'stranded' && !m.jumpStranded)
+      };
+      // 到着イベントはターン進行中に解決されるため、解決ターン開始時点の
+      // セーブ（未解決）を発火済みと推定しない。保存記録がある場合と
+      // 解決ターンを過ぎている場合だけ発火済みとする（監査2026-12-30）
+      const arrivalEvidence = (id) => Boolean(state.events && state.events[id])
+        || (id === 'b17_arrival' && state.b17Arrival
+          && typeof state.b17Arrival === 'object' && !Array.isArray(state.b17Arrival));
       const dueSignalIds = state.phase === 'air'
         ? Object.keys(SIGNAL_EVENTS)
-          .filter((id) => id === 'governor_declaration'
-            ? governorDue : state.turn >= SIGNAL_EVENT_MIN_TURN[id])
+          .filter((id) => {
+            if (id === 'governor_declaration') return governorDue;
+            if (Object.hasOwn(conditionalEvidence, id)) return conditionalEvidence[id];
+            if (Object.hasOwn(ARRIVAL_EVENT_TURNS, id)) {
+              return state.turn > ARRIVAL_EVENT_TURNS[id] || arrivalEvidence(id);
+            }
+            return state.turn >= SIGNAL_EVENT_MIN_TURN[id];
+          })
         : [];
       {
         const savedEvents = state.events && typeof state.events === 'object'
@@ -1598,7 +1828,45 @@
               : alertTurnForTitle != null && alertTurnForTitle <= 1
                 ? '奇襲ならず' : SIGNAL_EVENTS[id].title;
           }
-          normalized[id] = { clock: SIGNAL_EVENTS[id].clock, title };
+          const savedClock = savedEvents[id] && savedEvents[id].clock;
+          normalized[id] = {
+            clock: id === 'monaghan_ram'
+              && /^\d{2}:\d{2}頃?$/.test(savedClock || '')
+              ? savedClock : SIGNAL_EVENTS[id].clock,
+            title
+          };
+        }
+        // 到着イベントの結果記録。旧セーブ（記録なし）で発火時期を過ぎている
+        // 場合は発火済みとして扱い、駐機への遡及追加はしない（再発火防止）
+        const clampCount = (v, cap) => clamp(Math.floor(v) || 0, 0, cap);
+        if (state.b17Arrival && typeof state.b17Arrival === 'object'
+          && !Array.isArray(state.b17Arrival)) {
+          const damaged = clampCount(state.b17Arrival.damaged, B17_COUNT);
+          const delayedPending = Math.min(damaged,
+            clampCount(state.b17Arrival.delayedPending, B17_COUNT));
+          state.b17Arrival = {
+            damaged, delayedPending,
+            landed: Math.min(clampCount(state.b17Arrival.landed, B17_COUNT),
+              B17_COUNT - delayedPending)
+          };
+        } else {
+          state.b17Arrival = dueSignalIds.includes('b17_arrival')
+            ? { damaged: 0, delayedPending: 0, landed: 0 } : null;
+        }
+        if (state.sbdArrival && typeof state.sbdArrival === 'object'
+          && !Array.isArray(state.sbdArrival)) {
+          const lostFriendly = clampCount(state.sbdArrival.lostFriendly, 18);
+          const lostJapanese = Math.min(
+            clampCount(state.sbdArrival.lostJapanese, 18), 18 - lostFriendly);
+          const arrived = Math.min(clampCount(state.sbdArrival.arrived, 18),
+            18 - lostFriendly - lostJapanese);
+          state.sbdArrival = {
+            arrived, lostFriendly, lostJapanese,
+            damaged: Math.min(clampCount(state.sbdArrival.damaged, 18), arrived)
+          };
+        } else {
+          state.sbdArrival = dueSignalIds.some((id) => id.startsWith('sbd_arrival'))
+            ? { arrived: 0, lostFriendly: 0, lostJapanese: 0, damaged: 0 } : null;
         }
         // 条件発火の被害イベントは、艦の状態に発火の証拠がある場合だけ
         // 発火済みとして残す（先行記録による発火抑制と再発火の両方を防ぐ）
@@ -1644,6 +1912,10 @@
       state.rngState = (Number.isFinite(state.rngState) ? state.rngState : state.seed) >>> 0;
       state.alertTurn = state.alertTurn == null ? null
         : clamp(Math.floor(state.alertTurn), -6, state.endTurn);
+      // 警報の根拠（事前警報時刻・警告分岐）がない早すぎる警報成立は落とす
+      if (state.alertTurn != null && state.alertTurn < ATTACK_START_TURN
+        && state.warningBranch === 'historical'
+        && !Number.isFinite(state.preAlertMinute)) state.alertTurn = null;
       state.preAlertMinute = Number.isFinite(state.preAlertMinute) ? state.preAlertMinute : null;
       if (!state.stats || typeof state.stats !== 'object') state.stats = {};
       const statsCaps = { torpedoLaunched: 50, torpedoHits: 50, bombHits: 400,
@@ -1678,6 +1950,13 @@
           air_raid_message: ['フォード島から米軍警報電文'],
           emergency_broadcast: ['ホノルルのKGMB等が'],
           governor_declaration: ['ポインデクスター知事が', 'その後、ポインデクスター知事は'],
+          sbd_arrival_early: ['エンタープライズから発進したSBD偵察機'],
+          b17_arrival: ['本土から飛来したB-17'],
+          sbd_arrival_main: ['エンタープライズから発進したSBD偵察機'],
+          sbd_arrival_late: ['エンタープライズから発進したSBD偵察機'],
+          haleiwa_scramble: ['ハレイワ飛行場から'],
+          monaghan_ram: ['湾内深く侵入していた'],
+          sakamaki_capture: ['座礁した甲標的の乗員'],
           arizona_magazine: ['徹甲爆弾がアリゾナ'],
           shaw_explosion: ['浮きドック内の駆逐艦ショー'],
           oklahoma_capsize: ['オクラホマは魚雷'],
@@ -1707,7 +1986,7 @@
           if (!dueSignalIds.includes(e.eventId) || seenSignalIds.has(e.eventId)
             || !messageOk(e)) return false;
           seenSignalIds.add(e.eventId);
-          e.clock = SIGNAL_EVENTS[e.eventId].clock;
+          e.clock = state.events[e.eventId].clock;
           e.title = state.events[e.eventId].title;
           return true;
         });
@@ -1728,7 +2007,23 @@
         unit.aircraft = clamp(Math.floor(unit.aircraft), 0, unit.initialAircraft || 9);
         unit.damaged = clamp(Math.floor(unit.damaged), 0, 99);
         unit.lost = clamp(Math.floor(unit.lost), 0, 99);
-        unit.attackTurn = clamp(Math.floor(unit.attackTurn) || 2, 1, WAVE3_END_TURN);
+        // 波別攻撃ウィンドウと進入ターンへ寄せる（改竄セーブで第2波が
+        // 第1ターンに攻撃する等の局面不整合を防ぐ。監査2026-12-30）
+        const window = unit.wave === 1 ? [ATTACK_START_TURN, 11]
+          : unit.wave === 2 ? [WAVE2_ENTRY_TURN, 24]
+            : [WAVE3_ENTRY_TURN + 1, WAVE3_END_TURN - 1];
+        unit.attackTurn = clamp(Math.floor(unit.attackTurn) || window[0],
+          window[0], window[1]);
+        unit.entryTurn = unit.wave === 1 ? ORDER_DEADLINE_TURNS[1]
+          : unit.wave === 2 ? WAVE2_ENTRY_TURN : WAVE3_ENTRY_TURN;
+        if (state.phase === 'air' && state.turn < unit.entryTurn
+          && ['approaching', 'attacking'].includes(unit.status)) {
+          unit.status = 'reserve';
+        }
+        // 旧セーブ: 第1波が進入済みでも攻撃開始前なら変更期限内として待機へ戻す
+        if (unit.wave === 1 && state.phase === 'air'
+          && state.turn < ATTACK_START_TURN && unit.status === 'approaching'
+          && !unit.ordnanceUsed) unit.status = 'reserve';
         unit.lat = clamp(unit.lat, 20, 23); unit.lon = clamp(unit.lon, -160, -156);
         if (!Array.isArray(unit.flights)) unit.flights = flightsOf(unit.aircraft);
       }
@@ -1807,6 +2102,8 @@
         midget.battery = clamp(midget.battery, 0, 100);
         midget.torpedoes = clamp(Math.floor(midget.torpedoes), 0, 2);
         midget.detectedCount = clamp(Math.floor(midget.detectedCount), 0, 99);
+        midget.enteredHarbor = midget.enteredHarbor === true;
+        midget.jumpStranded = midget.jumpStranded === true;
       }
       state.clock = state.finished
         ? (state.endTurn >= WAVE3_ENTRY_TURN ? '13:30' : '10:00')
@@ -1851,6 +2148,7 @@
       },
       warningBranch: state.warningBranch, warningTriggered: state.warningTriggered,
       signalEvents: Object.keys(state.events || {}).sort(),
+      b17Arrival: state.b17Arrival || null, sbdArrival: state.sbdArrival || null,
       thirdWave: { decided: state.thirdWaveDecided, launched: state.thirdWaveLaunched },
       facilities: (state.facilities || []).map((f) => ({
         id: f.id, damage: Math.round(f.damage), status: f.status
@@ -1868,6 +2166,9 @@
     MIDGET_TURNS, MIDGET_START_MINUTE, MIDGET_STANCES, MIDGET_ORDER, MIDGET_TARGET_IDS,
     TIME_RULES, JAPANESE_ORDER, ROLE_INFO, LOADOUTS, US_AIRFIELD_FORCES, FACILITY_PROFILE,
     SIGNAL_EVENTS, KGMB_ACCURACY_FACTOR, GOVERNOR_AA_FACTOR, fireSignalEvent, fireDueSignalEvents,
+    AA_SILENCE_END_TURN, ORDER_DEADLINE_TURNS, ARRIVAL_EVENT_TURNS, aaSilenced,
+    resolveB17Arrival, resolveSbdGroup, checkHaleiwaScramble, checkMonaghanRam,
+    checkSakamakiCapture,
     DAMAGE_EVENTS, ARIZONA_MAGAZINE_P, SHAW_EXPLOSION_P, OIL_FIRE_ACCURACY_FACTOR,
     OIL_FIRE_DAMAGE_CAP, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,

@@ -137,7 +137,7 @@
   // 計画変更期限の正本はエンジン（issueOrder）の期限ターン。
   // 表示は「第Nターン（開始時刻〜終了時刻）」で統一し、ターンの開始時刻だけを
   // 「まで」と読ませない（第3波は第27ターン09:55〜10:00が最後の変更機会）。
-  const orderDeadlineTurn = (wave) => (wave === 1 ? 1 : wave === 2 ? 11 : phs().FULL_TURNS);
+  const orderDeadlineTurn = (wave) => phs().ORDER_DEADLINE_TURNS[wave] || phs().FULL_TURNS;
   function deadlineRangeLabel(turn) {
     const start = phs().clockForTurn(turn);
     const end = turn >= phs().FULL_TURNS ? '10:00' : phs().clockForTurn(turn + 1);
@@ -156,7 +156,7 @@
     if (state.finished) return { text: '作戦終了', short: '作戦終了', urgent: false };
     if (state.phase === 'midget') {
       return { text: `次の期限: 第1波の計画変更は${orderDeadlineLabel(1)}`,
-        short: `期限:第1波変更〜${deadlineEndClock(1)}`, urgent: false };
+        short: `期限:第1波変更〜${deadlineEndClock(orderDeadlineTurn(1))}`, urgent: false };
     }
     const events = [];
     for (const wave of [1, 2, 3]) {
@@ -849,9 +849,13 @@
       ? Number(clockMatch[1]) * 60 + Number(clockMatch[2]) : 465;
     // 攻撃解決はターン内で完結し'attacking'状態は無いため、地図側の
     // coarseAaLevelでそのターン・直前ターンの攻撃中隊数から決める
-    const aaLevel = phm().coarseAaLevel({
+    // 08:00前対空不可の間は対空砲火の演出も出さない
+    const aaLevel = phs().aaSilenced(state) ? 0 : phm().coarseAaLevel({
       phase: state.phase, finished: state.finished, turn: state.turn,
-      units: state.units, aaFactor: phs().readiness(state).aaFactor
+      units: state.units, aaFactor: phs().readiness(state).aaFactor,
+      // 08:00前対空不可だった直前枠の攻撃を根拠に対空演出を出さない
+      aaSilencedPrevious: state.turn === phs().AA_SILENCE_END_TURN
+        && (state.alertTurn == null || state.alertTurn >= phs().ATTACK_START_TURN)
     });
     phm().drawMap(ctx, w, h, {
       view, selectedId: selectedTargetId, labelObstacles, placedLabels: labels,
@@ -1058,7 +1062,7 @@
   function unitDetailHtml(unit) {
     if (!unit) return '<div style="color:#a8c7e4;">中隊を選ぶと目標・兵装・攻撃時刻を指定できます。地図上の艦艇・飛行場を押すと目標の確認が開き、「この目標にする」で指定できます。</div>';
     const orderable = !state.finished && unit.status === 'reserve'
-      && state.turn <= (unit.wave === 1 ? 1 : unit.wave === 2 ? 11 : phs().FULL_TURNS);
+      && state.turn <= orderDeadlineTurn(unit.wave);
     const loadouts = (LOADOUT_BY_ROLE[unit.role] || [unit.loadout])
       .filter((id) => !(unit.wave >= 2 && id === 'level_ap'));
     const loadoutOpts = loadouts.map((id) =>
@@ -1145,11 +1149,22 @@
       <div style="margin-top:5px;">${facilityRows}</div>`);
   }
 
+  // 戦況報告の時刻は5分枠の範囲で示す（例 [07:55〜08:00]）。
+  // 信号・到着イベントの代表時刻（「07:53頃」等）は史実時刻のため範囲化しない
+  function logClockLabel(e) {
+    const clock = e.clock || '';
+    if (e.type === 'signal_event') return clock;
+    const m = /^(\d{2}):(\d{2})$/.exec(clock);
+    if (!m) return clock;
+    const end = Number(m[1]) * 60 + Number(m[2]) + phs().TURN_MINUTES;
+    const endClock = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+    return `${clock}〜${endClock}`;
+  }
   function logHtml() {
     const entries = [...(state.log || [])].reverse().slice(0, 60);
     if (!entries.length) return '<div style="color:#a8c7e4;">まだ報告はありません。</div>';
     return entries.map((e) => {
-      if (e.message) return `<div>[${esc(e.clock || '')}] ${esc(e.message)}</div>`;
+      if (e.message) return `<div>[${esc(logClockLabel(e))}] ${esc(e.message)}</div>`;
       const unit = state.units.find((u) => u.id === e.unitId);
       const who = unit ? `第${unit.wave}波 ${unit.carrier} ${unit.roleName}` : e.unitId;
       const hits = e.hits ? `命中${e.hits}` : '';
@@ -1157,8 +1172,9 @@
       const loss = e.japaneseLost ? `自軍損失${e.japaneseLost}機` : '';
       const dmg = e.japaneseDamaged ? `損傷${e.japaneseDamaged}機` : '';
       const crowd = e.congestion != null && e.congestion < 0.85 ? '混雑で効果低下' : '';
-      const parts = [hits, destroyed, loss, dmg, crowd].filter(Boolean).join('・') || '戦果なし';
-      return `<div>[${esc(e.clock || '')}] ${esc(who)}が${esc(targetName(e.targetId))}を攻撃: ${esc(parts)}</div>`;
+      const aaNote = e.aaSilenced ? '米軍対空射撃なし（砲員配置が間に合っていない）' : '';
+      const parts = [hits, destroyed, loss, dmg, crowd, aaNote].filter(Boolean).join('・') || '戦果なし';
+      return `<div>[${esc(logClockLabel(e))}] ${esc(who)}が${esc(targetName(e.targetId))}を攻撃: ${esc(parts)}</div>`;
     }).join('');
   }
 
@@ -1267,9 +1283,11 @@
     if (entry === displayedEventEntry && banner.style.display === 'block') return;
     displayedEventEntry = entry;
     banner.style.display = 'block';
+    const remaining = bannerEntries()
+      .filter((e) => !dismissedEventEntries.has(e)).length - 1;
     banner.innerHTML = `<div class="ph-event-banner-head">
         <span class="ph-event-banner-clock">${esc(entry.clock || '')}</span>
-        <span class="ph-event-banner-title">${esc(entry.title || BANNER_TITLES[entry.type] || '')}</span>
+        <span class="ph-event-banner-title">${esc(entry.title || BANNER_TITLES[entry.type] || '')}${remaining > 0 ? `（あと${remaining}件）` : ''}</span>
         <button type="button" id="ph-event-banner-close" aria-label="イベント表示を閉じる">閉じる</button>
       </div>
       <div class="ph-event-banner-body">${esc(entry.message || '')}</div>`;
@@ -1324,7 +1342,7 @@
     const noticeText = [
       saveFailed ? '自動保存に失敗しています（この画面を閉じると進行が失われる場合があります）。' : '',
       notice,
-      latest ? `直近の報告 [${latest.clock || ''}] ${latest.message}` : '']
+      latest ? `直近の報告 [${logClockLabel(latest)}] ${latest.message}` : '']
       .filter(Boolean).join(' ');
     // 通知はヘッダー内へ統合し、省略表示の全文はtitleに残す（UI改善項目5）。
     // 空でも場所を確保し、ボタン位置が跳ねない形にする

@@ -423,9 +423,9 @@ module.exports = async (ctx) => {
       orderOf('ph-midget-panel') === '1' && orderOf('ph-unit-detail') === '2'
       && $('ph-judgment').innerHTML.includes('▶')
       && !$('ph-judgment').innerHTML.includes('艦艇戦果')
-      && $('ph-deadline').textContent.includes('期限:第1波変更〜07:50')
-      && $('ph-deadline').title.includes('第1波の計画変更は第1ターン（07:45〜07:50）まで')
-      && $('ph-unit-detail').innerHTML.includes('変更期限: 第1ターン（07:45〜07:50）まで'),
+      && $('ph-deadline').textContent.includes('期限:第1波変更〜07:55')
+      && $('ph-deadline').title.includes('第1波の計画変更は第2ターン（07:50〜07:55）まで')
+      && $('ph-unit-detail').innerHTML.includes('変更期限: 第2ターン（07:50〜07:55）まで'),
       $('ph-deadline').textContent);
     // 折りたたみ開閉が効く
     document.querySelectorAll('[data-ph-section]')
@@ -685,7 +685,7 @@ module.exports = async (ctx) => {
       && !$('pearl-harbor-screen').className.includes('ph-panel-closed')
       && $('ph-panel-toggle').textContent.includes('地図を広げる')
       && $('ph-phase').textContent.includes('甲標的 06:00')
-      && $('ph-deadline').textContent.includes('期限:第1波変更〜07:50')
+      && $('ph-deadline').textContent.includes('期限:第1波変更〜07:55')
       && $('ph-notice').textContent.length > 0
       && $('ph-notice').title === $('ph-notice').textContent);
     // 集約ラベルを押すと戦艦列へ拡大する（個別艦名への誘導）
@@ -794,14 +794,16 @@ module.exports = async (ctx) => {
     if ($('ph-event-banner-close')) $('ph-event-banner-close').click();
     $('ph-advance').click();
     await tick();
+    const signalCountAtEmergency = st6.log.filter((e) => e.type === 'signal_event').length;
     const bannerEmergency = closeBannerUntil('緊急放送')
-      && st6.log.filter((e) => e.type === 'signal_event').length === 5;
+      && signalCountAtEmergency >= 6
+      && $('ph-log-panel').innerHTML.includes('[07:55〜08:00]');
     // 再開（セーブから）では発火済みバナーを再表示しない
     $('ph-close').click();
     phUi6.open({});
     await tick();
     const bannerNotReshown = $('ph-event-banner').style.display === 'none'
-      && phUi6.getState().log.filter((e) => e.type === 'signal_event').length === 5;
+      && phUi6.getState().log.filter((e) => e.type === 'signal_event').length === signalCountAtEmergency;
     check('UI真珠湾信号イベント: バナーが順に出て閉じられ、再開で再表示されない',
       bannerHiddenAtStart && bannerKgmb && bannerTo && bannerClosed && bannerTora
       && bannerRamsey && bannerEmergency && bannerNotReshown,
