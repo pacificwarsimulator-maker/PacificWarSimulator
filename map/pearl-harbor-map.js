@@ -190,10 +190,10 @@
     // 滑走路長は1941年時点の実寸寄り（監査2026-12-30: ヒッカム主滑走路
     // 7,048ft≒1.16nm、フォード島5,400ft≒0.89nm。ヒッカム中心は主滑走路の
     // 両端が陸側に収まるよう北東へ0.13nm寄せた）。
-    { id: 'ewa', name: 'エワ飛行場', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 55, runwayNm: 0.82, labelPriority: 1 },
+    { id: 'ewa', name: 'エワ海兵隊航空基地', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 55, runwayNm: 0.82, labelPriority: 1 },
     { id: 'ford_island_nas', name: 'フォード島海軍航空基地', service: 'USN', lat: 21.366, lon: -157.962, runwayHeadingDeg: 40, runwayNm: 0.89, labelPriority: 1 },
     { id: 'hickam', name: 'ヒッカム飛行場', service: 'USAAC', lat: 21.319, lon: -157.920, runwayHeadingDeg: 60, runwayNm: 1.16, labelPriority: 1 },
-    { id: 'wheeler', name: 'ホイーラー飛行場', service: 'USAAC', lat: 21.483, lon: -158.039, runwayHeadingDeg: 68, runwayNm: 0.95, labelPriority: 1 }
+    { id: 'wheeler', name: 'ホイーラー飛行場', chipName: 'ホイーラー', service: 'USAAC', lat: 21.483, lon: -158.039, runwayHeadingDeg: 68, runwayNm: 0.95, labelPriority: 1 }
   ].map((a) => Object.freeze(a)));
 
   // 係留アンカー。torpedoReachable は二重係留の外側・単独係留だけ true。
@@ -205,17 +205,17 @@
     { id: 'tennessee', name: 'テネシー', kind: 'battleship', lat: 21.3632, lon: -157.9515, headingDeg: 215, berth: 'inner', pairId: 'west_virginia', torpedoReachable: false },
     { id: 'west_virginia', name: 'ウェストバージニア', kind: 'battleship', lat: 21.3632, lon: -157.9489, headingDeg: 215, berth: 'outer', pairId: 'tennessee', torpedoReachable: true },
     { id: 'arizona', name: 'アリゾナ', kind: 'battleship', lat: 21.3652, lon: -157.9502, headingDeg: 215, berth: 'inner', pairId: 'vestal', torpedoReachable: false },
-    { id: 'vestal', name: 'ヴェスタル', kind: 'repair_ship', lat: 21.3652, lon: -157.9478, headingDeg: 215, berth: 'alongside', pairId: 'arizona', torpedoReachable: true },
+    { id: 'vestal', name: 'ヴェスタル', labelName: 'ヴェスタル（工作艦）', kind: 'repair_ship', lat: 21.3652, lon: -157.9478, headingDeg: 215, berth: 'alongside', pairId: 'arizona', torpedoReachable: true },
     { id: 'nevada', name: 'ネバダ', kind: 'battleship', lat: 21.3672, lon: -157.9485, headingDeg: 215, berth: 'single', torpedoReachable: true, canAttemptSortie: true },
     { id: 'pennsylvania', name: 'ペンシルベニア', kind: 'battleship', lat: 21.3502, lon: -157.9408, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
-    { id: 'utah', name: 'ユタ', kind: 'target_ship', lat: 21.3700, lon: -157.9660, headingDeg: 55, berth: 'single', torpedoReachable: true, nearlyDefenseless: true },
+    { id: 'utah', name: 'ユタ', labelName: 'ユタ（標的艦）', kind: 'target_ship', lat: 21.3700, lon: -157.9660, headingDeg: 55, berth: 'single', torpedoReachable: true, nearlyDefenseless: true },
     // 巡洋艦8隻（重巡2隻は工廠整備中、軽巡6隻）。魚雷が届いたのは史実で被雷した
     // ヘレナ（1010ドック）とローリー（フォード島北西岸）だけで、他は入れ子・工廠側で届かない。
     { id: 'helena', name: 'ヘレナ', kind: 'light_cruiser', lat: 21.3540, lon: -157.9418, headingDeg: 80, berth: 'dock', torpedoReachable: true },
     { id: 'raleigh', name: 'ローリー', kind: 'light_cruiser', lat: 21.3715, lon: -157.9628, headingDeg: 55, berth: 'single', torpedoReachable: true },
     { id: 'detroit', name: 'デトロイト', kind: 'light_cruiser', lat: 21.3728, lon: -157.9655, headingDeg: 55, berth: 'nest', torpedoReachable: false },
     { id: 'phoenix', name: 'フェニックス', kind: 'light_cruiser', lat: 21.3658, lon: -157.9438, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'honolulu', name: 'ホノルル', kind: 'light_cruiser', lat: 21.3552, lon: -157.9398, headingDeg: 80, berth: 'dock', torpedoReachable: false },
+    { id: 'honolulu', name: 'ホノルル', labelName: 'ホノルル（軽巡）', kind: 'light_cruiser', lat: 21.3552, lon: -157.9398, headingDeg: 80, berth: 'dock', torpedoReachable: false },
     { id: 'st_louis', name: 'セントルイス', kind: 'light_cruiser', lat: 21.3578, lon: -157.9378, headingDeg: 190, berth: 'nest', torpedoReachable: false },
     { id: 'new_orleans', name: 'ニューオーリンズ', kind: 'heavy_cruiser', lat: 21.3518, lon: -157.9372, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
     { id: 'san_francisco', name: 'サンフランシスコ', kind: 'heavy_cruiser', lat: 21.3498, lon: -157.9388, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
@@ -293,15 +293,15 @@
   // マップ外の飛行場目標（実座標は表示範囲外。地図には方向ラベルだけ出す）。
   // カネオヘはPBY 36機、ベローズ・ハレイワはホイーラーからの派遣分。
   const OFF_MAP_AIRFIELDS = Object.freeze([
-    { id: 'kaneohe', name: 'カネオヘ海軍航空基地（マップ外）', service: 'USN', lat: 21.451, lon: -157.768, edge: 'east' },
-    { id: 'bellows', name: 'ベローズ飛行場（マップ外）', service: 'USAAC', lat: 21.358, lon: -157.712, edge: 'east' },
-    { id: 'haleiwa', name: 'ハレイワ飛行場（マップ外）', service: 'USAAC', lat: 21.592, lon: -158.103, edge: 'northwest' }
+    { id: 'kaneohe', name: 'カネオヘ湾海軍航空基地（マップ外）', chipName: 'カネオヘ湾', service: 'USN', lat: 21.451, lon: -157.768, edge: 'east' },
+    { id: 'bellows', name: 'ベローズ飛行場（補助・マップ外）', chipName: 'ベローズ（補助）', service: 'USAAC', lat: 21.358, lon: -157.712, edge: 'east' },
+    { id: 'haleiwa', name: 'ハレイワ飛行場（補助・マップ外）', chipName: 'ハレイワ（補助）', service: 'USAAC', lat: 21.592, lon: -158.103, edge: 'northwest' }
   ].map((a) => Object.freeze(a)));
 
   const FEATURES = Object.freeze([
     { id: 'pearl_harbor', name: '真珠湾', kind: 'harbor', lat: 21.345, lon: -157.963, labelPriority: 0 },
     { id: 'battleship_row', name: 'バトルシップ・ロウ', kind: 'mooring_area', lat: 21.362, lon: -157.9455, labelPriority: 2 },
-    { id: 'dock_1010', name: '1010ドック', kind: 'dock', lat: 21.3525, lon: -157.9428, labelPriority: 2 },
+    { id: 'dock_1010', name: '1010ドック桟橋', kind: 'dock', lat: 21.3525, lon: -157.9428, labelPriority: 2 },
     { id: 'harbor_entrance', name: '真珠湾口', kind: 'channel', lat: 21.323, lon: -157.968, labelPriority: 2 },
     { id: 'honolulu_city', name: 'ホノルル', kind: 'city', lat: 21.310, lon: -157.858, labelPriority: 1 },
     { id: 'pearl_city', name: 'パールシティ', kind: 'city', lat: 21.400, lon: -157.970, labelPriority: 3 },
@@ -715,7 +715,7 @@
       ctx.fillStyle = 'rgba(55,55,60,0.66)'; ctx.fill();
       ctx.restore();
     }
-    if (opts.showLabels !== false) drawLabel(ctx, af.name, p.x, p.y - 13, '#ffe9a8', 11);
+    // ラベルはステップ3の決定的配置（layoutLabels）でまとめて描く
   }
 
   // 施設描画（ステップ2）: 燃料タンク群・乾ドック／工廠・潜水艦基地。
@@ -857,7 +857,7 @@
       });
     }
     if (phase === 'overlay' || phase === undefined) {
-      // 選択ハイライトとラベル（施設ラベルの整理はステップ3）
+      // 選択ハイライトのみ（ラベルはステップ3の決定的配置で描く）
       for (const f of FACILITIES) {
         const p = geoToPixel(f.lat, f.lon, w, h, view);
         if (opts.selectedId === f.id) {
@@ -868,15 +868,415 @@
           ctx.strokeRect(p.x - selW / 2, p.y - selH / 2, selW, selH);
           ctx.restore();
         }
-        if (opts.showLabels !== false && p.pxPerNm >= 55) {
-          drawLabel(ctx, f.name, p.x + 9, p.y, '#ffe9a8', 10, 'left');
-        }
       }
     }
   }
 
+  // ラベル配置（ステップ3・2026-12-30）。優先度順に候補位置から衝突しない
+  // 位置を選ぶ決定的配置（乱数なし）。目標ラベル（飛行場・施設・艦名・
+  // 画面端チップ）は半透明ピル＋引き出し線、地名はピルなしで弱く出す。
+  // フォード島は飛行場名へ一本化し、二重表示しない。施設名は初期表示でも
+  // 常時（全体表示20px/nm未満では隠す）、都市・地形は初期表示で隠し
+  // 45px/nm以上で復帰、艦名は70px/nm以上で戦艦のみ・110以上で全艦を
+  // 左右列へ寄せ最小間隔を確保する。マップ外目標と画面外飛行場は
+  // 方向矢印付き画面端チップ（カネオヘとベローズは分けて出す）。
+  // options.labelObstacles: UI側マーカー等の障害物矩形 [{x,y,w,h}]（左上基準）
+  // または円 [{x,y,r}]（中心基準）。損傷ドット・中隊マーカー等を渡す。
+  const labelTextWidth = (text, size) => [...String(text)].reduce(
+    (sum, ch) => sum + (ch.codePointAt(0) > 0x2000 ? size : size * 0.58), 0);
+  function labelRect(cx, cy, text, size, pill) {
+    const width = labelTextWidth(text, size) + (pill ? 14 : 6);
+    const height = size + (pill ? 8 : 4);
+    return { x: cx - width / 2, y: cy - height / 2, w: width, h: height };
+  }
+  const rectOverlapArea = (a, b, pad) => {
+    const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + (pad || 0) * 2;
+    const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + (pad || 0) * 2;
+    return ox > 0 && oy > 0 ? ox * oy : 0;
+  };
+  function layoutLabels(w, h, view, options) {
+    const opts = options || {};
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0
+      || opts.showLabels === false) return [];
+    const pxPerNm = geoToPixel(CENTER.lat, CENTER.lon, w, h, view).pxPerNm;
+    const selectedId = opts.selectedId || null;
+    // 障害物: 方位・縮尺・ズームボタン領域、進入矢印、艦影・飛行場・施設の
+    // 描画範囲、UI側マーカー（labelObstacles）
+    const barNm = pxPerNm * 2 <= Math.max(40, w - 90) ? 2 : 0.5;
+    const obstacles = [
+      { x: w - 38, y: 6, w: 32, h: 46, reserve: true },
+      { x: 8, y: h - 40, w: Math.max(118, pxPerNm * barNm + 24), h: 32, reserve: true },
+      { x: w - 216, y: h - 46, w: 208, h: 38, reserve: true }
+    ];
+    for (const e of ENTRY_POINTS.filter((x) => x.side === 'JP')) {
+      const p = geoToPixel(e.lat, e.lon, w, h, view);
+      if (p.x > -30 && p.x < w + 30 && p.y > -30 && p.y < h + 30) {
+        obstacles.push({ x: p.x - 15, y: p.y - 15, w: 30, h: 30 });
+      }
+    }
+    if (opts.showMoorings !== false) {
+      for (const m of MOORINGS) {
+        const p = geoToPixel(m.lat, m.lon, w, h, view);
+        const kindScale = m.kind === 'destroyer' ? 0.55
+          : m.kind === 'light_cruiser' || m.kind === 'heavy_cruiser' ? 0.78 : 1;
+        const len = clamp(0.14 * pxPerNm, 9, 30) * kindScale;
+        const wid = Math.max(2.6, len * 0.22);
+        const rad = ((m.headingDeg - 90) * Math.PI) / 180;
+        const hx = (Math.abs(Math.cos(rad)) * len + Math.abs(Math.sin(rad)) * wid) / 2;
+        const hy = (Math.abs(Math.sin(rad)) * len + Math.abs(Math.cos(rad)) * wid) / 2;
+        obstacles.push({ x: p.x - hx, y: p.y - hy, w: hx * 2, h: hy * 2 });
+      }
+    }
+    for (const af of AIRFIELDS) {
+      const p = geoToPixel(af.lat, af.lon, w, h, view);
+      const halfW = Math.max(10, (af.runwayNm * pxPerNm) / 2);
+      const halfH = Math.max(8, 0.14 * pxPerNm);
+      obstacles.push({ x: p.x - halfW, y: p.y - halfH, w: halfW * 2, h: halfH * 2 });
+    }
+    for (const f of FACILITIES) {
+      const p = geoToPixel(f.lat, f.lon, w, h, view);
+      const halfW = Math.max(9, 0.16 * pxPerNm);
+      const halfH = Math.max(7, 0.12 * pxPerNm);
+      obstacles.push({ x: p.x - halfW, y: p.y - halfH, w: halfW * 2, h: halfH * 2 });
+    }
+    for (const o of (Array.isArray(opts.labelObstacles) ? opts.labelObstacles : [])) {
+      if (!o || !Number.isFinite(o.x) || !Number.isFinite(o.y)) continue;
+      if (Number.isFinite(o.r)) obstacles.push({ x: o.x - o.r, y: o.y - o.r, w: o.r * 2, h: o.r * 2, reserve: true });
+      else if (Number.isFinite(o.w) && Number.isFinite(o.h)) obstacles.push({ ...o, reserve: true });
+    }
+
+    const defs = [];
+    const onScreen = (p, margin) => p.x >= -margin && p.x <= w + margin
+      && p.y >= -margin && p.y <= h + margin;
+    const addDef = (def) => {
+      if (def.id === selectedId) def.priority -= 60;
+      defs.push(def);
+    };
+    // 地点（真珠湾＞バトルシップ・ロウ＞湾口・ホノルル＞都市・地形）
+    for (const f of FEATURES) {
+      const p = geoToPixel(f.lat, f.lon, w, h, view);
+      if (!onScreen(p, f.id === selectedId ? 60 : 10)) continue;
+      let priority; let droppable = false; let dropThreshold = 0;
+      if (f.id === 'pearl_harbor') { priority = pxPerNm >= 70 ? 56 : 10; droppable = pxPerNm >= 70 || h < 260; dropThreshold = h < 260 ? 120 : 60; }
+      else if (f.id === 'battleship_row') {
+        if (pxPerNm < 20 && f.id !== selectedId) continue;
+        priority = pxPerNm >= 70 ? 56 : 30; droppable = pxPerNm >= 70 || h < 260; dropThreshold = h < 260 ? 120 : 60;
+      } else if (f.id === 'dock_1010') {
+        if (pxPerNm < 55 && f.id !== selectedId) continue;
+        // 55px/nm以上では原則表示し、拡大時（艦名優先）のみ落とし可。
+        // ヘレナ選択時は係留場所名として落とさない（監査2026-12-30）
+        priority = 28; droppable = selectedId !== 'helena'; dropThreshold = pxPerNm >= 70 ? 80 : 220;
+      } else if (f.id === 'harbor_entrance') {
+        if (pxPerNm < 20 && f.id !== selectedId) continue;
+        priority = 40; droppable = true; dropThreshold = 120;
+      } else if (f.id === 'honolulu_city') { priority = 40; droppable = true; dropThreshold = 120; }
+      else {
+        // 都市・地形は全体表示と45px/nm以上で出し、初期表示では隠す（選択時は出す）
+        if (pxPerNm >= 20 && pxPerNm < 45 && f.id !== selectedId) continue;
+        priority = 50; droppable = true; dropThreshold = pxPerNm >= 70 ? 60 : 100;
+      }
+      addDef({ id: f.id, text: f.name, kind: 'feature', featureKind: f.kind,
+        anchor: p, size: f.id === 'pearl_harbor' ? 15 : 11, pill: false,
+        priority, droppable, dropThreshold });
+    }
+    // 飛行場（画面外は画面端チップ。拡大時はフォード島名を艦名より後へ）
+    for (const af of AIRFIELDS) {
+      const p = geoToPixel(af.lat, af.lon, w, h, view);
+      if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) {
+        if (pxPerNm < 70 || af.id === selectedId) {
+          addDef({ id: af.id, text: `${af.chipName || af.name}（画面外）`, kind: 'edge_chip',
+            anchor: p, lat: af.lat, lon: af.lon, size: 9, pill: true, priority: 18, droppable: false });
+        }
+        continue;
+      }
+      const zoomedFord = af.id === 'ford_island_nas' && pxPerNm >= 70;
+      addDef({ id: af.id, text: af.name, kind: 'airfield', anchor: p, size: 11,
+        pill: true, priority: zoomedFord ? 56 : 20, droppable: zoomedFord });
+    }
+    // 施設（初期表示でも常時。全体表示20px/nm未満では隠す）
+    for (const f of FACILITIES) {
+      const p = geoToPixel(f.lat, f.lon, w, h, view);
+      if (pxPerNm < 20 && f.id !== selectedId) continue;
+      if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) {
+        if (pxPerNm < 70 || f.id === selectedId) {
+          addDef({ id: f.id, text: `${f.name}（画面外）`, kind: 'edge_chip',
+            anchor: p, lat: f.lat, lon: f.lon, size: 9, pill: true, priority: 18, droppable: false });
+        }
+        continue;
+      }
+      addDef({ id: f.id, text: f.name, kind: 'facility', anchor: p, size: 10,
+        pill: true, priority: 30, droppable: pxPerNm >= 70 && f.id !== selectedId });
+    }
+    // マップ外目標（分けて画面端チップ。拡大時は艦名優先で隠す）。
+    // パンでアンカーが画面内へ入ったら通常ラベルにし、矢印を出さない。
+    // チップには真珠湾からの概算距離を添える（監査2026-12-30）
+    for (const af of OFF_MAP_AIRFIELDS) {
+      const p = geoToPixel(af.lat, af.lon, w, h, view);
+      const dist = Math.round(distanceNm(21.362, -157.953, af.lat, af.lon));
+      if (p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h) {
+        addDef({ id: af.id, text: af.name, kind: 'airfield', anchor: p, size: 10,
+          pill: true, priority: 20, droppable: false });
+      } else if (pxPerNm < 70 || af.id === selectedId) {
+        // 画面端チップは短い地名＋距離（正式名は目標一覧で示す）。
+        // 距離表示がマップ外の目印になるため「（マップ外）」は文面から外す
+        const chipName = af.chipName || af.name;
+        addDef({ id: af.id, text: `${chipName} 約${dist}海里`, kind: 'edge_chip',
+          anchor: p, lat: af.lat, lon: af.lon, size: 9, pill: true, priority: 18, droppable: false });
+      }
+    }
+    // 艦名（70px/nm以上で戦艦のみ、110以上で全艦。選択艦は倍率によらず）
+    const shipDefs = [];
+    if (opts.showMoorings !== false) {
+      for (const m of MOORINGS) {
+        const selected = m.id === selectedId;
+        if (!selected && pxPerNm < 70) continue;
+        if (!selected && pxPerNm < 110 && m.kind !== 'battleship') continue;
+        const p = geoToPixel(m.lat, m.lon, w, h, view);
+        if (!onScreen(p, 6)) {
+          if (selected) {
+            addDef({ id: m.id, text: `${m.labelName || m.name}（画面外）`, kind: 'edge_chip',
+              anchor: p, lat: m.lat, lon: m.lon, size: 9, pill: true, priority: 18, droppable: false });
+          }
+          continue;
+        }
+        shipDefs.push({ id: m.id, text: m.labelName || m.name, kind: 'ship',
+          anchor: { ...p, lon: m.lon }, size: 10,
+          pill: true, priority: selected ? 1 : 26, droppable: false,
+          side: (m.berth === 'inner' || m.lon < -157.953) ? -1 : 1 });
+      }
+    }
+
+    const placed = [];
+    const placedRects = () => placed.map((l) => l.rect);
+    const clampRect = (rect) => ({
+      ...rect,
+      x: clamp(rect.x, 4, Math.max(4, w - rect.w - 4)),
+      y: clamp(rect.y, 4, Math.max(4, h - rect.h - 4))
+    });
+    const scoreRect = (rect, anchor, index) => {
+      // ラベル同士の重なりを最優先で避け、アイコン障害物は次点、
+      // アンカーからの距離で遠くへ逃げる配置を抑える
+      let labelOverlap = 0;
+      for (const other of placedRects()) labelOverlap += rectOverlapArea(rect, other, 2);
+      let obstacleOverlap = 0; let reserveOverlap = 0;
+      for (const other of obstacles) {
+        const area = rectOverlapArea(rect, other, 1);
+        if (other.reserve) reserveOverlap += area; else obstacleOverlap += area;
+      }
+      const effX = clamp(anchor.x, 0, w); const effY = clamp(anchor.y, 0, h);
+      const dist = Math.hypot(rect.x + rect.w / 2 - effX, rect.y + rect.h / 2 - effY);
+      // 予約領域（UIチップ・ボタン等）は後に描かれてラベルを覆うため最優先で避け、
+      // 次にラベル同士、次にアイコン障害物（監査2026-12-30）
+      return { labelOverlap, reserveOverlap,
+        score: reserveOverlap * 120 + labelOverlap * 60 + obstacleOverlap
+          + dist * 0.3 + index * 0.6 };
+    };
+    const candidatesFor = (def) => {
+      const { anchor, text, size, pill } = def;
+      const rect0 = labelRect(anchor.x, anchor.y, text, size, pill);
+      const dx = rect0.w / 2 + 14; const dy = rect0.h / 2 + 12;
+      if (def.kind === 'edge_chip') {
+        // 画面端へ寄せ、端に沿うずれと内側2段目の候補を持つ
+        // （上端にチップが3件並ぶ序盤でも重ならない形）
+        const cx = clamp(anchor.x, rect0.w / 2 + 4, w - rect0.w / 2 - 4);
+        const cy = clamp(anchor.y, rect0.h / 2 + 4, h - rect0.h / 2 - 4);
+        const shifts = [0, 20, -20, 40, -40, 60, -60, 85, -85, 110, -110, 140, -140];
+        const inwardX = anchor.x > w ? -rect0.w - 6 : anchor.x < 0 ? rect0.w + 6 : 0;
+        const inwardY = anchor.y > h ? -24 : anchor.y < 0 ? 24 : 0;
+        const vertical = anchor.x < 0 || anchor.x > w;
+        const along = shifts.map((s) => (vertical ? [cx, cy + s] : [cx + s, cy]));
+        const secondRow = shifts.map((s) => (vertical
+          ? [cx + inwardX, cy + s] : [cx + s, cy + inwardY]));
+        const thirdRow = shifts.map((s) => (vertical
+          ? [cx + inwardX * 2, cy + s] : [cx + s, cy + inwardY * 2]));
+        return [...along, ...secondRow, ...thirdRow];
+      }
+      if (def.kind === 'feature') {
+        // バトルシップ・ロウは東側の水面上に置き、フォード島上へ乗せない
+        if (def.id === 'battleship_row') {
+          return [[dx, 0], [dx, -dy], [dx, dy], [dx * 0.7, -dy], [dx * 0.7, dy],
+            [dx * 1.5, 0], [0, -dy * 1.9], [0, dy * 1.9]]
+            .map(([ox, oy]) => [anchor.x + ox, anchor.y + oy]);
+        }
+        return [[0, 0], [0, -dy], [0, dy], [-dx, 0], [dx, 0],
+          [-dx * 0.7, -dy], [dx * 0.7, -dy], [-dx * 0.7, dy], [dx * 0.7, dy]]
+          .map(([ox, oy]) => [anchor.x + ox, anchor.y + oy]);
+      }
+      return [[0, -dy], [0, dy], [dx, 0], [-dx, 0],
+        [dx * 0.7, -dy], [-dx * 0.7, -dy], [dx * 0.7, dy], [-dx * 0.7, dy],
+        [0, -dy * 1.9], [0, dy * 1.9], [dx * 1.5, 0], [-dx * 1.5, 0],
+        [dx, -dy * 1.9], [-dx, -dy * 1.9], [dx, dy * 1.9], [-dx, dy * 1.9],
+        [0, -dy * 2.8], [0, dy * 2.8], [dx * 1.5, -dy], [dx * 1.5, dy],
+        [-dx * 1.5, -dy], [-dx * 1.5, dy], [0, -dy * 3.7], [0, dy * 3.7]]
+        .map(([ox, oy]) => [anchor.x + ox, anchor.y + oy]);
+    };
+    const arrowFor = (def) => {
+      // 矢印は真珠湾から見た実方位で固定する（表示中心・チップ位置に依存させない。
+      // ベローズは真東→、カネオヘは北東↗、ハレイワは北西↖。監査2026-12-30）
+      if (!Number.isFinite(def.lat) || !Number.isFinite(def.lon)) return '→';
+      const dx = (def.lon + 157.953) * Math.cos((21.362 * Math.PI) / 180);
+      const dy = def.lat - 21.362;
+      const bearing = (Math.atan2(dx, dy) * 180) / Math.PI;
+      const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+      return arrows[Math.round(((bearing + 360) % 360) / 45) % 8];
+    };
+    const fitSize = (text, size, pill) => {
+      // 小さいキャンバスでもラベル幅が画面幅を超えないよう文字を縮める
+      let fitted = size;
+      while (fitted > 7.5 && labelRect(0, 0, text, fitted, pill).w > w - 8) fitted -= 0.5;
+      return fitted;
+    };
+    const placeDef = (def) => {
+      const size = fitSize(def.text, def.size, def.pill);
+      // 画面端チップは矢印1文字分の幅を先に確保し、配置後に実方向の矢印を付ける。
+      // 「（画面外）」「（マップ外）」の区別は文面に残す（監査2026-12-30）
+      const probeText = def.kind === 'edge_chip' ? `${def.text} →` : def.text;
+      let best = null;
+      candidatesFor({ ...def, text: probeText, size }).forEach(([cx, cy], index) => {
+        const rect = clampRect(labelRect(cx, cy, probeText, size, def.pill));
+        const scored = scoreRect(rect, def.anchor, index);
+        if (!best || scored.score < best.score) best = { rect, ...scored };
+      });
+      if (def.droppable && (best.labelOverlap > (def.dropThreshold || 0)
+        || best.reserveOverlap > (def.dropThreshold || 0))) return;
+      let text = def.text;
+      if (def.kind === 'edge_chip') {
+        const cx = best.rect.x + best.rect.w / 2;
+        const arrow = arrowFor(def);
+        text = def.anchor.x >= cx ? `${def.text} ${arrow}` : `${arrow} ${def.text}`;
+      }
+      placed.push({ id: def.id, text, kind: def.kind, featureKind: def.featureKind,
+        size, pill: def.pill, anchor: def.anchor, rect: best.rect,
+        x: best.rect.x + best.rect.w / 2, y: best.rect.y + best.rect.h / 2 });
+    };
+    const placeShips = (onlySelected) => {
+      // 艦名は係留側（内側・西側は左、外側・東側は右）の列へ寄せる。
+      // 列は地理グループ（フォード島西岸／戦艦列／工廠側）ごとに分け、
+      // 全艦を画面全高へ分散させない。配置済みラベルと予約領域
+      // （UIチップ・ズームボタン等）との重なりは逃がし候補で避ける。
+      const targets = onlySelected
+        ? shipDefs.filter((d) => d.id === selectedId)
+        : shipDefs.filter((d) => d.id !== selectedId);
+      const groupKey = (d) => `${d.side}:${d.anchor.lon > -157.945 ? 'E'
+        : d.anchor.lon < -157.960 ? 'W' : 'C'}`;
+      const groups = new Map();
+      for (const def of targets) {
+        const key = groupKey(def);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(def);
+      }
+      for (const group of groups.values()) {
+        group.sort((a, b) => a.anchor.y - b.anchor.y || (a.id < b.id ? -1 : 1));
+        const gap = Math.max(13, Math.min(19,
+          group.length > 1 ? (h - 16) / (group.length - 1) : 19));
+        const items = group.map((def) => {
+          const size = fitSize(def.text, Math.min(def.size, 9.5), true);
+          const rect0 = labelRect(def.anchor.x, def.anchor.y, def.text, size, true);
+          const cx = def.anchor.x + def.side * (rect0.w / 2 + 17);
+          const rect = clampRect(labelRect(cx, def.anchor.y, def.text, size, true));
+          return { def, size, rect, cy: def.anchor.y };
+        });
+        for (let i = 1; i < items.length; i++) {
+          items[i].cy = Math.max(items[i].cy, items[i - 1].cy + gap);
+        }
+        if (items.length) {
+          const maxCy = h - 4 - items[items.length - 1].rect.h / 2;
+          items[items.length - 1].cy = Math.min(items[items.length - 1].cy, maxCy);
+          for (let i = items.length - 2; i >= 0; i--) {
+            items[i].cy = Math.min(items[i].cy, items[i + 1].cy - gap);
+          }
+          const minCy = 4 + items[0].rect.h / 2;
+          if (items[0].cy < minCy) {
+            items[0].cy = minCy;
+            for (let i = 1; i < items.length; i++) {
+              items[i].cy = Math.max(items[i].cy, items[i - 1].cy + gap);
+            }
+          }
+        }
+        for (const item of items) {
+          const minCy = 4 + item.rect.h / 2;
+          const maxCy = h - 4 - item.rect.h / 2;
+          item.cy = clamp(item.cy, minCy, Math.max(minCy, maxCy));
+          let best = null;
+          const shifts = [[0, 0], [0, -gap], [0, gap], [0, -gap * 2], [0, gap * 2],
+            [-item.def.side * 30, 0], [-item.def.side * 30, -gap],
+            [-item.def.side * 30, gap], [item.def.side * 30, 0],
+            [0, -gap * 3], [0, gap * 3], [-item.def.side * 60, 0],
+            [0, -gap * 4], [0, gap * 4], [-item.def.side * 60, -gap],
+            [-item.def.side * 60, gap], [-item.def.side * 90, 0],
+            [-item.def.side * 90, -gap * 2], [-item.def.side * 90, gap * 2],
+            [0, -gap * 5], [0, gap * 5]];
+          shifts.forEach(([sx, sy], index) => {
+            const rect = clampRect({ ...item.rect,
+              x: item.rect.x + sx, y: item.cy + sy - item.rect.h / 2 });
+            const scored = scoreRect(rect, item.def.anchor, index);
+            if (!best || scored.score < best.score) best = { rect, ...scored };
+          });
+          placed.push({ id: item.def.id, text: item.def.text, kind: 'ship',
+            size: item.size, pill: true, anchor: item.def.anchor, rect: best.rect,
+            x: best.rect.x + best.rect.w / 2, y: best.rect.y + best.rect.h / 2 });
+        }
+      }
+    };
+
+    const ordered = [...defs].sort((a, b) => a.priority - b.priority
+      || (a.id < b.id ? -1 : 1));
+    // 選択艦名は最優先で置き、画面端チップ等に覆われないようにする
+    if (selectedId) placeShips(true);
+    let shipsPlaced = false;
+    for (const def of ordered) {
+      if (!shipsPlaced && shipDefs.length && def.priority > 26) {
+        placeShips(false); shipsPlaced = true;
+      }
+      placeDef(def);
+    }
+    if (!shipsPlaced && shipDefs.length) placeShips(false);
+    return placed;
+  }
+  function drawPlacedLabels(ctx, labels) {
+    for (const label of labels) {
+      const { rect, anchor } = label;
+      const nearX = clamp(anchor.x, rect.x, rect.x + rect.w);
+      const nearY = clamp(anchor.y, rect.y, rect.y + rect.h);
+      if (label.kind !== 'edge_chip'
+        && Math.hypot(anchor.x - nearX, anchor.y - nearY) > 6) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(232,244,255,0.55)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(anchor.x, anchor.y); ctx.lineTo(nearX, nearY);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (label.pill) {
+        ctx.save();
+        // 施設（第3波の主目標候補）は飛行場と色を分ける（監査2026-12-30）
+        ctx.fillStyle = label.kind === 'edge_chip' ? 'rgba(11,29,48,0.88)'
+          : label.kind === 'facility' ? 'rgba(56,36,10,0.82)' : 'rgba(11,29,48,0.72)';
+        ctx.strokeStyle = label.kind === 'facility'
+          ? 'rgba(245,158,11,0.75)' : 'rgba(125,211,252,0.5)';
+        ctx.lineWidth = 0.8;
+        const r = Math.min(7, rect.h / 2);
+        ctx.beginPath();
+        ctx.moveTo(rect.x + r, rect.y);
+        ctx.lineTo(rect.x + rect.w - r, rect.y);
+        ctx.arc(rect.x + rect.w - r, rect.y + r, r, -Math.PI / 2, 0);
+        ctx.lineTo(rect.x + rect.w, rect.y + rect.h - r);
+        ctx.arc(rect.x + rect.w - r, rect.y + rect.h - r, r, 0, Math.PI / 2);
+        ctx.lineTo(rect.x + r, rect.y + rect.h);
+        ctx.arc(rect.x + r, rect.y + rect.h - r, r, Math.PI / 2, Math.PI);
+        ctx.lineTo(rect.x, rect.y + r);
+        ctx.arc(rect.x + r, rect.y + r, r, Math.PI, Math.PI * 1.5);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      const color = label.kind === 'facility' ? '#ffcf87'
+        : label.kind === 'airfield' || label.kind === 'edge_chip' ? '#ffe9a8'
+        : label.featureKind === 'terrain' ? '#cfe3c2' : '#e8f4ff';
+      drawLabel(ctx, label.text, label.x, label.y, color, label.size);
+    }
+  }
+
   // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId,
-  //   airfieldStates, facilityStates}（状態は粗い段階のみ）
+  //   airfieldStates, facilityStates, labelObstacles}（状態は粗い段階のみ）
   function drawMap(ctx, w, h, options) {
     if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
     const opts = options || {};
@@ -941,33 +1341,10 @@
         ctx.lineTo(-len / 2, wid / 2); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(8,20,34,0.85)'; ctx.lineWidth = 0.8; ctx.stroke();
         ctx.restore();
-        if (opts.showLabels !== false && p.pxPerNm >= 110) {
-          const innerSide = m.berth === 'inner';
-          drawLabel(ctx, m.name, p.x + (innerSide ? -14 : 14), p.y, '#e8f4ff', 10,
-            innerSide ? 'right' : 'left');
-        }
       }
     }
-    // 施設の選択枠・ラベルは係留艦より後
+    // 施設の選択枠は係留艦より後（ラベルは最後にまとめて描く）
     drawFacilities(ctx, w, h, view, opts, 'overlay');
-    // マップ外目標の方向ラベル（カネオヘ等は範囲外のため端に示す）
-    if (opts.showLabels !== false) {
-      drawLabel(ctx, 'カネオヘ・ベローズ（マップ外）→', w - 8, 52, '#ffe9a8', 10, 'right');
-      drawLabel(ctx, '← ハレイワ（マップ外）', 8, 52, '#ffe9a8', 10, 'left');
-    }
-    // 地点ラベル（優先度と倍率で間引く）
-    if (opts.showLabels !== false) {
-      for (const f of FEATURES) {
-        if (f.labelPriority >= 3 && geoToPixel(f.lat, f.lon, w, h, view).pxPerNm < 35) continue;
-        if (f.labelPriority === 2 && geoToPixel(f.lat, f.lon, w, h, view).pxPerNm < 27) continue;
-        const p = geoToPixel(f.lat, f.lon, w, h, view);
-        if (p.x < -40 || p.x > w + 40 || p.y < -20 || p.y > h + 20) continue;
-        drawLabel(ctx, f.name, p.x, p.y, f.kind === 'terrain' ? '#cfe3c2' : '#e8f4ff',
-          f.labelPriority === 0 ? 15 : 11);
-      }
-      const ford = geoToPixel(21.366, -157.966, w, h, view);
-      if (ford.pxPerNm >= 22) drawLabel(ctx, 'フォード島', ford.x, ford.y + 16, '#e8f4ff', 11);
-    }
     // 進入矢印（日本軍航空部隊）
     if (opts.showEntryArrows !== false) {
       for (const e of ENTRY_POINTS.filter((x) => x.side === 'JP')) {
@@ -997,6 +1374,8 @@
         ctx.restore();
       }
     }
+    // ラベル（ステップ3: 決定的配置。進入矢印・選択枠より後に描き覆われない）
+    drawPlacedLabels(ctx, layoutLabels(w, h, view, opts));
     // 縮尺（2nm）と方位
     const pxPerNm = geoToPixel(CENTER.lat, CENTER.lon, w, h, view).pxPerNm;
     const barNm = pxPerNm * 2 <= Math.max(40, w - 90) ? 2 : 0.5;
@@ -1020,6 +1399,6 @@
     coarseAirfieldState, coarseFacilityState,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
     geoToPixel, pixelToGeo,
-    allAnchors, featureAtPixel, drawMap
+    allAnchors, featureAtPixel, layoutLabels, drawMap
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -143,3 +143,21 @@
   --paths-file <NUL区切りパスファイル>`
 - push後、main先頭を読み戻して確認する。公開ページへの新バージョン配信と
   CI緑化を確認し、確認できなければ未確認と明記する。
+
+## push結果（2026-12-30）
+
+- コミット `a889b1c07683064ffa578a95faa45d0fcaf64a61`（main、承認カード承認済み）。
+- メッセージ: 「真珠湾マップ品質改善 ステップ2 飛行場・施設の描画を精密化＋
+  バグチェック・地理考証・歴史考証修正」。
+- push前にGitHub main先頭が `c831eed` のままであることを確認し、競合なし。
+  push対象は11ファイル（ステップ1c監査記録のpush結果追記、ステップ2試作記録、
+  `ui/pearl-harbor-ui.js`、ステップ2実装記録、`docs/README.md`、
+  `map/pearl-harbor-map.js`、`game/pearl-harbor-scenario.js`、`index.html`、
+  `strategic.html`、`tools/smoke/catalog-map.js`、本記録）。
+  `package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは
+  対象外で、`.github/workflows/smoke-test.yml` は既知の乖離のため含めていない。
+- 検証（push直前に再実行）: `npm install` 後 `eslint data game map ui tools`
+  クリーン、スモーク全セクション合格（「全て合格」、exit 0、実時間約2分57秒、
+  シード揺れなし）。新バージョン `v=20261230-my9iexzz`（両HTML一致）、
+  374拠点、カタログ全1,230件、登録総数92枚。
+- 本追記自体は作業コピー側に残り、次回pushに含められる。

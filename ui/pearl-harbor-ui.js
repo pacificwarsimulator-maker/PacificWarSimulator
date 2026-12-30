@@ -210,9 +210,35 @@
 
   function onMapClick(x, y, w, h) {
     if (!state) return;
+    // 待機集約チップを押すとその波の待機中隊を順に選ぶ
+    for (const chip of reserveChipLayout(w)) {
+      if (x >= chip.x && x <= chip.x + chip.w && y >= chip.y && y <= chip.y + chip.h) {
+        const idx = chip.units.findIndex((u) => u.id === selectedUnitId);
+        selectedUnitId = chip.units[(idx + 1) % chip.units.length].id;
+        notice = '';
+        render();
+        return;
+      }
+    }
+    // 選択中名前チップの上では下の地図へ命令を落とさない
+    const layout = mapLabelLayout(w, h);
+    const selChip = layout.selectedChip;
+    if (selChip && x >= selChip.x && x <= selChip.x + selChip.w
+      && y >= selChip.y && y <= selChip.y + selChip.h) return;
+    // ラベル矩形を先に当たり判定し、ラベルを押したらその目標を選ぶ。
+    // 地名・画面端チップ等の非目標ラベルでは別目標へ命令しない（監査2026-12-30）
+    const labelHit = layout.labels.find((l) => x >= l.rect.x && x <= l.rect.x + l.rect.w
+      && y >= l.rect.y && y <= l.rect.y + l.rect.h);
+    if (labelHit) {
+      const targetIds = new Set([...state.ships, ...state.airfields,
+        ...(state.facilities || [])].map((t) => t.id));
+      if (!targetIds.has(labelHit.id)) return;
+      selectTarget(labelHit.id);
+      return;
+    }
     // 部隊マーカーを優先して拾う（進入・帰還中の中隊と甲標的）
     const markers = [
-      ...state.units.filter((u) => ['approaching', 'returning'].includes(u.status))
+      ...state.units.filter((u) => ['approaching', 'attacking', 'returning'].includes(u.status))
         .map((u) => ({ kind: 'unit', id: u.id, lat: u.lat, lon: u.lon })),
       ...(state.midgets || []).filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status))
         .map((m) => ({ kind: 'midget', id: m.id, lat: m.lat, lon: m.lon }))
@@ -229,6 +255,7 @@
       render();
       return;
     }
+    if (best && best.kind === 'midget') return; // 甲標的マーカーでは航空命令を出さない
     const hit = phm().featureAtPixel(x, y, w, h, view, 20);
     if (hit && hit.anchorKind === 'mooring') {
       // 艦が密集する場所では候補一覧から選ばせ、誤った艦への即時命令を防ぐ
@@ -243,24 +270,28 @@
         return;
       }
     }
-    targetCandidates = [];
     if (hit && ['mooring', 'airfield', 'facility'].includes(hit.anchorKind)) {
-      selectedTargetId = hit.id;
-      const unit = state.units.find((u) => u.id === selectedUnitId);
-      if (unit && unit.status === 'reserve') {
-        // 選択中中隊の目標として即時指定する（不可なら理由を表示）
-        const res = phs().issueOrder(state, unit.id, { targetId: hit.id });
-        notice = res.ok
-          ? `${unit.carrier} ${unit.roleName}の目標を${targetName(hit.id)}に指定しました。`
-            + (res.congestion && res.congestion.sameTarget >= 2
-              ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
-          : res.reason;
-        if (res.ok) saveGame();
-      } else {
-        notice = `目標候補: ${targetName(hit.id)}（中隊を選ぶと目標に指定できます）`;
-      }
-      render();
+      selectTarget(hit.id);
     }
+  }
+
+  function selectTarget(targetId) {
+    targetCandidates = [];
+    selectedTargetId = targetId;
+    const unit = state.units.find((u) => u.id === selectedUnitId);
+    if (unit && unit.status === 'reserve') {
+      // 選択中中隊の目標として即時指定する（不可なら理由を表示）
+      const res = phs().issueOrder(state, unit.id, { targetId });
+      notice = res.ok
+        ? `${unit.carrier} ${unit.roleName}の目標を${targetName(targetId)}に指定しました。`
+          + (res.congestion && res.congestion.sameTarget >= 2
+            ? '同じ時刻・同じ目標への集中で攻撃効果が下がります（混雑）。' : '')
+        : res.reason;
+      if (res.ok) saveGame();
+    } else {
+      notice = `目標候補: ${targetName(targetId)}（中隊を選ぶと目標に指定できます）`;
+    }
+    render();
   }
 
   function advance(count) {
@@ -295,6 +326,85 @@
     render();
   }
 
+
+  // 待機中隊は波別集約チップ（ステップ3）。個別マーカーは進入・攻撃・帰還中のみ。
+  // 選択中中隊の名前チップもここで位置を決め、地図ラベルの障害物として渡す。
+  const chipTextWidth = (text) => [...String(text)].reduce(
+    (sum, ch) => sum + (ch.codePointAt(0) > 0x2000 ? 11 : 6.4), 0) + 18;
+  function reserveChipLayout(w) {
+    const chips = [];
+    for (const wave of [1, 2, 3]) {
+      // 第3波は発進決定後に「再武装中」として出し、決定前は見せない
+      const units = state.units.filter((u) => u.wave === wave && u.status === 'reserve'
+        && !(wave === 3 && !state.thirdWaveLaunched));
+      if (!units.length) continue;
+      const aircraft = units.reduce((sum, u) => sum + u.aircraft, 0);
+      const phase = wave === 3 && state.turn < phs().WAVE3_ENTRY_TURN ? '再武装中' : '未進入';
+      const text = wave === 3 && phase === '再武装中'
+        ? `第3波 再武装中 ${aircraft}機 ↑北方`
+        : `第${wave}波 ${aircraft}機 ↑北方`;
+      chips.push({ wave, text, units,
+        w: Math.min(chipTextWidth(text), Math.max(60, w - 16)), h: 22 });
+    }
+    const totalW = chips.reduce((sum, c) => sum + c.w, 0) + Math.max(0, chips.length - 1) * 6;
+    if (totalW <= w - 16) {
+      let x = (w - totalW) / 2;
+      for (const chip of chips) { chip.x = x; chip.y = 8; x += chip.w + 6; }
+    } else {
+      chips.forEach((chip, i) => {
+        chip.x = Math.max(8, (w - chip.w) / 2); chip.y = 8 + i * 26;
+      });
+    }
+    return chips;
+  }
+  function selectedChipLayout(w, chips) {
+    const unit = state.units.find((u) => u.id === selectedUnitId);
+    if (!unit || ['returned', 'lost'].includes(unit.status)) return null;
+    const text = `第${unit.wave}波 ${unit.carrier} ${unit.roleName}`;
+    const width = Math.min(chipTextWidth(text), Math.max(60, w - 16));
+    const top = chips.length ? Math.max(...chips.map((c) => c.y + c.h)) + 4 : 8;
+    return { unit, text, x: Math.max(8, (w - width) / 2), y: top, w: width, h: 20 };
+  }
+  function drawChip(ctx, chip, fill, stroke) {
+    ctx.save();
+    ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(chip.x, chip.y, chip.w, chip.h, 7);
+    else ctx.rect(chip.x, chip.y, chip.w, chip.h);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8f4ff';
+    const fontSize = Math.max(7.5, Math.min(11,
+      11 * (chip.w - 10) / Math.max(1, chipTextWidth(chip.text) - 18)));
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(chip.text, chip.x + chip.w / 2, chip.y + chip.h / 2);
+    ctx.restore();
+  }
+
+  function mapLabelLayout(w, h) {
+    const chips = reserveChipLayout(w);
+    const selectedChip = selectedChipLayout(w, chips);
+    const labelObstacles = [
+      ...chips.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h })),
+      ...(selectedChip ? [{ x: selectedChip.x, y: selectedChip.y, w: selectedChip.w, h: selectedChip.h }] : []),
+      ...state.units
+        .filter((u) => ['approaching', 'attacking', 'returning'].includes(u.status))
+        .map((u) => { const p = phm().geoToPixel(u.lat, u.lon, w, h, view);
+          return { x: p.x, y: p.y, r: 9 }; }),
+      ...(state.midgets || [])
+        .filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status))
+        .map((m) => { const p = phm().geoToPixel(m.lat, m.lon, w, h, view);
+          return { x: p.x, y: p.y, r: 9 }; }),
+      ...state.ships.filter((ship) => ship.damage > 0).map((ship) => {
+        const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
+        return { x: p.x + 9, y: p.y - 7, r: 5 };
+      })
+    ];
+    const labels = phm().layoutLabels(w, h, view,
+      { selectedId: selectedTargetId, labelObstacles });
+    return { chips, selectedChip, labelObstacles, labels };
+  }
+
   function draw() {
     if (!root || !state) return;
     const canvas = $('ph-canvas');
@@ -312,27 +422,21 @@
     if (!ctx) return;
     ctx.save();
     ctx.scale(dpr, dpr);
+    // 待機中隊の集約チップと選択中名前チップの位置を先に決め、
+    // 地図ラベル配置の障害物として渡す（ステップ3）
+    const { chips, selectedChip, labelObstacles } = mapLabelLayout(w, h);
     // 状態反映は粗い段階だけを渡す（正確な残存機数・損傷値が読めない形）
     phm().drawMap(ctx, w, h, {
-      view, selectedId: selectedTargetId,
+      view, selectedId: selectedTargetId, labelObstacles,
       airfieldStates: Object.fromEntries((state.airfields || [])
         .map((a) => [a.id, phm().coarseAirfieldState(a)])),
       facilityStates: Object.fromEntries((state.facilities || [])
         .map((f) => [f.id, phm().coarseFacilityState(f)]))
     });
-    // 部隊表示: 中隊（待機中は進入アンカー付近へ散らす）・甲標的・損傷艦
-    const entryOffsets = {};
+    // 部隊表示: 進入・攻撃・帰還中の中隊のみ個別マーカー（待機は集約チップ）
     for (const unit of state.units) {
-      if (['returned', 'lost'].includes(unit.status)) continue;
-      // 第3波は発進前（母艦で再武装中）は地図に出さない
-      if (unit.wave === 3 && unit.status === 'reserve' && state.turn < phs().WAVE3_ENTRY_TURN) continue;
-      let { lat, lon } = unit;
-      if (unit.status === 'reserve') {
-        const n = entryOffsets[unit.entryId] || 0;
-        entryOffsets[unit.entryId] = n + 1;
-        lat += (n % 5) * 0.006 - 0.012;
-        lon += Math.floor(n / 5) * 0.008 - 0.008;
-      }
+      if (!['approaching', 'attacking', 'returning'].includes(unit.status)) continue;
+      const { lat, lon } = unit;
       const p = phm().geoToPixel(lat, lon, w, h, view);
       const selected = unit.id === selectedUnitId;
       ctx.save();
@@ -357,17 +461,28 @@
       }
       ctx.restore();
     }
-    for (const m of state.midgets || []) {
+    (state.midgets || []).forEach((m, i) => {
       const p = phm().geoToPixel(m.lat, m.lon, w, h, view);
       ctx.save();
       ctx.fillStyle = ['sunk', 'stranded'].includes(m.status) ? '#64748b'
         : m.status === 'escaped' ? '#86efac' : '#7dd3fc';
       ctx.strokeStyle = 'rgba(8,20,34,0.9)';
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 6); ctx.lineTo(p.x + 5, p.y + 4); ctx.lineTo(p.x - 5, p.y + 4);
+      ctx.moveTo(p.x, p.y - 7); ctx.lineTo(p.x + 6, p.y + 5); ctx.lineTo(p.x - 6, p.y + 5);
       ctx.closePath(); ctx.fill(); ctx.stroke();
+      // 甲標的番号1〜5（ステップ3）
+      ctx.fillStyle = '#101820'; ctx.font = 'bold 8px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), p.x, p.y + 1);
       ctx.restore();
+    });
+    // 待機中隊の波別集約チップと選択中中隊の名前チップ
+    for (const chip of chips) {
+      const selectedInWave = chip.units.some((u) => u.id === selectedUnitId);
+      drawChip(ctx, chip, 'rgba(11,29,48,0.88)',
+        selectedInWave ? '#ffd166' : 'rgba(125,211,252,0.6)');
     }
+    if (selectedChip) drawChip(ctx, selectedChip, 'rgba(60,32,4,0.9)', '#ffd166');
     for (const ship of state.ships) {
       if (ship.damage <= 0) continue;
       const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
@@ -409,11 +524,12 @@
       .filter((id) => !(unit.wave >= 2 && id === 'level_ap'));
     const loadoutOpts = loadouts.map((id) =>
       `<option value="${id}"${id === unit.loadout ? ' selected' : ''}>${esc(phs().LOADOUTS[id].name)}</option>`).join('');
-    const kindLabel = { heavy_cruiser: '重巡', light_cruiser: '軽巡', destroyer: '駆逐艦' };
+    const kindLabel = { battleship: '戦艦', heavy_cruiser: '重巡', light_cruiser: '軽巡',
+      destroyer: '駆逐艦', repair_ship: '工作艦', target_ship: '標的艦' };
     const targetOpts = [
       ...state.ships.map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${kindLabel[s.kind] ? `（${kindLabel[s.kind]}）` : ''}${s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
       ...state.airfields.map((a) => `<option value="${a.id}"${a.id === unit.targetId ? ' selected' : ''}>${esc(a.name)}</option>`),
-      ...(state.facilities || []).map((f) => `<option value="${f.id}"${f.id === unit.targetId ? ' selected' : ''}>${esc(f.name)}（施設）</option>`)
+      ...(state.facilities || []).map((f) => `<option value="${f.id}"${f.id === unit.targetId ? ' selected' : ''}>${esc(f.name)}（施設目標）</option>`)
     ].join('');
     const winStart = unit.wave === 1 ? phs().ATTACK_START_TURN
       : unit.wave === 2 ? phs().WAVE2_ENTRY_TURN : phs().WAVE3_ENTRY_TURN + 1;
@@ -521,7 +637,7 @@
     if (state.turn > phs().WAVE3_DECISION_END_TURN) return '';
     return `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
       <div style="font-weight:bold;color:#ffd166;">第3波を実施しますか？</div>
-      <div style="line-height:1.55;">帰還機を再武装し、13:00に燃料タンク群・乾ドック工廠等を攻撃します。
+      <div style="line-height:1.55;">帰還機を再武装し、13:00に燃料タンク群・乾ドック・海軍工廠等を攻撃します。
       米軍は戦闘配置を完了し戦闘機も介入するため損失が増え、離脱遅延のリスクも差し引かれます。</div>
       <div style="display:flex;gap:5px;margin-top:5px;">
         <button type="button" id="ph-third-launch" style="flex:1;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">第3波を実施する</button>
@@ -641,6 +757,7 @@
     state = phs().createState({ seed: (Date.now() % 2147483647) || 19411207 });
     selectedUnitId = state.units[0]?.id || null;
     selectedTargetId = null;
+    targetCandidates = [];
     view = initialViewForPhase(state.phase);
     notice = '甲標的5隻が湾口へ接近中です。姿勢と目標艦を指定し、5分ずつ進めてください。飛行中隊の攻撃計画もこの間に変更できます。';
     saveGame();
@@ -661,6 +778,8 @@
     } else if (saved) {
       state = saved;
       selectedUnitId = state.units[0]?.id || null;
+      selectedTargetId = null;
+      targetCandidates = [];
       view = initialViewForPhase(state.phase);
       notice = saved.finished
         ? '終了した真珠湾作戦の判定を表示しています。もう一度遊ぶ場合は「最初から」を押してください。'

@@ -320,7 +320,7 @@
     });
     const skipMidget = opts.skipMidget === true || opts.startPhase === 'air';
     const midgets = MIDGET_ORDER.map((m, i) => ({
-      id: `jp_midget_${i + 1}`, side: 'JP', name: `甲標的${i + 1}号艇`,
+      id: `jp_midget_${i + 1}`, side: 'JP', name: `甲標的${i + 1}`,
       mother: m.mother, aircraftKey: 'kohyoteki_ss',
       lat: m.lat, lon: m.lon, battery: m.battery, torpedoes: 2,
       stance: 'normal', targetId: m.targetId,
@@ -471,7 +471,7 @@
 
   // 第3波の発進決定（史実では南雲長官が実施しなかった選択肢）。
   // 第2波攻撃中（09:10〜09:40）に決め、実施時は帰還機の再武装を経て
-  // 13:00から燃料タンク群・乾ドック工廠等を攻撃する。対空は戦闘配置完了で、
+  // 13:00から燃料タンク群・乾ドック・海軍工廠等を攻撃する。対空は戦闘配置完了で、
   // 米戦闘機の介入も強まるため、戦果と損失のトレードオフになる。
   function decideThirdWave(state, launch) {
     if (!state || state.finished) return { ok: false, reason: '作戦は終了しています' };

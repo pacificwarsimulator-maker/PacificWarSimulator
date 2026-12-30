@@ -1242,9 +1242,11 @@ try {
     setLineDash() {},
     createLinearGradient: () => ({ addColorStop() {} }),
     strokeText() {}, fillText: (t) => phTexts.push(String(t)) };
+  // ステップ3で画面外ラベルを描かなくなったため、航空初期表示＋戦艦列拡大で確認
+  ph.drawMap(phCtx, 900, 700, { view: ph.initialView(900, 700, 'air') });
   ph.drawMap(phCtx, 900, 700, { view: { scale: 3.2, offsetX: 0, offsetY: 0 }, selectedId: 'arizona' });
   check('真珠湾マップ: 描画で飛行場・戦艦列・縮尺ラベルが出る',
-    ['エワ飛行場', 'ヒッカム飛行場', 'ホイーラー飛行場', 'バトルシップ・ロウ', 'アリゾナ', '2海里']
+    ['エワ海兵隊航空基地', 'ヒッカム飛行場', 'ホイーラー飛行場', 'バトルシップ・ロウ', 'アリゾナ', '2海里']
       .every((t) => phTexts.includes(t)), phTexts.join(','));
   // マップ品質ステップ2（2026-12-30）: 飛行場・施設描画の精密化と粗い状態反映
   check('真珠湾ステップ2: 機影は模式数で状態は粗い段階へ丸められ真値が渡らない', (() => {
@@ -1360,6 +1362,100 @@ try {
     return fine.arc + fine.fillRect > mid.arc + mid.fillRect
       && yardBurning.ellipse > mid.ellipse && subBurning.ellipse > mid.ellipse
       && ph.featureAtPixel(p.x, p.y, 900, 700, view, 20)?.id === 'wheeler';
+  })());
+  // マップ品質ステップ3（2026-12-30）: ラベル・アイコンの重なり解消
+  check('真珠湾ステップ3: 初期表示のラベル重なりが序盤・航空とも1件以下で画面内に収まる', (() => {
+    const overlapCount = (labels) => {
+      let n = 0;
+      for (let i = 0; i < labels.length; i++) {
+        for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i].rect; const b = labels[j].rect;
+          if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) n++;
+        }
+      }
+      return n;
+    };
+    const midget = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'midget'));
+    const air = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
+    const rowView = { scale: 9, offsetX: 0, offsetY: 0 };
+    const rp = ph.geoToPixel(21.362, -157.951, 390, 354, rowView);
+    rowView.offsetX = 195 - rp.x; rowView.offsetY = 177 - rp.y;
+    const row = ph.layoutLabels(390, 354, rowView);
+    const inScreen = (labels) => labels.every((l) => l.rect.x >= 0 && l.rect.y >= 0
+      && l.rect.x + l.rect.w <= 390 && l.rect.y + l.rect.h <= 354);
+    // 決定的配置（同じ入力で同じ結果）
+    const again = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
+    const deterministic = JSON.stringify(air.map((l) => [l.text, l.rect]))
+      === JSON.stringify(again.map((l) => [l.text, l.rect]));
+    return overlapCount(midget) <= 1 && overlapCount(air) <= 1
+      && overlapCount(row) <= 1 && inScreen(midget) && inScreen(air) && inScreen(row)
+      && deterministic;
+  })());
+  check('真珠湾ステップ3: 施設名は初期表示で常時・都市は全体表示のみ・フォード島は一本化・端チップ分離', (() => {
+    const air = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
+    const midget = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'midget'));
+    const overall = ph.layoutLabels(390, 354, ph.createView());
+    const ids = (labels) => labels.map((l) => l.id);
+    const texts = (labels) => labels.map((l) => l.text);
+    return ['oil_storage', 'drydock_yard', 'submarine_base_facility']
+      .every((id) => ids(air).includes(id))
+      && !ids(overall).includes('oil_storage')
+      && !ids(air).includes('pearl_city') && ids(overall).includes('pearl_city')
+      && !texts(air).includes('フォード島') && ids(air).includes('ford_island_nas')
+      && ['kaneohe', 'bellows', 'haleiwa'].every((id) => ids(air).includes(id))
+      && midget.some((l) => l.id === 'wheeler' && l.kind === 'edge_chip')
+      && air.some((l) => l.id === 'wheeler' && l.kind === 'airfield');
+  })());
+  check('真珠湾ステップ3: 艦名は70px/nmで戦艦のみ・110px/nmで全艦・選択艦は常時', (() => {
+    const shipsAt = (scale, opts) => ph.layoutLabels(900, 700,
+      { scale, offsetX: 0, offsetY: 0 }, opts).filter((l) => l.kind === 'ship');
+    const at70 = shipsAt(1.9);
+    const at110 = shipsAt(3);
+    const initial = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'),
+      { selectedId: 'arizona' }).filter((l) => l.kind === 'ship');
+    const battleships = ph.MOORINGS.filter((m) => m.kind === 'battleship').map((m) => m.id);
+    return at70.length === battleships.length
+      && at70.every((l) => battleships.includes(l.id))
+      && at110.length === ph.MOORINGS.length
+      && initial.length === 1 && initial[0].id === 'arizona'
+      && shipsAt(1.45).length === 0;
+  })());
+  // ステップ3監査回帰（2026-12-30）: UI障害物込み・矢印方位・選択艦優先・改竄値
+  check('真珠湾ステップ3監査: UIチップ障害物込みでも初期表示の重なり0・矢印は実方位・改竄障害物で例外なし', (() => {
+    const chips = [{ x: 82, y: 8, w: 110, h: 22 }, { x: 198, y: 8, w: 110, h: 22 },
+      { x: 120, y: 34, w: 150, h: 20 }];
+    const overlapCount = (labels) => {
+      let n = 0;
+      for (let i = 0; i < labels.length; i++) {
+        for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i].rect; const b = labels[j].rect;
+          if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) n++;
+        }
+      }
+      return n;
+    };
+    const midget = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'midget'),
+      { labelObstacles: chips });
+    const air = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'),
+      { labelObstacles: chips });
+    const textOf = (labels, id) => (labels.find((l) => l.id === id) || {}).text || '';
+    const selected = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'),
+      { selectedId: 'st_louis', labelObstacles: chips });
+    const sel = selected.find((l) => l.id === 'st_louis');
+    const selOverlap = selected.filter((l) => l.id !== 'st_louis' && sel
+      && l.rect.x < sel.rect.x + sel.rect.w && sel.rect.x < l.rect.x + l.rect.w
+      && l.rect.y < sel.rect.y + sel.rect.h && sel.rect.y < l.rect.y + l.rect.h).length;
+    const dock55 = ph.layoutLabels(900, 700, { scale: 1.47, offsetX: 0, offsetY: 0 });
+    return overlapCount(midget) === 0 && overlapCount(air) === 0
+      && textOf(air, 'bellows').includes('→') && textOf(air, 'kaneohe').includes('↗')
+      && textOf(air, 'haleiwa').includes('↖')
+      && textOf(midget, 'wheeler').includes('（画面外）')
+      && sel && selOverlap === 0
+      && dock55.some((l) => l.id === 'dock_1010')
+      && ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'),
+        { labelObstacles: 42 }).length > 0
+      && ph.AIRFIELDS.find((a) => a.id === 'ewa').name === 'エワ海兵隊航空基地'
+      && ph.FEATURES.find((f) => f.id === 'dock_1010').name === '1010ドック桟橋';
   })());
   // 監査回帰（2026-12-30）: エワ実位置・艦首方位・第2波進入・当たり判定の境界
   const ewa = ph.AIRFIELDS.find((a) => a.id === 'ewa');
