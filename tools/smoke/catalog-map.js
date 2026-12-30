@@ -2258,6 +2258,92 @@ try {
       const thirdOk = !third.events.neosho_fire;
       return apOk && bothOk && preEatOk && thirdOk;
     })());
+  // 独自イベント15・16（第3波判断の参謀報告・終了時の作戦の記録。2026-12-30）
+  check('真珠湾15・16: 第3波判断文面は粗い段階語で、時系列は発火分のみ時刻順',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = phs.WAVE3_DECISION_START_TURN; st.alertTurn = 3;
+      const briefing = phs.thirdWaveBriefing(st);
+      const briefingOk = briefing.length === 4
+        && briefing[0].includes('米空母の姿は確認されていません')
+        && briefing.some((line) => line.includes('燃料と帰路の安全'))
+        && !briefing.join('').match(/\d+点|\d+機・損傷|損傷値/);
+      // 損害が重い局面では段階語が切り替わる（正確な数値は出さない）
+      st.stats.japaneseLost = 60; st.stats.japaneseDamaged = 60;
+      const heavyOk = phs.thirdWaveBriefing(st)
+        .some((line) => line.includes('自軍の損害は重く'));
+      // 時系列: 発火したものだけが代表時刻順に並び、未発火は出ない
+      const tl = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      for (let i = 0; i < 40 && !tl.finished; i++) phs.advanceTurn(tl, () => 0.99);
+      tl.events.arizona_magazine = { clock: '08:05', title: 'アリゾナ弾薬庫大爆発' };
+      tl.log.push({ type: 'damage_event', eventId: 'arizona_magazine',
+        clock: '08:05', title: 'アリゾナ弾薬庫大爆発', message: 'アリゾナが大爆発した' });
+      tl.log.push({ type: 'third_wave_declined', clock: '09:15',
+        message: '第3波は実施しない。機動部隊は離脱を優先する（史実どおり）' });
+      const timeline = phs.eventTimeline(tl);
+      const ids = timeline.map((e) => e.eventId);
+      const timelineOk = ids.includes('kgmb') && ids.includes('tora_signal')
+        && ids.includes('arizona_magazine') && ids.includes('third_wave_declined')
+        && !ids.includes('shaw_explosion') && !ids.includes('neosho_fire')
+        && ids.indexOf('kgmb') < ids.indexOf('tora_signal')
+        && ids.indexOf('arizona_magazine') < ids.indexOf('third_wave_declined')
+        && timeline.find((e) => e.eventId === 'arizona_magazine').message.includes('大爆発');
+      // セーブ往復でも時系列が保たれ、旧セーブ（ログ本文なし）でも壊れない
+      const saved = JSON.parse(JSON.stringify(tl));
+      const savedOk = phs.validateState(saved)
+        && phs.eventTimeline(saved).some((e) => e.eventId === 'kgmb');
+      const oldSave = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      oldSave.turn = 27; oldSave.finished = true; delete oldSave.events; oldSave.log = [];
+      const oldOk = phs.validateState(oldSave)
+        && phs.eventTimeline(oldSave).length > 0
+        && phs.eventTimeline(oldSave).every((e) => e.title && e.clock);
+      // 純粋関数: 状態を変更しない
+      const before = JSON.stringify(tl.events);
+      phs.thirdWaveBriefing(tl); phs.eventTimeline(tl);
+      const pureOk = JSON.stringify(tl.events) === before;
+      return briefingOk && heavyOk && timelineOk && savedOk && oldOk && pureOk;
+    })());
+  // イベント15・16＋判定イラスト監査（2026-12-31）: 改竄ログ・段階語・窓外
+  check('真珠湾15・16監査: ログ専用イベント偽造と本文横取りを落とし、判断材料は決定窓内のみ',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 27; st.finished = true;
+      st.log.push({ type: 'opana_warning', clock: '06:59', message: 'FAKE' });
+      st.log.push({ type: 'third_wave_launched', clock: '09:15',
+        message: '第3波81機の発進を決定。' });
+      st.log.push({ type: 'third_wave_declined', clock: '09:15',
+        message: '第3波は実施しない。機動部隊は離脱を優先する（史実どおり）' });
+      st.log.unshift({ type: 'attack', eventId: 'kgmb', message: 'FAKE KGMB' });
+      const saved = JSON.parse(JSON.stringify(st));
+      const validOk = phs.validateState(saved);
+      const ids = phs.eventTimeline(saved).map((e) => e.eventId);
+      const fakeOk = validOk && !ids.includes('opana_warning')
+        && !ids.includes('third_wave_launched')
+        && !ids.includes('third_wave_declined')
+        && !phs.eventTimeline(saved)
+          .some((e) => e.message.includes('FAKE'));
+      // 判断材料は決定窓外・終了後・決定後では返らない
+      const win = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      const outsideOk = phs.thirdWaveBriefing(win).length === 0;
+      win.turn = phs.WAVE3_DECISION_START_TURN;
+      const insideOk = phs.thirdWaveBriefing(win).length === 4;
+      win.thirdWaveDecided = true;
+      const decidedOk = phs.thirdWaveBriefing(win).length === 0;
+      // 非戦艦4隻沈没では「戦艦列を中心に」と言わない
+      const nb = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      nb.turn = phs.WAVE3_DECISION_START_TURN;
+      ['vestal', 'utah', 'helena', 'raleigh'].forEach((id) => {
+        const ship = nb.ships.find((x) => x.id === id);
+        if (ship) ship.status = 'sunk';
+      });
+      const wordingOk = !phs.thirdWaveBriefing(nb).join('')
+        .includes('戦艦列を中心に');
+      // プロトタイプ由来キーは拾わない
+      const protoOk = phs.eventTimeline(
+        { events: { constructor: { clock: '08:00', title: 'X' } }, log: [] }
+      ).length === 0;
+      return fakeOk && outsideOk && insideOk && decidedOk && wordingOk && protoOk;
+    })());
   // 攻撃開始07:55寄せ・08:00前対空不可・到着イベント11/12・10/13/14（2026-12-30）
   check('真珠湾攻撃時刻: 第1波攻撃開始は07:55で変更期限は第2ターン、08:00前は警戒なしで対空不可',
     (() => {

@@ -390,6 +390,29 @@ module.exports = async (ctx) => {
       && /大勝利|勝利|引き分け|敗北/.test($('ph-judgment').innerHTML)
       && $('ph-advance').disabled === true,
       $('ph-judgment').innerHTML.slice(0, 200));
+    // 独自イベント16: 終了時に発火したイベントの時系列（作戦の記録）が出る
+    // 件数が多い場合は既定で折りたたみ、見出しと件数で存在を示す（監査2026-12-31）
+    check('UI真珠湾16: 終了時に作戦の記録（発火イベントの時系列）が出る',
+      $('ph-judgment').innerHTML.includes('作戦の記録')
+      && (/\d+件/.test($('ph-judgment').innerHTML)
+        || $('ph-judgment').innerHTML.includes('トラ・トラ・トラ')));
+    // 判定画面の結果別イラストv2: 終了時に判定に応じたバナーが出て、
+    // 読み込み失敗時は画像だけ隠れて判定文字が残る
+    const judgmentArt = globalThis.SolomonPearlHarborJudgmentArt;
+    check('UI真珠湾判定絵: 判定4段階すべてにイラストが登録され未知の判定はnull',
+      ['大勝利', '勝利', '引き分け', '敗北'].every((r) =>
+        /^assets\/pearl-harbor-judgment\/[a-z_]+\.svg\?v=[0-9a-f]{8}$/.test(judgmentArt.path(r) || ''))
+      && judgmentArt.path('大敗北') === null
+      && judgmentArt.size('大勝利').join('x') === '1280x549'
+      && ['great_victory', 'victory', 'draw', 'defeat'].every((k) =>
+        fs.existsSync(path.join(root, 'assets', 'pearl-harbor-judgment', `${k}.svg`))));
+    check('UI真珠湾判定絵: 終了時の判定区画にバナーと判定文字・得点・失敗時フォールバックが出る',
+      $('ph-judgment').innerHTML.includes('ph-judgment-art')
+      && $('ph-judgment').innerHTML.includes('assets/pearl-harbor-judgment/')
+      && $('ph-judgment').innerHTML.includes('ph-judgment-art-rank')
+      && $('ph-judgment').innerHTML.includes('ph-judgment-art-score')
+      && $('ph-judgment').innerHTML.includes("onerror=\"this.style.display='none';\""),
+      $('ph-judgment').innerHTML.slice(0, 300));
     // 手動ズームした場合はフェーズ移行で初期表示へ勝手に戻さない（B案）
     phUi.open({ fresh: true });
     $('ph-zoom-in').click();
@@ -531,6 +554,11 @@ module.exports = async (ctx) => {
     st2.turn = 24; st2.clock = '09:40';
     st2.thirdWaveDecided = false; st2.thirdWaveLaunched = false;
     document.querySelectorAll('[data-ph-unit]')[0].click();
+    // 独自イベント15: 決定パネルに判断材料（米空母不在・損害状況）が添う
+    check('UI真珠湾15: 第3波決定パネルに判断材料の参謀報告が出る',
+      $('ph-third-wave').innerHTML.includes('判断材料（参謀報告）')
+      && $('ph-third-wave').innerHTML.includes('米空母の姿は確認されていません')
+      && $('ph-third-wave').innerHTML.includes('燃料と帰路の安全'));
     globalThis.confirmDialog = async (msg) => {
       confirmMsgs2.push(msg);
       globalThis.SolomonPearlHarborScenario.decideThirdWave(st2, true);

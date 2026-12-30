@@ -1200,23 +1200,55 @@
     const head = state.finished
       ? `<div style="font-size:16px;font-weight:bold;color:#ffd166;">判定: ${esc(j.rank)}（${j.score}点）</div>`
       : `<div style="font-weight:bold;color:#ffd166;">現在の戦果見込み: ${j.score}点（${esc(j.rank)}水準）</div>`;
+    // 判定画面の結果別イラストv2（終了時のみ）。判定文字は左下・
+    // 得点は右下に重ね、作戦の記録はバナーの下に置く。読み込み失敗時は
+    // 画像だけ隠れて暗色地の文字が読め、manifestが無ければ従来表示に戻る
+    let artHtml = '';
+    if (state.finished) {
+      const artManifest = global.SolomonPearlHarborJudgmentArt;
+      const artPath = artManifest?.path?.(j.rank) || null;
+      if (artPath) {
+        const artSize = artManifest?.size?.(j.rank);
+        const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
+        artHtml = `<div class="ph-judgment-art"><img src="${esc(artPath)}" alt="" decoding="async"${sizeAttrs}`
+          + ` onerror="this.style.display='none';"`
+          + ` onload="if(!this.naturalWidth)this.onerror();">`
+          + `<div class="ph-judgment-art-rank">判定: ${esc(j.rank)}</div>`
+          + `<div class="ph-judgment-art-score">${j.score}点</div></div>`;
+      }
+    }
     const collapsed = sectionCollapsed('judgment', !state.finished);
     const toggle = sectionToggleHtml('judgment', state.finished ? '判定' : '戦果見込み',
       `${j.score}点（${j.rank}${state.finished ? '' : '水準'}）`, collapsed);
     if (collapsed) return toggle;
-    return toggle + `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#140f04;margin-bottom:6px;">
-      ${head}
+    // 独自イベント16: 終了時に実際に発火したイベントの時系列を振り返る。
+    // 発火しなかったイベントは出さない（正本は state.events と戦況報告）
+    let timelineHtml = '';
+    if (state.finished && phs().eventTimeline) {
+      const timeline = phs().eventTimeline(state);
+      if (timeline.length) {
+        const tlCollapsed = sectionCollapsed('timeline', timeline.length > 12);
+        timelineHtml = sectionToggleHtml('timeline', '作戦の記録',
+          `${timeline.length}件`, tlCollapsed)
+          + (tlCollapsed ? '' : `<div style="border:1px solid #254e73;border-radius:5px;padding:6px 8px;background:#0b1d30;margin-bottom:6px;line-height:1.55;">
+              ${timeline.map((e) => `<div>[${esc(e.clock)}] <b>${esc(e.title)}</b>${e.message ? `<br><span style="color:#a8c7e4;">${esc(e.message)}</span>` : ''}</div>`).join('')}
+              <div style="color:#a8c7e4;margin-top:4px;">作戦は終わった。</div>
+            </div>`);
+      }
+    }
+    return toggle + artHtml + `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#140f04;margin-bottom:6px;">
+      ${artHtml ? '' : head}
       <div style="color:#e8f4ff;line-height:1.55;">
         艦艇戦果 ${b.shipScore}点 ｜ 基地航空隊戦果 ${b.airScore}点
         ${b.channelScore ? `｜ 航路閉塞 ${b.channelScore}点` : ''}
         ${b.midgetScore ? `｜ 甲標的 ${b.midgetScore}点` : ''}
         ${b.facilityScore ? `｜ 施設戦果 ${b.facilityScore}点` : ''}
-        ${b.thirdWaveRisk ? `｜ 第3波リスク ${b.thirdWaveRisk}点` : ''}
+        ${b.thirdWaveRisk ? `｜ 第3波の代償 ${b.thirdWaveRisk}点` : ''}
         ｜ 日本軍損失 ${b.lossPenalty}点<br>
         沈没・転覆・使用不能: ${esc(b.sunkShips.join('、') || 'なし')} ｜
         地上撃破 ${b.destroyedAircraft}機 ｜ 日本軍損失 ${b.japaneseLost}機・損傷 ${b.japaneseDamaged}機<br>
         <span style="color:#a8c7e4;">大勝利 ${j.thresholds.great}点〜 / 勝利 ${j.thresholds.victory}点〜 / 引き分け ${j.thresholds.draw}点〜</span>
-      </div></div>`;
+      </div></div>` + timelineHtml;
   }
 
   function thirdWavePanelHtml() {
@@ -1237,14 +1269,24 @@
       return `<div style="color:#a8c7e4;margin-bottom:6px;">第3波の発進可否は第${phs().WAVE3_DECISION_START_TURN}〜${phs().WAVE3_DECISION_END_TURN}ターン（${phs().clockForTurn(phs().WAVE3_DECISION_START_TURN)}〜09:45）に決定できます（史実では未実施）。</div>`;
     }
     if (state.turn > phs().WAVE3_DECISION_END_TURN) return '';
+    // 独自イベント15: 南雲提督の判断材料（米空母不在・損害状況等）を
+    // 粗い段階語の報告文面として添える（正確な損傷値は出さない）
+    const briefing = phs().thirdWaveBriefing
+      ? phs().thirdWaveBriefing(state) : [];
+    const briefingHtml = briefing.length
+      ? `<div style="line-height:1.55;margin-top:4px;color:#e8f4ff;">
+          <div style="font-weight:bold;color:#ffd166;">判断材料（参謀報告）</div>
+          ${briefing.map((line) => `<div>・${esc(line)}</div>`).join('')}
+        </div>` : '';
     return `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
       <div style="font-weight:bold;color:#ffd166;">第3波を実施しますか？</div>
       <div style="line-height:1.55;">帰還機を再武装し、13:00に燃料タンク群・乾ドック・海軍工廠等を攻撃します。
       米軍は戦闘配置を完了し戦闘機も介入するため損失が増え、離脱遅延のリスクも差し引かれます。</div>
       <div style="display:flex;gap:5px;margin-top:5px;">
-        <button type="button" id="ph-third-launch" style="flex:1;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">第3波を実施する</button>
-        <button type="button" id="ph-third-decline" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:6px;cursor:pointer;">実施しない（史実どおり）</button>
-      </div></div>`;
+        <button type="button" id="ph-third-launch" style="flex:1;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;font-size:12px;">第3波を実施する</button>
+        <button type="button" id="ph-third-decline" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:6px;cursor:pointer;font-size:12px;">実施しない（史実どおり）</button>
+      </div>
+      ${briefingHtml}</div>`;
   }
 
   // 独自イベント（信号・通信）と警報成立のバナー。未読分を古い順に1件ずつ
@@ -1427,7 +1469,7 @@
       btn.onclick = () => {
         const id = btn.dataset.phSection;
         const defaults = { midget: state.phase !== 'midget',
-          judgment: !state.finished, target: true, log: false };
+          judgment: !state.finished, target: true, log: false, timeline: false };
         sectionOverrides[id] = !sectionCollapsed(id, defaults[id]);
         render();
       };

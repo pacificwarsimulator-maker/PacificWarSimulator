@@ -1757,6 +1757,138 @@
     return state;
   }
 
+  // 独自イベント15 南雲提督の第3波判断。決定パネルへ添える判断材料を
+  // 純粋関数で返す（乱数を消費せず、状態も変えない）。損害状況は
+  // プレイヤーが把握できる粗い段階語だけで示し、正確な損傷値や
+  // 得点内訳は新たに開示しない。史実の骨格: 当初の目的は達成との評価、
+  // 米空母不在・所在不明、第2波で増えた損害、燃料と帰路の安全。
+  // 記録: docs/pearl-harbor-events-15-16-implementation-2026-12-30.md
+  function thirdWaveBriefing(state) {
+    // 決定窓内・未決定・未終了でのみ判断材料を返す（監査2026-12-31）
+    if (!state || state.phase !== 'air' || state.finished
+      || state.thirdWaveDecided
+      || !(state.turn >= WAVE3_DECISION_START_TURN
+        && state.turn <= WAVE3_DECISION_END_TURN)) return [];
+    const stats = state.stats || {};
+    const attrition = ((stats.japaneseLost || 0) + (stats.japaneseDamaged || 0)) / 350;
+    const ownLoss = attrition < 0.12 ? '自軍の損害はまだ軽微です'
+      : attrition < 0.25 ? '自軍の損害は増大しつつあります'
+        : '自軍の損害は重くなっています';
+    const ships = (Array.isArray(state.ships) ? state.ships : [])
+      .filter((s) => s && typeof s === 'object');
+    const deadShips = ships
+      .filter((s) => ['sunk', 'capsized', 'disabled'].includes(s.status));
+    const deadBattleships = deadShips.filter((s) => s.kind === 'battleship').length;
+    const hurt = ships.filter((s) => s.damage > 0).length;
+    const shipReport = deadBattleships >= 3
+      ? '戦艦列を中心に米艦艇へ大きな打撃を与えています'
+      : deadShips.length >= 4 ? '米艦艇へ大きな打撃を与えています'
+        : deadShips.length >= 1 ? '米艦艇の沈没・大破が確認されています'
+          : hurt >= 8 ? '米艦艇の損傷が広がっています'
+            : hurt > 0 ? '米艦艇への打撃はまだ限られています'
+              : '米艦艇への打撃はまだ確認できていません';
+    const airfields = (Array.isArray(state.airfields) ? state.airfields : [])
+      .filter((a) => a && typeof a === 'object');
+    const parkedTotal = airfields
+      .reduce((sum, a) => sum + (a.initialParked || 0), 0);
+    const destroyed = airfields.reduce((sum, a) => sum + (a.destroyed || 0), 0);
+    const damagedAircraft = airfields
+      .reduce((sum, a) => sum + (a.damagedAircraft || 0), 0);
+    const airRatio = parkedTotal > 0 ? destroyed / parkedTotal : 0;
+    const airHurtRatio = parkedTotal > 0
+      ? (destroyed + damagedAircraft) / parkedTotal : 0;
+    const airReport = airRatio >= 0.35 ? '基地航空隊へも大きな打撃を与えています'
+      : airRatio >= 0.15 || airHurtRatio >= 0.4
+        ? '基地航空隊への打撃が広がっています'
+        : '基地航空隊への打撃はまだ限られています';
+    const purpose = deadShips.length >= 1 && airRatio >= 0.15
+      ? '当初の目的は概ね達したと評価できます。' : '';
+    return [
+      '偵察報告: 港内に米空母の姿は確認されていません。所在は不明で、反撃を受ける危険があります。',
+      `損害報告: ${shipReport}。${airReport}。${purpose}`,
+      `${ownLoss}。米軍即応度は「${readiness(state).name}」で、第3波では対空・迎撃がさらに強まります。`,
+      '機動部隊の燃料と帰路の安全も考えなければなりません。航空側からは燃料タンク群・工廠等への第3波の進言が予想されます。'
+    ];
+  }
+
+  // 独自イベント16 戦果報告と帰投。終了時に実際に発火したイベントの
+  // 時系列を返す純粋関数。正本は state.events（発火済み記録）と
+  // 戦況報告ログで、二重に記録しない。発火しなかったイベントは出さず、
+  // 旧セーブでログ本文が無い場合は題名と時刻だけを示す。
+  const TIMELINE_LOG_TITLES = Object.freeze({
+    opana_warning: 'オパナ・レーダー探知',
+    ward_warning: 'ウォード号の報告',
+    midget_alert: '甲標的の発覚報告',
+    third_wave_launched: '第3波発進を決定',
+    third_wave_declined: '第3波は実施せず',
+    third_wave_entry: '第3波、オアフ島へ接近',
+    b17_delayed_landing: 'B-17損傷機も着陸'
+  });
+  function timelineClockMinutes(clock) {
+    const m = /^(\d{2}):(\d{2})/.exec(clock || '');
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    if (/12月8日/.test(clock || '')) return 24 * 60 + 8 * 60; // 翌日は最後
+    return 24 * 60;
+  }
+  function eventTimeline(state) {
+    if (!state) return [];
+    const log = Array.isArray(state.log) ? state.log : [];
+    const entries = [];
+    const events = state.events && typeof state.events === 'object'
+      && !Array.isArray(state.events) ? state.events : {};
+    const validClock = (clock) => {
+      const m = /^(\d{2}):(\d{2})$/.exec(clock || '');
+      if (!m) return false;
+      const minute = Number(m[1]) * 60 + Number(m[2]);
+      return minute >= 6 * 60 && minute <= 13 * 60 + 30;
+    };
+    for (const [eventId, record] of Object.entries(events)) {
+      const known = Object.hasOwn(SIGNAL_EVENTS, eventId)
+        ? SIGNAL_EVENTS[eventId]
+        : Object.hasOwn(DAMAGE_EVENTS, eventId) ? DAMAGE_EVENTS[eventId] : null;
+      if (!known || !record || typeof record !== 'object') continue;
+      // 本文は信号・被害イベント種別のログだけから取る（別種別ログの
+      // eventId 詐称で本文を横取りされない。監査2026-12-31）
+      const logIndex = log.findIndex((e) => e && e.eventId === eventId
+        && e.message
+        && (e.type === 'signal_event' || e.type === 'damage_event'));
+      const fallbackClock = SIGNAL_EVENTS[eventId]?.clock || '';
+      entries.push({
+        eventId,
+        clock: validClock(record.clock) ? record.clock
+          : (fallbackClock || (typeof record.clock === 'string'
+            && /12月8日/.test(record.clock) ? record.clock : '')),
+        title: typeof record.title === 'string' && record.title
+          ? record.title : known.title,
+        message: logIndex >= 0 ? log[logIndex].message : '',
+        logIndex: logIndex >= 0 ? logIndex : Number.MAX_SAFE_INTEGER
+      });
+    }
+    // 警報成立と第3波決定は state.events に無いため、ログに実際に
+    // 残っている場合だけ時系列へ含める（種別ごとに先頭1件）
+    const seenTypes = new Set();
+    for (const e of log) {
+      if (!e || !Object.hasOwn(TIMELINE_LOG_TITLES, e.type)
+        || seenTypes.has(e.type) || !e.message) continue;
+      seenTypes.add(e.type);
+      entries.push({
+        eventId: e.type, clock: e.clock || '',
+        title: TIMELINE_LOG_TITLES[e.type], message: e.message,
+        logIndex: log.indexOf(e)
+      });
+    }
+    // 同一代表時刻内はログ出現順（実発火順）で安定させる
+    return entries
+      .map((entry, index) => ({ entry, index }))
+      .sort((a, b) => timelineClockMinutes(a.entry.clock)
+        - timelineClockMinutes(b.entry.clock)
+        || a.entry.logIndex - b.entry.logIndex || a.index - b.index)
+      .map(({ entry }) => {
+        const { logIndex, ...rest } = entry;
+        return rest;
+      });
+  }
+
   // 勝敗判定。監査較正後の既定目標・既定攻撃順序300ラン
   // （中央値約366点・90パーセンタイル約470点）に合わせて閾値を置く。
   // マップ外目標（カネオヘ等）の戦果は含まれないため、史実総戦果の換算値とは一致しない。
@@ -2022,8 +2154,12 @@
         if (damageEvidence.neosho_fire) damageEvidence.neosho_departure = false;
         for (const id of Object.keys(DAMAGE_EVENTS)) {
           if (savedEvents[id] && damageEvidence[id]) {
-            const clock = typeof savedEvents[id].clock === 'string'
-              ? savedEvents[id].clock : state.clock;
+            const rawClock = savedEvents[id].clock;
+            const clockMinute = /^(\d{2}):(\d{2})$/.test(rawClock || '')
+              ? Number(rawClock.slice(0, 2)) * 60 + Number(rawClock.slice(3)) : null;
+            const clock = clockMinute != null
+              && clockMinute >= 6 * 60 && clockMinute <= 13 * 60 + 30
+              ? rawClock : state.clock;
             normalized[id] = { clock, title: DAMAGE_EVENTS[id].title };
           }
         }
@@ -2103,6 +2239,43 @@
             if (!/^\d{2}:\d{2}$/.test(e.clock || '')) {
               e.clock = state.events[e.eventId].clock;
             }
+            return true;
+          }
+          // ログ専用イベント（警報・第3波決定等）は局面証拠と矛盾する
+          // もの・文面が正規でないもの・重複を落とす（監査2026-12-31）
+          if (Object.hasOwn(TIMELINE_LOG_TITLES, e.type)) {
+            if (seenSignalIds.has(e.type)) return false;
+            const prefixes = {
+              opana_warning: 'オパナ・レーダーの大編隊探知が',
+              ward_warning: 'ウォード号の特殊潜航艇撃沈報告が',
+              midget_alert: '甲標的の発覚報告が',
+              third_wave_launched: '第3波',
+              third_wave_declined: '第3波は実施しない',
+              third_wave_entry: '再武装した第3波が',
+              b17_delayed_landing: '損傷して着陸が遅れていたB-17'
+            };
+            if (typeof e.message !== 'string' || e.message.length > 240
+              || !e.message.startsWith(prefixes[e.type])) return false;
+            const evidence = {
+              opana_warning: state.warningBranch === 'opana'
+                && state.warningTriggered
+                && (state.phase === 'air' || state.prologueTurn >= 13),
+              ward_warning: state.warningBranch === 'ward'
+                && state.warningTriggered
+                && (state.phase === 'air' || state.prologueTurn >= 15),
+              midget_alert: state.warningTriggered
+                && state.warningBranch === 'historical',
+              third_wave_launched: Boolean(state.thirdWaveLaunched),
+              third_wave_declined: Boolean(state.thirdWaveDecided)
+                && !state.thirdWaveLaunched,
+              third_wave_entry: Boolean(state.thirdWaveLaunched)
+                && state.turn >= WAVE3_ENTRY_TURN,
+              b17_delayed_landing: Boolean(state.b17Arrival)
+                && state.turn >= B17_DELAYED_LANDING_TURN
+            };
+            if (!evidence[e.type]) return false;
+            if (!/^\d{2}:\d{2}$/.test(e.clock || '')) e.clock = state.clock;
+            seenSignalIds.add(e.type);
             return true;
           }
           if (e.type !== 'signal_event') return true;
@@ -2318,6 +2491,7 @@
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion,
     splitSquadrons, createState, issueOrder, issueMidgetOrder, orderSortie, decideThirdWave, resolveAttack,
-    advanceTurn, readiness, minutesSinceAlert, summary, judge, JUDGE_THRESHOLDS, validateState
+    advanceTurn, readiness, minutesSinceAlert, summary, judge, JUDGE_THRESHOLDS, validateState,
+    thirdWaveBriefing, eventTimeline
   });
 })(typeof window !== 'undefined' ? window : globalThis);

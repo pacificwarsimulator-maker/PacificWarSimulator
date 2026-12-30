@@ -476,3 +476,7 @@
 - [pearl-harbor-neosho-fire-estimate-2026-12-30.md](pearl-harbor-neosho-fire-estimate-2026-12-30.md)
 - [pearl-harbor-neosho-fire-implementation-2026-12-30.md](pearl-harbor-neosho-fire-implementation-2026-12-30.md)
 - [pearl-harbor-neosho-fire-audit-2026-12-30.md](pearl-harbor-neosho-fire-audit-2026-12-30.md)
+- [pearl-harbor-events-15-16-implementation-2026-12-30.md](pearl-harbor-events-15-16-implementation-2026-12-30.md)
+- [pearl-harbor-judgment-art-prototype-2026-12-31.md](pearl-harbor-judgment-art-prototype-2026-12-31.md)
+- [pearl-harbor-judgment-art-implementation-2026-12-31.md](pearl-harbor-judgment-art-implementation-2026-12-31.md)
+- [pearl-harbor-events-15-16-judgment-art-audit-2026-12-31.md](pearl-harbor-events-15-16-judgment-art-audit-2026-12-31.md)
