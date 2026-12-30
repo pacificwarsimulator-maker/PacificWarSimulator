@@ -73,3 +73,4 @@
 - 対象は前回push（2026-12-30 01:04 UTC）以降に作業コピーで更新されたファイルに、記録文書1件（`docs/ground-bridgehead-audit-2026-12-30.md`）のpush結果追記分を加えた11ファイル。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外。`.github/workflows/smoke-test.yml` は作業コピーとGitHub側で乖離している既知の差分のため含めない。
 - push直前にスモーク全合格とESLintクリーン（`npm install` 後 `eslint data game map ui tools`）を再確認する。スモークのシード再現性の揺れが知られているため、失敗した場合は再実行で切り分ける。
 - push後、main先頭を読み戻して確認する。公開ページへの新バージョン配信とCI緑化を確認し、確認できなければ未確認と明記する。
+- push結果（2026-12-30）: コミット `8d1b626` としてpush済み（承認カード承認済み、11ファイル）。公開ページへの新バージョン配信とCI緑化は未確認。

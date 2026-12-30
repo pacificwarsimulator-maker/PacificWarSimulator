@@ -25,44 +25,89 @@
     thirdWave: Object.freeze({ optional: true, historical: false, maxAircraft: 81 })
   });
 
-  // 陸地（オアフ島南部〜中部）。真珠湾の入り江は WATER_POLYGONS を上へ重ねて切る。
-  const LAND_POLYGONS = Object.freeze([
-    Object.freeze({ id: 'oahu', name: 'オアフ島', coords: Object.freeze([
-      [21.525, -158.105], [21.525, -157.815], [21.315, -157.815], [21.298, -157.845],
-      [21.295, -157.875], [21.305, -157.905], [21.316, -157.932], [21.322, -157.958],
-      [21.326, -157.978], [21.320, -157.995], [21.308, -158.018], [21.306, -158.048],
-      [21.322, -158.078], [21.352, -158.105]
-    ].map((p) => Object.freeze(p))) })
-  ]);
-  // 真珠湾の水域。主水道・西入り江（West Loch）・中入り江（Middle Loch）・
-  // 東入り江（East Loch）と、フォード島南の水路を分けて持つ。
-  const WATER_POLYGONS = Object.freeze([
-    { id: 'harbor_mouth', name: '真珠湾口・主水道', coords: [
-      [21.235, -157.992], [21.300, -157.990], [21.330, -157.982], [21.348, -157.972],
-      [21.352, -157.958], [21.350, -157.944], [21.338, -157.940], [21.326, -157.956],
-      [21.310, -157.966], [21.280, -157.968], [21.235, -157.966]] },
-    { id: 'ford_south_channel', name: 'フォード島南水路', coords: [
-      [21.350, -157.972], [21.356, -157.960], [21.354, -157.946], [21.348, -157.940],
-      [21.344, -157.952], [21.344, -157.966]] },
-    { id: 'west_loch', name: '西入り江', coords: [
-      [21.354, -157.970], [21.376, -157.982], [21.402, -157.990], [21.424, -157.992],
-      [21.428, -157.984], [21.406, -157.978], [21.382, -157.970], [21.364, -157.962]] },
-    { id: 'middle_loch', name: '中入り江', coords: [
-      [21.362, -157.960], [21.388, -157.960], [21.410, -157.954], [21.420, -157.946],
-      [21.412, -157.940], [21.390, -157.948], [21.370, -157.952]] },
-    { id: 'east_loch', name: '東入り江', coords: [
-      [21.358, -157.946], [21.378, -157.942], [21.398, -157.936], [21.404, -157.930],
-      [21.398, -157.926], [21.380, -157.934], [21.364, -157.940]] },
-    { id: 'ford_surround_channel', name: 'フォード島周囲水路', coords: [
-      [21.352, -157.971], [21.374, -157.971], [21.376, -157.945], [21.352, -157.944]] },
-    { id: 'southeast_loch', name: '南東入り江・海軍工廠水域', coords: [
-      [21.356, -157.944], [21.362, -157.938], [21.364, -157.928], [21.358, -157.920],
-      [21.355, -157.930], [21.3545, -157.940]] }
-  ].map((w) => Object.freeze({ ...w, coords: Object.freeze(w.coords.map((p) => Object.freeze(p))) })));
+  // 海岸線（ステップ1・2026-12-30精密化）。西岸→バーバーズポイント→
+  // エワ平原→主水道西岸→西入り江（West Loch）→中入り江（Middle Loch）→
+  // 東入り江（East Loch）→南東入り江（Southeast Loch）→主水道東岸→
+  // ヒッカム半島→キーイ礁湖→ホノルル港→ワイキキの弧を一筆書きする77点。
+  // 旧方式（陸14点＋水域切り取り7枚＋矩形のフォード島周囲水路）は廃止。
+  // 座標はゲーム用概略値で、入り江幅は全体表示で読めるようやや誇張している。
+  // 描画・陸／水判定では制御点を通るCatmull-Rom補間済み点列を使う
+  // （Chaikinの角落としは入り江の奥が膨らむため使わない）。
+  const COASTLINE = Object.freeze([
+      [21.38, -158.105], [21.362, -158.102], [21.345, -158.096], [21.33, -158.087],
+      [21.317, -158.079], [21.306, -158.073], [21.2985, -158.066], [21.299, -158.056],
+      [21.304, -158.044], [21.309, -158.031], [21.313, -158.016], [21.316, -158.001],
+      [21.318, -157.989], [21.32, -157.98], [21.33, -157.979], [21.34, -157.977],
+      [21.348, -157.975], [21.354, -157.972], [21.364, -157.973], [21.378, -157.977],
+      [21.394, -157.981], [21.408, -157.984], [21.42, -157.985], [21.43, -157.983],
+      [21.434, -157.979], [21.431, -157.974], [21.42, -157.973], [21.405, -157.971],
+      [21.39, -157.968], [21.376, -157.9655], [21.372, -157.9625], [21.378, -157.9595],
+      [21.392, -157.959], [21.405, -157.956], [21.415, -157.953], [21.419, -157.949],
+      [21.413, -157.946], [21.402, -157.947], [21.39, -157.948], [21.378, -157.948],
+      [21.371, -157.947], [21.382, -157.941], [21.394, -157.938], [21.401, -157.934],
+      [21.403, -157.929], [21.397, -157.926], [21.386, -157.929], [21.374, -157.931],
+      [21.365, -157.932], [21.363, -157.924], [21.361, -157.916], [21.356, -157.918],
+      [21.354, -157.926], [21.3515, -157.934], [21.348, -157.942], [21.345, -157.95],
+      [21.338, -157.957], [21.328, -157.962], [21.32, -157.966], [21.315, -157.95],
+      [21.313, -157.936], [21.314, -157.922], [21.32, -157.913], [21.327, -157.905],
+      [21.329, -157.896], [21.326, -157.888], [21.319, -157.884], [21.313, -157.886],
+      [21.308, -157.876], [21.312, -157.868], [21.31, -157.86], [21.304, -157.855],
+      [21.296, -157.845], [21.287, -157.837], [21.279, -157.829], [21.27, -157.82],
+      [21.264, -157.815],
+  ].map((p) => Object.freeze(p)));
+  // フォード島（北西〜南東に細長い島形11点。東岸はバトルシップ・ロウ、
+  // 北西岸はユタ・ローリー側で、係留アンカーが水側に来るよう西岸を寄せた）。
   const FORD_ISLAND = Object.freeze({ id: 'ford_island', name: 'フォード島', coords: Object.freeze([
-    [21.3725, -157.964], [21.3725, -157.957], [21.367, -157.954], [21.361, -157.9555],
-    [21.3555, -157.959], [21.356, -157.966], [21.362, -157.9685], [21.368, -157.967]
+      [21.373, -157.9608], [21.373, -157.9585], [21.368, -157.9565], [21.362, -157.957],
+      [21.357, -157.959], [21.3535, -157.9615], [21.3545, -157.965], [21.358, -157.9665],
+      [21.363, -157.967], [21.367, -157.9638], [21.37, -157.9605],
   ].map((p) => Object.freeze(p))) });
+  // Catmull-Rom補間（制御点を通る）。1区間を8分割する。
+  function smoothPoints(points) {
+    if (points.length < 3) return points.slice();
+    const ext = [points[0], ...points, points[points.length - 1]];
+    const out = [];
+    for (let i = 0; i < ext.length - 3; i++) {
+      const [p0, p1, p2, p3] = [ext[i], ext[i + 1], ext[i + 2], ext[i + 3]];
+      for (let j = 0; j < 8; j++) {
+        const t = j / 8; const t2 = t * t; const t3 = t2 * t;
+        out.push([0, 1].map((k) => 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t
+          + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+          + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)));
+      }
+    }
+    out.push(points[points.length - 1]);
+    return out;
+  }
+  // 補間済み陸地ポリゴン（表示範囲の北辺で閉じる）とフォード島。
+  // 描画と陸／水判定で共用し、初期化時に1回だけ計算する。
+  const LAND_POLYGON = Object.freeze([
+    [BOUNDS.maxLat, BOUNDS.minLon], [21.42, BOUNDS.minLon],
+    ...smoothPoints(COASTLINE),
+    [21.40, BOUNDS.maxLon], [BOUNDS.maxLat, BOUNDS.maxLon]
+  ].map((p) => Object.freeze(p)));
+  const FORD_POLYGON = Object.freeze(
+    smoothPoints([...FORD_ISLAND.coords, FORD_ISLAND.coords[0]])
+      .map((p) => Object.freeze(p)));
+  function pointInPolygon(lat, lon, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [latI, lonI] = polygon[i];
+      const [latJ, lonJ] = polygon[j];
+      if ((latI > lat) !== (latJ > lat)
+        && lon < ((lonJ - lonI) * (lat - latI)) / (latJ - latI) + lonI) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+  // 陸／水判定（補間済みポリゴン基準）。飛行場は陸側、係留艦は水側、
+  // 甲標的の侵入経路は水域内、をスモーク回帰で固定する。
+  function isLand(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+    return pointInPolygon(lat, lon, LAND_POLYGON)
+      || pointInPolygon(lat, lon, FORD_POLYGON);
+  }
 
   const AIRFIELDS = Object.freeze([
     { id: 'ewa', name: 'エワ飛行場', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 90, runwayNm: 0.9, labelPriority: 1 },
@@ -290,20 +335,12 @@
     sea.addColorStop(0, '#0d3a5c'); sea.addColorStop(1, '#082a47');
     ctx.fillStyle = sea;
     ctx.fillRect(0, 0, w, h);
-    // 陸
-    for (const land of LAND_POLYGONS) {
-      ctx.beginPath(); tracePolygon(ctx, land.coords, w, h, view);
-      ctx.fillStyle = '#49683f'; ctx.fill();
-      ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 1.4; ctx.stroke();
-    }
-    // 真珠湾の水域（陸を切り取る）
-    for (const water of WATER_POLYGONS) {
-      ctx.beginPath(); tracePolygon(ctx, water.coords, w, h, view);
-      ctx.fillStyle = '#0e4066'; ctx.fill();
-      ctx.strokeStyle = 'rgba(201,185,138,0.75)'; ctx.lineWidth = 1; ctx.stroke();
-    }
+    // 陸（海岸線1本の補間済みポリゴン。入り江は海岸線自体が枝分かれする）
+    ctx.beginPath(); tracePolygon(ctx, LAND_POLYGON, w, h, view);
+    ctx.fillStyle = '#49683f'; ctx.fill();
+    ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 1.4; ctx.stroke();
     // フォード島
-    ctx.beginPath(); tracePolygon(ctx, FORD_ISLAND.coords, w, h, view);
+    ctx.beginPath(); tracePolygon(ctx, FORD_POLYGON, w, h, view);
     ctx.fillStyle = '#55744a'; ctx.fill();
     ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 1.2; ctx.stroke();
     // 飛行場（滑走路）
@@ -423,7 +460,7 @@
   }
 
   global.SolomonPearlHarborMap = Object.freeze({
-    BOUNDS, CENTER, SCENARIO, LAND_POLYGONS, WATER_POLYGONS, FORD_ISLAND,
+    BOUNDS, CENTER, SCENARIO, COASTLINE, LAND_POLYGON, FORD_ISLAND, FORD_POLYGON, isLand,
     AIRFIELDS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
     geoToPixel, pixelToGeo,

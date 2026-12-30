@@ -1164,6 +1164,19 @@ try {
         && ['ewa', 'hickam', 'ford_island_nas', 'wheeler'].every((id) => inScreen(at(id, airView), 390, 354))
         && ph.initialView(390, 354, 'unknown').scale === 1;
     })());
+  // マップ品質ステップ1（2026-12-30）: 海岸線・湾の形状精密化
+  check('真珠湾海岸線精密化: 海岸線77点・フォード島11点で飛行場は陸側・係留艦24隻は水側',
+    ph.COASTLINE.length === 77 && ph.FORD_ISLAND.coords.length === 11
+    && ph.LAND_POLYGON.length > 600 && ph.FORD_POLYGON.length > 80
+    && ph.AIRFIELDS.every((a) => ph.isLand(a.lat, a.lon))
+    && ph.MOORINGS.length === 24
+    && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+    && ph.isLand(NaN, -157.96) === false);
+  check('真珠湾海岸線精密化: 甲標的侵入経路とネバダ出港航路が水域内を通る',
+    [[21.270, -157.980], [21.322, -157.976], [21.345, -157.963],
+      [21.353, -157.955], [21.362, -157.968],
+      [21.359, -157.956], [21.348, -157.963], [21.330, -157.972],
+      [21.315, -157.976]].every(([lat, lon]) => !ph.isLand(lat, lon)));
   const phTexts = [];
   const phCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'middle',
     save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
