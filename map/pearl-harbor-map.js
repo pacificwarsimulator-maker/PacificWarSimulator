@@ -267,7 +267,7 @@
     { id: 'oglala', name: 'オグララ', kind: 'minelayer', lat: 21.3540, lon: -157.9393, headingDeg: 80, berth: 'alongside', torpedoReachable: true },
     { id: 'curtiss', name: 'カーティス', kind: 'seaplane_tender', lat: 21.3785, lon: -157.9575, headingDeg: 200, berth: 'single', torpedoReachable: true },
     { id: 'tangier', name: 'タンジャー', kind: 'seaplane_tender', lat: 21.3685, lon: -157.9675, headingDeg: 230, berth: 'single', torpedoReachable: true },
-    { id: 'neosho', name: 'ネオショ', kind: 'oiler', lat: 21.3580, lon: -157.9560, headingDeg: 215, berth: 'single', torpedoReachable: true },
+    { id: 'neosho', name: 'ネオショー', kind: 'oiler', lat: 21.3580, lon: -157.9560, headingDeg: 215, berth: 'single', torpedoReachable: true },
     { id: 'medusa', name: 'メデューサ', kind: 'repair_ship', lat: 21.3773, lon: -157.9568, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'rigel', name: 'ライジェル', kind: 'repair_ship', lat: 21.3528, lon: -157.9348, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
     { id: 'whitney', name: 'ホイットニー', kind: 'destroyer_tender', lat: 21.3932, lon: -157.9350, headingDeg: 200, berth: 'nest', torpedoReachable: false },
@@ -361,7 +361,7 @@
       : Math.max(oilBase < 0.08 ? 0 : coarseCount3(oilBase),
         num(ship.torpedoHits) > 0 ? 1 : 0, lost ? 2 : 0);
     const out = { smoke: Math.min(3, smoke), oil: Math.min(3, oil),
-      flame: !escaped && fire > 0 ? 1 : 0 };
+      flame: !escaped && fire > 0 ? 1 : 0, departed: escaped ? 1 : 0 };
     if (Number.isFinite(ship.lat) && Number.isFinite(ship.lon)) {
       out.lat = ship.lat; out.lon = ship.lon;
     }
@@ -544,6 +544,9 @@
     let best = null;
     for (const a of allAnchors()) {
       if (a.anchorKind === 'mooring' && opts.showMoorings === false) continue;
+      // 離岸済み艦（ネオショー）は係留位置の当たり判定を残さない
+      if (a.anchorKind === 'mooring' && Array.isArray(opts.departedShipIds)
+        && opts.departedShipIds.includes(a.id)) continue;
       if (a.anchorKind === 'airfield' && opts.showAirfields === false) continue;
       const p = geoToPixel(a.lat, a.lon, w, h, view);
       // 艦影・滑走路は描画形状（線分）までの距離で判定し、艦首・滑走路端の
@@ -1295,6 +1298,9 @@
     const shipDefs = [];
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
+        // 離岸済み艦は係留位置に艦名ラベルを残さない
+        if (opts.shipStates && opts.shipStates[m.id]
+          && opts.shipStates[m.id].departed) continue;
         const selected = m.id === selectedId;
         // ペンシルベニアは乾ドック側で戦艦列から離れているため、初期表示域でも
         // 単独表示を試みる（重なる場合は落として集約ラベルだけにする）
@@ -2360,6 +2366,9 @@
     // 選択は金色、内側艦はやや淡くする。アリゾナの常時赤色強調はしない）
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
+        // 離岸済み艦（ネオショー）は係留位置に艦影を残さない
+        if (opts.shipStates && opts.shipStates[m.id]
+          && opts.shipStates[m.id].departed) continue;
         const p = geoToPixel(m.lat, m.lon, w, h, view);
         const len = clamp(0.16 * p.pxPerNm, 8, 64) * shipKindScale(m.kind);
         const wid = Math.max(2.4, len * 0.24);

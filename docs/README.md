@@ -473,3 +473,6 @@
 - [pearl-harbor-attack-timing-b17-sbd-implementation-2026-12-30.md](pearl-harbor-attack-timing-b17-sbd-implementation-2026-12-30.md)
 - [pearl-harbor-events-10-13-14-implementation-2026-12-30.md](pearl-harbor-events-10-13-14-implementation-2026-12-30.md)
 - [pearl-harbor-timing-events-audit-2026-12-30.md](pearl-harbor-timing-events-audit-2026-12-30.md)
+- [pearl-harbor-neosho-fire-estimate-2026-12-30.md](pearl-harbor-neosho-fire-estimate-2026-12-30.md)
+- [pearl-harbor-neosho-fire-implementation-2026-12-30.md](pearl-harbor-neosho-fire-implementation-2026-12-30.md)
+- [pearl-harbor-neosho-fire-audit-2026-12-30.md](pearl-harbor-neosho-fire-audit-2026-12-30.md)

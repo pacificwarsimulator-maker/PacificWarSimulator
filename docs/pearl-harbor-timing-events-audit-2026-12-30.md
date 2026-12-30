@@ -55,3 +55,12 @@
 - `package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外。`.github/workflows/smoke-test.yml` は作業コピーとGitHub側で乖離している既知の差分のため含めない。
 - push直前にスモーク全合格（`npm test`）とESLintクリーン（`npm install` 後 `eslint data game map ui tools`）を再確認する。スモークのシード再現性の揺れが出た場合は再実行で切り分ける。
 - push形式は `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --message "..." --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`。push後にmain先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できない場合は未確認と明記する。
+
+### push結果（2026-12-30）
+
+- コミット `29d810e405ea0cb8d9427713639067c02ce02a21`（main、承認カード承認済み）。メッセージ：「真珠湾 是正3点＋独自イベント11・12・10・13・14（攻撃開始07:55・08:00前対空不可・B-17/SBD誤射・ハレイワ・モナハン・酒巻）＋バグチェック修正」
+- push前にGitHub main先頭が `cc79355` のままであることを確認し競合なし。push後にmain先頭が `29d810e` になっていることを読み戻して確認した。新バージョンは `v=20261230-mya4nt7q`（両HTML一致）、374拠点、カタログ全1,230件、登録総数92枚。
+- push対象は15ファイル：`docs/README.md`、調査記録、是正3点＋イベント11・12の実装記録、イベント10・13・14の実装記録、本監査記録、緊急放送・知事宣言＋被害イベント監査記録（push結果追記）、`game/pearl-harbor-scenario.js`、`index.html`、`map/pearl-harbor-map.js`、`strategic.html`、`tools/smoke/catalog-map.js`、`tools/smoke/ui.js`、`ui/common.css`、`ui/pearl-harbor-ui.js`、`ui/wiki.js`。対象は前回push（2026-12-30 11:54 UTC）以降に更新されたファイルで確定した。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外で、`.github/workflows/smoke-test.yml` は既知の乖離のため含めていない。
+- 検証（push直前に再実行）: `npm install` 後 `eslint data game map ui tools` クリーン、スモーク全セクション合格（「全て合格」、exit 0、実時間約3分4秒。シード再現性の揺れは出なかった）。
+- 公開確認: 公開ページ（strategic.html）は応答しスタート画面が表示されるが、取得テキスト（2026-12-30 12:54 UTC取得）にバージョン文字列が含まれないため、新バージョン `v=20261230-mya4nt7q` の配信そのものは未確認。再読み込みで新版になるはず。CI緑化も未確認（GitHub側のCI表示で確認が必要）。実機・実ブラウザでの目視確認と実プレイの手触りも未確認。
+- 未pushで残るものは、本記録のpush結果追記のみ（次回pushに含められる）。

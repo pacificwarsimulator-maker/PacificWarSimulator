@@ -20,7 +20,7 @@
   const SHIP_STATUS = {
     moored: '係留中', drydock: '乾ドック内', sortieing: '出港中',
     sunk: '沈没', capsized: '転覆', disabled: '使用不能',
-    grounded: '座礁', escaped: '湾外へ離脱'
+    grounded: '座礁', escaped: '離脱済み'
   };
   const LOADOUT_BY_ROLE = {
     fighter: ['strafe'],
@@ -457,7 +457,7 @@
     // 艦影の中心近傍はラベルより艦を優先する（ラベルが艦中心を覆う場合）。
     // ただし中心近道にも曖昧判定を適用し、次点と離れていない密集時は
     // 候補一覧を出す（隣の艦を無言で選ばない。UI改善第2弾）
-    const nearShips = state.ships.map((ship) => {
+    const nearShips = state.ships.filter((ship) => ship.status !== 'escaped').map((ship) => {
       const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
       return { ship, d: Math.hypot(p.x - x, p.y - y) };
     }).filter((e) => e.d <= 22).sort((a, b) => a.d - b.d);
@@ -514,7 +514,9 @@
       if (aside && state.phase === 'midget') aside.scrollTop = 0;
       return;
     }
-    const hit = phm().featureAtPixel(x, y, w, h, view, 20);
+    const hit = phm().featureAtPixel(x, y, w, h, view, 20,
+      { departedShipIds: state.ships.filter((s) => s.status === 'escaped')
+        .map((s) => s.id) });
     if (hit && hit.anchorKind === 'mooring') {
       // 艦が密集する場所では候補一覧から選ばせ、誤った艦への命令を防ぐ
       // 最近傍が明確（中心近傍で次点と離れている）なら候補一覧を出さない
@@ -624,7 +626,8 @@
         .includes(ship.status)
         ? SHIP_STATUS[ship.status] + (ship.damage > 0 ? '・損傷しています' : '')
         : ship.damage > 0 ? '損傷しています' : '無傷です';
-      return `${kind} ｜ ${stateLabel} ｜ ${berth}`;
+      const lostOrGone = ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status);
+      return lostOrGone ? `${kind} ｜ ${stateLabel}` : `${kind} ｜ ${stateLabel} ｜ ${berth}`;
     }
     const field = state.airfields.find((a) => a.id === targetId);
     if (field) {
@@ -817,7 +820,9 @@
     const bannerRect = eventBannerRect(w, h);
     if (bannerRect) labelObstacles.push(bannerRect);
     const labels = phm().layoutLabels(w, h, view,
-      { selectedId: selectedTargetId, labelObstacles });
+      { selectedId: selectedTargetId, labelObstacles,
+        shipStates: Object.fromEntries((state.ships || [])
+          .map((ship) => [ship.id, phm().coarseShipState(ship)])) });
     return { chips, selectedChip, labelObstacles, labels };
   }
 
@@ -1069,7 +1074,9 @@
       `<option value="${id}"${id === unit.loadout ? ' selected' : ''}>${esc(phs().LOADOUTS[id].name)}</option>`).join('');
     const kindLabel = SHIP_KIND;
     const targetOpts = [
-      ...state.ships.map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${kindLabel[s.kind] ? `（${kindLabel[s.kind]}）` : ''}${s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
+      ...state.ships.filter((s) => s.id === unit.targetId
+        || !['sunk', 'capsized', 'disabled', 'escaped'].includes(s.status))
+        .map((s) => `<option value="${s.id}"${s.id === unit.targetId ? ' selected' : ''}>${esc(s.name)}${kindLabel[s.kind] ? `（${kindLabel[s.kind]}）` : ''}${s.status === 'escaped' ? '（離脱済み・攻撃不可）' : s.torpedoReachable ? '' : '（魚雷不可）'}${s.damage > 0 ? ` 損傷${Math.round(s.damage)}` : ''}</option>`),
       ...state.airfields.map((a) => `<option value="${a.id}"${a.id === unit.targetId ? ' selected' : ''}>${esc(a.name)}</option>`),
       ...(state.facilities || []).map((f) => `<option value="${f.id}"${f.id === unit.targetId ? ' selected' : ''}>${esc(f.name)}（施設目標）</option>`)
     ].join('');
@@ -1132,9 +1139,9 @@
 
   function targetPanelHtml() {
     // 艦数が増えたため、主力艦と損傷艦だけを列挙し無傷の小型艦・補助艦は件数で示す
-    const listedShips = state.ships.filter((s) => s.damage > 0
+    const listedShips = state.ships.filter((s) => s.damage > 0 || s.status === 'escaped'
       || ['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(s.kind));
-    const intactOthers = state.ships.length - listedShips.length;
+    const intactOthers = state.ships.filter((s) => !listedShips.includes(s)).length;
     const shipRows = listedShips.map((s) =>
       `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ''}</div>`).join('')
       + (intactOthers > 0

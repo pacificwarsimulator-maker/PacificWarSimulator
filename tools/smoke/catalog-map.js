@@ -2113,6 +2113,151 @@ try {
       return earlyOk && futureOk && dupOk && noPostSunk && fireCapOk
         && evidenceOk && thirdOk && dockOk;
     })());
+  // ネオショー大火災と離岸（2026-12-30、被害想定の推し案）
+  check('真珠湾ネオショー: 大火災が一度だけ発火し隣接被害・煙・上限が効く',
+    (() => {
+      const ship = (st, id) => st.ships.find((x) => x.id === id);
+      const queueRng = (unit, tail) => {
+        const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+        let i = 0;
+        return () => rolls[i++] ?? 0.99;
+      };
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 5; st.clock = phs.clockForTurn(5); st.alertTurn = 3;
+      const dive = st.units.find((u) => u.wave === 1 && u.role === 'dive');
+      dive.status = 'approaching'; dive.attackTurn = 5; dive.targetId = 'neosho';
+      // 1機目が急降下命中→発火ロール成功、残りは外れ
+      phs.resolveAttack(st, dive, queueRng(dive, [0.01, 0.01]));
+      const fireOk = ship(st, 'neosho').status === 'sunk'
+        && ship(st, 'neosho').fire === 100
+        && ship(st, 'california').damage >= 4
+        && st.log.filter((e) => e.eventId === 'neosho_fire').length === 1
+        && phs.NEOSHO_FIRE_BOMB_P === 0.12 && phs.NEOSHO_FIRE_TORPEDO_P === 0.10;
+      // 継続被害と累計上限（カリフォルニア6、メリーランド／オクラホマ3）
+      for (let i = 0; i < 15 && st.turn < 20; i++) phs.advanceTurn(st, () => 0.99);
+      const capOk = ship(st, 'california').neoshoFireDamage === 6
+        && ship(st, 'maryland').neoshoFireDamage === 3
+        && ship(st, 'oklahoma').neoshoFireDamage === 3
+        && st.log.filter((e) => e.eventId === 'neosho_fire').length === 1
+        && !st.events.neosho_departure;
+      // 煙の照準悪化: 命中閾値0.24と0.24*0.90の間のロールで差が出る
+      const mk = (withFire) => {
+        const s2 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+        s2.turn = 14; s2.alertTurn = 3;
+        if (withFire) s2.events.neosho_fire = { clock: '08:05', title: '給油艦ネオショー大火災' };
+        const unit = s2.units.find((u) => u.wave === 2 && u.role === 'dive');
+        unit.status = 'approaching'; unit.attackTurn = 14; unit.targetId = 'california';
+        const rolls = [...Array(unit.aircraft).fill(0.99), 0.23];
+        let i = 0;
+        const res = phs.resolveAttack(s2, unit, () => rolls[i++] ?? 0.99);
+        return res ? res.hits : -1;
+      };
+      const smokeOk = phs.NEOSHO_FIRE_ACCURACY_FACTOR === 0.90
+        && mk(false) >= 1 && mk(true) === 0;
+      // 機銃掃射では発火しない
+      const s3 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      s3.turn = 5; s3.alertTurn = 3;
+      const fighter = s3.units.find((u) => u.wave === 1 && u.role === 'fighter');
+      fighter.status = 'approaching'; fighter.attackTurn = 5; fighter.targetId = 'neosho';
+      phs.resolveAttack(s3, fighter, () => 0.01);
+      const strafeOk = !s3.events.neosho_fire;
+      return fireOk && capOk && smokeOk && strafeOk;
+    })());
+  check('真珠湾ネオショー: 08:42離岸で目標から外れ、セーブ往復で再発火しない',
+    (() => {
+      const ship = (st, id) => st.ships.find((x) => x.id === id);
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = phs.NEOSHO_DEPARTURE_TURN; st.clock = phs.clockForTurn(st.turn);
+      st.alertTurn = 3;
+      phs.advanceTurn(st, () => 0.99);
+      const departedOk = ship(st, 'neosho').status === 'escaped'
+        && st.log.filter((e) => e.eventId === 'neosho_departure').length === 1;
+      // 離岸後は目標にできず、攻撃も空費になる（既存の目標喪失仕様）
+      // 変更期限内のターンに戻して、離脱拒否そのものを証明する
+      const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+      dive.status = 'reserve'; dive.targetId = 'california';
+      const turnBefore = st.turn; st.turn = 11;
+      const orderRes = phs.issueOrder(st, dive.id, { targetId: 'neosho' });
+      st.turn = turnBefore;
+      const orderOk = orderRes.ok === false && /離脱済み/.test(orderRes.reason || '');
+      const saved = JSON.parse(JSON.stringify(st));
+      const validSaved = phs.validateState(saved)
+        && ship(saved, 'neosho').status === 'escaped'
+        && Boolean(saved.events.neosho_departure);
+      phs.advanceTurn(saved, () => 0.99);
+      const noRefire = saved.log.filter((e) => e.eventId === 'neosho_departure').length === 1;
+      // 大破時は離岸しない
+      const hurt = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      hurt.turn = phs.NEOSHO_DEPARTURE_TURN; hurt.alertTurn = 3;
+      ship(hurt, 'neosho').damage = 40;
+      phs.advanceTurn(hurt, () => 0.99);
+      const stayOk = ship(hurt, 'neosho').status === 'moored'
+        && !hurt.events.neosho_departure;
+      // 離岸時刻前の改竄「離脱済み」は係留へ戻り、先行記録は落ちる
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 5; tampered.alertTurn = 3;
+      ship(tampered, 'neosho').status = 'escaped';
+      tampered.events.neosho_departure = { clock: '08:42', title: 'ネオショー、係留索を切って離岸' };
+      tampered.events.neosho_fire = { clock: '08:05', title: '給油艦ネオショー大火災' };
+      const tamperOk = phs.validateState(tampered)
+        && ship(tampered, 'neosho').status === 'moored'
+        && !tampered.events.neosho_departure && !tampered.events.neosho_fire;
+      // 地図: 離岸後は係留位置のラベル・当たり判定を残さない
+      const phMap = globalThis.SolomonPearlHarborMap;
+      const view = phMap.createView({ scale: 6, offsetX: 0, offsetY: 0 });
+      const labels = phMap.layoutLabels(900, 700, view,
+        { shipStates: { neosho: { departed: 1 } } });
+      const mooring = phMap.MOORINGS.find((m) => m.id === 'neosho');
+      const mp = phMap.geoToPixel(mooring.lat, mooring.lon, 900, 700, view);
+      const hit = phMap.featureAtPixel(mp.x, mp.y, 900, 700, view, 20,
+        { departedShipIds: ['neosho'] });
+      const mapOk = !labels.some((l) => l.id === 'neosho') && hit?.id !== 'neosho'
+        && phMap.coarseShipState(ship(st, 'neosho')).departed === 1;
+      return departedOk && orderOk && validSaved && noRefire && stayOk && tamperOk && mapOk;
+    })());
+  check('真珠湾ネオショー監査: 沈没させた命中でも発火し、改竄の両立状態は戻す',
+    (() => {
+      const ship = (st, id) => st.ships.find((x) => x.id === id);
+      // 徹甲弾は一撃沈没でも発火判定の対象（沈没させた命中自体は対象）
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 5; st.alertTurn = 3;
+      const level = st.units.find((u) => u.wave === 1 && u.role === 'level');
+      level.status = 'approaching'; level.attackTurn = 5; level.targetId = 'neosho';
+      const rolls = [...Array(level.aircraft).fill(0.99), 0.01, 0.01];
+      let i = 0;
+      phs.resolveAttack(st, level, () => rolls[i++] ?? 0.99);
+      const apOk = ship(st, 'neosho').status === 'sunk'
+        && Boolean(st.events.neosho_fire)
+        && ship(st, 'california').damage >= 4;
+      // 大火災＋離脱済みの改竄は沈没へ戻し、累計の先食いも落とす
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 14; tampered.alertTurn = 3;
+      Object.assign(ship(tampered, 'neosho'), { status: 'escaped', damage: 60, fire: 100 });
+      ship(tampered, 'california').neoshoFireDamage = 6;
+      tampered.events.neosho_fire = { clock: '08:05', title: '給油艦ネオショー大火災' };
+      tampered.events.neosho_departure = { clock: '08:42', title: 'ネオショー、係留索を切って離岸' };
+      const bothOk = phs.validateState(tampered)
+        && ship(tampered, 'neosho').status === 'sunk'
+        && Boolean(tampered.events.neosho_fire)
+        && !tampered.events.neosho_departure;
+      const preEat = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      preEat.turn = 5; preEat.alertTurn = 3;
+      ship(preEat, 'california').neoshoFireDamage = 6;
+      const preEatOk = phs.validateState(preEat)
+        && ship(preEat, 'california').neoshoFireDamage === 0
+        && !preEat.events.neosho_fire;
+      // 第3波では新規発火しない
+      const third = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      third.turn = phs.WAVE3_ENTRY_TURN + 1; third.alertTurn = 3;
+      third.thirdWaveLaunched = true; third.thirdWaveDecided = true;
+      third.endTurn = phs.WAVE3_END_TURN;
+      ship(third, 'neosho').damage = 40;
+      const dive = third.units.find((u) => u.wave === 2 && u.role === 'dive');
+      dive.status = 'approaching'; dive.attackTurn = third.turn; dive.targetId = 'neosho';
+      phs.resolveAttack(third, dive, () => 0.01);
+      const thirdOk = !third.events.neosho_fire;
+      return apOk && bothOk && preEatOk && thirdOk;
+    })());
   // 攻撃開始07:55寄せ・08:00前対空不可・到着イベント11/12・10/13/14（2026-12-30）
   check('真珠湾攻撃時刻: 第1波攻撃開始は07:55で変更期限は第2ターン、08:00前は警戒なしで対空不可',
     (() => {
@@ -2320,6 +2465,7 @@ try {
       && ordersOk && torpOk && midgetOk
       && sunkScore('arizona') === 100 && sunkScore('dewey') === 8
       && sunkScore('tautog') === 7 && sunkScore('neosho') === 20
+      && st.ships.find((x) => x.id === 'neosho').name === 'ネオショー'
       && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon));
   })());
   check('真珠湾ブラッシュアップ: 入り江名・位置図凡例・字間表記が出て旧セーブは追加艦を補って読める', (() => {

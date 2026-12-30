@@ -138,7 +138,11 @@
     oil_fire_spread: Object.freeze({ title: '重油流出と海面火災' }),
     oklahoma_capsize: Object.freeze({ title: 'オクラホマ転覆' }),
     utah_capsize: Object.freeze({ title: 'ユタ転覆' }),
-    drydock_fire_spread: Object.freeze({ title: '乾ドック内の延焼' })
+    drydock_fire_spread: Object.freeze({ title: '乾ドック内の延焼' }),
+    // ネオショー大火災と離岸（記録:
+    // docs/pearl-harbor-neosho-fire-implementation-2026-12-30.md）
+    neosho_fire: Object.freeze({ title: '給油艦ネオショー大火災' }),
+    neosho_departure: Object.freeze({ title: 'ネオショー、係留索を切って離岸' })
   });
   const ARIZONA_MAGAZINE_P = 0.15; // 800kg徹甲弾の命中ごとの誘爆確率
   const SHAW_EXPLOSION_P = 0.25; // 爆弾命中ごとの弾薬庫爆発確率
@@ -151,6 +155,20 @@
   const DRYDOCK_FIRE_DESTROYER_CAP = 4;
   // 転覆する魚雷命中数（史実: オクラホマ5本、ユタ2本）
   const CAPSIZE_TORPEDO_HITS = Object.freeze({ oklahoma: 5, utah: 2 });
+  // ネオショー大火災。12月6日に航空機ガソリンを荷揚げした直後でほぼ空だが、
+  // 空タンク内の蒸気・配管・艦自身の重油の火災要因が残っていた（満載前提にしない）。
+  // 発火率はアリゾナ15%・ショー25%より低く抑えた被害想定の推し案どおり。
+  const NEOSHO_FIRE_BOMB_P = 0.12; // 爆弾命中ごとの発火確率
+  const NEOSHO_FIRE_TORPEDO_P = 0.10; // 魚雷命中ごとの発火確率
+  const NEOSHO_FIRE_CALIFORNIA_IMMEDIATE = 4;
+  const NEOSHO_FIRE_TARGETS = Object.freeze([
+    Object.freeze({ id: 'california', perTurn: 0.6, cap: 6 }),
+    Object.freeze({ id: 'maryland', perTurn: 0.3, cap: 3 }),
+    Object.freeze({ id: 'oklahoma', perTurn: 0.3, cap: 3 })
+  ]);
+  const NEOSHO_FIRE_ACCURACY_FACTOR = 0.90; // 煙による照準悪化（カリフォルニア・ネオショー）
+  const NEOSHO_DEPARTURE_TURN = 12; // 08:40〜08:45（史実08:42に係留索を切って離岸）
+  const NEOSHO_DEPARTURE_DAMAGE_LIMIT = 35; // これ未満の損傷なら離岸できる（ネバダ出港と同水準）
 
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
   const clockForTurn = (turn) => {
@@ -416,7 +434,7 @@
         aa: Number.isFinite(m.aaOverride) ? m.aaOverride : profile.aa,
         sinkThreshold: profile.sinkThreshold,
         damage: 0, fire: 0, flooding: 0, torpedoHits: 0, bombHits: 0,
-        oilFireDamage: 0, drydockFireDamage: 0, // 継続被害の累計（上限管理用）
+        oilFireDamage: 0, drydockFireDamage: 0, neoshoFireDamage: 0, // 継続被害の累計（上限管理用）
         status: m.berth === 'drydock' ? 'drydock' : 'moored', // moored/drydock/sortieing/sunk/capsized/grounded
         sortieOrdered: false, speedKt: 0, routeIndex: 0
       };
@@ -833,6 +851,71 @@
       + '艦首を吹き飛ばして大破した。浮きドック'
       + (bagleyHit ? 'と近傍艦にも破片の被害が出ている' : 'にも破片の被害が出ている'));
   }
+  // ネオショー大火災。爆弾・魚雷の命中ごとに判定する（機銃掃射は対象外）。
+  // 荷揚げ直後でほぼ空だが、空タンク内のガソリン蒸気と配管・重油に引火する。
+  function checkNeoshoFire(state, ship, rng, wasDead, kind) {
+    if (!state || state.phase !== 'air' || state.turn > FULL_TURNS) return null;
+    if (!ship || ship.id !== 'neosho' || wasDead || state.events?.neosho_fire) return null;
+    // 沈没させた命中自体は判定対象（命中前の wasDead で判定する）。
+    // 離岸後は攻撃自体が目標喪失で空費になるためここへは来ない
+    const p = kind === 'torpedo' ? NEOSHO_FIRE_TORPEDO_P
+      : kind === 'bomb' ? NEOSHO_FIRE_BOMB_P : 0;
+    if (p <= 0 || rng() >= p) return null;
+    ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+    ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    ship.status = 'sunk';
+    ship.fire = 100;
+    const california = findShip(state, 'california');
+    const californiaHit = Boolean(california && !shipDead(california));
+    if (californiaHit) {
+      // 燃える燃料の延焼だけで戦艦が沈没判定へ跨がないよう、即時・継続とも
+      // 沈没閾値の手前で止める（カリフォルニアの沈没は雷撃の浸水が主因で、
+      // 得点の段差で最適化が歪むのを防ぐ較正）
+      applyShipDamage(california, Math.min(NEOSHO_FIRE_CALIFORNIA_IMMEDIATE,
+        Math.max(0, california.sinkThreshold - 1 - california.damage)), 'fire');
+      // イベント起因の火災上昇で汎用火災被害（火災70以上）の閾値を跨がせない
+      if (california.fire < 70) {
+        california.fire = Math.min(69, california.fire + 30);
+      }
+    }
+    return fireDamageEvent(state, 'neosho_fire',
+      '給油艦ネオショーは航空機ガソリンを荷揚げした直後でほぼ空だったが、'
+      + '空タンク内のガソリン蒸気と配管に引火して大火災となり、大破・炎上した。'
+      + (californiaHit
+        ? '炎と煙が隣のカリフォルニアへ迫り、火災が移りつつある'
+        : '炎と煙がバトルシップ・ロウを覆っている'));
+  }
+  // ネオショーの煙で照準が悪くなるか（カリフォルニアとネオショーへの攻撃のみ。
+  // 第3波の時間跳躍後は燃え尽きた扱いで止める）
+  function neoshoSmokeActive(state, ship) {
+    return Boolean(state && ship && state.turn <= FULL_TURNS
+      && state.events && state.events.neosho_fire
+      && (ship.id === 'neosho' || ship.id === 'california'));
+  }
+  // ネオショーの離岸（史実08:42）。火災の危険を理由に命令を待たず係留索を切り、
+  // メリーポイント方面へ移る。損傷が軽く大火災が起きていない場合だけ離岸し、
+  // 目標から外れる。大火災・大破時は係留位置で燃え続ける。
+  function checkNeoshoDeparture(state) {
+    // 離岸は第2波進入前まで（旧セーブの取りこぼしは第13ターンまで拾い、
+    // 第3波の時間跳躍後に「08:42の離岸」が起きないようにする）
+    if (!state || state.phase !== 'air' || state.turn < NEOSHO_DEPARTURE_TURN
+      || state.turn >= WAVE2_ENTRY_TURN) return null;
+    if (state.events && (state.events.neosho_departure || state.events.neosho_fire)) return null;
+    const ship = findShip(state, 'neosho');
+    if (!ship || ship.status !== 'moored' || ship.damage >= NEOSHO_DEPARTURE_DAMAGE_LIMIT
+      || ship.fire >= 70 || ship.flooding >= 70) {
+      return null;
+    }
+    ship.status = 'escaped';
+    ship.sortieOrdered = true;
+    // メリーポイント（キャスター後方、史実では09:30係留）へ向かう。
+    // 移動中・係留後は目標から外れ、地図にも係留艦影を残さない
+    ship.lat = 21.3685; ship.lon = -157.9385;
+    ship.headingDeg = 120;
+    return fireDamageEvent(state, 'neosho_departure',
+      '給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、'
+      + '命令を待たず係留索を切って離岸し、メリーポイントへ向かった');
+  }
   // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破）。
   function oilFireSource(state, ship) {
     if (!ship || !ship.pairId || ship.berth === 'drydock') return false;
@@ -877,6 +960,21 @@
         fireDamageEvent(state, 'oil_fire_spread',
           `${mate.name}から流出した重油が海面で燃え、${ship.name}へ火災が移りつつある。`
           + '煙で照準も悪くなっている');
+      }
+    }
+    // ネオショー大火災の継続被害: 炎・放射熱・煙が隣接艦へ及び、
+    // カリフォルニアを中心に隣接艦へ移る。第3波（時間跳躍後）は止める。
+    if (state.turn <= FULL_TURNS && state.events && state.events.neosho_fire) {
+      for (const target of NEOSHO_FIRE_TARGETS) {
+        const ship = findShip(state, target.id);
+        if (!ship || shipDead(ship)) continue;
+        const amount = Math.min(target.perTurn,
+          target.cap - (ship.neoshoFireDamage || 0),
+          Math.max(0, ship.sinkThreshold - 1 - ship.damage));
+        if (amount <= 0) continue;
+        ship.neoshoFireDamage = (ship.neoshoFireDamage || 0) + amount;
+        applyShipDamage(ship, amount, 'fire');
+        raiseEventFire(ship);
       }
     }
     // 乾ドック延焼: カシン・ダウンズの火災がペンシルベニアともう一方を脅かす。
@@ -1185,8 +1283,10 @@
       ? KGMB_ACCURACY_FACTOR : 1;
     if (found.kind === 'mooring') {
       const ship = found.target;
-      // 重油火災の煙で照準が悪くなる（火災ペアへの攻撃のみ相対-8%）
-      const smokeFactor = oilFireActive(state, ship) ? OIL_FIRE_ACCURACY_FACTOR : 1;
+      // 重油火災の煙で照準が悪くなる（火災ペアへの攻撃のみ相対-8%）。
+      // ネオショー大火災の煙はカリフォルニアとネオショーへの攻撃に-10%
+      const smokeFactor = (oilFireActive(state, ship) ? OIL_FIRE_ACCURACY_FACTOR : 1)
+        * (neoshoSmokeActive(state, ship) ? NEOSHO_FIRE_ACCURACY_FACTOR : 1);
       for (let i = 0; i < attackers; i++) {
         const roll = rng();
         if (unit.loadout === 'torpedo') {
@@ -1194,8 +1294,10 @@
           // 停泊目標への奇襲雷撃は約50%命中（史実40本中約19本）。
           if (ship.torpedoReachable && roll < 0.48 * congestion * navFactor * smokeFactor) {
             result.hits++; state.stats.torpedoHits++;
+            const wasDead = shipDead(ship);
             applyShipDamage(ship, 24 / ship.armor, 'torpedo');
             checkCapsize(state, ship);
+            checkNeoshoFire(state, ship, rng, wasDead, 'torpedo');
           }
         } else if (unit.loadout === 'level_ap') {
           // 800kg徹甲弾は低命中・命中時特大（アリゾナ誘爆型の非対称性）。
@@ -1207,6 +1309,7 @@
             applyShipDamage(ship, (critical ? 85 : 34) / ship.armor, 'bomb');
             checkArizonaMagazine(state, ship, rng, wasDead);
             checkShawExplosion(state, ship, rng, wasDead);
+            checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
           }
         } else if (unit.loadout === 'dive_bomb') {
           if (roll < 0.24 * congestion * navFactor * smokeFactor) {
@@ -1214,6 +1317,7 @@
             const wasDead = shipDead(ship);
             applyShipDamage(ship, 7 / ship.armor, 'bomb');
             checkShawExplosion(state, ship, rng, wasDead);
+            checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
           }
         } else if (unit.loadout === 'level_bomb') {
           if (roll < 0.14 * congestion * navFactor * smokeFactor) {
@@ -1221,6 +1325,7 @@
             const wasDead = shipDead(ship);
             applyShipDamage(ship, 6 / ship.armor, 'bomb');
             checkShawExplosion(state, ship, rng, wasDead);
+            checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
           }
         } else if (unit.loadout === 'strafe') {
           if (roll < 0.3 * congestion * navFactor * smokeFactor) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
@@ -1414,7 +1519,8 @@
           state.stats.torpedoLaunched++;
           // 45cm魚雷・停泊目標でも射点の制約と照準の難しさで命中は低め。
           // 史実は湾内発射の確認戦果なし。
-          if (random() < 0.10) {
+          if (random() < 0.10 * (neoshoSmokeActive(state, ship)
+            ? NEOSHO_FIRE_ACCURACY_FACTOR : 1)) {
             hits++;
             state.stats.midgetTorpedoHits++;
             state.stats.torpedoHits++;
@@ -1545,6 +1651,8 @@
     }
     // ハレイワP-40発進イベント（迎撃効果は上記の発進機数へ接続済み）
     checkHaleiwaScramble(state);
+    // ネオショーの離岸（史実08:42）。大火災・大破時は係留位置で燃え続ける
+    checkNeoshoDeparture(state);
     // 乾ドック延焼の火源は消火処理前の状態で判定する（火災20ちょうど対策）
     const drydockSourceIds = ['cassin', 'downes']
       .filter((id) => { const s = findShip(state, id);
@@ -1731,7 +1839,11 @@
         for (const key of ['name', 'kind', 'berth', 'pairId', 'headingDeg',
           'torpedoReachable', 'nearlyDefenseless', 'canAttemptSortie',
           'maxHp', 'armor', 'aa', 'sinkThreshold']) ship[key] = t[key];
-        if (ship.id !== 'nevada') { ship.lat = t.lat; ship.lon = t.lon; }
+        // ネバダ出港中とネオショー離岸後は現在位置を保持する
+        if (ship.id !== 'nevada'
+          && !(ship.id === 'neosho' && ship.status === 'escaped')) {
+          ship.lat = t.lat; ship.lon = t.lon;
+        }
       }
       // 中隊は第3波決定後に増えるため、既定編成＋第3波（jp_w3_*）だけを許す
       if (!Array.isArray(state.units)) return false;
@@ -1897,8 +2009,17 @@
             ['maryland', 'oklahoma', 'tennessee', 'west_virginia', 'arizona', 'vestal'],
             'oilFireDamage'),
           drydock_fire_spread: cumulativeEvidence(
-            ['pennsylvania', 'cassin', 'downes'], 'drydockFireDamage')
+            ['pennsylvania', 'cassin', 'downes'], 'drydockFireDamage'),
+          neosho_fire: deadStatus('neosho') && (cumulativeEvidence(
+            ['california', 'maryland', 'oklahoma'], 'neoshoFireDamage')
+            || (Number.isFinite(shipById.get('neosho')?.fire)
+              && shipById.get('neosho').fire >= 80)),
+          neosho_departure: Boolean(shipById.get('neosho'))
+            && shipById.get('neosho').status === 'escaped'
+            && state.turn >= NEOSHO_DEPARTURE_TURN
         };
+        // 大火災と離岸は両立しない（大火災時は係留位置で燃え続ける）
+        if (damageEvidence.neosho_fire) damageEvidence.neosho_departure = false;
         for (const id of Object.keys(DAMAGE_EVENTS)) {
           if (savedEvents[id] && damageEvidence[id]) {
             const clock = typeof savedEvents[id].clock === 'string'
@@ -1961,7 +2082,9 @@
           shaw_explosion: ['浮きドック内の駆逐艦ショー'],
           oklahoma_capsize: ['オクラホマは魚雷'],
           utah_capsize: ['ユタは魚雷'],
-          drydock_fire_spread: ['乾ドック内で炎上する']
+          drydock_fire_spread: ['乾ドック内で炎上する'],
+          neosho_fire: ['給油艦ネオショーは航空機ガソリンを荷揚げした直後'],
+          neosho_departure: ['給油艦ネオショーは火災の危険を避け']
         };
         const messageOk = (e) => typeof e.message === 'string'
           && e.message.length <= 240
@@ -2042,6 +2165,25 @@
           ? clamp(ship.drydockFireDamage, 0,
             ship.id === 'pennsylvania' ? DRYDOCK_FIRE_PENNSYLVANIA_CAP
               : DRYDOCK_FIRE_DESTROYER_CAP) : 0;
+        const neoshoTarget = NEOSHO_FIRE_TARGETS.find((t) => t.id === ship.id);
+        ship.neoshoFireDamage = neoshoTarget
+          ? clamp(ship.neoshoFireDamage, 0, neoshoTarget.cap) : 0;
+        // 大火災イベントが確定していない艦の累計は先食い防止のため落とす
+        if (!state.events.neosho_fire) ship.neoshoFireDamage = 0;
+        // 離岸と両立しない「離脱済み」は局面不整合として戻す
+        // （離岸時刻前・損傷35以上・大火災発生時）
+        if (ship.id === 'neosho' && ship.status === 'escaped') {
+          const t = templateShipById.get('neosho');
+          if (state.events.neosho_fire) {
+            ship.status = 'sunk'; ship.lat = t.lat; ship.lon = t.lon;
+          } else if (state.turn < NEOSHO_DEPARTURE_TURN
+            || ship.damage >= NEOSHO_DEPARTURE_DAMAGE_LIMIT || ship.fire >= 70) {
+            ship.status = 'moored'; ship.lat = t.lat; ship.lon = t.lon;
+          } else {
+            // 離岸位置は正本の一点へ寄せ、艦首方位も保持する
+            ship.lat = 21.3685; ship.lon = -157.9385; ship.headingDeg = 120;
+          }
+        }
         ship.lat = clamp(ship.lat, 20, 23); ship.lon = clamp(ship.lon, -160, -156);
         ship.speedKt = clamp(ship.speedKt, 0, 20);
         ship.hp = Math.max(0, ship.maxHp - ship.damage);
@@ -2170,6 +2312,8 @@
     resolveB17Arrival, resolveSbdGroup, checkHaleiwaScramble, checkMonaghanRam,
     checkSakamakiCapture,
     DAMAGE_EVENTS, ARIZONA_MAGAZINE_P, SHAW_EXPLOSION_P, OIL_FIRE_ACCURACY_FACTOR,
+    NEOSHO_FIRE_BOMB_P, NEOSHO_FIRE_TORPEDO_P, NEOSHO_FIRE_ACCURACY_FACTOR,
+    NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive,
     OIL_FIRE_DAMAGE_CAP, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion,
