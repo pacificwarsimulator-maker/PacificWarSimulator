@@ -1420,7 +1420,8 @@ try {
       && at110.every((l) => ph.shipLabelMinPx(ph.MOORINGS.find((m) => m.id === l.id).kind) <= 110)
       && ph.shipLabelMinPx('destroyer') === 170 && ph.shipLabelMinPx('submarine') === 170
       && initial.length === 1 && initial[0].id === 'arizona'
-      && shipsAt(1.45).length === 0;
+      // 初期表示域の例外は乾ドックのペンシルベニア単独表示のみ（UI改善項目5）
+      && shipsAt(1.45).every((l) => l.id === 'pennsylvania');
   })());
   // ステップ3監査回帰（2026-12-30）: UI障害物込み・矢印方位・選択艦優先・改竄値
   check('真珠湾ステップ3監査: UIチップ障害物込みでも初期表示の重なり0・矢印は実方位・改竄障害物で例外なし', (() => {
@@ -1458,6 +1459,43 @@ try {
         { labelObstacles: 42 }).length > 0
       && ph.AIRFIELDS.find((a) => a.id === 'ewa').name === 'エワ海兵隊航空基地'
       && ph.FEATURES.find((f) => f.id === 'dock_1010').name === '1010ドック桟橋';
+  })());
+  // UI改善項目5（2026-12-30）: 横スマホ初期表示は戦艦集約ラベル＋
+  // ペンシルベニア単独表示（入る場合のみ）で、ラベル重なり0を保つ
+  check('真珠湾UI改善5: 集約ラベルが横スマホ・横PC初期表示に出て重なり0', (() => {
+    const overlapCount = (labels) => {
+      let n = 0;
+      for (let i = 0; i < labels.length; i++) {
+        for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i].rect; const b = labels[j].rect;
+          if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) n++;
+        }
+      }
+      return n;
+    };
+    const chipsFor = (w) => [{ x: w / 2 - 130, y: 8, w: 120, h: 22 },
+      { x: w / 2 + 10, y: 8, w: 120, h: 22 },
+      { x: w / 2 - 75, y: 34, w: 150, h: 20 }];
+    // 地図寸法はヘッダー40px＋右パネル開閉後の実寸（844/667/1280横画面）
+    const sizes = [[484, 350], [800, 350], [374, 335], [623, 335], [920, 680], [1236, 680]];
+    let rowAll = true; let overlapAllZero = true; let pennSolo = 0;
+    for (const [w, h] of sizes) {
+      for (const phase of ['midget', 'air']) {
+        const labels = ph.layoutLabels(w, h, ph.initialView(w, h, phase),
+          { labelObstacles: chipsFor(w) });
+        const row = labels.find((l) => l.id === 'battleship_row');
+        if (!row || row.text !== 'バトルシップ・ロウ（戦艦7隻）') rowAll = false;
+        if (overlapCount(labels) !== 0) overlapAllZero = false;
+        if (labels.some((l) => l.id === 'pennsylvania' && l.kind === 'ship')) pennSolo++;
+      }
+    }
+    // 拡大時（70px/nm以上）は集約ではなく個別艦名＋通常の地名に戻る
+    const zoomed = ph.layoutLabels(900, 700, { scale: 1.9, offsetX: 0, offsetY: 0 });
+    const zoomedRow = zoomed.find((l) => l.id === 'battleship_row');
+    return rowAll && overlapAllZero && pennSolo > 0
+      && (!zoomedRow || zoomedRow.text === 'バトルシップ・ロウ')
+      && zoomed.filter((l) => l.kind === 'ship').length
+        === ph.MOORINGS.filter((m) => m.kind === 'battleship').length;
   })());
   // 監査回帰（2026-12-30）: エワ実位置・艦首方位・第2波進入・当たり判定の境界
   const ewa = ph.AIRFIELDS.find((a) => a.id === 'ewa');

@@ -336,14 +336,19 @@ module.exports = async (ctx) => {
       phScreenHtml.includes('class="ph-body"')
       && phScreenHtml.includes('class="ph-map-wrap"')
       && phScreenHtml.includes('class="ph-aside"')
-      // flex-wrap:wrap はヘッダーのボタン列だけ（本文に戻ると地図が消える）
-      && phScreenHtml.split('flex-wrap:wrap;').length === 2,
+      // ヘッダーは1行化済みで、画面HTMLにflex-wrap:wrapは残らない
+      && !phScreenHtml.includes('flex-wrap:wrap')
+      && phScreenHtml.includes('class="ph-header"')
+      && phScreenHtml.includes('id="ph-panel-toggle"'),
       phScreenHtml.slice(0, 200));
     check('UI真珠湾: レイアウトCSSが単一行・高さ拘束・縦画面積み上げを持つ',
       /\.ph-body \{[^}]*flex-wrap: nowrap;[^}]*min-height: 0;[^}]*overflow: hidden;/.test(phCss)
       && /\.ph-map-wrap \{[^}]*min-height: 0;[^}]*max-height: 100%;/.test(phCss)
       && /\.ph-aside \{[^}]*min-height: 0;[^}]*max-height: 100%;[^}]*overflow-y: auto;/.test(phCss)
-      && /@media \(max-width: 640px\) \{[^}]*\.ph-body \{ flex-direction: column; \}/.test(phCss));
+      && /@media \(max-width: 640px\) \{[\s\S]*?\.ph-body \{ flex-direction: column; \}/.test(phCss)
+      && /\.ph-header \{[^}]*flex: 0 0 40px;[^}]*flex-wrap: nowrap;/.test(phCss)
+      && /\.ph-panel-closed \.ph-aside \{ display: none; \}/.test(phCss)
+      && /\.ph-panel-closed #ph-panel-toggle \{[^}]*flex: 0 0 calc\(44px/.test(phCss));
     // 甲標的の姿勢指定がUI経路で届く
     const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];
     stanceSel.value = 'cautious';
@@ -418,7 +423,8 @@ module.exports = async (ctx) => {
       orderOf('ph-midget-panel') === '1' && orderOf('ph-unit-detail') === '2'
       && $('ph-judgment').innerHTML.includes('▶')
       && !$('ph-judgment').innerHTML.includes('艦艇戦果')
-      && $('ph-deadline').textContent.includes('第1波の計画変更は第1ターン（07:45〜07:50）まで')
+      && $('ph-deadline').textContent.includes('期限:第1波変更〜07:50')
+      && $('ph-deadline').title.includes('第1波の計画変更は第1ターン（07:45〜07:50）まで')
       && $('ph-unit-detail').innerHTML.includes('変更期限: 第1ターン（07:45〜07:50）まで'),
       $('ph-deadline').textContent);
     // 折りたたみ開閉が効く
@@ -438,7 +444,8 @@ module.exports = async (ctx) => {
       && document.querySelectorAll('[data-ph-midget-stance]').length === 0
       && !document.querySelectorAll('[data-ph-unit]')
         .some((b) => st2.units.find((u) => u.id === b.dataset.phUnit)?.wave === 2)
-      && $('ph-deadline').textContent.includes('第2波の計画変更は第11ターン（08:35〜08:40）まで'),
+      && $('ph-deadline').textContent.includes('期限:第2波変更〜08:40')
+      && $('ph-deadline').title.includes('第2波の計画変更は第11ターン（08:35〜08:40）まで'),
       $('ph-deadline').textContent);
     // 第2波一覧を開いて選ぶと期限表示が第11ターンで統一される
     document.querySelectorAll('[data-ph-wave]')
@@ -467,7 +474,8 @@ module.exports = async (ctx) => {
     document.querySelectorAll('[data-ph-unit]')[0].click();
     check('UI真珠湾改善: 決定窓では決定パネルが中隊詳細より上・期限を常時表示',
       orderOf('ph-third-wave') === '1' && orderOf('ph-unit-detail') === '2'
-      && $('ph-deadline').textContent.includes('第3波の決定は第24ターン（09:40〜09:45）まで'),
+      && $('ph-deadline').textContent.includes('期限:第3波決定〜09:45')
+      && $('ph-deadline').title.includes('第3波の決定は第24ターン（09:40〜09:45）まで'),
       $('ph-deadline').textContent);
     confirmAnswer = false;
     $('ph-advance-milestone').click();
@@ -505,7 +513,8 @@ module.exports = async (ctx) => {
     st2.thirdWaveDecided = false; st2.thirdWaveLaunched = false;
     document.querySelectorAll('[data-ph-unit]')[0].click();
     check('UI真珠湾改善監査: 決定窓前の次の期限は第18〜24ターン（09:10〜09:45）',
-      $('ph-deadline').textContent.includes('第3波の決定は第18〜24ターン（09:10〜09:45）'),
+      $('ph-deadline').textContent.includes('第3波決定 09:10〜09:45')
+      && $('ph-deadline').title.includes('第3波の決定は第18〜24ターン（09:10〜09:45）'),
       $('ph-deadline').textContent);
     // 監査2026-12-30: 中隊選択の自動スクロールは命令欄の実位置へ寄せる
     // （offsetTop単独だとヘッダー分だけ行き過ぎ、航空時は先頭固定で埋まる）
@@ -516,7 +525,7 @@ module.exports = async (ctx) => {
     detailEl.getBoundingClientRect = () => ({ top: 200, left: 0, width: 344, height: 216 });
     document.querySelectorAll('[data-ph-unit]')[0].click();
     check('UI真珠湾改善監査: 中隊選択で命令欄の実位置へスクロールする',
-      asideEl.scrollTop === 592, String(asideEl.scrollTop));
+      asideEl.scrollTop === 556, String(asideEl.scrollTop));
     // 監査2026-12-30: 確認表示中に状態が変わったら進行を中止する
     // （決定期限の警告中に第3波を実施しても、変更期限を無警告で跨がない）
     st2.turn = 24; st2.clock = '09:40';
@@ -657,6 +666,92 @@ module.exports = async (ctx) => {
     $('ph-close').click();
     stubDraw();
   } catch (e) { check('UI真珠湾改善2: 地図クリック確認経路', false, e.stack); stubDraw(); }
+
+  console.log('[ui] 真珠湾UI改善項目5: ヘッダー1行化・右パネル開閉・集約ラベル');
+  try {
+    const phUi5 = globalThis.SolomonPearlHarborUI;
+    const phm5 = globalThis.SolomonPearlHarborMap;
+    const realConfirm5 = globalThis.confirmDialog;
+    globalThis.confirmDialog = async () => true;
+    phUi5.open({ fresh: true });
+    const st5 = phUi5.getState();
+    const canvas5 = $('ph-canvas');
+    const clickMap5 = (x, y) => {
+      canvas5.dispatch('pointerdown', { clientX: x, clientY: y });
+      canvas5.dispatch('pointerup', { clientX: x, clientY: y });
+    };
+    check('UI真珠湾改善5: 開始時は右パネルが開きヘッダーは短縮表示・通知はヘッダー内',
+      phUi5.isPanelOpen() === true
+      && !$('pearl-harbor-screen').className.includes('ph-panel-closed')
+      && $('ph-panel-toggle').textContent.includes('地図を広げる')
+      && $('ph-phase').textContent.includes('甲標的 06:00')
+      && $('ph-deadline').textContent.includes('期限:第1波変更〜07:50')
+      && $('ph-notice').textContent.length > 0
+      && $('ph-notice').title === $('ph-notice').textContent);
+    // 集約ラベルを押すと戦艦列へ拡大する（個別艦名への誘導）
+    const view5 = phm5.resolveView(phUi5.getView(), 800, 500);
+    const rowLabel5 = phm5.layoutLabels(800, 500, view5)
+      .find((l) => l.id === 'battleship_row');
+    clickMap5(rowLabel5.rect.x + rowLabel5.rect.w / 2,
+      rowLabel5.rect.y + rowLabel5.rect.h / 2);
+    check('UI真珠湾改善5: 集約ラベル押下で戦艦列へ拡大する',
+      Boolean(rowLabel5) && rowLabel5.text === 'バトルシップ・ロウ（戦艦7隻）'
+      && phUi5.getView()?.scale === 9,
+      rowLabel5 ? rowLabel5.text : 'no-row-label');
+    // 閉じると右端44pxの縦ボタンだけが残る形（クラスで制御）
+    $('ph-panel-toggle').click();
+    const closed5 = phUi5.isPanelOpen() === false
+      && $('pearl-harbor-screen').className.includes('ph-panel-closed')
+      && $('ph-panel-toggle').textContent.includes('命令パネルを開く');
+    // 閉じた状態で密集艦を押すと候補一覧とともに自動展開する
+    $('ph-zoom-reset').click();
+    const shipPts5 = st5.ships.map((ship) => ({
+      ship, p: phm5.geoToPixel(ship.lat, ship.lon, 800, 500, phUi5.getView())
+    }));
+    const dense5 = shipPts5.find((a) => shipPts5.some((b) => b.ship.id !== a.ship.id
+      && Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y) < 4));
+    clickMap5(dense5.p.x, dense5.p.y);
+    check('UI真珠湾改善5: パネルを閉じられ地図クリックで自動展開する',
+      closed5 && phUi5.isPanelOpen() === true
+      && document.querySelectorAll('[data-ph-candidate]').length > 1);
+    if ($('ph-candidates-close')) $('ph-candidates-close').click();
+    // 中隊選択でも自動展開する
+    $('ph-panel-toggle').click();
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    const unitExpand5 = phUi5.isPanelOpen() === true;
+    // 甲標的→航空の局面遷移でも自動展開する
+    $('ph-panel-toggle').click();
+    $('ph-advance-milestone').click();
+    await tick();
+    check('UI真珠湾改善5: 中隊選択・局面遷移で自動展開する',
+      unitExpand5 && st5.phase === 'air' && phUi5.isPanelOpen() === true);
+    // 監査回帰: 手動表示の開閉で表示中心が維持される（canvas幅が開閉で変わる条件）
+    Object.defineProperty(canvas5, 'clientWidth',
+      { configurable: true, get: () => (phUi5.isPanelOpen() ? 484 : 800) });
+    Object.defineProperty(canvas5, 'clientHeight',
+      { configurable: true, get: () => 350 });
+    $('ph-zoom-in').click();
+    const centerOf5 = () => {
+      const w = canvas5.clientWidth;
+      return phm5.pixelToGeo(w / 2, 175, w, 350, phUi5.getView());
+    };
+    const centerOpen5 = centerOf5();
+    $('ph-panel-toggle').click();
+    const centerClosed5 = centerOf5();
+    $('ph-panel-toggle').click();
+    const centerReopen5 = centerOf5();
+    check('UI真珠湾改善5監査: 手動表示の開閉で表示中心が維持される',
+      Math.abs(centerClosed5.lon - centerOpen5.lon) < 0.001
+      && Math.abs(centerClosed5.lat - centerOpen5.lat) < 0.001
+      && Math.abs(centerReopen5.lon - centerOpen5.lon) < 0.001,
+      `${centerOpen5.lon} -> ${centerClosed5.lon} -> ${centerReopen5.lon}`);
+    // 監査回帰: 即応度は右パネル（中隊詳細）でも確認できる
+    check('UI真珠湾改善5監査: 即応度が右パネルにも出る',
+      $('ph-unit-detail').innerHTML.includes('米軍即応度:'));
+    if (realConfirm5) globalThis.confirmDialog = realConfirm5;
+    $('ph-close').click();
+    stubDraw();
+  } catch (e) { check('UI真珠湾改善5: パネル開閉経路', false, e.stack); stubDraw(); }
 
   console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
   try {

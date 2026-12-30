@@ -1214,8 +1214,11 @@
         priority = 56; droppable = true; dropThreshold = 60;
       }
       else if (f.id === 'battleship_row') {
-        if (pxPerNm < 20 && f.id !== selectedId) continue;
-        priority = pxPerNm >= 70 ? 56 : 30; droppable = true; dropThreshold = h < 260 ? 120 : 60;
+        if (pxPerNm < 15 && f.id !== selectedId) continue;
+        // 初期表示域では戦艦7隻の集約ラベルとして出し、個別艦名は拡大時へ誘導する
+        // （戦艦8隻の艦名は密集して初期表示に入らない。UI改善項目5）
+        priority = pxPerNm >= 70 ? 56 : (selectedId ? 42 : 17);
+        droppable = true; dropThreshold = h < 260 ? 120 : 60;
       } else if (f.id === 'dock_1010') {
         if (pxPerNm < 55 && f.id !== selectedId) continue;
         // 55px/nm以上では原則表示し、拡大時（艦名優先）のみ落とし可。
@@ -1230,7 +1233,10 @@
         if (pxPerNm >= 20 && pxPerNm < 45 && f.id !== selectedId) continue;
         priority = 50; droppable = true; dropThreshold = 30;
       }
-      addDef({ id: f.id, text: f.name, kind: 'feature', featureKind: f.kind,
+      addDef({ id: f.id,
+        text: f.id === 'battleship_row' && pxPerNm < 70
+          ? 'バトルシップ・ロウ（戦艦7隻）' : f.name,
+        kind: 'feature', featureKind: f.kind,
         anchor: p, size: f.id === 'pearl_harbor' ? 15 : 11, pill: false,
         priority, droppable, dropThreshold });
     }
@@ -1289,7 +1295,11 @@
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
         const selected = m.id === selectedId;
-        if (!selected && pxPerNm < shipLabelMinPx(m.kind)) continue;
+        // ペンシルベニアは乾ドック側で戦艦列から離れているため、初期表示域でも
+        // 単独表示を試みる（重なる場合は落として集約ラベルだけにする）
+        const aggregateSolo = !selected && m.id === 'pennsylvania'
+          && pxPerNm >= 20 && pxPerNm < 70;
+        if (!selected && !aggregateSolo && pxPerNm < shipLabelMinPx(m.kind)) continue;
         const p = geoToPixel(m.lat, m.lon, w, h, view);
         if (!onScreen(p, 6)) {
           if (selected) {
@@ -1300,7 +1310,7 @@
         }
         shipDefs.push({ id: m.id, text: m.labelName || m.name, kind: 'ship', shipKind: m.kind,
           anchor: { ...p, lon: m.lon }, size: 10,
-          pill: true, priority: selected ? 1 : 26, droppable: false,
+          pill: true, priority: selected ? 1 : 26, droppable: false, aggregateSolo,
           side: (m.berth === 'inner' || m.lon < -157.953) ? -1 : 1 });
       }
     }
@@ -1312,7 +1322,7 @@
       x: clamp(rect.x, 4, Math.max(4, w - rect.w - 4)),
       y: clamp(rect.y, 4, Math.max(4, h - rect.h - 4))
     });
-    const scoreRect = (rect, anchor, index) => {
+    const scoreRect = (rect, anchor, index, def) => {
       // ラベル同士の重なりを最優先で避け、アイコン障害物は次点、
       // アンカーからの距離で遠くへ逃げる配置を抑える
       let labelOverlap = 0;
@@ -1322,13 +1332,28 @@
         const area = rectOverlapArea(rect, other, 1);
         if (other.reserve) reserveOverlap += area; else obstacleOverlap += area;
       }
+      // 集約ラベルは先に置くため、後から置く入り江名・施設名の場所を
+      // 塞がない候補を優先する（塞ぐと入り江名が落ち、施設名と重なる）
+      let laterLabelPenalty = 0;
+      if (def && def.id === 'battleship_row' && pxPerNm < 70) {
+        const laterAnchors = [
+          ...FEATURES.filter((f) => f.kind === 'loch')
+            .map((f) => ({ ...geoToPixel(f.lat, f.lon, w, h, view), w: 56, h: 18 })),
+          ...FACILITIES.map((f) => ({ ...geoToPixel(f.lat, f.lon, w, h, view), w: 84, h: 20 }))
+        ];
+        for (const a of laterAnchors) {
+          laterLabelPenalty += rectOverlapArea(rect,
+            { x: a.x - a.w / 2, y: a.y - a.h / 2, w: a.w, h: a.h }, 2) * 30;
+        }
+      }
       const effX = clamp(anchor.x, 0, w); const effY = clamp(anchor.y, 0, h);
       const dist = Math.hypot(rect.x + rect.w / 2 - effX, rect.y + rect.h / 2 - effY);
-      // 予約領域（UIチップ・ボタン等）は後に描かれてラベルを覆うため最優先で避け、
-      // 次にラベル同士、次にアイコン障害物（監査2026-12-30）
+      // 予約領域（UIチップ・ボタン等）は後に描かれてラベルを覆うため強く避け、
+      // ラベル同士の重なりはそれ以上に避ける（集約ラベル追加で競合が増えたため
+      // 重みを上げ、横スマホ初期表示の重なり0を保つ。UI改善項目5）
       return { labelOverlap, reserveOverlap,
-        score: reserveOverlap * 120 + labelOverlap * 140 + obstacleOverlap
-          + dist * 1.0 + index * 0.6 };
+        score: reserveOverlap * 120 + labelOverlap * 1200 + obstacleOverlap
+          + laterLabelPenalty + dist * 1.0 + index * 0.6 };
     };
     const candidatesFor = (def) => {
       const { anchor, text, size, pill } = def;
@@ -1360,8 +1385,16 @@
         // バトルシップ・ロウは東側の水面上に置き、フォード島上へ乗せない
         if (def.id === 'battleship_row' || def.id === 'carrier_row') {
           const side = def.id === 'battleship_row' ? 1 : -1;
-          return [[dx, 0], [dx, -dy], [dx, dy], [dx * 0.7, -dy], [dx * 0.7, dy],
-            [dx * 1.5, 0], [0, -dy * 1.9], [0, dy * 1.9]]
+          const east = [[dx, 0], [dx, -dy], [dx, dy], [dx * 0.7, -dy], [dx * 0.7, dy],
+            [dx * 1.5, 0], [0, -dy * 1.9], [0, dy * 1.9]];
+          // 集約ラベル（初期表示域）は幅が広く、東側が位置図・画面端チップ・
+          // UIチップと競合する局面があるため、西・南側の逃げ場も持つ
+          const aggregate = def.id === 'battleship_row' && pxPerNm < 70
+            ? [[-dx, 0], [-dx, dy], [-dx, -dy], [-dx * 0.5, dy * 1.9],
+              [dx * 0.5, dy * 1.9], [0, dy * 2.8], [0, -dy * 2.8],
+              [-dx, dy * 1.9], [-dx * 0.5, -dy * 1.9]]
+            : [];
+          return [...east, ...aggregate]
             .map(([ox, oy]) => [anchor.x + side * ox, anchor.y + oy]);
         }
         return [[0, 0], [0, -dy], [0, dy], [-dx, 0], [dx, 0],
@@ -1407,14 +1440,15 @@
       let best = null;
       candidatesFor({ ...def, text: probeText, size }).forEach(([cx, cy], index) => {
         const rect = clampRect(labelRect(cx, cy, probeText, size, def.pill));
-        const scored = scoreRect(rect, def.anchor, index);
+        const scored = scoreRect(rect, def.anchor, index, def);
         if (!best || scored.score < best.score) best = { rect, ...scored };
       });
       if (def.droppable && (best.labelOverlap > (def.dropThreshold || 0)
         || best.reserveOverlap > (def.dropThreshold || 0))) return;
       // 入り江名は目標ラベル（施設・飛行場・艦名）と少しでも重なれば落とす
       // （地名同士の小さな接触では落とさず、表示数を保つ。監査2026-12-30）
-      if (def.featureKind === 'loch' && placed.some((l) => (l.kind !== 'feature' || l.featureKind === 'loch')
+      if (def.featureKind === 'loch' && placed.some((l) => (l.kind !== 'feature'
+        || l.featureKind === 'loch' || l.id === 'battleship_row')
         && rectOverlapArea(best.rect, l.rect, 0) > 0)) return;
       // 選択対象のラベルとは少しでも重なる落とし可ラベルを出さない
       // （縦画面の縮小位置図予約で配置が寄り、入り江名が選択艦名に
@@ -1433,14 +1467,35 @@
         size, pill: def.pill, anchor: def.anchor, rect: best.rect,
         x: best.rect.x + best.rect.w / 2, y: best.rect.y + best.rect.h / 2 });
     };
-    const placeShips = (onlySelected) => {
+    const placeShips = (mode) => {
       // 艦名は係留側（内側・西側は左、外側・東側は右）の列へ寄せる。
       // 列は地理グループ（フォード島西岸／戦艦列／工廠側）ごとに分け、
       // 全艦を画面全高へ分散させない。配置済みラベルと予約領域
       // （UIチップ・ズームボタン等）との重なりは逃がし候補で避ける。
-      const targets = onlySelected
+      // 初期表示域のペンシルベニア単独表示（solo）は全ラベル配置後に置き、
+      // 施設名等と重なる場合は落とす
+      const targets = mode === 'selected'
         ? shipDefs.filter((d) => d.id === selectedId)
-        : shipDefs.filter((d) => d.id !== selectedId);
+        : mode === 'solo'
+          ? shipDefs.filter((d) => d.aggregateSolo)
+          : shipDefs.filter((d) => d.id !== selectedId && !d.aggregateSolo);
+      if (mode === 'solo') {
+        // 列配置ではなく艦まわりの汎用候補から、重ならない位置だけを探す
+        for (const def of targets) {
+          const size = fitSize(def.text, Math.min(def.size, 9.5), true);
+          let best = null;
+          candidatesFor({ ...def, size }).forEach(([cx, cy], index) => {
+            const rect = clampRect(labelRect(cx, cy, def.text, size, true));
+            const scored = scoreRect(rect, def.anchor, index, def);
+            if (!best || scored.score < best.score) best = { rect, ...scored };
+          });
+          if (!best || best.labelOverlap > 0 || best.reserveOverlap > 0) continue;
+          placed.push({ id: def.id, text: def.text, kind: 'ship', size, pill: true,
+            anchor: def.anchor, rect: best.rect,
+            x: best.rect.x + best.rect.w / 2, y: best.rect.y + best.rect.h / 2 });
+        }
+        return;
+      }
       const groupKey = (d) => `${d.side}:${d.anchor.lon > -157.945 ? 'E'
         : d.anchor.lon < -157.960 ? 'W' : 'C'}`;
       const groups = new Map();
@@ -1496,7 +1551,10 @@
             const scored = scoreRect(rect, item.def.anchor, index);
             if (!best || scored.score < best.score) best = { rect, ...scored };
           });
-          // 艦数が増えたため、どう置いても重なる艦名は戦艦・選択艦を除き落とす
+          // 艦数が増えたため、どう置いても重なる艦名は戦艦・選択艦を除き落とす。
+          // 初期表示域のペンシルベニア単独表示は、少しでも重なれば落とす
+          if (item.def.aggregateSolo
+            && (best.labelOverlap > 0 || best.reserveOverlap > 0)) continue;
           if (best.labelOverlap > 60 && item.def.shipKind !== 'battleship'
             && item.def.id !== selectedId) continue;
           placed.push({ id: item.def.id, text: item.def.text, kind: 'ship',
@@ -1509,15 +1567,16 @@
     const ordered = [...defs].sort((a, b) => a.priority - b.priority
       || (a.id < b.id ? -1 : 1));
     // 選択艦名は最優先で置き、画面端チップ等に覆われないようにする
-    if (selectedId) placeShips(true);
+    if (selectedId) placeShips('selected');
     let shipsPlaced = false;
     for (const def of ordered) {
       if (!shipsPlaced && shipDefs.length && def.priority > 26) {
-        placeShips(false); shipsPlaced = true;
+        placeShips('normal'); shipsPlaced = true;
       }
       placeDef(def);
     }
-    if (!shipsPlaced && shipDefs.length) placeShips(false);
+    if (!shipsPlaced && shipDefs.length) placeShips('normal');
+    placeShips('solo');
     return placed;
   }
   function drawPlacedLabels(ctx, labels) {

@@ -560,12 +560,43 @@ canvas:active { cursor: grabbing; }
    地図が canvas 中央＝画面下方に描かれ何も見えなくなる。単一行に固定し、
    地図・パネルとも高さをコンテナ内に拘束する。狭い画面では縦積みにする。 */
 #pearl-harbor-screen { overflow: hidden; }
-.ph-body { flex: 1 1 auto; display: flex; flex-wrap: nowrap; min-height: 0; overflow: hidden; }
+/* ヘッダー1行化＋通知統合（UI改善項目5）。横画面では高さ40pxに固定し、
+   通知バー行を廃止して地図の高さを稼ぐ。狭い縦画面では折り返しに戻す */
+.ph-header { flex: 0 0 40px; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: 3px calc(8px + env(safe-area-inset-right)) 3px calc(8px + env(safe-area-inset-left)); background: #0b1d30; border-bottom: 1px solid #254e73; overflow: hidden; white-space: nowrap; }
+.ph-header > div { flex: 0 0 auto; }
+.ph-title { font-weight: bold; font-size: 14px; color: #ffe58f; }
+.ph-phase { font-weight: bold; color: #7dd3fc; }
+.ph-readiness { color: #a8c7e4; }
+.ph-score { color: #ffd166; font-weight: bold; }
+.ph-deadline { color: #fbbf24; font-size: 11px; }
+.ph-header .ph-notice { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; background: #451a03; color: #fed7aa; border-radius: 4px; padding: 3px 6px; }
+.ph-header button { flex: 0 0 auto; height: 32px; padding: 0 8px; border-radius: 5px; font-size: 11px; cursor: pointer; }
+.ph-header .ph-btn-primary { background: #b45309; color: #fff; border: 1px solid #f59e0b; font-weight: bold; }
+.ph-header .ph-btn { background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; }
+.ph-header button:disabled { opacity: 0.55; cursor: default; }
+@media (max-width: 900px) {
+  /* 通知の省略表示が極端に短くならないよう、題名・即応度・得点は
+     右パネル側（即応度は中隊詳細、得点は判定要約）で確認する形にする */
+  .ph-title, .ph-readiness, .ph-score { display: none; }
+}
+@media (max-width: 760px) {
+  .ph-header { gap: 4px; padding: 3px 6px; }
+  .ph-header button { padding: 0 6px; }
+}
+.ph-body { flex: 1 1 auto; display: flex; flex-wrap: nowrap; min-height: 0; overflow: hidden; position: relative; }
 .ph-map-wrap { flex: 1 1 0; min-width: 0; min-height: 0; max-height: 100%; position: relative; overflow: hidden; }
-.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 8px; display: flex; flex-direction: column; }
+.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 44px 8px 8px; display: flex; flex-direction: column; }
 .ph-aside > div { flex: 0 0 auto; }
+/* 右パネル開閉（UI改善項目5）。開時はパネル上部に重ね、閉時は右端44pxの
+   縦ボタンだけを残して地図をほぼ全幅にする */
+#ph-panel-toggle { position: absolute; top: 8px; right: calc(8px + env(safe-area-inset-right)); z-index: 5; height: 34px; padding: 0 10px; border-radius: 5px; background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; cursor: pointer; font-size: 11px; }
+.ph-panel-closed .ph-aside { display: none; }
+.ph-panel-closed #ph-panel-toggle { position: static; flex: 0 0 calc(44px + env(safe-area-inset-right)); height: auto; padding: 8px env(safe-area-inset-right) 8px 0; writing-mode: vertical-rl; background: #0a1929; border: none; border-left: 1px solid #254e73; border-radius: 0; font-size: 12px; }
 @media (max-width: 640px) {
+  .ph-header { flex: 0 0 auto; flex-wrap: wrap; white-space: normal; }
   .ph-body { flex-direction: column; }
   .ph-map-wrap { flex: 0 0 42dvh; width: 100%; }
   .ph-aside { flex: 1 1 auto; width: auto; min-width: 0; border-left: none; border-top: 1px solid #254e73; }
+  .ph-panel-closed .ph-map-wrap { flex: 1 1 auto; }
+  .ph-panel-closed #ph-panel-toggle { flex: 0 0 40px; writing-mode: horizontal-tb; border-left: none; border-top: 1px solid #254e73; }
 }
