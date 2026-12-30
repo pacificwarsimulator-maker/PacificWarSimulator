@@ -1732,6 +1732,120 @@ try {
         && opana.alertTurn === -5 && opana.log.some((e) => e.type === 'opana_warning')
         && phs.readiness(opana).aaFactor > phs.readiness(hist).aaFactor;
     })());
+  // 独自イベント1〜4（信号・通信、2026-12-30）
+  check('真珠湾信号イベント: KGMB・ト連送・トラ・米軍警報が一度だけ発火し戦況報告へ残る',
+    (() => {
+      const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+      const beforeAir = Object.keys(st.events).length === 0;
+      while (st.phase === 'midget') phs.advanceTurn(st, () => 0.99);
+      const atAir = ['kgmb', 'to_signal'].every((id) => st.events[id])
+        && !st.events.tora_signal && !st.events.air_raid_message;
+      phs.advanceTurn(st, () => 0.99); // 第2ターンへ（トラ）
+      const atT2 = Boolean(st.events.tora_signal) && !st.events.air_raid_message;
+      phs.advanceTurn(st, () => 0.99); // 第3ターンへ（米軍警報）
+      const entries = st.log.filter((e) => e.type === 'signal_event');
+      const rngBefore = st.rngState;
+      const refire = phs.fireDueSignalEvents(st);
+      return beforeAir && atAir && atT2
+        && entries.length === 4
+        && entries.map((e) => e.eventId).join(',') === 'kgmb,to_signal,tora_signal,air_raid_message'
+        && entries[1].clock === '07:49頃' && entries[2].title === 'トラ・トラ・トラ'
+        && entries[2].message.includes('奇襲に成功せり')
+        && entries[3].clock === '07:58頃' && entries[3].message.includes('THIS IS NO DRILL')
+        && st.alertTurn === 2 // 米軍警報で二重に上げない（警報成立は第2ターンのまま）
+        && refire === undefined && st.rngState === rngBefore
+        && st.log.filter((e) => e.type === 'signal_event').length === 4;
+    })());
+  check('真珠湾信号イベント: 警報分岐では奇襲ならずの文面に分岐し即応度の数値を出さない',
+    (() => {
+      const run = (branch) => {
+        const st = phs.createState({ seed: 1, warningBranch: branch });
+        while (st.phase === 'midget') phs.advanceTurn(st, () => 0.99);
+        phs.advanceTurn(st, () => 0.99);
+        return st.log.find((e) => e.eventId === 'tora_signal');
+      };
+      const ward = run('ward'); const opana = run('opana');
+      return ward.title === '奇襲ならず' && opana.title === '奇襲ならず'
+        && ward.message.includes('部分戦闘配置')
+        && !/\d\.\d/.test(ward.message) && !/\d\.\d/.test(opana.message);
+    })());
+  check('真珠湾信号イベント: セーブ往復と旧セーブ（eventsなし）で再発火しない',
+    (() => {
+      const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+      while (st.phase === 'midget') phs.advanceTurn(st, () => 0.99);
+      phs.advanceTurn(st, () => 0.99);
+      phs.advanceTurn(st, () => 0.99);
+      const saved = JSON.parse(JSON.stringify(st));
+      const validSaved = phs.validateState(saved);
+      const logCount = saved.log.filter((e) => e.type === 'signal_event').length;
+      phs.advanceTurn(saved, () => 0.99);
+      const noRefire = saved.log.filter((e) => e.type === 'signal_event').length === logCount;
+      const old = JSON.parse(JSON.stringify(st));
+      delete old.events;
+      old.log = old.log.filter((e) => e.type !== 'signal_event');
+      const validOld = phs.validateState(old);
+      phs.advanceTurn(old, () => 0.99);
+      return validSaved && noRefire && validOld
+        && ['kgmb', 'to_signal', 'tora_signal', 'air_raid_message'].every((id) => old.events[id])
+        && old.log.filter((e) => e.type === 'signal_event').length === 0;
+    })());
+  check('真珠湾信号イベント: KGMB補正は第1波のみ相対+2%で乱数消費を変えない',
+    (() => {
+      const mk = (withKgmb) => {
+        const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+        if (!withKgmb) delete st.events.kgmb;
+        st.turn = 2;
+        const unit = st.units.find((u) => u.wave === 1 && u.role === 'torpedo');
+        unit.status = 'approaching'; unit.attackTurn = 2;
+        return { st, unit };
+      };
+      // 命中閾値0.48と0.48*1.02の間に入るロールで差が出る
+      const rolls = [0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.489];
+      const run = (withKgmb) => {
+        const { st, unit } = mk(withKgmb);
+        let i = 0;
+        const res = phs.resolveAttack(st, unit, () => rolls[i++] ?? 0.99);
+        return res ? res.hits : -1;
+      };
+      return phs.KGMB_ACCURACY_FACTOR === 1.02 && run(false) === 0 && run(true) >= 1;
+    })());
+  check('真珠湾信号イベント監査: 改竄events・時期外発火・警報分岐文面を正規化する',
+    (() => {
+      // 空・falsy・欠落のeventsでも局面から発火済みへ寄せて再発火しない
+      const empty = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'ward' });
+      empty.turn = 5; empty.events = {}; empty.log = [];
+      const validEmpty = phs.validateState(empty);
+      phs.advanceTurn(empty, () => 0.99);
+      const noRefire = empty.log.filter((e) => e.type === 'signal_event').length === 0
+        && Object.keys(empty.events).length === 4
+        && empty.events.tora_signal.title === '奇襲ならず';
+      // 未来イベントの先行記録は落とし、時期が来たら通常発火する
+      const future = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      future.events = { kgmb: 1, to_signal: 1, tora_signal: 1, air_raid_message: 1 };
+      future.log = [];
+      phs.validateState(future);
+      const futureDropped = !future.events.tora_signal && !future.events.air_raid_message;
+      phs.advanceTurn(future, () => 0.99);
+      phs.advanceTurn(future, () => 0.99);
+      const firedLater = future.log.filter((e) => e.type === 'signal_event')
+        .map((e) => e.eventId).join(',') === 'tora_signal,air_raid_message';
+      // 甲標的序盤の直接発火は時期外として弾く（警報成立を前倒ししない）
+      const midget = phs.createState({ seed: 1, warningBranch: 'historical' });
+      const guardOk = phs.fireSignalEvent(midget, 'air_raid_message') === null
+        && midget.alertTurn === null && Object.keys(midget.events).length === 0;
+      // 警報分岐ではKGMB文面が「気づいていない傍証」と矛盾しない
+      const ward = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'ward' });
+      const kgmbMsg = ward.log.find((e) => e.eventId === 'kgmb').message;
+      const msgOk = kgmbMsg.includes('警報下でも') && kgmbMsg.includes('+2%')
+        && !kgmbMsg.includes('気づいていない傍証');
+      // 重複した信号ログは eventId ごとに1件へ寄せる
+      const dup = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      dup.turn = 3;
+      dup.log.push({ type: 'signal_event', eventId: 'kgmb', clock: '99:99', title: '改竄', message: 'x' });
+      phs.validateState(dup);
+      const dedupOk = dup.log.filter((e) => e.type === 'signal_event' && e.eventId === 'kgmb').length === 1;
+      return validEmpty && noRefire && futureDropped && firedLater && guardOk && msgOk && dedupOk;
+    })());
   check('真珠湾残課題: 第3波は決定時刻内だけ選べ、実施時は13:00攻撃へ延長される',
     (() => {
       const early = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });

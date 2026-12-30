@@ -753,6 +753,59 @@ module.exports = async (ctx) => {
     stubDraw();
   } catch (e) { check('UI真珠湾改善5: パネル開閉経路', false, e.stack); stubDraw(); }
 
+  console.log('[ui] 真珠湾信号イベント: バナー表示と再開時の非再表示');
+  try {
+    const phUi6 = globalThis.SolomonPearlHarborUI;
+    const realConfirm6 = globalThis.confirmDialog;
+    globalThis.confirmDialog = async () => true;
+    phUi6.open({ fresh: true });
+    const st6 = phUi6.getState();
+    const bannerHiddenAtStart = $('ph-event-banner').style.display === 'none';
+    // バナーはキュー方式: 同時に発火したKGMBとト連送も閉じるごとに順に出る
+    // （警報分岐のバナーが先に出る場合があるため、目的の文面まで閉じ進める）
+    const closeBannerUntil = (text) => {
+      for (let i = 0; i < 8; i++) {
+        if ($('ph-event-banner').innerHTML.includes(text)) return true;
+        const btn = $('ph-event-banner-close');
+        if (!btn) return false;
+        btn.click();
+      }
+      return $('ph-event-banner').innerHTML.includes(text);
+    };
+    $('ph-advance-milestone').click();
+    await tick();
+    const bannerKgmb = closeBannerUntil('KGMB')
+      && $('ph-log-panel').innerHTML.includes('KGMB');
+    if ($('ph-event-banner-close')) $('ph-event-banner-close').click();
+    const bannerTo = closeBannerUntil('ト・ト・ト')
+      && $('ph-log-panel').innerHTML.includes('ト・ト・ト');
+    if ($('ph-event-banner-close')) $('ph-event-banner-close').click();
+    const bannerClosed = $('ph-event-banner').style.display === 'none';
+    $('ph-advance').click();
+    await tick();
+    const bannerTora = $('ph-event-banner').style.display === 'block'
+      && ($('ph-event-banner').innerHTML.includes('トラ・トラ・トラ')
+        || $('ph-event-banner').innerHTML.includes('奇襲ならず'));
+    if ($('ph-event-banner-close')) $('ph-event-banner-close').click();
+    $('ph-advance').click();
+    await tick();
+    const bannerRamsey = closeBannerUntil('真珠湾空襲さる')
+      && st6.log.filter((e) => e.type === 'signal_event').length === 4;
+    // 再開（セーブから）では発火済みバナーを再表示しない
+    $('ph-close').click();
+    phUi6.open({});
+    await tick();
+    const bannerNotReshown = $('ph-event-banner').style.display === 'none'
+      && phUi6.getState().log.filter((e) => e.type === 'signal_event').length === 4;
+    check('UI真珠湾信号イベント: バナーが順に出て閉じられ、再開で再表示されない',
+      bannerHiddenAtStart && bannerKgmb && bannerTo && bannerClosed && bannerTora
+      && bannerRamsey && bannerNotReshown,
+      `start=${bannerHiddenAtStart} kgmb=${bannerKgmb} to=${bannerTo} closed=${bannerClosed} tora=${bannerTora} ramsey=${bannerRamsey} resume=${bannerNotReshown}`);
+    if (realConfirm6) globalThis.confirmDialog = realConfirm6;
+    $('ph-close').click();
+    stubDraw();
+  } catch (e) { check('UI真珠湾信号イベント: バナー経路', false, e.stack); stubDraw(); }
+
   console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
   try {
     // 敵拠点（マニラ）沖・部隊積載・甲標的母艦・交戦中 → 上陸/準備砲撃/甲標的が出て入港は出ない

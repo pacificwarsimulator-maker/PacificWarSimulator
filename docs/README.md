@@ -464,3 +464,5 @@
 - [pearl-harbor-ui-item5-prototype-2026-12-30.md](pearl-harbor-ui-item5-prototype-2026-12-30.md)
 - [pearl-harbor-ui-item5-implementation-2026-12-30.md](pearl-harbor-ui-item5-implementation-2026-12-30.md)
 - [pearl-harbor-ui-item5-audit-2026-12-30.md](pearl-harbor-ui-item5-audit-2026-12-30.md)
+- [pearl-harbor-signal-events-implementation-2026-12-30.md](pearl-harbor-signal-events-implementation-2026-12-30.md)
+- [pearl-harbor-signal-events-audit-2026-12-30.md](pearl-harbor-signal-events-audit-2026-12-30.md)

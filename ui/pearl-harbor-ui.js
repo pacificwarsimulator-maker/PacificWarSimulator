@@ -49,6 +49,11 @@
   // 右パネル開閉（UI改善項目5）。開始時は開き、地図を広く見たいときに閉じる。
   // 画面側のみの状態でセーブ形式には含めない
   let panelOpen = true;
+  // 独自イベントのバナー表示（画面側のみ。再開時は古いバナーを再表示しない）。
+  // 同時に発火した分（KGMBとト連送等）も閉じるごとに順に出すキュー方式
+  // （最新1件だけだとKGMBが一度も表示されない。監査2026-12-30）
+  let dismissedEventEntries = new Set();
+  let displayedEventEntry = null;
 
   const phs = () => global.SolomonPearlHarborScenario;
   const phm = () => global.SolomonPearlHarborMap;
@@ -357,6 +362,7 @@
       <div class="ph-body">
         <div class="ph-map-wrap">
           <canvas id="ph-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
+          <div id="ph-event-banner" class="ph-event-banner" role="status" style="display:none;"></div>
           <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:4px;">
             <button type="button" id="ph-zoom-in" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">+</button>
             <button type="button" id="ph-zoom-out" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">−</button>
@@ -806,6 +812,10 @@
           return { x: p.x, y: p.y, r: half + 2 };
         })
     ];
+    // イベントバナーが出ている間は、その矩形をラベル障害物にして
+    // 飛行場名等がバナーの下に描かれて読めなくなるのを防ぐ（監査2026-12-30）
+    const bannerRect = eventBannerRect(w, h);
+    if (bannerRect) labelObstacles.push(bannerRect);
     const labels = phm().layoutLabels(w, h, view,
       { selectedId: selectedTargetId, labelObstacles });
     return { chips, selectedChip, labelObstacles, labels };
@@ -1214,15 +1224,71 @@
       </div></div>`;
   }
 
+  // 独自イベント（信号・通信）と警報成立のバナー。未読分を古い順に1件ずつ
+  // 地図左下へ出し、閉じると次件へ進む。閉じても戦況報告に残る。
+  // 核心操作（ヘッダー・右パネル）は覆わない
+  const BANNER_TITLES = { opana_warning: 'オパナ・レーダー探知',
+    ward_warning: 'ウォード号の報告', midget_alert: '甲標的の発覚報告' };
+  function bannerEntries() {
+    return (state?.log || []).filter((e) => e.type === 'signal_event'
+      || Object.hasOwn(BANNER_TITLES, e.type));
+  }
+  function nextBannerEntry() {
+    return bannerEntries().find((e) => !dismissedEventEntries.has(e)) || null;
+  }
+  // バナー矩形の概算（ラベル障害物用。実寸が取れればそれを使う）
+  function eventBannerRect(w, h) {
+    if (!nextBannerEntry()) return null;
+    const banner = $('ph-event-banner');
+    const narrow = (global.innerWidth || 9999) <= 760;
+    const width = banner?.offsetWidth > 0 ? banner.offsetWidth
+      : Math.min(narrow ? 320 : 380, Math.max(0, w - 16));
+    const entry = nextBannerEntry();
+    const charsPerLine = Math.max(10, Math.floor((width - 16) / (narrow ? 11 : 12)));
+    const lines = Math.max(1, Math.ceil([...(entry.message || '')].length / charsPerLine));
+    const height = banner?.offsetHeight > 0 ? banner.offsetHeight
+      : 34 + lines * (narrow ? 16 : 18) + 8;
+    const bottom = narrow ? 44 : 48;
+    return { x: 8, y: Math.max(0, h - bottom - height), w: width, h: height };
+  }
+  function renderEventBanner() {
+    const banner = $('ph-event-banner');
+    if (!banner) return;
+    const entry = nextBannerEntry();
+    if (!entry) {
+      displayedEventEntry = null;
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+      return;
+    }
+    // 同じ件を表示中ならDOMを作り直さない（読み上げの繰り返しと
+    // 閉じるボタンのフォーカス喪失を防ぐ。監査2026-12-30）
+    if (entry === displayedEventEntry && banner.style.display === 'block') return;
+    displayedEventEntry = entry;
+    banner.style.display = 'block';
+    banner.innerHTML = `<div class="ph-event-banner-head">
+        <span class="ph-event-banner-clock">${esc(entry.clock || '')}</span>
+        <span class="ph-event-banner-title">${esc(entry.title || BANNER_TITLES[entry.type] || '')}</span>
+        <button type="button" id="ph-event-banner-close" aria-label="イベント表示を閉じる">閉じる</button>
+      </div>
+      <div class="ph-event-banner-body">${esc(entry.message || '')}</div>`;
+    const closeBtn = $('ph-event-banner-close');
+    if (closeBtn) closeBtn.onclick = () => {
+      dismissedEventEntries.add(entry);
+      displayedEventEntry = null;
+      renderEventBanner();
+      draw();
+    };
+  }
+
   function render() {
     if (!root || !state) return;
+    renderEventBanner();
     $('ph-phase').textContent = phaseLabel();
     const ready = phs().readiness(state);
     const readinessEl = $('ph-readiness');
     readinessEl.textContent = `即応度:${ready.name}`;
-    readinessEl.title = state.phase === 'midget'
-      ? `米軍: ${ready.name}（発覚報告の蓄積 ${state.reportScore || 0}）`
-      : `米軍即応度: ${ready.name}`;
+    readinessEl.title = `米軍即応度: ${ready.name}`;
     const j = phs().judge ? phs().judge(state) : null;
     $('ph-score').textContent = j ? `${j.score}点${state.finished ? ` ${j.rank}` : ''}` : '';
     const deadline = nextDeadlineInfo();
@@ -1392,12 +1458,20 @@
     inspectedTargetId = null;
     sectionOverrides = {};
     activeWave = null;
+    dismissedEventEntries = new Set();
+    displayedEventEntry = null;
     panelOpen = true;
     applyPanelState();
     view = initialViewForPhase(state.phase);
     notice = '甲標的5隻が湾口へ接近中です。姿勢と目標艦を指定し、5分ずつ進めてください。飛行中隊の攻撃計画もこの間に変更できます。';
     saveGame();
     render();
+  }
+
+  // 再開時は発火済みイベントのバナーを再表示しない（戦況報告には残る）
+  function markEventBannerSeen() {
+    dismissedEventEntries = new Set(bannerEntries());
+    displayedEventEntry = null;
   }
 
   function open(options) {
@@ -1408,6 +1482,7 @@
     root.style.display = 'flex';
     const saved = opts.fresh ? null : loadSaved();
     if (saveFailed && state && !opts.fresh) {
+      markEventBannerSeen();
       panelOpen = true;
       applyPanelState();
       view = view || initialViewForPhase(state.phase);
@@ -1423,6 +1498,7 @@
       // （終了判定が閉じたまま再開する等。監査2026-12-30）
       sectionOverrides = {};
       activeWave = null;
+      markEventBannerSeen();
       panelOpen = true;
       applyPanelState();
       view = initialViewForPhase(state.phase);

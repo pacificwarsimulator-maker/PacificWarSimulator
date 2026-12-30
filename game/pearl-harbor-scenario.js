@@ -64,6 +64,22 @@
     repairMinutes: Object.freeze({ aircraftLight: 180, aircraftHeavy: 720, runwayEmergency: 60, shipDamageControl: 30 })
   });
 
+  // 独自イベント1〜4（信号・通信）。史実時刻は5分ターンへ丸め、
+  // ログには代表時刻を記す。発火は決定的で乱数を消費しない。
+  // 記録: docs/pearl-harbor-signal-events-implementation-2026-12-30.md
+  const SIGNAL_EVENTS = Object.freeze({
+    kgmb: Object.freeze({ clock: '07:45', title: 'ホノルルのラジオ放送' }),
+    to_signal: Object.freeze({ clock: '07:49頃', title: 'ト・ト・ト' }),
+    tora_signal: Object.freeze({ clock: '07:53頃', title: 'トラ・トラ・トラ' }),
+    air_raid_message: Object.freeze({ clock: '07:58頃', title: '真珠湾空襲さる。演習にあらず' })
+  });
+  // KGMB等の通常放送による方位確認の補正（第1波の攻撃精度のみ、相対+2%）
+  const KGMB_ACCURACY_FACTOR = 1.02;
+  // 信号イベントが発火する航空ターン（これより前に発火させない）
+  const SIGNAL_EVENT_MIN_TURN = Object.freeze({
+    kgmb: 1, to_signal: 1, tora_signal: 2, air_raid_message: 3
+  });
+
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
   const clockForTurn = (turn) => {
     const t = clamp(Math.floor(turn) || 1, 1, WAVE3_END_TURN + 1);
@@ -370,7 +386,7 @@
       : branchRoll < 12 ? 'ward' : branchRoll < 20 ? 'opana' : 'historical';
     const warningAlertMinute = warningBranch === 'ward' ? 7 * 60 + 25
       : warningBranch === 'opana' ? 7 * 60 + 15 : null;
-    return {
+    const state = {
       scenarioId: map.SCENARIO.id, turn: 1, endTurn: FULL_TURNS,
       warningBranch, warningTriggered: skipMidget && warningAlertMinute != null,
       thirdWaveDecided: false, thirdWaveLaunched: false, attackCounts: null,
@@ -383,6 +399,7 @@
       // 甲標的発覚報告の蓄積。史実は報告が確認待ちで一般警報にならなかったため、
       // 単発の発覚では警報は成立せず、蓄積か湾内雷撃命中で初めて波及する。
       reportScore: 0, preAlertMinute: skipMidget ? warningAlertMinute : null,
+      events: {}, // 独自イベントの発火済み記録（旧セーブは validateState で補う）
       units, ships, airfields, facilities, midgets, log: [],
       stats: { torpedoLaunched: 0, torpedoHits: 0, bombHits: 0, japaneseLost: 0, japaneseDamaged: 0,
         midgetDetected: 0, midgetSunk: 0, midgetEntered: 0,
@@ -391,6 +408,13 @@
       rngState: (Number.isFinite(opts.seed) ? opts.seed : 19411207) >>> 0,
       finished: false
     };
+    // 甲標的を飛ばして航空から始める場合も、開始時点で進入中の
+    // KGMB放送とト連送（07:49）は発火済みとして出す
+    if (skipMidget) {
+      fireSignalEvent(state, 'kgmb');
+      fireSignalEvent(state, 'to_signal');
+    }
+    return state;
   }
 
   const findUnit = (state, unitId) => state.units.find((u) => u.id === unitId) || null;
@@ -427,6 +451,65 @@
   const minutesSinceAlert = (state) => (state.alertTurn == null || state.turn < state.alertTurn
     ? null : (state.turn - state.alertTurn) * TURN_MINUTES);
   const readiness = (state) => readinessForMinutes(minutesSinceAlert(state));
+
+  // 独自イベント1〜4の発火。一度だけ発火し、戦況報告（log）へ残す。
+  // 即応度は段階語だけを示し、正確な内部値（aaFactor）は出さない。
+  function fireSignalEvent(state, eventId) {
+    if (!state || !Object.hasOwn(SIGNAL_EVENTS, eventId)) return null;
+    // 局面・時期外の直接呼び出しでは発火させない（甲標的序盤に米軍警報が
+    // 出て警報成立が前倒しになる等。監査2026-12-30）
+    if (state.phase !== 'air' || state.finished
+      || !(state.turn >= SIGNAL_EVENT_MIN_TURN[eventId])) return null;
+    if (!state.events || typeof state.events !== 'object'
+      || Array.isArray(state.events)) state.events = {};
+    if (state.events[eventId]) return null;
+    const ready = readiness(state);
+    let title = SIGNAL_EVENTS[eventId].title;
+    let message = '';
+    if (eventId === 'kgmb') {
+      // 淵田隊長の戦後回想には疑義もあるため断定せず、警報分岐で既に
+      // 警戒態勢にある場合は「気づいていない傍証」とは言わない（監査2026-12-30）
+      const alerted = ready.id !== 'peacetime' && ready.id !== 'surprise';
+      message = `ホノルルのKGMB等は${alerted ? '警報下でも' : ''}通常放送を続けている。`
+        + '淵田隊長は戦後、放送の方位で針路を確認したと述べている'
+        + '（第1波の攻撃精度+2%）。'
+        + (alerted ? '' : '通常放送が続くこと自体、米軍が気づいていない傍証でもある');
+    } else if (eventId === 'to_signal') {
+      message = '淵田隊長が「ト・ト・ト」（全隊突撃せよ）を発信。第1波、攻撃開始';
+    } else if (eventId === 'tora_signal') {
+      if (ready.id === 'peacetime' || ready.id === 'surprise') {
+        message = `「トラ・トラ・トラ」——奇襲に成功せり。米軍即応度は「${ready.name}」のまま攻撃を受けた`;
+      } else {
+        title = '奇襲ならず';
+        message = `米軍は既に警戒態勢にある（即応度「${ready.name}」）。`
+          + '「トラ・トラ・トラ」（奇襲成功）の信号は送られなかった';
+      }
+    } else if (eventId === 'air_raid_message') {
+      // 既存の即応度4段階（警報到達からの経過時間で上昇）への接続。
+      // 既に警報成立済みなら追加の上昇は与えず二重に上げない。
+      // 未成立・未来の警報だけ、この電文をもって警報成立とする。
+      if (state.alertTurn == null || state.alertTurn > state.turn) {
+        state.alertTurn = state.turn;
+      }
+      message = 'フォード島から米軍警報電文「AIR RAID, PEARL HARBOR. THIS IS NO DRILL.」'
+        + '（真珠湾空襲さる。演習にあらず）が発信された。'
+        + '米軍即応度は時間とともに段階的に上がっていく';
+    }
+    const entry = { type: 'signal_event', eventId,
+      clock: SIGNAL_EVENTS[eventId].clock, title, message };
+    state.events[eventId] = { clock: entry.clock, title };
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push(entry);
+    return entry;
+  }
+  // そのターンに入った時点で発火すべき信号イベント（跨いだ分も順に発火する）
+  function fireDueSignalEvents(state) {
+    if (!state || state.phase !== 'air') return;
+    fireSignalEvent(state, 'kgmb');
+    fireSignalEvent(state, 'to_signal');
+    if (state.turn >= 2) fireSignalEvent(state, 'tora_signal');
+    if (state.turn >= 3) fireSignalEvent(state, 'air_raid_message');
+  }
 
   // 目標・兵装指定。進入前（reserve）だけ変更でき、兵装転換は所要ターンを
   // 攻撃時刻へ上乗せする。第2波への雷撃兵装は史実どおり不可。
@@ -686,6 +769,9 @@
       else if (roll < lossP + damageP) result.japaneseDamaged++;
     }
     const attackers = Math.max(0, unit.aircraft - result.japaneseLost);
+    // KGMB等の通常放送による方位確認（第1波のみ、相対+2%）
+    const navFactor = unit.wave === 1 && state.events && state.events.kgmb
+      ? KGMB_ACCURACY_FACTOR : 1;
     if (found.kind === 'mooring') {
       const ship = found.target;
       for (let i = 0; i < attackers; i++) {
@@ -693,28 +779,28 @@
         if (unit.loadout === 'torpedo') {
           state.stats.torpedoLaunched++;
           // 停泊目標への奇襲雷撃は約50%命中（史実40本中約19本）。
-          if (ship.torpedoReachable && roll < 0.48 * congestion) {
+          if (ship.torpedoReachable && roll < 0.48 * congestion * navFactor) {
             result.hits++; state.stats.torpedoHits++;
             applyShipDamage(ship, 24 / ship.armor, 'torpedo');
           }
         } else if (unit.loadout === 'level_ap') {
           // 800kg徹甲弾は低命中・命中時特大（アリゾナ誘爆型の非対称性）。
-          if (roll < 0.08 * congestion) {
+          if (roll < 0.08 * congestion * navFactor) {
             result.hits++; state.stats.bombHits++;
-            applyShipDamage(ship, (roll < 0.012 * congestion ? 85 : 34) / ship.armor, 'bomb');
+            applyShipDamage(ship, (roll < 0.012 * congestion * navFactor ? 85 : 34) / ship.armor, 'bomb');
           }
         } else if (unit.loadout === 'dive_bomb') {
-          if (roll < 0.24 * congestion) {
+          if (roll < 0.24 * congestion * navFactor) {
             result.hits++; state.stats.bombHits++;
             applyShipDamage(ship, 7 / ship.armor, 'bomb');
           }
         } else if (unit.loadout === 'level_bomb') {
-          if (roll < 0.14 * congestion) {
+          if (roll < 0.14 * congestion * navFactor) {
             result.hits++; state.stats.bombHits++;
             applyShipDamage(ship, 6 / ship.armor, 'bomb');
           }
         } else if (unit.loadout === 'strafe') {
-          if (roll < 0.3 * congestion) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
+          if (roll < 0.3 * congestion * navFactor) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
         }
       }
     } else if (found.kind === 'facility') {
@@ -722,7 +808,7 @@
       for (let i = 0; i < attackers; i++) {
         const roll = rng();
         const hitP = (unit.loadout === 'dive_bomb' ? 0.3 : unit.loadout === 'level_bomb' ? 0.2 : 0.35)
-          * congestion;
+          * congestion * navFactor;
         if (roll < hitP) {
           result.hits++; state.stats.bombHits++;
           applyFacilityDamage(facility, unit.loadout === 'strafe' ? 1.5
@@ -738,7 +824,7 @@
         // 駐機が減るほど1機あたりの戦果は逓減する（飽和攻撃の空費）
         const saturation = field.initialParked > 0
           ? 0.35 + 0.65 * (field.parked / field.initialParked) : 0.35;
-        const expected = perAircraft * dense * saturation * congestion * (0.55 + rng() * 0.9);
+        const expected = perAircraft * dense * saturation * congestion * navFactor * (0.55 + rng() * 0.9);
         const destroyed = Math.min(field.parked, Math.round(expected));
         field.parked -= destroyed;
         field.destroyed += destroyed;
@@ -962,14 +1048,18 @@
         if (state.preAlertMinute != null && state.alertTurn == null) {
           state.alertTurn = Math.max(-6, 1 + Math.ceil((state.preAlertMinute - START_MINUTE) / TURN_MINUTES));
         }
+        fireSignalEvent(state, 'kgmb');
         state.log.push({ type: 'air_phase', clock: state.clock,
           message: '第1波がオアフ島へ接近。航空攻撃フェーズ開始' });
+        fireSignalEvent(state, 'to_signal');
       } else {
         state.clock = clockForPrologueTurn(state.prologueTurn);
       }
       return state;
     }
     state.clock = clockForTurn(state.turn);
+    // 信号イベントの取りこぼし防止（通常はターンへ入った時点で発火済み）
+    fireDueSignalEvents(state);
     // 湾内に残る甲標的は航空攻撃中も行動を続ける（探知は警報で強まる）。
     resolveMidgets(state, random);
     // 進入と攻撃
@@ -1074,6 +1164,9 @@
     } else {
       state.turn++;
       state.clock = clockForTurn(state.turn);
+      // 次のターンへ入った時点で、そのターンの信号イベントを発火する
+      // （第2ターン開始でトラ・トラ・トラ、第3ターン開始で米軍警報電文）
+      fireDueSignalEvents(state);
       if (state.thirdWaveLaunched && state.turn === WAVE3_ENTRY_TURN) {
         // 再武装の時間跳躍（10:00→13:00）。応急処置と戦闘機発進が進む
         state.ships.forEach((ship) => {
@@ -1214,6 +1307,33 @@
         || !state.attackCounts.byTarget) state.attackCounts = null;
       state.turn = clamp(Math.floor(state.turn) || 1, 1, state.endTurn);
       state.prologueTurn = clamp(Math.floor(state.prologueTurn) || 1, 1, MIDGET_TURNS + 1);
+      // 独自イベントの発火済み記録。旧セーブ（eventsなし）だけでなく、
+      // 改竄・破損で空・欠落・falsy・未来イベント先行になっていても、
+      // 局面から発火済みであるべき集合へ寄せて再発火・発火抑制を防ぐ
+      // （ログへの遡及追加はしない。監査2026-12-30）
+      const dueSignalIds = state.phase === 'air'
+        ? Object.keys(SIGNAL_EVENTS)
+          .filter((id) => state.turn >= SIGNAL_EVENT_MIN_TURN[id])
+        : [];
+      {
+        const savedEvents = state.events && typeof state.events === 'object'
+          && !Array.isArray(state.events) ? state.events : {};
+        const alertTurnForTitle = state.alertTurn == null ? null
+          : clamp(Math.floor(state.alertTurn), -6, state.endTurn);
+        const normalized = {};
+        for (const id of dueSignalIds) {
+          let title = SIGNAL_EVENTS[id].title;
+          if (id === 'tora_signal') {
+            const savedTitle = savedEvents[id] && savedEvents[id].title;
+            title = ['トラ・トラ・トラ', '奇襲ならず'].includes(savedTitle)
+              ? savedTitle
+              : alertTurnForTitle != null && alertTurnForTitle <= 1
+                ? '奇襲ならず' : SIGNAL_EVENTS[id].title;
+          }
+          normalized[id] = { clock: SIGNAL_EVENTS[id].clock, title };
+        }
+        state.events = normalized;
+      }
       state.reportScore = clamp(state.reportScore, 0, 999);
       state.rngState = (Number.isFinite(state.rngState) ? state.rngState : state.seed) >>> 0;
       state.alertTurn = state.alertTurn == null ? null
@@ -1230,6 +1350,20 @@
       }
       if (!Array.isArray(state.log)) state.log = [];
       state.log = state.log.filter((e) => e && typeof e === 'object').slice(-300);
+      // 信号イベントのログは eventId ごとに先頭1件だけ残し、まだ発火時期で
+      // ないもの・未知IDは落とす（改竄ログの重複表示防止。監査2026-12-30）
+      {
+        const seenSignalIds = new Set();
+        state.log = state.log.filter((e) => {
+          if (e.type !== 'signal_event') return true;
+          if (!dueSignalIds.includes(e.eventId) || seenSignalIds.has(e.eventId)) return false;
+          seenSignalIds.add(e.eventId);
+          e.clock = SIGNAL_EVENTS[e.eventId].clock;
+          e.title = state.events[e.eventId].title;
+          if (typeof e.message !== 'string') e.message = '';
+          return true;
+        });
+      }
       const unitStatus = ['reserve', 'approaching', 'attacking', 'returning', 'returned', 'lost'];
       const templateUnitById = new Map(template.units.map((u) => [u.id, u]));
       for (const unit of state.units) {
@@ -1361,6 +1495,7 @@
         escaped: ships.filter((s) => s.status === 'escaped').map((s) => s.id)
       },
       warningBranch: state.warningBranch, warningTriggered: state.warningTriggered,
+      signalEvents: Object.keys(state.events || {}).sort(),
       thirdWave: { decided: state.thirdWaveDecided, launched: state.thirdWaveLaunched },
       facilities: (state.facilities || []).map((f) => ({
         id: f.id, damage: Math.round(f.damage), status: f.status
@@ -1377,6 +1512,7 @@
     WAVE3_DECISION_START_TURN, WAVE3_DECISION_END_TURN, WAVE3_ENTRY_TURN, WAVE3_END_TURN,
     MIDGET_TURNS, MIDGET_START_MINUTE, MIDGET_STANCES, MIDGET_ORDER, MIDGET_TARGET_IDS,
     TIME_RULES, JAPANESE_ORDER, ROLE_INFO, LOADOUTS, US_AIRFIELD_FORCES, FACILITY_PROFILE,
+    SIGNAL_EVENTS, KGMB_ACCURACY_FACTOR, fireSignalEvent, fireDueSignalEvents,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion,
     splitSquadrons, createState, issueOrder, issueMidgetOrder, orderSortie, decideThirdWave, resolveAttack,
