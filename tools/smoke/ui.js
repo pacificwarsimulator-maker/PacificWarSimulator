@@ -325,6 +325,9 @@ module.exports = async (ctx) => {
       && $('ph-phase').textContent.includes('甲標的')
       && $('ph-midget-panel').innerHTML.includes('湾口接近中')
       && !$('ph-midget-panel').innerHTML.includes('infiltrating'));
+    // 初期拡大率B案（2026-12-30）: 序盤は1.75倍のフェーズ別初期表示から入る
+    check('UI真珠湾: 初期表示は序盤1.75倍（B案）',
+      phUi.getView()?.scale === 1.75 && phUi.getView()?.initialPhase === 'midget');
     // 地図非表示回帰（2026-12-30実機）: 本文がflex-wrap:wrapだと行高さが
     // 右パネルの内容高さで決まり地図領域が画面外へ伸びる。単一行＋高さ拘束を固定する
     const phCss = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
@@ -359,6 +362,9 @@ module.exports = async (ctx) => {
     $('ph-advance-milestone').click();
     check('UI真珠湾: 節目進行で航空フェーズ（07:45）へ接続する',
       phUi.getState().phase === 'air' && phUi.getState().clock === '07:45');
+    // 初期表示のままなら航空フェーズの初期表示（1.45倍）へ自動で切り替わる
+    check('UI真珠湾: フェーズ移行で初期表示が航空1.45倍（B案）へ切り替わる',
+      phUi.getView()?.scale === 1.45 && phUi.getView()?.initialPhase === 'air');
     $('ph-advance-milestone').click();
     $('ph-advance-milestone').click();
     check('UI真珠湾: 第3波の決定パネルが09:10に表示される',
@@ -372,6 +378,18 @@ module.exports = async (ctx) => {
       && /大勝利|勝利|引き分け|敗北/.test($('ph-judgment').innerHTML)
       && $('ph-advance').disabled === true,
       $('ph-judgment').innerHTML.slice(0, 200));
+    // 手動ズームした場合はフェーズ移行で初期表示へ勝手に戻さない（B案）
+    phUi.open({ fresh: true });
+    $('ph-zoom-in').click();
+    const manualScale = phUi.getView()?.scale;
+    $('ph-advance-milestone').click();
+    check('UI真珠湾: 手動ズーム後はフェーズ移行でも表示を戻さない',
+      phUi.getState().phase === 'air' && manualScale > 1.75
+      && phUi.getView()?.scale === manualScale && !phUi.getView()?.initialPhase);
+    // 「全体」は従来どおり1.00倍
+    $('ph-zoom-reset').click();
+    check('UI真珠湾: 「全体」で1.00倍の全範囲表示に戻る',
+      phUi.getView()?.scale === 1 && !phUi.getView()?.initialPhase);
     $('ph-close').click();
     check('UI真珠湾: タイトルへ戻れる', phUi.isOpen() === false);
     stubDraw();

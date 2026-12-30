@@ -43,6 +43,30 @@
   const phm = () => global.SolomonPearlHarborMap;
   const $ = (id) => (root ? root.querySelector(`#${id}`) : null);
 
+  // 初期表示はフェーズ別（B案）: 甲標的序盤1.75倍・航空1.45倍。
+  // 手動パン・ズームしたら初期表示扱いを外し、フェーズ移行で勝手に戻さない。
+  function initialViewForPhase(phase) {
+    const canvas = $('ph-canvas');
+    const w = canvas?.clientWidth || 900;
+    const h = canvas?.clientHeight || 640;
+    return phm().initialView(w, h, phase);
+  }
+  function clearInitialView() {
+    if (!view) return;
+    const canvas = $('ph-canvas');
+    view = phm().resolveView(view, canvas?.clientWidth || 900, canvas?.clientHeight || 640);
+    delete view.initialPhase;
+    delete view.centerLat;
+    delete view.centerLon;
+  }
+  // 甲標的序盤→航空の移行時、初期表示のままなら航空フェーズの初期表示へ。
+  function syncViewOnPhaseChange(prevPhase) {
+    if (prevPhase === 'midget' && state && state.phase === 'air'
+      && view && view.initialPhase === 'midget') {
+      view = initialViewForPhase('air');
+    }
+  }
+
   function saveGame() {
     if (!state) return false;
     try {
@@ -140,8 +164,9 @@
       clearSaved();
       startNew();
     };
-    $('ph-zoom-in').onclick = () => { view.scale = Math.min(16, view.scale * 1.35); draw(); };
-    $('ph-zoom-out').onclick = () => { view.scale = Math.max(0.5, view.scale / 1.35); draw(); };
+    $('ph-zoom-in').onclick = () => { clearInitialView(); view.scale = Math.min(16, view.scale * 1.35); draw(); };
+    $('ph-zoom-out').onclick = () => { clearInitialView(); view.scale = Math.max(0.5, view.scale / 1.35); draw(); };
+    // 「全体」は従来どおり1.00倍の全範囲表示（手動選択として自動切替の対象外）
     $('ph-zoom-reset').onclick = () => { view = phm().createView(); draw(); };
     $('ph-zoom-row').onclick = () => {
       const canvas = $('ph-canvas');
@@ -166,6 +191,7 @@
       const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
       if (drag.moved) {
+        clearInitialView();
         view.offsetX += dx; view.offsetY += dy;
         drag.x = e.clientX; drag.y = e.clientY;
         draw();
@@ -239,13 +265,16 @@
 
   function advance(count) {
     if (!state || state.finished) return;
+    const prevPhase = state.phase;
     for (let i = 0; i < count && !state.finished; i++) phs().advanceTurn(state);
+    syncViewOnPhaseChange(prevPhase);
     notice = '';
     saveGame();
     render();
   }
   function advanceToMilestone() {
     if (!state || state.finished) return;
+    const prevPhase = state.phase;
     let guard = 0;
     if (state.phase === 'midget') {
       while (state.phase === 'midget' && guard++ < 30) phs().advanceTurn(state);
@@ -260,6 +289,7 @@
     } else {
       while (!state.finished && guard++ < 40) phs().advanceTurn(state);
     }
+    syncViewOnPhaseChange(prevPhase);
     notice = '';
     saveGame();
     render();
@@ -271,6 +301,8 @@
     if (!canvas) return;
     const w = canvas.clientWidth || 900;
     const h = canvas.clientHeight || 640;
+    // 初期表示のままなら実サイズで中心を維持する（リサイズ・初回レイアウト確定）
+    view = phm().resolveView(view, w, h);
     const dpr = Math.min(2, global.devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -602,7 +634,7 @@
     state = phs().createState({ seed: (Date.now() % 2147483647) || 19411207 });
     selectedUnitId = state.units[0]?.id || null;
     selectedTargetId = null;
-    view = phm().createView();
+    view = initialViewForPhase(state.phase);
     notice = '甲標的5隻が湾口へ接近中です。姿勢と目標艦を指定し、5分ずつ進めてください。飛行中隊の攻撃計画もこの間に変更できます。';
     saveGame();
     render();
@@ -616,13 +648,13 @@
     root.style.display = 'flex';
     const saved = opts.fresh ? null : loadSaved();
     if (saveFailed && state && !opts.fresh) {
-      view = view || phm().createView();
+      view = view || initialViewForPhase(state.phase);
       notice = '自動保存に失敗していたため、画面上の進行をそのまま再開しました。';
       render();
     } else if (saved) {
       state = saved;
       selectedUnitId = state.units[0]?.id || null;
-      view = phm().createView();
+      view = initialViewForPhase(state.phase);
       notice = saved.finished
         ? '終了した真珠湾作戦の判定を表示しています。もう一度遊ぶ場合は「最初から」を押してください。'
         : '保存されていた真珠湾作戦を再開しました。最初から始める場合は「最初から」を押してください。';
@@ -645,6 +677,7 @@
   global.SolomonPearlHarborUI = Object.freeze({
     open, close,
     getState: () => state,
+    getView: () => view,
     isOpen: () => Boolean(root && root.style.display !== 'none')
   });
 })(typeof window !== 'undefined' ? window : globalThis);

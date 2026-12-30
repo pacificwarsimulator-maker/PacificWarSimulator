@@ -1134,6 +1134,36 @@ try {
     Math.abs(back.lat - ford.lat) < 1e-9 && Math.abs(back.lon - ford.lon) < 1e-9
     && ph.featureAtPixel(px.x, px.y, 900, 700, view, 20)?.id === 'ford_island_nas'
     && ph.distanceNm(ford.lat, ford.lon, ford.lat, ford.lon) === 0);
+  // 初期拡大率B案（2026-12-30本人が確定）: フェーズ別初期表示
+  check('真珠湾初期表示B案: 序盤1.75倍・航空1.45倍・全体は1.00倍で中心が画面中央に来る',
+    (() => {
+      const inScreen = (p, w, h) => p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+      const at = (id, v) => {
+        const a = ph.AIRFIELDS.find((x) => x.id === id);
+        return ph.geoToPixel(a.lat, a.lon, 390, 354, v);
+      };
+      const midgetView = ph.initialView(390, 354, 'midget');
+      const airView = ph.initialView(390, 354, 'air');
+      const midgetCenter = ph.geoToPixel(21.312, -157.970, 390, 354, midgetView);
+      const airCenter = ph.geoToPixel(21.386, -157.965, 390, 354, airView);
+      // リサイズ後も初期表示の中心を維持する
+      const resized = ph.geoToPixel(21.312, -157.970, 900, 640,
+        ph.resolveView(midgetView, 900, 640));
+      const midgetBack = ph.pixelToGeo(midgetCenter.x, midgetCenter.y, 390, 354, midgetView);
+      return ph.INITIAL_VIEWS.midget.scale === 1.75 && ph.INITIAL_VIEWS.air.scale === 1.45
+        && midgetView.initialPhase === 'midget' && airView.initialPhase === 'air'
+        && ph.createView().scale === 1 && !ph.createView().initialPhase
+        && Math.abs(midgetCenter.x - 195) < 1e-9 && Math.abs(midgetCenter.y - 177) < 1e-9
+        && Math.abs(airCenter.x - 195) < 1e-9 && Math.abs(airCenter.y - 177) < 1e-9
+        && Math.abs(resized.x - 450) < 1e-9 && Math.abs(resized.y - 320) < 1e-9
+        && Math.abs(midgetBack.lat - 21.312) < 1e-9 && Math.abs(midgetBack.lon - (-157.970)) < 1e-9
+        // 縦画面390×354: 序盤はエワ・ヒッカム・フォード島が画面内、ホイーラーは画面外
+        && ['ewa', 'hickam', 'ford_island_nas'].every((id) => inScreen(at(id, midgetView), 390, 354))
+        && !inScreen(at('wheeler', midgetView), 390, 354)
+        // 航空は全飛行場が画面内
+        && ['ewa', 'hickam', 'ford_island_nas', 'wheeler'].every((id) => inScreen(at(id, airView), 390, 354))
+        && ph.initialView(390, 354, 'unknown').scale === 1;
+    })());
   const phTexts = [];
   const phCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'middle',
     save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},

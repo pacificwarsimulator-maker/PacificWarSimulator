@@ -433,3 +433,6 @@
 
 - [ground-bridgehead-implementation-2026-12-30.md](ground-bridgehead-implementation-2026-12-30.md)
 - [ground-bridgehead-audit-2026-12-30.md](ground-bridgehead-audit-2026-12-30.md)
+- [pearl-harbor-map-quality-step1-prototype-2026-12-30.md](pearl-harbor-map-quality-step1-prototype-2026-12-30.md)
+- [pearl-harbor-initial-zoom-prototype-2026-12-30.md](pearl-harbor-initial-zoom-prototype-2026-12-30.md)
+- [pearl-harbor-initial-zoom-implementation-2026-12-30.md](pearl-harbor-initial-zoom-implementation-2026-12-30.md)

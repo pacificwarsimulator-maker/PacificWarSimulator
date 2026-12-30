@@ -163,8 +163,41 @@
     const s = spanNm();
     return Math.min(Math.max(1, w - 48) / s.widthNm, Math.max(1, h - 48) / s.heightNm);
   }
+  // 初期表示（B案・フェーズ別、2026-12-30本人が確定）。全体表示（1.00倍）は
+  // 引きが強すぎるため、序盤は湾口〜フォード島、航空フェーズは全飛行場と
+  // 係留艦が画面内に入る倍率・中心から始める。「全体」ボタンは createView()。
+  const INITIAL_VIEWS = Object.freeze({
+    midget: Object.freeze({ scale: 1.75, lat: 21.312, lon: -157.970 }),
+    air: Object.freeze({ scale: 1.45, lat: 21.386, lon: -157.965 })
+  });
+  // サイズとフェーズから初期viewを計算する。offsetは地図サイズ依存のため、
+  // 中心座標（centerLat/centerLon）と initialPhase を持たせ、リサイズ後も
+  // resolveView で実サイズに合わせて中心を維持できる形にする。
+  // 手動パン・ズーム時は呼び出し側が initialPhase を外し、以後は通常のview。
+  function initialView(w, h, phase) {
+    const spec = INITIAL_VIEWS[phase];
+    if (!spec) return createView();
+    const view = {
+      scale: spec.scale, offsetX: 0, offsetY: 0,
+      initialPhase: phase, centerLat: spec.lat, centerLon: spec.lon
+    };
+    return resolveView(view, w, h);
+  }
+  function resolveView(view, w, h) {
+    if (!view || !INITIAL_VIEWS[view.initialPhase]
+      || !Number.isFinite(view.centerLat) || !Number.isFinite(view.centerLon)
+      || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+      return view || createView();
+    }
+    const pxPerNm = fitScale(w, h) * viewScale(view);
+    return {
+      ...view,
+      offsetX: -(view.centerLon - CENTER.lon) * 60 * COS_CENTER_LAT * pxPerNm,
+      offsetY: (view.centerLat - CENTER.lat) * 60 * pxPerNm
+    };
+  }
   function geoToPixel(lat, lon, w, h, view) {
-    const v = view || createView();
+    const v = resolveView(view, w, h);
     const pxPerNm = fitScale(w, h) * viewScale(v);
     return {
       x: w / 2 + (lon - CENTER.lon) * 60 * COS_CENTER_LAT * pxPerNm + (Number.isFinite(v.offsetX) ? v.offsetX : 0),
@@ -173,7 +206,7 @@
     };
   }
   function pixelToGeo(x, y, w, h, view) {
-    const v = view || createView();
+    const v = resolveView(view, w, h);
     const pxPerNm = fitScale(w, h) * viewScale(v);
     return {
       lat: CENTER.lat - (y - h / 2 - (Number.isFinite(v.offsetY) ? v.offsetY : 0)) / (60 * pxPerNm),
@@ -392,7 +425,8 @@
   global.SolomonPearlHarborMap = Object.freeze({
     BOUNDS, CENTER, SCENARIO, LAND_POLYGONS, WATER_POLYGONS, FORD_ISLAND,
     AIRFIELDS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
-    isInBounds, distanceNm, spanNm, createView, geoToPixel, pixelToGeo,
+    isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
+    geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, drawMap
   });
 })(typeof window !== 'undefined' ? window : globalThis);

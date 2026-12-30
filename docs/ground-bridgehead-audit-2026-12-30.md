@@ -1,6 +1,6 @@
 # 輸送船団の昼間待機幾何・攻撃集中の是正 バグチェック・歴史考証（2026-12-30）
 
-状態: 監査・修正済み・未push。pushは後回し（承認カードを出さない）。未push分には本監査に加え、輸送船団是正の実装分と真珠湾残課題記録のpush結果追記が残る。
+状態: 監査・修正済み。2026-12-30に `62d36a2` としてpush済み（本追記のみ未push）。
 
 正本: `docs/ground-bridgehead-implementation-2026-12-30.md`、調査報告書 `~/workspace/proactivity/2026-12-30-ground-bridgehead-investigation.md`。
 
