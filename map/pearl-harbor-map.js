@@ -479,7 +479,8 @@
       // クリックが隣の艦・地点へ吸われないようにする
       let d = Math.hypot(p.x - x, p.y - y);
       if (a.anchorKind === 'mooring') {
-        d = segmentDistancePx(x, y, p.x, p.y, a.headingDeg, clamp(0.14 * p.pxPerNm, 9, 30) / 2);
+        d = segmentDistancePx(x, y, p.x, p.y, a.headingDeg,
+          (clamp(0.16 * p.pxPerNm, 8, 64) * shipKindScale(a.kind)) / 2);
       } else if (a.anchorKind === 'airfield' || a.anchorKind === 'facility') {
         // 描画が広がった分、駐機場・施設の描画範囲も拾えるようにする
         // （監査2026-12-30。アンカー・戦闘解決は不変）
@@ -556,7 +557,11 @@
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.8; ctx.stroke(); }
   }
-  const lodDetail = (pxPerNm) => (pxPerNm >= 70 ? 2 : pxPerNm >= 28 ? 1 : 0);
+  // LOD 4段階（ディテールアップ5a〜5c）: 〜28簡略、28〜70水深・航路・
+  // 街路・鉄道、70〜140艦の甲板・機種シルエット・施設細部、140〜砲塔・
+  // 対空砲座・係船柱などの最細部。初期表示の読みやすさは変えない。
+  const lodDetail = (pxPerNm) => (pxPerNm >= 140 ? 3 : pxPerNm >= 70 ? 2
+    : pxPerNm >= 28 ? 1 : 0);
 
   // 状態値の正規化（Infinityは最大側へ倒す。描画側でも粗化を強制し、
   // 生の割合が渡されても1/8刻みより細かく読めない形にする。監査2026-12-30）
@@ -618,7 +623,7 @@
     if (detail >= 2) {
       // 細部: 駐機場の区画線
       ctx.save();
-      ctx.strokeStyle = 'rgba(220,228,236,0.55)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(220,228,236,0.28)'; ctx.lineWidth = 1; // コンクリート目地（駐機スポット線にしない。監査2026-12-30）
       for (let i = 1; i < 4; i++) {
         const cx = apronCx - apronW / 2 + (apronW * i) / 4;
         ctx.beginPath();
@@ -658,6 +663,8 @@
         }
       }
     }
+    // 接地帯標示は戦後の計器滑走路標示のため描かない（監査2026-12-30。
+    // 1941年は滑走路端の白帯程度に留める）
     // 格納庫列（駐機場の奥側、屋根線付き）
     const hangarW = (apronW * 0.72) / layout.hangars;
     for (let i = 0; i < layout.hangars; i++) {
@@ -671,10 +678,14 @@
       ctx.lineTo((cx + hangarW * 0.41) * px, cy * px);
       ctx.stroke();
       if (detail >= 2) {
-        // 細部: 格納庫の扉の分割線
+        // 細部: 格納庫の扉の分割線（最細部では扉を3分割し屋根の棟も出す）
+        const doorDivs = detail >= 3 ? [-0.27, 0, 0.27] : [0];
         ctx.beginPath();
-        ctx.moveTo(cx * px, (cy - side * 0.025) * px);
-        ctx.lineTo(cx * px, (cy + side * 0.025) * px);
+        for (const fx of doorDivs) {
+          // 扉は駐機場側の面だけ（屋根を横切る区画線にしない。監査2026-12-30）
+          ctx.moveTo((cx + hangarW * fx) * px, (cy - side * 0.025) * px);
+          ctx.lineTo((cx + hangarW * fx) * px, cy * px);
+        }
         ctx.stroke();
       }
     }
@@ -708,7 +719,7 @@
     assign(Math.round(total * burnedRatio), 'burned');
     assign(Math.round(total * damagedRatio), 'damaged');
     // 最小サイズは初期表示で駐機場を越えない値（監査2026-12-30）
-    const planeSize = clamp(0.02 * px, 1.4, 9) * layout.planeScale;
+    const planeSize = clamp(0.02 * px, 1.4, 14) * layout.planeScale;
     let idx = 0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -732,6 +743,37 @@
         poly([[s * 0.18, -s], [s * 0.42, -s], [s * 0.42, s], [s * 0.18, s]]);
         poly([[-s * 0.85, -s * 0.42], [-s * 0.62, -s * 0.42], [-s * 0.62, s * 0.42], [-s * 0.85, s * 0.42]]);
         poly([[s, 0], [s * 0.2, s * 0.2], [-s * 0.9, s * 0.14], [-s * 0.9, -s * 0.14], [s * 0.2, -s * 0.2]]);
+        if (detail >= 2 && s >= 1.8) {
+          // 機種シルエット（5c。模式数で実機数と1対1ではない）:
+          // ホイーラー=P-40中心、ヒッカム=B-17/B-18、フォード島=PBY、エワ=海兵隊機
+          ctx.save();
+          ctx.fillStyle = kind === 'burned' ? '#3a3f44' : 'rgba(40,60,80,0.85)';
+          const dot = (u, v, r) => {
+            ctx.beginPath(); ctx.arc(x + v, y + u, r, 0, Math.PI * 2); ctx.fill();
+          };
+          // 機種の混成（監査2026-12-30）: ヒッカムはB-17約1/5・残り双発B-18等、
+          // フォード島はPBY約半数・残り実用機。模式数のまま割合だけ史実へ寄せる
+          const planeIdx = idx - 1;
+          if (af.id === 'hickam' && planeIdx % 5 === 0) {
+            // 4発重爆: 主翼上の発動機4基
+            for (const v of [-s * 0.72, -s * 0.3, s * 0.3, s * 0.72]) dot(s * 0.3, v, s * 0.13);
+          } else if (af.id === 'hickam') {
+            // 双発爆撃機: 発動機2基
+            dot(s * 0.3, -s * 0.38, s * 0.13); dot(s * 0.3, s * 0.38, s * 0.13);
+          } else if (af.id === 'ford_island_nas' && planeIdx % 2 === 0) {
+            // PBY: 高翼＋艇体＋両翼の発動機
+            dot(s * 0.3, -s * 0.38, s * 0.13); dot(s * 0.3, s * 0.38, s * 0.13);
+            ctx.beginPath();
+            if (typeof ctx.ellipse === 'function') {
+              ctx.ellipse(x, y + s * 0.05, s * 0.16, s * 0.85, 0, 0, Math.PI * 2);
+            } else ctx.arc(x, y, s * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // 単発戦闘機: 機首の発動機と風防
+            dot(s * 0.72, 0, s * 0.15); dot(s * 0.05, 0, s * 0.12);
+          }
+          ctx.restore();
+        }
         if (kind === 'burned' && detail >= 1) {
           smoke.push([p.x + x * Math.cos(rad) - y * Math.sin(rad),
             p.y + x * Math.sin(rad) + y * Math.cos(rad)]);
@@ -758,6 +800,15 @@
         ctx.moveTo(-0.32 * px, cy * px);
         ctx.lineTo(-0.68 * px, (cy + 0.02) * px);
         ctx.stroke();
+        if (detail >= 2) {
+          // 水上機の係留ブイ（斜路の先の水面）
+          ctx.save();
+          ctx.beginPath(); ctx.arc(-0.78 * px, (cy + 0.03) * px,
+            Math.max(1.6, 0.012 * px), 0, Math.PI * 2);
+          ctx.fillStyle = '#e8e4da'; ctx.fill(); // 係留ブイは白（黄色特殊標識は現代IALA。監査2026-12-30）
+          ctx.strokeStyle = 'rgba(40,30,10,0.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+          ctx.restore();
+        }
       }
     }
     ctx.restore();
@@ -828,6 +879,11 @@
         }
       }
       if (detail >= 2) {
+        // 防油堤の内側の段（5b）
+        localRect(ctx, w, h, view, oil.lat, oil.lon, 80, 0.03, 0.03, 0.225, 0.15,
+          null, 'rgba(70,66,50,0.85)');
+      }
+      if (detail >= 2) {
         // 細部: タンク列をつなぐ配管
         ctx.save();
         ctx.strokeStyle = 'rgba(90,98,104,0.9)'; ctx.lineWidth = 1.4;
@@ -839,6 +895,21 @@
           const pb = geoToPixel(bLat, bLon, w, h, view);
           ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
         }
+        if (detail >= 3) {
+          // 最細部: 配管の縦幹線と弁の点
+          const [aLat, aLon] = localGeo(oil.lat, oil.lon, 80, 0.03, -0.045);
+          const [bLat, bLon] = localGeo(oil.lat, oil.lon, 80, 0.03, 0.105);
+          const pa = geoToPixel(aLat, aLon, w, h, view);
+          const pb = geoToPixel(bLat, bLon, w, h, view);
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+          ctx.fillStyle = '#5a6268';
+          for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.arc(pa.x + ((pb.x - pa.x) * i) / 2, pa.y + ((pb.y - pa.y) * i) / 2,
+              1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
         ctx.restore();
       }
       // 乾ドック・海軍工廠（ドックは排水済みの底面として描き、カシン／ダウンズまで
@@ -847,6 +918,15 @@
       const [dockLat, dockLon] = localGeo(21.3502, -157.9398, 80, -0.03, 0);
       localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.24, 0.055, '#5d4f3d', concrete);
       localRect(ctx, w, h, view, 21.3537, -157.9418, 80, 0, 0, 0.2, 0.03, concrete);
+      if (detail >= 2) {
+        // 乾ドックのケーソン（入口を閉める扉。5b）
+        const [cLat, cLon] = localGeo(dockLat, dockLon, 80, 0.115, 0);
+        localRect(ctx, w, h, view, cLat, cLon, 80, 0, 0, 0.018, 0.06,
+          '#8a6f4d', 'rgba(40,30,20,0.85)');
+        // ドック側壁の段
+        localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.225, 0.042,
+          null, 'rgba(230,220,190,0.5)');
+      }
       // 建物群はドックの南側（陸側）。方位80度の右側が南になる
       const yardBuildings = [[-0.02, 0.09, 0.16, 0.05], [0.06, 0.08, 0.1, 0.05],
         [0.02, 0.16, 0.2, 0.05], [0.08, 0.15, 0.09, 0.045], [-0.1, 0.15, 0.1, 0.045]];
@@ -878,7 +958,15 @@
           ctx.beginPath();
           ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.05 * px, p.y - 0.05 * px);
           ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 0.035 * px);
+          if (detail >= 3) {
+            // 最細部: クレーンの控え索と吊り荷
+            ctx.moveTo(p.x, p.y - 0.035 * px);
+            ctx.lineTo(p.x + 0.05 * px, p.y - 0.05 * px);
+            ctx.moveTo(p.x + 0.045 * px, p.y - 0.048 * px);
+            ctx.lineTo(p.x + 0.045 * px, p.y - 0.02 * px);
+          }
           ctx.stroke();
+          // 吊り荷は常時ぶら下げない（日曜朝の静止画。監査2026-12-30）
         }
         ctx.restore();
       }
@@ -891,13 +979,24 @@
         localRect(ctx, w, h, view, gLat, gLon, 35, 0, 0, 0.018, 0.2,
           concrete, 'rgba(30,40,46,0.7)');
         if (detail >= 2) {
-          // 細部: 桟橋先端の係船柱
-          const [tLat, tLon] = localGeo(sub.lat, sub.lon, 35,
-            pierPos[i][0], pierPos[i][1] + 0.09);
-          const p = geoToPixel(tLat, tLon, w, h, view);
+          // 細部: 桟橋の係船柱（最細部では桟橋沿いに並べる）と舷梯
           ctx.save();
-          ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-          ctx.fillStyle = '#283038'; ctx.fill();
+          ctx.fillStyle = '#283038';
+          const bollards = detail >= 3 ? [-0.06, 0, 0.06, 0.09] : [0.09];
+          for (const off of bollards) {
+            const [tLat, tLon] = localGeo(sub.lat, sub.lon, 35,
+              pierPos[i][0], pierPos[i][1] + off);
+            const p = geoToPixel(tLat, tLon, w, h, view);
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(2, Math.max(1, 0.008 * px)), 0, Math.PI * 2); ctx.fill();
+          }
+          const [g1Lat, g1Lon] = localGeo(sub.lat, sub.lon, 35,
+            pierPos[i][0] + 0.01, pierPos[i][1]);
+          const [g2Lat, g2Lon] = localGeo(sub.lat, sub.lon, 35,
+            pierPos[i][0] + 0.045, pierPos[i][1] - 0.02);
+          const gp1 = geoToPixel(g1Lat, g1Lon, w, h, view);
+          const gp2 = geoToPixel(g2Lat, g2Lon, w, h, view);
+          ctx.strokeStyle = 'rgba(230,220,190,0.85)'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(gp1.x, gp1.y); ctx.lineTo(gp2.x, gp2.y); ctx.stroke();
           ctx.restore();
         }
       }
@@ -977,7 +1076,8 @@
     const obstacles = [
       { x: w - 38, y: 6, w: 32, h: 46, reserve: true },
       // 位置図・凡例（ブラッシュアップ。全体＋初期表示のみ描くため同条件で予約）
-      ...(pxPerNm < 45 && w >= 520 && h >= 260 ? [{ x: w - 118, y: 54, w: 110, h: 118, reserve: true }] : []),
+      ...(insetLegendRect(w, h, pxPerNm)
+        ? [{ ...insetLegendRect(w, h, pxPerNm), reserve: true }] : []),
       { x: 8, y: h - 40, w: Math.max(118, pxPerNm * barNm + 24), h: 32, reserve: true },
       { x: w - 216, y: h - 46, w: 208, h: 38, reserve: true }
     ];
@@ -997,7 +1097,7 @@
       for (const m of MOORINGS) {
         const p = geoToPixel(m.lat, m.lon, w, h, view);
         const kindScale = shipKindScale(m.kind);
-        const len = clamp(0.14 * pxPerNm, 9, 30) * kindScale;
+        const len = clamp(0.16 * pxPerNm, 8, 64) * kindScale;
         const wid = Math.max(2.6, len * 0.22);
         const rad = ((m.headingDeg - 90) * Math.PI) / 180;
         const hx = (Math.abs(Math.cos(rad)) * len + Math.abs(Math.sin(rad)) * wid) / 2;
@@ -1063,7 +1163,7 @@
       else {
         // 都市・地形は全体表示と45px/nm以上で出し、初期表示では隠す（選択時は出す）
         if (pxPerNm >= 20 && pxPerNm < 45 && f.id !== selectedId) continue;
-        priority = 50; droppable = true; dropThreshold = pxPerNm >= 70 ? 60 : 100;
+        priority = 50; droppable = true; dropThreshold = 30;
       }
       addDef({ id: f.id, text: f.name, kind: 'feature', featureKind: f.kind,
         anchor: p, size: f.id === 'pearl_harbor' ? 15 : 11, pill: false,
@@ -1162,8 +1262,8 @@
       // 予約領域（UIチップ・ボタン等）は後に描かれてラベルを覆うため最優先で避け、
       // 次にラベル同士、次にアイコン障害物（監査2026-12-30）
       return { labelOverlap, reserveOverlap,
-        score: reserveOverlap * 120 + labelOverlap * 60 + obstacleOverlap
-          + dist * 0.3 + index * 0.6 };
+        score: reserveOverlap * 120 + labelOverlap * 140 + obstacleOverlap
+          + dist * 1.0 + index * 0.6 };
     };
     const candidatesFor = (def) => {
       const { anchor, text, size, pill } = def;
@@ -1183,7 +1283,13 @@
           ? [cx + inwardX, cy + s] : [cx + s, cy + inwardY]));
         const thirdRow = shifts.map((s) => (vertical
           ? [cx + inwardX * 2, cy + s] : [cx + s, cy + inwardY * 2]));
-        return [...along, ...secondRow, ...thirdRow];
+        // 序盤初期表示でUIチップ＋選択艦名と競合しても逃げ場があるよう
+        // 内側4・5段目まで持つ（監査2026-12-30）
+        const fourthRow = shifts.map((s) => (vertical
+          ? [cx + inwardX * 3, cy + s] : [cx + s, cy + inwardY * 3]));
+        const fifthRow = shifts.map((s) => (vertical
+          ? [cx + inwardX * 4, cy + s] : [cx + s, cy + inwardY * 4]));
+        return [...along, ...secondRow, ...thirdRow, ...fourthRow, ...fifthRow];
       }
       if (def.kind === 'feature') {
         // バトルシップ・ロウは東側の水面上に置き、フォード島上へ乗せない
@@ -1202,7 +1308,14 @@
         [0, -dy * 1.9], [0, dy * 1.9], [dx * 1.5, 0], [-dx * 1.5, 0],
         [dx, -dy * 1.9], [-dx, -dy * 1.9], [dx, dy * 1.9], [-dx, dy * 1.9],
         [0, -dy * 2.8], [0, dy * 2.8], [dx * 1.5, -dy], [dx * 1.5, dy],
-        [-dx * 1.5, -dy], [-dx * 1.5, dy], [0, -dy * 3.7], [0, dy * 3.7]]
+        [-dx * 1.5, -dy], [-dx * 1.5, dy], [0, -dy * 3.7], [0, dy * 3.7],
+        [dx * 0.35, dy * 2.8], [-dx * 0.35, dy * 2.8],
+        [dx * 0.35, -dy * 2.8], [-dx * 0.35, -dy * 2.8],
+        [dx * 2.2, 0], [-dx * 2.2, 0], [0, dy * 4.6], [0, -dy * 4.6],
+        [dx * 0.5, dy * 1.4], [-dx * 0.5, dy * 1.4],
+        [dx * 0.5, -dy * 1.4], [-dx * 0.5, -dy * 1.4],
+        [dx * 1.1, dy * 1.4], [-dx * 1.1, dy * 1.4],
+        [dx * 1.1, -dy * 1.4], [-dx * 1.1, -dy * 1.4]]
         .map(([ox, oy]) => [anchor.x + ox, anchor.y + oy]);
     };
     const arrowFor = (def) => {
@@ -1234,6 +1347,17 @@
       });
       if (def.droppable && (best.labelOverlap > (def.dropThreshold || 0)
         || best.reserveOverlap > (def.dropThreshold || 0))) return;
+      // 入り江名は目標ラベル（施設・飛行場・艦名）と少しでも重なれば落とす
+      // （地名同士の小さな接触では落とさず、表示数を保つ。監査2026-12-30）
+      if (def.featureKind === 'loch' && placed.some((l) => (l.kind !== 'feature' || l.featureKind === 'loch')
+        && rectOverlapArea(best.rect, l.rect, 0) > 0)) return;
+      // 選択対象のラベルとは少しでも重なる落とし可ラベルを出さない
+      // （縦画面の縮小位置図予約で配置が寄り、入り江名が選択艦名に
+      // かかる場合があった。ディテールアップ2026-12-30）
+      if (def.droppable && selectedId && def.id !== selectedId) {
+        const selPlaced = placed.find((l) => l.id === selectedId);
+        if (selPlaced && rectOverlapArea(best.rect, selPlaced.rect, 0) > 0) return;
+      }
       let text = def.text;
       if (def.kind === 'edge_chip') {
         const cx = best.rect.x + best.rect.w / 2;
@@ -1458,6 +1582,39 @@
       } else ctx.arc(p.x, p.y, rx * pxPerNm, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (pxPerNm >= 28) {
+      // 市街の街路格子（5a。市街パッチ内だけに切り取る模式配置）
+      URBAN_PATCHES.forEach(([lat, lon, rx, ry], patchIdx) => {
+        // 工廠・ヒッカム・エワの基地パッチには市街格子を入れない（監査2026-12-30）
+        if ([4, 5, 7].includes(patchIdx)) return;
+        const p = geoToPixel(lat, lon, w, h, view);
+        const ew = rx * pxPerNm; const eh = ry * pxPerNm;
+        if (ew < 18) return;
+        ctx.save();
+        ctx.beginPath();
+        if (typeof ctx.ellipse === 'function') {
+          ctx.ellipse(p.x, p.y, ew, eh, 0, 0, Math.PI * 2);
+        } else ctx.arc(p.x, p.y, ew, 0, Math.PI * 2);
+        if (typeof ctx.clip === 'function') ctx.clip();
+        // ホノルルはマウカ〜マカイ方向の斜め格子（約40度。監査2026-12-30）
+        if (patchIdx === 0 && typeof ctx.translate === 'function') {
+          ctx.translate(p.x, p.y); ctx.rotate((-40 * Math.PI) / 180);
+          ctx.translate(-p.x, -p.y);
+        }
+        ctx.strokeStyle = 'rgba(232,224,196,0.28)'; ctx.lineWidth = 0.9;
+        const step = Math.max(7, 0.09 * pxPerNm);
+        const ext = ew + eh;
+        ctx.beginPath();
+        for (let gx = p.x - ext; gx <= p.x + ext; gx += step) {
+          ctx.moveTo(gx, p.y - ext); ctx.lineTo(gx, p.y + ext);
+        }
+        for (let gy = p.y - ext; gy <= p.y + ext; gy += step) {
+          ctx.moveTo(p.x - ext, gy); ctx.lineTo(p.x + ext, gy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
     for (const patch of FIELD_PATCHES) {
       const p = geoToPixel(patch.lat, patch.lon, w, h, view);
       const fw = patch.fw * pxPerNm; const fh = patch.fh * pxPerNm;
@@ -1465,6 +1622,35 @@
       ctx.fillRect(p.x, p.y, fw, fh);
       ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 0.7;
       ctx.strokeRect(p.x, p.y, fw, fh);
+      if (pxPerNm >= 28) {
+        // 畑の畝（5a。決定的な等間隔線）
+        ctx.save();
+        ctx.strokeStyle = 'rgba(60,84,40,0.45)'; ctx.lineWidth = 0.8;
+        const step = Math.max(4, 0.05 * pxPerNm);
+        ctx.beginPath();
+        for (let fx = step; fx < fw; fx += step) {
+          ctx.moveTo(p.x + fx, p.y); ctx.lineTo(p.x + fx, p.y + fh);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    if (pxPerNm >= 28) {
+      // 等高線状の山地陰影（5a。稜線を両側へずらした平行線で段を示す）
+      for (const line of RIDGE_LINES) {
+        for (const off of [-0.022, -0.011, 0.011, 0.022]) { // 平原・市街へ入り込まない幅（監査2026-12-30）
+          ctx.save();
+          ctx.strokeStyle = `rgba(30,52,34,${0.34 - Math.abs(off) * 3})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          line.forEach(([lat, lon], i) => {
+            const p = geoToPixel(lat, lon + off, w, h, view);
+            if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
     ctx.strokeStyle = 'rgba(38,62,40,0.75)';
     ctx.lineWidth = Math.max(1.4, pxPerNm * 0.035);
@@ -1500,6 +1686,48 @@
       });
       ctx.stroke();
     }
+    if (pxPerNm >= 28) {
+      // オアフ鉄道（5a。1941年時点で存在。道路回廊の内陸側を模式的に通す）
+      // 本線（ホノルル→ワイパフ→エワ方面）とワヒアワ支線（監査2026-12-30。
+      // 従来は支線だけが本線に見えた）
+      const railLines = [
+        [[21.318, -157.858], [21.340, -157.890], [21.362, -157.918],
+          [21.390, -157.930], [21.408, -157.948], [21.414, -157.968],
+          [21.408, -157.990], [21.390, -158.012], [21.370, -158.035],
+          [21.345, -158.055], [21.322, -158.070]],
+        [[21.408, -157.990], [21.442, -158.018], [21.502, -158.023]]
+      ];
+      ctx.save();
+      ctx.strokeStyle = 'rgba(24,24,28,0.85)';
+      ctx.lineWidth = Math.max(1.2, pxPerNm * 0.016);
+      for (const rail of railLines) {
+        ctx.beginPath();
+        rail.forEach(([lat, lon], i) => {
+          const p = geoToPixel(lat, lon, w, h, view);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+      }
+      // 枕木の刻み
+      ctx.strokeStyle = 'rgba(220,210,180,0.55)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const rail of railLines) for (let i = 0; i < rail.length - 1; i++) {
+        const pa = geoToPixel(rail[i][0], rail[i][1], w, h, view);
+        const pb = geoToPixel(rail[i + 1][0], rail[i + 1][1], w, h, view);
+        const segLen = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+        const steps = Math.max(1, Math.floor(segLen / Math.max(6, 0.07 * pxPerNm)));
+        const nx = segLen > 0 ? -(pb.y - pa.y) / segLen : 0;
+        const ny = segLen > 0 ? (pb.x - pa.x) / segLen : 0;
+        for (let t = 1; t < steps; t++) {
+          const cx = pa.x + ((pb.x - pa.x) * t) / steps;
+          const cy = pa.y + ((pb.y - pa.y) * t) / steps;
+          ctx.moveTo(cx - nx * 2.5, cy - ny * 2.5);
+          ctx.lineTo(cx + nx * 2.5, cy + ny * 2.5);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     if (pxPerNm >= 20) {
       const bRng = seededRand(11);
       const clusters = [[21.347, -157.936, 22, 0.09], [21.358, -157.927, 10, 0.05],
@@ -1518,10 +1746,22 @@
     }
     ctx.restore();
   }
+  // オアフ島位置図と凡例の矩形（全体＋初期表示のみ。縦画面では縮小版を出す。
+  // ラベル配置の予約・クリック遮断と同条件にするため共通化）
+  function insetLegendRect(w, h, pxPerNm) {
+    if (!Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(pxPerNm)
+      || pxPerNm >= 45 || w < 300 || h < 260) return null;
+    const compact = w < 520;
+    const bw = compact ? 80 : 110;
+    const bh = compact ? 82 : 118;
+    return { x: w - bw - 8, y: 54, w: bw, h: bh, compact };
+  }
   // オアフ島位置図と凡例（全体＋初期表示のみ。拡大時は画面を占有するため隠す）
   function drawInsetLegend(ctx, w, h, pxPerNm) {
-    if (pxPerNm >= 45 || w < 520 || h < 260) return;
-    const bw = 110; const bh = 118; const x0 = w - bw - 8; const y0 = 54;
+    const rect = insetLegendRect(w, h, pxPerNm);
+    if (!rect) return;
+    const bw = rect.w; const bh = rect.h; const x0 = rect.x; const y0 = rect.y;
+    const islandH = rect.compact ? 16 : 36;
     ctx.save();
     ctx.fillStyle = 'rgba(8,26,44,0.82)';
     ctx.strokeStyle = 'rgba(125,211,252,0.55)'; ctx.lineWidth = 1;
@@ -1531,28 +1771,129 @@
       [0.94, 0.52], [0.78, 0.68], [0.55, 0.74], [0.3, 0.68], [0.12, 0.56]];
     ctx.beginPath();
     island.forEach(([fx, fy], i) => {
-      const x = x0 + 8 + fx * (bw - 16); const y = y0 + 8 + fy * 44;
+      const x = x0 + 8 + fx * (bw - 16); const y = y0 + 8 + fy * islandH;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.closePath();
     ctx.fillStyle = 'rgba(86,118,74,0.95)'; ctx.fill();
     ctx.strokeStyle = '#d8c696'; ctx.stroke();
-    const mx = x0 + 8 + 0.52 * (bw - 16); const my = y0 + 8 + 0.7 * 44;
+    const mx = x0 + 8 + 0.52 * (bw - 16); const my = y0 + 8 + 0.7 * islandH;
     ctx.fillStyle = '#ffd166';
     ctx.beginPath(); ctx.arc(mx, my, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e8f4ff'; ctx.font = 'bold 9px sans-serif';
+    ctx.fillStyle = '#e8f4ff';
+    ctx.font = `bold ${rect.compact ? 8 : 9}px sans-serif`;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('オアフ島・真珠湾', x0 + 8, y0 + 62);
+    ctx.fillText('オアフ島・真珠湾', x0 + (rect.compact ? 6 : 8),
+      y0 + islandH + (rect.compact ? 11 : 15));
     const rows = [['#1c2c3e', '大型艦'], ['#1c2c3e', '小型艦・補助艦'],
       ['#ffe9a8', '飛行場'], ['#ffcf87', '施設目標']];
     rows.forEach(([color, text], i) => {
-      const y = y0 + 76 + i * 11;
+      const y = y0 + islandH + (rect.compact ? 20 : 28) + i * (rect.compact ? 9 : 10.5);
       ctx.fillStyle = color;
-      if (i < 2) ctx.fillRect(x0 + 8, y - 2, i === 0 ? 18 : 12, 4);
-      else { ctx.beginPath(); ctx.arc(x0 + 14, y, 3, 0, Math.PI * 2); ctx.fill(); }
-      ctx.fillStyle = '#dbe7f2'; ctx.font = '9px sans-serif';
-      ctx.fillText(text, x0 + 30, y);
+      if (i < 2) ctx.fillRect(x0 + (rect.compact ? 6 : 8), y - 2,
+        rect.compact ? (i === 0 ? 13 : 9) : (i === 0 ? 18 : 12), 4);
+      else { ctx.beginPath(); ctx.arc(x0 + (rect.compact ? 11 : 14), y, 3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#dbe7f2'; ctx.font = `${rect.compact ? 8 : 9}px sans-serif`;
+      ctx.fillText(text, x0 + (rect.compact ? 22 : 30), y);
     });
+    // 模式配置の明示（監査2026-12-30）
+    ctx.fillStyle = 'rgba(190,210,228,0.85)';
+    ctx.font = `${rect.compact ? 7.5 : 8.5}px sans-serif`;
+    ctx.fillText('航路・鉄道・機影は模式', x0 + (rect.compact ? 6 : 8),
+      y0 + bh - (rect.compact ? 7 : 9));
+    ctx.restore();
+  }
+
+  // 水面の細部（5a）: 水深の段・浚渫航路・航路標識ブイ。
+  // 航路は湾口→主水道→工廠側の模式線で、判定には使わない。
+  const CHANNEL_LINES = Object.freeze([
+    [[21.252, -157.982], [21.295, -157.976], [21.323, -157.968],
+      [21.340, -157.960], [21.352, -157.953], [21.356, -157.944]],
+    [[21.352, -157.953], [21.354, -157.941], [21.357, -157.932]],
+    // フォード島西岸の水域を通す（従来は島の陸上を横切った。監査2026-12-30）
+    [[21.340, -157.960], [21.348, -157.968], [21.358, -157.970],
+      [21.372, -157.968]]
+  ]);
+  function drawWaterDetail(ctx, w, h, view, pxPerNm) {
+    const detail = lodDetail(pxPerNm);
+    if (detail < 1) return;
+    ctx.save();
+    // 水深の段: 海岸沿いの浅瀬帯の内側にもう一段淡い帯を重ねる
+    ctx.strokeStyle = 'rgba(90,170,200,0.16)';
+    ctx.lineWidth = clamp(0.22 * pxPerNm, 6, 34);
+    for (const line of [COAST_POLYLINE, FORD_POLYGON, ...ISLAND_POLYGONS]) {
+      ctx.beginPath();
+      line.forEach(([lat, lon], i) => {
+        const p = geoToPixel(lat, lon, w, h, view);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.stroke();
+    }
+    // 浚渫航路（深い水路を濃色で示す）
+    ctx.strokeStyle = 'rgba(6,38,66,0.55)';
+    ctx.lineWidth = clamp(0.09 * pxPerNm, 3, 16);
+    ctx.lineCap = 'round';
+    for (const line of CHANNEL_LINES) {
+      ctx.beginPath();
+      line.forEach(([lat, lon], i) => {
+        const p = geoToPixel(lat, lon, w, h, view);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+    }
+    if (detail >= 2) {
+      // 航路の縁の破線
+      ctx.strokeStyle = 'rgba(170,215,240,0.35)';
+      ctx.lineWidth = 1;
+      if (ctx.setLineDash) ctx.setLineDash([5, 5]);
+      // 両縁へオフセットして引く（中心線をなぞらない。監査2026-12-30）
+      for (const line of CHANNEL_LINES) {
+        const pts = line.map(([lat, lon]) => geoToPixel(lat, lon, w, h, view));
+        for (const sideSign of [-1, 1]) {
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const q = pts[Math.min(i + 1, pts.length - 1)];
+            const r = pts[Math.max(i - 1, 0)];
+            const segLen = Math.hypot(q.x - r.x, q.y - r.y) || 1;
+            const nx = (-(q.y - r.y) / segLen) * sideSign
+              * clamp(0.045 * pxPerNm, 2, 8);
+            const ny = ((q.x - r.x) / segLen) * sideSign
+              * clamp(0.045 * pxPerNm, 2, 8);
+            if (i === 0) ctx.moveTo(p.x + nx, p.y + ny);
+            else ctx.lineTo(p.x + nx, p.y + ny);
+          });
+          ctx.stroke();
+        }
+      }
+      if (ctx.setLineDash) ctx.setLineDash([]);
+    }
+    // 航路標識ブイ（航路沿いに左右交互。模式配置）
+    let buoyIndex = 0;
+    for (const line of CHANNEL_LINES) {
+      for (let i = 0; i < line.length - 1; i++) {
+        const pa = geoToPixel(line[i][0], line[i][1], w, h, view);
+        const pb = geoToPixel(line[i + 1][0], line[i + 1][1], w, h, view);
+        const segLen = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+        const steps = Math.max(1, Math.floor(segLen / Math.max(26, 0.55 * pxPerNm)));
+        const nx = segLen > 0 ? -(pb.y - pa.y) / segLen : 0;
+        const ny = segLen > 0 ? (pb.x - pa.x) / segLen : 0;
+        for (let t = 1; t <= steps; t++) {
+          const side = buoyIndex % 2 === 0 ? 1 : -1;
+          const off = clamp(0.045 * pxPerNm, 3, 12) * side;
+          const cx = pa.x + ((pb.x - pa.x) * t) / (steps + 1) + nx * off;
+          const cy = pa.y + ((pb.y - pa.y) * t) / (steps + 1) + ny * off;
+          if (cx < -6 || cx > w + 6 || cy < -6 || cy > h + 6) { buoyIndex++; continue; }
+          ctx.beginPath();
+          ctx.arc(cx, cy, detail >= 2 ? 2.6 : 1.9, 0, Math.PI * 2);
+          // 1941年の米国側方標識は入港時右舷=赤・左舷=黒（緑は1980年代のIALA転換後。監査2026-12-30）
+          ctx.fillStyle = side > 0 ? '#e05252' : '#20242a';
+          ctx.fill();
+          ctx.strokeStyle = side > 0 ? 'rgba(8,24,40,0.8)' : 'rgba(230,238,246,0.9)'; ctx.lineWidth = 0.7; ctx.stroke();
+          buoyIndex++;
+        }
+      }
+    }
     ctx.restore();
   }
 
@@ -1580,6 +1921,9 @@
     });
     ctx.stroke();
     ctx.restore();
+    // 水面の細部（5a）は陸より前に描き、陸側へのはみ出しを陸の塗りで消す
+    // （水深段の陸側半分・航路の陸上部分が乗らない。監査2026-12-30）
+    drawWaterDetail(ctx, w, h, view, pxPerNm0);
     // 陸（海岸線1本の補間済みポリゴン。入り江は海岸線自体が枝分かれする）
     ctx.beginPath(); tracePolygon(ctx, LAND_POLYGON, w, h, view);
     ctx.fillStyle = '#42603a'; ctx.fill();
@@ -1622,7 +1966,7 @@
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
         const p = geoToPixel(m.lat, m.lon, w, h, view);
-        const len = clamp(0.16 * p.pxPerNm, 8, 34) * shipKindScale(m.kind);
+        const len = clamp(0.16 * p.pxPerNm, 8, 64) * shipKindScale(m.kind);
         const wid = Math.max(2.4, len * 0.24);
         ctx.save();
         ctx.translate(p.x, p.y);
@@ -1635,13 +1979,107 @@
         ctx.lineTo(len * 0.28, wid * 0.42); ctx.lineTo(-len * 0.18, wid / 2);
         ctx.lineTo(-len / 2, wid / 2); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = 'rgba(190,220,240,0.75)'; ctx.lineWidth = 0.8; ctx.stroke();
-        if (len > 24) {
+        const shipDetail = lodDetail(p.pxPerNm);
+        if (shipDetail >= 2 && len >= 10) {
+          // 甲板（5b）: 船体内側の淡い甲板面と中心線
+          ctx.save();
+          ctx.fillStyle = opts.selectedId === m.id
+            ? 'rgba(120,90,20,0.55)' : 'rgba(120,150,180,0.38)';
+          ctx.beginPath();
+          ctx.moveTo(-len * 0.44, -wid * 0.34); ctx.lineTo(len * 0.2, -wid * 0.3);
+          ctx.lineTo(len * 0.42, 0); ctx.lineTo(len * 0.2, wid * 0.3);
+          ctx.lineTo(-len * 0.44, wid * 0.34); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(220,235,250,0.5)'; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.moveTo(-len * 0.46, 0); ctx.lineTo(len * 0.46, 0); ctx.stroke();
+          // 煙突（潜水艦はセイルで示すため除く）
+          if (m.kind !== 'submarine') {
+            ctx.fillStyle = 'rgba(16,26,40,0.9)';
+            // 煙突本数は艦種・艦級寄り（監査2026-12-30）: ネバダ級・
+            // ペンシルベニア級戦艦と補助艦の大半は1本、オマハ級軽巡は4本、
+            // 駆逐艦は2本、テネシー級・コロラド級戦艦と重巡は2本
+            const funnels = (m.kind === 'light_cruiser'
+              && ['raleigh', 'detroit'].includes(m.id)) ? [-0.24, -0.08, 0.08, 0.24]
+              : m.kind === 'destroyer' ? [-0.1, 0.12]
+              : (m.kind === 'battleship'
+                && ['tennessee', 'maryland', 'west_virginia'].includes(m.id))
+                || m.kind === 'heavy_cruiser' ? [-0.08, 0.1] : [0.02];
+            for (const fx of funnels) {
+              ctx.beginPath();
+              if (typeof ctx.ellipse === 'function') {
+                ctx.ellipse(len * fx, 0, len * 0.045, wid * 0.3, 0, 0, Math.PI * 2);
+              } else ctx.arc(len * fx, 0, wid * 0.3, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(190,220,240,0.7)'; ctx.stroke();
+            }
+          }
+          // マスト（平面図では短い十字。潜水艦には出さない。監査2026-12-30）
+          if (m.kind !== 'submarine') {
+            ctx.strokeStyle = 'rgba(220,235,250,0.75)'; ctx.lineWidth = 1;
+            for (const fx of [-0.3, 0.3]) {
+              ctx.beginPath();
+              ctx.moveTo(len * fx, -wid * 0.2); ctx.lineTo(len * fx, wid * 0.2);
+              ctx.stroke();
+              ctx.beginPath(); ctx.arc(len * fx, 0, 1.1, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(220,235,250,0.85)'; ctx.fill();
+            }
+          }
+          // 横付け・入れ子の舷梯（隣艦・岸への渡り板を模式的に示す）
+          if (['alongside', 'inner', 'outer', 'nest', 'dock'].includes(m.berth)) {
+            ctx.strokeStyle = 'rgba(230,220,190,0.8)'; ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(-len * 0.05, wid * 0.5);
+            ctx.lineTo(-len * 0.05, wid * 0.5 + Math.max(3, wid * 0.55));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        if (shipDetail >= 3 && len >= 15 && m.kind !== 'submarine') {
+          // 最細部: 対空砲座（舷側の小円）と艦首の錨鎖孔
+          ctx.save();
+          ctx.fillStyle = 'rgba(220,235,250,0.85)';
+          // 対空砲座は艦種別（1941年12月時点の軽い対空兵装に合わせ、
+          // 小型艦・補助艦まで戦艦並みにしない。監査2026-12-30）
+          const aaFx = ['battleship', 'target_ship'].includes(m.kind)
+            ? [-0.38, -0.16, 0.16, 0.36]
+            : ['heavy_cruiser', 'light_cruiser'].includes(m.kind)
+              ? [-0.3, 0.3] : [-0.1];
+          for (const fx of aaFx) {
+            for (const sy of [-0.38, 0.38]) {
+              ctx.beginPath();
+              ctx.arc(len * fx, wid * sy,
+                Math.min(2.2, Math.max(1, wid * 0.1)), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+        if (len > 20) {
           ctx.fillStyle = 'rgba(190,220,240,0.8)';
           if (['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(m.kind)) {
             // 砲塔は戦艦・巡洋艦・標的艦のみ（補助艦を戦艦に見せない）
-            for (const fx of [-0.34, -0.2, 0.22, 0.34]) {
+            // 砲塔基数は艦種寄り（重巡3・軽巡は艦により。監査2026-12-30）
+            const turretFx = m.kind === 'heavy_cruiser' ? [-0.32, -0.18, 0.3]
+              : m.kind === 'light_cruiser' && m.id === 'honolulu'
+                ? [-0.38, -0.24, 0, 0.24, 0.38]
+              : m.kind === 'light_cruiser' ? [-0.3, 0.3]
+              : [-0.34, -0.2, 0.22, 0.34];
+            for (const fx of turretFx) {
               ctx.beginPath();
               ctx.arc(len * fx, 0, wid * 0.3, 0, Math.PI * 2); ctx.fill();
+              // ユタは主砲撤去済み（砲塔構造のみ残存）のため砲身を出さない（監査2026-12-30）
+                if (lodDetail(p.pxPerNm) >= 3 && m.id !== 'utah') {
+                // 砲身（艦首・艦尾方向へ短く）
+                ctx.save();
+                ctx.strokeStyle = 'rgba(220,235,250,0.85)'; ctx.lineWidth = 1.1;
+                const dir = fx > 0 ? 1 : -1;
+                for (const off of [-wid * 0.13, wid * 0.13]) {
+                  ctx.beginPath();
+                  ctx.moveTo(len * fx, off);
+                  ctx.lineTo(len * fx + dir * len * 0.09, off);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
             }
             ctx.fillRect(-wid * 0.28, -wid * 0.28, wid * 0.56, wid * 0.56);
           } else if (m.kind === 'submarine') {
@@ -1649,10 +2087,15 @@
           } else {
             // 母艦・給油艦・工作艦等は艦橋とクレーン／上部構造物で示す
             ctx.fillRect(-len * 0.18, -wid * 0.34, len * 0.16, wid * 0.68);
-            ctx.strokeStyle = 'rgba(190,220,240,0.8)'; ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(len * 0.08, 0); ctx.lineTo(len * 0.3, -wid * 0.5);
-            ctx.stroke();
+            // クレーン斜線は母艦・給油艦・工作艦等の補助艦のみ
+            // （駆逐艦・掃海艇等をクレーン付きに見せない。監査2026-12-30）
+            if (['destroyer_tender', 'submarine_tender', 'seaplane_tender',
+              'oiler', 'repair_ship', 'auxiliary'].includes(m.kind)) {
+              ctx.strokeStyle = 'rgba(190,220,240,0.8)'; ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(len * 0.08, 0); ctx.lineTo(len * 0.3, -wid * 0.5);
+              ctx.stroke();
+            }
           }
         }
         ctx.restore();
@@ -1690,7 +2133,8 @@
       }
     }
     // ラベル（ステップ3: 決定的配置。進入矢印・選択枠より後に描き覆われない）
-    drawPlacedLabels(ctx, layoutLabels(w, h, view, opts));
+    drawPlacedLabels(ctx, Array.isArray(opts.placedLabels)
+      ? opts.placedLabels : layoutLabels(w, h, view, opts));
     // 水面の字間表記（参考図の PEARL HARBOR。初期表示〜中倍率のみ）
     if (pxPerNm0 >= 20 && pxPerNm0 < 70 && opts.showLabels !== false) {
       const p = geoToPixel(21.340, -157.950, w, h, view);
@@ -1725,6 +2169,7 @@
     ISLANDS, ISLAND_POLYGONS, REEF_LINES, REEF_POLYLINES, COAST_POLYLINE, isLand,
     AIRFIELDS, AIRFIELD_LAYOUTS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
     coarseAirfieldState, coarseFacilityState, shipKindScale, shipLabelMinPx,
+    lodDetail, insetLegendRect, CHANNEL_LINES,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
     geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, layoutLabels, drawMap

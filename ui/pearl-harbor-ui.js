@@ -232,8 +232,9 @@
       && y >= selChip.y && y <= selChip.y + selChip.h) return;
     // 位置図・凡例の上では下の目標へ命令を落とさない
     const pxPerNmClick = phm().geoToPixel(phm().CENTER.lat, phm().CENTER.lon, w, h, view).pxPerNm;
-    if (pxPerNmClick < 45 && w >= 520 && h >= 260
-      && x >= w - 118 && x <= w - 8 && y >= 54 && y <= 172) return;
+    const insetRect = phm().insetLegendRect(w, h, pxPerNmClick);
+    if (insetRect && x >= insetRect.x && x <= insetRect.x + insetRect.w
+      && y >= insetRect.y && y <= insetRect.y + insetRect.h) return;
     // 艦影の中心近傍はラベルより艦を優先する（ラベルが艦中心を覆う場合）
     let centerShip = null;
     for (const ship of state.ships) {
@@ -444,10 +445,10 @@
     ctx.scale(dpr, dpr);
     // 待機中隊の集約チップと選択中名前チップの位置を先に決め、
     // 地図ラベル配置の障害物として渡す（ステップ3）
-    const { chips, selectedChip, labelObstacles } = mapLabelLayout(w, h);
+    const { chips, selectedChip, labelObstacles, labels } = mapLabelLayout(w, h);
     // 状態反映は粗い段階だけを渡す（正確な残存機数・損傷値が読めない形）
     phm().drawMap(ctx, w, h, {
-      view, selectedId: selectedTargetId, labelObstacles,
+      view, selectedId: selectedTargetId, labelObstacles, placedLabels: labels,
       airfieldStates: Object.fromEntries((state.airfields || [])
         .map((a) => [a.id, phm().coarseAirfieldState(a)])),
       facilityStates: Object.fromEntries((state.facilities || [])

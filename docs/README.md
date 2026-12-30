@@ -450,3 +450,6 @@
 - [pearl-harbor-brushup-reference-prototype-2026-12-30.md](pearl-harbor-brushup-reference-prototype-2026-12-30.md)
 - [pearl-harbor-brushup-implementation-2026-12-30.md](pearl-harbor-brushup-implementation-2026-12-30.md)
 - [pearl-harbor-brushup-audit-2026-12-30.md](pearl-harbor-brushup-audit-2026-12-30.md)
+- [pearl-harbor-detail-brushup-prototype-2026-12-30.md](pearl-harbor-detail-brushup-prototype-2026-12-30.md)
+- [pearl-harbor-detail-brushup-implementation-2026-12-30.md](pearl-harbor-detail-brushup-implementation-2026-12-30.md)
+- [pearl-harbor-detail-brushup-audit-2026-12-30.md](pearl-harbor-detail-brushup-audit-2026-12-30.md)

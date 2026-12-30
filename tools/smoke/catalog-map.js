@@ -1810,6 +1810,106 @@ try {
       && !airLabels.some((l) => l.id === 'pearl_harbor')
       && selectedBad === 0;
   })());
+  // ディテールアップ5a〜5c回帰（2026-12-30）: LOD4段階・縦画面縮小位置図・
+  // 拡大時に細部（ブイ・甲板・機種シルエット等）の描画量が増える
+  check('真珠湾ディテールアップ: LOD4段階と縦画面位置図、拡大で細部が増える', (() => {
+    const lodOk = ph.lodDetail(20) === 0 && ph.lodDetail(28) === 1
+      && ph.lodDetail(70) === 2 && ph.lodDetail(140) === 3
+      && ph.lodDetail(300) === 3;
+    const portrait = ph.insetLegendRect(390, 354, 25);
+    const insetOk = portrait && portrait.compact === true
+      && portrait.x + portrait.w <= 390 && portrait.y + portrait.h <= 354
+      && ph.insetLegendRect(390, 354, 45) === null
+      && ph.insetLegendRect(900, 700, 37).compact === false;
+    const drawCount = (view, w, h) => {
+      let n = 0; const texts = [];
+      const bump = () => { n++; };
+      const ctx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
+        textAlign: 'left', textBaseline: 'middle', lineCap: '',
+        save() {}, restore() {}, beginPath: bump, closePath() {},
+        moveTo() {}, lineTo() {}, stroke: bump, fill: bump,
+        fillRect: bump, strokeRect() {}, translate() {}, rotate() {},
+        rect() {}, arc: bump, ellipse: bump, clip() {}, setLineDash() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        strokeText() {}, fillText: (t) => texts.push(String(t)) };
+      ph.drawMap(ctx, w, h, { view });
+      return { n, texts };
+    };
+    const initial = drawCount(ph.initialView(390, 354, 'air'), 390, 354);
+    const zoomed = drawCount({ scale: 4, offsetX: 0, offsetY: 0 }, 900, 700);
+    const overall = drawCount(ph.createView(), 900, 700);
+    // 縦画面初期表示でも位置図・凡例が出る
+    const portraitInset = initial.texts.includes('オアフ島・真珠湾');
+    // 拡大（140px/nm級）では細部の描画量が全体表示より明確に増える
+    const detailGrows = zoomed.n > overall.n * 1.3;
+    // ラベル重なりが初期表示で増えていない（位置図予約込み）
+    const labels = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
+    let overlaps = 0;
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i].rect; const b = labels[j].rect;
+        if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) overlaps++;
+      }
+    }
+    return lodOk && insetOk && portraitInset && detailGrows && overlaps === 0
+      && ph.MOORINGS.length === 65
+      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon));
+  })());
+  // ディテールアップ監査回帰（2026-12-30）: 航路が陸上を通らない、
+  // 当たり判定が艦種スケールと一致、凡例に模式注記、序盤チップ込み重なり上限
+  check('真珠湾ディテールアップ監査: 航路水側・当たり判定・模式注記', (() => {
+    let channelLand = 0;
+    for (const line of ph.CHANNEL_LINES) {
+      for (let i = 0; i < line.length - 1; i++) {
+        for (let t = 0; t <= 50; t++) {
+          const lat = line[i][0] + ((line[i + 1][0] - line[i][0]) * t) / 50;
+          const lon = line[i][1] + ((line[i + 1][1] - line[i][1]) * t) / 50;
+          if (ph.isLand(lat, lon)) channelLand++;
+        }
+      }
+    }
+    // 駆逐艦の描画半長より十分離れた艦尾方向の点は同艦に吸われない
+    const dd = ph.MOORINGS.find((m) => m.kind === 'destroyer');
+    const view = { scale: 12, offsetX: 0, offsetY: 0 };
+    const p = ph.geoToPixel(dd.lat, dd.lon, 900, 700, view);
+    const rad = ((dd.headingDeg - 90) * Math.PI) / 180;
+    const hit = ph.featureAtPixel(p.x - Math.cos(rad) * 42,
+      p.y - Math.sin(rad) * 42, 900, 700, view, 20);
+    const texts = [];
+    const ctx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
+      textAlign: 'left', textBaseline: 'middle', lineCap: '',
+      save() {}, restore() {}, beginPath() {}, closePath() {},
+      moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+      fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+      rect() {}, arc() {}, ellipse() {}, clip() {}, setLineDash() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      strokeText() {}, fillText: (t) => texts.push(String(t)) };
+    ph.drawMap(ctx, 390, 354, { view: ph.initialView(390, 354, 'air') });
+    const chips = [{ x: 69.6, y: 8, w: 122.4, h: 22 },
+      { x: 198, y: 8, w: 122.4, h: 22 }];
+    const countOverlaps = (labels) => {
+      let n = 0;
+      for (let i = 0; i < labels.length; i++) {
+        for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i].rect; const b = labels[j].rect;
+          if (a.x < b.x + b.w && b.x < a.x + a.w
+            && a.y < b.y + b.h && b.y < a.y + a.h) n++;
+        }
+      }
+      return n;
+    };
+    const midgetView = ph.initialView(390, 354, 'midget');
+    const midgetOverlaps = countOverlaps(ph.layoutLabels(390, 354, midgetView,
+      { labelObstacles: chips }));
+    let sweepBad = 0;
+    for (const m of ph.MOORINGS) {
+      if (countOverlaps(ph.layoutLabels(390, 354, midgetView,
+        { selectedId: m.id, labelObstacles: chips })) > 0) sweepBad++;
+    }
+    return channelLand === 0 && (!hit || hit.id !== dd.id)
+      && texts.includes('航路・鉄道・機影は模式')
+      && midgetOverlaps <= 1 && sweepBad <= 2;
+  })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
 };
