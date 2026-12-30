@@ -1238,13 +1238,129 @@ try {
   const phTexts = [];
   const phCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'middle',
     save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
-    fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+    fillRect() {}, strokeRect() {}, translate() {}, rotate() {}, rect() {}, arc() {}, ellipse() {},
+    setLineDash() {},
     createLinearGradient: () => ({ addColorStop() {} }),
     strokeText() {}, fillText: (t) => phTexts.push(String(t)) };
   ph.drawMap(phCtx, 900, 700, { view: { scale: 3.2, offsetX: 0, offsetY: 0 }, selectedId: 'arizona' });
   check('真珠湾マップ: 描画で飛行場・戦艦列・縮尺ラベルが出る',
     ['エワ飛行場', 'ヒッカム飛行場', 'ホイーラー飛行場', 'バトルシップ・ロウ', 'アリゾナ', '2海里']
       .every((t) => phTexts.includes(t)), phTexts.join(','));
+  // マップ品質ステップ2（2026-12-30）: 飛行場・施設描画の精密化と粗い状態反映
+  check('真珠湾ステップ2: 機影は模式数で状態は粗い段階へ丸められ真値が渡らない', (() => {
+    const layouts = ph.AIRFIELD_LAYOUTS;
+    const schematic = layouts.wheeler.rows * layouts.wheeler.cols === 36
+      && layouts.hickam.rows * layouts.hickam.cols === 24
+      && layouts.ford_island_nas.rows * layouts.ford_island_nas.cols === 21
+      && layouts.ewa.rows * layouts.ewa.cols === 12;
+    // 撃破10機（139機中）でも焼けた割合は1/8刻み、弾痕・炎上は0〜3個
+    const coarse = ph.coarseAirfieldState(
+      { initialParked: 139, parked: 129, destroyed: 10, damagedAircraft: 0, runwayDamage: 40 });
+    const intact = ph.coarseAirfieldState(
+      { initialParked: 139, parked: 139, destroyed: 0, damagedAircraft: 0, runwayDamage: 0 });
+    const wrecked = ph.coarseAirfieldState(
+      { initialParked: 49, parked: 0, destroyed: 49, damagedAircraft: 0, runwayDamage: 100 });
+    const fac = ph.coarseFacilityState({ damage: 30, maxHp: 100 });
+    const facIntact = ph.coarseFacilityState({ damage: 0, maxHp: 100 });
+    return schematic
+      && coarse.burnedRatio === 0.125 && coarse.craters === 2
+      && ph.coarseAirfieldState({ initialParked: 139, destroyed: 1 }).burnedRatio === 0.125
+      && ph.coarseAirfieldState({ initialParked: 100, damagedAircraft: 30 }).damagedRatio === 0.25
+      && ph.coarseAirfieldState({ initialParked: 100, scrambled: 30 }).airborneRatio === 0.25
+      && intact.burnedRatio === 0 && intact.craters === 0
+      && wrecked.burnedRatio === 1 && wrecked.craters === 3
+      && fac.burning === 2 && facIntact.burning === 0
+      && ph.coarseAirfieldState(null).burnedRatio === 0
+      && ph.coarseFacilityState(null).burning === 0;
+  })());
+  check('真珠湾ステップ2: LOD各段階と状態反映ありで描画が例外なく回る', (() => {
+    const counts = { arc: 0, ellipse: 0, rect: 0 };
+    const ctx2 = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left',
+      textBaseline: 'middle', save() {}, restore() {}, beginPath() {}, closePath() {},
+      moveTo() {}, lineTo() {}, stroke() {}, fill() {}, fillRect() {}, strokeRect() {},
+      translate() {}, rotate() {}, setLineDash() {},
+      rect() { counts.rect++; }, arc() { counts.arc++; }, ellipse() { counts.ellipse++; },
+      createLinearGradient: () => ({ addColorStop() {} }), strokeText() {}, fillText() {} };
+    const states = {
+      airfieldStates: { wheeler: { burnedRatio: 0.5, craters: 3 },
+        ford_island_nas: { burnedRatio: 0.25, craters: 1 } },
+      facilityStates: { oil_storage: { burning: 3 } }
+    };
+    // 簡略（初期表示相当）・中・細部（戦艦列へ拡大相当）と状態なし
+    for (const scale of [1.45, 3.2, 9]) {
+      ph.drawMap(ctx2, 390, 354, { view: { scale, offsetX: 0, offsetY: 0 }, ...states });
+    }
+    ph.drawMap(ctx2, 390, 354, { view: ph.initialView(390, 354, 'air') });
+    ph.drawMap(ctx2, 390, 354, { view: ph.initialView(390, 354, 'midget'),
+      selectedId: 'oil_storage', ...states });
+    // タンク円・弾痕／煙の楕円・駐機場等の矩形が実際に描かれている
+    return counts.arc > 20 && counts.ellipse > 5 && counts.rect > 20;
+  })());
+  // ステップ2監査回帰（2026-12-30）: 幾何の四隅・LOD細部・全施設炎上・当たり判定
+  check('真珠湾ステップ2監査: 斜路は水面へ届き建物・防油堤の四隅が陸側、副滑走路と実寸滑走路', (() => {
+    const COS = Math.cos(21.41 * Math.PI / 180);
+    const local = (lat, lon, hdg, x, y) => {
+      const r = (hdg * Math.PI) / 180;
+      const e = x * Math.sin(r) + y * Math.cos(r);
+      const n = x * Math.cos(r) - y * Math.sin(r);
+      return [lat + n / 60, lon + e / (60 * COS)];
+    };
+    const rectLand = (lat, lon, hdg, cx, cy, w, h) => [[cx - w / 2, cy - h / 2],
+      [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]]
+      .every(([x, y]) => { const [la, lo] = local(lat, lon, hdg, x, y); return ph.isLand(la, lo); });
+    const ford = ph.AIRFIELDS.find((a) => a.id === 'ford_island_nas');
+    const rampsReachWater = [0.02, 0.08, 0.14].every((cy) => {
+      const [la, lo] = local(ford.lat, ford.lon, 40, -0.68, cy + 0.02);
+      return !ph.isLand(la, lo);
+    });
+    const sub = ph.FACILITIES.find((f) => f.id === 'submarine_base_facility');
+    const subBuildingsLand = [[0.05, -0.06], [0.09, -0.01], [0.09, 0.02]].every(([dx, dy]) => {
+      const [la, lo] = local(sub.lat, sub.lon, 35, dx, dy);
+      return rectLand(la, lo, 35, 0, 0, 0.11, 0.04);
+    });
+    const oil = ph.FACILITIES.find((f) => f.id === 'oil_storage');
+    const bermLand = rectLand(oil.lat, oil.lon, 80, 0.03, 0.03, 0.25, 0.17);
+    const runwaysLand = ph.AIRFIELDS.every((af) => [-af.runwayNm / 2, af.runwayNm / 2]
+      .every((d) => { const [la, lo] = local(af.lat, af.lon, af.runwayHeadingDeg, d, 0);
+        return ph.isLand(la, lo); }));
+    const hickam = ph.AIRFIELDS.find((a) => a.id === 'hickam');
+    return rampsReachWater && subBuildingsLand && bermLand && runwaysLand
+      && hickam.runwayNm === 1.16 && ford.runwayNm === 0.89
+      && ph.AIRFIELD_LAYOUTS.wheeler.extraRunways.length === 2
+      && ph.AIRFIELD_LAYOUTS.ewa.extraRunways.length === 1;
+  })());
+  check('真珠湾ステップ2監査: LOD細部が増え全施設の炎上が描かれ駐機場をクリックできる', (() => {
+    const drawCounts = (scale, states) => {
+      const counts = { arc: 0, ellipse: 0, rect: 0, fillRect: 0 };
+      const ctx3 = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left',
+        textBaseline: 'middle', save() {}, restore() {}, beginPath() {}, closePath() {},
+        moveTo() {}, lineTo() {}, stroke() {}, fill() {}, strokeRect() {},
+        fillRect() { counts.fillRect++; }, translate() {}, rotate() {}, setLineDash() {},
+        rect() { counts.rect++; }, arc() { counts.arc++; }, ellipse() { counts.ellipse++; },
+        createLinearGradient: () => ({ addColorStop() {} }), strokeText() {}, fillText() {} };
+      ph.drawMap(ctx3, 390, 354, { view: { scale, offsetX: 0, offsetY: 0 }, ...states });
+      return counts;
+    };
+    const mid = drawCounts(3.2, {});
+    const fine = drawCounts(9, {});
+    const yardBurning = drawCounts(3.2, { facilityStates: { drydock_yard: { burning: 3 } } });
+    const subBurning = drawCounts(3.2,
+      { facilityStates: { submarine_base_facility: { burning: 3 } } });
+    // 駐機場中心のクリック（拡大時）で飛行場が拾える
+    const wheeler = ph.AIRFIELDS.find((a) => a.id === 'wheeler');
+    const COS = Math.cos(21.41 * Math.PI / 180);
+    const rad = (68 * Math.PI) / 180;
+    const east = -0.135 * Math.cos(rad); const north = 0.135 * Math.sin(rad);
+    const apronLat = wheeler.lat + north / 60;
+    const apronLon = wheeler.lon + east / (60 * COS);
+    const view0 = { scale: 9, offsetX: 0, offsetY: 0 };
+    const p0 = ph.geoToPixel(apronLat, apronLon, 900, 700, view0);
+    const view = { scale: 9, offsetX: 450 - p0.x, offsetY: 350 - p0.y };
+    const p = ph.geoToPixel(apronLat, apronLon, 900, 700, view);
+    return fine.arc + fine.fillRect > mid.arc + mid.fillRect
+      && yardBurning.ellipse > mid.ellipse && subBurning.ellipse > mid.ellipse
+      && ph.featureAtPixel(p.x, p.y, 900, 700, view, 20)?.id === 'wheeler';
+  })());
   // 監査回帰（2026-12-30）: エワ実位置・艦首方位・第2波進入・当たり判定の境界
   const ewa = ph.AIRFIELDS.find((a) => a.id === 'ewa');
   const wheeler = ph.AIRFIELDS.find((a) => a.id === 'wheeler');
@@ -1259,9 +1375,12 @@ try {
     && ph.SCENARIO.waves[0].torpedoAircraft === 40
     && ph.SCENARIO.waves[0].aircraft + ph.SCENARIO.waves[1].aircraft === 350
     && mooring.vestal.torpedoReachable === true);
-  check('真珠湾マップ監査: 当たり判定は半径0で正確な中心だけ拾い、NaN倍率でも投影が有限',
+  // ステップ2監査で駐機場の描画範囲まで判定を広げたため、半径0でも
+  // 駐機場内（中心から5px）は拾い、描画範囲の外は拾わない
+  check('真珠湾マップ監査: 当たり判定は半径0で描画範囲内だけ拾い、NaN倍率でも投影が有限',
     ph.featureAtPixel(px.x, px.y, 900, 700, view, 0)?.id === 'ford_island_nas'
-    && ph.featureAtPixel(px.x + 5, px.y, 900, 700, view, 0) === null
+    && ph.featureAtPixel(px.x + 5, px.y, 900, 700, view, 0)?.id === 'ford_island_nas'
+    && ph.featureAtPixel(px.x, px.y - 60, 900, 700, view, 0) === null
     && Number.isFinite(ph.geoToPixel(ford.lat, ford.lon, 900, 700, { scale: NaN }).x));
   // 次段階（2026-12-30）: 5分ターン換算・中隊行動・係留艦個別目標・即応度
   const phs = globalThis.SolomonPearlHarborScenario;

@@ -187,9 +187,12 @@
   }
 
   const AIRFIELDS = Object.freeze([
-    { id: 'ewa', name: 'エワ飛行場', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 90, runwayNm: 0.9, labelPriority: 1 },
-    { id: 'ford_island_nas', name: 'フォード島海軍航空基地', service: 'USN', lat: 21.366, lon: -157.962, runwayHeadingDeg: 40, runwayNm: 0.65, labelPriority: 1 },
-    { id: 'hickam', name: 'ヒッカム飛行場', service: 'USAAC', lat: 21.318, lon: -157.922, runwayHeadingDeg: 60, runwayNm: 0.9, labelPriority: 1 },
+    // 滑走路長は1941年時点の実寸寄り（監査2026-12-30: ヒッカム主滑走路
+    // 7,048ft≒1.16nm、フォード島5,400ft≒0.89nm。ヒッカム中心は主滑走路の
+    // 両端が陸側に収まるよう北東へ0.13nm寄せた）。
+    { id: 'ewa', name: 'エワ飛行場', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 55, runwayNm: 0.82, labelPriority: 1 },
+    { id: 'ford_island_nas', name: 'フォード島海軍航空基地', service: 'USN', lat: 21.366, lon: -157.962, runwayHeadingDeg: 40, runwayNm: 0.89, labelPriority: 1 },
+    { id: 'hickam', name: 'ヒッカム飛行場', service: 'USAAC', lat: 21.319, lon: -157.920, runwayHeadingDeg: 60, runwayNm: 1.16, labelPriority: 1 },
     { id: 'wheeler', name: 'ホイーラー飛行場', service: 'USAAC', lat: 21.483, lon: -158.039, runwayHeadingDeg: 68, runwayNm: 0.95, labelPriority: 1 }
   ].map((a) => Object.freeze(a)));
 
@@ -232,6 +235,60 @@
     { id: 'drydock_yard', name: '乾ドック・海軍工廠', kind: 'facility', lat: 21.3490, lon: -157.9362, labelPriority: 2 },
     { id: 'submarine_base_facility', name: '潜水艦基地', kind: 'facility', lat: 21.3580, lon: -157.9280, labelPriority: 3 }
   ].map((f) => Object.freeze(f)));
+
+  // 飛行場・施設の描画レイアウト（ステップ2・2026-12-30精密化）。
+  // 駐機場・格納庫・建物群は飛行場ごとの性格を示す模式配置で、実在の
+  // 建物配置図の再現ではない。機影は模式数（実機数と1対1ではない）。
+  // apronSide: 滑走路方位の右側が+1、左側が-1。
+  // 機影模式数は実機数の相対比に寄せた（監査2026-12-30: ホイーラー139→36、
+  // ヒッカム63→24、フォード島70→21、エワ49→12。LOD簡略でも相対差が残る）。
+  // extraRunwaysは1941年の複数滑走路（ホイーラー三角形・エワX字）の描画のみ。
+  // ヒッカムの三角形は海岸線の東ずれで副滑走路が水上に出るため未描画（残課題）。
+  const AIRFIELD_LAYOUTS = Object.freeze({
+    wheeler: Object.freeze({ apronSide: -1, hangars: 5, rows: 3, cols: 12, planeScale: 1, barracks: true,
+      extraRunways: Object.freeze([{ headingDeg: 8, lengthNm: 0.8, cx: 0, cy: -0.08 },
+        { headingDeg: 128, lengthNm: 0.8, cx: 0, cy: -0.08 }]) }),
+    hickam: Object.freeze({ apronSide: -1, hangars: 5, rows: 3, cols: 8, planeScale: 1.25, barracks: true }),
+    ewa: Object.freeze({ apronSide: 1, hangars: 3, rows: 2, cols: 6, planeScale: 0.9, barracks: false,
+      extraRunways: Object.freeze([{ headingDeg: 125, lengthNm: 0.75, cx: 0, cy: 0 }]) }),
+    // フォード島の水上機施設は島南西半分に集中（駐機場を短く南西へ寄せる）
+    ford_island_nas: Object.freeze({ apronSide: 1, hangars: 4, rows: 3, cols: 7, planeScale: 1.2,
+      barracks: false, apronCx: -0.13, apronWScale: 0.72 })
+  });
+  // 状態反映は真値漏れ防止のため粗い段階だけを地図へ渡す（日本側から
+  // 米軍の正確な残存機数・損傷値が読めない形）。割合は1/8刻み（監査2026-12-30:
+  // 1/4刻みでは1機の損傷でも1/4焼けたように見えたため細分。真値は読めない）、
+  // 弾痕・炎上は0〜3個へ丸める。
+  const coarseRatio = (ratio) => {
+    if (!Number.isFinite(ratio) || ratio <= 0) return 0;
+    if (ratio >= 0.9375) return 1;
+    return Math.max(0.125, Math.round(ratio * 8) / 8);
+  };
+  const coarseCount3 = (ratio) => {
+    if (!Number.isFinite(ratio) || ratio <= 0) return 0;
+    return ratio < 0.25 ? 1 : ratio < 0.6 ? 2 : 3;
+  };
+  function coarseAirfieldState(field) {
+    if (!field) return { burnedRatio: 0, damagedRatio: 0, airborneRatio: 0, craters: 0 };
+    const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+    const initial = num(field.initialParked)
+      || (num(field.parked) + num(field.destroyed) + num(field.damagedAircraft)
+        + num(field.scrambled));
+    const ratio = (v) => (initial > 0 ? num(v) / initial : 0);
+    return {
+      // 破壊（焼けた機影）と損傷（灰色の機影・煙なし）と発進（機影が減る）を分ける
+      burnedRatio: coarseRatio(ratio(field.destroyed)),
+      damagedRatio: coarseRatio(ratio(field.damagedAircraft)),
+      airborneRatio: coarseRatio(ratio(field.scrambled)),
+      craters: coarseCount3((Number.isFinite(field.runwayDamage) ? field.runwayDamage : 0) / 100)
+    };
+  }
+  function coarseFacilityState(facility) {
+    if (!facility) return { burning: 0 };
+    const ratio = Number.isFinite(facility.maxHp) && facility.maxHp > 0
+      ? (Number.isFinite(facility.damage) ? facility.damage : 0) / facility.maxHp : 0;
+    return { burning: coarseCount3(ratio) };
+  }
 
   // マップ外の飛行場目標（実座標は表示範囲外。地図には方向ラベルだけ出す）。
   // カネオヘはPBY 36機、ベローズ・ハレイワはホイーラーからの派遣分。
@@ -368,9 +425,34 @@
       let d = Math.hypot(p.x - x, p.y - y);
       if (a.anchorKind === 'mooring') {
         d = segmentDistancePx(x, y, p.x, p.y, a.headingDeg, clamp(0.14 * p.pxPerNm, 9, 30) / 2);
-      } else if (a.anchorKind === 'airfield') {
-        d = segmentDistancePx(x, y, p.x, p.y, a.runwayHeadingDeg,
-          Math.max(7, (a.runwayNm * p.pxPerNm) / 2));
+      } else if (a.anchorKind === 'airfield' || a.anchorKind === 'facility') {
+        // 描画が広がった分、駐機場・施設の描画範囲も拾えるようにする
+        // （監査2026-12-30。アンカー・戦闘解決は不変）
+        const heading = a.anchorKind === 'airfield' ? a.runwayHeadingDeg
+          : (a.id === 'submarine_base_facility' ? 35 : 80);
+        const geo = pixelToGeo(x, y, w, h, view);
+        const east = (geo.lon - a.lon) * 60 * COS_CENTER_LAT;
+        const north = (geo.lat - a.lat) * 60;
+        const rad = (heading * Math.PI) / 180;
+        const lx = east * Math.sin(rad) + north * Math.cos(rad);
+        const ly = east * Math.cos(rad) - north * Math.sin(rad);
+        const rectDist = (cx, cy, rw, rh) => Math.hypot(
+          Math.max(0, Math.abs(lx - cx) - rw / 2),
+          Math.max(0, Math.abs(ly - cy) - rh / 2)) * p.pxPerNm;
+        if (a.anchorKind === 'airfield') {
+          const layout = AIRFIELD_LAYOUTS[a.id] || {};
+          const apronW = Math.min(a.runwayNm, 0.95) * 0.82 * (layout.apronWScale || 1);
+          const apronH = a.id === 'ford_island_nas' ? 0.13 : 0.16;
+          d = Math.min(
+            segmentDistancePx(x, y, p.x, p.y, a.runwayHeadingDeg,
+              Math.max(7, (a.runwayNm * p.pxPerNm) / 2)),
+            rectDist(layout.apronCx || 0,
+              (layout.apronSide || 1) * (0.055 + apronH / 2), apronW, apronH + 0.11));
+        } else {
+          const bounds = a.id === 'oil_storage' ? [0.03, 0.03, 0.25, 0.17]
+            : a.id === 'drydock_yard' ? [0, 0.08, 0.45, 0.3] : [-0.01, 0, 0.32, 0.38];
+          d = Math.min(d, rectDist(bounds[0], bounds[1], bounds[2], bounds[3]));
+        }
       }
       if (d <= radius && (!best || rank(a) < rank(best)
         || (rank(a) === rank(best) && d < best.distancePx))) {
@@ -399,7 +481,402 @@
     ctx.fillText(text, x, y);
     ctx.restore();
   }
-  // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId}
+  // 局所座標（x=方位方向、y=方位の右側、海里）→緯度経度
+  function localGeo(lat, lon, headingDeg, xNm, yNm) {
+    const rad = (headingDeg * Math.PI) / 180;
+    const east = xNm * Math.sin(rad) + yNm * Math.cos(rad);
+    const north = xNm * Math.cos(rad) - yNm * Math.sin(rad);
+    return [lat + north / 60, lon + east / (60 * COS_CENTER_LAT)];
+  }
+  // 局所矩形（中心cx,cy・幅wNm・高さhNm）を地理座標経由で描く（施設用）
+  function localRect(ctx, w, h, view, lat, lon, headingDeg, cx, cy, wNm, hNm, fill, stroke) {
+    ctx.beginPath();
+    [[-wNm / 2, -hNm / 2], [wNm / 2, -hNm / 2], [wNm / 2, hNm / 2], [-wNm / 2, hNm / 2]]
+      .forEach(([dx, dy], i) => {
+        const [gLat, gLon] = localGeo(lat, lon, headingDeg, cx + dx, cy + dy);
+        const p = geoToPixel(gLat, gLon, w, h, view);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.8; ctx.stroke(); }
+  }
+  const lodDetail = (pxPerNm) => (pxPerNm >= 70 ? 2 : pxPerNm >= 28 ? 1 : 0);
+
+  // 状態値の正規化（Infinityは最大側へ倒す。描画側でも粗化を強制し、
+  // 生の割合が渡されても1/8刻みより細かく読めない形にする。監査2026-12-30）
+  const clampState = (v, lo, hi) => (Number.isFinite(v)
+    ? Math.max(lo, Math.min(hi, v)) : (v > 0 ? hi : lo));
+  const coarseDrawRatio = (v) => coarseRatio(clampState(v, 0, 1));
+  // count個をtotal個へ均等に散らす決定的配分（先頭行への集中を避ける）
+  const spreadPick = (idx, count, total) => count > 0 && total > 0
+    && Math.floor(((idx + 1) * count) / total) > Math.floor((idx * count) / total);
+
+  // 飛行場描画（ステップ2）: 駐機場・誘導路・滑走路・格納庫・兵舎・
+  // 密集駐機の機影・水上機斜路。stateは粗い段階のみ。
+  function drawAirfield(ctx, w, h, view, af, opts) {
+    const p = geoToPixel(af.lat, af.lon, w, h, view);
+    const px = p.pxPerNm;
+    const detail = lodDetail(px);
+    const layout = AIRFIELD_LAYOUTS[af.id]
+      || { apronSide: 1, hangars: 2, rows: 2, cols: 8, planeScale: 1, barracks: false };
+    const side = layout.apronSide;
+    const rn = af.runwayNm;
+    const apronCx = layout.apronCx || 0;
+    const apronW = Math.min(rn, 0.95) * 0.82 * (layout.apronWScale || 1);
+    const apronH = af.id === 'ford_island_nas' ? 0.13 : 0.16;
+    const state = (opts.airfieldStates && opts.airfieldStates[af.id]) || {};
+    const burnedRatio = coarseDrawRatio(state.burnedRatio);
+    const damagedRatio = coarseDrawRatio(state.damagedRatio);
+    const airborneRatio = coarseDrawRatio(state.airborneRatio);
+    const craters = Math.round(clampState(state.craters, 0, 3));
+    const rad = ((af.runwayHeadingDeg - 90) * Math.PI) / 180;
+    const smoke = [];
+    // 副滑走路（ホイーラー三角形・エワX字。描画のみ）
+    if (layout.extraRunways) {
+      ctx.save();
+      ctx.strokeStyle = '#3d454e';
+      ctx.lineCap = 'butt';
+      for (const extra of layout.extraRunways) {
+        const [cLat, cLon] = localGeo(af.lat, af.lon, af.runwayHeadingDeg, extra.cx, extra.cy);
+        const [aLat, aLon] = localGeo(cLat, cLon, extra.headingDeg, -extra.lengthNm / 2, 0);
+        const [bLat, bLon] = localGeo(cLat, cLon, extra.headingDeg, extra.lengthNm / 2, 0);
+        const pa = geoToPixel(aLat, aLon, w, h, view);
+        const pb = geoToPixel(bLat, bLon, w, h, view);
+        ctx.lineWidth = clamp(0.032 * px, 2.5, 12);
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(p.x, p.y); ctx.rotate(rad);
+    const rectNm = (cx, cy, wNm, hNm, fill, stroke) => {
+      ctx.beginPath();
+      ctx.rect((cx - wNm / 2) * px, (cy - hNm / 2) * px, wNm * px, hNm * px);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.8; ctx.stroke(); }
+    };
+    // 駐機場（コンクリート）
+    rectNm(apronCx, side * (0.055 + apronH / 2), apronW, apronH,
+      'rgba(122,134,140,0.85)',
+      opts.selectedId === af.id ? '#ffd166' : 'rgba(30,40,46,0.65)');
+    if (detail >= 2) {
+      // 細部: 駐機場の区画線
+      ctx.save();
+      ctx.strokeStyle = 'rgba(220,228,236,0.55)'; ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const cx = apronCx - apronW / 2 + (apronW * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(cx * px, side * 0.06 * px);
+        ctx.lineTo(cx * px, side * (0.05 + apronH) * px);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // 平行誘導路＋連絡誘導路
+    if (detail >= 1) {
+      rectNm(apronCx, side * 0.045, apronW * 1.05, 0.018, 'rgba(96,108,112,0.9)');
+      for (const cx of [-apronW * 0.32, 0, apronW * 0.32]) {
+        rectNm(apronCx + cx, side * 0.028, 0.016, 0.055, 'rgba(96,108,112,0.9)');
+      }
+    }
+    // 滑走路（舗装＋中心線＋滑走路端標示）。幅は初期表示で読めるよう誇張し上限を設ける
+    const halfPx = Math.max(7, (rn * px) / 2);
+    const rwWidth = clamp(0.038 * px, 2.5, 15);
+    ctx.fillStyle = '#343c44';
+    ctx.fillRect(-halfPx, -rwWidth / 2, halfPx * 2, rwWidth);
+    ctx.strokeStyle = opts.selectedId === af.id ? '#ffd166' : 'rgba(10,20,30,0.8)';
+    ctx.lineWidth = opts.selectedId === af.id ? 1.6 : 0.8;
+    ctx.strokeRect(-halfPx, -rwWidth / 2, halfPx * 2, rwWidth);
+    ctx.save();
+    ctx.strokeStyle = opts.selectedId === af.id ? '#ffd166' : '#d7dee6';
+    ctx.lineWidth = Math.max(1, rwWidth * 0.14);
+    if (detail >= 1 && ctx.setLineDash) ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(-halfPx, 0); ctx.lineTo(halfPx, 0); ctx.stroke();
+    ctx.restore();
+    if (detail >= 1) {
+      ctx.fillStyle = '#ebf0f5';
+      for (const ex of [-rn / 2 + 0.02, rn / 2 - 0.02]) {
+        for (const off of [-0.012, 0, 0.012]) {
+          ctx.fillRect((ex - 0.015) * px, off * px - Math.max(0.7, rwWidth * 0.08),
+            0.03 * px, Math.max(1.4, rwWidth * 0.16));
+        }
+      }
+    }
+    // 格納庫列（駐機場の奥側、屋根線付き）
+    const hangarW = (apronW * 0.72) / layout.hangars;
+    for (let i = 0; i < layout.hangars; i++) {
+      const cx = apronCx - apronW * 0.36 + hangarW * (i + 0.5);
+      const cy = side * (0.055 + apronH - 0.028);
+      rectNm(cx, cy, hangarW * 0.82, 0.05, 'rgba(146,102,84,0.94)', 'rgba(40,30,24,0.85)');
+      ctx.strokeStyle = '#ac8068';
+      ctx.lineWidth = Math.max(1, 0.008 * px);
+      ctx.beginPath();
+      ctx.moveTo((cx - hangarW * 0.41) * px, cy * px);
+      ctx.lineTo((cx + hangarW * 0.41) * px, cy * px);
+      ctx.stroke();
+      if (detail >= 2) {
+        // 細部: 格納庫の扉の分割線
+        ctx.beginPath();
+        ctx.moveTo(cx * px, (cy - side * 0.025) * px);
+        ctx.lineTo(cx * px, (cy + side * 0.025) * px);
+        ctx.stroke();
+      }
+    }
+    // 兵舎（ホイーラー・ヒッカム。史実は単一の大建造物）
+    if (layout.barracks && detail >= 1) {
+      rectNm(apronCx, side * (0.055 + apronH + 0.028), apronW * 0.62, 0.03,
+        'rgba(150,112,92,0.88)', 'rgba(40,30,24,0.8)');
+      if (detail >= 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(40,30,24,0.7)'; ctx.lineWidth = 1;
+        for (let i = 1; i < 6; i++) {
+          const cx = apronCx - apronW * 0.31 + (apronW * 0.62 * i) / 6;
+          ctx.beginPath();
+          ctx.moveTo(cx * px, side * (0.055 + apronH + 0.013) * px);
+          ctx.lineTo(cx * px, side * (0.055 + apronH + 0.043) * px);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    // 密集駐機の機影列（模式数。破壊・損傷・発進を粗く・均等に散らして反映）
+    let rows = layout.rows; let cols = layout.cols;
+    if (detail === 0) { rows = Math.max(1, rows - 1); cols = Math.max(3, Math.floor(cols / 2)); }
+    const total = rows * cols;
+    const kinds = new Array(total).fill('ok');
+    const assign = (count, kind) => {
+      const free = kinds.map((k, i) => (k === 'ok' ? i : -1)).filter((i) => i >= 0);
+      free.forEach((pos, i) => { if (spreadPick(i, count, free.length)) kinds[pos] = kind; });
+    };
+    assign(Math.round(total * airborneRatio), 'airborne');
+    assign(Math.round(total * burnedRatio), 'burned');
+    assign(Math.round(total * damagedRatio), 'damaged');
+    // 最小サイズは初期表示で駐機場を越えない値（監査2026-12-30）
+    const planeSize = clamp(0.02 * px, 1.4, 9) * layout.planeScale;
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const kind = kinds[idx++];
+        if (kind === 'airborne') continue;
+        const cx = apronCx - apronW * 0.4
+          + (cols > 1 ? (apronW * 0.8 * c) / (cols - 1) : apronW * 0.4);
+        const cy = side * (0.085 + r * 0.038);
+        const x = cx * px; const y = cy * px;
+        const s = planeSize;
+        // 上面シルエット（機首は方位の右側。主翼・尾翼・胴体）
+        ctx.fillStyle = kind === 'burned' ? '#282c30'
+          : kind === 'damaged' ? '#9a8a6a' : '#d8e2ec';
+        const poly = (pts) => {
+          ctx.beginPath();
+          pts.forEach(([u, v], i) => {
+            if (i === 0) ctx.moveTo(x + v, y + u); else ctx.lineTo(x + v, y + u);
+          });
+          ctx.closePath(); ctx.fill();
+        };
+        poly([[s * 0.18, -s], [s * 0.42, -s], [s * 0.42, s], [s * 0.18, s]]);
+        poly([[-s * 0.85, -s * 0.42], [-s * 0.62, -s * 0.42], [-s * 0.62, s * 0.42], [-s * 0.85, s * 0.42]]);
+        poly([[s, 0], [s * 0.2, s * 0.2], [-s * 0.9, s * 0.14], [-s * 0.9, -s * 0.14], [s * 0.2, -s * 0.2]]);
+        if (kind === 'burned' && detail >= 1) {
+          smoke.push([p.x + x * Math.cos(rad) - y * Math.sin(rad),
+            p.y + x * Math.sin(rad) + y * Math.cos(rad)]);
+        }
+      }
+    }
+    // 滑走路の弾痕（粗い個数のみ）
+    const craterPos = [[-0.3, 0], [0.05, 0.01], [0.32, -0.01]];
+    for (let i = 0; i < craters; i++) {
+      const [fx, fy] = craterPos[i];
+      const r = Math.max(2.5, 0.02 * px);
+      ctx.beginPath();
+      ctx.ellipse(fx * rn * px, fy * px, r, r * 0.6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(25,25,28,0.92)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(200,180,150,0.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+    }
+    // フォード島の水上機斜路（島南端から南西の水面へ。監査2026-12-30で
+    // 水面に届く向き・長さへ是正。東岸はバトルシップ・ロウのため出さない）
+    if (af.id === 'ford_island_nas' && detail >= 1) {
+      ctx.strokeStyle = 'rgba(150,162,168,0.95)';
+      ctx.lineWidth = Math.max(2, 0.02 * px);
+      for (const cy of [0.02, 0.08, 0.14]) {
+        ctx.beginPath();
+        ctx.moveTo(-0.32 * px, cy * px);
+        ctx.lineTo(-0.68 * px, (cy + 0.02) * px);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    // 炎・煙は画面の上方向へ（回転の影響を受けない）
+    for (const [x, y] of smoke) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,140,60,0.88)'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + 1, y - 12, 5.5, 7.5, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(55,55,60,0.66)'; ctx.fill();
+      ctx.restore();
+    }
+    if (opts.showLabels !== false) drawLabel(ctx, af.name, p.x, p.y - 13, '#ffe9a8', 11);
+  }
+
+  // 施設描画（ステップ2）: 燃料タンク群・乾ドック／工廠・潜水艦基地。
+  // stateは粗い炎上基数のみ（facilityStates[id].burning、全3施設）。
+  // phase='base'は構造物（係留艦より前に描き、艦を隠さない）、
+  // phase='overlay'は選択枠・ラベル（係留艦より後）。
+  function drawFacilities(ctx, w, h, view, opts, phase) {
+    const byId = Object.fromEntries(FACILITIES.map((f) => [f.id, f]));
+    const anchorPx = geoToPixel(byId.oil_storage.lat, byId.oil_storage.lon, w, h, view);
+    const px = anchorPx.pxPerNm;
+    const detail = lodDetail(px);
+    const building = 'rgba(150,112,92,0.92)';
+    const buildingStroke = 'rgba(40,30,24,0.82)';
+    const concrete = 'rgba(150,162,168,0.92)';
+    const burningOf = (id) => Math.round(clampState(
+      opts.facilityStates && opts.facilityStates[id]
+        ? opts.facilityStates[id].burning : 0, 0, 3));
+    const flame = (x, y, radius) => {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, radius * 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,140,60,0.9)'; ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(x + radius * 0.15, y - radius * 1.4,
+        radius * 0.55, radius * 0.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(50,50,54,0.62)'; ctx.fill();
+      ctx.restore();
+    };
+    if (phase !== 'overlay') {
+      // 燃料タンク群（防油堤内の円形地上タンク列。地下燃料庫は1941年未完成で描かない。
+      // 群全体を南東へ寄せ、防油堤の四隅が陸側に収まる形にした。監査2026-12-30）
+      const oil = byId.oil_storage;
+      localRect(ctx, w, h, view, oil.lat, oil.lon, 80, 0.03, 0.03, 0.25, 0.17,
+        'rgba(120,118,96,0.6)', 'rgba(60,58,44,0.8)');
+      const cols = detail >= 1 ? 5 : 4;
+      const rows = detail >= 1 ? 3 : 2;
+      const burning = burningOf('oil_storage');
+      let k = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const [gLat, gLon] = localGeo(oil.lat, oil.lon, 80,
+            0.03 - ((cols - 1) * 0.047) / 2 + c * 0.047,
+            0.03 - ((rows - 1) * 0.047) / 2 + r * 0.047);
+          const p = geoToPixel(gLat, gLon, w, h, view);
+          // 最小半径は初期表示で防油堤を越えない値（監査2026-12-30）
+          const radius = clamp(0.021 * px, 1.6, 10);
+          ctx.save();
+          ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = '#c4ccd2'; ctx.fill();
+          ctx.strokeStyle = '#283038'; ctx.lineWidth = Math.max(1, radius * 0.18); ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x, p.y, radius * 0.55, 0, Math.PI * 2);
+          ctx.strokeStyle = '#828c94'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.restore();
+          if (spreadPick(k, burning, rows * cols)) flame(p.x, p.y, radius);
+          k++;
+        }
+      }
+      if (detail >= 2) {
+        // 細部: タンク列をつなぐ配管
+        ctx.save();
+        ctx.strokeStyle = 'rgba(90,98,104,0.9)'; ctx.lineWidth = 1.4;
+        for (let r = 0; r < rows; r++) {
+          const yOff = 0.03 - ((rows - 1) * 0.047) / 2 + r * 0.047;
+          const [aLat, aLon] = localGeo(oil.lat, oil.lon, 80, -0.064, yOff);
+          const [bLat, bLon] = localGeo(oil.lat, oil.lon, 80, 0.124, yOff);
+          const pa = geoToPixel(aLat, aLon, w, h, view);
+          const pb = geoToPixel(bLat, bLon, w, h, view);
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // 乾ドック・海軍工廠（ドックは排水済みの底面として描き、カシン／ダウンズまで
+      // 含む長さにした。1010ドック桟橋はヘレナに接する位置。監査2026-12-30）
+      const yard = byId.drydock_yard;
+      const [dockLat, dockLon] = localGeo(21.3502, -157.9398, 80, -0.03, 0);
+      localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.24, 0.055, '#5d4f3d', concrete);
+      localRect(ctx, w, h, view, 21.3537, -157.9418, 80, 0, 0, 0.2, 0.03, concrete);
+      // 建物群はドックの南側（陸側）。方位80度の右側が南になる
+      const yardBuildings = [[-0.02, 0.09, 0.16, 0.05], [0.06, 0.08, 0.1, 0.05],
+        [0.02, 0.16, 0.2, 0.05], [0.08, 0.15, 0.09, 0.045], [-0.1, 0.15, 0.1, 0.045]];
+      yardBuildings.forEach(([dx, dy, bw, bh], i) => {
+        if (detail === 0 && i > 2) return;
+        const [gLat, gLon] = localGeo(yard.lat, yard.lon, 80, dx, dy);
+        localRect(ctx, w, h, view, gLat, gLon, 80, 0, 0, bw, bh, building, buildingStroke);
+        if (detail >= 2) {
+          // 細部: 建物の窓列
+          const p = geoToPixel(gLat, gLon, w, h, view);
+          ctx.save(); ctx.fillStyle = 'rgba(240,230,200,0.85)';
+          for (let n = -1; n <= 1; n++) {
+            ctx.fillRect(p.x + n * bw * px * 0.28 - 1.5, p.y - 1.5, 3, 3);
+          }
+          ctx.restore();
+        }
+        if (spreadPick(i, burningOf('drydock_yard'), yardBuildings.length)) {
+          const p = geoToPixel(gLat, gLon, w, h, view);
+          flame(p.x, p.y, clamp(0.03 * px, 4, 12));
+        }
+      });
+      if (detail >= 1) {
+        // クレーンは工廠建物の陸側に基部を置く（監査2026-12-30）
+        ctx.save();
+        ctx.strokeStyle = '#dcc896'; ctx.lineWidth = 2;
+        for (const [dx, dy] of [[-0.02, 0.09], [0.06, 0.08]]) {
+          const [gLat, gLon] = localGeo(yard.lat, yard.lon, 80, dx, dy);
+          const p = geoToPixel(gLat, gLon, w, h, view);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.05 * px, p.y - 0.05 * px);
+          ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 0.035 * px);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // 潜水艦基地（南東入り江へ出す桟橋＋建物群。桟橋は一端が陸に接し、
+      // 建物の四隅が陸側に収まる位置へ寄せた。監査2026-12-30）
+      const sub = byId.submarine_base_facility;
+      const pierPos = [[0, 0.03], [0.02, 0.07], [0.04, 0.11]];
+      for (let i = 0; i < (detail >= 1 ? 3 : 2); i++) {
+        const [gLat, gLon] = localGeo(sub.lat, sub.lon, 35, pierPos[i][0], pierPos[i][1]);
+        localRect(ctx, w, h, view, gLat, gLon, 35, 0, 0, 0.018, 0.2,
+          concrete, 'rgba(30,40,46,0.7)');
+        if (detail >= 2) {
+          // 細部: 桟橋先端の係船柱
+          const [tLat, tLon] = localGeo(sub.lat, sub.lon, 35,
+            pierPos[i][0], pierPos[i][1] + 0.09);
+          const p = geoToPixel(tLat, tLon, w, h, view);
+          ctx.save();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#283038'; ctx.fill();
+          ctx.restore();
+        }
+      }
+      const subBuildings = [[0.05, -0.06], [0.09, -0.01], [0.09, 0.02]];
+      subBuildings.forEach(([dx, dy], i) => {
+        const [gLat, gLon] = localGeo(sub.lat, sub.lon, 35, dx, dy);
+        localRect(ctx, w, h, view, gLat, gLon, 35, 0, 0, 0.11, 0.04, building, buildingStroke);
+        if (spreadPick(i, burningOf('submarine_base_facility'), subBuildings.length)) {
+          const p = geoToPixel(gLat, gLon, w, h, view);
+          flame(p.x, p.y, clamp(0.03 * px, 4, 12));
+        }
+      });
+    }
+    if (phase === 'overlay' || phase === undefined) {
+      // 選択ハイライトとラベル（施設ラベルの整理はステップ3）
+      for (const f of FACILITIES) {
+        const p = geoToPixel(f.lat, f.lon, w, h, view);
+        if (opts.selectedId === f.id) {
+          ctx.save();
+          ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
+          const selW = clamp(0.3 * px, 28, 96);
+          const selH = clamp(0.22 * px, 22, 72);
+          ctx.strokeRect(p.x - selW / 2, p.y - selH / 2, selW, selH);
+          ctx.restore();
+        }
+        if (opts.showLabels !== false && p.pxPerNm >= 55) {
+          drawLabel(ctx, f.name, p.x + 9, p.y, '#ffe9a8', 10, 'left');
+        }
+      }
+    }
+  }
+
+  // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId,
+  //   airfieldStates, facilityStates}（状態は粗い段階のみ）
   function drawMap(ctx, w, h, options) {
     if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
     const opts = options || {};
@@ -441,20 +918,10 @@
       ctx.stroke();
     }
     ctx.restore();
-    // 飛行場（滑走路）
-    for (const af of AIRFIELDS) {
-      const p = geoToPixel(af.lat, af.lon, w, h, view);
-      const half = Math.max(7, (af.runwayNm * p.pxPerNm) / 2);
-      const rad = ((af.runwayHeadingDeg - 90) * Math.PI) / 180;
-      ctx.save();
-      ctx.translate(p.x, p.y); ctx.rotate(rad);
-      ctx.fillStyle = opts.selectedId === af.id ? '#ffd166' : '#d7dee6';
-      ctx.fillRect(-half, -2.2, half * 2, 4.4);
-      ctx.strokeStyle = 'rgba(10,20,30,0.8)'; ctx.lineWidth = 0.8;
-      ctx.strokeRect(-half, -2.2, half * 2, 4.4);
-      ctx.restore();
-      if (opts.showLabels !== false) drawLabel(ctx, af.name, p.x, p.y - 13, '#ffe9a8', 11);
-    }
+    // 飛行場（ステップ2: 駐機場・誘導路・格納庫・密集駐機まで描く）
+    for (const af of AIRFIELDS) drawAirfield(ctx, w, h, view, af, opts);
+    // 施設の構造物は係留艦より前に描く（ドック底面が艦を隠さない。監査2026-12-30）
+    drawFacilities(ctx, w, h, view, opts, 'base');
     // 係留艦（艦影は簡略シルエット。内側艦は淡く、外側・単独は濃く）
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
@@ -481,19 +948,8 @@
         }
       }
     }
-    // 施設目標（燃料タンク群・工廠・潜水艦基地）
-    for (const f of FACILITIES) {
-      const p = geoToPixel(f.lat, f.lon, w, h, view);
-      ctx.save();
-      ctx.fillStyle = opts.selectedId === f.id ? '#ffd166' : '#c9a86a';
-      ctx.strokeStyle = 'rgba(8,20,34,0.9)'; ctx.lineWidth = 0.8;
-      ctx.fillRect(p.x - 5, p.y - 4, 10, 8);
-      ctx.strokeRect(p.x - 5, p.y - 4, 10, 8);
-      ctx.restore();
-      if (opts.showLabels !== false && p.pxPerNm >= 55) {
-        drawLabel(ctx, f.name, p.x + 9, p.y, '#ffe9a8', 10, 'left');
-      }
-    }
+    // 施設の選択枠・ラベルは係留艦より後
+    drawFacilities(ctx, w, h, view, opts, 'overlay');
     // マップ外目標の方向ラベル（カネオヘ等は範囲外のため端に示す）
     if (opts.showLabels !== false) {
       drawLabel(ctx, 'カネオヘ・ベローズ（マップ外）→', w - 8, 52, '#ffe9a8', 10, 'right');
@@ -560,7 +1016,8 @@
   global.SolomonPearlHarborMap = Object.freeze({
     BOUNDS, CENTER, SCENARIO, COASTLINE, LAND_POLYGON, FORD_ISLAND, FORD_POLYGON,
     ISLANDS, ISLAND_POLYGONS, REEF_LINES, REEF_POLYLINES, COAST_POLYLINE, isLand,
-    AIRFIELDS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
+    AIRFIELDS, AIRFIELD_LAYOUTS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
+    coarseAirfieldState, coarseFacilityState,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
     geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, drawMap

@@ -312,7 +312,14 @@
     if (!ctx) return;
     ctx.save();
     ctx.scale(dpr, dpr);
-    phm().drawMap(ctx, w, h, { view, selectedId: selectedTargetId });
+    // 状態反映は粗い段階だけを渡す（正確な残存機数・損傷値が読めない形）
+    phm().drawMap(ctx, w, h, {
+      view, selectedId: selectedTargetId,
+      airfieldStates: Object.fromEntries((state.airfields || [])
+        .map((a) => [a.id, phm().coarseAirfieldState(a)])),
+      facilityStates: Object.fromEntries((state.facilities || [])
+        .map((f) => [f.id, phm().coarseFacilityState(f)]))
+    });
     // 部隊表示: 中隊（待機中は進入アンカー付近へ散らす）・甲標的・損傷艦
     const entryOffsets = {};
     for (const unit of state.units) {

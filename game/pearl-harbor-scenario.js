@@ -1197,6 +1197,11 @@
         field.damagedAircraft = clamp(Math.floor(field.damagedAircraft), 0, 999);
         field.runwayDamage = clamp(field.runwayDamage, 0, 100);
         field.scrambled = clamp(Math.floor(field.scrambled), 0, 99);
+        // 改竄セーブで初期駐機数が欠けると状態反映が無傷側へ倒れるため補う
+        if (!Number.isFinite(field.initialParked) || field.initialParked <= 0) {
+          field.initialParked = (US_AIRFIELD_FORCES[field.id] || {}).parked
+            || (field.parked + field.destroyed + field.damagedAircraft + field.scrambled);
+        }
         field.denseParking = field.denseParking === true;
       }
       for (const ship of state.ships) {
@@ -1205,6 +1210,9 @@
       for (const facility of state.facilities) {
         if (!['intact', 'damaged', 'disabled'].includes(facility.status)) return false;
         facility.damage = clamp(facility.damage, 0, 140);
+        if (!Number.isFinite(facility.maxHp) || facility.maxHp <= 0) {
+          facility.maxHp = (FACILITY_PROFILE[facility.id] || {}).hp || 100;
+        }
         facility.lat = clamp(facility.lat, 20, 23); facility.lon = clamp(facility.lon, -160, -156);
       }
       const midgetStatus = ['infiltrating', 'inside', 'escaping', 'escaped', 'sunk', 'stranded'];
