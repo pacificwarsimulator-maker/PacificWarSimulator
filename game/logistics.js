@@ -2790,6 +2790,15 @@
     if (prevOwner !== winnerSide) clearBaseEstimateOnOwnerChange(base);
     // 占領時の修理中機は破棄する（整備途中の機体は戦利品にならない。2026-12-27）
     if (prevOwner !== winnerSide) delete base.airRepairQueue;
+    // 占領で前所有者の航空常設命令・発進刻印を継承しない
+    // （プレイヤーの攻撃命令を敵が実行する穴。監査2026-12-30）
+    if (prevOwner !== winnerSide) {
+      delete base.airStandingOrder;
+      delete base.aiLastStrikeTurn;
+      delete base.aiLastBaseStrikeTurn;
+      delete base.aiLastLongBaseStrikeTurn;
+      delete base.aiLastReconTurn;
+    }
     base.accessOwner=null; base.security=winnerSide==='JP'?38:65; base.occupationResistance=winnerSide==='JP'?62:0;
     Object.assign(base, { owner: winnerSide, knownBy: { ...(base.knownBy || {}), [winnerSide]: true, ...(prevOwner !== 'NEUTRAL' ? { [prevOwner]: true } : {}) }, groundUnits: keptUnits, groundBattle: null, operationResolvedTurn: 0, operationExecutedTurn: 0, lastOperationReport: null, prepSuppressTurns: 0, prepSuppressPower: 0, ordnanceState: { mode: 'torpedo', rearmTurnsLeft: 0, capRatio: getAllianceKey(winnerSide) === 'ALLIES' ? 0.6 : 0.5 } });
     if (base.id === 'dili' && !['AU', 'NL', 'UK', 'US'].includes(winnerSide)) base.name = 'ディリ（ポルトガル領ティモール）';

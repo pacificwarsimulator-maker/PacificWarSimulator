@@ -1458,14 +1458,22 @@ module.exports = async (ctx) => {
             >= api.calcNauticalMiles(tpDay.lat, tpDay.lon, tassaDay.lat, tassaDay.lon) - 20
           && api.calcNauticalMiles(wpDay[0], wpDay[1], tulagiDay.lat, tulagiDay.lon) > 200)),
         `wp=${JSON.stringify(wpDay)} pos=${tpDay.lat},${tpDay.lon} mission=${JSON.stringify(tpDay.aiTpMission)}`);
+      // 昼間待機幾何（2026-12-30）: 縮む待機点を追わず、推定航空圏の
+      // 外縁へ退いて制圧待ちに入る。
+      check('輸送任務AI: 昼間は安全待機距離へ退いて制圧待ちに入る',
+        tpDay.aiTpMission?.waitSinceTurn === 2
+        && tpDay.speedMode === 'max' && Boolean(wpDay)
+        && api.calcNauticalMiles(wpDay[0], wpDay[1], tassaDay.lat, tassaDay.lon) > 270,
+        `speed=${tpDay.speedMode} wp=${JSON.stringify(wpDay)} mission=${JSON.stringify(tpDay.aiTpMission)}`);
       const bsTpNight = freshBattle();
       const tpNightFleet = bsTpNight.fleets.find((f) => f.id === 'jp_reinforce');
       tpNightFleet.lat = -8.6; tpNightFleet.lon = 159.2; // タサファロンガまで約60nm
       const tpNight = runDelegatedJp(bsTpNight, 14); // 19:00 夜間
       const tassaNight = bsTpNight.bases.find((b) => b.id === 'tassafaronga');
       const wpNight = tpNight.waypoints?.[tpNight.waypoints.length - 1];
-      check('輸送任務AI: 夜間は味方橋頭堡へ最大船速で突入する',
-        tpNight.speedMode === 'max' && Boolean(wpNight)
+      // 監査2026-12-30: 巡航で黎明までに届く距離では巡航で突入する
+      check('輸送任務AI: 夜間は味方橋頭堡へ突入する（届く距離では巡航）',
+        tpNight.speedMode === 'cruise' && Boolean(wpNight)
         && api.calcNauticalMiles(wpNight[0], wpNight[1], tassaNight.lat, tassaNight.lon) < 60,
         `speed=${tpNight.speedMode} wp=${JSON.stringify(wpNight)}`);
       const bsTpAbort = freshBattle();
@@ -1515,6 +1523,112 @@ module.exports = async (ctx) => {
       check('輸送任務AI監査: 中止後の帰港で任務が閉じて再試行できる',
         tpRetry.aiTpMission?.aborted === false,
         `mission=${JSON.stringify(tpRetry.aiTpMission)}`);
+      // 汎用帰投が先行しても輸送任務中止として記録し、掩護を解ける形にする。
+      const bsTpGenericRetreat = freshBattle();
+      const tpGenericFleet = bsTpGenericRetreat.fleets.find((f) => f.id === 'jp_reinforce');
+      tpGenericFleet.fuel = 0;
+      tpGenericFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga', aborted: false };
+      const tpGeneric = runDelegatedJp(bsTpGenericRetreat, 2);
+      check('輸送任務AI: 汎用帰投でも任務中止フラグが立つ',
+        tpGeneric.aiTpMission?.aborted === true
+        && (tpGeneric.waypoints?.length || 0) > 0,
+        `mission=${JSON.stringify(tpGeneric.aiTpMission)} wp=${JSON.stringify(tpGeneric.waypoints)}`);
+      // 制圧待ち時刻の改竄・未来値で永久待機にしない。
+      const bsTpWaitTamper = freshBattle();
+      const tpWaitTamperFleet = bsTpWaitTamper.fleets.find((f) => f.id === 'jp_reinforce');
+      tpWaitTamperFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga',
+        aborted: false, waitSinceTurn: 9999, stagingWaitDone: 'yes' };
+      const tpWaitTamper = runDelegatedJp(bsTpWaitTamper, 2);
+      check('輸送任務AI監査: 制圧待ち時刻の改竄で永久待機しない',
+        tpWaitTamper.aiTpMission?.waitSinceTurn === 2
+        && tpWaitTamper.aiTpMission?.stagingWaitDone === false,
+        `mission=${JSON.stringify(tpWaitTamper.aiTpMission)}`);
+      // 攻撃配分（2026-12-30）: 既に十分な味方攻撃隊が向かう船団へ、
+      // 別の発進元がさらに重ねない（次点へ回す／見送る）。
+      const bsAlloc = freshBattle();
+      const allocConvoy = bsAlloc.fleets.find((f) => f.id === 'jp_reinforce');
+      const allocHenderson = bsAlloc.bases.find((b) => b.id === 'guadalcanal');
+      allocConvoy.intel.US = { ...allocConvoy.intel.US, visible: true,
+        everSpotted: true, detailLevel: 3, estimatedCount: 16,
+        estimatedRoles: '輸送船', lastLat: allocConvoy.lat,
+        lastLon: allocConvoy.lon, lastTurn: 2, headingDeg: 135, estSpeedKt: 10 };
+      bsAlloc.airFlights.push({ id: 'alloc_existing', owner: 'US',
+        mission: 'strike', status: 'outbound', originType: 'base',
+        originId: 'guadalcanal', lat: allocHenderson.lat, lon: allocHenderson.lon,
+        targetLat: allocConvoy.lat, targetLon: allocConvoy.lon,
+        targetFleetId: 'jp_reinforce', targetBaseId: null,
+        speedKt: 180, squadrons: { sbd: 80 } });
+      bsAlloc.currentTurn = 2;
+      globalThis.SolomonTacticalAI.runEnemyAI(bsAlloc,
+        api.getTurnInfo(2, 72, bsAlloc), null);
+      const allocFlights = bsAlloc.airFlights.filter((fl) =>
+        fl.mission === 'strike' && fl.targetFleetId === 'jp_reinforce');
+      check('攻撃配分AI: 十分な攻撃が向かう目標へ重ねない',
+        allocFlights.length === 1 && allocFlights[0].id === 'alloc_existing',
+        `flights=${JSON.stringify(allocFlights.map((fl) => [fl.id, fl.originId]))}`);
+      // 監査回帰（2026-12-30）: 今夜届かない夜間突入で翌昼の圏内静止に
+      // 化けない。制圧待ち中は到達可能な夜まで安全待機を保つ。
+      const bsTpNightHold = freshBattle();
+      const tpNightHoldFleet = bsTpNightHold.fleets.find((f) => f.id === 'jp_reinforce');
+      tpNightHoldFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga',
+        aborted: false, waitSinceTurn: 2, stagingWaitDone: false };
+      const tpNightHold = runDelegatedJp(bsTpNightHold, 13); // 18:00・目的地まで約237nm
+      const tassaHold = bsTpNightHold.bases.find((b) => b.id === 'tassafaronga');
+      const wpHold = tpNightHold.waypoints?.[tpNightHold.waypoints.length - 1];
+      check('輸送任務AI監査: 今夜届かない夜は突入せず安全待機を保つ',
+        tpNightHold.aiTpMission?.stagingWaitDone === false
+        && Boolean(wpHold)
+        && api.calcNauticalMiles(wpHold[0], wpHold[1], tassaHold.lat, tassaHold.lon) > 260,
+        `speed=${tpNightHold.speedMode} wp=${JSON.stringify(wpHold)} mission=${JSON.stringify(tpNightHold.aiTpMission)}`);
+      // 監査回帰: 黎明後に推定航空圏内で静止しない（退くか急ぐ）。
+      const bsTpDawn = freshBattle();
+      const tpDawnFleet = bsTpDawn.fleets.find((f) => f.id === 'jp_reinforce');
+      const tassaDawn = bsTpDawn.bases.find((b) => b.id === 'tassafaronga');
+      const dawnPt = api.calcDestinationPoint(tassaDawn.lat, tassaDawn.lon, 315, 116);
+      tpDawnFleet.lat = dawnPt[0]; tpDawnFleet.lon = dawnPt[1];
+      tpDawnFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga',
+        aborted: false, waitSinceTurn: 2, stagingWaitDone: true };
+      const tpDawn = runDelegatedJp(bsTpDawn, 27); // 翌日08:00・圏内116nm
+      check('輸送任務AI監査: 昼間の推定航空圏内で静止しない',
+        tpDawn.speedMode === 'max' && (tpDawn.waypoints?.length || 0) > 0,
+        `speed=${tpDawn.speedMode} wp=${JSON.stringify(tpDawn.waypoints)}`);
+      // 監査回帰: 座標指定（目標IDなし）の先行攻撃も配分で数える。
+      const bsAllocCoord = freshBattle();
+      const allocCoordConvoy = bsAllocCoord.fleets.find((f) => f.id === 'jp_reinforce');
+      const allocCoordHenderson = bsAllocCoord.bases.find((b) => b.id === 'guadalcanal');
+      allocCoordConvoy.intel.US = { ...allocCoordConvoy.intel.US, visible: true,
+        everSpotted: true, detailLevel: 3, estimatedCount: 16,
+        estimatedRoles: '輸送船', lastLat: allocCoordConvoy.lat,
+        lastLon: allocCoordConvoy.lon, lastTurn: 2, headingDeg: 135, estSpeedKt: 10 };
+      bsAllocCoord.airFlights.push({ id: 'alloc_coord_existing', owner: 'US',
+        mission: 'strike', status: 'outbound', originType: 'base',
+        originId: 'guadalcanal', lat: allocCoordHenderson.lat, lon: allocCoordHenderson.lon,
+        targetLat: allocCoordConvoy.lat, targetLon: allocCoordConvoy.lon,
+        targetFleetId: null, targetBaseId: null,
+        speedKt: 180, squadrons: { sbd: 80 } });
+      bsAllocCoord.currentTurn = 2;
+      globalThis.SolomonTacticalAI.runEnemyAI(bsAllocCoord,
+        api.getTurnInfo(2, 72, bsAllocCoord), null);
+      const allocCoordFlights = bsAllocCoord.airFlights.filter((fl) =>
+        fl.mission === 'strike' && fl.id !== 'alloc_coord_existing'
+        && (fl.targetFleetId === 'jp_reinforce'
+          || (Number.isFinite(fl.targetLat)
+            && api.calcNauticalMiles(fl.targetLat, fl.targetLon,
+              allocCoordConvoy.lat, allocCoordConvoy.lon) <= 30)));
+      check('攻撃配分AI監査: 座標指定の先行攻撃も数えて重ねない',
+        allocCoordFlights.length === 0,
+        `flights=${JSON.stringify(allocCoordFlights.map((fl) => [fl.id, fl.originId]))}`);
+      // 監査回帰: 占領で前所有者の航空常設命令を継承しない。
+      const bsCaptureOrder = freshBattle();
+      const captureOrderBase = bsCaptureOrder.bases.find((b) => b.id === 'guadalcanal');
+      captureOrderBase.airStandingOrder = { mission: 'baseStrike', targetBaseId: 'buin_shortland' };
+      captureOrderBase.aiLastBaseStrikeTurn = 10;
+      globalThis.SolomonLogistics.captureBase(captureOrderBase, 'JP', bsCaptureOrder, []);
+      check('占領監査: 前所有者の航空常設命令・発進刻印を継承しない',
+        captureOrderBase.owner === 'JP'
+        && !captureOrderBase.airStandingOrder
+        && captureOrderBase.aiLastBaseStrikeTurn === undefined,
+        `owner=${captureOrderBase.owner} order=${JSON.stringify(captureOrderBase.airStandingOrder)}`);
       // AI戦力発揮第2段階（2026-12-29）: 水上艦隊の任務付与。
       const bsSurf = freshBattle();
       runDelegatedJp(bsSurf, 2);

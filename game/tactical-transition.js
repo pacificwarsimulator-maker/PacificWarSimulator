@@ -219,6 +219,10 @@ if (r && typeof r.deliverHour === 'number') r.deliverHour += delta;
 if (unit.watchAlert && typeof unit.watchAlert.untilHour === 'number') unit.watchAlert.untilHour += delta;
 // 拠点intelのlastTurnは戦略ターン単位（艦隊intelの時間刻みとは尺度が違う）
 // ため換算しない。換算すると負数化して鮮度が常に期限切れになる（2026-12-26）。
+// 輸送任務の制圧待ち開始時刻も同じ時刻系（換算漏れでencounter往復後に
+// 未来値化して待機が再開した。監査2026-12-30）
+if (unit.aiTpMission && typeof unit.aiTpMission.waitSinceTurn === 'number'
+&& Number.isFinite(unit.aiTpMission.waitSinceTurn)) unit.aiTpMission.waitSinceTurn += delta;
 const isBaseUnit = 'airbaseLv' in unit || 'portLv' in unit;
 if (!isBaseUnit) Object.values(unit.intel || {}).forEach((intel) => {
 if (intel && typeof intel.lastTurn === 'number' && intel.lastTurn > 0) intel.lastTurn += delta;
@@ -249,6 +253,13 @@ rec.gainWindowEndTurn = null;
 // 戦略→戦術: 戦略ターン単位のフィールドを戦術72時間へ写す
 function convertUnitTimesToTactical(unit, state, timeBaseHour) {
 shiftHourFields(unit, -timeBaseHour);
+// 新しい戦術海戦では制圧待ちの完了状態を持ち越さない（同一目的地で
+// 二度と待たなくなる穴。監査2026-12-30）
+if (unit.aiTpMission && typeof unit.aiTpMission === 'object') {
+unit.aiTpMission.stagingWaitDone = false;
+if (!(unit.aiTpMission.waitSinceTurn >= 1
+&& unit.aiTpMission.waitSinceTurn <= TACTICAL_MAX_TURN)) unit.aiTpMission.waitSinceTurn = null;
+}
 (unit.groundUnits || []).forEach((u) => {
 if (typeof u.reserveCooldownUntilTurn === 'number') {
 u.reserveCooldownUntilTurn = u.reserveCooldownUntilTurn > (state.currentTurn || 1) ? TACTICAL_MAX_TURN + 1 : 0;

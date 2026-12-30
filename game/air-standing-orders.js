@@ -156,12 +156,34 @@ const cap = air().getStrikeCapability(type, unit,
 { bombType: order.bombType, torpedoMode: order.ordnance === 'torpedo' ? 'torpedo' : 'bomb' },
 state.factions);
 if (!cap.canStrike) { order.pendingTargetFleetId = null; return;}
+// 攻撃配分（監査2026-12-30）: 敵艦隊攻撃は目標選定自体が自動のため、
+// 既に十分な味方攻撃隊が向かう艦隊へ重ねず次点へ回す。基地空爆の
+// 明示目標は従来どおり例外。必要量は推定隻数だけから作る。
+const strikeSaturated = (fleet) => {
+const committed = (state.airFlights || [])
+.filter((fl) => fl.mission === 'strike' && fl.status === 'outbound'
+&& (fl.owner === unit.owner || logi()?.isAlliedFaction?.(fl.owner, unit.owner)
+|| (logi()?.getAllianceKey?.(fl.owner) && logi().getAllianceKey(fl.owner) !== 'NEUTRAL'
+&& logi().getAllianceKey(fl.owner) === logi().getAllianceKey(unit.owner)))
+&& (fl.targetFleetId ? fl.targetFleetId === fleet.id
+: Number.isFinite(fl.targetLat) && Number.isFinite(fl.targetLon)
+&& logi().calcNauticalMiles(fl.targetLat, fl.targetLon, fleet.lat, fleet.lon) <= 30))
+.reduce((a, fl) => a + Object.entries(fl.squadrons || {}).reduce((x, [k, c]) => x
++ (Number.isFinite(c) ? Math.max(0, Math.min(300, c)) : 0)
+* (air().AIRCRAFT_TYPES?.[k]?.category === 'fighter' ? 0.35 : 1), 0)
+* (fl.waveType === 'fighter_only' ? 0.4 : 1), 0);
+if (committed <= 0) return false;
+const estCount = Math.max(1, Math.min(12, fleet.intel?.[unit.owner]?.estimatedCount || 3));
+const need = 14 + estCount * 1.2 + 16;
+const prospective = (cap.strikeCount || 0) + (cap.escortCount || 0) * 0.35;
+return committed >= need || (committed >= need * 0.55 && committed + prospective > need * 1.3);
+};
 const candidates = (state.fleets || [])
 .filter((f) => atWar(unit.owner, f.owner, ctx) &&!(f.type === 'SS' && f.subDepth!== 'surface')
 && (f.ships || []).some((s) =>!s.sunk)
 && (f.intel?.[unit.owner]?.visible || shadowedIds.has(f.id)))
 .map((f) => ({ f, d: logi().calcNauticalMiles(unit.lat, unit.lon, f.lat, f.lon)}))
-.filter((x) => x.d <= (cap.longRangeNm || cap.maxRangeNm))
+.filter((x) => x.d <= (cap.longRangeNm || cap.maxRangeNm) && !strikeSaturated(x.f))
 .sort((a, b) => a.d - b.d);
 const target = candidates[0]?.f || null;
 
@@ -217,6 +239,11 @@ const ownStrikeFlights = (state.airFlights || []).filter((fl) => fl.originType =
 if (ownStrikeFlights >= 2 || (ownStrikeFlights === 1
 && (!Number.isFinite(unit.aiLastStrikeTurn) || ctx.hourTurn - unit.aiLastStrikeTurn < 1))) {
 order.cooldownUntilHour = ctx.hourTurn + 1;
+return;
+}
+if (strikeSaturated(pending)) {
+if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃待機】${unit.short}: 既に十分な味方攻撃隊が向かっているため発進を見送りました。`);
+order.cooldownUntilHour = ctx.hourTurn + 2;
 return;
 }
 const res = air().launchAirMission(type, unit, 'strike', contactVisible ? pending.lat : pendingLat, contactVisible ? pending.lon : pendingLon, pending.id, ctx.phase, null,

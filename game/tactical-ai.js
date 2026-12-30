@@ -312,16 +312,112 @@
         return true;
       };
 
+      // 攻撃配分の過剰集中抑制（2026-12-30）: 発進元ごとに独立に
+      // 同じ目標を選ぶと、基地・空母の攻撃隊が輸送船団などへ同時集中
+      // する。自軍・同盟の飛行中攻撃隊（自軍が知る目標と機数）と
+      // 推定目標規模だけを見て、十分な攻撃が向かっている目標は
+      // 次点へ回す／見送る。敵の真値・敵飛行隊の真の目標は読まない。
+      // プレイヤーが明示した常設命令・手動発進はこの配分で上書きしない。
+      // 攻撃機を1.0、護衛戦闘機は0.35、戦闘機掃射波は全体を0.4で数える
+      // （護衛・掃射を爆撃波と同数で数えると必要量を誤る。監査2026-12-30）
+      const strikeFlightAircraft = (fl) => Math.min(600,
+        Object.entries(fl?.squadrons || {}).reduce((a, [k, c]) => a
+          + (Number.isFinite(c) ? Math.max(0, Math.min(300, c)) : 0)
+            * (airApi.AIRCRAFT_TYPES?.[k]?.category === 'fighter' ? 0.35 : 1), 0)
+        * (fl?.waveType === 'fighter_only' ? 0.4 : 1));
+      // 同盟判定は外交未初期化（戦術単独）でも陣営同盟の静的区分で補う
+      const allocationFriendly = (owner) => owner === aiSide
+        || Boolean(logi.isAlliedFaction?.(owner, aiSide))
+        || (logi.getAllianceKey?.(owner) && logi.getAllianceKey(owner) !== 'NEUTRAL'
+          && logi.getAllianceKey(owner) === logi.getAllianceKey(aiSide));
+      const committedStrikeAircraft = (picked) => (battleState.airFlights || [])
+        .filter((fl) => fl.mission === 'strike' && fl.status === 'outbound'
+          && allocationFriendly(fl.owner)
+          && (picked.kind === 'fleet'
+            ? (fl.targetFleetId
+              ? fl.targetFleetId === picked.contact.fleetRef.id
+              // 座標指定（ゴースト・海面タップ）の手動攻撃も近傍なら数える
+              : Number.isFinite(fl.targetLat) && Number.isFinite(fl.targetLon)
+                && logi.calcNauticalMiles(fl.targetLat, fl.targetLon,
+                  picked.contact.estLat, picked.contact.estLon) <= 30)
+            : (fl.targetBaseId
+              ? fl.targetBaseId === picked.base.id
+              : Number.isFinite(fl.targetLat) && Number.isFinite(fl.targetLon)
+                && logi.calcNauticalMiles(fl.targetLat, fl.targetLon,
+                  picked.base.lat, picked.base.lon) <= 30)))
+        .reduce((a, fl) => a + strikeFlightAircraft(fl), 0);
+      const estimatedStrikeNeed = (picked) => {
+        // 連携が高いほど少ない機数で足りると見て配分し、分散傾向は
+        // 必要量を下げて振り替え、決戦志向は必要量を上げて集中を許す
+        // （trait名と逆向きだった符号を是正。監査2026-12-30）
+        const coordinationMul = Math.max(0.72, Math.min(1.28,
+          1 - personality.coordination * 0.22
+          - personality.dispersion * 0.12
+          + personality.decisive * 0.10));
+        if (picked.kind === 'base') {
+          return (24 + Math.max(0, Math.min(5, picked.est?.airbaseLv || 0)) * 16
+            + Math.min(45, Math.max(0, picked.est?.airCount || 0) * 0.55))
+            * coordinationMul;
+        }
+        const c = picked.contact;
+        // 必要量は推定隻数全体でなく任務価値の高い艦種を中心に作る。
+        // 輸送船団は輸送船を止める量（護衛駆逐艦まで数えない）、
+        // 空母・戦艦は決戦集中を許す大きめの量にする（監査2026-12-30）
+        return (14 + Math.max(1, Math.min(12, c.estCount || 3)) * 1.2
+          + (c.perceivesCv ? 62 : 0) + (c.perceivesBb ? 38 : 0)
+          + (c.perceivesCa ? 18 : 0) + (c.perceivesTp ? 16 : 0))
+          * coordinationMul;
+      };
+      const strikeAllocationReject = (picked, prospectivePlanes) => {
+        const committed = committedStrikeAircraft(picked);
+        if (committed <= 0) return false;
+        const need = estimatedStrikeNeed(picked);
+        const prospective = Math.max(0, Math.min(600,
+          Number.isFinite(prospectivePlanes) ? prospectivePlanes : 0));
+        // 既に必要量へ達している、または実質的な先行攻撃へ大編隊を
+        // 重ねると必要量を大きく超える場合は次点へ回す。先行が小さい
+        // 場合の決定的な大編隊は止めない。
+        return committed >= need
+          || (committed >= need * 0.55
+            && committed + prospective > need * 1.3);
+      };
+      const prospectiveStrikePlanes = (stCap, picked) => (picked?.isLongRange
+        && stCap?.longRangeStrikeCount
+        ? stCap.longRangeStrikeCount + (stCap.longRangeEscortCount || 0) * 0.35
+        : (stCap?.strikeCount || 0) + (stCap?.escortCount || 0) * 0.35
+          || stCap?.totalPlanes || 0);
+
       // ゲート不許可・間隔待ちの最良目標に遮蔽されて近距離の次点まで
       // 見送り続けないよう、除外して再選定する（監査2026-12-29）
-      const pickAllowedStrikeTarget = (sourceType, unit, stCap, extraReject = null) => {
+      const pickAllowedStrikeTarget = (sourceType, unit, stCap,
+        extraReject = null, useAllocation = false) => {
         const excludeKeys = new Set();
-        for (let attempt = 0; attempt < 6; attempt++) {
+        let allocationBestScore = null;
+        // 次点が最良目標より大きく劣る場合は、無理に振り替えず
+        // そのターンの発進を見送る（配分が低価値目標への効率的な
+        // 逐次撃破に化けないため。連携が高い国ほど振り替え幅が広い）
+        const allocationScoreMargin = Math.max(8, Math.min(45,
+          18 + Math.max(0, personality.coordination) * 20
+          + Math.max(0, personality.dispersion) * 8));
+        // 除外集合で候補が尽きるまで回す（6回上限では未飽和の
+        // 7番目へ回れなかった。監査2026-12-30）
+        for (let attempt = 0; attempt < 24; attempt++) {
           const picked = pickStrikeTargetFromIntel(unit,
             stCap.longRangeNm || stCap.maxRangeNm, false, excludeKeys);
           if (!picked) return null;
-          if (longRangeStrikeAllowed(sourceType, unit, stCap, picked)
-            && !(extraReject && extraReject(picked))) return picked;
+          const allowed = longRangeStrikeAllowed(sourceType, unit, stCap, picked)
+            && !(extraReject && extraReject(picked));
+          if (allowed && useAllocation
+            && strikeAllocationReject(picked,
+              prospectiveStrikePlanes(stCap, picked))) {
+            if (allocationBestScore == null) allocationBestScore = picked.score;
+          } else if (allowed) {
+            if (allocationBestScore != null
+              && picked.score < allocationBestScore - allocationScoreMargin) {
+              return null;
+            }
+            return picked;
+          }
           excludeKeys.add(picked.kind === 'fleet'
             ? `fleet:${picked.contact.fleetRef.id}` : `base:${picked.base.id}`);
         }
@@ -363,7 +459,7 @@
           const targetPick = pickAllowedStrikeTarget('base', b, stCap, (picked) =>
             (picked.kind === 'base' && hoursSinceStamp(b.aiLastBaseStrikeTurn) < 4)
             || (picked.isLongRange
-              && hoursSinceStamp(b.aiLastLongBaseStrikeTurn) < 12));
+              && hoursSinceStamp(b.aiLastLongBaseStrikeTurn) < 12), true);
           if (targetPick?.kind === 'fleet') {
             const c = targetPick.contact;
             if (airApi.hasTorpedoCapableAircraft('base', b) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
@@ -395,7 +491,30 @@
         } else if (!stCap.canStrike && !alreadyStriking && b.airType === 'airfield' && hoursSinceStamp(b.aiLastBaseStrikeTurn) >= 4 && availAvgas >= 40 && (b.ammo || 0) >= 30) {
           const ftrCap = airApi.getStrikeCapability('base', b, { waveType: 'fighter_only' }, battleState.factions);
           if (ftrCap.canStrike && ftrCap.strikeCount >= 4 && ftrCap.maxRangeNm >= 120) {
-            const targetPick = pickStrikeTargetFromIntel(b, Math.min(ftrCap.maxRangeNm, 180), true);
+            // 戦闘機掃射も攻撃配分の対象にする（同種欠陥の横断是正）
+            let targetPick = null;
+            let sweepBestScore = null;
+            const sweepExclude = new Set();
+            for (let attempt = 0; attempt < 24; attempt++) {
+              const picked = pickStrikeTargetFromIntel(b,
+                Math.min(ftrCap.maxRangeNm, 180), true, sweepExclude);
+              if (!picked) break;
+              // 掃射は基地目標のみ発進処理があるため、艦隊が選ばれて
+              // 空振りしないよう除外して基地候補へ回す（監査2026-12-30）
+              if (picked.kind !== 'base') {
+                sweepExclude.add(`fleet:${picked.contact.fleetRef.id}`);
+                continue;
+              }
+              if (strikeAllocationReject(picked, ftrCap.totalPlanes)) {
+                if (sweepBestScore == null) sweepBestScore = picked.score;
+              } else {
+                if (sweepBestScore == null
+                  || picked.score >= sweepBestScore - 28) targetPick = picked;
+                break;
+              }
+              sweepExclude.add(picked.kind === 'fleet'
+                ? `fleet:${picked.contact.fleetRef.id}` : `base:${picked.base.id}`);
+            }
             if (targetPick?.kind === 'base') {
               const launchRes = airApi.launchAirMission('base', b, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { waveType: 'fighter_only', baseTargetMode: 'airfield', nowHour: turn, airborneEscortCount: baseAirborneEscort }, battleState.factions, targetPick.base.short, targetPick.base.id);
               if (launchRes.ok && launchRes.flight) {
@@ -430,8 +549,11 @@
         1 + personality.caution * 0.1 - personality.overconfidence * 0.08));
       const dangerZones = enemyAirBases.map(({ base: eb, est }) => {
         const damageMul = (est.runwayDamageEst || 0) >= 50 ? 0.6 : 1;
+        // 水上機基地は陸上飛行場と同格にしない（ツラギ圏が残って
+        // 制圧待ち解除が効かなかった。監査2026-12-30）
+        const seaplaneMul = eb.airType === 'seaplane' ? 0.55 : 1;
         const scaleRadius = (180 + (est.airbaseLv || 0) * 60
-          + Math.min(60, (est.airCount || 0) * 1.2)) * damageMul * radiusMul;
+          + Math.min(60, (est.airCount || 0) * 1.2)) * damageMul * radiusMul * seaplaneMul;
         // 確認済み長航続機（陸攻・重爆）がいれば、規模式の上限で頭打ちにせず
         // 推定攻撃半径へ寄せる。駐機推定が少ないほど割り引く（監査2026-12-29:
         // estAirRangeNm が未配線で、配線後も規模式が律速していた）。
@@ -444,9 +566,9 @@
           // 推定航空圧の強さ（第4段階の圏外退避判定用。推定駐機と
           // 推定飛行場規模だけから作り、真の駐機構成は読まない）
           strength: Math.round(((est.airCount || 0) + (est.airbaseLv || 0) * 12)
-            * damageMul),
+            * damageMul * seaplaneMul),
           radiusNm: Math.round(Math.min(Math.max(420, est.estAirRangeNm || 0),
-            Math.max(scaleRadius, confirmedRadius)))
+            Math.max(scaleRadius, confirmedRadius * seaplaneMul)))
         };
       });
       perceivedContacts
@@ -603,6 +725,8 @@
         // 随伴させる。中止済み船団には付けない。
         const convoyCandidates = aiFleets
           .filter((f) => f.type === 'TP' && !f.withdrawDest && f.stance !== 'avoid'
+            && f.aiRetreatOrder !== true
+            && !((f.maxFuel || 0) > 0 && (f.fuel || 0) / f.maxFuel < 0.18)
             && f.aiTpMission?.aborted !== true
             && (f.ships || []).some((sh) => !sh.sunk
               && shipApi.SHIP_CLASSES?.[sh.classKey]?.role === 'TP')
@@ -906,7 +1030,27 @@
         const retreatFuelThreshold = Math.max(0.15, Math.min(0.6,
           doctrine.retreatFuelThreshold + stanceRetreatAdj
           + personality.caution * 0.03 - personality.holdfast * 0.02));
-        if (!airOnly && (fuelRatio < retreatFuelThreshold || ammoLow || damagedShips.length > 0 || mediumRatio >= fleetRetreatDamageRatio || f.aiRetreatOrder === true || cvInoperable || soleCvRetreat || isLatePhaseRetreat) && (nearestPort || nearestExit)) {
+        const genericRetreat = !airOnly
+          && (fuelRatio < retreatFuelThreshold || ammoLow
+            || damagedShips.length > 0
+            || mediumRatio >= fleetRetreatDamageRatio
+            || f.aiRetreatOrder === true || cvInoperable || soleCvRetreat
+            || isLatePhaseRetreat)
+          && (nearestPort || nearestExit);
+        if (genericRetreat && f.type === 'TP') {
+          // 汎用帰投が輸送分岐より先に働いても任務中止として記録し、
+          // 掩護任務の解除条件と噛み合わせる（2026-12-30）。
+          // 任務未作成でも中止を記録し、掩護が帰投中の船団へ
+          // 付き続けないようにする（監査2026-12-30）
+          if (f.aiTpMission && typeof f.aiTpMission === 'object'
+            && !Array.isArray(f.aiTpMission)
+            && typeof f.aiTpMission.destId === 'string') {
+            f.aiTpMission.aborted = true;
+          } else if (!f.aiTpMission) {
+            f.aiTpMission = { escort0: 0, tp0: 0, destId: '', aborted: true };
+          }
+        }
+        if (genericRetreat) {
           // 損傷艦隊の高速帰投（第4段階）: 推定航空圏内・大破艦ありでは
           // eco固定にせず最大船速で離脱し、圏外では巡航、燃料が乏しい
           // 場合だけ経済航行で帰る（圏内滞在を長引かせない）。
@@ -959,7 +1103,7 @@
             && hoursSinceStamp(f.aiLastStrikeTurn) >= 1;
           if (stCap.canStrike && (ownStrikeFlights === 0 || secondWaveOk) && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
             const targetPick = pickAllowedStrikeTarget('fleet', f, stCap,
-              (picked) => picked.kind === 'base');
+              (picked) => picked.kind === 'base', true);
             if (targetPick?.kind === 'fleet') {
               const c = targetPick.contact;
               if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
@@ -1139,6 +1283,11 @@
             mission.escort0 = Math.min(escortCeiling, mission.escort0);
             mission.tp0 = Math.min(tpCeiling, Math.floor(mission.tp0));
             mission.aborted = mission.aborted === true;
+            // 制圧待ちの開始時刻は改竄・未来値で永久待機にしない
+            mission.waitSinceTurn = Number.isFinite(mission.waitSinceTurn)
+              && mission.waitSinceTurn >= 0 && mission.waitSinceTurn <= turn
+              ? Math.floor(mission.waitSinceTurn) : null;
+            mission.stagingWaitDone = mission.stagingWaitDone === true;
           }
 
           // 推定航空圏 dangerZones / dangerAt は水上任務と共有（上部で定義）
@@ -1226,45 +1375,192 @@
                 }
               }
               f.waypoints = []; f.collisionIsland = null;
-            } else if (isDark || (hour === 5 && destDist <= 30)) {
-              // 黎明直前に到達圏内なら退避せず揚陸を終える（監査2026-12-29）
-              // 夜間突入: 暗いうちに届く距離なら最大船速、遠ければ通常航行で
-              // 距離を詰める（翌夜の突入に備える）。
-              const hoursLeftDark = hour >= 18 ? 29 - hour : 5 - hour;
-              f.speedMode = destDist <= (hoursLeftDark + 1) * maxKt ? 'max' : 'cruise';
-              assignSeaRoute(f, destBase.lat, destBase.lon);
             } else {
-              // 昼間: 目的地が推定航空圏の外なら通常接近。圏内なら薄暮に
-              // 突入開始できる待機距離（突入距離＋薄暮までの巡航分）を
-              // 目的地から保ち、それより内側へは昼間に進まない。圏内深くに
-              // いる場合は待機点へ退く（監査2026-12-29。待機点は推定圏の
-              // 縁とは限らず、時間合わせの位置である）。
+              // 輸送船団の昼間待機幾何（2026-12-30是正）:
+              // 旧式は待機距離＝突入距離＋薄暮までの巡航分で時刻とともに
+              // 縮むため、船団が待機点へ追いつけないまま推定航空圏内を
+              // 昼間巡航し続けた。新式は接近方位上の推定危険圏の外縁を
+              // 安全待機距離として固定し、薄暮に突入距離へ着く出発時刻
+              // まで待つ。安全待機から今夜の突入が届かず、昼間露出が
+              // 長い場合は制圧・掩護待ちを選び、個性・護衛・推定航空圧で
+              // 待ち時間と強行の閾値を振る。判定式や国別強化はしない。
               const destDanger = dangerAt(destBase.lat, destBase.lon);
               const selfDanger = dangerAt(f.lat, f.lon);
-              const dashDist = Math.max(0, darknessHours - 2) * maxKt * 0.9; // 揚陸・離脱余裕を引いた突入距離
-              const stagingDist = dashDist + hoursToDusk * cruiseKt;
-              const routeToStaging = (speed) => {
-                const brg = logi.calcBearingDeg(destBase.lat, destBase.lon, f.lat, f.lon);
-                const staging = logi.calcDestinationPoint(destBase.lat, destBase.lon, brg, stagingDist);
+              const dashDist = Math.max(0, darknessHours - 2) * maxKt * 0.9;
+              const ecoKt = Math.max(1, moveSpec.ecoKt || cruiseKt * 0.8);
+              const approachBrg = logi.calcBearingDeg(
+                destBase.lat, destBase.lon, f.lat, f.lon);
+              const approachRad = approachBrg * Math.PI / 180;
+              const ux = Math.sin(approachRad), uy = Math.cos(approachRad);
+              const cosLat = Math.cos(destBase.lat * Math.PI / 180);
+              let safeStagingDist = Math.min(900, dangerZones.reduce((safe, z) => {
+                const effRadius = Math.min(z.radiusNm,
+                  z.baseId ? 480 : z.radiusNm) + 20;
+                const dLon = ((z.lon - destBase.lon + 540) % 360) - 180;
+                const zx = dLon * 60 * cosLat;
+                const zy = (z.lat - destBase.lat) * 60;
+                const proj = zx * ux + zy * uy;
+                const perp2 = zx * zx + zy * zy - proj * proj;
+                if (perp2 > effRadius * effRadius) return safe;
+                const exitDist = proj + Math.sqrt(effRadius * effRadius - perp2);
+                return Math.max(safe, exitDist);
+              }, 0));
+              // 平面近似の誤差（高緯度で余裕20nmを食い潰す）を球面距離で
+              // 検証し、待機点が推定圏内なら外へ押し出す（監査2026-12-30）
+              for (let iter = 0; iter < 4 && safeStagingDist > 0; iter++) {
+                const pt = logi.calcDestinationPoint(
+                  destBase.lat, destBase.lon, approachBrg, safeStagingDist);
+                const violation = dangerZones.reduce((v, z) => {
+                  const effRadius = Math.min(z.radiusNm,
+                    z.baseId ? 480 : z.radiusNm) + 20;
+                  return Math.max(v, effRadius
+                    - logi.calcNauticalMiles(pt[0], pt[1], z.lat, z.lon));
+                }, 0);
+                if (violation <= 1) break;
+                safeStagingDist = Math.min(900, safeStagingDist + violation + 5);
+              }
+              const safeRouteDist = Math.max(dashDist, safeStagingDist);
+              const routeToDist = (distNm, speed) => {
+                const pt = logi.calcDestinationPoint(
+                  destBase.lat, destBase.lon, approachBrg, distNm);
                 f.speedMode = speed;
-                assignSeaRoute(f, staging[0], ((staging[1] + 540) % 360) - 180);
+                assignSeaRoute(f, pt[0], ((pt[1] + 540) % 360) - 180);
               };
-              if (!destDanger && !selfDanger) {
+              // 重なる圏は合算する（最も深い圏だけ見ると強い圏を
+              // 無視する。監査2026-12-30）
+              const dangerStrength = Math.min(140, dangerZones
+                .filter((z) => logi.calcNauticalMiles(destBase.lat, destBase.lon, z.lat, z.lon) <= z.radiusNm
+                  || logi.calcNauticalMiles(f.lat, f.lon, z.lat, z.lon) <= z.radiusNm)
+                .reduce((a, z) => a + (z.strength || 0), 0));
+              const exposurePotentialHours = destDist <= dashDist + 15 ? 0
+                : Math.max(0,
+                  (Math.min(destDist, safeStagingDist) - dashDist) / cruiseKt);
+              const exposureHours = isDark ? 0
+                : Math.min(hoursToDusk, exposurePotentialHours);
+              const stancePressAdj = f.stance === 'aggressive' ? 3
+                : f.stance === 'avoid' ? -3 : 0;
+              const pressThresholdHours = Math.max(1.5, Math.min(14,
+                5.5 + personality.aggression * 3
+                + personality.overconfidence * 2.5
+                - personality.caution * 3
+                - personality.logisticsCare * 2.5
+                + personality.holdfast * 1.5
+                + Math.min(1.2, escortPower / 10)
+                - Math.min(3, dangerStrength / 30)
+                + stancePressAdj));
+              const waitLimitHours = Math.max(6, Math.min(42,
+                20 + personality.caution * 10
+                + personality.logisticsCare * 8
+                - personality.aggression * 5
+                - personality.overconfidence * 5
+                - stancePressAdj * 2.5));
+              let waitingForSuppression = false;
+              if (mission && !mission.stagingWaitDone
+                && (destDanger || selfDanger) && destDist > dashDist + 15) {
+                if (mission.waitSinceTurn == null && !isDark
+                  && exposureHours > pressThresholdHours
+                  && dangerStrength >= 20) {
+                  mission.waitSinceTurn = turn;
+                  if (aiSide === viewerSide
+                    || logi.isAlliedFaction?.(aiSide, viewerSide)) {
+                    logs.push(`・${f.short}は推定航空圏の外で制圧・掩護を待ってから突入します。`);
+                  }
+                }
+                if (mission.waitSinceTurn != null) {
+                  const waitedHours = turn - mission.waitSinceTurn;
+                  // 待機解除は残り昼時間の減少ではなく、制圧で危険圏が
+                  // 縮んだ場合だけに限る（昼の途中で強行へ戻らない）
+                  if (waitedHours >= waitLimitHours
+                    || (!isDark
+                      && exposurePotentialHours <= pressThresholdHours)) {
+                    mission.stagingWaitDone = true;
+                  } else {
+                    waitingForSuppression = true;
+                  }
+                }
+              } else if (mission && !destDanger && !selfDanger) {
+                mission.waitSinceTurn = null;
+                mission.stagingWaitDone = false;
+              }
+
+              if (isDark || (hour === 5 && destDist <= 30)) {
+                // 黎明直前に到達圏内なら退避せず揚陸を終える（監査2026-12-29）
+                const hoursLeftDark = hour >= 18 ? 29 - hour : 5 - hour;
+                const waitedHours = mission?.waitSinceTurn == null
+                  ? Infinity : turn - mission.waitSinceTurn;
+                // 今夜中に目的地へ届くか。届かない夜間突入は翌昼の
+                // 圏内静止に化けるため、制圧待ち中は到達可能な夜か
+                // 待ち時間満了の明示的強行の場合だけ出発する
+                // （監査2026-12-30）
+                const reachableTonight = destDist - 14 <= hoursLeftDark * maxKt;
+                const waitExpired = waitedHours >= waitLimitHours;
+                if (waitingForSuppression && !reachableTonight && !waitExpired
+                  && destDist > dashDist + 15) {
+                  // 今夜届かない夜は安全待機距離を保つ
+                  if (destDist < safeRouteDist - 5) routeToDist(safeRouteDist, 'max');
+                  else if (destDist > safeRouteDist + 15) routeToDist(safeRouteDist, 'cruise');
+                  else { f.speedMode = 'eco'; f.waypoints = []; f.collisionIsland = null; }
+                } else {
+                  if (waitingForSuppression && mission
+                    && (reachableTonight || waitExpired)) {
+                    // 到達可能な突入へ移ったら翌昼に安全圏へ戻る往復をしない
+                    mission.stagingWaitDone = true;
+                  }
+                  // 巡航で黎明までに届く場合だけ巡航、届かない場合は
+                  // 最大船速で翌昼の露出を短くする（従来は逆だった）
+                  f.speedMode = destDist - 14 <= hoursLeftDark * cruiseKt
+                    ? 'cruise' : 'max';
+                  assignSeaRoute(f, destBase.lat, destBase.lon);
+                }
+              } else if (waitingForSuppression) {
+                if (destDist < safeRouteDist - 5) {
+                  routeToDist(safeRouteDist, 'max'); // 圏内から安全待機点へ退く
+                } else if (destDist > safeRouteDist + 15) {
+                  routeToDist(safeRouteDist, 'cruise'); // 安全待機点まで詰める
+                } else {
+                  f.speedMode = 'eco';
+                  f.waypoints = []; f.collisionIsland = null;
+                }
+              } else if (!destDanger && !selfDanger) {
                 f.speedMode = 'cruise';
                 assignSeaRoute(f, destBase.lat, destBase.lon);
-              } else if (destDist > stagingDist + 15) {
-                routeToStaging('cruise'); // 待機点まで昼間に詰める
-              } else if (destDist < stagingDist - 15
-                && selfDanger && selfDanger.d < selfDanger.z.radiusNm - 40) {
-                routeToStaging('max'); // 圏内深部からは待機点へ退く
-              } else if (destDist > dashDist + 15 && destDist < stagingDist - 15) {
-                f.speedMode = 'eco'; // 待機距離の内側では薄暮まで待つ
-                f.waypoints = []; f.collisionIsland = null;
-              } else if (destDist > dashDist + 15) {
-                routeToStaging('cruise');
+              } else if (destDist <= dashDist + 15) {
+                if (!selfDanger) {
+                  f.speedMode = 'eco'; // 圏外の突入距離では薄暮まで待つ
+                  f.waypoints = []; f.collisionIsland = null;
+                } else if (destDist <= 70) {
+                  // 圏内深部で静止せず、短時間で揚陸を終える
+                  // （田中船団型の昼間圏内静止を安全扱いしない）
+                  f.speedMode = 'max';
+                  assignSeaRoute(f, destBase.lat, destBase.lon);
+                } else {
+                  // 圏内では静止せず安全待機距離へ退く（監査2026-12-30）
+                  routeToDist(safeRouteDist, 'max');
+                }
+              } else if (selfDanger
+                && selfDanger.d < selfDanger.z.radiusNm - 40) {
+                // 既に圏内深部で強行する場合は、待機点追跡で露出を
+                // 延ばさず目的地へ急いで露出時間そのものを短くする
+                f.speedMode = 'max';
+                assignSeaRoute(f, destBase.lat, destBase.lon);
               } else {
-                f.speedMode = 'eco';
-                f.waypoints = []; f.collisionIsland = null;
+                // 薄暮に突入距離へ着く時間合わせ。出発が早すぎる間は
+                // 危険圏の外で待ち、必要速力に応じて接近する。
+                const requiredKt = hoursToDusk > 0
+                  ? (destDist - dashDist) / hoursToDusk : maxKt;
+                if (requiredKt > cruiseKt * 1.05) {
+                  f.speedMode = 'max';
+                  assignSeaRoute(f, destBase.lat, destBase.lon);
+                } else if (requiredKt > ecoKt * 0.8) {
+                  f.speedMode = 'cruise';
+                  assignSeaRoute(f, destBase.lat, destBase.lon);
+                } else if (destDist > safeStagingDist + 15 && !selfDanger) {
+                  f.speedMode = 'eco'; // 出発時刻まで圏外で待つ
+                  f.waypoints = []; f.collisionIsland = null;
+                } else {
+                  f.speedMode = 'eco';
+                  assignSeaRoute(f, destBase.lat, destBase.lon);
+                }
               }
             }
           }
@@ -1387,12 +1683,16 @@
               if (dist < stagingDist - 15) routeToStandoff(missionBase, stagingDist, 'max');
               else { f.speedMode = 'eco'; f.waypoints = []; f.collisionIsland = null; }
             } else {
-              const desiredDist = Math.min(
-                Math.max(stagingDist, (targetZone?.radiusNm || stagingDist) + 20),
-                stagingDist + hoursToDusk * cruiseKt);
-              if (dist < desiredDist - 15) {
+              // 待機距離は推定圏外縁で固定する。薄暮までの巡航分で
+              // 縮む待機点は追いつけず昼間圏内へ入る同種欠陥
+              // （輸送船団と同型。監査2026-12-30）。薄暮に stagingDist
+              // へ着く時間合わせは速力選択で行う。
+              const desiredDist = Math.max(stagingDist,
+                Math.min(500, (targetZone?.radiusNm || stagingDist) + 20));
+              if (dist < desiredDist - 5) {
                 routeToStandoff(missionBase, desiredDist, dist < 150 ? 'max' : 'cruise');
-              } else if (dist > desiredDist + 15) {
+              } else if (dist > desiredDist + 15
+                && dist - desiredDist > Math.max(0, hoursToDusk - 1) * cruiseKt) {
                 routeToStandoff(missionBase, desiredDist, 'cruise');
               } else {
                 f.speedMode = 'eco'; f.waypoints = []; f.collisionIsland = null;

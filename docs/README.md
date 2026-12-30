@@ -430,3 +430,6 @@
 - [pearl-harbor-audit-2026-12-30.md](pearl-harbor-audit-2026-12-30.md)
 - [pearl-harbor-remaining-implementation-2026-12-30.md](pearl-harbor-remaining-implementation-2026-12-30.md)
 - [pearl-harbor-map-display-fix-2026-12-30.md](pearl-harbor-map-display-fix-2026-12-30.md)
+
+- [ground-bridgehead-implementation-2026-12-30.md](ground-bridgehead-implementation-2026-12-30.md)
+- [ground-bridgehead-audit-2026-12-30.md](ground-bridgehead-audit-2026-12-30.md)

@@ -1102,6 +1102,11 @@ try {
 try {
   const ph = globalThis.SolomonPearlHarborMap;
   const sc = world.STRATEGIC_SCENARIOS.find((x) => x.id === 'short_1941_12_07_pearl_harbor');
+  check('真珠湾: 日本側のみプレイ可能で米軍担当予定を残さない',
+    Boolean(sc) && sc.playableFactions.length === 1
+    && sc.playableFactions[0] === 'JP'
+    && Array.isArray(sc.plannedFactions) && sc.plannedFactions.length === 0
+    && sc.badge.includes('日本側のみ') && sc.summary.includes('日本側のみプレイ可能です'));
   check('真珠湾マップ: シナリオ枠は選択可能で1ターン5分・攻撃110分22ターン',
     Boolean(sc) && sc.disabled === false && sc.kind === 'short' && ph.SCENARIO.turnMinutes === 5
     && ph.SCENARIO.attackMinutes === 110 && ph.SCENARIO.attackTurns === 22
