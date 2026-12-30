@@ -437,3 +437,7 @@
 - [pearl-harbor-initial-zoom-prototype-2026-12-30.md](pearl-harbor-initial-zoom-prototype-2026-12-30.md)
 - [pearl-harbor-initial-zoom-implementation-2026-12-30.md](pearl-harbor-initial-zoom-implementation-2026-12-30.md)
 - [pearl-harbor-map-quality-step1-implementation-2026-12-30.md](pearl-harbor-map-quality-step1-implementation-2026-12-30.md)
+- [pearl-harbor-map-quality-step1b-prototype-2026-12-30.md](pearl-harbor-map-quality-step1b-prototype-2026-12-30.md)
+- [pearl-harbor-map-quality-step1c-reference-prototype-2026-12-30.md](pearl-harbor-map-quality-step1c-reference-prototype-2026-12-30.md)
+- [pearl-harbor-map-quality-step1c-implementation-2026-12-30.md](pearl-harbor-map-quality-step1c-implementation-2026-12-30.md)
+- [pearl-harbor-map-quality-step1c-audit-2026-12-30.md](pearl-harbor-map-quality-step1c-audit-2026-12-30.md)

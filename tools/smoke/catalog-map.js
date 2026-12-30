@@ -1164,19 +1164,77 @@ try {
         && ['ewa', 'hickam', 'ford_island_nas', 'wheeler'].every((id) => inScreen(at(id, airView), 390, 354))
         && ph.initialView(390, 354, 'unknown').scale === 1;
     })());
-  // マップ品質ステップ1（2026-12-30）: 海岸線・湾の形状精密化
-  check('真珠湾海岸線精密化: 海岸線77点・フォード島11点で飛行場は陸側・係留艦24隻は水側',
-    ph.COASTLINE.length === 77 && ph.FORD_ISLAND.coords.length === 11
-    && ph.LAND_POLYGON.length > 600 && ph.FORD_POLYGON.length > 80
+  // マップ品質ステップ1c（2026-12-30）: 参考地図をもとに海岸線・島形を精密化
+  check('真珠湾海岸線精密化1c: 海岸線167点・フォード島21点・小島4つで飛行場は陸側・係留艦24隻は水側',
+    ph.COASTLINE.length === 167 && ph.FORD_ISLAND.coords.length === 21
+    && ph.ISLANDS.length === 4 && ph.ISLAND_POLYGONS.length === 4
+    && ph.REEF_LINES.length === 2
+    && ph.LAND_POLYGON.length > 1300 && ph.FORD_POLYGON.length > 160
     && ph.AIRFIELDS.every((a) => ph.isLand(a.lat, a.lon))
     && ph.MOORINGS.length === 24
     && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+    // 小島の中心は陸側（モクヌイ島ほか・キーイ礁湖）
+    && ph.ISLANDS.every((isle) => {
+      const lat = isle.coords.reduce((sum, c) => sum + c[0], 0) / isle.coords.length;
+      const lon = isle.coords.reduce((sum, c) => sum + c[1], 0) / isle.coords.length;
+      return ph.isLand(lat, lon);
+    })
     && ph.isLand(NaN, -157.96) === false);
   check('真珠湾海岸線精密化: 甲標的侵入経路とネバダ出港航路が水域内を通る',
     [[21.270, -157.980], [21.322, -157.976], [21.345, -157.963],
       [21.353, -157.955], [21.362, -157.968],
       [21.359, -157.956], [21.348, -157.963], [21.330, -157.972],
       [21.315, -157.976]].every(([lat, lon]) => !ph.isLand(lat, lon)));
+  // ステップ1c監査回帰（2026-12-30）: 施設・都市は陸側、滑走路両端は陸側、
+  // 礁縁線は水上、小島は本土と重ならず、甲標的の全到達可能目標で
+  // 進入・離脱・魚雷線が陸上を通らない
+  check('真珠湾1c監査: 施設・都市陸側/滑走路両端陸側/礁縁線水上/小島分離/甲標的航路水域内', (() => {
+    const segWater = (a, b) => {
+      for (let i = 0; i <= 200; i++) {
+        const lat = a[0] + ((b[0] - a[0]) * i) / 200;
+        const lon = a[1] + ((b[1] - a[1]) * i) / 200;
+        if (ph.isLand(lat, lon)) return false;
+      }
+      return true;
+    };
+    const routeWater = (pts) => pts.slice(1).every((pt, i) => segWater(pts[i], pt));
+    const entrance = [21.322, -157.976]; const main = [21.345, -157.963];
+    const east = [21.353, -157.955]; const southwest = [21.352, -157.967];
+    const west = [21.364, -157.970];
+    const fire = {
+      utah: [21.370, -157.9705], raleigh: [21.3735, -157.9655], helena: [21.351, -157.9418]
+    };
+    const reachable = ph.MOORINGS.filter((m) => m.torpedoReachable);
+    const midgetOk = reachable.length === 8 && reachable.every((m) => {
+      const f = fire[m.id] || [m.lat - 0.006, m.lon + 0.002];
+      const westSide = m.id === 'utah' || m.id === 'raleigh';
+      const entry = westSide ? [entrance, main, southwest, west, f] : [entrance, main, east, f];
+      const escape = westSide ? [f, west, southwest, main, entrance]
+        : m.id === 'helena' ? [f, main, entrance] : [f, east, main, entrance];
+      return !ph.isLand(f[0], f[1]) && routeWater(entry) && routeWater(escape)
+        && segWater(f, [m.lat, m.lon]);
+    });
+    const nevadaRoute = [[21.3672, -157.9485], [21.358, -157.9535], [21.352, -157.958],
+      [21.348, -157.963], [21.330, -157.972], [21.315, -157.976], [21.300, -157.977]];
+    const runwayOk = ph.AIRFIELDS.every((a) => {
+      const rad = (a.runwayHeadingDeg * Math.PI) / 180; const half = a.runwayNm / 2;
+      return [1, -1].every((sign) => ph.isLand(
+        a.lat + (sign * Math.cos(rad) * half) / 60,
+        a.lon + (sign * Math.sin(rad) * half) / (60 * 0.932)));
+    });
+    // 小島・フォード島の各点が海岸線から0.03海里以上離れている（本土と重ならない）
+    const separated = [...ph.ISLAND_POLYGONS, ph.FORD_POLYGON].every((poly) => poly.every(
+      ([lat, lon]) => ph.COAST_POLYLINE.every(
+        ([clat, clon]) => ph.distanceNm(lat, lon, clat, clon) > 0.03)));
+    const ids = ph.allAnchors().map((a) => a.id);
+    return ph.FACILITIES.every((f) => ph.isLand(f.lat, f.lon))
+      && ph.FEATURES.filter((f) => f.kind === 'city').every((f) => ph.isLand(f.lat, f.lon))
+      && runwayOk && separated && midgetOk && routeWater(nevadaRoute)
+      && ph.REEF_POLYLINES.length === 2
+      && ph.REEF_POLYLINES.every((line) => line.every(([lat, lon]) => !ph.isLand(lat, lon)))
+      && new Set(ids).size === ids.length
+      && ph.ISLANDS.map((i) => i.id).join(',') === 'mokunui,mokuiki,mokuoeo,mokauea';
+  })());
   const phTexts = [];
   const phCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'middle',
     save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},

@@ -738,18 +738,32 @@
   }
 
   // 甲標的の航路。湾口→主水道→フォード島南水路→目標艦の射点。
-  // ユタ（フォード島北西岸）だけ西側水路を回る。
+  // ユタ・ローリー（フォード島北西岸）は西側水路を回り、射点も西側に置く。
+  // ヘレナ（1010ドック）は南方の水面から射つ。いずれも進入・離脱・魚雷線が
+  // 陸上を通らないことをスモーク回帰で固定する（ステップ1c監査）。
+  const MIDGET_FIRE_POINTS = Object.freeze({
+    utah: Object.freeze({ lat: 21.370, lon: -157.9705 }),
+    raleigh: Object.freeze({ lat: 21.3735, lon: -157.9655 }),
+    helena: Object.freeze({ lat: 21.351, lon: -157.9418 })
+  });
   function midgetWaypoint(state, midget) {
     const ship = findShip(state, midget.targetId);
+    const westSide = ship && (ship.id === 'utah' || ship.id === 'raleigh');
     if (midget.status === 'escaping') {
+      // 離脱も進入経路を逆にたどる（直線でフォード島を横切らない）。
+      if (midget.lon < -157.966 && midget.lat > 21.353) return { lat: 21.352, lon: -157.967 };
+      if (midget.lat > 21.353) return { lat: 21.353, lon: -157.955 };
+      if (midget.lat > 21.345) return { lat: 21.345, lon: -157.963 };
       if (midget.lat > 21.322) return { lat: 21.322, lon: -157.976 };
       return { lat: 21.270, lon: -157.980 };
     }
     if (midget.lat < 21.322) return { lat: 21.322, lon: -157.976 }; // 真珠湾口（防潜網）
     if (midget.lat < 21.345) return { lat: 21.345, lon: -157.963 }; // 主水道
-    if (ship && ship.id === 'utah' && midget.lat < 21.360) return { lat: 21.362, lon: -157.968 };
-    if (midget.lat < 21.353 && (!ship || ship.id !== 'utah')) return { lat: 21.353, lon: -157.955 };
-    // 射点は目標艦の南方約0.35海里
+    if (westSide && midget.lon > -157.966) return { lat: 21.352, lon: -157.967 }; // フォード島南西沖
+    if (westSide && midget.lat < 21.364) return { lat: 21.364, lon: -157.970 }; // 西側水路
+    if (!westSide && midget.lat < 21.353) return { lat: 21.353, lon: -157.955 };
+    // 射点は原則として目標艦の南方約0.35海里（西岸・ドック艦は上記例外）
+    if (ship && MIDGET_FIRE_POINTS[ship.id]) return MIDGET_FIRE_POINTS[ship.id];
     return ship ? { lat: ship.lat - 0.006, lon: ship.lon + 0.002 } : { lat: 21.353, lon: -157.955 };
   }
 
@@ -992,7 +1006,8 @@
             message: `${ship.name}が損傷のため航路脇へ座礁した` });
         } else {
           const route = [
-            { lat: 21.359, lon: -157.956 }, { lat: 21.348, lon: -157.963 },
+            { lat: 21.358, lon: -157.9535 }, { lat: 21.352, lon: -157.958 },
+            { lat: 21.348, lon: -157.963 },
             { lat: 21.330, lon: -157.972 }, { lat: 21.315, lon: -157.976 },
             map.ENTRY_POINTS.find((e) => e.id === 'us_harbor_sortie')
           ];
