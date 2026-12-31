@@ -185,7 +185,7 @@
     // === 真珠湾シナリオ接続で不足していた艦級（2026-12-31追加） ===
     // ユタとオグララは建造不可・図鑑掲載のみ（catalogYear は掲載年）。
     utah_target: mkClass('US', 'ユタ（標的艦）', 'BB', 'bb_us', [10, 14, 18], [2, 0, 0, 0], [116, 2, 0], [0, 0], [0, 0, 0], [], '条約で戦艦の座を退き、主砲を降ろして標的艦・訓練艦として余生を送る旧式戦艦。真珠湾では空母の定位置に停泊していた。', { main: 'なし（主砲撤去済み）', aaGun: 'なし（1941年夏以降は対空訓練用に12.7cm両用砲を搭載）', mg: '12.7mm機銃', torp: 'なし', depthCharge: 'なし' }, {}, { catalogYear: 1935 }),
-    gamble_dm: deriveShipVariant('clemson_dd', "ギャンブル級駆逐敷設艦", "平甲板駆逐艦を改造した駆逐敷設艦。魚雷発射管を降ろして機雷を積み、真珠湾では同級4隻が停泊していた。", { role: 'PB', gunPower: 8, torpPower: 0, armament: { main: '10.2cm単装砲×2門', aaGun: '7.6cm高角砲×1基', mg: '12.7mm機銃', torp: 'なし（機雷敷設軌条）', depthCharge: '爆雷軌条' }, weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_f: '7.6cm高角砲', sec_a: '機雷敷設軌条' } }, { noDev: true, minYear: 1937 }),
+    gamble_dm: deriveShipVariant('clemson_dd', "ギャンブル級駆逐敷設艦", "平甲板駆逐艦を改造した駆逐敷設艦。魚雷発射管を降ろして機雷を積み、真珠湾では駆逐艦型敷設艦8隻全艦が停泊していた。", { role: 'PB', gunPower: 8, torpPower: 0, armament: { main: '10.2cm単装砲×2門', aaGun: '7.6cm高角砲×1基', mg: '12.7mm機銃', torp: 'なし（機雷敷設軌条）', depthCharge: '爆雷軌条' }, weaponLabels: { mg1: '前部10.2cm単装砲', mg2: '後部10.2cm単装砲', sec_f: '7.6cm高角砲', sec_a: '機雷敷設軌条' } }, { noDev: true, minYear: 1937 }),
     oglala_cm: mkClass('US', 'オグララ級敷設艦', 'PB', 'aux', [10, 13, 16], [6, 4, 2, 0], [13, 0, 0], [0, 0], [8, 3, 0], [], '掃海艇として生まれ、敷設艦へ転じた旧式艦。真珠湾では軽巡ヘレナの外側に並んで停泊し、艦底をくぐった魚雷がヘレナを撃った。', { main: '7.6cm単装砲×2門', aaGun: 'なし', mg: '12.7mm機銃', torp: 'なし（機雷敷設軌条）', depthCharge: '爆雷投射機' }, AUX_LABELS, { catalogYear: 1935 })
   });
 

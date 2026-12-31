@@ -214,8 +214,8 @@
   // 内側艦は隣艦に遮蔽され魚雷不可、乾ドック艦も魚雷不可（次段階の個別目標用）。
   // catalogKey は兵器図鑑カタログへの接続用（2026-12-31）。解決（hp/armor/aa）は
   // 従来どおり SHIP_PROFILE で行い、得点・損失には影響しない。正確な対応艦級が
-  // 無い9隻（アレン、カシャロット、メデューサ、ライジェル、タンジャー、ラマポ、
-  // パイロ、キャスター、アルゴンヌ）は誤った艦級へ寄せず catalogKey なし。
+  // 無い艦は誤った艦級へ寄せず catalogKey なし（C案追加分を含む未接続28隻。
+  // 理由は docs/pearl-harbor-moored-ships-plan-c-implementation-2026-12-31.md）。
   const MOORINGS = Object.freeze([
     { id: 'california', name: 'カリフォルニア', kind: 'battleship', catalogKey: 'tennessee_bb', lat: 21.3595, lon: -157.9545, headingDeg: 215, berth: 'single', torpedoReachable: true },
     { id: 'maryland', name: 'メリーランド', kind: 'battleship', catalogKey: 'colorado_bb', lat: 21.3618, lon: -157.9528, headingDeg: 215, berth: 'inner', pairId: 'oklahoma', torpedoReachable: false },
@@ -231,10 +231,10 @@
     // ヘレナ（1010ドック）とローリー（フォード島北西岸）だけで、他は入れ子・工廠側で届かない。
     { id: 'helena', name: 'ヘレナ', kind: 'light_cruiser', catalogKey: 'st_louis_cl', lat: 21.354, lon: -157.9525, headingDeg: 80, berth: 'dock', torpedoReachable: true },
     { id: 'raleigh', name: 'ローリー', kind: 'light_cruiser', catalogKey: 'omaha_cl', lat: 21.3715, lon: -157.9628, headingDeg: 55, berth: 'single', torpedoReachable: true },
-    { id: 'detroit', name: 'デトロイト', kind: 'light_cruiser', catalogKey: 'omaha_cl', lat: 21.3728, lon: -157.9655, headingDeg: 55, berth: 'nest', torpedoReachable: false },
-    { id: 'phoenix', name: 'フェニックス', kind: 'light_cruiser', catalogKey: 'brooklyn_cl', lat: 21.3658, lon: -157.9438, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'detroit', name: 'デトロイト', kind: 'light_cruiser', catalogKey: 'omaha_cl', lat: 21.3728, lon: -157.9655, headingDeg: 55, berth: 'single', torpedoReachable: true },
+    { id: 'phoenix', name: 'フェニックス', kind: 'light_cruiser', catalogKey: 'brooklyn_cl', lat: 21.3658, lon: -157.9438, headingDeg: 200, berth: 'single', torpedoReachable: false },
     { id: 'honolulu', name: 'ホノルル', labelName: 'ホノルル（軽巡）', kind: 'light_cruiser', catalogKey: 'brooklyn_cl', lat: 21.3552, lon: -157.9505, headingDeg: 80, berth: 'dock', torpedoReachable: false },
-    { id: 'st_louis', name: 'セントルイス', kind: 'light_cruiser', catalogKey: 'st_louis_cl', lat: 21.3578, lon: -157.9485, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'st_louis', name: 'セントルイス', kind: 'light_cruiser', catalogKey: 'st_louis_cl', lat: 21.3578, lon: -157.9485, headingDeg: 190, berth: 'alongside', torpedoReachable: false },
     { id: 'new_orleans', name: 'ニューオーリンズ', kind: 'heavy_cruiser', catalogKey: 'neworleans_ca', lat: 21.3518, lon: -157.9479, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
     { id: 'san_francisco', name: 'サンフランシスコ', kind: 'heavy_cruiser', catalogKey: 'neworleans_ca', lat: 21.3498, lon: -157.9495, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
     // 駆逐艦は代表6隻（港内約30隻のうち史実で大破した艦と水道側の艦）。
@@ -251,8 +251,8 @@
     // 港内にいた実在艦で、位置は入り江ごとの模式配置（実測の係留位置ではない）。
     // 入れ子・岸壁・桟橋内側は魚雷不可、外側・単独のみ魚雷可。係留区域は
     // 監査2026-12-30で史実の入れ子（X-2/X-8/X-14・中入り江D-3等）へ寄せた。
-    // 病院船ソレースは
-    // 保護対象のため目標に入れない。港外哨戒のウォードも入れない。
+    // 港外哨戒のウォードは入れない。病院船ソレースはC案で
+    // nonTarget の表示艦として末尾へ追加した（攻撃対象外）。
     { id: 'dewey', name: 'デューイ', kind: 'destroyer', catalogKey: 'farragut_dd', lat: 21.3815, lon: -157.9497, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'phelps', name: 'フェルプス', kind: 'destroyer', catalogKey: 'porter_dd', lat: 21.3803, lon: -157.949, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'macdonough', name: 'マクドノー', kind: 'destroyer', catalogKey: 'farragut_dd', lat: 21.3791, lon: -157.9483, headingDeg: 200, berth: 'nest', torpedoReachable: false },
@@ -270,9 +270,9 @@
     { id: 'conyngham', name: 'コニンガム', kind: 'destroyer', catalogKey: 'mahan_dd', lat: 21.3872, lon: -157.9489, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'allen', name: 'アレン', kind: 'destroyer', lat: 21.3685, lon: -157.9464, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'chew', name: 'チュー', kind: 'destroyer', catalogKey: 'wickes_dd', lat: 21.3673, lon: -157.9457, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'gamble', name: 'ギャンブル', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.39, lon: -157.9722, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'ramsay', name: 'ラムゼイ', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.3888, lon: -157.9715, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'breese', name: 'ブリーズ', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.3876, lon: -157.9708, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'gamble', name: 'ギャンブル', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.3876, lon: -157.9708, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'ramsay', name: 'ラムゼイ', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.3912, lon: -157.9729, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'breese', name: 'ブリーズ', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.39, lon: -157.9722, headingDeg: 190, berth: 'nest', torpedoReachable: false },
     { id: 'tracy', name: 'トレイシー', kind: 'minelayer', catalogKey: 'gamble_dm', lat: 21.352, lon: -157.9435, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
     { id: 'bobolink', name: 'ボボリンク', kind: 'minesweeper', catalogKey: 'bird_minesweeper', lat: 21.352, lon: -157.9558, headingDeg: 215, berth: 'nest', torpedoReachable: false },
     { id: 'rail', name: 'レイル', kind: 'minesweeper', catalogKey: 'bird_minesweeper', lat: 21.3508, lon: -157.9551, headingDeg: 215, berth: 'nest', torpedoReachable: false },
@@ -285,7 +285,9 @@
     { id: 'oglala', name: 'オグララ', kind: 'minelayer', catalogKey: 'oglala_cm', lat: 21.354, lon: -157.95, headingDeg: 80, berth: 'alongside', torpedoReachable: true },
     { id: 'curtiss', name: 'カーティス', kind: 'seaplane_tender', catalogKey: 'curtis_av', lat: 21.3785, lon: -157.9548, headingDeg: 200, berth: 'single', torpedoReachable: true },
     { id: 'tangier', name: 'タンジャー', kind: 'seaplane_tender', lat: 21.3685, lon: -157.9675, headingDeg: 230, berth: 'single', torpedoReachable: true },
-    { id: 'neosho', name: 'ネオショー', kind: 'oiler', catalogKey: 'cimarron_ao', lat: 21.3580, lon: -157.9560, headingDeg: 215, berth: 'single', torpedoReachable: true },
+    // ネオショーはF-4（カリフォルニアとメリーランド／オクラホマの間、
+    // ガソリン桟橋。精査2026-12-31でカリフォルニア南西から移設）
+    { id: 'neosho', name: 'ネオショー', kind: 'oiler', catalogKey: 'cimarron_ao', lat: 21.3607, lon: -157.9537, headingDeg: 215, berth: 'single', torpedoReachable: true },
     { id: 'medusa', name: 'メデューサ', kind: 'repair_ship', lat: 21.3773, lon: -157.955, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'rigel', name: 'ライジェル', kind: 'repair_ship', lat: 21.3528, lon: -157.9455, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
     { id: 'whitney', name: 'ホイットニー', kind: 'destroyer_tender', lat: 21.3932, lon: -157.9502, headingDeg: 200, berth: 'nest', torpedoReachable: false },
@@ -294,7 +296,45 @@
     { id: 'ramapo', name: 'ラマポ', kind: 'oiler', lat: 21.354, lon: -157.9447, headingDeg: 80, berth: 'nest', torpedoReachable: false },
     { id: 'castor', name: 'キャスター', labelName: 'キャスター（補給艦）', kind: 'auxiliary', kindLabel: '補給艦', lat: 21.3697, lon: -157.9456, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     { id: 'argonne', name: 'アルゴンヌ', labelName: 'アルゴンヌ（補助艦）', kind: 'auxiliary', lat: 21.3565, lon: -157.9512, headingDeg: 80, berth: 'dock', torpedoReachable: false },
-    { id: 'sacramento', name: 'サクラメント', kind: 'gunboat', catalogKey: 'sacramento_gunboat', lat: 21.3515, lon: -157.9462, headingDeg: 80, berth: 'shipyard', torpedoReachable: false }
+    { id: 'sacramento', name: 'サクラメント', kind: 'gunboat', catalogKey: 'sacramento_gunboat', lat: 21.3515, lon: -157.9462, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    // 在泊艦艇C案（2026-12-31本人が確定）: 不足31隻を末尾追加して96隻。
+    // 座標・泊地は試作データ ships-plan-c.json が正本。沿岸掃海艇4隻は
+    // ビショップ・ポイント、サナディンは工廠側B-6の南の模式配置。
+    // 追加艦は全て入れ子・岸壁・桟橋内側のため魚雷不可（魚雷可13隻のまま）。
+    // ソレースは nonTarget（攻撃対象外の表示艦、対空0）、スワンは
+    // マリン鉄道上（陸上）のため onMarineRailway（油膜・重油火災対象外）。
+    // カタログ接続は正確に接続できる14隻だけ、未接続17隻は寄せない（監査2026-12-31で是正）。
+    { id: 'schley', name: 'シュライ', kind: 'destroyer', catalogKey: 'wickes_dd', lat: 21.3496, lon: -157.9544, headingDeg: 215, berth: 'nest', torpedoReachable: false, aaOverride: 0.03 }, // ウィックス級。B-20整備中で無武装（監査2026-12-31）
+    { id: 'cummings', name: 'カミングス', kind: 'destroyer', catalogKey: 'mahan_dd', lat: 21.3528, lon: -157.9402, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'blue', name: 'ブルー', kind: 'destroyer', catalogKey: 'bagley_dd', lat: 21.3642, lon: -157.9452, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'helm', name: 'ヘルム', kind: 'destroyer', catalogKey: 'bagley_dd', lat: 21.372, lon: -157.978, headingDeg: 270, berth: 'single', torpedoReachable: false }, // 07:26にX-7を離れ07:55西入り江水道へ転針中（監査2026-12-31。静止目標として模式配置）
+    { id: 'mugford', name: 'マグフォード', kind: 'destroyer', catalogKey: 'bagley_dd', lat: 21.3515, lon: -157.9452, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'ralph_talbot', name: 'ラルフ・タルボット', kind: 'destroyer', catalogKey: 'bagley_dd', lat: 21.3602, lon: -157.9428, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'jarvis', name: 'ジャーヴィス', kind: 'destroyer', catalogKey: 'bagley_dd', lat: 21.35, lon: -157.9458, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'montgomery', name: 'モンゴメリー', kind: 'minelayer', kindLabel: '駆逐艦型敷設艦', catalogKey: 'gamble_dm', lat: 21.3888, lon: -157.9715, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'preble', name: 'プリーブル', kind: 'minelayer', kindLabel: '駆逐艦型敷設艦', catalogKey: 'gamble_dm', lat: 21.3536, lon: -157.941, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
+    { id: 'sicard', name: 'シカード', kind: 'minelayer', kindLabel: '駆逐艦型敷設艦', catalogKey: 'gamble_dm', lat: 21.3544, lon: -157.9419, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
+    { id: 'pruitt', name: 'プルーイット', kind: 'minelayer', kindLabel: '駆逐艦型敷設艦', catalogKey: 'gamble_dm', lat: 21.3552, lon: -157.9428, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
+    { id: 'zane', name: 'ゼイン', kind: 'minelayer', kindLabel: '高速掃海艦', lat: 21.3828, lon: -157.9681, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'wasmuth', name: 'ワスムス', kind: 'minelayer', kindLabel: '高速掃海艦', lat: 21.384, lon: -157.9688, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'trever', name: 'トレヴァー', kind: 'minelayer', kindLabel: '高速掃海艦', lat: 21.3852, lon: -157.9695, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'perry', name: 'ペリー', kind: 'minelayer', kindLabel: '高速掃海艦', lat: 21.3816, lon: -157.9674, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'turkey', name: 'ターキー', kind: 'minesweeper', catalogKey: 'bird_minesweeper', lat: 21.3532, lon: -157.9565, headingDeg: 215, berth: 'nest', torpedoReachable: false },
+    { id: 'grebe', name: 'グリーブ', kind: 'minesweeper', catalogKey: 'bird_minesweeper', lat: 21.3484, lon: -157.9537, headingDeg: 215, berth: 'nest', torpedoReachable: false, aaOverride: 0.03 },
+    { id: 'vireo', name: 'ヴィリオ', kind: 'minesweeper', catalogKey: 'bird_minesweeper', lat: 21.3544, lon: -157.9572, headingDeg: 215, berth: 'nest', torpedoReachable: false },
+    { id: 'cockatoo', name: 'カカトゥー', kind: 'minesweeper', kindLabel: '沿岸掃海艇', lat: 21.3286, lon: -157.9704, headingDeg: 180, berth: 'nest', torpedoReachable: false, aaOverride: 0.05, scoreOverride: [3, 1.5, 0.08] },
+    { id: 'crossbill', name: 'クロスビル', kind: 'minesweeper', kindLabel: '沿岸掃海艇', lat: 21.3308, lon: -157.9692, headingDeg: 0, berth: 'nest', torpedoReachable: false, aaOverride: 0.05, scoreOverride: [3, 1.5, 0.08] },
+    { id: 'condor', name: 'コンドル', kind: 'minesweeper', kindLabel: '沿岸掃海艇', lat: 21.3308, lon: -157.9704, headingDeg: 0, berth: 'nest', torpedoReachable: false, aaOverride: 0.05, scoreOverride: [3, 1.5, 0.08] },
+    { id: 'reedbird', name: 'リードバード', kind: 'minesweeper', kindLabel: '沿岸掃海艇', lat: 21.3286, lon: -157.9692, headingDeg: 180, berth: 'nest', torpedoReachable: false, aaOverride: 0.05, scoreOverride: [3, 1.5, 0.08] },
+    { id: 'avocet', name: 'アヴォセット', kind: 'seaplane_tender', kindLabel: '小型水上機母艦', lat: 21.355, lon: -157.9575, headingDeg: 215, berth: 'nest', torpedoReachable: false, aaOverride: 0.22, scoreOverride: [6, 3, 0.12] },
+    { id: 'swan', name: 'スワン', kind: 'seaplane_tender', kindLabel: '小型水上機母艦', lat: 21.3475, lon: -157.9498, headingDeg: 80, berth: 'marine_railway', torpedoReachable: false, onMarineRailway: true, aaOverride: 0.22, scoreOverride: [6, 3, 0.12] },
+    { id: 'hulbert', name: 'ハルバート', kind: 'seaplane_tender', kindLabel: '駆逐艦型水上機母艦', lat: 21.364, lon: -157.943, headingDeg: 80, berth: 'nest', torpedoReachable: false, aaOverride: 0.15, scoreOverride: [8, 4, 0.15] },
+    { id: 'thornton', name: 'ソーントン', kind: 'seaplane_tender', kindLabel: '駆逐艦型水上機母艦', lat: 21.3652, lon: -157.9422, headingDeg: 80, berth: 'nest', torpedoReachable: false, aaOverride: 0.15, scoreOverride: [8, 4, 0.15] },
+    { id: 'widgeon', name: 'ウィジョン', kind: 'auxiliary', kindLabel: '潜水艦救難艦', lat: 21.3608, lon: -157.9418, headingDeg: 80, berth: 'nest', torpedoReachable: false, aaOverride: 0.08, scoreOverride: [6, 3, 0.12] },
+    { id: 'solace', name: 'ソレース', labelName: 'ソレース（対象外）', kind: 'hospital_ship', lat: 21.3745, lon: -157.9475, headingDeg: 200, berth: 'nest', torpedoReachable: false, nonTarget: true, aaOverride: 0 },
+    { id: 'ontario', name: 'オンタリオ', kind: 'auxiliary', kindLabel: '曳船', lat: 21.3522, lon: -157.94, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03, scoreOverride: [6, 3, 0.12] },
+    { id: 'sanadin', name: 'サナディン', kind: 'auxiliary', kindLabel: '曳船', lat: 21.3496, lon: -157.9468, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.05, scoreOverride: [6, 3, 0.12] },
+    { id: 'sumner', name: 'サムナー', kind: 'auxiliary', kindLabel: '測量艦', lat: 21.3594, lon: -157.9405, headingDeg: 80, berth: 'nest', torpedoReachable: false }
   ].map((m) => Object.freeze(m)));
 
   // 施設目標（第3波の主目標候補。史実では攻撃されなかった燃料・修理基盤）。
@@ -383,16 +423,21 @@
       ? num(ship.damage) / ship.maxHp : num(ship.damage) / 100;
     const lost = ['sunk', 'capsized'].includes(ship.status);
     const escaped = ship.status === 'escaped';
-    const fire = num(ship.fire);
-    let smoke = escaped ? 0 : coarseCount3(fire / 100);
-    if (!escaped && lost && smoke < 1) smoke = 1;
+    // 病院船（nonTarget）は煙・炎・油膜の演出を出さない。マリン鉄道上の
+    // スワンは陸上のため油膜を出さない（乾ドック艦と同じ扱い。C案）
+    const nonTarget = ship.nonTarget === true;
+    const onRailway = ship.onMarineRailway === true
+      || ship.berth === 'marine_railway';
+    const fire = nonTarget ? 0 : num(ship.fire);
+    let smoke = escaped || nonTarget ? 0 : coarseCount3(fire / 100);
+    if (!escaped && !nonTarget && lost && smoke < 1) smoke = 1;
     const oilBase = Math.max(num(ship.flooding) / 100, damageRatio * 0.8);
-    const oil = escaped || ship.berth === 'drydock' ? 0
+    const oil = escaped || nonTarget || onRailway || ship.berth === 'drydock' ? 0
       : Math.max(oilBase < 0.08 ? 0 : coarseCount3(oilBase),
         num(ship.torpedoHits) > 0 ? 1 : 0, lost ? 2 : 0);
     // 炎も煙と同じ粗い3段階（小火災・大火災・全艦炎上。火災ビジュアル改善）
     const out = { smoke: Math.min(3, smoke), oil: Math.min(3, oil),
-      flame: escaped ? 0 : coarseCount3(fire / 100), departed: escaped ? 1 : 0,
+      flame: escaped || nonTarget ? 0 : coarseCount3(fire / 100), departed: escaped ? 1 : 0,
       // 出港中かどうかは戦況報告で既に知らされる粗い情報。艦首方位も
       // 艦影の向きとして見える範囲だけを渡す（正確な損傷値は渡さない）
       underway: ship.status === 'sortieing' ? 1 : 0,
@@ -1291,11 +1336,13 @@
     : kind === 'repair_ship' ? 0.85
     : kind === 'auxiliary' ? 0.7
     : kind === 'destroyer_tender' || kind === 'submarine_tender'
-      || kind === 'seaplane_tender' || kind === 'oiler' ? 0.85 : 1);
+      || kind === 'seaplane_tender' || kind === 'oiler'
+      || kind === 'hospital_ship' ? 0.85 : 1);
   // 艦名LODの艦種区分: 戦艦70・巡洋艦と大型補助艦110・小型艦170px/nm以上
   const shipLabelMinPx = (kind) => (kind === 'battleship' ? 70
     : ['heavy_cruiser', 'light_cruiser', 'repair_ship', 'target_ship',
-      'destroyer_tender', 'submarine_tender', 'seaplane_tender', 'oiler'].includes(kind)
+      'destroyer_tender', 'submarine_tender', 'seaplane_tender', 'oiler',
+      'hospital_ship'].includes(kind)
       ? 110 : 170);
 
   // ラベル配置（ステップ3・2026-12-30）。優先度順に候補位置から衝突しない
@@ -2140,8 +2187,8 @@
     const compact = w < 520;
     // 項目12（2026-12-31）: 判読できない注記2行を外してwikiへ寄せ、
     // 地図の占有を下げる。クリック遮断・ラベル予約も同じ矩形に追随する
-    const bw = compact ? 78 : 102;
-    const bh = compact ? 66 : 92;
+    const bw = compact ? 86 : 102; // 監査2026-12-31: 「病院船（対象外）」が収まる幅
+    const bh = compact ? 66 : 102;
     return { x: w - bw - 8, y: 54, w: bw, h: bh, compact };
   }
   // オアフ島位置図と凡例（全体＋初期表示のみ。拡大時は画面を占有するため隠す）
@@ -2175,21 +2222,30 @@
       y0 + islandH + (rect.compact ? 9 : 12));
     // 項目17: 魚雷が届く艦の△印と赤い進入矢印の意味を凡例で示す
     const rows = [['#1c2c3e', '大型艦'], ['#1c2c3e', '小型・補助艦'],
+      ['#f4f6f8', '病院船（対象外）'],
       ['#ffe9a8', '飛行場・施設'],
       ['#7dd3fc', rect.compact ? '△魚雷可' : '△魚雷が届く艦'],
       ['#ff8a7a', rect.compact ? '→進入方向' : '赤矢印=進入方向']];
     rows.forEach(([color, text], i) => {
-      const y = y0 + islandH + (rect.compact ? 17 : 22) + i * (rect.compact ? 8.5 : 10);
+      const y = y0 + islandH + (rect.compact ? 15 : 22) + i * (rect.compact ? 7.2 : 10);
       ctx.fillStyle = color;
-      if (i < 2) ctx.fillRect(x0 + (rect.compact ? 6 : 8), y - 2,
-        rect.compact ? (i === 0 ? 13 : 9) : (i === 0 ? 18 : 12), 4);
-      else if (i === 3) {
+      if (i < 3) {
+        ctx.fillRect(x0 + (rect.compact ? 6 : 8), y - 2,
+          rect.compact ? (i === 0 ? 13 : 9) : (i === 0 ? 18 : 12), 4);
+        if (i === 2) {
+          // 病院船は白い船体＋赤十字（地図上の描画と同じ印）
+          ctx.fillStyle = '#d92b2b';
+          const cx = x0 + (rect.compact ? 10.5 : 14);
+          ctx.fillRect(cx - 1, y - 3, 2, 6);
+          ctx.fillRect(cx - 3, y - 1, 6, 2);
+        }
+      } else if (i === 4) {
         // 魚雷が届く艦の△印（地図上の印と同じ形）
         const tx = x0 + (rect.compact ? 11 : 14);
         ctx.beginPath(); ctx.moveTo(tx, y - 4); ctx.lineTo(tx - 4, y + 3);
         ctx.lineTo(tx + 4, y + 3); ctx.closePath(); ctx.strokeStyle = color;
         ctx.lineWidth = 1.4; ctx.stroke();
-      } else if (i === 4) {
+      } else if (i === 5) {
         // 日本軍攻撃隊の進入矢印（地図上の赤矢印と同じ形）
         const ax = x0 + (rect.compact ? 6 : 8);
         ctx.strokeStyle = color; ctx.lineWidth = 2;
@@ -2680,6 +2736,7 @@
       ctx.fill();
     };
     for (const m of MOORINGS) {
+      if (m.nonTarget || m.onMarineRailway) continue;
       const st = opts.shipStates[m.id];
       const lv = st ? Math.round(clampState(st.oil, 0, 3)) : 0;
       if (lv <= 0 || (st && st.departed)) continue;
@@ -2727,6 +2784,7 @@
       && p.y > -160 && p.y < h + 260;
     const sources = [];
     MOORINGS.forEach((m, i) => {
+      if (m.nonTarget) return;
       const st = opts.shipStates ? opts.shipStates[m.id] : null;
       if (!st || st.departed) return;
       const lv = Math.round(clampState(st.smoke, 0, 3));
@@ -2831,6 +2889,7 @@
     // 大爆発は爆発ターンだけ（opts.explosions は艦ごとの粗い段階）
     if (opts.explosions) {
       MOORINGS.forEach((m, i) => {
+        if (m.nonTarget) return;
         const lv = Math.round(clampState(opts.explosions[m.id], 0, 3));
         if (lv <= 0) return;
         const st = opts.shipStates ? opts.shipStates[m.id] : null;
@@ -3481,7 +3540,8 @@
         ctx.translate(p.x, p.y);
         ctx.rotate(((display.headingDeg - 90) * Math.PI) / 180);
         ctx.fillStyle = opts.selectedId === m.id ? '#ffd166'
-          : m.berth === 'inner' ? 'rgba(38,58,82,0.88)' : '#1c2c3e';
+          : m.nonTarget ? '#f4f6f8'
+            : m.berth === 'inner' ? 'rgba(38,58,82,0.88)' : '#1c2c3e';
         ctx.beginPath();
         ctx.moveTo(-len / 2, -wid / 2); ctx.lineTo(-len * 0.18, -wid / 2);
         ctx.lineTo(len * 0.28, -wid * 0.42); ctx.lineTo(len / 2, 0);
@@ -3544,8 +3604,9 @@
           }
           ctx.restore();
         }
-        if (shipDetail >= 3 && len >= 15 && m.kind !== 'submarine') {
-          // 最細部: 対空砲座（舷側の小円）と艦首の錨鎖孔
+        if (shipDetail >= 3 && len >= 15 && m.kind !== 'submarine'
+          && !m.nonTarget) {
+          // 最細部: 対空砲座（舷側の小円）と艦首の錨鎖孔（病院船には出さない）
           ctx.save();
           ctx.fillStyle = 'rgba(220,235,250,0.85)';
           // 対空砲座は艦種別（1941年12月時点の軽い対空兵装に合わせ、
@@ -3608,6 +3669,14 @@
               ctx.stroke();
             }
           }
+        }
+        if (m.nonTarget) {
+          // 病院船の赤十字（白い船体の中央。選択時も対象外と分かる形）
+          const arm = Math.max(2.2, Math.min(6, wid * 0.42));
+          const thick = Math.max(1.2, arm * 0.42);
+          ctx.fillStyle = '#d92b2b';
+          ctx.fillRect(-thick / 2, -arm, thick, arm * 2);
+          ctx.fillRect(-arm, -thick / 2, arm * 2, thick);
         }
         ctx.restore();
         if (m.torpedoReachable && !display.departed && !display.combatDisabled) {

@@ -98,18 +98,21 @@ try {
     tampered.ships.find((s) => s.id === 'allen').catalogKey = 'fletcher_dd';
     tampered.airfields.find((a) => a.id === 'wheeler').aircraftKeys = ['zero_21'];
     const tamperOk = phs.validateState(tampered);
-    check('図鑑接続: タイのホークII/III各1件・表記ゆれ検索・真珠湾55隻接続と未接続10隻',
+    check('図鑑接続: タイのホークII/III各1件・表記ゆれ検索・真珠湾69隻接続と未接続27隻',
       JSON.stringify(thHawk('ホークII')) === JSON.stringify(['th_hawk_2'])
       && JSON.stringify(thHawk('ホークIII')) === JSON.stringify(['th_hawk_3'])
       && enc.filterEntries({ query: 'バグレイ' }).some((e) => e.key === 'bagley_dd')
       && enc.filterEntries({ query: 'ナーウォール' }).some((e) => e.key === 'narwhal_ss')
       && enc.filterEntries({ query: 'ボボリンク' }).some((e) => e.key === 'bird_minesweeper')
-      && phMap.MOORINGS.length === 65
-      && phMap.MOORINGS.filter((m) => m.catalogKey).length === 55
+      && phMap.MOORINGS.length === 96
+      && phMap.MOORINGS.filter((m) => m.catalogKey).length === 69
       && phMap.MOORINGS.find((m) => m.id === 'california').catalogKey === 'tennessee_bb'
       && phMap.MOORINGS.every((m) => !m.catalogKey || shipClasses[m.catalogKey])
       && JSON.stringify(unconnected) === JSON.stringify(
-        ['allen', 'argonne', 'cachalot', 'castor', 'medusa', 'pyro', 'ramapo', 'rigel', 'tangier', 'whitney'])
+        ['allen', 'argonne', 'avocet', 'cachalot', 'castor', 'cockatoo', 'condor',
+          'crossbill', 'hulbert', 'medusa', 'ontario', 'perry', 'pyro',
+          'ramapo', 'reedbird', 'rigel', 'sanadin', 'solace', 'sumner', 'swan',
+          'tangier', 'thornton', 'trever', 'wasmuth', 'whitney', 'widgeon', 'zane'])
       && Object.values(phs.US_AIRFIELD_FORCES)
         .every((f) => f.aircraftKeys.length > 0 && f.aircraftKeys.every((k) => airTypes[k])),
       `unconnected=${unconnected.join(',')}`);

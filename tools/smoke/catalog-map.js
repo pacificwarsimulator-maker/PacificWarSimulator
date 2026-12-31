@@ -1247,14 +1247,14 @@ try {
     return true;
   })());
   // マップ品質ステップ1c（2026-12-30）: 参考地図をもとに海岸線・島形を精密化
-  check('真珠湾海岸線精密化1c: 海岸線167点・フォード島21点・小島4つで飛行場は陸側・係留艦65隻は水側',
+  check('真珠湾海岸線精密化1c: 海岸線167点・フォード島21点・小島4つで飛行場は陸側・係留艦96隻はスワンのみ陸側',
     ph.COASTLINE.length === 167 && ph.FORD_ISLAND.coords.length === 21
     && ph.ISLANDS.length === 4 && ph.ISLAND_POLYGONS.length === 4
     && ph.REEF_LINES.length === 2
     && ph.LAND_POLYGON.length > 1300 && ph.FORD_POLYGON.length > 160
     && ph.AIRFIELDS.every((a) => ph.isLand(a.lat, a.lon))
-    && ph.MOORINGS.length === 65
-    && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+    && ph.MOORINGS.length === 96
+    && ph.MOORINGS.every((m) => (m.id === 'swan' ? ph.isLand(m.lat, m.lon) : !ph.isLand(m.lat, m.lon)))
     // 小島の中心は陸側（モクヌイ島ほか・キーイ礁湖）
     && ph.ISLANDS.every((isle) => {
       const lat = isle.coords.reduce((sum, c) => sum + c[0], 0) / isle.coords.length;
@@ -1262,6 +1262,16 @@ try {
       return ph.isLand(lat, lon);
     })
     && ph.isLand(NaN, -157.96) === false);
+  // 在泊艦艇精査（2026-12-31）: ネオショーはF-4（カリフォルニアと
+  // メリーランドの間）、デトロイトは単独・魚雷可、未接続は10隻
+  check('真珠湾在泊艦艇精査: ネオショーF-4/デトロイト単独魚雷可/カタログ未接続27隻（C案追加17隻含む）', (() => {
+    const byId = Object.fromEntries(ph.MOORINGS.map((m) => [m.id, m]));
+    return byId.neosho.lat > byId.california.lat && byId.neosho.lat < byId.maryland.lat
+      && !ph.isLand(byId.neosho.lat, byId.neosho.lon)
+      && byId.detroit.berth === 'single' && byId.detroit.torpedoReachable === true
+      && byId.phoenix.berth === 'single' && byId.st_louis.berth === 'alongside'
+      && ph.MOORINGS.filter((m) => !m.catalogKey).length === 27;
+  })());
   check('真珠湾海岸線精密化: 甲標的侵入経路とネバダ出港航路が水域内を通る',
     [[21.270, -157.980], [21.322, -157.976], [21.345, -157.963],
       [21.353, -157.955], [21.362, -157.968],
@@ -1337,7 +1347,7 @@ try {
       && byId.california.lon === -157.9545
       && feat.west_loch.lon < -157.995 && feat.middle_loch.lon < -157.97
       && feat.east_loch.lon < -157.942 && feat.southeast_loch.lon < -157.933
-      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+      && ph.MOORINGS.every((m) => (m.id === 'swan' ? ph.isLand(m.lat, m.lon) : !ph.isLand(m.lat, m.lon)))
       && ph.FACILITIES.every((f) => ph.isLand(f.lat, f.lon))
       && ph.AIRFIELDS.every((a) => ph.isLand(a.lat, a.lon))
       && ph.FEATURES.filter((f) => f.kind === 'city').every((f) => ph.isLand(f.lat, f.lon))
@@ -1372,11 +1382,11 @@ try {
     const nevadaOk = routeWater([[21.3672, -157.9485], [21.358, -157.9535],
       [21.352, -157.958], [21.348, -157.963], [21.330, -157.972],
       [21.315, -157.976], [21.300, -157.977]]);
-    // 魚雷可否の内外関係は1dでも不変（二重係留の外側が東、届く艦は同じ12隻）
+    // 魚雷可否の内外関係は1dでも不変（二重係留の外側が東、届く艦は13隻（デトロイト追加、精査2026-12-31））
     const torpOk = byId.oklahoma.lon > byId.maryland.lon
       && byId.west_virginia.lon > byId.tennessee.lon
       && ph.MOORINGS.filter((m) => m.torpedoReachable).map((m) => m.id).join(',')
-        === 'california,oklahoma,west_virginia,vestal,nevada,utah,helena,raleigh,oglala,curtiss,tangier,neosho';
+        === 'california,oklahoma,west_virginia,vestal,nevada,utah,helena,raleigh,detroit,oglala,curtiss,tangier,neosho';
     // ヒッカム三角形副滑走路（北西側2辺）は全区間が陸側
     const hickam = ph.AIRFIELDS.find((a) => a.id === 'hickam');
     const cosLat = Math.cos(21.41 * Math.PI / 180);
@@ -2213,10 +2223,10 @@ try {
         && phs.validateState(null) === false && phs.validateState({}) === false;
     })());
   // 残課題実装（2026-12-30）: ネバダ較正・混雑・マップ外目標・巡洋艦駆逐艦・第3波・警報分岐
-  check('真珠湾残課題: 巡洋艦8隻・駆逐艦22隻が目標に加わり魚雷可否は史実の被雷艦に寄る',
+  check('真珠湾残課題: 巡洋艦8隻・駆逐艦29隻が目標に加わり魚雷可否は史実の被雷艦に寄る',
     ph.MOORINGS.filter((m) => m.kind === 'heavy_cruiser').length === 2
     && ph.MOORINGS.filter((m) => m.kind === 'light_cruiser').length === 6
-    && ph.MOORINGS.filter((m) => m.kind === 'destroyer').length === 22
+    && ph.MOORINGS.filter((m) => m.kind === 'destroyer').length === 29
     && mooring.helena.torpedoReachable === true && mooring.raleigh.torpedoReachable === true
     && ['honolulu', 'new_orleans', 'cassin', 'downes', 'shaw'].every((id) => mooring[id].torpedoReachable === false)
     && mooring.cassin.berth === 'drydock');
@@ -3350,7 +3360,7 @@ try {
       return early && inner && phs.orderSortie(st2, 'nevada').ok === true;
     })());
   // ブラッシュアップ（2026-12-30）: 推し案A＋主力艦以外も攻撃可能
-  check('真珠湾ブラッシュアップ: 駆逐艦・潜水艦・補助艦など65隻が全て攻撃可能で得点は艦種別に低め', (() => {
+  check('真珠湾ブラッシュアップ: 駆逐艦・潜水艦・補助艦など96隻中95隻が攻撃可能で得点は艦種別に低め', (() => {
     const st = phs.createState({ seed: 1, warningBranch: 'historical' });
     const kinds = {};
     st.ships.forEach((x) => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
@@ -3367,14 +3377,15 @@ try {
       x.ships.find((y) => y.id === id).status = 'sunk';
       return phs.judge(x).breakdown.shipScore;
     };
-    return st.ships.length === 65 && kinds.destroyer === 22 && kinds.submarine === 4
-      && kinds.minelayer === 5 && kinds.minesweeper === 3 && kinds.oiler === 2
-      && !st.ships.some((x) => x.id === 'solace' || x.id === 'ward')
+    return st.ships.length === 96 && kinds.destroyer === 29 && kinds.submarine === 4
+      && kinds.minelayer === 13 && kinds.minesweeper === 10 && kinds.oiler === 2
+      && st.ships.find((x) => x.id === 'solace').nonTarget === true
+      && !st.ships.some((x) => x.id === 'ward')
       && ordersOk && torpOk && midgetOk
       && sunkScore('arizona') === 100 && sunkScore('dewey') === 8
       && sunkScore('tautog') === 7 && sunkScore('neosho') === 20
       && st.ships.find((x) => x.id === 'neosho').name === 'ネオショー'
-      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon));
+      && ph.MOORINGS.every((m) => (m.id === 'swan' ? ph.isLand(m.lat, m.lon) : !ph.isLand(m.lat, m.lon)));
   })());
   check('真珠湾ブラッシュアップ: 入り江名・位置図凡例・字間表記が出て旧セーブは追加艦を補って読める', (() => {
     const texts = [];
@@ -3388,7 +3399,7 @@ try {
     const airLabels = ph.layoutLabels(390, 354, ph.initialView(390, 354, 'air'));
     const oldSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
     oldSave.ships = oldSave.ships.slice(0, 24);
-    const migrated = phs.validateState(oldSave) === true && oldSave.ships.length === 65;
+    const migrated = phs.validateState(oldSave) === true && oldSave.ships.length === 96;
     const dupSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
     dupSave.ships[1] = { ...dupSave.ships[0] };
     return texts.includes('P E A R L   H A R B O R')
@@ -3422,11 +3433,140 @@ try {
     return tangier.lon < utah.lon
       && !torpIds.includes('monaghan') && !torpIds.includes('argonne')
       && torpIds.includes('tangier') && torpIds.includes('curtiss')
-      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+      && ph.MOORINGS.every((m) => (m.id === 'swan' ? ph.isLand(m.lat, m.lon) : !ph.isLand(m.lat, m.lon)))
       && phs.validateState(zeroSave) === false && tamperOk
       && airLabels.filter((l) => l.id.includes('loch')).length >= 3
       && !airLabels.some((l) => l.id === 'pearl_harbor')
       && selectedBad === 0;
+  })());
+  // 在泊艦艇C案（2026-12-31）: 不足31隻追加で96隻、ソレースは攻撃対象外の
+  // 表示艦、スワンはマリン鉄道上。追加艦は全て魚雷不可・甲標的目標8隻不変
+  check('真珠湾C案: 96隻中95隻攻撃可能・ソレース除外・スワン陸上・魚雷可13隻', (() => {
+    const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+    const added = ph.MOORINGS.slice(65);
+    const solace = st.ships.find((x) => x.id === 'solace');
+    const swan = st.ships.find((x) => x.id === 'swan');
+    const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+    const torp = st.units.find((u) => u.role === 'torpedo');
+    const order = phs.issueOrder(st, dive.id, { targetId: 'solace' });
+    const cong = phs.plannedCongestion(st, dive, 'solace', dive.attackTurn);
+    const retargetOk = st.ships.every((origin) =>
+      !phs.retargetCandidates(st, dive, origin).some((x) => x.id === 'solace'));
+    const bishop = ['cockatoo', 'crossbill', 'condor', 'reedbird'];
+    const bishopRetargetOk = st.ships.every((origin) => bishop.includes(origin.id)
+      || !phs.retargetCandidates(st, dive, origin).some((x) => bishop.includes(x.id)));
+    const judgeDelta = (() => {
+      const a = phs.createState({ skipMidget: true });
+      const b = phs.createState({ skipMidget: true });
+      const s2 = b.ships.find((x) => x.id === 'solace');
+      s2.status = 'sunk'; s2.damage = 100;
+      return phs.judge(b).score - phs.judge(a).score;
+    })();
+    const coarse = ph.coarseShipState({ ...solace, damage: 100, fire: 100,
+      flooding: 100, torpedoHits: 3, maxHp: solace.maxHp });
+    const swanCoarse = ph.coarseShipState({ ...swan, damage: 100, fire: 100,
+      flooding: 100, torpedoHits: 3, maxHp: swan.maxHp });
+    // 横画面5サイズ・両フェーズ初期表示でビショップ・ポイント4隻が画面内
+    const bishopIn = [[484, 350], [448, 320], [414, 320], [374, 335], [318, 280]]
+      .every(([w, h]) => ['air', 'midget'].every((phase) => {
+        const view = ph.initialView(w, h, phase);
+        return bishop.every((id) => {
+          const m = ph.MOORINGS.find((x) => x.id === id);
+          const p = ph.geoToPixel(m.lat, m.lon, w, h, view);
+          return p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+        });
+      }));
+    return ph.MOORINGS.length === 96 && added.length === 31
+      && ph.MOORINGS[64].id === 'sacramento' && added[0].id === 'schley'
+      && added[added.length - 1].id === 'sumner'
+      && st.ships.filter((x) => !x.nonTarget).length === 95
+      && st.ships.filter((x) => x.nonTarget).map((x) => x.id).join(',') === 'solace'
+      && added.every((m) => m.torpedoReachable === false)
+      && ph.MOORINGS.filter((m) => m.torpedoReachable).length === 13
+      && phs.MIDGET_TARGET_IDS.length === 8
+      && added.filter((m) => m.catalogKey).length === 14
+      && added.filter((m) => !m.catalogKey).length === 17
+      && solace.aa === 0 && order.ok === false
+      && order.reason === '病院船のため攻撃対象外です'
+      && phs.issueMidgetOrder(st, 'jp_midget_1', { targetId: 'solace' }).ok === false
+      && phs.issueOrder(st, torp.id, { targetId: 'swan' }).ok === false
+      && cong.sameTarget === 0 && cong.sameTurn === 0 && cong.effect === 1
+      && retargetOk && bishopRetargetOk && judgeDelta === 0
+      && phs.resolveCrashAttack(st, dive,
+        { kind: 'mooring', target: solace }, 9, () => 0) === null
+      && phs.oilFireActive(st, solace) === false
+      && phs.oilFireActive(st, swan) === false
+      && coarse.smoke === 0 && coarse.oil === 0 && coarse.flame === 0
+      && swanCoarse.oil === 0 && swanCoarse.smoke === 3
+      && ph.MOORINGS.find((m) => m.id === 'solace').labelName === 'ソレース（対象外）'
+      && bishopIn;
+  })());
+  check('真珠湾C案: 旧65隻セーブ補完とソレース改竄の無効化', (() => {
+    const old65 = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    old65.ships = old65.ships.slice(0, 65);
+    const migrated = phs.validateState(old65) === true
+      && old65.ships.length === 96
+      && old65.ships.slice(65).every((x) => x.damage === 0 && x.status === 'moored');
+    const tamper = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    const solace = tamper.ships.find((x) => x.id === 'solace');
+    solace.nonTarget = false; solace.aa = 99; solace.damage = 100;
+    solace.fire = 100; solace.status = 'sunk'; solace.catalogKey = 'yamato_bb';
+    const swan = tamper.ships.find((x) => x.id === 'swan');
+    swan.onMarineRailway = false; swan.flooding = 80; swan.oilFireDamage = 50;
+    tamper.units[0].targetId = 'solace';
+    const ok = phs.validateState(tamper) === true;
+    return migrated && ok
+      && solace.nonTarget === true && solace.aa === 0 && solace.damage === 0
+      && solace.fire === 0 && solace.status === 'moored'
+      && solace.catalogKey === null
+      && swan.onMarineRailway === true && swan.flooding === 0
+      && swan.oilFireDamage === 0
+      && tamper.units[0].targetId !== 'solace';
+  })());
+  // C案監査回帰（2026-12-31）: 艦級接続是正・整備中対空・小型艦の
+  // 対空/得点・甲標的解決ガード・スワン状態正規化・summary除外
+  check('真珠湾C案監査: 艦級是正/整備中対空/小型艦得点/甲標的ガード/改竄正規化', (() => {
+    const byId = Object.fromEntries(ph.MOORINGS.map((m) => [m.id, m]));
+    const st = phs.createState({ seed: 3, warningBranch: 'historical' });
+    const ship = (id) => st.ships.find((x) => x.id === id);
+    const sunkScore = (id) => {
+      const x = phs.createState({ skipMidget: true });
+      x.ships.find((y) => y.id === id).status = 'sunk';
+      return phs.judge(x).breakdown.shipScore;
+    };
+    // 甲標的をソレース位置・目標に直接置いても命中・得点が付かない
+    const mg = phs.createState({ seed: 5, warningBranch: 'historical' });
+    const boat = mg.midgets[0];
+    const solace = mg.ships.find((x) => x.id === 'solace');
+    boat.lat = solace.lat; boat.lon = solace.lon;
+    boat.targetId = 'solace'; boat.status = 'inside'; boat.enteredHarbor = true;
+    boat.battery = 99; boat.torpedoes = 2; boat.stance = 'hold';
+    phs.advanceTurn(mg);
+    const midgetGuardOk = mg.stats.midgetTorpedoHits === 0
+      && solace.damage === 0 && boat.torpedoes === 2;
+    const tamper = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+    const swan = tamper.ships.find((x) => x.id === 'swan');
+    swan.status = 'sortieing';
+    const swanOk = phs.validateState(tamper) === true && swan.status === 'moored';
+    const sum = (() => {
+      const x = phs.createState({ skipMidget: true });
+      x.ships.find((y) => y.id === 'solace').status = 'sunk';
+      return phs.summary(x).ships;
+    })();
+    return byId.schley.catalogKey === 'wickes_dd'
+      && byId.cummings.catalogKey === 'mahan_dd'
+      && byId.montgomery.catalogKey === 'gamble_dm'
+      && ['schley', 'preble', 'sicard', 'pruitt', 'grebe', 'ontario']
+        .every((id) => ship(id).aa === 0.03)
+      && ship('cockatoo').aa === 0.05 && ship('avocet').aa === 0.22
+      && ship('hulbert').aa === 0.15 && ship('widgeon').aa === 0.08
+      && sunkScore('cockatoo') === 3 && sunkScore('avocet') === 6
+      && sunkScore('hulbert') === 8 && sunkScore('ontario') === 6
+      && byId.helm.lon < -157.97 && byId.turkey.lat > byId.bobolink.lat
+      && byId.vireo.lat > byId.turkey.lat
+      && byId.trever.lat > byId.wasmuth.lat && byId.wasmuth.lat > byId.zane.lat
+      && midgetGuardOk && swanOk
+      && !sum.sunkOrCapsized.includes('solace');
   })());
   // ディテールアップ5a〜5c回帰（2026-12-30）: LOD4段階・縦画面縮小位置図・
   // 拡大時に細部（ブイ・甲板・機種シルエット等）の描画量が増える
@@ -3470,8 +3610,8 @@ try {
       }
     }
     return lodOk && insetOk && portraitInset && detailGrows && overlaps === 0
-      && ph.MOORINGS.length === 65
-      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon));
+      && ph.MOORINGS.length === 96
+      && ph.MOORINGS.every((m) => (m.id === 'swan' ? ph.isLand(m.lat, m.lon) : !ph.isLand(m.lat, m.lon)));
   })());
   // ディテールアップ監査回帰（2026-12-30）: 航路が陸上を通らない、
   // 当たり判定が艦種スケールと一致、凡例に模式注記、序盤チップ込み重なり上限
@@ -3640,7 +3780,8 @@ try {
     // 項目12: 判読できない注記2行は凡例から外しwikiへ寄せた
     const legendOk = !battle.texts.includes('煙・砲火・水柱は演出')
       && !battle.texts.includes('航路・鉄道・機影は模式') && legendFit
-      && legendRect.w === 78 && legendRect.h === 66;
+      && legendRect.w === 86 && legendRect.h === 66
+      && battle.texts.includes('病院船（対象外）');
     // ネバダ出港時は煙・油膜が現在位置へ付く（係留位置に残らない）
     const nevadaMoved = drawTexts({
       shipStates: { nevada: { smoke: 2, oil: 2, flame: 1,

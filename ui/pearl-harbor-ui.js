@@ -71,16 +71,17 @@
     destroyer: '駆逐艦', repair_ship: '工作艦', target_ship: '標的艦',
     submarine: '潜水艦', minelayer: '敷設艦', minesweeper: '掃海艦', gunboat: '砲艦',
     auxiliary: '補助艦', destroyer_tender: '駆逐艦母艦', submarine_tender: '潜水母艦',
-    seaplane_tender: '水上機母艦', oiler: '給油艦' };
+    seaplane_tender: '水上機母艦', oiler: '給油艦', hospital_ship: '病院船' };
   const shipKindLabel = (ship) => ship.kindLabel || SHIP_KIND[ship.kind] || ship.kind;
   // 魚雷可否の印は地図・セレクト・候補・確認パネルで統一する（項目17）。
   // 戦闘不能・離脱済み艦には出さない（候補だけ出し続けない。監査2026-12-31）
   const shipDeadForMark = (ship) => ['sunk', 'capsized', 'disabled', 'escaped']
     .includes(ship.status);
-  const torpedoMark = (ship) => (shipDeadForMark(ship) ? ''
+  const torpedoMark = (ship) => (ship.nonTarget || shipDeadForMark(ship) ? ''
     : ship.torpedoReachable ? '△魚雷可'
       : ship.berth === 'inner' ? '×魚雷不可（内側係留）'
-        : ship.berth === 'drydock' ? '×魚雷不可（乾ドック内）' : '×魚雷不可');
+        : ship.berth === 'drydock' ? '×魚雷不可（乾ドック内）'
+          : ship.onMarineRailway ? '×魚雷不可（マリン鉄道上）' : '×魚雷不可');
   const $ = (id) => (root ? root.querySelector(`#${id}`) : null);
 
   // 航空機ビジュアル（A案）: 機首方向は進入・攻撃中は目標方向、帰還中は
@@ -735,7 +736,7 @@
       </div>
       <div class="ph-body">
         <div class="ph-map-wrap">
-          <canvas id="ph-canvas" tabindex="0" role="application" aria-label="真珠湾周辺の地図。ドラッグで移動、2本指のピンチやマウスホイールで拡大縮小できます。矢印キーで移動、プラスとマイナスで拡大縮小、0で初期表示、Enterで選択中の中隊の現在目標の確認を開きます。選択中の中隊と現在目標は右パネルにも文字で示されます" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
+          <canvas id="ph-canvas" tabindex="0" role="application" aria-label="真珠湾周辺の地図。ドラッグで移動、2本指のピンチやマウスホイールで拡大縮小できます。矢印キーで移動、プラスとマイナスで拡大縮小、0で初期表示、Enterで選択中の中隊の現在目標の確認を開きます。病院船ソレースは攻撃対象外です。選択中の中隊と現在目標は右パネルにも文字で示されます" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
           <div id="ph-safe-area-probe" class="ph-safe-area-probe" aria-hidden="true"></div>
           <div id="ph-event-banner" class="ph-event-banner" role="region" aria-label="イベント表示" style="display:none;"></div>
           <div class="ph-zoom-row">
@@ -1026,6 +1027,18 @@
   }
   function onMapClick(x, y, w, h) {
     if (!state) return;
+    // 病院船の中心近傍はチップ・ラベルより先に対象外と通知する
+    // （甲標的序盤の初期表示ではチップ群と重なり通知が成立しなかった。
+    // 監査2026-12-31）
+    const nonTargetNear = state.ships.filter((ship) => ship.nonTarget
+      && ship.status !== 'escaped').map((ship) => {
+      const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
+      return { ship, d: Math.hypot(p.x - x, p.y - y) };
+    }).sort((a, b) => a.d - b.d)[0];
+    if (nonTargetNear && nonTargetNear.d <= 6) {
+      inspectTarget(nonTargetNear.ship.id);
+      return;
+    }
     // 待機集約チップを押すとその波の待機中隊を順に選ぶ
     for (const chip of reserveChipLayout(w)) {
       if (x >= chip.x && x <= chip.x + chip.w && y >= chip.y && y <= chip.y + chip.h) {
@@ -1062,12 +1075,18 @@
       return { ship, d: Math.hypot(p.x - x, p.y - y) };
     }).filter((e) => e.d <= 22).sort((a, b) => a.d - b.d);
     if (nearShips.length && nearShips[0].d <= 6) {
+      // 病院船の中心を押した場合は密集判定より先に対象外と通知する（C案）
+      if (nearShips[0].ship.nonTarget) {
+        inspectTarget(nearShips[0].ship.id);
+        return;
+      }
       const ambiguous = nearShips.length > 1
         && nearShips[1].d - nearShips[0].d < 4;
       if (ambiguous && view.scale < 6) {
         // 施設・飛行場の描画矩形内なら候補に地物も含める
         const ground = exactGroundHit(x, y, w, h);
-        const ids = nearShips.slice(0, 8).map((e) => e.ship.id);
+        const ids = nearShips.filter((e) => !e.ship.nonTarget)
+          .slice(0, 8).map((e) => e.ship.id);
         if (ground && !ids.includes(ground.id)) ids.push(ground.id);
         openCandidates(ids);
         return;
@@ -1158,6 +1177,12 @@
         shipStates: Object.fromEntries((state.ships || [])
           .map((ship) => [ship.id, phm().coarseShipState(ship)])) });
     if (hit && hit.anchorKind === 'mooring') {
+      // 押した艦影が病院船なら候補一覧でなく対象外と通知する（監査2026-12-31）
+      const hitShip = state.ships.find((x) => x.id === hit.id);
+      if (hitShip && hitShip.nonTarget) {
+        inspectTarget(hit.id);
+        return;
+      }
       // 艦が密集する場所では候補一覧から選ばせ、誤った艦への命令を防ぐ
       // 最近傍が明確（中心近傍で次点と離れている）なら候補一覧を出さない
       const ambiguous = nearShips.length > 1
@@ -1166,7 +1191,9 @@
         // 押した艦影の艦を候補先頭へ必ず含める（中心距離順の8件打ち切りで
         // 押した艦自体が候補から漏れないように。監査2026-12-30）
         const ids = [hit.id, ...nearShips.map((e) => e.ship.id)
-          .filter((id) => id !== hit.id)].slice(0, 8);
+          .filter((id) => id !== hit.id)]
+          .filter((id) => !state.ships.find((x) => x.id === id)?.nonTarget)
+          .slice(0, 8);
         openCandidates(ids);
         return;
       }
@@ -1195,6 +1222,13 @@
     if (aside) aside.scrollTop = 0;
   }
   function inspectTarget(targetId) {
+    // 病院船ソレースは表示艦。押したら対象外と通知し、確認は開かない（C案）
+    const ship = state.ships.find((x) => x.id === targetId);
+    if (ship && ship.nonTarget) {
+      notice = '病院船のため攻撃対象外です。';
+      render();
+      return;
+    }
     setPanelOpen(true);
     targetCandidates = [];
     inspectedTargetId = targetId;
@@ -1241,6 +1275,7 @@
     const field = state.airfields.find((x) => x.id === targetId);
     const facility = (state.facilities || []).find((x) => x.id === targetId);
     if (!ship && !field && !facility) return '目標が見つかりません。';
+    if (ship && ship.nonTarget) return '病院船のため攻撃対象外です。';
     if (ship && ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) {
       return 'この艦艇は既に戦闘不能・離脱済みのため、目標にできません。';
     }
@@ -1263,6 +1298,7 @@
   // 真値は出さず、既存の混雑逓減式から導く効果率の目安のみ
   function congestionPreviewText(unit, targetId, attackTurn) {
     const ship = state.ships.find((x) => x.id === targetId);
+    if (ship && ship.nonTarget) return '病院船のため攻撃対象外です。';
     const facility = (state.facilities || []).find((x) => x.id === targetId);
     if ((ship && ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status))
       || (facility && facility.status === 'disabled')) {
@@ -1524,7 +1560,7 @@
           return { x: p.x, y: p.y, r: 9 }; }),
       // 損傷マーカーは艦中心上に描く（固定オフセットだと他艦のものに見える。
       // UI改善第2弾）。障害物も実描画と一致させる
-      ...state.ships.filter((ship) => ship.damage > 0 && ship.status !== 'escaped')
+      ...state.ships.filter((ship) => !ship.nonTarget && ship.damage > 0 && ship.status !== 'escaped')
         .map((ship) => {
           const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
           const half = Math.max(2.4, Math.min(5, (p.pxPerNm || 20) * 0.09));
@@ -1717,7 +1753,7 @@
     // 損傷艦は橙の×印、沈没・転覆・使用不能は赤の◆印と形でも区別する。
     // 粗表示のまま（損傷の有無と戦闘不能かだけ）で真値は漏らさない。
     for (const ship of state.ships) {
-      if (ship.damage <= 0 || ship.status === 'escaped') continue;
+      if (ship.nonTarget || ship.damage <= 0 || ship.status === 'escaped') continue;
       const p = phm().geoToPixel(ship.lat, ship.lon, w, h, view);
       const s = Math.max(2.4, Math.min(5, (p.pxPerNm || 20) * 0.09));
       const lost = ['sunk', 'capsized', 'disabled'].includes(ship.status);
@@ -1929,7 +1965,7 @@
     const orderable = canChangeOrder(unit);
     const loadout = phs().LOADOUTS[unit.loadout];
     const deadShip = (ship) => ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status);
-    // 項目7: 75件を分類し粗い状態を併記。戦闘不能・離脱済みは末尾で
+    // 項目7: 105件（艦95・飛行場7・施設3。病院船ソレースは対象外で含めない）を分類し粗い状態を併記。戦闘不能・離脱済みは末尾で
     // 無効化し、固定兵装で狙えない目標（魚雷不可・徹甲弾の陸上目標等）も
     // 無効化する。現在目標だけは選択表示を保つため無効化しない
     const shipOption = (ship) => {
@@ -1942,10 +1978,12 @@
       return `<option value="${ship.id}"${ship.id === unit.targetId ? ' selected' : ''}${disabled ? ' disabled' : ''}>${esc(ship.name)}（${esc(notes.join('・'))}）</option>`;
     };
     const shipGroup = (label, kinds) => {
-      const rows = state.ships.filter((ship) => kinds.includes(ship.kind) && !deadShip(ship));
+      const rows = state.ships.filter((ship) => !ship.nonTarget
+        && kinds.includes(ship.kind) && !deadShip(ship));
       return rows.length ? `<optgroup label="${label}">${rows.map(shipOption).join('')}</optgroup>` : '';
     };
-    const otherKinds = [...new Set(state.ships.map((ship) => ship.kind))]
+    const otherKinds = [...new Set(state.ships.filter((ship) => !ship.nonTarget)
+      .map((ship) => ship.kind))]
       .filter((kind) => !['battleship', 'heavy_cruiser', 'light_cruiser', 'destroyer'].includes(kind));
     const fieldOption = (field) => {
       const dmg = airfieldStateLabel(field);
@@ -1961,7 +1999,7 @@
       return `<option value="${facility.id}"${facility.id === unit.targetId ? ' selected' : ''}${disabled ? ' disabled' : ''}>${esc(facility.name)}（${dmg}${incompatible ? '・この兵装では攻撃不可' : ''}）</option>`;
     };
     const deadRows = [
-      ...state.ships.filter(deadShip).map(shipOption),
+      ...state.ships.filter((ship) => !ship.nonTarget && deadShip(ship)).map(shipOption),
       ...(state.facilities || []).filter((f) => f.status === 'disabled').map(facilityOption)
     ];
     const targetOpts = [
@@ -2048,16 +2086,20 @@
     // 火災・浸水だけの艦や座礁・出港中・乾ドック内の小型艦も列挙から
     // 漏らさない（乾ドック内は魚雷不可の判断材料）。まとめ行は本当に
     // 無傷な未列挙艦がある場合だけ出す（監査2026-12-31）
-    const listedShips = state.ships.filter((s) => s.damage > 0 || s.fire > 0
+    const listedShips = state.ships.filter((s) => !s.nonTarget
+      && (s.damage > 0 || s.fire > 0
       || s.flooding > 0 || s.status !== 'moored'
-      || ['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(s.kind));
-    const intactOthers = state.ships.some((s) => !listedShips.includes(s)
+      || ['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(s.kind)));
+    const intactOthers = state.ships.some((s) => !s.nonTarget && !listedShips.includes(s)
       && !(s.damage > 0) && !(s.fire > 0) && !(s.flooding > 0));
     const shipRows = listedShips.map((s) => {
       const mark = torpedoMark(s);
       return `<div>${esc(s.name)}: ${esc(shipStateLabel(s))}`
         + `${mark ? ` ｜ ${esc(mark)}` : ''}</div>`;
     }).join('')
+      // 病院船は試作案どおり1行だけ出す（損傷し得ないため状態は出さない）
+      + (state.ships.some((s) => s.nonTarget)
+        ? '<div style="color:#a8c7e4;">病院船ソレース（攻撃対象外）</div>' : '')
       + (intactOthers
         ? '<div style="color:#a8c7e4;">駆逐艦・潜水艦・補助艦など無傷の艦も残っています（地図と目標一覧から個別に狙えます）</div>' : '');
     const fieldRows = state.airfields.map((a) =>
@@ -2499,6 +2541,7 @@
         + 'ドラッグで移動、2本指のピンチやマウスホイールで拡大縮小できます。'
         + '矢印キーで移動、プラスとマイナスで拡大縮小、0で初期表示、'
         + 'Enterで選択中の中隊の現在目標の確認を開きます。'
+        + '病院船ソレースは攻撃対象外です。'
         + '選択中の中隊と現在目標は右パネルにも文字で示されます。');
     }
     $('ph-candidates').innerHTML = inspectedTargetHtml() + (targetCandidates.length
@@ -2508,7 +2551,7 @@
             <button type="button" id="ph-candidates-close" aria-label="目標候補を閉じる" style="padding:3px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">閉じる</button>
           </div>
           <div style="max-height:min(180px,38dvh);overflow-y:auto;">${targetCandidates.map((id) => {
-            const ship = state.ships.find((x) => x.id === id);
+            const ship = state.ships.find((x) => x.id === id && !x.nonTarget);
             const ground = ship ? null
               : [...state.airfields, ...(state.facilities || [])]
                 .find((x) => x.id === id);

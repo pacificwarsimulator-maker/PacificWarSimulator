@@ -509,6 +509,8 @@ module.exports = async (ctx) => {
         && /小破|中破|大破/.test(panelHtml)
         && panelHtml.includes(`${smallShip.name}: 被害・全艦炎上に近い火災`)
         && panelHtml.includes('ダウンズ: 無傷 ｜ ×魚雷不可（乾ドック内）')
+        && panelHtml.includes('病院船ソレース（攻撃対象外）')
+        && !panelHtml.includes('ソレース:')
         && !(panelHtml.split(`${emptyField.name}:`)[1] || '')
           .split('<div>')[0].includes('密集駐機')
         && !phUiSrc.includes('${a.parked}/')
@@ -552,6 +554,18 @@ module.exports = async (ctx) => {
       && $('ph-unit-detail').innerHTML.includes('無傷')
       && !/損傷\d/.test($('ph-unit-detail').innerHTML)
       && $('ph-unit-detail').innerHTML.includes('史実配分で固定'));
+    // C案（2026-12-31）: 目標セレクト105件（艦95＋飛行場7＋施設3）、
+    // ソレースは出ず、ビショップ・ポイント4隻とスワン注記が出る
+    check('UI真珠湾C案: 目標セレクト105件でソレース除外・沿岸掃海艇とスワン注記あり', (() => {
+      const html = $('ph-unit-detail').innerHTML;
+      const targetHtml = (html.split('id="ph-order-target"')[1] || '').split('</select>')[0];
+      const options = (targetHtml.match(/<option /g) || []).length;
+      return options === 105
+        && !targetHtml.includes('value="solace"')
+        && ['cockatoo', 'crossbill', 'condor', 'reedbird', 'swan']
+          .every((id) => targetHtml.includes(`value="${id}"`))
+        && targetHtml.includes('×魚雷不可（マリン鉄道上）');
+    })());
     check('UI真珠湾項目8残り: 混雑プレビューが確定前に表示され変更で更新される',
       $('ph-order-congestion').textContent.includes('混雑見込み')
       && $('ph-order-congestion').textContent.includes('%')
@@ -969,11 +983,25 @@ module.exports = async (ctx) => {
       document.querySelectorAll('[data-ph-candidate]').length > 1
       && unit3.targetId === targetBefore,
       `candidates=${document.querySelectorAll('[data-ph-candidate]').length}`);
+    // C案: 候補先頭は押した艦で、ソレースは候補に入らない
+    check('UI真珠湾C案: 候補一覧の先頭は押した艦でソレースを含まない',
+      document.querySelectorAll('[data-ph-candidate]')[0].dataset.phCandidate === dense.ship.id
+      && ![...document.querySelectorAll('[data-ph-candidate]')]
+        .some((b) => b.dataset.phCandidate === 'solace'));
     // 候補一覧は閉じられ、閉じても命令は変わらない（閲覧で開いた場合）
     $('ph-candidates-close').click();
     check('UI真珠湾改善2: 候補一覧を閉じても命令は変わらない',
       document.querySelectorAll('[data-ph-candidate]').length === 0
       && unit3.targetId === targetBefore);
+    // C案: ソレース中心クリックは候補・確認を開かず対象外を通知する
+    const solacePt = shipPts.find((a) => a.ship.id === 'solace');
+    clickMap(solacePt.p.x, solacePt.p.y);
+    check('UI真珠湾C案: ソレースを押すと病院船のため攻撃対象外と通知し命令を変えない',
+      $('ph-notice').textContent.includes('病院船のため攻撃対象外です')
+      && document.querySelectorAll('[data-ph-candidate]').length === 0
+      && !$('ph-inspect-confirm')
+      && unit3.targetId === targetBefore,
+      `notice=${$('ph-notice').textContent}`);
     // 項目16・17監査: 候補を閉じたら現在目標の▶表示へ戻る
     check('UI真珠湾UI17監査: 候補を閉じると現在目標の▶表示へ戻る',
       $('ph-unit-detail').innerHTML.includes('（地図でも▶印）')

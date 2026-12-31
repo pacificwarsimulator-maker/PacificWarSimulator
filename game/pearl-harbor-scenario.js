@@ -352,7 +352,10 @@
     destroyer_tender: Object.freeze({ hp: 55, armor: 0.5, aa: 0.45, sinkThreshold: 60 }),
     submarine_tender: Object.freeze({ hp: 55, armor: 0.5, aa: 0.45, sinkThreshold: 60 }),
     seaplane_tender: Object.freeze({ hp: 55, armor: 0.5, aa: 0.5, sinkThreshold: 60 }),
-    oiler: Object.freeze({ hp: 50, armor: 0.45, aa: 0.35, sinkThreshold: 55 })
+    oiler: Object.freeze({ hp: 50, armor: 0.45, aa: 0.35, sinkThreshold: 55 }),
+    // 病院船ソレース（C案・攻撃対象外の表示艦）。対空0で、得点・被害の
+    // 経路からは nonTarget で一括除外する。数値は表示・検証用の置き値
+    hospital_ship: Object.freeze({ hp: 40, armor: 0.4, aa: 0, sinkThreshold: 45 })
   });
   // 艦種別の戦果点（沈没/転覆/使用不能と損傷上限）。
   // 主力艦以外は低めにし、小型艦・補助艦だけを狙う得点稼ぎが
@@ -374,7 +377,8 @@
     submarine_tender: Object.freeze([18, 9, 0.2]),
     seaplane_tender: Object.freeze([18, 9, 0.2]),
     oiler: Object.freeze([20, 10, 0.2]),
-    repair_ship: Object.freeze([15, 8, 0.2])
+    repair_ship: Object.freeze([15, 8, 0.2]),
+    hospital_ship: Object.freeze([0, 0, 0])
   });
 
   function splitSquadrons(aircraft) {
@@ -504,10 +508,13 @@
         berth: m.berth, pairId: m.pairId || null,
         lat: m.lat, lon: m.lon, headingDeg: m.headingDeg,
         torpedoReachable: m.torpedoReachable === true,
+        nonTarget: m.nonTarget === true,
+        onMarineRailway: m.onMarineRailway === true,
         nearlyDefenseless: m.nearlyDefenseless === true,
         canAttemptSortie: m.canAttemptSortie === true,
         hp: profile.hp, maxHp: profile.hp, armor: profile.armor,
         aa: Number.isFinite(m.aaOverride) ? m.aaOverride : profile.aa,
+        scoreOverride: Array.isArray(m.scoreOverride) ? [...m.scoreOverride] : null,
         sinkThreshold: profile.sinkThreshold,
         damage: 0, fire: 0, flooding: 0, torpedoHits: 0, bombHits: 0,
         oilFireDamage: 0, drydockFireDamage: 0, neoshoFireDamage: 0, // 継続被害の累計（上限管理用）
@@ -615,7 +622,15 @@
   // 予定攻撃として数え、中止・帰還・弾薬使用済みは数えない。
   // 振り替えは攻撃時点の現場判断のため、計画目標のまま数える。
   function plannedCongestion(state, unit, targetId, attackTurn) {
+    // 攻撃対象外（病院船）は混雑計算にも入れない（C案）
+    const targetShip = findShip(state, targetId);
+    if (targetShip && targetShip.nonTarget) {
+      return { sameTarget: 0, sameTurn: 0, sameTargetBefore: 0,
+        totalBefore: 0, effect: 1 };
+    }
     const scheduledAt = (u) => {
+      const uTarget = findShip(state, u.targetId);
+      if (uTarget && uTarget.nonTarget) return false;
       if (u.ordnanceUsed || u.aircraft <= 0
         || ['returned', 'lost', 'returning'].includes(u.status)) return false;
       if (u.attackTurn === attackTurn) return true;
@@ -654,7 +669,7 @@
     if (!loadout || !loadout.targetKinds.includes('mooring')) return [];
     const map = mapData();
     return state.ships
-      .filter((ship) => ship.id !== origin.id
+      .filter((ship) => ship.id !== origin.id && !ship.nonTarget
         && !['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)
         && (unit.loadout !== 'torpedo' || ship.torpedoReachable))
       .map((ship) => ({ ship,
@@ -1054,8 +1069,10 @@
   // 重なった場合）。重損傷なら火災がなくても発生源になり、軽損傷だけでは
   // 海面の重油は燃え広がらない。
   function oilFireSource(state, ship) {
-    // 離脱済みの艦は係留位置にいないため発生源にしない（監査2026-12-31）
-    if (!ship || !ship.pairId || ship.berth === 'drydock'
+    // 離脱済みの艦は係留位置にいないため発生源にしない（監査2026-12-31）。
+    // 病院船・マリン鉄道上のスワンは重油火災の発生源・被害先にしない（C案）
+    if (!ship || ship.nonTarget || ship.onMarineRailway || !ship.pairId
+      || ship.berth === 'drydock' || ship.berth === 'marine_railway'
       || ship.status === 'escaped') return false;
     return ['sunk', 'capsized', 'disabled'].includes(ship.status)
       || ship.damage >= 55 || (ship.damage >= 35 && ship.fire >= 50);
@@ -1065,6 +1082,7 @@
     // 地図表示用に公開したため、state欠落・改竄値でも落ちない形にする
     // （監査2026-12-31）。
     if (!state || !Number.isFinite(state.turn) || !ship
+      || ship.nonTarget || ship.onMarineRailway
       || state.turn > FULL_TURNS) return false;
     if (ship.pairId) {
       const mate = findShip(state, ship.pairId);
@@ -1073,6 +1091,7 @@
     // 二次延焼の対象（カリフォルニア・ネバダ等）も、隣接係留が
     // 本格的に燃えている間は煙に覆われる（監査2026-12-31）
     return (state.ships || []).some((source) => source
+      && !source.nonTarget && !source.onMarineRailway
       && source.status !== 'escaped' && source.fire >= 70
       && (source.oilFireDamage || 0) >= 1.5
       && (OIL_FIRE_NEIGHBORS[source.id] || []).includes(ship.id));
@@ -1098,7 +1117,8 @@
       // 対象艦ごとに最も強い延焼だけを適用する（二重計上防止）
       const targets = new Map();
       const addTarget = (ship, source, perTurn, fireAmount, fireCap) => {
-        if (!ship || shipDead(ship) || ship.id === source.id) return;
+        if (!ship || ship.nonTarget || ship.onMarineRailway
+          || shipDead(ship) || ship.id === source.id) return;
         const prev = targets.get(ship.id);
         if (!prev || perTurn > prev.perTurn) {
           targets.set(ship.id, { ship, source, perTurn, fireAmount, fireCap });
@@ -1114,7 +1134,8 @@
         // 二次延焼: 相手艦が重油火災で本格的に燃えている場合だけ隣接係留へ。
         // 燃えたまま沈没・大破しても海面の重油は燃え続けるため、
         // 沈没後の艦も二次延焼の火源になる（監査2026-12-31）
-        if (ship.status !== 'escaped' && ship.fire >= 70
+        if (!ship.nonTarget && !ship.onMarineRailway
+          && ship.status !== 'escaped' && ship.fire >= 70
           && (ship.oilFireDamage || 0) >= 1.5) {
           for (const neighborId of OIL_FIRE_NEIGHBORS[ship.id] || []) {
             addTarget(findShip(state, neighborId), ship,
@@ -1141,7 +1162,8 @@
     if (state.turn <= FULL_TURNS && state.events && state.events.neosho_fire) {
       for (const target of NEOSHO_FIRE_TARGETS) {
         const ship = findShip(state, target.id);
-        if (!ship || shipDead(ship)) continue;
+        if (!ship || ship.nonTarget || ship.onMarineRailway
+          || shipDead(ship)) continue;
         const amount = Math.min(target.perTurn,
           target.cap - (ship.neoshoFireDamage || 0),
           Math.max(0, ship.sinkThreshold - 1 - ship.damage));
@@ -1225,6 +1247,9 @@
     const targetId = o.targetId || unit.targetId;
     const found = targetOf(state, targetId);
     if (!found) return { ok: false, reason: '目標が見つかりません' };
+    if (found.kind === 'mooring' && found.target.nonTarget) {
+      return { ok: false, reason: '病院船のため攻撃対象外です' };
+    }
     // 現在目標のまま攻撃時刻だけを変える場合は、目標が戦闘不能・使用不能でも
     // 許可する（攻撃時点の振り替えで近くの艦を狙う前提。目標を変える場合は
     // 従来どおり拒否し、掃射中も従来どおり。2026-12-31全体再監査）
@@ -1351,7 +1376,8 @@
     const targetId = o.targetId || midget.targetId;
     const ship = findShip(state, targetId);
     if (!ship) return { ok: false, reason: '目標艦が見つかりません' };
-    if (!ship.torpedoReachable || !MIDGET_TARGET_IDS.includes(ship.id)) {
+    if (ship.nonTarget || !ship.torpedoReachable
+      || !MIDGET_TARGET_IDS.includes(ship.id)) {
       return { ok: false, reason: '甲標的の目標は戦艦列・フォード島西岸・1010ドック桟橋（桟橋番号1010の係留場所）の艦に限ります' };
     }
     if (o.targetId && ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) {
@@ -1366,6 +1392,7 @@
   }
 
   function applyShipDamage(ship, amount, kind) {
+    if (!ship || ship.nonTarget) return;
     if (['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) return;
     // 乾ドック艦は同ドックの駆逐艦等へ被害が分散し、爆撃効果が薄まる。
     // 被弾機の墜落（crash）も爆弾と同様に分散する扱いにする
@@ -1433,7 +1460,7 @@
     if (prior.some((e) => e.turn === state.turn)
       || (unit.role !== 'fighter' && prior.length > 0)) return null;
     const target = found.target;
-    if (found.kind === 'mooring' && shipDead(target)) return null;
+    if (found.kind === 'mooring' && (target.nonTarget || shipDead(target))) return null;
     if (found.kind === 'facility' && target.status === 'disabled') return null;
     // マップ外飛行場は軌跡・火球の演出が出せないため対象外
     // （被害だけ入れて絵が無い形にしない）
@@ -1523,12 +1550,14 @@
     // 最寄りの狙える艦艇へ振り替える。候補が無ければ従来どおり
     // 攻撃せず帰還し、理由を戦況報告へ残す（弾薬は空費）
     const deadShip = found.kind === 'mooring'
-      && ['sunk', 'capsized', 'disabled', 'escaped'].includes(found.target.status);
+      && (found.target.nonTarget
+        || ['sunk', 'capsized', 'disabled', 'escaped'].includes(found.target.status));
     const deadFacility = found.kind === 'facility' && found.target.status === 'disabled';
     let retargetedFrom = null;
     if (deadShip || deadFacility) {
       const statusLabel = deadFacility ? '使用不能'
-        : { sunk: '沈没', capsized: '転覆', disabled: '使用不能', escaped: '離脱済み' }[found.target.status];
+        : found.target.nonTarget ? '攻撃対象外'
+          : { sunk: '沈没', capsized: '転覆', disabled: '使用不能', escaped: '離脱済み' }[found.target.status];
       const candidates = retargetCandidates(state, unit, found.target);
       if (!candidates.length) {
         unit.ordnanceUsed = true;
@@ -1886,7 +1915,11 @@
       }
       // 湾内雷撃。射点（目標南方約0.7海里以内）で魚雷2本を一斉発射する。
       const ship = findShip(state, midget.targetId);
+      // 解決側でも目標を限定する（病院船・マリン鉄道上・魚雷不可艦へ
+      // 命中記録と甲標的得点が付かない形。監査2026-12-31）
       if (midget.torpedoes > 0 && zone === 'inside' && ship
+        && MIDGET_TARGET_IDS.includes(ship.id) && !ship.nonTarget
+        && ship.torpedoReachable
         && !['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)
         && map.distanceNm(midget.lat, midget.lon, ship.lat, ship.lon) <= 0.7) {
         let hits = 0;
@@ -2048,6 +2081,7 @@
     // 在泊艦の応急処置と出港移動。修理はシナリオ内では完了せず、
     // 火災・浸水の進行を抑えるだけ（5分ターン換算の帰結）。
     for (const ship of state.ships) {
+      if (ship.nonTarget) continue;
       if (['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) continue;
       const control = readiness(state).aaFactor;
       ship.fire = clamp(ship.fire - control * 4, 0, 100);
@@ -2121,6 +2155,7 @@
       if (state.thirdWaveLaunched && state.turn === WAVE3_ENTRY_TURN) {
         // 再武装の時間跳躍（10:00→13:00）。応急処置と戦闘機発進が進む
         state.ships.forEach((ship) => {
+          if (ship.nonTarget) return;
           if (['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) return;
           if (ship.status === 'sortieing') {
             ship.status = ship.damage >= 15 ? 'grounded' : 'escaped';
@@ -2167,7 +2202,7 @@
       : attrition < 0.25 ? '自軍の損害は増大しつつあります'
         : '自軍の損害は重くなっています';
     const ships = (Array.isArray(state.ships) ? state.ships : [])
-      .filter((s) => s && typeof s === 'object');
+      .filter((s) => s && typeof s === 'object' && !s.nonTarget);
     const deadShips = ships
       .filter((s) => ['sunk', 'capsized', 'disabled'].includes(s.status));
     const deadBattleships = deadShips.filter((s) => s.kind === 'battleship').length;
@@ -2274,6 +2309,8 @@
     let crashCount = 0;
     for (const e of log) {
       if (!e || e.type !== 'crash_attack' || crashCount >= CRASH_ATTACK.maxPerRun
+        || e.targetId === 'solace'
+        || (typeof e.message === 'string' && e.message.includes('ソレース'))
         || typeof e.message !== 'string' || e.message.length > 240
         || !/^被弾した(零戦|九九式艦爆|九七式艦攻)1機が.+?(へ墜落し、甲板で炎上した(、艦は(沈没|転覆)した|、艦は使用不能になった)?|の駐機列へ墜落し、周囲が炎上した|へ墜落し、滑走路付近で炎上した|へ墜落し、(タンク1基|局所的に)炎上した(、施設は使用不能になった)?)$/.test(e.message)) continue;
       crashCount++;
@@ -2304,9 +2341,10 @@
     let shipScore = 0;
     const sunkShips = [];
     for (const ship of state.ships) {
+      if (ship.nonTarget) continue;
       const dead = ['sunk', 'capsized', 'disabled'].includes(ship.status);
       if (dead) sunkShips.push(ship.name);
-      const scoreSpec = SHIP_SCORE[ship.kind] || SHIP_SCORE.auxiliary;
+      const scoreSpec = ship.scoreOverride || SHIP_SCORE[ship.kind] || SHIP_SCORE.auxiliary;
       shipScore += dead ? scoreSpec[0]
         : Math.min(scoreSpec[1], ship.damage * scoreSpec[2]);
     }
@@ -2375,8 +2413,10 @@
       for (const ship of state.ships) {
         const t = templateShipById.get(ship.id);
         for (const key of ['name', 'kind', 'kindLabel', 'catalogKey', 'berth', 'pairId', 'headingDeg',
-          'torpedoReachable', 'nearlyDefenseless', 'canAttemptSortie',
+          'torpedoReachable', 'nonTarget', 'onMarineRailway',
+          'nearlyDefenseless', 'canAttemptSortie',
           'maxHp', 'armor', 'aa', 'sinkThreshold']) ship[key] = t[key];
+        ship.scoreOverride = t.scoreOverride ? [...t.scoreOverride] : null;
         // ネバダは出港中・座礁・離脱済みで航路近傍にある場合だけ現在位置を
         // 保持し、それ以外（沈没・係留中・遠方の改竄座標）は係留位置へ戻す。
         // ネオショー離岸後は正本の一点へ寄せ済み（監査2026-12-31）
@@ -2476,7 +2516,8 @@
           || !Number.isFinite(ac.total)) {
           state.attackCounts = null;
         } else {
-          const knownTargets = new Set([...template.ships.map((x) => x.id),
+          const knownTargets = new Set([
+            ...template.ships.filter((x) => !x.nonTarget).map((x) => x.id),
             ...template.airfields.map((x) => x.id),
             ...template.facilities.map((x) => x.id)]);
           const clean = {};
@@ -2719,7 +2760,8 @@
       // 振り替え・掃射の報告フィールドを正規化する（改竄セーブで
       // 掃射99回目や任意の目標名が表示されないよう。監査2026-12-31）
       {
-        const targetNameById = new Map([...template.ships, ...template.facilities]
+        const targetNameById = new Map([
+          ...template.ships.filter((x) => !x.nonTarget), ...template.facilities]
           .map((x) => [x.id, x.name]));
         // 定型3種は `.+` の緩い照合だと任意文面・任意数値を差し込めるため、
         // 実在する中隊・目標から生成可能な文面の完全一致だけを受け付ける
@@ -2731,7 +2773,9 @@
             ? `第${templateUnit.wave}波 ${templateUnit.carrier} ${templateUnit.roleName}`
             : stateUnit && stateUnit.wave === 3 && ROLE_INFO[stateUnit.role]
               ? `第3波 機動部隊 ${ROLE_INFO[stateUnit.role].name}` : null;
-          const targetName = new Map([...template.ships, ...template.airfields,
+          const targetName = new Map([
+            ...template.ships.filter((x) => !x.nonTarget),
+            ...template.airfields,
             ...template.facilities].map((x) => [x.id, x.name])).get(e.targetId);
           if (!who || !targetName) return [];
           if (e.type === 'target_already_disabled') {
@@ -2777,7 +2821,8 @@
       {
         const unitById = new Map(state.units.map((u) => [u.id, u]));
         const targetKindById = new Map([
-          ...template.ships.map((x) => [x.id, 'mooring']),
+          ...template.ships.filter((x) => !x.nonTarget)
+            .map((x) => [x.id, 'mooring']),
           ...template.airfields.filter((x) => !x.offMap)
             .map((x) => [x.id, 'airfield']),
           ...template.facilities.map((x) => [x.id, 'facility'])
@@ -3007,9 +3052,12 @@
           return minute >= 6 * 60 && minute <= 13 * 60 + 30;
         };
         const unitIds = new Set(state.units.map((u) => u.id));
-        const targetIds = new Set([...template.ships, ...template.airfields,
+        const targetIds = new Set([
+          ...template.ships.filter((x) => !x.nonTarget),
+          ...template.airfields,
           ...template.facilities].map((x) => x.id));
-        const shipNameById = new Map(template.ships.map((x) => [x.id, x.name]));
+        const shipNameById = new Map(template.ships
+          .filter((x) => !x.nonTarget).map((x) => [x.id, x.name]));
         const midgetNameById = new Map(template.midgets.map((x) => [x.id, x.name]));
         const intIn = (v, lo, hi) => clamp(Math.floor(v) || 0, lo, hi);
         const rebuilt = [];
@@ -3156,6 +3204,7 @@
         {
           const found = targetOf(state, unit.targetId);
           const incompatible = !LOADOUTS[unit.loadout].targetKinds.includes(found.kind)
+            || found.target.nonTarget === true
             || (unit.loadout === 'torpedo' && !found.target.torpedoReachable);
           if (incompatible) {
             unit.targetId = tu ? tu.targetId
@@ -3208,6 +3257,26 @@
       const shipStatus = ['moored', 'drydock', 'sortieing', 'sunk', 'capsized', 'disabled', 'grounded', 'escaped'];
       for (const ship of state.ships) {
         if (!shipStatus.includes(ship.status)) return false;
+        if (ship.nonTarget) {
+          // 病院船は損傷・火災・浸水・命中・状態変化を持たない（C案。
+          // 改竄セーブで得点・演出・戦況へ出ない形へ戻す）
+          ship.status = 'moored'; ship.damage = 0; ship.fire = 0;
+          ship.flooding = 0; ship.torpedoHits = 0; ship.bombHits = 0;
+          ship.oilFireDamage = 0; ship.drydockFireDamage = 0;
+          ship.neoshoFireDamage = 0; ship.sortieOrdered = false;
+          ship.speedKt = 0;
+        }
+        if (ship.onMarineRailway) {
+          // マリン鉄道上のスワンは浸水・重油火災累計を持たず、出港・座礁・
+          // 転覆・離脱もしない（改竄セーブで航路を移動しない。監査2026-12-31）
+          ship.flooding = 0; ship.oilFireDamage = 0;
+          ship.neoshoFireDamage = 0;
+          if (ship.status === 'capsized') ship.status = 'sunk';
+          else if (!['moored', 'disabled', 'sunk'].includes(ship.status)) {
+            ship.status = 'moored';
+          }
+          ship.sortieOrdered = false; ship.speedKt = 0;
+        }
         ship.damage = clamp(ship.damage, 0, 140);
         ship.fire = clamp(ship.fire, 0, 100);
         ship.flooding = clamp(ship.flooding, 0, 100);
@@ -3365,9 +3434,9 @@
       },
       torpedo: { launched: state.stats.torpedoLaunched, hits: state.stats.torpedoHits },
       ships: {
-        sunkOrCapsized: ships.filter((s) => s.status === 'sunk' || s.status === 'capsized').map((s) => s.id),
-        damaged: ships.filter((s) => s.damage > 0).map((s) => s.id),
-        escaped: ships.filter((s) => s.status === 'escaped').map((s) => s.id)
+        sunkOrCapsized: ships.filter((s) => !s.nonTarget && (s.status === 'sunk' || s.status === 'capsized')).map((s) => s.id),
+        damaged: ships.filter((s) => !s.nonTarget && s.damage > 0).map((s) => s.id),
+        escaped: ships.filter((s) => !s.nonTarget && s.status === 'escaped').map((s) => s.id)
       },
       warningBranch: state.warningBranch, warningTriggered: state.warningTriggered,
       signalEvents: Object.keys(state.events || {}).sort(),

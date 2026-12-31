@@ -512,3 +512,8 @@
 - [pearl-harbor-pinch-wheel-coastline-1d-audit-2026-12-31.md](pearl-harbor-pinch-wheel-coastline-1d-audit-2026-12-31.md)
 - [catalog-missing-and-hawk2-fix-2026-12-31.md](catalog-missing-and-hawk2-fix-2026-12-31.md)
 - [catalog-encyclopedia-identification-audit-2026-12-31.md](catalog-encyclopedia-identification-audit-2026-12-31.md)
+- [pearl-harbor-moored-ships-audit-2026-12-31.md](pearl-harbor-moored-ships-audit-2026-12-31.md)
+- [pearl-harbor-moored-ships-plan-c-prototype-2026-12-31.md](pearl-harbor-moored-ships-plan-c-prototype-2026-12-31.md)
+- [pearl-harbor-moored-ships-uncertain5-verification-2026-12-31.md](pearl-harbor-moored-ships-uncertain5-verification-2026-12-31.md)
+- [pearl-harbor-moored-ships-plan-c-implementation-2026-12-31.md](pearl-harbor-moored-ships-plan-c-implementation-2026-12-31.md)
+- [pearl-harbor-moored-ships-plan-c-audit-2026-12-31.md](pearl-harbor-moored-ships-plan-c-audit-2026-12-31.md)
