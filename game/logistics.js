@@ -2981,6 +2981,41 @@
       airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)).map(normalizeAirFlightCounts) : [],
       combatMarkers: Array.isArray(options.combatMarkers) ? JSON.parse(JSON.stringify(options.combatMarkers)) : [],
       aiMemory: options.aiMemory ? JSON.parse(JSON.stringify(options.aiMemory)) : {},
+      // 地上進撃AIの準備・間隔（再開で準備が消えないよう引き継ぐ。
+      // 判断記録の正確な兵力は保存へ出さない＝export側で除去）
+      aiGroundAdvance: (() => {
+        const raw = options.aiGroundAdvance;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+        const baseIds = new Set(nextBases.map((b) => b.id));
+        const out = {};
+        Object.keys(raw).forEach((side) => {
+          if (!ALL_FACTIONS.includes(side)) return;
+          const st = raw[side];
+          if (!st || typeof st !== 'object' || Array.isArray(st)) return;
+          const prep = {};
+          Object.entries(st.prep || {}).slice(0, 100).forEach(([key, v]) => {
+            const parts = String(key).split('>');
+            if (parts.length !== 2 || !baseIds.has(parts[0]) || !baseIds.has(parts[1])
+              || parts[0] === parts[1] || !Number.isFinite(v?.sinceTurn)) return;
+            const clampTurn = (t) => Math.max(Math.max(1, currentTurn - 72),
+              Math.min(currentTurn, Math.floor(t)));
+            prep[key] = { sinceTurn: clampTurn(v.sinceTurn),
+              lastSeenTurn: Number.isFinite(v.lastSeenTurn)
+                ? clampTurn(v.lastSeenTurn) : clampTurn(v.sinceTurn) };
+          });
+          out[side] = {
+            prep, decisions: {}, history: [],
+            launched: (Array.isArray(st.launched) ? st.launched : []).slice(-50)
+              .filter((x) => x && baseIds.has(x.fromId) && baseIds.has(x.toId))
+              .map((x) => ({ kind: x.kind === 'withdraw' ? 'withdraw' : 'advance',
+                fromId: x.fromId, toId: x.toId,
+                turn: Number.isFinite(x.turn) ? Math.floor(x.turn) : currentTurn })),
+            cooldownUntilTurn: Number.isFinite(st.cooldownUntilTurn)
+              ? Math.max(0, Math.min(currentTurn + 72, Math.floor(st.cooldownUntilTurn))) : 0
+          };
+        });
+        return out;
+      })(),
       // 戦術マップ移行（docs/tactical-battle-transition-design.md）用。欠落しても動作する
       encounter: options.encounter ? JSON.parse(JSON.stringify(options.encounter)) : null,
       tacticalCenter: options.tacticalCenter ? { ...options.tacticalCenter } : null,
@@ -3075,6 +3110,13 @@
   // 戦術結果のいずれでも、再開・帰還後に同じ乱数列の続きから進む）
   const exportBattleState = (state) => {
     const out = JSON.parse(JSON.stringify(state));
+    // 地上進撃の判断記録（敵の正確な兵力を含む）は保存へ出さない。
+    // 準備・間隔だけを残し、再開後も準備が続くようにする。
+    Object.values(out.aiGroundAdvance || {}).forEach((st) => {
+      if (!st || typeof st !== 'object') return;
+      delete st.decisions; delete st.history;
+      (st.launched || []).forEach((x) => { if (x) delete x.men; });
+    });
     if (global.SolomonRng?.getState) out.rngState = global.SolomonRng.getState();
     return out;
   };

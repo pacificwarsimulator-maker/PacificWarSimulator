@@ -4368,4 +4368,168 @@ try {
     && api.shipCoastalMaxNm({ coastalMaxNm: 120 }) === 120);
 } catch (e) { check('全体点検2026-12-29回帰', false, e.stack); }
 
+
+console.log('[地上進撃AI] 回帰');
+try {
+  const ground = globalThis.SolomonGround;
+  // 共通判断: 橋頭堡2,410名が守備12,600名へ突撃しない（待機）
+  const jpPlan = ground.evaluateGroundAdvancePlan({ ownMen: 2410,
+    estimatedDefMen: 12600, estHours: 40, remainingHours: 72,
+    food: 500, ammo: 500, supplyEff: 0.75, orgPct: 95, personality: {} });
+  check('地上進撃: 兵力比が足りなければ橋頭堡を保持する',
+    jpPlan.decision === 'hold' && jpPlan.availableMen < jpPlan.needMen
+    && jpPlan.reserveMen >= 600, JSON.stringify(jpPlan));
+  // 兵力・補給・時間が揃えば進撃（準備時間つき）
+  const usPlan = ground.evaluateGroundAdvancePlan({ ownMen: 10800,
+    estimatedDefMen: 618, estHours: 40, remainingHours: 200,
+    food: 1200, ammo: 950, supplyEff: 0.75, orgPct: 95,
+    personality: { caution: 0.3, logisticsCare: 0.65, aggression: 0.25 } });
+  check('地上進撃: 条件が揃えば進撃し、投入は上限まで・守備が残る',
+    usPlan.decision === 'advance' && usPlan.marchMenCap <= usPlan.availableMen
+    && usPlan.reserveMen >= 3000 && usPlan.preparationHours >= 24,
+    JSON.stringify(usPlan));
+  // 補給不足は待機、崩壊＋圧倒的敵＋退路ありは撤収
+  const thinPlan = ground.evaluateGroundAdvancePlan({ ownMen: 10800,
+    estimatedDefMen: 618, estHours: 40, remainingHours: 200,
+    food: 0, ammo: 0, supplyEff: 0.75, orgPct: 95, personality: {} });
+  const withdrawPlan = ground.evaluateGroundAdvancePlan({ ownMen: 1000,
+    estimatedDefMen: 500, estHours: 20, remainingHours: 72,
+    food: 0, ammo: 0, supplyEff: 0.75, orgPct: 30, personality: {},
+    adjacentThreatMen: 5000, hasRetreatRoute: true });
+  check('地上進撃: 補給不足は待機、崩壊時は撤収を選ぶ',
+    thinPlan.decision === 'hold' && withdrawPlan.decision === 'withdraw',
+    JSON.stringify({ thinPlan, withdrawPlan }));
+  // 非鉄道陸路の見積もりは歴史システム初期化を誘発せず、行軍時間は従来どおり
+  // 中立拠点への見積もりで歴史システム初期化が起きないことを見る
+  // （交戦判定は前段テストの外交状態に引かれるため中立で切り分ける）
+  const miniFrom = { id: 'mini_from', short: '出発地', owner: 'JP',
+    landRoutes: [{ to: 'mini_to', terrain: 'coastal_track', nm: 15 }],
+    groundUnits: [{ id: 'mini_u', name: 'テスト部隊', owner: 'JP',
+      category: 'infantry', manpower: 1000, orgPct: 95, equipment: {} }] };
+  const miniTo = { id: 'mini_to', short: '目的地', owner: 'NEUTRAL', groundUnits: [] };
+  const mini = { eraYear: 1942, eraMonth: 8, currentTurn: 1, bases: [miniFrom, miniTo] };
+  const quote = ground.landMarchQuote(miniFrom, 'mini_to', ['mini_u'], mini, 'JP');
+  check('地上進撃: 沿岸道の見積もりで歴史システムを初期化しない',
+    quote.ok && quote.congestion === 2.5 && quote.estHours === 40 && !mini.historical,
+    JSON.stringify({ quote: { ok: quote.ok, reason: quote.reason,
+      estHours: quote.estHours, congestion: quote.congestion },
+      historical: Boolean(mini.historical) }));
+  const tac = api.createBattleState({ scenarioId: 'short_1942_08_24',
+    eraYear: 1942, eraMonth: 8, eraDay: 24, playerSide: 'JP' });
+  api.declareWar(tac, 'JP', 'US', []);
+  // 戦術AI: 日本軍は待機（無謀な進撃なし）、米軍は準備を経てから進撃
+  const tacAi = globalThis.SolomonTacticalAI;
+  const jpLogs = [];
+  const jpLaunched = tacAi.runAiGroundAdvance(tac, 'JP',
+    { turn: 2, eraYear: 1942, eraMonth: 8, personality: {}, viewerSide: 'JP', logs: jpLogs });
+  check('地上進撃: ソロモンで日本軍AIは橋頭堡を保持する',
+    jpLaunched === 0
+    && tac.aiGroundAdvance.JP.decisions['tassafaronga>guadalcanal'].decision === 'hold',
+    JSON.stringify(tac.aiGroundAdvance.JP.decisions));
+  const usLogs = [];
+  const within72 = tacAi.runAiGroundAdvance(tac, 'US',
+    { turn: 2, eraYear: 1942, eraMonth: 8, personality: {}, viewerSide: 'JP', logs: usLogs });
+  check('地上進撃: 72時間では準備込みで間に合わず米軍AIは準備を始めない',
+    within72 === 0 && !tac.aiGroundAdvance.US.prep['guadalcanal>tassafaronga']
+    && tac.aiGroundAdvance.US.decisions['guadalcanal>tassafaronga'].decision === 'hold',
+    JSON.stringify(tac.aiGroundAdvance.US));
+  tac.maxTurn = 200;
+  const prepLaunched = tacAi.runAiGroundAdvance(tac, 'US',
+    { turn: 2, eraYear: 1942, eraMonth: 8, personality: {}, viewerSide: 'JP', logs: usLogs });
+  const laterLaunched = tacAi.runAiGroundAdvance(tac, 'US',
+    { turn: 60, eraYear: 1942, eraMonth: 8, personality: {}, viewerSide: 'JP', logs: usLogs });
+  const henderson = tac.bases.find((b) => b.id === 'guadalcanal');
+  const marching = henderson.groundUnits.filter((u) => u.marching?.toBaseId === 'tassafaronga');
+  const reserve = henderson.groundUnits.filter((u) => !u.marching && u.owner === 'US')
+    .reduce((a, u) => a + (u.manpower || 0), 0);
+  check('地上進撃: 米軍AIは準備後に進撃し、守備を残し、敵兵力は伏せる',
+    prepLaunched === 0 && laterLaunched === 1 && marching.length >= 1
+    && reserve >= 4000
+    && usLogs.some((x) => x.includes('敵陸上部隊') && !/\d+名/.test(x)),
+    JSON.stringify({ prepLaunched, laterLaunched, reserve, usLogs }));
+  // 戦略AI一般化: 英軍が準備1ターンを経て隣接敵拠点へ進撃する。
+  // タイなど同盟要請で動く陣営は一般経路では動かない。
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  st.eraYear = 1942; st.eraMonth = 2; st.currentTurn = 10;
+  const hist = globalThis.SolomonHistorical;
+  hist.setPair(st, 'UK', 'TH', { alignment: 'hostile', war: true });
+  const lashio = st.bases.find((b) => b.id === 'lashio');
+  const chiangMai = st.bases.find((b) => b.id === 'chiang_mai');
+  st.bases.forEach((b) => { if (b.owner === 'UK' && b.id !== 'lashio') b.groundUnits = []; });
+  lashio.groundUnits = [{ id: 'uk_adv_test', owner: 'UK', name: '英軍テスト部隊',
+    category: 'infantry', manpower: 20000, orgPct: 95, equipment: {} }];
+  lashio.food = 8000; lashio.ammo = 8000;
+  chiangMai.groundUnits = [{ id: 'th_def_test', owner: 'TH', name: 'タイ軍テスト守備隊',
+    category: 'infantry', manpower: 500, orgPct: 90, equipment: {} }];
+  const ai = globalThis.SolomonStrategicAI;
+  const firstTurn = ai.runAiLandOffensive(st, 'UK', 1942, 2, []);
+  st.currentTurn = 11;
+  const secondTurn = ai.runAiLandOffensive(st, 'UK', 1942, 2, []);
+  check('地上進撃: 戦略AI一般陣営は準備後に隣接拠点へ進撃する',
+    firstTurn === 0 && secondTurn === 1
+    && lashio.groundUnits.some((u) => u.marching?.toBaseId === 'chiang_mai')
+    && lashio.groundUnits.filter((u) => !u.marching)
+      .reduce((a, u) => a + (u.manpower || 0), 0) >= 6000,
+    JSON.stringify({ firstTurn, secondTurn,
+      units: lashio.groundUnits.map((u) => [u.manpower, u.marching?.toBaseId || null]) }));
+  const thFirst = ai.runAiLandOffensive(st, 'TH', 1942, 2, []);
+  st.currentTurn = 12;
+  const thSecond = ai.runAiLandOffensive(st, 'TH', 1942, 2, []);
+  check('地上進撃: 同盟要請で動く陣営は一般経路では進撃しない',
+    thFirst === 0 && thSecond === 0
+    && !st.aiGroundAdvancePrep?.TH
+    && !chiangMai.groundUnits.some((u) => u.owner === 'TH' && u.marching),
+    JSON.stringify({ thFirst, thSecond, prep: st.aiGroundAdvancePrep?.TH }));
+  // 監査回帰: 異常値は守備0と誤認しない
+  const nanPlan = ground.evaluateGroundAdvancePlan({ ownMen: 10000,
+    estimatedDefMen: NaN, estHours: 10, remainingHours: NaN,
+    food: 1000, ammo: 1000, orgPct: 95, personality: {} });
+  const nullPlan = ground.evaluateGroundAdvancePlan(null);
+  check('地上進撃監査: 推定NaNは中規模扱い・null入力でも例外なし',
+    nanPlan.estimatedDefMen === 1000 && nullPlan.decision === 'hold',
+    JSON.stringify({ nanPlan, nullPlan }));
+  // 監査回帰: 複数陸路は利用可能な代替路を選ぶ
+  const multiFrom = { id: 'multi_from', short: '出発地', owner: 'JP',
+    landRoutes: [
+      { to: 'multi_to', terrain: 'coastal_track', nm: 15, name: '未開通路', openedYear: 1950 },
+      { to: 'multi_to', terrain: 'coastal_track', nm: 20, name: '開通済み路', openedYear: 1930 }],
+    groundUnits: [{ id: 'multi_u', name: 'テスト部隊', owner: 'JP',
+      category: 'infantry', manpower: 1000, orgPct: 95, equipment: {} }] };
+  const multiTo = { id: 'multi_to', short: '目的地', owner: 'NEUTRAL', groundUnits: [] };
+  const multiQuote = ground.landMarchQuote(multiFrom, 'multi_to', ['multi_u'],
+    { eraYear: 1942, eraMonth: 8, currentTurn: 1, bases: [multiFrom, multiTo] }, 'JP');
+  check('地上進撃監査: 複数陸路では開通済みの代替路を使う',
+    multiQuote.ok && multiQuote.route.name === '開通済み路',
+    JSON.stringify(multiQuote));
+  // 監査回帰: 分割で属性と充足クレジットが保存される
+  const splitUnit = { id: 'split_u', name: '分割テスト部隊', owner: 'JP',
+    category: 'infantry', manpower: 10000, orgPct: 90, equipment: {},
+    templateKey: 'tmpl_x', templateLabel: 'テスト編成', experience: 0.7,
+    establishment: 10000, equipmentFillSeeded: true,
+    equipmentCreditByCat: { infantryWeapon: 2.02 } };
+  const splitRes = ground.splitGroundDetachment(splitUnit, 5000, 3, 'adv');
+  const creditSum = (splitUnit.equipmentCreditByCat.infantryWeapon || 0)
+    + (splitRes.unit.equipmentCreditByCat.infantryWeapon || 0);
+  ground.restoreGroundDetachment(splitUnit, splitRes.unit);
+  ground.restoreGroundDetachment(splitUnit, splitRes.unit);
+  check('地上進撃監査: 分割で属性保持・クレジット保存・二重復元なし',
+    splitRes.unit.templateKey === 'tmpl_x' && splitRes.unit.experience === 0.7
+    && Math.abs(creditSum - 2.02) < 1e-9 && splitUnit.manpower === 10000,
+    JSON.stringify({ splitUnit, creditSum }));
+  // 監査回帰: 戦術の進撃準備は保存・復元で残り、判断記録は保存へ出ない
+  const tacSave = api.createBattleState({ scenarioId: 'short_1942_08_24',
+    eraYear: 1942, eraMonth: 8, eraDay: 24, playerSide: 'JP', currentTurn: 10 });
+  tacSave.aiGroundAdvance = { US: {
+    prep: { 'guadalcanal>tassafaronga': { sinceTurn: 5, lastSeenTurn: 10 } },
+    decisions: { 'guadalcanal>tassafaronga': { ownMen: 9999 } },
+    launched: [], history: [{ kind: 'decision' }], cooldownUntilTurn: 0 } };
+  const exportedTac = api.exportBattleState(tacSave);
+  const restoredTac = api.importBattleState(JSON.stringify(exportedTac));
+  check('地上進撃監査: 戦術の準備は復元され判断記録は保存へ出ない',
+    restoredTac.aiGroundAdvance.US.prep['guadalcanal>tassafaronga'].sinceTurn === 5
+    && !exportedTac.aiGroundAdvance.US.decisions
+    && !exportedTac.aiGroundAdvance.US.history,
+    JSON.stringify(exportedTac.aiGroundAdvance));
+} catch (e) { check('地上進撃AI回帰', false, e.stack); }
+
 };

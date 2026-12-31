@@ -84,6 +84,216 @@
   }).filter(Boolean);
   }
 
+  // 地上進撃AI（戦術、両陣営共通。2026-12-31）: 橋頭堡から陸路で
+  // つながる交戦中の敵拠点への進撃を、推定守備・守備残留・補給・
+  // 行軍時間・残り時間で判断する。条件を満たしても即日は動かず、
+  // 進撃準備（個性で長さが変わる）を経てから行軍を開始する。
+  // 満たさなければ橋頭堡を保持し、補給・組織が崩れて敵の推定兵力が
+  // 圧倒的な場合は隣接する自軍・同盟拠点へ撤収する。中立拠点への
+  // 進出は宣戦・中立侵犯の判断が別系統のためAIでは行わない。
+  // 判断材料は自軍状態と推定だけ（敵の正確な兵力は読まない）。
+  function runAiGroundAdvance(battleState, aiSide, options = {}) {
+    const logi = getLogi();
+    const groundApi = global.SolomonGround;
+    const logs = options.logs || [];
+    if (!battleState || !aiSide || !groundApi?.evaluateGroundAdvancePlan
+      || !groundApi?.startLandMarch || !groundApi?.landMarchQuote) return 0;
+    const turn = options.turn || battleState.currentTurn || 1;
+    const eraYear = options.eraYear || battleState.eraYear || 1942;
+    const eraMonth = options.eraMonth || battleState.eraMonth || 8;
+    const personality = options.personality || {};
+    const viewerSide = options.viewerSide || battleState.playerSide || 'JP';
+    const strategicTurn = options.strategicTurn
+      || global.SolomonConstants?.strategicTurnFromHourBase?.(
+        battleState.timeBaseHour, battleState.currentTurn || turn) || turn;
+    const maxTurn = battleState.maxTurn
+      || global.SolomonConstants?.TACTICAL_MAX_TURN || 72;
+    const remainingHours = Math.max(0, maxTurn - turn);
+    if (!battleState.aiGroundAdvance) battleState.aiGroundAdvance = {};
+    if (!battleState.aiGroundAdvance[aiSide]) {
+      battleState.aiGroundAdvance[aiSide] = { prep: {}, decisions: {}, launched: [], cooldownUntilTurn: 0 };
+    }
+    const state = battleState.aiGroundAdvance[aiSide];
+    if (!state.prep) state.prep = {};
+    if (!state.decisions) state.decisions = {};
+    if (!Array.isArray(state.launched)) state.launched = [];
+    if (!Array.isArray(state.history)) state.history = [];
+    const recordHistory = (entry) => {
+      state.history.push(entry);
+      if (state.history.length > 200) state.history.splice(0, state.history.length - 200);
+    };
+    const biasMul = global.SolomonStrategicAI?.aiEstimateBiasMul?.(personality) ?? 1;
+    const estimatedDefMenOf = (base) => {
+      const est = logi.estimateBaseForObserver?.(base, aiSide, strategicTurn);
+      if (!est) return 1000; // 推定が取れない場合は中規模とみなす（正確値へ落とさない）
+      return Math.round((est.defMen * (1 + 0.25 * (est.uncertainty || 0))
+        + (est.uncertainty || 0) * 150) * biasMul);
+    };
+    const isMarchEligible = (u) => {
+      if (!u || u.owner !== aiSide || u.marching || !(u.manpower > 0)) return false;
+      const cat = u.category || '';
+      if (['engineer', 'coastalArtillery', 'antiAir', 'logistics',
+        'recon', 'signals', 'medical', 'security'].includes(cat)) return false;
+      if (['infantry', 'armor', 'artillery'].includes(cat)) return true;
+      const prof = groundApi.getUnitBranchProfile?.(u);
+      return Boolean(prof && (prof.isScreenBranch
+        || prof.dominantBranch === 'artillery'));
+    };
+    const friendlyToViewer = aiSide === viewerSide
+      || Boolean(logi.isAlliedFaction?.(aiSide, viewerSide));
+    let launched = 0;
+    const origins = (battleState.bases || []).filter((b) => !b.groundBattle?.active
+      && (b.owner === aiSide || logi.isAlliedFaction?.(b.owner, aiSide)
+        || b.accessOwner === aiSide)
+      && (b.groundUnits || []).some(isMarchEligible));
+    for (const base of origins) {
+      if (launched >= 1) break; // 1回の判断で1軸まで（各個投入の防止）
+      const eligible = (base.groundUnits || []).filter(isMarchEligible);
+      const ownMen = eligible.reduce((a, u) => a + (u.manpower || 0), 0);
+      if (ownMen <= 0) continue;
+      const orgPct = eligible.reduce((a, u) => a + (u.orgPct ?? 100) * (u.manpower || 0), 0)
+        / Math.max(1, ownMen);
+      const routes = (base.landRoutes || []).map((lr) => ({
+        lr, dst: (battleState.bases || []).find((b) => b.id === lr.to)
+      })).filter((x) => x.dst);
+      const enemyRoutes = routes.filter(({ dst }) => !dst.groundBattle?.active
+        && logi.areFactionsAtWar?.(dst.owner, aiSide, eraYear, eraMonth));
+      const retreatRoutes = routes.filter(({ dst }) => dst.owner === aiSide
+        || logi.isAlliedFaction?.(dst.owner, aiSide) || dst.accessOwner === aiSide);
+      const retreatRoute = retreatRoutes[0] || null;
+      const adjacentThreatMen = enemyRoutes.length
+        ? Math.max(...enemyRoutes.map(({ dst }) => estimatedDefMenOf(dst))) : 0;
+      // すでに同じ目標へ行軍中なら重ねて命令しない
+      const marchingTo = new Set((base.groundUnits || [])
+        .filter((u) => u.owner === aiSide && u.marching)
+        .map((u) => u.marching.toBaseId));
+      for (const { dst } of enemyRoutes) {
+        if (launched >= 1 || marchingTo.has(dst.id)) continue;
+        const quote = groundApi.landMarchQuote(base, dst.id,
+          eligible.map((u) => u.id), battleState, aiSide);
+        if (!quote?.ok) continue;
+        // 判断の兵力は実際に投入可能な部隊（地形通行可・組織45以上）で数える。
+        // 通行不能な重要塞砲部隊や組織崩壊部隊を数えると、必要兵力未満の
+        // 部分行軍や永久に発動しない進撃判断になる（監査2026-12-31）。
+        const deployable = (quote.movable || []).filter((u) => (u.orgPct ?? 100) >= 45);
+        const deployableMen = deployable.reduce((a, u) => a + (u.manpower || 0), 0);
+        const key0 = `${base.id}>${dst.id}`;
+        const prepElapsed = Number.isFinite(state.prep[key0]?.sinceTurn)
+          ? Math.max(0, turn - state.prep[key0].sinceTurn) : 0;
+        const plan = groundApi.evaluateGroundAdvancePlan({
+          ownMen: deployableMen, estimatedDefMen: estimatedDefMenOf(dst),
+          preparationElapsedHours: prepElapsed,
+          estHours: quote.estHours, remainingHours,
+          food: base.food, ammo: base.ammo,
+          supplyEff: quote.terrain?.supplyEff ?? 1,
+          orgPct: deployableMen > 0
+            ? deployable.reduce((a, u) => a + (u.orgPct ?? 100) * (u.manpower || 0), 0) / deployableMen
+            : orgPct,
+          personality, adjacentThreatMen,
+          hasRetreatRoute: Boolean(retreatRoute)
+        });
+        const key = key0;
+        if (state.decisions[key]?.decision !== plan.decision) {
+          recordHistory({ kind: 'decision', key, decision: plan.decision, turn,
+            reasons: plan.reasons });
+        }
+        state.decisions[key] = { decision: plan.decision, turn,
+          ownMen: plan.ownMen, estimatedDefMen: plan.estimatedDefMen,
+          needMen: plan.needMen, availableMen: plan.availableMen,
+          estHours: plan.estHours, preparationHours: plan.preparationHours,
+          reasons: plan.reasons };
+        if (plan.decision === 'withdraw' && retreatRoutes.length) {
+          const ids = eligible.map((u) => u.id);
+          for (const retreat of retreatRoutes) {
+            const r = groundApi.startLandMarch(base, retreat.dst.id, ids,
+              battleState, aiSide);
+            if (!r?.ok) continue;
+            launched++;
+            state.launched.push({ kind: 'withdraw', fromId: base.id,
+              toId: retreat.dst.id, turn, men: r.movedMen ?? ownMen, estHours: r.estHours });
+            recordHistory({ kind: 'withdraw', key, turn, toId: retreat.dst.id });
+            if (friendlyToViewer) {
+              logs.push(`【陸路撤収】${base.short}の部隊は補給と組織の崩れのため、${retreat.dst.short}へ撤収を開始しました（約${r.estHours}時間）。`);
+            }
+            break;
+          }
+          continue;
+        }
+        if (plan.decision !== 'advance') {
+          if (state.prep[key]) {
+            recordHistory({ kind: 'prep-discarded', key, turn, reasons: plan.reasons });
+            if (friendlyToViewer) {
+              logs.push(`【陸路進撃中止】${base.short}から${dst.short}への進撃準備を中止しました（${plan.reasons[0] || '条件が崩れました'}）。`);
+            }
+          }
+          delete state.prep[key];
+          continue;
+        }
+        // 準備の有効期限: 評価できない期間（地上戦中など）が準備時間より
+        // 長く続いたら古い準備を破棄し、改めて準備し直す
+        if (state.prep[key] && Number.isFinite(state.prep[key].lastSeenTurn)
+          && turn - state.prep[key].lastSeenTurn > Math.max(72, plan.preparationHours * 2)) {
+          recordHistory({ kind: 'prep-expired', key, turn });
+          delete state.prep[key];
+        }
+        if (state.prep[key]) state.prep[key].lastSeenTurn = turn;
+        if ((state.cooldownUntilTurn || 0) > turn) continue;
+        if (!Number.isFinite(state.prep[key]?.sinceTurn)) {
+          state.prep[key] = { sinceTurn: turn, lastSeenTurn: turn };
+          recordHistory({ kind: 'prep-started', key, turn });
+          if (friendlyToViewer) {
+            logs.push(`【陸路進撃準備】${base.short}の部隊が${dst.short}への進撃準備を始めました（守備を残し、推定守備を上回る兵力と補給を確保）。`);
+          }
+          continue;
+        }
+        if (turn - state.prep[key].sinceTurn < plan.preparationHours) continue;
+        // 投入兵力は上限まで。部隊を分割し、失敗したら復元する。
+        const units = deployable.slice()
+          .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
+        const marchIds = [], splits = [];
+        let marchMen = 0;
+        for (const u of units) {
+          if (marchMen >= plan.marchMenCap) break;
+          const take = Math.min(u.manpower || 0, plan.marchMenCap - marchMen);
+          // 小部隊は丸ごと投入できる。断片は必要兵力へ届く最後の分だけ許す
+          if (take < 250 && take < (u.manpower || 0)
+            && marchMen + take < plan.needMen) continue;
+          const detachment = groundApi.splitGroundDetachment(u, take, turn, 'adv');
+          if (!detachment) continue;
+          if (!detachment.whole) {
+            base.groundUnits.push(detachment.unit);
+            splits.push({ from: u, det: detachment.unit });
+          }
+          marchIds.push(detachment.unit.id);
+          marchMen += detachment.unit.manpower || 0;
+        }
+        const rollback = () => {
+          splits.forEach(({ from, det }) => {
+            groundApi.restoreGroundDetachment(from, det);
+            base.groundUnits = base.groundUnits.filter((x) => x !== det);
+          });
+        };
+        if (marchMen < plan.needMen || !marchIds.length) { rollback(); continue; }
+        const r = groundApi.startLandMarch(base, dst.id, marchIds, battleState, aiSide);
+        if (!r?.ok) { rollback(); continue; }
+        launched++;
+        delete state.prep[key];
+        state.cooldownUntilTurn = turn + 24;
+        state.launched.push({ kind: 'advance', fromId: base.id, toId: dst.id,
+          turn, men: r.movedMen ?? marchMen, estHours: r.estHours,
+          terrainLabel: r.terrainLabel });
+        recordHistory({ kind: 'advance', key, turn });
+        if (friendlyToViewer) {
+          logs.push(`【陸路進撃】${base.short}から${dst.short}へ陸路進撃を開始しました（投入約${r.movedMen ?? marchMen}名・${r.terrainLabel}・約${r.estHours}時間）。`);
+        } else if (dst.owner === viewerSide
+          || logi.isAlliedFaction?.(dst.owner, viewerSide)) {
+          logs.push(`【敵部隊接近】敵陸上部隊が${dst.short}方面へ進撃を開始した模様です（規模不明）。`);
+        }
+      }
+    }
+    return launched;
+  }
+
   function runEnemyAI(battleState, info = null, options = null) {
     const airOnly = Boolean(options?.airOnly);
     const logi = getLogi();
@@ -355,6 +565,13 @@
           + personality.logisticsCare * 0.2));
       }, 0);
       const convoyPlanByFleetId = new Map(convoyPlans.map((pl) => [pl.fleet.id, pl]));
+
+      // 地上進撃判断（橋頭堡→隣接する敵拠点）。航空のみの委任解決では
+      // 地上部隊を動かさない。
+      if (!airOnly) {
+        runAiGroundAdvance(battleState, aiSide, { turn, eraYear, eraMonth,
+          personality, viewerSide, strategicTurn, logs });
+      }
 
       const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn);
 
@@ -2063,6 +2280,19 @@
       }
     });
 
+    // 同盟AIの地上進撃: 戦術指揮経路でも同盟部隊が進撃・撤収判断を行う
+    // （確認文「同盟部隊は同盟国が運用します」と実態を一致させる）
+    if (!airOnly) {
+      allFactions.filter((s) => s !== viewerSide && s !== playerSide
+        && logi.isAlliedFaction?.(s, viewerSide)
+        && !logi.isEnemyFaction?.(s, playerSide)).forEach((allySide) => {
+        runAiGroundAdvance(battleState, allySide, { turn, eraYear, eraMonth,
+          personality: {}, viewerSide,
+          strategicTurn: global.SolomonConstants?.strategicTurnFromHourBase?.(
+            battleState.timeBaseHour, turn) || turn, logs });
+      });
+    }
+
     return { logs, combatMarkers };
   }
 
@@ -2303,6 +2533,7 @@
 
 
     runEnemyAI,
+    runAiGroundAdvance,
     evaluateScenarioOutcome
   };
 

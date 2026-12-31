@@ -39,6 +39,11 @@ function runOnce(seed, bothAi, trace = false) {
   const initialOwners = new Map((tac.bases || []).map((b) => [b.id, b.owner]));
   const bombardSeen = new Map(); let bombardEvents = 0; let maxRunwayDamage = 0;
   const longRangeSeen = new Set(); const longRangeByOrigin = {};
+  // 地上進撃ファネル（2026-12-31）: 橋頭堡の最大兵力と行軍の発生を数える
+  let bridgeheadMaxMen = 0; let hendersonMaxMen = 0;
+  const menAt = (baseId, owner) => ((tac.bases || []).find((b) => b.id === baseId)?.groundUnits || [])
+    .filter((u) => u.owner === owner && !u.marching)
+    .reduce((a, u) => a + (u.manpower || 0), 0);
   globalThis.SolomonWeather?.setDate?.(tac.eraMonth || 8, tac.eraDay || 24, tac.eraYear || 1942, tac.weatherSeed);
   for (let h = 2; h <= MAX_TURN; h++) {
     tac.currentTurn = h;
@@ -106,6 +111,8 @@ function runOnce(seed, bothAi, trace = false) {
     });
     maxRunwayDamage = Math.max(maxRunwayDamage,
       (tac.bases || []).find((b) => b.id === 'guadalcanal')?.runwayDamage || 0);
+    bridgeheadMaxMen = Math.max(bridgeheadMaxMen, menAt('tassafaronga', 'JP'));
+    hendersonMaxMen = Math.max(hendersonMaxMen, menAt('guadalcanal', 'US'));
     (tac.airFlights || []).forEach((fl) => {
       if (!fl.longRange || longRangeSeen.has(fl.id)) return;
       longRangeSeen.add(fl.id);
@@ -160,7 +167,21 @@ function runOnce(seed, bothAi, trace = false) {
     maxRunwayDamage: Math.round(maxRunwayDamage),
     // 第4段階: 損傷艦分離で生まれた帰投艦隊の残存数（戦域離脱分含む）
     detachedRetreatFleets: [...(tac.fleets || []), ...(tac.withdrawnFleets || [])]
-      .filter((f) => f.aiRetreatOrder === true).length
+      .filter((f) => f.aiRetreatOrder === true).length,
+    // 地上進撃ファネル: 橋頭堡最大兵力・進撃命令・最終判断・行軍中部隊
+    bridgeheadMaxMen,
+    hendersonMaxMen,
+    groundAdvanceLaunched: Object.entries(tac.aiGroundAdvance || {})
+      .flatMap(([side, s]) => (s.launched || []).map((x) => ({ side, ...x }))),
+    groundAdvanceDecisions: Object.fromEntries(Object.entries(tac.aiGroundAdvance || {})
+      .map(([side, s]) => [side, s.decisions || {}])),
+    groundAdvanceHistory: Object.fromEntries(Object.entries(tac.aiGroundAdvance || {})
+      .map(([side, s]) => [side, s.history || []])),
+    marchingAtEnd: (tac.bases || []).flatMap((b) => (b.groundUnits || [])
+      .filter((u) => u.marching)
+      .map((u) => `${u.owner}:${b.id}>${u.marching.toBaseId}:${u.manpower}名`)),
+    groundBattleAtEnd: (tac.bases || []).filter((b) => b.groundBattle?.active)
+      .map((b) => b.id)
   };
 }
 
@@ -177,6 +198,11 @@ const summarize = (runs) => ({
   usShipLossMedian: median(runs.map((r) => r.usShipLossPts)),
   landingRuns: runs.filter((r) => r.reinforcementPts > 0).length,
   ownerChangeRuns: runs.filter((r) => r.ownerChanges.length > 0).length,
+  groundAdvanceRuns: runs.filter((r) => (r.groundAdvanceLaunched || [])
+    .some((x) => x.kind === 'advance')).length,
+  groundWithdrawRuns: runs.filter((r) => (r.groundAdvanceLaunched || [])
+    .some((x) => x.kind === 'withdraw')).length,
+  bridgeheadMaxMedian: median(runs.map((r) => r.bridgeheadMaxMen || 0)),
   decisiveDefeats: runs.filter((r) => r.playerDiff <= -140).length,
   tacticalDefeats: runs.filter((r) => r.playerDiff > -140 && r.playerDiff <= -55).length,
   draws: runs.filter((r) => r.playerDiff > -55 && r.playerDiff < 55).length,
@@ -220,7 +246,15 @@ for (let seed = 1; seed <= 5; seed++) idle.push(runIsolated(seed, false));
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ bothAi, idle, bothAiSummary: summarize(bothAi), idleSummary: summarize(idle) }, null, 1));
 } else {
-  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage} 分離帰投${r.detachedRetreatFleets}`;
+  const funnel = (r) => Object.entries(r.groundAdvanceDecisions || {})
+    .flatMap(([side, dec]) => Object.entries(dec || {}).map(([key, d]) =>
+      `${side} ${key} 最終判断${d.decision} 投入可能${d.availableMen}名 必要${d.needMen}名 推定守備${d.estimatedDefMen}名 行軍${d.estHours}時間 準備${d.preparationHours}時間 理由[${(d.reasons || []).join('／')}]`))
+    .join(' ; ');
+  const transitions = (r) => Object.entries(r.groundAdvanceHistory || {})
+    .flatMap(([side, hist]) => (hist || []).map((h) =>
+      `${side} T${h.turn} ${h.kind}${h.decision ? `:${h.decision}` : ''} ${h.key || ''}`))
+    .join(' ; ');
+  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage} 分離帰投${r.detachedRetreatFleets} 橋頭堡最大${r.bridgeheadMaxMen}名 地上進撃[${funnel(r)}] 遷移[${transitions(r)}]`;
   console.log(`[両軍AI ${bothAi.length}ラン]`);
   bothAi.forEach((r) => console.log(' ', line(r)));
   console.log('  要約', JSON.stringify(summarize(bothAi)));

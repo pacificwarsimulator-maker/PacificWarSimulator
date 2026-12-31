@@ -452,13 +452,31 @@
   }
 
   // 行軍見積もり: ボタン・確認表示と実行で同じ渋滞・所要時間を使う（表示と実行の一致）
-  function landMarchQuote(fromBase, toBaseId, unitIds = null, battleState = null, actorSide = null) {
+  function landMarchQuote(fromBase, toBaseId, unitIds = null, battleState = null, actorSide = null, routeOverride = null) {
   const logistics = global.SolomonLogistics;
   if (!fromBase) return { ok: false, reason: '出発拠点が見つかりません。'};
-  const route = (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
+  // 同一拠点対に複数陸路（鉄道と水運など）がある場合は、利用可能な
+  // 全ルートを評価して最短を選ぶ（先頭が未開通・不通でも代替路を使う）。
+  if (!routeOverride) {
+    const routes = (fromBase.landRoutes || []).filter((lr) => lr.to === toBaseId);
+    if (routes.length > 1) {
+      const quotes = routes.map((lr) => landMarchQuote(
+        fromBase, toBaseId, unitIds, battleState, actorSide, lr));
+      const okQuotes = quotes.filter((q) => q.ok)
+        .sort((a, b) => (a.estHours - b.estHours) || (a.congestion - b.congestion));
+      if (okQuotes.length) return okQuotes[0];
+      return quotes[0];
+    }
+  }
+  const route = routeOverride || (fromBase.landRoutes || []).find((lr) => lr.to === toBaseId);
   if (!route) return { ok: false, reason: `${fromBase.short}から指定拠点への陸路がありません。`};
   if ((route.openedYear || 0) > (battleState?.eraYear || 1935)) return { ok: false, reason: `${route.name}は${route.openedYear}年開通のため、まだ利用できません。`};
-  const railCond = global.SolomonHistorical?.railwayCondition?.(battleState, route.railwayId)?? 100;
+  // 鉄道でない陸路（ソロモン沿岸道など）では歴史システムの初期化を
+  // 誘発しない。初期化は外交・拠点正規化まで行うため、見積もりを
+  // 呼ぶだけで戦術シナリオの前提が変わってしまう（2026-12-31監査）。
+  const railCond = route.railwayId
+    ? (global.SolomonHistorical?.railwayCondition?.(battleState, route.railwayId) ?? 100)
+    : 100;
   if (railCond <= 0) return { ok: false, reason: `${route.name}は不通のため行軍できません。工兵で復旧してください。`};
   const destBase = (battleState?.bases || logistics?.bases || []).find((b) => b.id === toBaseId);
   if (!destBase) return { ok: false, reason: '進撃先の拠点が見つかりません。'};
@@ -490,15 +508,24 @@
   if (!movable.length) return { ok: false, reason: `${terrain.label}のため重要塞砲装備部隊（${blockedWeapons.join('・')}）は陸路移動できません。`};
   const demand = Math.round(movable.reduce((a, u) => a + (u.manpower || 0), 0) / 20);
   // 鉄道容量の所有者も部隊所有者に揃える（見積もり・予約で同じ基準を使う）
-  const congestion = global.SolomonHistorical?.railCongestionFactor?.(battleState, route, demand, effectiveActorSide) || 1;
+  // 非鉄道陸路の渋滞係数は従来値2.5を明示して行軍時間を変えない
+  // （従来は容量0扱いの計算で偶然2.5になっていた）。
+  const congestion = route.railwayId
+    ? (global.SolomonHistorical?.railCongestionFactor?.(battleState, route, demand, effectiveActorSide) || 1)
+    : 2.5;
   const totalNm = (route.nm || 15) * (railCond < 50? 2: 1) * congestion;
   const slowest = Math.min(...movable.map((u) => marchSpeedPerHour(u, terrain)));
   return {
   ok: true, route, destBase, terrain, railCond, movable, blockedWeapons, demand, congestion,
+  movableMen: movable.reduce((a, u) => a + (u.manpower || 0), 0),
   actorSide: effectiveActorSide,
   distNm: route.nm, totalNm, estHours: Math.max(2, Math.round(totalNm / Math.max(0.05, slowest))),
-  capacity: global.SolomonHistorical?.effectiveRailCapacity?.(battleState, route, effectiveActorSide)?? null,
-  remainingCapacity: global.SolomonHistorical?.railRemainingCapacity?.(battleState, route.railwayId, effectiveActorSide, (battleState?.currentTurn || 1) + 1)?? null
+  capacity: route.railwayId
+    ? (global.SolomonHistorical?.effectiveRailCapacity?.(battleState, route, effectiveActorSide) ?? null)
+    : null,
+  remainingCapacity: route.railwayId
+    ? (global.SolomonHistorical?.railRemainingCapacity?.(battleState, route.railwayId, effectiveActorSide, (battleState?.currentTurn || 1) + 1) ?? null)
+    : null
   };
   }
 
@@ -515,8 +542,176 @@
   global.SolomonHistorical?.reserveRailCapacity?.(battleState, route.railwayId, quote.demand, quote.actorSide || actorSide || fromBase.owner, (battleState?.currentTurn || 1) + 1);
   return {
   ok: true, movedNames, destName: destBase.short, terrainLabel: terrain.label,
+  movedMen: movedUnits.reduce((a, u) => a + (u.manpower || 0), 0),
+  blockedWeapons: quote.blockedWeapons || [],
   distNm: route.nm, estHours: quote.estHours, congestion, demand: quote.demand
   };
+  }
+
+  // 地上進撃AIの共通判断（戦術・戦略共通、両陣営同一規則。2026-12-31）。
+  // 入力は自軍状態（兵力・補給・組織率）と推定守備・行軍見積もりだけ。
+  // 敵の正確な兵力は受け取らない。ミスは推定守備の偏り（呼び出し側で
+  // 個性ぶん寄せた計画値）と、ここでの必要兵力比の個性ぶんの振れで起こす。
+  // 判定式や特定陣営だけの強化はしない。
+  function evaluateGroundAdvancePlan(rawInput = {}) {
+    const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
+    const finite = (v, dflt) => (Number.isFinite(v) ? v : dflt);
+    const ownMen = Math.max(0, Math.round(finite(input.ownMen, 0)));
+    // 推定が取れない（NaN等）場合は守備0と誤認せず中規模とみなす
+    const estimatedDefMen = Math.max(0, Math.round(finite(input.estimatedDefMen, 1000)));
+    const estHours = Math.max(1, Math.round(finite(input.estHours, 24)));
+    const remainingHours = Number.isFinite(input.remainingHours)
+      ? Math.max(0, input.remainingHours) : null;
+    const supplyEff = Math.max(0.2, Math.min(1, finite(input.supplyEff, 1)));
+    const orgPct = Math.max(0, Math.min(100, finite(input.orgPct, 100)));
+    const p = input.personality && typeof input.personality === 'object'
+      ? input.personality : {};
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    // 守備残留: 橋頭堡を空にして進まない。残留は同盟軍で水増しせず
+    // 自軍兵力だけで数える（呼び出し側が自軍のみを渡す前提）。
+    const reserveMen = Math.min(ownMen, Math.max(600, Math.round(ownMen * 0.35)));
+    const availableMen = Math.max(0, ownMen - reserveMen);
+    const personalityMul = clamp(1 + (p.caution || 0) * 0.04
+      - (p.aggression || 0) * 0.02 - (p.overconfidence || 0) * 0.015, 0.9, 1.15);
+    // 補給効率の悪い地形（密林など）と長い行軍は、同じ兵力比でも
+    // 途中で痩せるため必要比率を上げる。
+    const terrainMul = 1 + Math.max(0, 0.85 - supplyEff) * 0.35;
+    const timeMul = estHours > 72 ? 1.1 : estHours > 48 ? 1.05 : 1;
+    const requiredRatio = 1.45 * personalityMul * terrainMul * timeMul;
+    const needMen = Math.max(800, Math.round(estimatedDefMen * requiredRatio));
+    // 投入上限: 推定守備に対して過剰な兵力を注ぎ込まない（各個投入と
+    // 橋頭堡の空洞化の防止）。上限は必要兵力と守備の2.2倍の大きい方。
+    const marchMenCap = Math.min(availableMen,
+      Math.max(needMen, Math.round(estimatedDefMen * 2.2)));
+    const ratio = availableMen / Math.max(1, estimatedDefMen);
+    // 補給: 行軍時間と地形の補給効率に見合う糧食・弾薬の備蓄を要求する。
+    const supplyFactor = (1 + estHours / 96) / supplyEff;
+    const foodNeed = Math.max(60, Math.round(ownMen * 0.02 * supplyFactor));
+    const ammoNeed = Math.max(45, Math.round(ownMen * 0.015 * supplyFactor));
+    const food = Math.max(0, finite(input.food, 0));
+    const ammo = Math.max(0, finite(input.ammo, 0));
+    const supplyOk = food >= foodNeed && ammo >= ammoNeed;
+    // 進撃準備時間: 新しい地上攻勢は即日発動しない。慎重で補給を
+    // 重く見る国ほど準備に時間をかけ、攻勢意欲の強い国ほど早い。
+    const preparationHours = clamp(Math.round(30
+      + 20 * Math.max(0, (p.caution || 0) + (p.logisticsCare || 0))
+      - 10 * Math.max(0, p.aggression || 0) + estHours * 0.15), 24, 72);
+    // 残り時間は準備の残り＋行軍＋到着後の戦闘時間で見る
+    // （準備を数えないと、間に合わない進撃の準備だけ始めて無言で消える）
+    const preparationRemainingHours = Math.max(0,
+      preparationHours - Math.max(0, finite(input.preparationElapsedHours, 0)));
+    const reasons = [];
+    // 撤収: 隣接する敵の推定兵力が圧倒的で、補給か組織が崩れている
+    // 場合だけ、退路があるときに選ぶ。維持固執の強い国は粘る。
+    const adjacentThreatMen = Math.max(0, Math.round(finite(input.adjacentThreatMen, 0)));
+    const holdfastMul = 1 + Math.max(0, p.holdfast || 0) * 0.5;
+    const collapsing = food < foodNeed * 0.5 || ammo < ammoNeed * 0.5 || orgPct < 40;
+    if (input.hasRetreatRoute && ownMen > 0
+      && adjacentThreatMen > ownMen * 1.8 * holdfastMul && collapsing) {
+      reasons.push('敵の推定兵力が圧倒的で、補給または組織が崩れているため撤収します');
+      return { decision: 'withdraw', ownMen, estimatedDefMen, reserveMen,
+        availableMen, needMen, marchMenCap, requiredRatio, ratio,
+        foodNeed, ammoNeed, supplyOk, preparationHours, preparationRemainingHours, estHours, reasons };
+    }
+    if (availableMen < needMen) {
+      reasons.push(`守備を残すと投入できる兵力が推定守備に対して不足しています（必要約${needMen}名）`);
+    }
+    if (!supplyOk) reasons.push('行軍に見合う糧食・弾薬の備蓄が足りません');
+    if (orgPct < 45) reasons.push('部隊の組織が崩れており、進撃できる状態ではありません');
+    if (remainingHours !== null
+      && preparationRemainingHours + estHours + 6 > remainingHours) {
+      reasons.push('残り時間では準備と到着後の戦闘が間に合いません');
+    }
+    const decision = reasons.length ? 'hold' : 'advance';
+    if (decision === 'advance') {
+      reasons.push('守備を残しても推定守備を上回る兵力と補給があり、進撃できます');
+    }
+    return { decision, ownMen, estimatedDefMen, reserveMen, availableMen,
+      needMen, marchMenCap, requiredRatio, ratio, foodNeed, ammoNeed,
+      supplyOk, preparationHours, preparationRemainingHours, estHours, reasons };
+  }
+
+  // 派遣隊の分割（戦術・戦略共通）。装備・抽象保有・熟練投資・装備充足
+  // クレジットを兵力比で按分し、残留側と合計が保存されるようにする。
+  let groundDetachmentSeq = 0;
+  const restoredDetachments = new WeakSet();
+  function splitGroundDetachment(unit, men, turn = 1, suffix = 'adv') {
+    const take = Math.max(0, Math.min(unit?.manpower || 0, Math.round(men || 0)));
+    if (!unit || take <= 0) return null;
+    if (take >= (unit.manpower || 0)) return { unit, whole: true };
+    const ratio = take / Math.max(1, unit.manpower);
+    // 充足の種付けは分割前に行う（装備を減らしてから種付けすると
+    // 残留・派遣隊とも充足が水増しされる）
+    global.SolomonHistorical?.ensureEquipmentFill?.(unit);
+    const eq = {}, abstractEq = {};
+    Object.entries(unit.equipment || {}).forEach(([wk, cnt]) => {
+      const mc = Math.floor((cnt || 0) * ratio);
+      if (mc > 0) { eq[wk] = mc; unit.equipment[wk] = cnt - mc; }
+      const abs = Math.min(eq[wk] || 0,
+        Math.floor((unit.abstractEquipment?.[wk] || 0) * ratio));
+      if (abs > 0) { abstractEq[wk] = abs; unit.abstractEquipment[wk] -= abs; }
+    });
+    const skilledTake = Math.floor((unit.skilledInvested || 0) * ratio);
+    if (skilledTake > 0) unit.skilledInvested -= skilledTake;
+    const creditTake = {};
+    Object.entries(unit.equipmentCreditByCat || {}).forEach(([cat, n]) => {
+      if (!Number.isFinite(n) || n <= 0) return;
+      // 丸め残差は残留側へ寄せ、合計が保存されるようにする
+      const move = Number((n * ratio).toFixed(2));
+      if (move > 0) {
+        creditTake[cat] = move;
+        unit.equipmentCreditByCat[cat] = Number(Math.max(0, n - move).toFixed(2));
+      }
+    });
+    unit.manpower -= take;
+    global.SolomonHistorical?.computeEquipmentFill?.(unit);
+    // 元部隊を複写してから按分し、編成テンプレート・経験・属性を保つ
+    const detachment = {
+      ...unit,
+      id: `${unit.id}_${suffix}_${turn}_${++groundDetachmentSeq}_${take}_${
+        (unit.manpower + take)}`,
+      name: `${unit.name}（派遣隊）`,
+      manpower: take,
+      equipment: eq, abstractEquipment: abstractEq, skilledInvested: skilledTake,
+      equipmentCreditByCat: creditTake,
+      establishment: Math.max(take, Math.round((unit.establishment || unit.manpower + take) * ratio)),
+      garrisonBaseEst: Number.isFinite(unit.garrisonBaseEst)
+        ? Math.round(unit.garrisonBaseEst * ratio) : unit.garrisonBaseEst,
+      initialGarrison: false,
+      marching: undefined
+    };
+    delete detachment.marching;
+    if (unit.equipmentNeedProfile) {
+      detachment.equipmentNeedProfile = { ...unit.equipmentNeedProfile };
+    }
+    global.SolomonHistorical?.computeEquipmentFill?.(detachment);
+    return { whole: false, unit: detachment };
+  }
+  // 分割の取り消し（行軍開始に失敗した場合の復元）。兵力・装備・抽象保有・
+  // 熟練投資・充足クレジットを元の部隊へ戻す。二重復元では増やさない。
+  function restoreGroundDetachment(from, det) {
+    if (!from || !det || from === det || restoredDetachments.has(det)) return;
+    restoredDetachments.add(det);
+    from.manpower = (from.manpower || 0) + (det.manpower || 0);
+    Object.entries(det.equipment || {}).forEach(([wk, cnt]) => {
+      from.equipment = from.equipment || {};
+      from.equipment[wk] = (from.equipment[wk] || 0) + cnt;
+    });
+    if (det.abstractEquipment) {
+      from.abstractEquipment = from.abstractEquipment || {};
+      Object.entries(det.abstractEquipment).forEach(([wk, cnt]) => {
+        from.abstractEquipment[wk] = (from.abstractEquipment[wk] || 0) + cnt;
+      });
+    }
+    from.skilledInvested = (from.skilledInvested || 0) + (det.skilledInvested || 0);
+    if (det.equipmentCreditByCat) {
+      from.equipmentCreditByCat = from.equipmentCreditByCat || {};
+      Object.entries(det.equipmentCreditByCat).forEach(([cat, n]) => {
+        from.equipmentCreditByCat[cat] = Number(
+          ((from.equipmentCreditByCat[cat] || 0) + n).toFixed(2));
+      });
+    }
+    global.SolomonHistorical?.computeEquipmentFill?.(from);
   }
 
   // 行軍取消・帰還: 進捗0なら即時取消（所属は出発拠点のままなので無副作用）。
@@ -566,13 +761,15 @@
   const demand = Math.round(Math.max(0, men || 0) / 20);
   const options = (base.landRoutes || [])
   .filter((lr) => (lr.openedYear || 0) <= (battleState?.eraYear || 1935)
-  && (global.SolomonHistorical?.railwayCondition?.(battleState, lr.railwayId)?? 100) > 0)
+  && (!lr.railwayId || (global.SolomonHistorical?.railwayCondition?.(battleState, lr.railwayId) ?? 100) > 0))
   // 後退先は同盟拠点に加え使用権拠点（accessOwner===side。仏印進駐・日泰同盟等）も含める
   .map((lr) => ({ lr, dst: baseList.find((x) => x.id === lr.to && (isAllied(x.owner, side) || x.accessOwner === side))}))
   .filter((x) => x.dst)
   .map((x) => {
-  const cond = global.SolomonHistorical?.railwayCondition?.(battleState, x.lr.railwayId)?? 100;
-  const congestion = global.SolomonHistorical?.railCongestionFactor?.(battleState, x.lr, demand, side) || 1;
+  const cond = x.lr.railwayId
+    ? (global.SolomonHistorical?.railwayCondition?.(battleState, x.lr.railwayId) ?? 100) : 100;
+  const congestion = x.lr.railwayId
+    ? (global.SolomonHistorical?.railCongestionFactor?.(battleState, x.lr, demand, side) || 1) : 2.5;
   const totalNm = (x.lr.nm || 15) * (cond < 50? 2: 1) * congestion;
   return {...x, cond, congestion, totalNm, demand};
   })
@@ -1689,6 +1886,9 @@
     startLandMarch,
     cancelLandMarch,
     landMarchQuote,
+    evaluateGroundAdvancePlan,
+    splitGroundDetachment,
+    restoreGroundDetachment,
     transferLandSupply,
     resolveBaseGroundBattle,
     processHourlyGroundOperations

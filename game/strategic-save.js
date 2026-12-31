@@ -1202,6 +1202,44 @@
           Math.round(numOr(parsed[k][key], 0))));
       });
     });
+    // 地上進撃AIの進撃準備（2026-12-31）: 既知陣営・陸路で隣接する
+    // 実在拠点の組だけ残し、開始ターンは現在ターンへ寄せる
+    // （改竄で準備1ターンを飛ばして即時発動させない。再開時は準備し直し）
+    if (!parsed.aiGroundAdvancePrep || typeof parsed.aiGroundAdvancePrep !== 'object'
+      || Array.isArray(parsed.aiGroundAdvancePrep)) {
+      parsed.aiGroundAdvancePrep = {};
+    } else {
+      const knownSidesPrep = new Set(global.SolomonConstants?.ALL_FACTIONS || []);
+      const baseIdsPrep = new Set((parsed.bases || []).map((b) => b?.id));
+      Object.keys(parsed.aiGroundAdvancePrep).forEach((side) => {
+        if ((knownSidesPrep.size && !knownSidesPrep.has(side))
+          || !parsed.aiGroundAdvancePrep[side]
+          || typeof parsed.aiGroundAdvancePrep[side] !== 'object'
+          || Array.isArray(parsed.aiGroundAdvancePrep[side])) {
+          delete parsed.aiGroundAdvancePrep[side]; return;
+        }
+        const adjacentPrep = new Set();
+        (parsed.bases || []).forEach((b) => (b?.landRoutes || []).forEach((lr) => {
+          if (b?.id && lr?.to && b.id !== lr.to) adjacentPrep.add(`${b.id}>${lr.to}`);
+        }));
+        Object.keys(parsed.aiGroundAdvancePrep[side]).slice(0, 200).forEach((key) => {
+          const parts = key.split('>');
+          const since = parsed.aiGroundAdvancePrep[side][key]?.sinceTurn;
+          if (parts.length !== 2 || !baseIdsPrep.has(parts[0])
+            || !baseIdsPrep.has(parts[1]) || parts[0] === parts[1]
+            || !adjacentPrep.has(key) || !Number.isFinite(since)) {
+            delete parsed.aiGroundAdvancePrep[side][key]; return;
+          }
+          parsed.aiGroundAdvancePrep[side][key] = {
+            sinceTurn: parsed.currentTurn || 1,
+            lastSeenTurn: parsed.currentTurn || 1
+          };
+        });
+        Object.keys(parsed.aiGroundAdvancePrep[side]).slice(200).forEach((key) => {
+          delete parsed.aiGroundAdvancePrep[side][key];
+        });
+      });
+    }
     (parsed.fleets || []).forEach((f) => {
       if (!f || typeof f !== 'object') return;
       f.lat = Math.max(-90, Math.min(90, numOr(f.lat, 0)));

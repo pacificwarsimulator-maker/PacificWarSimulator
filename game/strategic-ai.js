@@ -1629,6 +1629,10 @@
   }
   let detachmentSeq = 0;
   function splitDetachment(unit, men, turn, suffix) {
+    // 共通分割へ寄せる（属性保持・充足クレジット保存。監査2026-12-31）
+    if (global.SolomonGround?.splitGroundDetachment) {
+      return global.SolomonGround.splitGroundDetachment(unit, men, turn, suffix);
+    }
     const take = Math.max(0, Math.min(unit.manpower || 0, Math.round(men)));
     if (take <= 0) return null;
     if (take >= (unit.manpower || 0)) return { unit, whole: true }; // 上限突破防止: 全体扱いは全兵力時のみ
@@ -2858,9 +2862,15 @@
         if (launched >= 1) break;
         const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
         const defMen = estimatedEnemyBase(strategicState, side, dst).defMenPlan;
-        // 守備残留は同盟国軍自身で判定する（日本軍を分母に入れて同盟国軍を
-        // 全て引き抜く「盾」運用を防ぐ）
-        const ownMen = (base.groundUnits || []).filter((u) => u.owner === side && !u.marching)
+        // 支援兵科は投入から外し、地形通行可・組織50以上の実投入兵力で数える
+        const allyEligible = (base.groundUnits || []).filter((u) => u.owner === side
+          && !u.marching && (u.manpower || 0) > 0 && (u.orgPct ?? 100) >= 50
+          && !['engineer', 'coastalArtillery', 'antiAir', 'logistics',
+            'recon', 'signals', 'medical', 'security'].includes(u.category || ''));
+        const allyQuote = groundApi.landMarchQuote?.(base, dst.id,
+          allyEligible.map((u) => u.id), strategicState, side);
+        if (!allyQuote?.ok) continue;
+        const ownMen = (allyQuote.movable || [])
           .reduce((a, u) => a + (u.manpower || 0), 0);
         const reserveMen = Math.max(800, Math.round(ownMen * 0.35));
         const available = ownMen - reserveMen;
@@ -2874,8 +2884,7 @@
         // 要請受諾済みの作戦は反応遅延の対象外（要請自体に受諾・準備の
         // 遅れが既に入っているため二重に遅らせない）
         const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
-        const units = (base.groundUnits || [])
-          .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0 && (u.orgPct ?? 100) >= 50)
+        const units = (allyQuote.movable || []).slice()
           .sort((a, b) => (b.manpower || 0) - (a.manpower || 0));
         const marchIds = [];
         const splits = [];
@@ -2883,7 +2892,8 @@
         for (const u of units) {
           if (marchMen >= needMen) break;
           const take = Math.min(u.manpower || 0, capMen - marchMen);
-          if (take < 400) continue; // 断片化した部隊でも総兵力が足りれば投入できる
+          if (take < 400 && take < (u.manpower || 0)
+            && marchMen + take < needMen) continue;
           const detachment = splitDetachment(u, take, turn, 'allyoff');
           if (!detachment) continue;
           if (!detachment.whole) { base.groundUnits.push(detachment.unit); splits.push({ from: u, det: detachment.unit }); }
@@ -2891,6 +2901,11 @@
           marchMen += detachment.unit.manpower || 0;
         }
         const rollback = () => splits.forEach(({ from, det }) => {
+          if (groundApi.restoreGroundDetachment) {
+            groundApi.restoreGroundDetachment(from, det);
+            base.groundUnits = base.groundUnits.filter((x) => x !== det);
+            return;
+          }
           from.manpower = (from.manpower || 0) + (det.manpower || 0);
           Object.entries(det.equipment || {}).forEach(([wk, cnt]) => { from.equipment[wk] = (from.equipment[wk] || 0) + cnt; });
           if (det.abstractEquipment) {
@@ -2910,7 +2925,12 @@
         const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState, side);
         if (r?.ok) {
           launched++;
-          logs.push(`【同盟国作戦】${logi.ownerLabel?.(side) || side}軍が要請に応え、${base.short}から${dst.short}へ進撃を開始しました（投入約${marchMen}名）。`);
+          const allyPlayerSide = strategicState.playerSide || 'JP';
+          if (side === allyPlayerSide || logi.isAlliedFaction?.(side, allyPlayerSide)) {
+            logs.push(`【同盟国作戦】${logi.ownerLabel?.(side) || side}軍が要請に応え、${base.short}から${dst.short}へ進撃を開始しました（投入約${r.movedMen ?? marchMen}名）。`);
+          } else if (invasionRelevant(strategicState, side, dst)) {
+            logs.push('【諜報】国境方面で敵軍の動きが確認されています（進撃先・規模不明）。');
+          }
         } else {
           rollback();
         }
@@ -2920,56 +2940,147 @@
     return launched;
   }
 
-  // 5b. ソ連の陸上攻勢（1945年満州進攻の圧力）。
-  // 交戦中のソ連が国境拠点から陸路で満州・朝鮮へ進撃する。守備を残し、
-  // 目標守備を上回る兵力がある場合のみ、数ターン間隔で最大2軸まで。
+  // 5b. 地上進撃AI（戦略、一般陣営共通。2026-12-31にソ連専用から一般化）。
+  // 橋頭堡・前線拠点から陸路でつながる交戦中の敵拠点への進撃を、
+  // 推定守備・守備残留・補給・行軍時間で判断する（共通判断は
+  // data/ground.js evaluateGroundAdvancePlan）。沿岸拠点を取った後に
+  // 内陸拠点（直接上陸不可）へ陸路で進む連鎖を成立させる。
+  // ソ連1945年攻勢は長期準備済みの計画作戦として、正面ごとの軸と
+  // 国境駅優先を維持し、進撃準備の待ちを免除する。一般陣営は
+  // 準備1ターンを経てから1軸だけ進撃し、数ターン間隔を置く。
+  // タイ・満州国など同盟要請で動く陣営は要請経路（5a）に任せ、
+  // ここでは動かさない。中立拠点への進出はAIでは行わない。
+  const GENERIC_LAND_OFFENSIVE_SIDES = new Set(
+    ['JP', 'US', 'UK', 'AU', 'NL', 'CN', 'CCP', 'SU', 'DE', 'IT']);
   function runAiLandOffensive(strategicState, side, eraYear, eraMonth, logs) {
-    if (side !== 'SU') return;
+    if (!GENERIC_LAND_OFFENSIVE_SIDES.has(side)) return 0;
     ensureAiBaseIntel(strategicState, side, eraYear, eraMonth);
     const logi = getLogi(), econ = getEcon(), groundApi = global.SolomonGround;
-    if (!groundApi?.startLandMarch) return;
+    if (!groundApi?.startLandMarch || !groundApi?.evaluateGroundAdvancePlan) return 0;
     const turn = strategicState.currentTurn || 1;
     const isWar = (other) => econ.isAtWar ? econ.isAtWar(strategicState, side, other) : logi.areFactionsAtWar?.(side, other, eraYear, eraMonth);
-    if (!['JP', 'MAN'].some((o) => isWar(o))) return;
+    const isSu = side === 'SU';
+    if (isSu && !['JP', 'MAN'].some((o) => isWar(o))) return 0;
     if (!strategicState.aiLandOffensiveCooldown) strategicState.aiLandOffensiveCooldown = {};
-    if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return;
+    if (!strategicState.aiGroundAdvancePrep) strategicState.aiGroundAdvancePrep = {};
+    if (!strategicState.aiGroundAdvancePrep[side]) strategicState.aiGroundAdvancePrep[side] = {};
+    const prep = strategicState.aiGroundAdvancePrep[side];
+    // 準備の有効期限: 評価できない期間（クールダウン中など）が2ターンを
+    // 超えたら古い準備を破棄する（条件崩壊後の即時発動防止）
+    Object.keys(prep).forEach((key) => {
+      const last = Number.isFinite(prep[key]?.lastSeenTurn)
+        ? prep[key].lastSeenTurn : prep[key]?.sinceTurn;
+      if (!Number.isFinite(last) || turn - last > 2) delete prep[key];
+    });
+    if ((strategicState.aiLandOffensiveCooldown[side] || 0) > turn) return 0;
     const personality = aiPersonality(strategicState, side, { eraYear });
-    let reactionChecked = false;
+    const maxAxes = isSu ? 3 : 1;
     let launched = 0;
-    const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye'; // 第4段階B: ボルジャ=ザバイカル、ビロビジャン=アムール、イマン・ポシェット=沿海（既定）
+    const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye';
     const usedFronts = new Set();
-    const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe', 'rajin', 'jixi', 'jiamusi', 'hailar']); // 第4段階B: ポシェット・イマン・ビロビジャン・ボルジャの国境目標
+    const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe', 'rajin', 'jixi', 'jiamusi', 'hailar']);
     const borderScore = (b) => (b.landRoutes || []).some((lr) => borderTargets.has(lr.to)) ? 1 : 0;
-    const ownBases = (strategicState.bases || []).filter((b) => b.owner === side)
-      .sort((a,b)=>{const order={zabaikal:0,amur:1,primorye:2};return (order[frontOf(a)]-order[frontOf(b)])||(borderScore(b)-borderScore(a))||((friendlyMenAt(b,side))-(friendlyMenAt(a,side)));}); // 国境駅へ接する拠点を正面の先鋒にする
-    for (const base of ownBases) {
-      if (launched >= 3) break;
-      if (usedFronts.has(frontOf(base))) continue;
-      const borderPriority = { suifenhe: 0, manzhouli: 0, heihe: 0, rajin: 1, jixi: 1, jiamusi: 1, hailar: 1, botanko: 1, tsitsihar: 1 };
-      const routes = (base.landRoutes || []).filter((lr) => {
-        const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
-        return dst && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side) && isWar(dst.owner);
-      }).sort((a, b) => (borderPriority[a.to] ?? 2) - (borderPriority[b.to] ?? 2)); // 国境駅（綏芬河・満洲里・黒河）経由を優先
-      for (const lr of routes) {
-        if (launched >= 3 || usedFronts.has(frontOf(base))) break;
-        const dst = (strategicState.bases || []).find((b) => b.id === lr.to);
-        const defMen = estimatedEnemyBase(strategicState, side, dst).defMenPlan;
-        const ownMen = friendlyMenAt(base, side);
-        const reserveMen = Math.max(800, Math.round(ownMen * 0.30));
-        const available = ownMen - reserveMen;
-        const needMen = Math.max(1200, Math.round(defMen * 1.45
-          * Math.max(0.9, Math.min(1.15, 1 + personality.caution * 0.04
-            - personality.aggression * 0.02 - personality.overconfidence * 0.015))));
-        if (available < needMen) continue;
-        if (!reactionChecked) {
-          reactionChecked = true;
-          // ソ連の陸上攻勢は長期準備済みの作戦として反応遅延の対象外
-          // （1945年8月攻勢のような計画作戦を確率で遅らせない）。
-          if (side !== 'SU' && !aiReactionGate(personality)) return;
+    const isEligible = (u) => {
+      if (!u || u.owner !== side || u.marching || !(u.manpower > 0)) return false;
+      const cat = u.category || '';
+      if (['engineer', 'coastalArtillery', 'antiAir', 'logistics',
+        'recon', 'signals', 'medical', 'security'].includes(cat)) return false;
+      if (['infantry', 'armor', 'artillery'].includes(cat)) return true;
+      const prof = groundApi.getUnitBranchProfile?.(u);
+      return Boolean(prof && (prof.isScreenBranch || prof.dominantBranch === 'artillery'));
+    };
+    const ownBases = (strategicState.bases || [])
+      .filter((b) => b.owner === side && !b.groundBattle?.active
+        && (b.groundUnits || []).some(isEligible))
+      .sort((a, b) => {
+        if (isSu) {
+          const order = { zabaikal: 0, amur: 1, primorye: 2 };
+          return (order[frontOf(a)] - order[frontOf(b)])
+            || (borderScore(b) - borderScore(a))
+            || (friendlyMenAt(b, side) - friendlyMenAt(a, side));
         }
-        const capMen = Math.min(available, Math.max(6000, Math.round(defMen * 2.2)));
-        const units = (base.groundUnits || [])
-          .filter((u) => u.owner === side && !u.marching && (u.manpower || 0) > 0)
+        return friendlyMenAt(b, side) - friendlyMenAt(a, side);
+      });
+    for (const base of ownBases) {
+      if (launched >= maxAxes) break;
+      if (isSu && usedFronts.has(frontOf(base))) continue;
+      const eligible = (base.groundUnits || []).filter(isEligible);
+      const ownMen = eligible.reduce((a, u) => a + (u.manpower || 0), 0);
+      if (ownMen <= 0) continue;
+      const orgPct = eligible.reduce((a, u) => a + (u.orgPct ?? 100) * (u.manpower || 0), 0)
+        / Math.max(1, ownMen);
+      const routes = (base.landRoutes || []).map((lr) => ({
+        lr, dst: (strategicState.bases || []).find((b) => b.id === lr.to)
+      })).filter((x) => x.dst);
+      const enemyRoutes = routes.filter(({ dst }) => !dst.groundBattle?.active
+        && dst.owner !== side && !logi.isAlliedFaction?.(dst.owner, side)
+        && isWar(dst.owner));
+      if (!enemyRoutes.length) continue;
+      const retreatRoutes = routes.filter(({ dst }) => dst.owner === side
+        || logi.isAlliedFaction?.(dst.owner, side) || dst.accessOwner === side);
+      const retreatRoute = retreatRoutes[0] || null;
+      const adjacentThreatMen = Math.max(...enemyRoutes.map(({ dst }) =>
+        estimatedEnemyBase(strategicState, side, dst).defMenPlan));
+      const borderPriority = { suifenhe: 0, manzhouli: 0, heihe: 0, rajin: 1, jixi: 1, jiamusi: 1, hailar: 1, botanko: 1, tsitsihar: 1 };
+      const sortedRoutes = enemyRoutes.slice().sort((x, y) => {
+        if (isSu) return (borderPriority[x.dst.id] ?? 2) - (borderPriority[y.dst.id] ?? 2);
+        // 一般陣営は推定守備が薄く、港・飛行場の価値が高い目標を優先する
+        const score = ({ dst }) => {
+          const est = estimatedEnemyBase(strategicState, side, dst);
+          return (est.portLv || 0) * 30 + (est.airbaseLv || 0) * 30
+            + (est.industrySum || 0) * 10 - est.defMenPlan / 200;
+        };
+        return score(y) - score(x);
+      });
+      const marchingTo = new Set((base.groundUnits || [])
+        .filter((u) => u.owner === side && u.marching)
+        .map((u) => u.marching.toBaseId));
+      for (const { dst } of sortedRoutes) {
+        if (launched >= maxAxes || (isSu && usedFronts.has(frontOf(base)))) break;
+        if (marchingTo.has(dst.id)) continue;
+        const quote = groundApi.landMarchQuote?.(base, dst.id,
+          eligible.map((u) => u.id), strategicState, side);
+        if (!quote?.ok) continue;
+        const deployable = (quote.movable || []).filter((u) => (u.orgPct ?? 100) >= 45);
+        const deployableMen = deployable.reduce((a, u) => a + (u.manpower || 0), 0);
+        const plan = groundApi.evaluateGroundAdvancePlan({
+          ownMen: deployableMen,
+          estimatedDefMen: estimatedEnemyBase(strategicState, side, dst).defMenPlan,
+          estHours: quote.estHours, remainingHours: null,
+          food: base.food, ammo: base.ammo,
+          supplyEff: quote.terrain?.supplyEff ?? 1,
+          orgPct: deployableMen > 0
+            ? deployable.reduce((a, u) => a + (u.orgPct ?? 100) * (u.manpower || 0), 0) / deployableMen
+            : orgPct,
+          personality, adjacentThreatMen,
+          hasRetreatRoute: Boolean(retreatRoute)
+        });
+        const key = `${base.id}>${dst.id}`;
+        if (plan.decision === 'withdraw' && retreatRoutes.length) {
+          for (const retreat of retreatRoutes) {
+            const r = groundApi.startLandMarch(base, retreat.dst.id,
+              eligible.map((u) => u.id), strategicState, side);
+            if (!r?.ok) continue;
+            launched++;
+            if (isSu) usedFronts.add(frontOf(base));
+            const playerSide = strategicState.playerSide || 'JP';
+            if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) {
+              logs.push(`【陸路撤収】${base.short}の部隊は補給と組織の崩れのため、${retreat.dst.short}へ撤収を開始しました。`);
+            }
+            break;
+          }
+          continue;
+        }
+        if (plan.decision !== 'advance') { delete prep[key]; continue; }
+        // 一般陣営は準備1ターンを経てから進撃する（ソ連の計画作戦は免除）
+        if (!isSu) {
+          if (!Number.isFinite(prep[key]?.sinceTurn)) {
+            prep[key] = { sinceTurn: turn, lastSeenTurn: turn }; continue;
+          }
+          prep[key].lastSeenTurn = turn;
+          if (turn - prep[key].sinceTurn < 1) continue;
+        }
+        const units = deployable.slice()
           .sort((a, b) => {
             const rank = (u) => {
               const prof = groundApi.getUnitBranchProfile?.(u);
@@ -2977,47 +3088,44 @@
             };
             return (rank(a) - rank(b)) || ((b.manpower || 0) - (a.manpower || 0));
           });
-        const marchIds = [];
-        const splits = [];
+        const marchIds = [], splits = [];
         let marchMen = 0;
         for (const u of units) {
-          if (marchMen >= needMen) break;
-          const take = Math.min(u.manpower || 0, capMen - marchMen);
-          if (take < 800) continue;
-          const detachment = splitDetachment(u, take, turn, 'off');
+          if (marchMen >= plan.marchMenCap) break;
+          const take = Math.min(u.manpower || 0, plan.marchMenCap - marchMen);
+          if (take < 400 && take < (u.manpower || 0)
+            && marchMen + take < plan.needMen) continue;
+          const detachment = groundApi.splitGroundDetachment(u, take, turn, 'off');
           if (!detachment) continue;
-          if (!detachment.whole) { base.groundUnits.push(detachment.unit); splits.push({ from: u, det: detachment.unit }); }
+          if (!detachment.whole) {
+            base.groundUnits.push(detachment.unit);
+            splits.push({ from: u, det: detachment.unit });
+          }
           marchIds.push(detachment.unit.id);
           marchMen += detachment.unit.manpower || 0;
         }
         const rollback = () => splits.forEach(({ from, det }) => {
-          from.manpower = (from.manpower || 0) + (det.manpower || 0);
-          Object.entries(det.equipment || {}).forEach(([wk, cnt]) => { from.equipment[wk] = (from.equipment[wk] || 0) + cnt; });
-          if (det.abstractEquipment) {
-            from.abstractEquipment = from.abstractEquipment || {};
-            Object.entries(det.abstractEquipment).forEach(([wk, cnt]) => { from.abstractEquipment[wk] = (from.abstractEquipment[wk] || 0) + cnt; });
-          }
-          from.skilledInvested = (from.skilledInvested || 0) + (det.skilledInvested || 0);
+          groundApi.restoreGroundDetachment(from, det);
           base.groundUnits = base.groundUnits.filter((x) => x !== det);
         });
-        if (marchMen < needMen || !marchIds.length) { rollback(); continue; }
-        const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState);
-        if (r?.ok) {
-          launched++; usedFronts.add(frontOf(base));
-          if (invasionRelevant(strategicState, side, dst)) {
-            const playerSide = strategicState.playerSide || 'JP';
-            if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) {
-              logs.push(`【陸上攻勢】ソ連軍が${base.short}から${dst.short}へ進撃を開始しました（投入約${marchMen}名）。`);
-            } else {
-              logs.push('【諜報】国境方面でソ連軍の大規模な動きが確認されています（進撃先・規模不明）。');
-            }
+        if (marchMen < plan.needMen || !marchIds.length) { rollback(); continue; }
+        const r = groundApi.startLandMarch(base, dst.id, marchIds, strategicState, side);
+        if (!r?.ok) { rollback(); continue; }
+        launched++;
+        delete prep[key];
+        if (isSu) usedFronts.add(frontOf(base));
+        if (invasionRelevant(strategicState, side, dst)) {
+          const playerSide = strategicState.playerSide || 'JP';
+          if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) {
+            logs.push(`【陸上攻勢】${logi.ownerLabel?.(side) || side}軍が${base.short}から${dst.short}へ進撃を開始しました（投入約${r.movedMen ?? marchMen}名・約${r.estHours}時間）。`);
+          } else {
+            logs.push('【諜報】前線方面で敵軍の大規模な動きが確認されています（進撃先・規模不明）。');
           }
-        } else {
-          rollback();
         }
       }
     }
     if (launched > 0) strategicState.aiLandOffensiveCooldown[side] = turn + 5;
+    return launched;
   }
 
   // 戦略AIメイン実行（輪番評価で軽量動作）
