@@ -114,6 +114,7 @@
     }
     if (rest.catalogYear == null && out.catalogYear && out.catalogYear < buildSpec.minYear) delete out.catalogYear;
     if (rest.artRefitMod == null) delete out.artRefitMod;
+    if (rest.artEraSwitchYear == null) delete out.artEraSwitchYear;
     const bb = base.build || {};
     out.build = buildSpec.noDev
       ? mkBuild(buildSpec.minYear, buildDays || bb.buildDays || 120,

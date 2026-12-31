@@ -351,14 +351,17 @@ try {
     const origPath = manifest.path; const origSize = manifest.size;
     let airArtHtml = '';
     try {
-      manifest.path = (kind, key, fire) => (kind === 'air' && !fire
-        ? 'assets/weapon-art/ground/jp_14cm_coastal.svg' : origPath(kind, key, fire));
-      manifest.size = (kind, key, fire) => (kind === 'air' && !fire
-        ? [1280, 720] : origSize(kind, key, fire));
+      manifest.path = (kind, key, variant) => (kind === 'air'
+        && (variant === 'normal' || variant === false)
+        ? 'assets/weapon-art/ground/jp_14cm_coastal.svg' : origPath(kind, key, variant));
+      manifest.size = (kind, key, variant) => (kind === 'air'
+        && (variant === 'normal' || variant === false)
+        ? [1280, 720] : origSize(kind, key, variant));
       airArtHtml = enc.detailHtml(airEntry);
     } finally { manifest.path = origPath; manifest.size = origSize; }
     check('兵器イラスト: 注記は出さず寸法属性が本来の縦横比を予約する',
-      !coastalHtml.includes('イラストは姿の一例です')
+      airArtHtml.includes('<img') && airArtHtml.includes('width="1280" height="720"')
+      && !coastalHtml.includes('イラストは姿の一例です')
       && !coastalHtml.includes('搭載機') && !coastalHtml.includes('艦により')
       && coastalHtml.includes('width="1280" height="720"')
       && shinshuHtml.includes('width="1280" height="480"')
@@ -370,16 +373,23 @@ try {
       && manifest.size('air', 'jp_14cm_coastal', false) === null
       && manifest.size('ground', '__proto__', false) === null
       && manifest.size('shipFire', 'lsv_shinshumaru', false) === null);
-    const diskKeys = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], air: [], ground: [] };
+    const catalogOfEra = (kind, key) => Boolean(
+      ({ ship: globalThis.SolomonShips.SHIP_CLASSES,
+        air: globalThis.SolomonAircraft.AIRCRAFT_TYPES,
+        ground: globalThis.SolomonGround.GROUND_WEAPON_TYPES })[kind][key]);
+    const diskKeys = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], shipEra: [], air: [], airEra: [], ground: [], groundEra: [] };
     ['ship', 'air', 'ground'].forEach((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
       (fs.existsSync(dir) ? fs.readdirSync(dir) : []).forEach((name) => {
         if (!name.endsWith('.svg')) return;
         const key = name.slice(0, -4);
-        if (key.endsWith('_refit_fire')) diskKeys.shipRefitFire.push(key.slice(0, -'_refit_fire'.length));
-        else if (key.endsWith('_refit')) diskKeys.shipRefit.push(key.slice(0, -'_refit'.length));
-        else if (key.endsWith('_submerged')) diskKeys.shipSubmerged.push(key.slice(0, -'_submerged'.length));
-        else if (key.endsWith('_fire')) diskKeys.shipFire.push(key.slice(0, -5));
+        // 生成ツールと分類を揃える: 完全一致キーを接尾辞判定より先に見る
+        if (catalogOfEra(kind, key)) diskKeys[kind].push(key);
+        else if (kind === 'ship' && key.endsWith('_refit_fire')) diskKeys.shipRefitFire.push(key.slice(0, -'_refit_fire'.length));
+        else if (kind === 'ship' && key.endsWith('_refit')) diskKeys.shipRefit.push(key.slice(0, -'_refit'.length));
+        else if (kind === 'ship' && key.endsWith('_submerged')) diskKeys.shipSubmerged.push(key.slice(0, -'_submerged'.length));
+        else if (kind === 'ship' && key.endsWith('_fire')) diskKeys.shipFire.push(key.slice(0, -5));
+        else if (key.endsWith('_era')) diskKeys[`${kind}Era`].push(key.slice(0, -4));
         else diskKeys[kind].push(key);
       });
     });
@@ -401,6 +411,12 @@ try {
       && sameSet(diskKeys.shipRefitFire, Object.keys(manifest.shipRefitFire))
       && sameSet(diskKeys.air, Object.keys(manifest.air))
       && sameSet(diskKeys.ground, Object.keys(manifest.ground))
+      && sameSet(diskKeys.shipEra, Object.keys(manifest.shipEra))
+      && sameSet(diskKeys.airEra, Object.keys(manifest.airEra))
+      && sameSet(diskKeys.groundEra, Object.keys(manifest.groundEra))
+      && ['ship', 'air', 'ground'].every((kind) => diskKeys[`${kind}Era`].every((k) =>
+        diskKeys[kind].includes(k)
+        && Number.isInteger(catalogOf[kind][k]?.artEraSwitchYear)))
       && diskKeys.shipFire.every((k) => diskKeys.ship.includes(k))
       && diskKeys.shipSubmerged.every((k) => diskKeys.ship.includes(k)
         && catalogOf.ship[k]?.role === 'SS')
@@ -450,6 +466,17 @@ try {
           const hash = require('crypto').createHash('sha256')
             .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
           return entry && entry[0] === 1280 && entry[1] === 480 && entry[2] === hash;
+        }))
+      && [['shipEra', 'ship'], ['airEra', 'air'], ['groundEra', 'ground']]
+        .every(([bucket, kind]) => diskKeys[bucket].every((k) => {
+          const svg = fs.readFileSync(path.join(root, 'assets', 'weapon-art', kind, `${k}_era.svg`), 'utf8');
+          const m = svg.match(/base64,([A-Za-z0-9+/=]+)"/);
+          const expected = kind === 'ship' ? [1280, 480] : [1280, 720];
+          if (!m || !svg.includes(`width="${expected[0]}" height="${expected[1]}"`)) return false;
+          const entry = manifest[bucket][k];
+          const hash = require('crypto').createHash('sha256')
+            .update(Buffer.from(m[1], 'base64')).digest('hex').slice(0, 8);
+          return entry && entry[0] === expected[0] && entry[1] === expected[1] && entry[2] === hash;
         })));
     // 扶桑型（改装前）登録: 図鑑は通常絵のみ（改装後は別キーで登録済み）
     const fusoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'fuso_1935_bb'));
@@ -2340,7 +2367,7 @@ try {
         .includes('駆逐艦萩風の魚雷で処分'));
     // 加賀監査回帰: 龍驤の時期表記・掲載年1936、蒼龍は電探なし（飛鷹は明示）、
     // 加賀改装後は常用72機基準、manifest全ハッシュ相異なる・WebP原本一致
-    const allHashes = ['ship', 'shipFire', 'shipSubmerged', 'shipRefit', 'shipRefitFire', 'air', 'ground']
+    const allHashes = ['ship', 'shipFire', 'shipSubmerged', 'shipRefit', 'shipRefitFire', 'shipEra', 'air', 'airEra', 'ground', 'groundEra']
       .flatMap((kind) => Object.values(manifest[kind]).map((e) => e[2]));
     const webpMatches = ['ship', 'air', 'ground'].every((kind) => {
       const dir = path.join(root, 'assets', 'weapon-art', kind);
@@ -2386,8 +2413,11 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3
-      && Object.keys(manifest.air).length === 12
+      && Object.keys(manifest.air).length === 13
       && Object.keys(manifest.ground).length === 9
+      && Object.keys(manifest.shipEra).length === 0
+      && Object.keys(manifest.airEra).length === 1
+      && Object.keys(manifest.groundEra).length === 0
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
     {
@@ -2552,8 +2582,109 @@ try {
         && api.recordCatalogIntel(protoCat, 'JP', 'ships', 'toString', 2, '確認') === true
         && protoCat.JP.ships.toString.lv === 2
         && api.recordCatalogIntel(protoCat, 'JP', 'ships', '__proto__', 3) === false
+        && api.recordCatalogIntel(protoCat, 'JP', '__proto__', 'p26probe', 3) === false
+        && !Object.hasOwn(Object.prototype, 'p26probe')
+        && api.recordCatalogIntel(protoCat, '__proto__', 'ships', 'p26probe', 3) === false
         && protoMig.fleets[0].ships[0].classKey === 'constructor'
         && Object.keys(protoMig.intelCatalog.JP.ships).join() === 'constructor');
+    }
+    // P-26ピーシューターイラスト登録（2027-01-01）: 米国区分
+    // （中華民国用P-26C／モデル281は別区分）・通常絵のみ・
+    // 隣接機種（P-26C・P-35）へ漏れない・識別図譜は案A
+    {
+      const p26 = all.find((e) => e.kind === 'air' && e.key === 'p26');
+      const p26Html = enc.detailHtml(p26);
+      const p26cHtml = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'p26_peashooter'));
+      const p35Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'p35'));
+      const p26Ident = ryujoUi.buildCatalogEntryArt(
+        'air', 'p26', 'P-26ピーシューター',
+        { allowArt: true, fallbackHtml: '' });
+      const p26IdentHidden = ryujoUi.buildCatalogEntryArt(
+        'air', 'p26', 'P-26ピーシューター',
+        { allowArt: false, fallbackHtml: '' });
+      check('兵器イラスト: P-26ピーシューターは通常絵のみ・隣接機種へ漏れない',
+        all.filter((e) => e.key === 'p26').length === 1
+        && JSON.stringify(p26.owners) === '["US"]'
+        && enc.filterEntries({ query: 'P-26ピーシューター' })
+          .some((e) => e.key === 'p26')
+        && p26Html.includes('src="assets/weapon-art/air/p26.svg?v=')
+        && !p26Html.includes('p26_fire.svg')
+        && !p26Html.includes('p26_submerged.svg')
+        && (p26Html.match(/<img/g) || []).length === 1
+        && p26Html.includes('width="1280" height="720"')
+        && p26Html.includes('class="enc-art enc-art-air"')
+        && p26Html.includes('alt="P-26ピーシューターのイラスト"')
+        && p26Html.includes('全金属単葉戦闘機の初期型')
+        && manifest.path('air', 'p26', false)
+          === `assets/weapon-art/air/p26.svg?v=${manifest.air.p26[2]}`
+        && /^[0-9a-f]{8}$/.test(manifest.air.p26[2])
+        && manifest.path('air', 'p26', true) === null
+        && manifest.path('air', 'p26', 'submerged') === null
+        && JSON.stringify(manifest.size('air', 'p26', false)) === '[1280,720]'
+        && new Set(Object.values(manifest.air).map((v) => v[2])).size
+          === Object.keys(manifest.air).length
+        && p26Ident.includes('src="assets/weapon-art/air/p26.svg?v=')
+        && !p26IdentHidden.includes('<img')
+        && !p26IdentHidden.includes('p26.svg')
+        && JSON.stringify(all.find((e) => e.key === 'p26_peashooter').owners) === '["CN"]'
+        && JSON.stringify(all.find((e) => e.key === 'p35').owners) === '["US"]'
+        && manifest.path('air', 'p26_peashooter', false) === null
+        && manifest.path('air', 'p35', false) === null
+        && !p26cHtml.includes('<img')
+        && !p26cHtml.includes('p26.svg')
+        && !p35Html.includes('<img')
+        && !p35Html.includes('p26.svg'));
+    }
+    // P-26年代別イラスト（2027-01-01）: 1940年まで1935年仕様、
+    // 1941年以降は現行イラスト。図鑑・識別図譜とも切り替わり、
+    // 敵Lv1・Lv2では年代絵も出ない。異常年は通常絵へ倒す
+    {
+      const p26 = all.find((e) => e.kind === 'air' && e.key === 'p26');
+      const era1935 = enc.detailHtml(p26, { year: 1935 });
+      const era1940 = enc.detailHtml(p26, { year: 1940 });
+      const era1941 = enc.detailHtml(p26, { year: 1941 });
+      const eraBad = enc.detailHtml(p26, { year: 'x' });
+      const ident1935 = ryujoUi.buildCatalogEntryArt('air', 'p26', 'P-26ピーシューター',
+        { allowArt: true, year: 1935, artEraSwitchYear: 1941, fallbackHtml: '' });
+      const ident1941 = ryujoUi.buildCatalogEntryArt('air', 'p26', 'P-26ピーシューター',
+        { allowArt: true, year: 1941, artEraSwitchYear: 1941, fallbackHtml: '' });
+      const identHidden1935 = ryujoUi.buildCatalogEntryArt('air', 'p26', 'P-26ピーシューター',
+        { allowArt: false, year: 1935, artEraSwitchYear: 1941, fallbackHtml: '' });
+      check('兵器イラスト: P-26は1940年まで1935年仕様・1941年以降は現行イラスト',
+        p26.spec.artEraSwitchYear === 1941
+        && era1935.includes('src="assets/weapon-art/air/p26_era.svg?v=')
+        && era1940.includes('src="assets/weapon-art/air/p26_era.svg?v=')
+        && era1941.includes('src="assets/weapon-art/air/p26.svg?v=')
+        && !era1941.includes('p26_era.svg')
+        && eraBad.includes('src="assets/weapon-art/air/p26.svg?v=')
+        && era1935.includes('1940年までは当時の塗装、1941年以降は後の塗装')
+        && ident1935.includes('src="assets/weapon-art/air/p26_era.svg?v=')
+        && ident1935.includes('登録イラスト（当時の姿）')
+        && ident1941.includes('src="assets/weapon-art/air/p26.svg?v=')
+        && !identHidden1935.includes('<img')
+        && !identHidden1935.includes('p26_era.svg')
+        && manifest.normalVariantForYear('air', 'p26', 1940, 1941) === 'era'
+        && manifest.normalVariantForYear('air', 'p26', 1941, 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', NaN, 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', null, 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', '', 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', [], 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', true, 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', -5, 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', 1940.5, 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', '1940', 1941) === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', 1935, 'x') === 'normal'
+        && manifest.normalVariantForYear('air', 'p26', 1935, 1941.5) === 'normal'
+        // 年代絵の読み込み失敗時は通常絵へ落とす配線がある
+        && era1935.includes('artFallback') && era1935.includes('air/p26.svg?v=')
+        && ident1935.includes('artFallback') && ident1935.includes('air/p26.svg?v=')
+        // 派生・輸出型へ切替年を継承しない
+        && all.find((e) => e.key === 'p26_peashooter').spec.artEraSwitchYear === undefined
+        // 年未指定の図鑑詳細は前回表示年を引き継がず通常絵
+        && enc.detailHtml(p26).includes('src="assets/weapon-art/air/p26.svg?v=')
+        && manifest.path('air', 'p26', 'era')
+          === `assets/weapon-art/air/p26_era.svg?v=${manifest.airEra.p26[2]}`
+        && JSON.stringify(manifest.size('air', 'p26', 'era')) === '[1280,720]');
     }
     // 九五式水上偵察機イラスト登録（2026-12-25）: 通常絵のみ・単フロート文面・未登録機はフォールバック
     {

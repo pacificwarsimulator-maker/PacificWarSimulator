@@ -211,6 +211,9 @@
     const s = e.spec;
     const rows = [];
     const add = (label, value) => { if (value !== undefined && value !== null && value !== '' && value !== 0) rows.push([label, value]); };
+    if (Number.isInteger(s.artEraSwitchYear) && s.artEraSwitchYear >= 1936 && s.artEraSwitchYear <= 1949) {
+      add('イラスト', `${s.artEraSwitchYear - 1}年までは当時の塗装、${s.artEraSwitchYear}年以降は後の塗装で表示します`);
+    }
     if (e.kind === 'ship') {
       add('艦種', e.categoryLabel);
       add('最高速力', s.maxKt ? `${s.maxKt}kt` : '');
@@ -437,22 +440,34 @@
     return rows;
   }
 
-  function detailHtml(e) {
+  function detailHtml(e, opts = {}) {
     if (!e) return '<div class="wiki-empty">兵器を選んでください。</div>';
     let art = '';
     // 登録済みイラストがあれば通常絵を表示する（図鑑は通常絵のみ）。
     // 読み込みに失敗したら現行表示（艦艇SVG／絵なし）へ戻すため、
     // 艦艇はSVGを隠して併記しておく。
     const artManifest = window.SolomonWeaponArtManifest;
-    const artPath = artManifest?.path?.(e.kind, e.key, false) || null;
+    // 年代絵がある兵器は現在のゲーム年で切り替える
+    // （年が未指定・異常値なら通常絵）。
+    const artVariant = artManifest?.normalVariantForYear?.(
+      e.kind, e.key, opts.year, e.spec?.artEraSwitchYear) || 'normal';
+    const artPath = artManifest?.path?.(e.kind, e.key, artVariant) || null;
     if (artPath) {
       // イラストの注意書きは各詳細に繰り返さず、wiki「識別図譜」項目に置く。
       // 寸法を属性で渡し、画像本来の縦横比で枠を予約する
       // （固定枠との比率違いで上下帯が出たり、読み込みでずれたりしない）。
-      const artSize = artManifest?.size?.(e.kind, e.key, false);
+      const artSize = artManifest?.size?.(e.kind, e.key, artVariant);
       const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
-      art = `<div class="enc-art enc-art-${e.kind}"><img src="${artPath}" alt="${esc(e.name)}のイラスト" loading="lazy" decoding="async"${sizeAttrs}`
-        + ` onerror="var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))n.style.display='block';"`
+      // 年代絵の読み込みに失敗したら通常絵へ落とし、それも失敗したら
+      // 現行表示（艦艇SVG／絵なし）へ戻す。
+      const normalPath = artVariant === 'era'
+        ? artManifest?.path?.(e.kind, e.key, 'normal') : null;
+      const eraFallback = normalPath
+        ? `if(!this.dataset.artFallback){this.dataset.artFallback='1';this.alt='${esc(e.name)}のイラスト';this.src='${normalPath}';}else{`
+        : '';
+      const eraFallbackEnd = normalPath ? '}' : '';
+      art = `<div class="enc-art enc-art-${e.kind}"><img src="${artPath}" alt="${esc(e.name)}のイラスト${artVariant === 'era' ? '（当時の姿）' : ''}" loading="lazy" decoding="async"${sizeAttrs}`
+        + ` onerror="${eraFallback}var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;if(n&&n.classList.contains('enc-art-fallback'))n.style.display='block';${eraFallbackEnd}"`
         + ` onload="if(!this.naturalWidth)this.onerror();"></div>`;
     }
     if (e.kind === 'ship') {
@@ -526,7 +541,7 @@
       + `<div class="wiki-chips" id="enc-chips">${chipsHtml(st)}</div>`
       + `<div class="enc-filters" id="enc-filters">${filtersHtml(st)}</div>`
       + `<div class="wiki-layout"><nav class="wiki-toc" id="enc-list" aria-label="兵器一覧">${listHtml(list, selected ? `${selected.kind}:${selected.key}` : '', st.listLimit)}</nav>`
-      + `<div class="wiki-body" id="enc-detail">${detailHtml(selected)}</div></div>`;
+      + `<div class="wiki-body" id="enc-detail">${detailHtml(selected, { year: st.year })}</div></div>`;
   }
 
   let encState = { query: '', kind: 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '' };
@@ -564,7 +579,7 @@
       }));
     }
     const detail = document.getElementById('enc-detail');
-    if (detail) detail.innerHTML = detailHtml(selected);
+    if (detail) detail.innerHTML = detailHtml(selected, { year: encState.year });
   }
   function paint() {
     const body = document.getElementById('encyclopedia-modal-body');
@@ -579,8 +594,8 @@
     }
     updateResults();
   }
-  function openEncyclopedia(kind, selected) {
-    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: selected || '', listLimit: 400 };
+  function openEncyclopedia(kind, selected, year) {
+    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: selected || '', listLimit: 400, year };
     paint();
     const modal = document.getElementById('encyclopedia-modal');
     if (modal) modal.classList.add('open');

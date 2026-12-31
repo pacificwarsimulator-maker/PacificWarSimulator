@@ -2576,7 +2576,7 @@
     if (inspectClose) inspectClose.onclick = () => closeInspectedTarget();
     const inspectCatalog = $('ph-inspect-catalog');
     if (inspectCatalog) inspectCatalog.onclick = () => {
-      global.SolomonCommonUI?.openEncyclopediaLazy?.('ship', `ship:${inspectCatalog.dataset.catalogKey}`);
+      global.SolomonCommonUI?.openEncyclopediaLazy?.('ship', `ship:${inspectCatalog.dataset.catalogKey}`, 1941);
     };
     const candidatesClose = $('ph-candidates-close');
     if (candidatesClose) candidatesClose.onclick = () => {

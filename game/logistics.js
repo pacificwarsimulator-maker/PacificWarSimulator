@@ -1089,7 +1089,14 @@
   }
 
   function recordCatalogIntel(catalog, observer, category, key, targetLv = 1, note = null) {
-    const bag = catalog?.[observer]?.[category];
+    // category が '__proto__' 等だと bag が Object.prototype になり
+    // 原型汚染するため、区分はホワイトリストで固定し、
+    // observer も自前キーだけを見る（監査2027-01-01）。
+    if (!['ships', 'aircraft', 'weapons'].includes(category)) return false;
+    if (!catalog || typeof catalog !== 'object' || !Object.hasOwn(catalog, observer)) return false;
+    const obsCat = catalog[observer];
+    if (!obsCat || typeof obsCat !== 'object' || !Object.hasOwn(obsCat, category)) return false;
+    const bag = obsCat[category];
     if (!bag || typeof bag !== 'object' || !isIntelCatalogKey(key)) return false;
     const rawCur = Object.hasOwn(bag, key) ? bag[key] : null;
     const cur = (rawCur && typeof rawCur === 'object')
@@ -2964,7 +2971,15 @@
       });
       migrateRemovedShipClasses(options);
     }
-    const eraYear = options.eraYear || 1942, eraMonth = options.eraMonth || 8, playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
+    // 改竄ハンドオフでも年・月が文字列等で表示や年代判定へ漏れないよう
+    // 戦略セーブ側と揃えて整数へ丸め、範囲内に収める。
+    const clampInt = (v, lo, hi, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : fallback;
+    };
+    const eraYear = clampInt(options.eraYear, 1935, 1949, 1942);
+    const eraMonth = clampInt(options.eraMonth, 1, 12, 8);
+    const playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
     global.SolomonShips?.setEraYear?.(eraYear);
     const nextBases = Array.isArray(options.bases) ? options.bases.map((b) => cloneBaseObj({ ...b, seedInitialAir: b.seedInitialAir === true })) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);

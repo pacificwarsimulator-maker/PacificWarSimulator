@@ -2099,7 +2099,7 @@ try {
     const escaped = silUi.buildCatalogEntryArt('air', 'type92_fighter', 'x" onerror="y', { allowArt: true });
     const tacticalSrc = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
     return html.includes('cat-art-img') && html.includes('登録イラスト（通常絵）')
-      && html.includes('登録イラストがある艦艇は通常絵（時期固定）')
+      && html.includes('登録イラストがある艦艇は通常絵を表示します')
       && shipArt.includes('src="assets/weapon-art/ship/kongo_bb.svg?v=')
       && !shipArt.includes('kongo_bb_fire') && !shipArt.includes('kongo_bb_refit')
       && shipArt.includes('loading="lazy"') && shipArt.includes('width="1280" height="480"')

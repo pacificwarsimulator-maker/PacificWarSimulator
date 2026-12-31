@@ -191,6 +191,8 @@
       if (v === null) delete out[k]; else out[k] = v;
     }
     delete out.owners; delete out.supplyOnlyOwners; delete out.procurement;
+    // 年代絵の切替年は派生型へ継承しない（改装後絵の artRefitMod と同じ）
+    if (rest.artEraSwitchYear == null) delete out.artEraSwitchYear;
     const bb = base.build || {};
     const scale = (arr, fallback) => (arr || fallback).map((x) => Math.round(x * buildCostScale));
     out.build = mkAirBuild(buildSpec.minYear, bb.lotSize || 6, bb.buildDays || 24,
@@ -293,7 +295,7 @@
     so3c: deriveAirVariant('os2u_3',"SO3Cシーミュウ水上偵察機","SO3C","艦載水上偵察機・少数配備",{"speedKt":120,"rangeNm":380,"airCombat":4,"defense":10,"reconPower":14},{"seq":365,"minYear":1943,"designYear":1941,"devDays":300,"tier":5,"col":5,"prereq":"us_air_monoplane_37","reqTech":"us_wpn_so3c"}),
     sc_seahawk: deriveAirVariant('os2u_3',"SCシーホーク水上偵察機","SC","高速艦載水上偵察機",{"speedKt":172,"rangeNm":420,"airCombat":6,"defense":11,"reconPower":15},{"seq":366,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":6,"prereq":"us_air_monoplane_37","reqTech":"us_wpn_sc_seahawk"}),
     j2f_duck: deriveAirVariant('os2u_3',"J2Fダック水陸両用機","J2F","水陸両用偵察・輸送機",{"speedKt":110,"rangeNm":400,"airCombat":3,"defense":10,"reconPower":13},{"seq":367,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":7,"prereq":null,"reqTech":"us_wpn_j2f_duck"}),
-    p26: deriveAirVariant('f4b_4',"P-26ピーシューター","P-26","全金属単葉戦闘機の初期型",{"speedKt":150,"rangeNm":300,"airCombat":16,"defense":10},{"seq":368,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":0,"prereq":null,"reqTech":"us_wpn_p26"}),
+    p26: deriveAirVariant('f4b_4',"P-26ピーシューター","P-26","全金属単葉戦闘機の初期型",{"artEraSwitchYear":1941,"speedKt":150,"rangeNm":300,"airCombat":16,"defense":10},{"seq":368,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":0,"prereq":null,"reqTech":"us_wpn_p26"}),
     p35: deriveAirVariant('p40_e',"P-35セバスキー","P-35","引込脚単葉戦闘機",{"speedKt":175,"rangeNm":400,"airCombat":20,"defense":13,"bombPower":12},{"seq":369,"minYear":1937,"designYear":1935,"devDays":300,"tier":1,"col":1,"prereq":"us_sci_base_eng","reqTech":"us_wpn_p35"}),
     p36: deriveAirVariant('p40_e',"P-36ホーク","P-36","P-40の原型となった戦闘機",{"speedKt":185,"rangeNm":420,"airCombat":20,"defense":14,"bombPower":16,"penetration":3,"antiShipHit":0.2},{"seq":370,"minYear":1938,"designYear":1936,"devDays":300,"tier":1,"col":2,"prereq":"us_sci_base_eng","reqTech":"us_wpn_p36"}),
     b18: deriveAirVariant('b17_e',"B-18ボーロ双発爆撃機","B-18","DC-2基盤の開戦前主力双発爆撃機",{"speedKt":145,"rangeNm":800,"airCombat":6,"defense":14,"bombPower":44,"traits":{"heavyGunner":false}},{"seq":371,"minYear":1937,"designYear":1935,"devDays":360,"tier":1,"col":3,"prereq":"us_sci_base_eng","reqTech":"us_wpn_b18"}),

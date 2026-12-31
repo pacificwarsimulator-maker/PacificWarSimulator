@@ -255,7 +255,7 @@
   cui.bindModal('log-modal', 'close-log-modal', 'log-expand-btn', () => { $('log-modal').classList.add('open'); renderBattleLogs(); });
   cui.bindModal('catalog-modal', 'close-catalog-modal', 'catalog-btn', () => ui.renderCatalogModal(battleState));
     if ($('wiki-btn')) $('wiki-btn').onclick = () => cui.openWikiLazy();
-    if ($('encyclopedia-btn')) $('encyclopedia-btn').onclick = () => cui.openEncyclopediaLazy();
+    if ($('encyclopedia-btn')) $('encyclopedia-btn').onclick = () => cui.openEncyclopediaLazy(undefined, undefined, battleState?.eraYear);
   cui.bindModal('ship-modal', 'close-ship-modal');
   cui.bindModal('split-modal', 'close-split-modal');
   cui.bindModal('outcome-modal', 'close-outcome-modal', 'outcome-btn', () => ui.openOutcomeModal(battleState, isBattleOver(), isStrategicCampaignBattle, finishTacticalAndReturnToStrategic));

@@ -13,6 +13,10 @@
 //                                                改装後火災絵（1280x480、艦艇のみ）
 //   assets/weapon-art/air/<機種キー>.webp        航空機の通常絵（1280x720）
 //   assets/weapon-art/ground/<装備キー>.webp     陸上装備の通常絵（1280x720）
+//   assets/weapon-art/{ship,air,ground}/<キー>_era.webp
+//                                                年代絵（カタログ定義
+//                                                artEraSwitchYear より前の姿。
+//                                                通常絵が切替年以降の姿）
 // ひとつ追加する手順: 画像を置く → このツールを実行 → node tools/bump-version.js → push
 // → ブラウザで図鑑詳細・艦艇詳細の表示を目視確認する。
 // 本体破損（ヘッダ正常・画素データ破損）は表示側フォールバックでは検知
@@ -53,7 +57,12 @@ function loadCatalogKeys() {
     shipClasses: globalThis.SolomonShips.SHIP_CLASSES,
     refitPresets: globalThis.SolomonShips.REFIT_PRESETS || {},
     air: new Set(Object.keys(globalThis.SolomonAircraft.AIRCRAFT_TYPES)),
-    ground: new Set(Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES))
+    ground: new Set(Object.keys(globalThis.SolomonGround.GROUND_WEAPON_TYPES)),
+    specs: {
+      ship: globalThis.SolomonShips.SHIP_CLASSES,
+      air: globalThis.SolomonAircraft.AIRCRAFT_TYPES,
+      ground: globalThis.SolomonGround.GROUND_WEAPON_TYPES
+    }
   };
 }
 
@@ -202,8 +211,8 @@ function main() {
   }
   const catalogs = loadCatalogKeys();
   const errors = [];
-  const found = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], air: [], ground: [] };
-  const sizes = { ship: {}, shipFire: {}, shipSubmerged: {}, shipRefit: {}, shipRefitFire: {}, air: {}, ground: {} }; // [幅, 高さ, 内容ハッシュ]
+  const found = { ship: [], shipFire: [], shipSubmerged: [], shipRefit: [], shipRefitFire: [], shipEra: [], air: [], airEra: [], ground: [], groundEra: [] };
+  const sizes = { ship: {}, shipFire: {}, shipSubmerged: {}, shipRefit: {}, shipRefitFire: {}, shipEra: {}, air: {}, airEra: {}, ground: {}, groundEra: {} }; // [幅, 高さ, 内容ハッシュ]
   const artHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
   const shortHash = (buf) => artHash(buf).slice(0, 8);
   const pendingSvg = []; // 検証を全件通してから書く（二相化）
@@ -246,6 +255,9 @@ function main() {
         if (kind !== 'ship') { errors.push(`${rel}: 火災絵は艦艇のみです`); return; }
         key = key.slice(0, -'_fire'.length);
         bucket = 'shipFire';
+      } else if (!catalogs[kind].has(key) && key.endsWith('_era')) {
+        key = key.slice(0, -'_era'.length);
+        bucket = `${kind}Era`;
       }
       if (!catalogs[kind].has(key)) { errors.push(`${rel}: カタログにないキーです（${key}）`); return; }
       if (bucket === 'shipSubmerged' && catalogs.shipClasses[key]?.role !== 'SS') {
@@ -339,6 +351,42 @@ function main() {
       errors.push(`assets/weapon-art/ship/${key}_refit_fire: 改装後絵 ${key}_refit がありません（改装後火災絵だけの登録は不可）`);
     }
   });
+  // 年代絵は通常絵と切替年（artEraSwitchYear）が揃って初めて切り替わる。
+  // 切替年が欠落・異常だと登録できても永遠に表示されないため弾く。
+  ['ship', 'air', 'ground'].forEach((kind) => {
+    found[`${kind}Era`].forEach((key) => {
+      if (!found[kind].includes(key)) {
+        errors.push(`assets/weapon-art/${kind}/${key}_era: 通常絵 ${key} がありません（年代絵だけの登録は不可）`);
+      }
+      const switchYear = catalogs.specs[kind][key]?.artEraSwitchYear;
+      if (switchYear == null) {
+        errors.push(`assets/weapon-art/${kind}/${key}_era: カタログ定義に artEraSwitchYear（切替年）がありません`);
+      } else if (!Number.isInteger(switchYear) || switchYear < 1936 || switchYear > 1949) {
+        // ゲーム年1935〜1949の範囲外では年代絵か通常絵のどちらかが
+        // 永遠に表示されないため弾く。
+        errors.push(`assets/weapon-art/${kind}/${key}_era: artEraSwitchYear（切替年）は1936〜1949の整数にしてください（現在: ${switchYear}）`);
+      }
+    });
+  });
+  // 逆方向: 切替年だけあって年代絵がないと、図鑑文面だけが
+  // 「切り替えて表示します」と約束して実際は切り替わらない。
+  ['ship', 'air', 'ground'].forEach((kind) => {
+    Object.entries(catalogs.specs[kind] || {}).forEach(([key, spec]) => {
+      if (spec?.artEraSwitchYear != null && !found[`${kind}Era`].includes(key)) {
+        errors.push(`assets/weapon-art/${kind}/${key}_era: artEraSwitchYear があるのに年代絵が登録されていません`);
+      }
+      // 接尾辞キー共存: 基底キーと <基底>_era 等が両方カタログにあると
+      // variant ファイルが通常絵として解釈され、年代絵等へ到達できない。
+      ['_era', '_fire', '_submerged', '_refit', '_refit_fire'].forEach((suffix) => {
+        if (key.endsWith(suffix)) {
+          const base = key.slice(0, -suffix.length);
+          if (catalogs[kind].has(base)) {
+            errors.push(`assets/weapon-art/${kind}/${key}: 基底キー ${base} と接尾辞キー ${key} が共存すると ${base}${suffix} の variant 絵を登録できません`);
+          }
+        }
+      });
+    });
+  });
   if (errors.length) {
     console.error('兵器イラストの検証に失敗しました。SVG・manifestとも書き換えていません。');
     errors.forEach((e) => console.error(`  NG  ${e}`));
@@ -369,7 +417,8 @@ function main() {
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
 // （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg、
 // 潜水艦の潜行絵は <艦級キー>_submerged.svg、改装後絵は
-// <艦級キー>_refit.svg / <艦級キー>_refit_fire.svg）。
+// <艦級キー>_refit.svg / <艦級キー>_refit_fire.svg、年代絵は
+// <キー>_era.svg。切替年はカタログ定義 artEraSwitchYear）。
 // 登録がない兵器は現行表示に
 // フォールバックします。
 (function(global) {
@@ -379,12 +428,16 @@ function main() {
     shipSubmerged: ${table('shipSubmerged')},
     shipRefit: ${table('shipRefit')},
     shipRefitFire: ${table('shipRefitFire')},
+    shipEra: ${table('shipEra')},
     air: ${table('air')},
-    ground: ${table('ground')}
+    airEra: ${table('airEra')},
+    ground: ${table('ground')},
+    groundEra: ${table('groundEra')}
   };
   // kind は 'ship' | 'air' | 'ground'。第3引数は variant:
   // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）|
-  // 'refit'（改装後通常絵）| 'refit_fire'（改装後火災絵）。
+  // 'refit'（改装後通常絵）| 'refit_fire'（改装後火災絵）|
+  // 'era'（年代絵。artEraSwitchYear より前の姿）。
   // 旧形式の boolean（true=火災絵 / false=通常絵）も後方互換で受ける。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   // URLには画像内容のハッシュを付け、同名差し替えや配信前の404を
@@ -394,6 +447,7 @@ function main() {
   const tableOf = (kind, variant) => {
     if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
     if (variant === 'normal') return manifest[kind];
+    if (variant === 'era') return manifest[kind + 'Era'];
     if (kind !== 'ship') return null;
     if (variant === 'fire') return manifest.shipFire;
     if (variant === 'submerged') return manifest.shipSubmerged;
@@ -401,20 +455,33 @@ function main() {
     if (variant === 'refit_fire') return manifest.shipRefitFire;
     return null;
   };
+  // 通常絵の枠で使う variant を年代で決める。現在のゲーム年が
+  // 切替年（カタログ定義 artEraSwitchYear）未満で年代絵が登録済み
+  // なら 'era'、それ以外は 'normal'。年・切替年が異常値なら
+  // 通常絵へ倒す（改竄セーブ等で例外を出さない）。
+  manifest.normalVariantForYear = function(kind, key, year, switchYear) {
+    // 年・切替年は整数のときだけ年代判定する（null・文字列・小数等の
+    // 異常値は Number() 変換で 0 等にならず通常絵へ倒す）。
+    if (!Number.isInteger(year) || !Number.isInteger(switchYear)
+      || year < 1935 || year > 1949 || switchYear < 1936 || switchYear > 1949
+      || year >= switchYear) return 'normal';
+    return manifest.path(kind, key, 'era') ? 'era' : 'normal';
+  };
   manifest.path = function(kind, key, variant) {
-    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    if (typeof key !== 'string' || !/^[a-z0-9_]+$/.test(key)) return null;
     const v2 = variantOf(variant);
     const table2 = tableOf(kind, v2);
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     if (!v) return null;
     const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged'
-      : v2 === 'refit' ? '_refit' : v2 === 'refit_fire' ? '_refit_fire' : '';
+      : v2 === 'refit' ? '_refit' : v2 === 'refit_fire' ? '_refit_fire'
+      : v2 === 'era' ? '_era' : '';
     return \`assets/weapon-art/\${kind}/\${key}\${suffix}.svg?v=\${v[2]}\`;
   };
   // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の
   // ずれと枠との比率違いによる上下帯を防ぐ。未登録は null。
   manifest.size = function(kind, key, variant) {
-    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    if (typeof key !== 'string' || !/^[a-z0-9_]+$/.test(key)) return null;
     const table2 = tableOf(kind, variantOf(variant));
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     return Array.isArray(v) ? v.slice(0, 2) : null;
@@ -440,14 +507,16 @@ function main() {
     console.log('兵器イラスト検証OK（--check: 書き込みなし・生成物一致）'
       + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}・潜行絵 ${found.shipSubmerged.length}`
       + `・改装後絵 ${found.shipRefit.length}・改装後火災絵 ${found.shipRefitFire.length}`
-      + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}）`);
+      + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}`
+      + `・年代絵 ${found.shipEra.length + found.airEra.length + found.groundEra.length}）`);
     return;
   }
   fs.writeFileSync(OUT, body);
   console.log(`ui/weapon-art-manifest.js を生成しました`
     + `（艦艇 ${found.ship.length}・火災絵 ${found.shipFire.length}・潜行絵 ${found.shipSubmerged.length}`
     + `・改装後絵 ${found.shipRefit.length}・改装後火災絵 ${found.shipRefitFire.length}`
-    + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}）`);
+    + `・航空機 ${found.air.length}・陸上装備 ${found.ground.length}`
+      + `・年代絵 ${found.shipEra.length + found.airEra.length + found.groundEra.length}）`);
 }
 
 main();

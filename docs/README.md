@@ -525,3 +525,7 @@
 - [yatsen-art-audit-2027-01-01.md](yatsen-art-audit-2027-01-01.md)
 - [cr32-art-register-2027-01-01.md](cr32-art-register-2027-01-01.md)
 - [cr32-art-audit-2027-01-01.md](cr32-art-audit-2027-01-01.md)
+- [p26-art-register-2027-01-01.md](p26-art-register-2027-01-01.md)
+- [p26-art-audit-2027-01-01.md](p26-art-audit-2027-01-01.md)
+- [p26-era-art-switch-2027-01-01.md](p26-era-art-switch-2027-01-01.md)
+- [p26-era-art-audit-2027-01-01.md](p26-era-art-audit-2027-01-01.md)

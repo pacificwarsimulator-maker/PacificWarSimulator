@@ -356,8 +356,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     $('tab-menu-load').onclick = () => switchMenuTab(false);
     if ($('tab-menu-wiki')) $('tab-menu-wiki').onclick = () => cui.openWikiLazy();
     if ($('btn-open-wiki')) $('btn-open-wiki').onclick = () => cui.openWikiLazy();
-    if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => cui.openEncyclopediaLazy();
-    if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => cui.openEncyclopediaLazy();
+    if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => cui.openEncyclopediaLazy(undefined, undefined, strategicState?.eraYear);
+    if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => cui.openEncyclopediaLazy(undefined, undefined, strategicState?.eraYear);
 
     $('btn-start-new-game').onclick = async () => {
       if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない

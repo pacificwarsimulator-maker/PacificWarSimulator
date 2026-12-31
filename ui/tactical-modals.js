@@ -572,18 +572,33 @@
     const fallbackHtml = opts.fallbackHtml || '';
     if (!opts.allowArt) return fallbackHtml;
     const artManifest = global.SolomonWeaponArtManifest;
-    const artPath = artManifest?.path?.(kind, key, 'normal') || null;
+    // 年代絵がある兵器は現在のゲーム年で通常絵と切り替える
+    // （切替年はカタログ定義 artEraSwitchYear。異常年は通常絵）。
+    const artVariant = artManifest?.normalVariantForYear?.(
+      kind, key, opts.year, opts.artEraSwitchYear) || 'normal';
+    const artPath = artManifest?.path?.(kind, key, artVariant) || null;
     if (!artPath) return fallbackHtml;
     const alt = String(name || key).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const artSize = artManifest?.size?.(kind, key, 'normal');
+    const artSize = artManifest?.size?.(kind, key, artVariant);
     const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
+    // 年代絵の読み込みに失敗したら通常絵へ落とし、それも失敗したら
+    // フォールバック表示へ戻す（艦艇詳細と揃える）。
+    const normalPath = artVariant === 'era'
+      ? artManifest?.path?.(kind, key, 'normal') : null;
+    const eraFallback = normalPath
+      ? `if(!this.dataset.artFallback){this.dataset.artFallback='1';`
+        + `this.alt='${alt.replace(/'/g, "\\'")}のイラスト';`
+        + `var c=this.parentNode.querySelector('.cat-art-caption');`
+        + `if(c)c.textContent='登録イラスト（通常絵）';this.src='${normalPath}';}else{`
+      : '';
+    const eraFallbackEnd = normalPath ? '}' : '';
     return `<span class="cat-art-wrap cat-art-${kind}"><img class="cat-art-img" src="${artPath}"${sizeAttrs}`
-      + ` alt="${alt}のイラスト" loading="lazy" decoding="async"`
-      + ` onerror="var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;`
-      + `if(n&&n.classList.contains('cat-art-fallback'))n.style.display='block';"`
+      + ` alt="${alt}のイラスト${artVariant === 'era' ? '（当時の姿）' : ''}" loading="lazy" decoding="async"`
+      + ` onerror="${eraFallback}var p=this.parentNode;p.style.display='none';var n=p.nextElementSibling;`
+      + `if(n&&n.classList.contains('cat-art-fallback'))n.style.display='block';${eraFallbackEnd}"`
       + ` onload="if(!this.naturalWidth)this.onerror();">`
-      + `<span class="cat-art-caption">登録イラスト（通常絵）</span></span>`
+      + `<span class="cat-art-caption">登録イラスト（${artVariant === 'era' ? '当時の姿' : '通常絵'}）</span></span>`
       + (fallbackHtml
         ? `<span class="cat-art-fallback" style="display:none">${fallbackHtml}</span>` : '');
   }
@@ -649,13 +664,16 @@
         : isRefitArt ? ['refit_fire', 'fire', 'refit', 'normal'] : ['fire', 'normal'])
       : isSubmerged ? (isRefitArt ? ['submerged', 'refit', 'normal'] : ['submerged', 'normal'])
         : isRefitArt ? ['refit', 'normal'] : ['normal'])
+      .flatMap((variant) => (variant === 'normal'
+        && artManifest?.normalVariantForYear?.('ship', classKey, opts.year, spec?.artEraSwitchYear) === 'era'
+        ? ['era', 'normal'] : [variant]))
       .map((variant) => [variant, artManifest?.path?.('ship', classKey, variant) || null])
       .filter(([, path]) => path);
     if (!artCandidates.length) return svg;
     const [artVariant, artPath] = artCandidates[0];
     const alt = String(className || classKey).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const altSuffix = { fire: '（火災・大破）', refit_fire: '（改装後・火災・大破）',
-      submerged: '（潜航中）', refit: '（改装後）', normal: '' };
+      submerged: '（潜航中）', refit: '（改装後）', era: '（当時の姿）', normal: '' };
     // altは実際に表示する絵に合わせる。読み込み失敗時は候補を順に落とし
     // （火災絵・潜行絵・改装後絵だけが欠けた場合に絵ごと消えないように）、
     // 最後も失敗したら隠してある現行SVGへ戻す（図鑑側と揃える）。
@@ -984,7 +1002,8 @@
         // 案A: 自軍・同盟軍・敵Lv3だけ登録イラスト通常絵、敵Lv1・Lv2と
         // 未登録は現行SVG艦影（読み込み失敗時もSVGへ戻す）。
         const artHtml = buildCatalogEntryArt('ship', ck, sc.name, {
-          allowArt: isFr || lv >= 3,
+          allowArt: isFr || lv >= 3, year: gameState?.eraYear,
+          artEraSwitchYear: sc.artEraSwitchYear,
           fallbackHtml: buildShipCatalogArt(lay, ck, sc.name, { year: gameState?.eraYear || 1935 })
         });
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sc.name}（${ownerNames(sc)}／${sc.role === 'LSV' && sc.owner !== 'JP' ? '揚陸艦' : (roleDefs[sc.role]?.name || sc.role)}／${(sc.catalogYear || sc.build?.catalogYear || sc.build?.minYear || 1935) <= 1935 ? '1935年以前掲載' : `${sc.catalogYear || sc.build?.catalogYear || sc.build?.minYear}年掲載`}）</b>${lvBadge(lv)}</div><div class="cat-sil-box">${artHtml}${(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)]) ? `<div class="cat-sil-hint">${estHint(CLASS_SILHOUETTE_HINTS[ck] || SILHOUETTE_HINTS[silhouetteLayoutFor(lay, ck)], lv)}</div>` : ''}</div><div class="spec-grid">${lv >= 2 ? `<div><b>速力:</b> 経済${estNum('ships', ck, 'ecoKt', sc.ecoKt, lv)}/巡航${estNum('ships', ck, 'cruiseKt', sc.cruiseKt, lv)}/最大${estNum('ships', ck, 'maxKt', sc.maxKt, lv)}kt</div><div><b>搭載機:</b> ${estNum('ships', ck, 'airCap', sc.airCap, lv)}${lv >= 3 || isFr || sc.airCap > 8 ? '機' : ''}</div>` : `<div><b>最大速力:</b> ${speedBand(sc.maxKt, ck)}</div><div><b>搭載規模:</b> ${airCapBand(sc.airCap, ck)}</div>`}${lv >= 2 ? `<div><b>対空:</b> ${estNum('ships', ck, 'aa', sc.aa, lv)} / <b>対潜:</b> ${estNum('ships', ck, 'asw', shipApi.aswValueInYear ? shipApi.aswValueInYear(ck, gameState?.eraYear || 1935, []) : sc.asw, lv)}</div><div><b>輸送:</b> ${estNum('ships', ck, 'cargo', sc.cargo, lv)} / <b>水雷防御:</b> ${lv >= 3 || isFr ? `Lv${sc.torpedoDefense}` : `Lv${estNum('ships', ck, 'torpedoDefense', sc.torpedoDefense, lv)}`}</div>${ARMOR_PROFILES[ck] ? `<div class="spec-full"><b>装甲:</b> ${lv >= 3 ? ARMOR_PROFILES[ck] : '装甲あり（厚さは未確認）'}</div>` : '<div class="spec-full"><b>装甲:</b> 厚さは未確認</div>'}<div><b>砲撃力:</b> ${estNum('ships', ck, 'gunPower', sc.gunPower, lv)}</div><div><b>電探:</b> ${(() => { const rf = shipApi.radarFromYear ? shipApi.radarFromYear(ck, []) : null; const has = rf != null && rf <= (gameState?.eraYear || 1935); return lv >= 3 || isFr ? (has ? `水上${sc.surfaceRadarNm || 0}nm・対空${sc.airRadarNm || 0}nm` : 'なし') : (has ? '装備ありと推定' : 'なし〜小と推定'); })()}</div><div class="spec-full"><b>主砲:</b> ${estArm(arm.main, lv)}</div><div class="spec-full"><b>高角砲・副砲:</b> ${estArm(arm.aaGun, lv)} / <b>機銃:</b> ${estArm(arm.mg, lv)}</div><div class="spec-full"><b>魚雷:</b> ${estArm(arm.torp, lv)} / <b>爆雷:</b> ${estArm(arm.depthCharge, lv)}</div>` : ''}${lv >= 3 && sc.note ? `<div class="spec-full" style="color:#a5c4e0;">${sc.note}</div>` : ''}</div>${lv >= 2 ? (() => { const parts = shipApi.createShipParts ? shipApi.createShipParts(ck) : []; const byZP = (z, pos) => parts.filter((p) => (shipApi.PART_TYPES[p.type]?.zone || 'upper') === z && p.pos === pos).map((p) => `<div class="part-badge" title="${lv >= 3 ? `装甲約${p.armor * 14}mm` : '装甲の厚さは未確認'}">${p.side === 'port' ? '<span class="side-tag port">左</span>' : p.side === 'starboard' ? '<span class="side-tag starboard">右</span>' : ''}${(() => { let lab = p.label; if ((gameState?.eraYear || 1935) < 1941) lab = lab.replace(/(20|25|28)mm(連装|三連装|四連装)?(機銃群|対空機銃|機銃)?/g, '対空機銃'); if (lv < 3) lab = lab.replace(/\d+(?:\.\d+)?(cm|mm)?/g, '○').replace(/[一二三四五六七八九十]+(?=連装|段|基|門|挺)/g, '○'); return lab; })()} <span style="color:#8fb7d9;">${lv >= 3 ? `装甲約${p.armor * 14}mm` : `装甲区分:${p.armor >= 10 ? '厚' : p.armor >= 5 ? '中' : '薄'}`}</span></div>`).join('') || '<div style="font-size:9px;color:#4e6d8c;text-align:center;">—</div>'; return `<div class="hull-diagram" style="margin-top:4px;"><div class="diagram-axis"><span>◀ 艦尾（後部）</span><span>上部構造・兵装</span><span>艦首（前部） ▶</span></div><div class="zone-grid"><div class="zone-col"><div class="zone-col-label">後部</div>${byZP('upper', 'aft')}</div><div class="zone-col"><div class="zone-col-label">中部</div>${byZP('upper', 'mid')}</div><div class="zone-col"><div class="zone-col-label">前部</div>${byZP('upper', 'fore')}</div></div><div class="zone-grid"><div class="zone-col">${byZP('lower', 'aft')}</div><div class="zone-col">${byZP('lower', 'mid')}</div><div class="zone-col">${byZP('lower', 'fore')}</div></div></div>`; })() : ''}</div>`;
@@ -992,14 +1011,14 @@
     } else if (catalogState.category === 'aircraft') {
       listHtml = Object.entries(airApi.AIRCRAFT_TYPES || {}).filter(([ak, sp]) => canShowEntry('aircraft', ak, sp) && (sf === 'all' || sp.category === sf) && matchesQuery(sp, '', isFr || (cat.aircraft?.[ak]?.lv || 1) >= 3, isFr || (cat.aircraft?.[ak]?.lv || 1) >= 2)).map(([ak, sp]) => {
         const lv = isFr ? 3 : (cat.aircraft?.[ak]?.lv || 1);
-        const artHtml = buildCatalogEntryArt('air', ak, sp.name, { allowArt: isFr || lv >= 3 });
+        const artHtml = buildCatalogEntryArt('air', ak, sp.name, { allowArt: isFr || lv >= 3, year: gameState?.eraYear, artEraSwitchYear: sp.artEraSwitchYear });
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}（${ownerNames(sp)}）</b>${lvBadge(lv)}</div>${artHtml}<div class="cat-sil-hint">${lv >= 2 ? estTrait(sp.traitLabel || '', lv) : ''}</div>${procLabel(sp)}<div class="spec-grid">${lv >= 2 ? `<div><b>速度:</b> ${estNum('aircraft', ak, 'speedKt', sp.speedKt, lv)}kt</div><div><b>行動半径:</b> ${estNum('aircraft', ak, 'rangeNm', sp.rangeNm, lv)}nm</div>` : `<div><b>速度:</b> ${speedBand(sp.speedKt, ak)}</div><div><b>行動半径:</b> ${rangeBand(sp.rangeNm, ak)}</div>`}${lv >= 2 ? `<div><b>空戦:</b> ${estNum('aircraft', ak, 'airCombat', sp.airCombat, lv)} / <b>防御:</b> ${estNum('aircraft', ak, 'defense', sp.defense, lv)}</div><div><b>攻撃:</b> ${estNum('aircraft', ak, 'bombPower', sp.bombPower, lv)} / <b>貫通:</b> ${estNum('aircraft', ak, 'penetration', sp.penetration, lv)}</div><div><b>索敵:</b> ${estNum('aircraft', ak, 'reconPower', sp.reconPower, lv)}（幅${estNum('aircraft', ak, 'reconWidthNm', sp.reconWidthNm, lv)}nm）</div><div><b>対艦命中:</b> ${lv >= 3 || isFr ? `${Math.round((sp.antiShipHit || 0) * 100)}%` : (() => { const n = api.intelEstimateNoise ? api.intelEstimateNoise(ak, ps, 1, 'catalog:aircraft:antiShipHit') : 0; const est = (sp.antiShipHit || 0) * (1 + n * 0.25); return est < 0.10 ? '低めと推定' : est < 0.20 ? '中程度と推定' : est < 0.35 ? '高めと推定' : '非常に高いと推定'; })()}</div>` : ''}</div></div>`;
       }).join('');
     } else {
       listHtml = Object.entries(groundTypes).filter(([wk, sp]) => canShowEntry('weapons', wk, sp) && (sf === 'all' || (sf === 'landingCraft' ? ['landingCraft', 'heavyMachinery'].includes(sp.category) : sp.category === sf)) && matchesQuery(sp, '', isFr || (cat.weapons?.[wk]?.lv || 1) >= 3, isFr || (cat.weapons?.[wk]?.lv || 1) >= 2)).map(([wk, sp]) => {
         const lv = isFr ? 3 : (cat.weapons?.[wk]?.lv || 1);
         const specBits = [['対人火力', sp.softAttack], ['対装甲火力', sp.hardAttack], ['防御', sp.defense], ['装甲', sp.armor], ['対空', sp.airAttack], ['沿岸火力', sp.coastalAttack], ['設営力', sp.buildPower], ['重量', sp.cargoWeight]].filter(([, v]) => v != null).map(([k, v]) => `<div><b>${k}:</b> ${estNum('weapons', wk, k, v, lv)}</div>`).join('');
-        const artHtml = buildCatalogEntryArt('ground', wk, sp.name, { allowArt: isFr || lv >= 3 });
+        const artHtml = buildCatalogEntryArt('ground', wk, sp.name, { allowArt: isFr || lv >= 3, year: gameState?.eraYear, artEraSwitchYear: sp.artEraSwitchYear });
         return `<div class="cat-entry"><div class="cat-entry-head"><b>${sp.name}（${ownerNames(sp)}）</b>${lvBadge(lv)}</div>${artHtml}<div class="spec-grid">${lv >= 2 ? specBits : ''}${procLabel(sp)}${lv >= 3 ? `<div class="spec-full" style="color:#a5c4e0;">${sp.note || ''}</div>` : ''}</div></div>`;
       }).join('');
     }
@@ -1010,7 +1029,7 @@
 
     body.innerHTML = `<div class="cat-sticky-nav"><div style="padding:4px 2px;"><input id="cat-search" type="search" placeholder="名称で検索（例: 大和、零戦）" value="${q.replace(/"/g, '&quot;')}" style="width:100%;background:#0f263d;border:1px solid #356d9c;color:#e2f2ff;border-radius:4px;padding:6px 8px;font-size:12px;"></div>` + `<div class="cat-tabs"><button type="button" class="cat-tab ${isOwn ? 'active' : ''}" data-cat-side="own">自軍（${api.ownerLabel(ps)}）</button><button type="button" class="cat-tab ally-tab ${isAlly ? 'active' : ''}" data-cat-side="ally">同盟軍</button><button type="button" class="cat-tab enemy-tab ${mode === 'enemy' ? 'active' : ''}" data-cat-side="enemy">敵軍（識別済）</button></div>` +
       (catalogState.category === 'ships'
-        ? `<div style="font-size:10px;color:#8fb7d9;padding:0 2px 4px;">登録イラストがある艦艇は通常絵（時期固定）を表示します。未登録・敵Lv1・Lv2の艦影は${gameState?.eraYear || 1935}年時点の姿です（電探などの装備は年代で変わります）。</div>` : '')
+        ? `<div style="font-size:10px;color:#8fb7d9;padding:0 2px 4px;">登録イラストがある艦艇は通常絵を表示します（年代で塗装が変わるものは現在の年の姿になります）。未登録・敵Lv1・Lv2の艦影は${Number.isInteger(gameState?.eraYear) ? gameState.eraYear : 1935}年時点の姿です（電探などの装備は年代で変わります）。</div>` : '')
       + `<div class="cat-tabs"><button type="button" class="cat-tab ${catalogState.category === 'ships' ? 'active' : ''}" data-cat-grp="ships">艦艇・潜水艦</button><button type="button" class="cat-tab ${catalogState.category === 'aircraft' ? 'active' : ''}" data-cat-grp="aircraft">航空機</button><button type="button" class="cat-tab ${catalogState.category === 'weapons' ? 'active' : ''}" data-cat-grp="weapons">陸上兵器</button></div>${subFilterHtml}</div>${listHtml || `<div style="padding:14px;text-align:center;color:#8fb7d9;font-size:10.5px;">${emptyMsg}</div>`}`;
     const searchEl = $('cat-search');
     if (searchEl) { let composing = false; searchEl.addEventListener('compositionstart', () => { composing = true; }); searchEl.addEventListener('compositionend', () => { composing = false; searchEl.dispatchEvent(new Event('input')); }); searchEl.oninput = () => { if (composing) return; catalogState.query = searchEl.value; const pos = searchEl.selectionStart; renderCatalogModal(gameState); const el2 = $('cat-search'); if (el2) { el2.focus(); el2.setSelectionRange(pos, pos); } }; }

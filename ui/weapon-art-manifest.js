@@ -3,7 +3,8 @@
 // 画像は assets/weapon-art/{ship,air,ground}/<カタログキー>.svg
 // （WebP埋め込みSVG。艦艇の火災絵は <艦級キー>_fire.svg、
 // 潜水艦の潜行絵は <艦級キー>_submerged.svg、改装後絵は
-// <艦級キー>_refit.svg / <艦級キー>_refit_fire.svg）。
+// <艦級キー>_refit.svg / <艦級キー>_refit_fire.svg、年代絵は
+// <キー>_era.svg。切替年はカタログ定義 artEraSwitchYear）。
 // 登録がない兵器は現行表示に
 // フォールバックします。
 (function(global) {
@@ -13,12 +14,16 @@
     shipSubmerged: {'i121_ss':[1280,480,'f6ae00d0'],'kaidai6_ss':[1280,480,'009dfb15'],'l_type_ss':[1280,480,'32030950']},
     shipRefit: {'lexington_cv':[1280,480,'b3727460'],'lsv_shinshumaru':[1280,480,'9cc756ae'],'mamiya_af':[1280,480,'e350fbb4']},
     shipRefitFire: {'lexington_cv':[1280,480,'19c36a05'],'lsv_shinshumaru':[1280,480,'5c717bc4'],'mamiya_af':[1280,480,'db99c898']},
-    air: {'a2n_90':[1280,720,'e3309c8c'],'a4n_95':[1280,720,'dc20dff4'],'b2m_89':[1280,720,'4659cbda'],'cr32_fiat':[1280,720,'4a91ac9c'],'e7k_95':[1280,720,'183bd82b'],'f4b_4':[1280,720,'ea816a10'],'h4h_91':[1280,720,'51cb51e5'],'ki1_93_heavy':[1280,720,'2e61e8aa'],'ki2_93_twinlight':[1280,720,'009f0a40'],'ki3_93_light':[1280,720,'1b1de64c'],'type91_fighter':[1280,720,'74a22b48'],'type92_fighter':[1280,720,'8a0e8d96']},
-    ground: {'cn_152mm_coastal':[1280,720,'b5bcad4c'],'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0'],'jp_cavalry':[1280,720,'21fb762c'],'type90_field_gun':[1280,720,'71ed8fa7'],'type92_hmg':[1280,720,'1672c619'],'type93_armored_car':[1280,720,'69108ac9'],'type95_hago':[1280,720,'50c1a518']}
+    shipEra: {},
+    air: {'a2n_90':[1280,720,'e3309c8c'],'a4n_95':[1280,720,'dc20dff4'],'b2m_89':[1280,720,'4659cbda'],'cr32_fiat':[1280,720,'4a91ac9c'],'e7k_95':[1280,720,'183bd82b'],'f4b_4':[1280,720,'ea816a10'],'h4h_91':[1280,720,'51cb51e5'],'ki1_93_heavy':[1280,720,'2e61e8aa'],'ki2_93_twinlight':[1280,720,'009f0a40'],'ki3_93_light':[1280,720,'1b1de64c'],'p26':[1280,720,'b424fbbf'],'type91_fighter':[1280,720,'74a22b48'],'type92_fighter':[1280,720,'8a0e8d96']},
+    airEra: {'p26':[1280,720,'79e9aebb']},
+    ground: {'cn_152mm_coastal':[1280,720,'b5bcad4c'],'jp_14cm_coastal':[1280,720,'6f05831b'],'jp_15cm_coastal':[1280,720,'f789d93a'],'jp_20cm_coastal':[1280,720,'cedf0bd0'],'jp_cavalry':[1280,720,'21fb762c'],'type90_field_gun':[1280,720,'71ed8fa7'],'type92_hmg':[1280,720,'1672c619'],'type93_armored_car':[1280,720,'69108ac9'],'type95_hago':[1280,720,'50c1a518']},
+    groundEra: {}
   };
   // kind は 'ship' | 'air' | 'ground'。第3引数は variant:
   // 'normal'（通常絵）| 'fire'（艦艇の火災絵）| 'submerged'（潜水艦の潜行絵）|
-  // 'refit'（改装後通常絵）| 'refit_fire'（改装後火災絵）。
+  // 'refit'（改装後通常絵）| 'refit_fire'（改装後火災絵）|
+  // 'era'（年代絵。artEraSwitchYear より前の姿）。
   // 旧形式の boolean（true=火災絵 / false=通常絵）も後方互換で受ける。
   // 登録がなければ null（呼び出し側は現行表示へフォールバックする）。
   // URLには画像内容のハッシュを付け、同名差し替えや配信前の404を
@@ -28,6 +33,7 @@
   const tableOf = (kind, variant) => {
     if (kind !== 'ship' && kind !== 'air' && kind !== 'ground') return null;
     if (variant === 'normal') return manifest[kind];
+    if (variant === 'era') return manifest[kind + 'Era'];
     if (kind !== 'ship') return null;
     if (variant === 'fire') return manifest.shipFire;
     if (variant === 'submerged') return manifest.shipSubmerged;
@@ -35,20 +41,33 @@
     if (variant === 'refit_fire') return manifest.shipRefitFire;
     return null;
   };
+  // 通常絵の枠で使う variant を年代で決める。現在のゲーム年が
+  // 切替年（カタログ定義 artEraSwitchYear）未満で年代絵が登録済み
+  // なら 'era'、それ以外は 'normal'。年・切替年が異常値なら
+  // 通常絵へ倒す（改竄セーブ等で例外を出さない）。
+  manifest.normalVariantForYear = function(kind, key, year, switchYear) {
+    // 年・切替年は整数のときだけ年代判定する（null・文字列・小数等の
+    // 異常値は Number() 変換で 0 等にならず通常絵へ倒す）。
+    if (!Number.isInteger(year) || !Number.isInteger(switchYear)
+      || year < 1935 || year > 1949 || switchYear < 1936 || switchYear > 1949
+      || year >= switchYear) return 'normal';
+    return manifest.path(kind, key, 'era') ? 'era' : 'normal';
+  };
   manifest.path = function(kind, key, variant) {
-    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    if (typeof key !== 'string' || !/^[a-z0-9_]+$/.test(key)) return null;
     const v2 = variantOf(variant);
     const table2 = tableOf(kind, v2);
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     if (!v) return null;
     const suffix = v2 === 'fire' ? '_fire' : v2 === 'submerged' ? '_submerged'
-      : v2 === 'refit' ? '_refit' : v2 === 'refit_fire' ? '_refit_fire' : '';
+      : v2 === 'refit' ? '_refit' : v2 === 'refit_fire' ? '_refit_fire'
+      : v2 === 'era' ? '_era' : '';
     return `assets/weapon-art/${kind}/${key}${suffix}.svg?v=${v[2]}`;
   };
   // 登録画像の寸法 [幅, 高さ]。表示側が縦横比を予約し、読み込み時の
   // ずれと枠との比率違いによる上下帯を防ぐ。未登録は null。
   manifest.size = function(kind, key, variant) {
-    if (!key || !/^[a-z0-9_]+$/.test(key)) return null;
+    if (typeof key !== 'string' || !/^[a-z0-9_]+$/.test(key)) return null;
     const table2 = tableOf(kind, variantOf(variant));
     const v = table2 && Object.hasOwn(table2, key) ? table2[key] : null;
     return Array.isArray(v) ? v.slice(0, 2) : null;
