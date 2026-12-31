@@ -2215,7 +2215,7 @@ try {
         && st2.log.filter((e) => e.eventId === 'shaw_explosion').length === 1
         && !st2.ships.find((s) => s.id === 'cassin').damage;
       return arizonaOk && noRefire && shawOk
-        && phs.ARIZONA_MAGAZINE_P === 0.15 && phs.SHAW_EXPLOSION_P === 0.25;
+        && phs.ARIZONA_MAGAZINE_P === 0.22 && phs.SHAW_EXPLOSION_P === 0.35;
     })());
   check('真珠湾被害イベント: 転覆・重油火災・乾ドック延焼と煙の照準悪化',
     (() => {
@@ -2230,14 +2230,14 @@ try {
         && ship('utah').status === 'capsized'
         && st.log.filter((e) => e.eventId === 'oklahoma_capsize').length === 1
         && st.log.filter((e) => e.eventId === 'utah_capsize').length === 1;
-      const oilOk = ship('maryland').oilFireDamage === 0.3 && ship('maryland').damage >= 0.3
+      const oilOk = ship('maryland').oilFireDamage === 0.4 && ship('maryland').damage >= 0.4
         && st.log.filter((e) => e.eventId === 'oil_fire_spread').length === 1;
-      const drydockOk = ship('pennsylvania').drydockFireDamage === 0.7
-        && ship('downes').drydockFireDamage === 0.4
+      const drydockOk = ship('pennsylvania').drydockFireDamage === 1
+        && ship('downes').drydockFireDamage === 0.6
         && st.log.filter((e) => e.eventId === 'drydock_fire_spread').length === 1;
       // 累計上限を超えない
       ship('maryland').oilFireDamage = phs.OIL_FIRE_DAMAGE_CAP;
-      ship('pennsylvania').drydockFireDamage = 7;
+      ship('pennsylvania').drydockFireDamage = 10;
       const marylandDamage = ship('maryland').damage;
       const pennDamage = ship('pennsylvania').damage;
       phs.advanceTurn(st, () => 0.99);
@@ -2325,24 +2325,27 @@ try {
       level.status = 'approaching'; level.attackTurn = 2; level.targetId = 'arizona';
       phs.resolveAttack(st, level, queueRng(level, [0.01, 0.99, 0.01, 0.01]));
       const noPostSunk = !st.events.arizona_magazine && ship(st, 'vestal').damage === 0;
-      // イベント起因の火災上昇は汎用火災被害の閾値70を跨がない
+      // 重油火災は相手艦を実際に火災化させる（2026-12-31調整）。
+      // ただし累計上限と火災値上限で、火災だけで焼け落ちる形にはしない
       const oil = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
       oil.turn = 5; oil.alertTurn = 2;
       Object.assign(ship(oil, 'oklahoma'), { damage: 120, status: 'sunk' });
       ship(oil, 'maryland').fire = 66;
       phs.advanceTurn(oil, () => 0.99);
       phs.advanceTurn(oil, () => 0.99);
-      const fireCapOk = ship(oil, 'maryland').oilFireDamage === 0.6
-        && ship(oil, 'maryland').damage < 1;
+      const fireCapOk = ship(oil, 'maryland').oilFireDamage === 0.8
+        && ship(oil, 'maryland').fire >= 70
+        && ship(oil, 'maryland').damage > 0.8
+        && ship(oil, 'maryland').damage < 6;
       // 無関係艦の累計では先行記録が残らず、累計も0へ寄る
       const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
       tampered.turn = 5; tampered.alertTurn = 2;
-      ship(tampered, 'nevada').oilFireDamage = 1;
+      ship(tampered, 'utah').oilFireDamage = 1;
       ship(tampered, 'maryland').oilFireDamage = '2.9';
       tampered.events.oil_fire_spread = { clock: '08:05', title: '重油流出と海面火災' };
       const evidenceOk = phs.validateState(tampered)
         && !tampered.events.oil_fire_spread
-        && ship(tampered, 'nevada').oilFireDamage === 0
+        && ship(tampered, 'utah').oilFireDamage === 0
         && ship(tampered, 'maryland').oilFireDamage === 0;
       // 第3波では重油の煙も乾ドック延焼も止まる
       const third = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
@@ -2358,9 +2361,56 @@ try {
       const dock = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
       dock.turn = 5; dock.alertTurn = 2; ship(dock, 'cassin').fire = 20;
       phs.advanceTurn(dock, () => 0.99);
-      const dockOk = ship(dock, 'pennsylvania').drydockFireDamage === 0.7;
+      const dockOk = ship(dock, 'pennsylvania').drydockFireDamage === 1;
       return earlyOk && futureOk && dupOk && noPostSunk && fireCapOk
         && evidenceOk && thirdOk && dockOk;
+    })());
+  check('真珠湾被害イベント調整: 重油火災の火災化・二次延焼と上限',
+    (() => {
+      const ship = (st, id) => st.ships.find((x) => x.id === id);
+      // 軽損傷だけでは重油火災の発生源にならない
+      const light = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      light.turn = 5; light.alertTurn = 2;
+      Object.assign(ship(light, 'oklahoma'), { damage: 40, fire: 20 });
+      phs.advanceTurn(light, () => 0.99);
+      const lightOk = ship(light, 'maryland').oilFireDamage === 0;
+      // 重損傷＋火災で発生し、相手艦が火災化して隣接係留へ弱く燃え移る
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 5; st.alertTurn = 2;
+      Object.assign(ship(st, 'oklahoma'), { damage: 60, fire: 60 });
+      ship(st, 'maryland').fire = 55; // 爆撃で既に燃えている相手艦
+      for (let i = 0; i < 8; i++) phs.advanceTurn(st, () => 0.99);
+      const spreadOk = ship(st, 'maryland').oilFireDamage > 0
+        && ship(st, 'maryland').oilFireDamage <= phs.OIL_FIRE_DAMAGE_CAP
+        && (ship(st, 'california').oilFireDamage > 0
+          || ship(st, 'tennessee').oilFireDamage > 0)
+        && st.log.filter((e) => e.eventId === 'oil_fire_spread').length === 1;
+      // 二次延焼は一次より弱く、艦隊全体へは広がらない
+      const boundedOk = phs.OIL_FIRE_SECONDARY_PER_TURN < phs.OIL_FIRE_DAMAGE_PER_TURN
+        && ship(st, 'nevada').oilFireDamage === 0
+        && ship(st, 'utah').oilFireDamage === 0;
+      // 改竄値でも例外なく進み、累計は上限内へ寄る
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 5; tampered.alertTurn = 2;
+      Object.assign(ship(tampered, 'oklahoma'), { damage: 999, fire: 999, status: 'sunk' });
+      ship(tampered, 'maryland').oilFireDamage = 999;
+      ship(tampered, 'california').oilFireDamage = 'x';
+      const tamperOk = phs.validateState(tampered)
+        && ship(tampered, 'maryland').oilFireDamage === phs.OIL_FIRE_DAMAGE_CAP
+        && ship(tampered, 'california').oilFireDamage === 0;
+      phs.advanceTurn(tampered, () => 0.99);
+      // 燃えたまま沈没した艦も二次延焼の火源になり、二次延焼の対象艦も
+      // 煙に覆われる（監査2026-12-31）
+      const dead = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      dead.turn = 5; dead.alertTurn = 2;
+      Object.assign(ship(dead, 'maryland'),
+        { damage: 90, fire: 100, status: 'sunk', oilFireDamage: 2 });
+      const smokeOk = phs.oilFireActive(dead, ship(dead, 'california')) === true
+        && phs.oilFireActive(dead, ship(dead, 'nevada')) === false;
+      phs.advanceTurn(dead, () => 0.99);
+      const deadSpreadOk = ship(dead, 'california').oilFireDamage > 0
+        && ship(dead, 'oklahoma').oilFireDamage > 0;
+      return lightOk && spreadOk && boundedOk && tamperOk && smokeOk && deadSpreadOk;
     })());
   // ネオショー大火災と離岸（2026-12-30、被害想定の推し案）
   check('真珠湾ネオショー: 大火災が一度だけ発火し隣接被害・煙・上限が効く',

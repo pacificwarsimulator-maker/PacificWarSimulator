@@ -493,3 +493,5 @@
 - [pearl-harbor-aircraft-visuals-prototype-2026-12-31.md](pearl-harbor-aircraft-visuals-prototype-2026-12-31.md)
 - [pearl-harbor-aircraft-visuals-implementation-2026-12-31.md](pearl-harbor-aircraft-visuals-implementation-2026-12-31.md)
 - [pearl-harbor-aircraft-visuals-audit-2026-12-31.md](pearl-harbor-aircraft-visuals-audit-2026-12-31.md)
+- [pearl-harbor-damage-events-tuning-2026-12-31.md](pearl-harbor-damage-events-tuning-2026-12-31.md)
+- [pearl-harbor-damage-events-tuning-audit-2026-12-31.md](pearl-harbor-damage-events-tuning-audit-2026-12-31.md)

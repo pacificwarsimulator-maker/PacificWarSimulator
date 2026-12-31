@@ -143,20 +143,37 @@
     neosho_fire: Object.freeze({ title: '給油艦ネオショー大火災' }),
     neosho_departure: Object.freeze({ title: 'ネオショー、係留索を切って離岸' })
   });
-  const ARIZONA_MAGAZINE_P = 0.15; // 800kg徹甲弾の命中ごとの誘爆確率
-  const SHAW_EXPLOSION_P = 0.25; // 爆弾命中ごとの弾薬庫爆発確率
-  const OIL_FIRE_DAMAGE_PER_TURN = 0.3;
-  const OIL_FIRE_DAMAGE_CAP = 3; // 艦ごとの累計上限（得点の歪み防止）
+  // 2026-12-31調整（非現実的にしない範囲）。アリゾナは徹甲弾が前部弾薬庫へ
+  // 達した場合だけの誘爆であり、命中すれば必ず起きる事象ではないため
+  // 15%→22%に留める。ショーは浮きドック内で火災が前部弾薬庫へ及んだ
+  // 史実の経過を踏まえ25%→35%とするが、爆弾命中ごとの判定で
+  // 毎回起きる形にはしない。記録:
+  // docs/pearl-harbor-damage-events-tuning-2026-12-31.md
+  const ARIZONA_MAGAZINE_P = 0.22; // 800kg徹甲弾の命中ごとの誘爆確率
+  const SHAW_EXPLOSION_P = 0.35; // 爆弾命中ごとの弾薬庫爆発確率
+  const OIL_FIRE_DAMAGE_PER_TURN = 0.4;
+  const OIL_FIRE_SECONDARY_PER_TURN = 0.15; // 隣接係留へ燃え移った後の弱い延焼
+  const OIL_FIRE_DAMAGE_CAP = 4; // 艦ごとの累計上限（得点の歪み防止）
+  // バトルシップ・ロウの隣接係留。重油火災が相手艦を本格的に燃やした
+  // 場合だけ、隣の係留位置へ弱く燃え移る（艦隊全体へは広がらない）。
+  const OIL_FIRE_NEIGHBORS = Object.freeze({
+    maryland: Object.freeze(['california', 'tennessee']),
+    oklahoma: Object.freeze(['california', 'west_virginia']),
+    tennessee: Object.freeze(['maryland', 'arizona']),
+    west_virginia: Object.freeze(['oklahoma', 'vestal']),
+    arizona: Object.freeze(['tennessee', 'nevada']),
+    vestal: Object.freeze(['west_virginia', 'nevada'])
+  });
   const OIL_FIRE_ACCURACY_FACTOR = 0.92; // 煙による照準悪化（火災ペアへの攻撃のみ）
-  const DRYDOCK_FIRE_PENNSYLVANIA_PER_TURN = 0.7;
-  const DRYDOCK_FIRE_PENNSYLVANIA_CAP = 7;
-  const DRYDOCK_FIRE_DESTROYER_PER_TURN = 0.4;
-  const DRYDOCK_FIRE_DESTROYER_CAP = 4;
+  const DRYDOCK_FIRE_PENNSYLVANIA_PER_TURN = 1;
+  const DRYDOCK_FIRE_PENNSYLVANIA_CAP = 10;
+  const DRYDOCK_FIRE_DESTROYER_PER_TURN = 0.6;
+  const DRYDOCK_FIRE_DESTROYER_CAP = 6;
   // 転覆する魚雷命中数（史実: オクラホマ5本、ユタ2本）
   const CAPSIZE_TORPEDO_HITS = Object.freeze({ oklahoma: 5, utah: 2 });
   // ネオショー大火災。12月6日に航空機ガソリンを荷揚げした直後でほぼ空だが、
   // 空タンク内の蒸気・配管・艦自身の重油の火災要因が残っていた（満載前提にしない）。
-  // 発火率はアリゾナ15%・ショー25%より低く抑えた被害想定の推し案どおり。
+  // 発火率はアリゾナ・ショーより低く抑えた被害想定の推し案どおり（荷揚げ直後でほぼ空のため据え置き）。
   const NEOSHO_FIRE_BOMB_P = 0.12; // 爆弾命中ごとの発火確率
   const NEOSHO_FIRE_TORPEDO_P = 0.10; // 魚雷命中ごとの発火確率
   const NEOSHO_FIRE_CALIFORNIA_IMMEDIATE = 4;
@@ -986,52 +1003,89 @@
       '給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、'
       + '命令を待たず係留索を切って離岸し、メリーポイントへ向かった');
   }
-  // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破）。
+  // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破、
+  // または重損傷で燃料タンクが破れ、火災も伴う場合）。軽損傷だけでは
+  // 海面の重油は燃え広がらないため、損傷と火災の両方を条件にする。
   function oilFireSource(state, ship) {
-    if (!ship || !ship.pairId || ship.berth === 'drydock') return false;
-    return ['sunk', 'capsized'].includes(ship.status) || ship.damage >= 70;
+    // 離脱済みの艦は係留位置にいないため発生源にしない（監査2026-12-31）
+    if (!ship || !ship.pairId || ship.berth === 'drydock'
+      || ship.status === 'escaped') return false;
+    return ['sunk', 'capsized', 'disabled'].includes(ship.status)
+      || ship.damage >= 55 || (ship.damage >= 35 && ship.fire >= 50);
   }
   function oilFireActive(state, ship) {
     // 第3波（時間跳躍後）は燃え尽きた扱いで、煙の照準悪化も止める。
     // 地図表示用に公開したため、state欠落・改竄値でも落ちない形にする
     // （監査2026-12-31）。
-    if (!state || !Number.isFinite(state.turn) || !ship || !ship.pairId
+    if (!state || !Number.isFinite(state.turn) || !ship
       || state.turn > FULL_TURNS) return false;
-    const mate = findShip(state, ship.pairId);
-    return oilFireSource(state, ship) || oilFireSource(state, mate);
+    if (ship.pairId) {
+      const mate = findShip(state, ship.pairId);
+      if (oilFireSource(state, ship) || oilFireSource(state, mate)) return true;
+    }
+    // 二次延焼の対象（カリフォルニア・ネバダ等）も、隣接係留が
+    // 本格的に燃えている間は煙に覆われる（監査2026-12-31）
+    return (state.ships || []).some((source) => source
+      && source.status !== 'escaped' && source.fire >= 70
+      && (source.oilFireDamage || 0) >= 1.5
+      && (OIL_FIRE_NEIGHBORS[source.id] || []).includes(ship.id));
   }
   // 継続被害（重油火災と乾ドック延焼）。ターン進行の最後に一度だけ適用し、
   // 艦ごとの累計上限で得点の歪みを抑える。乱数は消費しない。
-  // イベント起因の火災上昇は、汎用火災被害（火災70以上で2点/ターン）の
-  // 閾値を跨がせない（累計上限の迂回防止。既に70以上ならそのまま）
-  const raiseEventFire = (ship) => {
-    if (ship.fire < 70) ship.fire = Math.min(69, ship.fire + 6);
+  // イベント起因の火災上昇。重油・乾ドックは実際に火災化する水準まで
+  // 上げるが上限を置く。ネオショーは荷揚げ直後でほぼ空のため従来どおり
+  // 汎用火災被害の閾値を跨がせない（較正維持）。
+  const raiseEventFire = (ship, amount = 6, cap = 69) => {
+    if (ship.fire < cap) ship.fire = Math.min(cap, ship.fire + amount);
   };
   function resolveContinuingFires(state, drydockSourceIds) {
     if (!state || state.phase !== 'air') return;
-    // 重油火災: ペアの相手艦へ継続被害（第3波の時間跳躍後は燃え尽きた扱い）
+    // 重油火災: ペアの相手艦へ継続被害（第3波の時間跳躍後は燃え尽きた扱い）。
+    // 相手艦は実際に火災化し（火災値が汎用火災被害の域へ入る）、本格的に
+    // 燃えた場合は隣接係留へ弱く燃え移る。重油は海面で燃え続けるが、
+    // 消火・注水と燃え尽きで上限を置き、火災だけで艦隊が全滅する形にはしない。
     if (state.turn <= FULL_TURNS) {
       // 発火源はターン開始時点の状態で固定し、同一ターン内の連鎖を防ぐ
       const sourceIds = new Set(state.ships.filter((s) => oilFireSource(state, s))
         .map((s) => s.id));
-      for (const ship of state.ships) {
-        if (!ship.pairId || shipDead(ship)) continue;
-        const mate = findShip(state, ship.pairId);
-        if (!mate || !sourceIds.has(mate.id)) continue;
-        const amount = Math.min(OIL_FIRE_DAMAGE_PER_TURN,
-          OIL_FIRE_DAMAGE_CAP - (ship.oilFireDamage || 0));
-        if (amount <= 0) {
-          // 累計上限まで入ったセーブでも、バナーは一度だけ出す
-          fireDamageEvent(state, 'oil_fire_spread',
-            `${mate.name}から流出した重油が海面で燃え、${ship.name}へ火災が移りつつある。`
-            + '煙で照準も悪くなっている');
-          continue;
+      // 対象艦ごとに最も強い延焼だけを適用する（二重計上防止）
+      const targets = new Map();
+      const addTarget = (ship, source, perTurn, fireAmount, fireCap) => {
+        if (!ship || shipDead(ship) || ship.id === source.id) return;
+        const prev = targets.get(ship.id);
+        if (!prev || perTurn > prev.perTurn) {
+          targets.set(ship.id, { ship, source, perTurn, fireAmount, fireCap });
         }
-        ship.oilFireDamage = (ship.oilFireDamage || 0) + amount;
-        applyShipDamage(ship, amount, 'fire');
-        raiseEventFire(ship);
+      };
+      for (const ship of state.ships) {
+        if (ship.pairId && !shipDead(ship)) {
+          const mate = findShip(state, ship.pairId);
+          if (mate && sourceIds.has(mate.id)) {
+            addTarget(ship, mate, OIL_FIRE_DAMAGE_PER_TURN, 8, 75);
+          }
+        }
+        // 二次延焼: 相手艦が重油火災で本格的に燃えている場合だけ隣接係留へ。
+        // 燃えたまま沈没・大破しても海面の重油は燃え続けるため、
+        // 沈没後の艦も二次延焼の火源になる（監査2026-12-31）
+        if (ship.status !== 'escaped' && ship.fire >= 70
+          && (ship.oilFireDamage || 0) >= 1.5) {
+          for (const neighborId of OIL_FIRE_NEIGHBORS[ship.id] || []) {
+            addTarget(findShip(state, neighborId), ship,
+              OIL_FIRE_SECONDARY_PER_TURN, 6, 70);
+          }
+        }
+      }
+      for (const { ship, source, perTurn, fireAmount, fireCap } of targets.values()) {
+        const amount = Math.min(perTurn,
+          OIL_FIRE_DAMAGE_CAP - (ship.oilFireDamage || 0));
+        if (amount > 0) {
+          ship.oilFireDamage = (ship.oilFireDamage || 0) + amount;
+          applyShipDamage(ship, amount, 'fire');
+          raiseEventFire(ship, fireAmount, fireCap);
+        }
+        // 累計上限まで入ったセーブでも、バナーは一度だけ出す
         fireDamageEvent(state, 'oil_fire_spread',
-          `${mate.name}から流出した重油が海面で燃え、${ship.name}へ火災が移りつつある。`
+          `${source.name}から流出した重油が海面で燃え、${ship.name}へ火災が移りつつある。`
           + '煙で照準も悪くなっている');
       }
     }
@@ -1077,7 +1131,7 @@
         }
         ship.drydockFireDamage = (ship.drydockFireDamage || 0) + amount;
         applyShipDamage(ship, amount, 'fire');
-        raiseEventFire(ship);
+        raiseEventFire(ship, 10, 80);
         fireDamageEvent(state, 'drydock_fire_spread',
           `乾ドック内で炎上する${drydockSources.map((s) => s.name).join('・')}の火災が、`
           + '同ドックの艦艇へ移りつつある');
@@ -1807,7 +1861,11 @@
       const control = readiness(state).aaFactor;
       ship.fire = clamp(ship.fire - control * 4, 0, 100);
       ship.flooding = clamp(ship.flooding - control * 1.5, 0, 100);
-      if (ship.fire >= 70) applyShipDamage(ship, 2, 'fire');
+      // 火災の継続損傷は段階制。消火（即応度×4/ターン）が追いつかない
+      // 大火災ほど損傷が進むが、5分ターンで艦が焼け落ちる水準にはしない。
+      if (ship.fire >= 85) applyShipDamage(ship, 3, 'fire');
+      else if (ship.fire >= 70) applyShipDamage(ship, 2, 'fire');
+      else if (ship.fire >= 50) applyShipDamage(ship, 0.4, 'fire');
       // ネバダの出港試行は米軍側の自動行動（史実08:40頃）。損傷が軽く
       // 即応度が整えば第12ターン以降に航路へ出る。途中で大破すれば座礁する。
       if (ship.canAttemptSortie && ship.status === 'moored' && state.turn >= 12
@@ -2315,7 +2373,8 @@
           oklahoma_capsize: capsizeEvidence('oklahoma'),
           utah_capsize: capsizeEvidence('utah'),
           oil_fire_spread: cumulativeEvidence(
-            ['maryland', 'oklahoma', 'tennessee', 'west_virginia', 'arizona', 'vestal'],
+            ['california', 'maryland', 'oklahoma', 'tennessee', 'west_virginia',
+              'arizona', 'vestal', 'nevada'],
             'oilFireDamage'),
           drydock_fire_spread: cumulativeEvidence(
             ['pennsylvania', 'cassin', 'downes'], 'drydockFireDamage'),
@@ -2581,6 +2640,7 @@
         ship.bombHits = clamp(Math.floor(ship.bombHits), 0, 99);
         // 継続被害の累計は関係艦だけに残す（無関係艦の改竄累計対策）
         ship.oilFireDamage = ship.pairId
+          || ['california', 'nevada'].includes(ship.id)
           ? clamp(ship.oilFireDamage, 0, OIL_FIRE_DAMAGE_CAP) : 0;
         ship.drydockFireDamage = ['pennsylvania', 'cassin', 'downes'].includes(ship.id)
           ? clamp(ship.drydockFireDamage, 0,
@@ -2735,7 +2795,8 @@
     DAMAGE_EVENTS, ARIZONA_MAGAZINE_P, SHAW_EXPLOSION_P, OIL_FIRE_ACCURACY_FACTOR,
     NEOSHO_FIRE_BOMB_P, NEOSHO_FIRE_TORPEDO_P, NEOSHO_FIRE_ACCURACY_FACTOR,
     NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive, oilFireActive,
-    OIL_FIRE_DAMAGE_CAP, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
+    OIL_FIRE_DAMAGE_CAP, OIL_FIRE_DAMAGE_PER_TURN, OIL_FIRE_SECONDARY_PER_TURN,
+    OIL_FIRE_NEIGHBORS, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
     congestionEffect, plannedCongestion, attackWindow,
     RETARGET_MAX_DISTANCE_NM, RETARGET_CANDIDATES, retargetCandidates,
