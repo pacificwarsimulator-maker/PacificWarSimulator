@@ -483,3 +483,6 @@
 - [pearl-harbor-fire-visuals-prototype-2026-12-31.md](pearl-harbor-fire-visuals-prototype-2026-12-31.md)
 - [pearl-harbor-fire-visuals-implementation-2026-12-31.md](pearl-harbor-fire-visuals-implementation-2026-12-31.md)
 - [pearl-harbor-fire-visuals-audit-2026-12-31.md](pearl-harbor-fire-visuals-audit-2026-12-31.md)
+- [pearl-harbor-ui-items-7-9-loadout-fixed-implementation-2026-12-31.md](pearl-harbor-ui-items-7-9-loadout-fixed-implementation-2026-12-31.md)
+- [pearl-harbor-retarget-strafe-passes-implementation-2026-12-31.md](pearl-harbor-retarget-strafe-passes-implementation-2026-12-31.md)
+- [pearl-harbor-retarget-strafe-loadout-ui-audit-2026-12-31.md](pearl-harbor-retarget-strafe-loadout-ui-audit-2026-12-31.md)

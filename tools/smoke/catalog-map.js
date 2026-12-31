@@ -1531,7 +1531,7 @@ try {
     && phState.units.every((u) => u.initialAircraft <= 9
       && u.flights.reduce((sum, f) => sum + f, 0) === u.initialAircraft
       && u.flights.every((f) => f <= 3)));
-  check('真珠湾次段階: 5分ターン換算（時刻・移動・修理・兵装転換が実時間から導かれる）',
+  check('真珠湾次段階: 5分ターン換算（時刻・移動・修理が実時間から導かれる）',
     phs.clockForTurn(1) === '07:45' && phs.clockForTurn(27) === '09:55'
     && phs.minutesToTurns(45) === 9 && phs.movementNm(180, 5) === 15
     && phs.minutesToTurns(phs.TIME_RULES.repairMinutes.aircraftLight) > phs.FULL_TURNS
@@ -1638,17 +1638,190 @@ try {
     })());
   check('真珠湾: 戦略状態生成はショートシナリオを受けず1935年ロングへ落ちる',
     world.createStrategicScenarioState('short_1941_12_07_pearl_harbor', 'JP').scenarioId === 'long_1935_01_01');
-  check('真珠湾監査: 兵装転換は再命令で前倒しできず、甲標的序盤の経過時間が換算される',
+  check('真珠湾UI項目7・9: 兵装は史実配分で固定され転換命令は拒否される',
     (() => {
-      const stA = phs.createState({ seed: 1 });
-      const torpA = stA.units.find((u) => u.role === 'torpedo');
-      const conv = phs.issueOrder(stA, torpA.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
-      const again = phs.issueOrder(stA, torpA.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
-      const stB = phs.createState({ seed: 1, skipMidget: true });
-      const torpB = stB.units.find((u) => u.role === 'torpedo');
-      const late = phs.issueOrder(stB, torpB.id, { loadout: 'level_bomb', targetId: 'wheeler', attackTurn: 2 });
-      return conv.ok && again.ok && torpA.attackTurn === 3
-        && late.ok && torpB.attackTurn === 7;
+      const st = phs.createState({ seed: 1, warningBranch: 'historical' });
+      const torp = st.units.find((u) => u.role === 'torpedo');
+      const level1 = st.units.find((u) => u.wave === 1 && u.role === 'level');
+      const level2 = st.units.find((u) => u.wave === 2 && u.role === 'level');
+      return st.units.every((u) => u.loadout === phs.fixedLoadoutFor(u.wave, u.role))
+        && phs.issueOrder(st, torp.id, { loadout: 'level_bomb', targetId: 'wheeler' }).ok === false
+        && torp.loadout === 'torpedo'
+        && phs.issueOrder(st, level1.id, { loadout: 'level_bomb', targetId: 'hickam' }).ok === false
+        && phs.issueOrder(st, level2.id, { loadout: 'level_ap', targetId: 'arizona' }).ok === false
+        && phs.issueOrder(st, torp.id, { targetId: 'wheeler' }).ok === false
+        && phs.issueOrder(st, torp.id, { targetId: 'oklahoma' }).ok === true
+        && !('loadoutChangeMinutes' in phs.TIME_RULES);
+    })());
+  check('真珠湾UI項目7・9: 転換済みの旧セーブは史実配分へ寄り目標も壊れない',
+    (() => {
+      const saved = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
+      const torp = saved.units.find((u) => u.role === 'torpedo');
+      torp.loadout = 'level_bomb'; torp.targetId = 'wheeler'; torp.loadoutReadyTurn = 9;
+      const level1 = saved.units.find((u) => u.wave === 1 && u.role === 'level');
+      level1.loadout = 'level_bomb'; level1.targetId = 'hickam';
+      const ok = phs.validateState(saved);
+      const torpAfter = saved.units.find((u) => u.id === torp.id);
+      const levelAfter = saved.units.find((u) => u.id === level1.id);
+      return ok === true
+        && torpAfter.loadout === 'torpedo' && torpAfter.targetId !== 'wheeler'
+        && !('loadoutReadyTurn' in torpAfter)
+        && levelAfter.loadout === 'level_ap' && levelAfter.targetId !== 'hickam'
+        && saved.units.every((u) => u.loadout === phs.fixedLoadoutFor(u.wave, u.role));
+    })());
+  check('真珠湾UI項目9: 振り替え候補が無い戦闘不能目標は無言で終わらず戦況報告に残る',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.phase = 'air'; st.turn = 3; st.clock = phs.clockForTurn(3);
+      // 近くに狙える艦が無い状態（全艦戦闘不能）では従来どおり空費帰還
+      st.ships.forEach((x) => { x.status = 'sunk'; });
+      const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+      dive.status = 'approaching'; dive.attackTurn = 3; dive.targetId = 'nevada';
+      const res = phs.resolveAttack(st, dive, () => 0.99);
+      const facilityUnit = st.units.find((u) => u.wave === 2 && u.role === 'level');
+      facilityUnit.status = 'approaching'; facilityUnit.attackTurn = 3;
+      facilityUnit.targetId = 'oil_storage';
+      st.facilities.find((f) => f.id === 'oil_storage').status = 'disabled';
+      const res2 = phs.resolveAttack(st, facilityUnit, () => 0.99);
+      return res && res.type === 'target_already_disabled' && dive.ordnanceUsed === true
+        && st.log.some((e) => e.type === 'target_already_disabled'
+          && e.message.includes('ネバダ') && e.message.includes('沈没')
+          && e.message.includes('攻撃せず帰還'))
+        && res2 && res2.type === 'target_already_disabled'
+        && st.log.filter((e) => e.type === 'target_already_disabled').length === 2;
+    })());
+  check('真珠湾振り替え: 撃沈済み目標は最寄りの狙える艦へ振り替え混雑も振り替え先で数える',
+    (() => {
+      const mk = () => {
+        const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+        st.turn = 14; st.clock = phs.clockForTurn(14); st.alertTurn = 3;
+        const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+        dive.status = 'approaching'; dive.attackTurn = 14; dive.targetId = 'nevada';
+        st.ships.find((x) => x.id === 'nevada').status = 'sunk';
+        return { st, dive };
+      };
+      const { st, dive } = mk();
+      const candidates = phs.retargetCandidates(st, dive,
+        st.ships.find((x) => x.id === 'nevada'));
+      const res = phs.resolveAttack(st, dive, () => 0);
+      const pickedOk = candidates.length > 0 && candidates.length <= phs.RETARGET_CANDIDATES
+        && res && res.retargetedFromId === 'nevada' && res.retargetedFromStatus === '沈没'
+        && res.targetId === candidates[0].id && dive.targetId === candidates[0].id
+        && st.attackCounts.byTarget[candidates[0].id] === 1
+        && !st.attackCounts.byTarget.nevada && st.attackCounts.total === 1;
+      // 同じ乱数列なら振り替え先も再現する（決定的）
+      const again = mk();
+      const res2 = phs.resolveAttack(again.st, again.dive, () => 0);
+      const deterministic = res2 && res2.targetId === res.targetId;
+      // 雷撃隊は魚雷の届く艦だけが候補になる
+      const st3 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st3.turn = 5; st3.clock = phs.clockForTurn(5); st3.alertTurn = 3;
+      const torp = st3.units.find((u) => u.role === 'torpedo');
+      torp.status = 'approaching'; torp.attackTurn = 5; torp.targetId = 'oklahoma';
+      st3.ships.find((x) => x.id === 'oklahoma').status = 'capsized';
+      const torpCandidates = phs.retargetCandidates(st3, torp,
+        st3.ships.find((x) => x.id === 'oklahoma'));
+      const res3 = phs.resolveAttack(st3, torp, () => 0.99);
+      const torpOk = torpCandidates.length > 0
+        && torpCandidates.every((s) => s.torpedoReachable)
+        && res3 && res3.retargetedFromId === 'oklahoma'
+        && st3.ships.find((x) => x.id === res3.targetId).torpedoReachable;
+      // 使用不能の施設からも艦艇へ振り替える
+      const st4 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st4.turn = 14; st4.clock = phs.clockForTurn(14); st4.alertTurn = 3;
+      const level = st4.units.find((u) => u.wave === 2 && u.role === 'level');
+      level.status = 'approaching'; level.attackTurn = 14; level.targetId = 'oil_storage';
+      st4.facilities.find((f) => f.id === 'oil_storage').status = 'disabled';
+      const res4 = phs.resolveAttack(st4, level, () => 0);
+      const facilityOk = res4 && res4.retargetedFromId === 'oil_storage'
+        && st4.ships.some((x) => x.id === res4.targetId);
+      return pickedOk && deterministic && torpOk && facilityOk;
+    })());
+  check('真珠湾掃射複数回: 制空隊は飛行場を最大3回掃射し中止・目標変更・セーブ往復で回数が壊れない',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 3; st.clock = phs.clockForTurn(3);
+      const fighter = st.units.find((u) => u.wave === 1 && u.role === 'fighter');
+      fighter.status = 'approaching'; fighter.attackTurn = 3; fighter.targetId = 'wheeler';
+      const pass1 = phs.resolveAttack(st, fighter, () => 0.99);
+      const after1 = pass1 && pass1.strafePass === 1 && pass1.strafeContinues === true
+        && fighter.status === 'attacking' && fighter.strafePasses === 1
+        && fighter.attackTurn === 4 && fighter.ordnanceUsed === false;
+      // セーブ往復で掃射回数と状態が保たれる
+      st.turn = 4; st.clock = phs.clockForTurn(4);
+      const saved = JSON.parse(JSON.stringify(st));
+      const saveOk = phs.validateState(saved) === true
+        && saved.units.find((u) => u.id === fighter.id).strafePasses === 1
+        && saved.units.find((u) => u.id === fighter.id).status === 'attacking';
+      const pass2 = phs.resolveAttack(st, fighter, () => 0.99);
+      const after2 = pass2 && pass2.strafePass === 2 && fighter.strafePasses === 2
+        && fighter.status === 'attacking' && fighter.attackTurn === 5;
+      st.turn = 5; st.clock = phs.clockForTurn(5);
+      const pass3 = phs.resolveAttack(st, fighter, () => 0.99);
+      const after3 = pass3 && pass3.strafePass === 3 && !pass3.strafeContinues
+        && fighter.strafePasses === 3 && fighter.ordnanceUsed === true;
+      // 掃射中の中止と目標変更（回数はリセットしない）
+      const st2 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st2.turn = 3; st2.clock = phs.clockForTurn(3);
+      const f2 = st2.units.find((u) => u.wave === 1 && u.role === 'fighter');
+      f2.status = 'approaching'; f2.attackTurn = 3; f2.targetId = 'wheeler';
+      phs.resolveAttack(st2, f2, () => 0.99);
+      st2.turn = 4; st2.clock = phs.clockForTurn(4);
+      const retarget = phs.issueOrder(st2, f2.id, { targetId: 'hickam' });
+      const retargetOk = retarget.ok === true && f2.targetId === 'hickam'
+        && f2.strafePasses === 1 && f2.attackTurn === 4;
+      const abort = phs.issueOrder(st2, f2.id, { abort: true });
+      const abortOk = abort.ok === true && f2.status === 'returning'
+        && f2.ordnanceUsed === true
+        && st2.log.some((e) => e.type === 'strafe_aborted');
+      // 駐機が尽きた飛行場では2回目以降を打ち切る
+      const st3 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st3.turn = 3; st3.clock = phs.clockForTurn(3);
+      const f3 = st3.units.find((u) => u.wave === 1 && u.role === 'fighter');
+      f3.status = 'approaching'; f3.attackTurn = 3; f3.targetId = 'bellows';
+      phs.resolveAttack(st3, f3, () => 0.99);
+      st3.airfields.find((a) => a.id === 'bellows').parked = 0;
+      st3.turn = 4; st3.clock = phs.clockForTurn(4);
+      const ended = phs.resolveAttack(st3, f3, () => 0.99);
+      const endedOk = ended && ended.type === 'strafe_ended'
+        && f3.status === 'returning' && f3.ordnanceUsed === true;
+      return after1 && saveOk && after2 && after3 && retargetOk && abortOk && endedOk
+        && phs.STRAFE_MAX_PASSES === 3;
+    })());
+  check('真珠湾監査2026-12-31: 掃射終了で帰還し混雑見込みは攻撃順と掃射継続を数える',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 3; st.clock = phs.clockForTurn(3);
+      const fighter = st.units.find((u) => u.wave === 1 && u.role === 'fighter');
+      fighter.status = 'approaching'; fighter.attackTurn = 3; fighter.targetId = 'wheeler';
+      // 掃射継続分は翌々ターンまで混雑見込みに入る
+      const dive = st.units.find((u) => u.wave === 1 && u.role === 'dive');
+      const continuation = phs.plannedCongestion(st, dive, 'wheeler', 5);
+      phs.resolveAttack(st, fighter, () => 0.99);
+      st.turn = 4; st.clock = phs.clockForTurn(4);
+      // 掃射中は時刻を遅らせられない（連続ターン）
+      const delay = phs.issueOrder(st, fighter.id, { targetId: 'wheeler', attackTurn: 11 });
+      const noDelay = delay.ok === true && fighter.attackTurn === 4;
+      phs.resolveAttack(st, fighter, () => 0.99);
+      st.turn = 5; st.clock = phs.clockForTurn(5);
+      const pass3 = phs.resolveAttack(st, fighter, () => 0.99);
+      const endedReturning = pass3 && pass3.strafePass === 3
+        && fighter.status === 'returning' && fighter.ordnanceUsed === true;
+      // 中止済み・帰還中の中隊は混雑見込みに数えない
+      const abortedNotCounted = phs.plannedCongestion(st, dive, 'wheeler', 5).sameTarget
+        === continuation.sameTarget - 1;
+      // 改竄セーブ: 現在ターンの混雑カウントと掃射報告の改竄を落とす
+      const saved = JSON.parse(JSON.stringify(st));
+      saved.attackCounts = { turn: saved.turn, total: 999, byTarget: { wheeler: 'x' } };
+      saved.log.push({ type: 'attack', unitId: fighter.id, targetId: 'wheeler',
+        strafePass: 99, retargetedFromId: 'nevada',
+        retargetedFromName: '改竄', retargetedFromStatus: '沈没' });
+      const tamperOk = phs.validateState(saved) === true
+        && saved.attackCounts === null
+        && !saved.log[saved.log.length - 1].strafePass
+        && saved.log[saved.log.length - 1].retargetedFromName === 'ネバダ';
+      return continuation.sameTarget >= 1 && noDelay && endedReturning
+        && abortedNotCounted && tamperOk;
     })());
   check('真珠湾監査: 甲標的警報が未来時刻でも攻撃開始で警報が成立し、即応度が逆転しない',
     (() => {
@@ -1719,7 +1892,12 @@ try {
       const torp = st.units.filter((u) => u.role === 'torpedo');
       torp.forEach((u) => phs.issueOrder(st, u.id, { targetId: 'oklahoma', attackTurn: 2 }));
       const res = phs.issueOrder(st, torp[0].id, { targetId: 'oklahoma', attackTurn: 2 });
-      return res.ok && res.congestion.sameTarget >= 5 && res.congestion.effect < 0.75;
+      const last = phs.issueOrder(st, torp[torp.length - 1].id,
+        { targetId: 'oklahoma', attackTurn: 2 });
+      // 効果率は攻撃順（先行中隊分）で出す。先頭は混雑を受けず末尾は下がる
+      return res.ok && res.congestion.sameTarget >= 5
+        && res.congestion.effect > last.congestion.effect
+        && last.congestion.effect < 0.75;
     })());
   check('真珠湾残課題: オパナ・ウォード警報分岐で一般警報が航空開始前に成立する',
     (() => {
@@ -1954,7 +2132,10 @@ try {
         && st.log.filter((e) => e.eventId === 'arizona_magazine').length === 1;
       const level2 = st.units.find((u) => u.wave === 1 && u.role === 'level' && u.id !== level.id);
       level2.status = 'approaching'; level2.attackTurn = 2; level2.targetId = 'arizona';
-      const noRefire = phs.resolveAttack(st, level2, () => 0.01) === null
+      const noRefireRes = phs.resolveAttack(st, level2, () => 0.01);
+      // 沈没したアリゾナへの攻撃は最寄り艦へ振り替わり、誘爆は再発火しない
+      const noRefire = noRefireRes && noRefireRes.retargetedFromId === 'arizona'
+        && noRefireRes.targetId !== 'arizona'
         && st.log.filter((e) => e.eventId === 'arizona_magazine').length === 1;
       const st2 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
       st2.turn = 14; st2.clock = phs.clockForTurn(14); st2.alertTurn = 2;

@@ -48,9 +48,10 @@
     { mother: '伊24', lat: 21.235, lon: -157.955, battery: 94, targetId: 'west_virginia' }
   ].map((x) => Object.freeze(x)));
 
-  // 5分ターン換算の正本。修理・兵装転換は「5分で直る」ことがないよう、
+  // 5分ターン換算の正本。修理は「5分で直る」ことがないよう、
   // 実時間（分）からターン数を導く。シナリオ内（135分）で完了しないものは
-  // そのまま完了しない（応急処置だけが効く）。
+  // そのまま完了しない（応急処置だけが効く）。兵装は史実配分で固定し
+  // 転換はできない（2026-12-31本人が決定）。
   const TIME_RULES = Object.freeze({
     turnMinutes: TURN_MINUTES,
     // 警報到達からの米軍即応度。史実は艦艇対空が2〜5分で一部開始、
@@ -65,8 +66,6 @@
     ]),
     fighterScrambleMinutes: 30, // 米戦闘機が少数介入し始める目安
     dispersalMinutes: 20, // 密集駐機が解け始める目安
-    // 兵装転換（分）。母艦甲板上での換装を想定し、進入後は変更不可。
-    loadoutChangeMinutes: Object.freeze({ torpedo: 45, level_ap: 45, level_bomb: 30, dive_bomb: 30, strafe: 0 }),
     // 修理（分）。小破でもシナリオ内には戻らない。滑走路の応急復旧だけ部分的に効く。
     repairMinutes: Object.freeze({ aircraftLight: 180, aircraftHeavy: 720, runwayEmergency: 60, shipDamageControl: 30 })
   });
@@ -242,6 +241,33 @@
     dive_bomb: Object.freeze({ name: '250kg爆弾（急降下）', targetKinds: Object.freeze(['mooring', 'airfield', 'facility']) }),
     strafe: Object.freeze({ name: '機銃掃射', targetKinds: Object.freeze(['mooring', 'airfield', 'facility']) })
   });
+  // 兵装は史実配分で固定（2026-12-31）。第2波以降の水平爆撃隊だけ
+  // 250kg爆弾で、それ以外は役割の初期兵装のまま転換できない。
+  function fixedLoadoutFor(wave, role) {
+    if (!ROLE_INFO[role]) return null;
+    return wave >= 2 && role === 'level' ? 'level_bomb' : ROLE_INFO[role].loadout;
+  }
+  // 波ごとの攻撃ウィンドウ（命令・掃射継続・セーブ検証で共通）
+  function attackWindow(wave) {
+    return wave === 1 ? [ATTACK_START_TURN, 11]
+      : wave === 2 ? [WAVE2_ENTRY_TURN, 24]
+        : [WAVE3_ENTRY_TURN + 1, WAVE3_END_TURN - 1];
+  }
+  // 撃沈済み目標の振り替え（2026-12-31）: 元の目標から1.0海里以内の、
+  // 固定兵装で狙える艦艇のうち最寄り5隻からランダムに選ぶ。
+  // 記録: docs/pearl-harbor-retarget-strafe-passes-implementation-2026-12-31.md
+  const RETARGET_MAX_DISTANCE_NM = 1.0;
+  const RETARGET_CANDIDATES = 5;
+  // 戦闘機隊の飛行場掃射は最大3回（連続ターン）。従来の1ターン完結は
+  // 滞空全体の効果・損失を圧縮した抽象だったため、分割にあたり1回あたりを
+  // 下げたうえで、効果は回ごとに逓減・損失は回ごとに逓増させる（同記録）。
+  // 既定配分300ラン較正: 平均394.5点・損失32.6機（変更前385.7点・27.9機。
+  // 差は振り替え攻撃の戦果と掃射反復の損失が主因）
+  const STRAFE_MAX_PASSES = 3;
+  const STRAFE_PASS_EFFECT = Object.freeze([0.75, 0.55, 0.38]);
+  const STRAFE_PASS_LOSS = Object.freeze([0.3, 0.45, 0.64]);
+  const strafePassesOf = (unit) => clamp(Math.floor(unit && unit.strafePasses) || 0,
+    0, STRAFE_MAX_PASSES);
 
   // 米基地航空隊（マップ内4飛行場＋マップ外3飛行場）。機数は戦力検証記録の名目値。
   // ホイーラー名目161機にはハレイワ・ベローズ派遣分が含まれるため分離して二重計上を避ける。
@@ -406,12 +432,11 @@
           side: 'JP', wave: group.wave, carrier: group.carrier, role: group.role,
           roleName: ROLE_INFO[group.role].name, aircraftKey: group.aircraftKey,
           aircraft: size, initialAircraft: size, flights: flightsOf(size),
-          damaged: 0, lost: 0, loadout: group.wave === 2 && group.role === 'level'
-            ? 'level_bomb' : ROLE_INFO[group.role].loadout,
+          damaged: 0, lost: 0, loadout: fixedLoadoutFor(group.wave, group.role),
           status: 'reserve', // reserve→approaching→attacking→returning→returned
           entryTurn: group.wave === 1 ? ORDER_DEADLINE_TURNS[1] : WAVE2_ENTRY_TURN,
           entryId, lat: entry.lat, lon: entry.lon,
-          targetId: null, attackTurn: null, ordnanceUsed: false, loiterTurns: 0
+          targetId: null, attackTurn: null, ordnanceUsed: false, loiterTurns: 0, strafePasses: 0
         };
         // 攻撃順序を分散させる（全中隊が同ターンに一斉解決しない）。
         // 第1波は07:55〜08:25頃、第2波は08:50〜09:35頃に攻撃が集中する。
@@ -530,17 +555,62 @@
     return Math.max(0.35, 1 / (1 + 0.14 * Math.max(0, sameTargetBefore)
       + 0.028 * Math.max(0, totalBefore - 6)));
   }
-  // 命令時点の混雑見込み（同じ攻撃ターン・同じ目標を予定する他中隊数）
+  // 命令時点の混雑見込み。実解決は中隊の並び順に attackCounts を
+  // 積むため、効果率は「この中隊より先に攻撃する他中隊」だけで出す
+  // （全他中隊が先行する最悪値だけを示すと先頭中隊まで過小表示になる。
+  // 監査2026-12-31）。制空隊の飛行場掃射は継続分（2〜3回目）も
+  // 予定攻撃として数え、中止・帰還・弾薬使用済みは数えない。
+  // 振り替えは攻撃時点の現場判断のため、計画目標のまま数える。
   function plannedCongestion(state, unit, targetId, attackTurn) {
-    const others = state.units.filter((u) => u.id !== unit.id
-      && u.attackTurn === attackTurn && u.targetId === targetId
-      && !['returned', 'lost'].includes(u.status));
-    const sameTurn = state.units.filter((u) => u.id !== unit.id
-      && u.attackTurn === attackTurn && !['returned', 'lost'].includes(u.status));
-    return {
-      sameTarget: others.length, sameTurn: sameTurn.length,
-      effect: congestionEffect(others.length, sameTurn.length)
+    const scheduledAt = (u) => {
+      if (u.ordnanceUsed || u.aircraft <= 0
+        || ['returned', 'lost', 'returning'].includes(u.status)) return false;
+      if (u.attackTurn === attackTurn) return true;
+      const field = u.role === 'fighter' && u.loadout === 'strafe'
+        ? findAirfield(state, u.targetId) : null;
+      if (!field || attackTurn < u.attackTurn) return false;
+      const done = u.status === 'attacking' ? strafePassesOf(u) : 0;
+      // 駐機が尽きていれば継続掃射は打ち切られ混雑に数えない
+      if (field.parked <= 0) return done === 0 && attackTurn === u.attackTurn;
+      const [, windowEnd] = attackWindow(u.wave);
+      return attackTurn <= Math.min(u.attackTurn + (STRAFE_MAX_PASSES - done) - 1,
+        windowEnd, state.endTurn || FULL_TURNS);
     };
+    const unitIndex = state.units.findIndex((u) => u.id === unit.id);
+    let sameTarget = 0; let sameTurn = 0;
+    let sameTargetBefore = 0; let totalBefore = 0;
+    state.units.forEach((u, i) => {
+      if (u.id === unit.id || !scheduledAt(u)) return;
+      sameTurn++;
+      if (u.targetId === targetId) sameTarget++;
+      if (unitIndex < 0 || i < unitIndex) {
+        totalBefore++;
+        if (u.targetId === targetId) sameTargetBefore++;
+      }
+    });
+    return {
+      sameTarget, sameTurn, sameTargetBefore, totalBefore,
+      effect: congestionEffect(sameTargetBefore, totalBefore)
+    };
+  }
+  // 振り替え候補（純粋関数。乱数を消費しない）。元の目標から距離順に、
+  // 固定兵装で狙える生存艦を1.0海里以内・最寄り5隻まで返す
+  function retargetCandidates(state, unit, origin) {
+    if (!state || !unit || !origin) return [];
+    const loadout = LOADOUTS[unit.loadout];
+    if (!loadout || !loadout.targetKinds.includes('mooring')) return [];
+    const map = mapData();
+    return state.ships
+      .filter((ship) => ship.id !== origin.id
+        && !['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)
+        && (unit.loadout !== 'torpedo' || ship.torpedoReachable))
+      .map((ship) => ({ ship,
+        distanceNm: map.distanceNm(origin.lat, origin.lon, ship.lat, ship.lon) }))
+      .filter((x) => x.distanceNm <= RETARGET_MAX_DISTANCE_NM)
+      .sort((a, b) => a.distanceNm - b.distanceNm
+        || (a.ship.id < b.ship.id ? -1 : 1))
+      .slice(0, RETARGET_CANDIDATES)
+      .map((x) => x.ship);
   }
   const minutesSinceAlert = (state) => (state.alertTurn == null || state.turn < state.alertTurn
     ? null : (state.turn - state.alertTurn) * TURN_MINUTES);
@@ -1015,37 +1085,41 @@
     }
   }
 
-  // 目標・兵装指定。進入前（reserve）だけ変更でき、兵装転換は所要ターンを
-  // 攻撃時刻へ上乗せする。第2波への雷撃兵装は史実どおり不可。
+  // 目標・攻撃時刻の指定。進入前（reserve）だけ変更できる。
+  // 兵装は史実配分で固定のため転換は受け付けない（2026-12-31）。
   function issueOrder(state, unitId, order) {
     if (!state || state.finished) return { ok: false, reason: '作戦は終了しています' };
     const unit = findUnit(state, unitId);
     if (!unit) return { ok: false, reason: '部隊が見つかりません' };
-    if (unit.status !== 'reserve') return { ok: false, reason: '進入後は目標・兵装を変更できません' };
+    // 飛行場掃射の途中（1〜2回実施後）だけは、進入後でも中止と目標変更を
+    // 受け付ける。掃射回数はリセットしない（2026-12-31）
+    const midStrafe = unit.status === 'attacking' && unit.role === 'fighter'
+      && !unit.ordnanceUsed && strafePassesOf(unit) >= 1
+      && strafePassesOf(unit) < STRAFE_MAX_PASSES;
+    if (unit.status !== 'reserve' && !midStrafe) {
+      return { ok: false, reason: '進入後は目標・攻撃時刻を変更できません（飛行場掃射中の中隊だけ中止・目標変更ができます）' };
+    }
     const orderDeadline = ORDER_DEADLINE_TURNS[unit.wave] || FULL_TURNS;
-    if (state.turn > orderDeadline) {
+    if (!midStrafe && state.turn > orderDeadline) {
       return { ok: false, reason: '攻撃計画の変更期限を過ぎています' };
     }
     const o = order || {};
-    const loadout = o.loadout || unit.loadout;
-    if (!LOADOUTS[loadout]) return { ok: false, reason: '不明な兵装です' };
-    if (unit.wave >= 2 && loadout === 'torpedo') {
-      return { ok: false, reason: '第2波以降に雷撃機はいません' };
+    const loadout = fixedLoadoutFor(unit.wave, unit.role);
+    if (o.loadout != null && o.loadout !== loadout) {
+      return { ok: false, reason: `兵装は史実配分（${LOADOUTS[loadout].name}）で固定されており、転換できません` };
     }
-    if (unit.role === 'fighter' && loadout !== 'strafe') {
-      return { ok: false, reason: '制空隊の兵装は機銃のみです' };
-    }
-    if (unit.role === 'dive' && loadout !== 'dive_bomb') {
-      return { ok: false, reason: '急降下爆撃隊の兵装は250kg爆弾です' };
-    }
-    if (unit.role === 'torpedo' && loadout !== 'torpedo' && loadout !== 'level_bomb') {
-      return { ok: false, reason: '雷撃隊は魚雷か水平爆撃へ転換できます' };
-    }
-    if (unit.wave >= 2 && loadout === 'level_ap') {
-      return { ok: false, reason: '第2波以降の水平爆撃隊の兵装は250kg爆弾です' };
-    }
-    if (unit.role === 'level' && !['level_ap', 'level_bomb'].includes(loadout)) {
-      return { ok: false, reason: '水平爆撃隊は徹甲爆弾か250kg爆弾です' };
+    if (o.abort === true) {
+      if (!midStrafe) return { ok: false, reason: '掃射を中止できるのは飛行場掃射中の中隊だけです' };
+      unit.status = 'returning';
+      unit.ordnanceUsed = true;
+      const entry = { type: 'strafe_aborted', turn: state.turn, clock: state.clock,
+        unitId: unit.id, targetId: unit.targetId, strafePasses: strafePassesOf(unit),
+        message: `第${unit.wave}波 ${unit.carrier} ${unit.roleName}は機銃掃射${strafePassesOf(unit)}回で中止し、帰還に入った` };
+      if (!Array.isArray(state.log)) state.log = [];
+      state.log.push(entry);
+      return { ok: true, unitId: unit.id, targetId: unit.targetId, loadout: unit.loadout,
+        attackTurn: unit.attackTurn, aborted: true,
+        congestion: plannedCongestion(state, unit, unit.targetId, unit.attackTurn) };
     }
     const targetId = o.targetId || unit.targetId;
     const found = targetOf(state, targetId);
@@ -1057,37 +1131,25 @@
       return { ok: false, reason: 'その施設は既に使用不能です' };
     }
     if (!LOADOUTS[loadout].targetKinds.includes(found.kind)) {
-      return { ok: false, reason: `${LOADOUTS[loadout].name}ではその目標を攻撃できません` };
+      return { ok: false, reason: `${LOADOUTS[loadout].name}ではその目標を攻撃できません。兵装は史実配分で固定のため、別の目標を選んでください` };
     }
     if (loadout === 'torpedo' && !found.target.torpedoReachable) {
-      return { ok: false, reason: 'その艦は入れ子・岸壁・乾ドックのため魚雷が届きません' };
+      return { ok: false, reason: 'その艦は入れ子・岸壁・乾ドックのため魚雷が届きません。雷撃隊の兵装は魚雷で固定のため、魚雷の届く艦を選んでください' };
     }
-    const changed = loadout !== unit.loadout;
-    const windowStart = unit.wave === 1 ? ATTACK_START_TURN
-      : unit.wave === 2 ? WAVE2_ENTRY_TURN : WAVE3_ENTRY_TURN + 1;
-    const windowEnd = unit.wave === 1 ? 11 : unit.wave === 2 ? 24 : WAVE3_END_TURN - 1;
+    const [windowStart, windowEnd] = attackWindow(unit.wave);
     unit.loadout = loadout;
+    delete unit.loadoutReadyTurn;
     unit.targetId = targetId;
-    if (Number.isFinite(o.attackTurn)) {
+    if (midStrafe) {
+      // 掃射は連続ターンで実施する。次の解決ターンへ固定し、
+      // 目標変更で掃射時刻を遅らせられない（監査2026-12-31）
+      unit.attackTurn = clamp(state.turn, windowStart, windowEnd);
+    } else if (Number.isFinite(o.attackTurn)) {
       unit.attackTurn = clamp(Math.floor(o.attackTurn), windowStart, windowEnd);
-    }
-    if (changed) {
-      // 転換所要時間は発令時刻（甲標的序盤を含む絶対分）から数える。
-      // 06:00発令の30分転換は航空開始前に終わり、07:45発令では攻撃が遅れる。
-      // 兵装を戻す再命令でも既存の準備完了時刻より前倒しできない。
-      const nowMinute = state.phase === 'midget'
-        ? MIDGET_START_MINUTE + (state.prologueTurn - 1) * TURN_MINUTES
-        : START_MINUTE + (state.turn - 1) * TURN_MINUTES;
-      const readyMinute = nowMinute + (TIME_RULES.loadoutChangeMinutes[loadout] || 0);
-      const readyTurn = 1 + Math.ceil((readyMinute - START_MINUTE) / TURN_MINUTES);
-      unit.loadoutReadyTurn = Math.max(unit.loadoutReadyTurn || windowStart, readyTurn);
-    }
-    if (unit.loadoutReadyTurn) {
-      unit.attackTurn = clamp(Math.max(unit.attackTurn, unit.loadoutReadyTurn), windowStart, windowEnd);
     }
     const congestion = plannedCongestion(state, unit, unit.targetId, unit.attackTurn);
     return { ok: true, unitId: unit.id, targetId: unit.targetId, loadout: unit.loadout,
-      attackTurn: unit.attackTurn, congestion };
+      attackTurn: unit.attackTurn, congestion, midStrafe };
   }
 
   // 第3波の発進決定（史実では南雲長官が実施しなかった選択肢）。
@@ -1129,12 +1191,12 @@
           aircraftKey: group.role === 'fighter' ? 'zero_21' : group.role === 'dive' ? 'val_11' : 'kate_12',
           aircraft: size, initialAircraft: size, flights: flightsOf(size),
           damaged: 0, lost: 0,
-          loadout: group.role === 'fighter' ? 'strafe' : group.role === 'dive' ? 'dive_bomb' : 'level_bomb',
+          loadout: fixedLoadoutFor(3, group.role),
           status: 'reserve', entryTurn: WAVE3_ENTRY_TURN, entryId: entry.id,
           lat: entry.lat, lon: entry.lon,
           targetId: group.targets[i % group.targets.length],
           attackTurn: WAVE3_ENTRY_TURN + 1 + (index % 4),
-          ordnanceUsed: false, loiterTurns: 0
+          ordnanceUsed: false, loiterTurns: 0, strafePasses: 0
         });
         created += size;
       });
@@ -1222,18 +1284,56 @@
   function resolveAttack(state, unit, rng) {
     if (!state || state.finished || state.phase !== 'air' || !unit
       || state.turn < unit.attackTurn) return null;
-    const found = targetOf(state, unit.targetId);
+    let found = targetOf(state, unit.targetId);
     if (!found || unit.ordnanceUsed || unit.aircraft <= 0) return null;
-    if (unit.status !== 'approaching') return null;
-    if (found.kind === 'mooring' && ['sunk', 'capsized', 'disabled', 'escaped'].includes(found.target.status)) {
-      unit.ordnanceUsed = true;
-      return null;
+    if (!['approaching', 'attacking'].includes(unit.status)) return null;
+    // 項目9＋振り替え（2026-12-31）: 攻撃時点で目標が戦闘不能なら、
+    // 最寄りの狙える艦艇へ振り替える。候補が無ければ従来どおり
+    // 攻撃せず帰還し、理由を戦況報告へ残す（弾薬は空費）
+    const deadShip = found.kind === 'mooring'
+      && ['sunk', 'capsized', 'disabled', 'escaped'].includes(found.target.status);
+    const deadFacility = found.kind === 'facility' && found.target.status === 'disabled';
+    let retargetedFrom = null;
+    if (deadShip || deadFacility) {
+      const statusLabel = deadFacility ? '使用不能'
+        : { sunk: '沈没', capsized: '転覆', disabled: '使用不能', escaped: '離脱済み' }[found.target.status];
+      const candidates = retargetCandidates(state, unit, found.target);
+      if (!candidates.length) {
+        unit.ordnanceUsed = true;
+        unit.status = unit.aircraft > 0 ? 'returning' : 'lost';
+        const entry = { type: 'target_already_disabled', turn: state.turn, clock: state.clock,
+          unitId: unit.id, targetId: unit.targetId,
+          message: `第${unit.wave}波 ${unit.carrier} ${unit.roleName}は、目標の${found.target.name}が既に${statusLabel}のため攻撃せず帰還した（弾薬は空費）` };
+        if (!Array.isArray(state.log)) state.log = [];
+        state.log.push(entry);
+        return entry;
+      }
+      // ゲーム乱数列を1回だけ消費して候補から選ぶ（表示・セーブでは消費しない）
+      const picked = candidates[Math.min(candidates.length - 1,
+        Math.floor(rng() * candidates.length))];
+      retargetedFrom = { id: found.target.id, name: found.target.name,
+        status: found.target.status, statusLabel };
+      unit.targetId = picked.id;
+      found = { kind: 'mooring', target: picked };
     }
-    if (found.kind === 'facility' && found.target.status === 'disabled') {
+    // 戦闘機隊の飛行場掃射は最大3回。2回目以降に駐機が尽きていれば
+    // 空費の反復をせず打ち切って帰還する
+    const isStrafePass = unit.role === 'fighter' && unit.loadout === 'strafe'
+      && found.kind === 'airfield';
+    const strafePass = isStrafePass ? strafePassesOf(unit) + 1 : 0;
+    if (isStrafePass && strafePass > STRAFE_MAX_PASSES) return null;
+    if (isStrafePass && strafePass > 1 && found.target.parked <= 0) {
       unit.ordnanceUsed = true;
-      return null;
+      unit.status = 'returning';
+      const entry = { type: 'strafe_ended', turn: state.turn, clock: state.clock,
+        unitId: unit.id, targetId: unit.targetId, strafePasses: strafePassesOf(unit),
+        message: `第${unit.wave}波 ${unit.carrier} ${unit.roleName}は、${found.target.name}の駐機が尽きたため機銃掃射${strafePassesOf(unit)}回で打ち切って帰還した` };
+      if (!Array.isArray(state.log)) state.log = [];
+      state.log.push(entry);
+      return entry;
     }
-    // 同時攻撃の混雑（同ターン・同目標への集中で効果逓減・損失微増）
+    // 同時攻撃の混雑（同ターン・同目標への集中で効果逓減・損失微増）。
+    // 振り替え時は振り替え先の艦で数え、元の目標では数えない（二重計上防止）
     if (!state.attackCounts || state.attackCounts.turn !== state.turn) {
       state.attackCounts = { turn: state.turn, total: 0, byTarget: {} };
     }
@@ -1248,6 +1348,15 @@
       loadout: unit.loadout, aircraft: unit.aircraft, hits: 0, destroyed: 0,
       japaneseLost: 0, japaneseDamaged: 0, congestion: Math.round(congestion * 100) / 100
     };
+    if (retargetedFrom) {
+      result.retargetedFromId = retargetedFrom.id;
+      result.retargetedFromName = retargetedFrom.name;
+      result.retargetedFromStatus = retargetedFrom.statusLabel;
+    }
+    if (isStrafePass) {
+      result.strafePass = strafePass;
+      result.strafeMaxPasses = STRAFE_MAX_PASSES;
+    }
     if (state.alertTurn == null || state.alertTurn > state.turn) state.alertTurn = state.turn;
     const shipAaFactor = found.kind === 'mooring'
       ? (found.target.status === 'grounded' ? 0.5 : found.target.status === 'disabled' ? 0.4 : 1) : 1;
@@ -1272,8 +1381,10 @@
     // 08:00前対空不可: 警戒態勢でない間は対空射撃による撃墜・損傷なし
     const silenced = aaSilenced(state);
     result.aaSilenced = silenced;
+    // 掃射の反復は低空で同じ飛行場へ入り直すため、回ごとに損失が増える
+    const strafeLossFactor = isStrafePass ? STRAFE_PASS_LOSS[strafePass - 1] : 1;
     const lossP = silenced ? 0 : clamp((0.018 + ready.aaFactor * 0.12) * targetAa * roleExposure
-      * interceptorFactor * congestionLoss * governorFactor, 0, 0.35);
+      * interceptorFactor * congestionLoss * governorFactor * strafeLossFactor, 0, 0.35);
     const damageP = silenced ? 0 : clamp(lossP * 2.4, 0, 0.45);
     for (let i = 0; i < unit.aircraft; i++) {
       const roll = rng();
@@ -1349,8 +1460,10 @@
     } else {
       const field = found.target;
       const dense = field.denseParking ? 1.7 : 1;
-      const perAircraft = unit.loadout === 'strafe' ? 0.62
-        : unit.loadout === 'dive_bomb' ? 0.85 : 0.75;
+      // 掃射は回ごとに効果が逓減する（煙・残骸・分散で狙える駐機が減る）
+      const perAircraft = (unit.loadout === 'strafe' ? 0.62
+        : unit.loadout === 'dive_bomb' ? 0.85 : 0.75)
+        * (isStrafePass ? STRAFE_PASS_EFFECT[strafePass - 1] : 1);
       for (let i = 0; i < attackers; i++) {
         // 駐機が減るほど1機あたりの戦果は逓減する（飽和攻撃の空費）
         const saturation = field.initialParked > 0
@@ -1374,7 +1487,30 @@
     // 小隊表示へ損害を配分する（先頭小隊から減らす決定的配分）。
     let rest = unit.aircraft;
     unit.flights = unit.flights.map((f) => { const v = Math.min(f, rest); rest -= v; return v; });
-    unit.ordnanceUsed = true;
+    if (isStrafePass) {
+      unit.strafePasses = strafePass;
+      const [, windowEnd] = attackWindow(unit.wave);
+      const continues = strafePass < STRAFE_MAX_PASSES && unit.aircraft > 0
+        && found.target.parked > 0 && state.turn + 1 <= windowEnd
+        && state.turn + 1 <= (state.endTurn || FULL_TURNS);
+      if (continues) {
+        // 次ターンも同じ飛行場を掃射する。弾薬は使い切っていない扱い
+        unit.status = 'attacking';
+        unit.attackTurn = state.turn + 1;
+        unit.ordnanceUsed = false;
+        result.strafeContinues = true;
+      } else {
+        unit.ordnanceUsed = true;
+        // 掃射終了後は attacking に残さず帰還へ落とす（残すと次ターンに
+        // 空解決してから帰還し、セーブ往復とも状態が食い違う。監査2026-12-31）
+        unit.status = unit.aircraft > 0 ? 'returning' : 'lost';
+        result.strafeEnded = found.target.parked <= 0 && strafePass < STRAFE_MAX_PASSES
+          ? 'no_targets' : 'completed';
+      }
+    } else {
+      unit.ordnanceUsed = true;
+      unit.status = unit.aircraft > 0 ? 'returning' : 'lost';
+    }
     state.stats.japaneseLost += result.japaneseLost;
     state.stats.japaneseDamaged += result.japaneseDamaged;
     state.log.push(result);
@@ -1612,7 +1748,7 @@
     // 進入と攻撃
     for (const unit of state.units) {
       if (unit.status === 'reserve' && state.turn >= unit.entryTurn) unit.status = 'approaching';
-      if (unit.status === 'approaching') {
+      if (['approaching', 'attacking'].includes(unit.status)) {
         const found = targetOf(state, unit.targetId);
         // 攻撃ターンの直前まで進入アンカー付近で保持し、目標上空で無防備に滞空しない。
         if (found && state.turn >= unit.attackTurn - 1) {
@@ -1624,8 +1760,12 @@
           state.alertTurn = state.turn;
         }
         if (state.turn >= unit.attackTurn) {
-          resolveAttack(state, unit, random);
-          unit.status = unit.aircraft > 0 ? 'returning' : 'lost';
+          const attackResult = resolveAttack(state, unit, random);
+          // 掃射継続中（attacking）は帰還させない。解決できなかった場合や
+          // 全機損失の場合は通常どおり帰還・喪失へ落とす
+          if (!attackResult || unit.status !== 'attacking' || unit.aircraft <= 0) {
+            unit.status = unit.aircraft > 0 ? 'returning' : 'lost';
+          }
         }
       } else if (unit.status === 'returning') {
         const exit = map.ENTRY_POINTS.find((e) => e.id === 'jp_north_exit');
@@ -1716,7 +1856,7 @@
       // clockForTurn(28)は第3波進入13:00のため、通常終了10:00と区別する
       state.clock = endTurn >= WAVE3_ENTRY_TURN ? '13:30' : '10:00';
       state.units.forEach((u) => {
-        if (u.status === 'returning' || u.status === 'approaching') u.status = 'returned';
+        if (['returning', 'approaching', 'attacking'].includes(u.status)) u.status = 'returned';
       });
       // 第3波未実施時は、知事の緊急事態宣言（史実11:15頃）を
       // 終了後のエピローグとして戦況報告へ残す（戦闘効果なし）
@@ -2003,9 +2143,32 @@
       if (state.thirdWaveLaunched) state.thirdWaveDecided = true;
       if (state.phase === 'midget') state.turn = 1;
       state.endTurn = state.thirdWaveLaunched ? WAVE3_END_TURN : FULL_TURNS;
-      if (!state.attackCounts || typeof state.attackCounts !== 'object'
-        || !state.attackCounts.byTarget) state.attackCounts = null;
       state.turn = clamp(Math.floor(state.turn) || 1, 1, state.endTurn);
+      // 混雑カウントは解決済みターンの記録だけを残す。現在・未来ターンの
+      // 改竄値や文字列が残ると混雑が NaN・下限張り付きになる（監査2026-12-31）
+      {
+        const ac = state.attackCounts;
+        const byTarget = ac && ac.byTarget && typeof ac.byTarget === 'object'
+          && !Array.isArray(ac.byTarget) ? ac.byTarget : null;
+        if (!ac || typeof ac !== 'object' || Array.isArray(ac) || !byTarget
+          || !Number.isFinite(ac.turn) || Math.floor(ac.turn) >= state.turn
+          || !Number.isFinite(ac.total)) {
+          state.attackCounts = null;
+        } else {
+          const knownTargets = new Set([...template.ships.map((x) => x.id),
+            ...template.airfields.map((x) => x.id),
+            ...template.facilities.map((x) => x.id)]);
+          const clean = {};
+          for (const [id, v] of Object.entries(byTarget)) {
+            if (knownTargets.has(id) && Number.isFinite(v) && v > 0) {
+              clean[id] = clamp(Math.floor(v), 0, state.units.length);
+            }
+          }
+          state.attackCounts = { turn: Math.floor(ac.turn),
+            total: clamp(Math.floor(ac.total), 0, state.units.length),
+            byTarget: clean };
+        }
+      }
       state.prologueTurn = clamp(Math.floor(state.prologueTurn) || 1, 1, MIDGET_TURNS + 1);
       // 独自イベントの発火済み記録。旧セーブ（eventsなし）だけでなく、
       // 改竄・破損で空・欠落・falsy・未来イベント先行になっていても、
@@ -2187,6 +2350,39 @@
       }
       if (!Array.isArray(state.log)) state.log = [];
       state.log = state.log.filter((e) => e && typeof e === 'object');
+      // 振り替え・掃射の報告フィールドを正規化する（改竄セーブで
+      // 掃射99回目や任意の目標名が表示されないよう。監査2026-12-31）
+      {
+        const targetNameById = new Map([...template.ships, ...template.facilities]
+          .map((x) => [x.id, x.name]));
+        const messagePatterns = {
+          target_already_disabled: /^第[123]波 .+は、目標の.+が既に(沈没|転覆|使用不能|離脱済み)のため攻撃せず帰還した（弾薬は空費）$/,
+          strafe_ended: /^第[123]波 .+は、.+の駐機が尽きたため機銃掃射[123]回で打ち切って帰還した$/,
+          strafe_aborted: /^第[123]波 .+は機銃掃射[123]回で中止し、帰還に入った$/
+        };
+        state.log = state.log.filter((e) => {
+          const pattern = messagePatterns[e.type];
+          if (pattern && (typeof e.message !== 'string' || e.message.length > 240
+            || !pattern.test(e.message))) return false;
+          if (e.strafePass != null) {
+            const pass = Math.floor(e.strafePass);
+            if (pass >= 1 && pass <= STRAFE_MAX_PASSES) {
+              e.strafePass = pass; e.strafeMaxPasses = STRAFE_MAX_PASSES;
+            } else { delete e.strafePass; delete e.strafeMaxPasses; }
+          }
+          if (e.strafePasses != null) e.strafePasses = strafePassesOf(e);
+          if (e.retargetedFromId != null) {
+            if (targetNameById.has(e.retargetedFromId)
+              && ['沈没', '転覆', '使用不能', '離脱済み'].includes(e.retargetedFromStatus)) {
+              e.retargetedFromName = targetNameById.get(e.retargetedFromId);
+            } else {
+              delete e.retargetedFromId; delete e.retargetedFromName;
+              delete e.retargetedFromStatus;
+            }
+          }
+          return true;
+        });
+      }
       // 信号・被害イベントのログは上限切り捨てから守る（改竄重複で
       // 本物が押し出されるのを防ぐ）
       if (state.log.length > 300) {
@@ -2303,14 +2499,27 @@
         if (![1, 2, 3].includes(unit.wave) || !ROLE_INFO[unit.role]) return false;
         if (!LOADOUTS[unit.loadout] || !unitStatus.includes(unit.status)) return false;
         if (!targetOf(state, unit.targetId)) return false;
+        // 兵装固定（2026-12-31）: 転換済みの旧セーブは史実配分へ寄せる。
+        // 固定兵装で狙えない目標（雷撃隊→飛行場等）は既定目標へ戻し、
+        // セーブを壊さない。攻撃時刻は転換で遅れた分も含めそのまま保つ
+        unit.loadout = fixedLoadoutFor(unit.wave, unit.role);
+        delete unit.loadoutReadyTurn;
+        {
+          const found = targetOf(state, unit.targetId);
+          const incompatible = !LOADOUTS[unit.loadout].targetKinds.includes(found.kind)
+            || (unit.loadout === 'torpedo' && !found.target.torpedoReachable);
+          if (incompatible) {
+            unit.targetId = tu ? tu.targetId
+              : unit.role === 'torpedo' ? 'oklahoma'
+                : unit.role === 'level' && unit.wave === 1 ? 'arizona' : 'hickam';
+          }
+        }
         unit.aircraft = clamp(Math.floor(unit.aircraft), 0, unit.initialAircraft || 9);
         unit.damaged = clamp(Math.floor(unit.damaged), 0, 99);
         unit.lost = clamp(Math.floor(unit.lost), 0, 99);
         // 波別攻撃ウィンドウと進入ターンへ寄せる（改竄セーブで第2波が
         // 第1ターンに攻撃する等の局面不整合を防ぐ。監査2026-12-30）
-        const window = unit.wave === 1 ? [ATTACK_START_TURN, 11]
-          : unit.wave === 2 ? [WAVE2_ENTRY_TURN, 24]
-            : [WAVE3_ENTRY_TURN + 1, WAVE3_END_TURN - 1];
+        const window = attackWindow(unit.wave);
         unit.attackTurn = clamp(Math.floor(unit.attackTurn) || window[0],
           window[0], window[1]);
         unit.entryTurn = unit.wave === 1 ? ORDER_DEADLINE_TURNS[1]
@@ -2323,6 +2532,26 @@
         if (unit.wave === 1 && state.phase === 'air'
           && state.turn < ATTACK_START_TURN && unit.status === 'approaching'
           && !unit.ordnanceUsed) unit.status = 'reserve';
+        // 掃射回数（2026-12-31）: 旧セーブは0、改竄値は0〜3へ寄せる。
+        // 状態と矛盾する掃射中は帰還側へ正規化し、回数を壊さない
+        unit.strafePasses = unit.role === 'fighter' ? strafePassesOf(unit) : 0;
+        if (['reserve', 'approaching'].includes(unit.status)) unit.strafePasses = 0;
+        if (unit.status === 'attacking' && state.phase !== 'air') {
+          // 航空フェーズ前に掃射中はあり得ない（改竄セーブ）
+          unit.status = 'reserve'; unit.strafePasses = 0; unit.ordnanceUsed = false;
+        }
+        if (unit.status === 'attacking'
+          && (unit.role !== 'fighter' || unit.ordnanceUsed
+            || unit.strafePasses < 1 || unit.strafePasses >= STRAFE_MAX_PASSES
+            || unit.aircraft <= 0 || state.turn > window[1])) {
+          unit.status = unit.aircraft > 0 ? 'returning' : 'lost';
+          unit.ordnanceUsed = true;
+        }
+        if (unit.status === 'attacking') {
+          // 掃射継続中は次の解決ターン（現在ターン）が攻撃ターン。
+          // 過去・未来へずれた改竄値は連続ターンへ寄せる（監査2026-12-31）
+          unit.attackTurn = clamp(state.turn, window[0], window[1]);
+        }
         unit.lat = clamp(unit.lat, 20, 23); unit.lon = clamp(unit.lon, -160, -156);
         if (!Array.isArray(unit.flights)) unit.flights = flightsOf(unit.aircraft);
       }
@@ -2482,7 +2711,7 @@
     TURN_MINUTES, FULL_TURNS, ATTACK_START_TURN, WAVE2_ENTRY_TURN,
     WAVE3_DECISION_START_TURN, WAVE3_DECISION_END_TURN, WAVE3_ENTRY_TURN, WAVE3_END_TURN,
     MIDGET_TURNS, MIDGET_START_MINUTE, MIDGET_STANCES, MIDGET_ORDER, MIDGET_TARGET_IDS,
-    TIME_RULES, JAPANESE_ORDER, ROLE_INFO, LOADOUTS, US_AIRFIELD_FORCES, FACILITY_PROFILE,
+    TIME_RULES, JAPANESE_ORDER, ROLE_INFO, LOADOUTS, fixedLoadoutFor, US_AIRFIELD_FORCES, FACILITY_PROFILE,
     SIGNAL_EVENTS, KGMB_ACCURACY_FACTOR, GOVERNOR_AA_FACTOR, fireSignalEvent, fireDueSignalEvents,
     AA_SILENCE_END_TURN, ORDER_DEADLINE_TURNS, ARRIVAL_EVENT_TURNS, aaSilenced,
     resolveB17Arrival, resolveSbdGroup, checkHaleiwaScramble, checkMonaghanRam,
@@ -2492,7 +2721,9 @@
     NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive, oilFireActive,
     OIL_FIRE_DAMAGE_CAP, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
-    congestionEffect, plannedCongestion,
+    congestionEffect, plannedCongestion, attackWindow,
+    RETARGET_MAX_DISTANCE_NM, RETARGET_CANDIDATES, retargetCandidates,
+    STRAFE_MAX_PASSES, STRAFE_PASS_EFFECT, STRAFE_PASS_LOSS, strafePassesOf,
     splitSquadrons, createState, issueOrder, issueMidgetOrder, orderSortie, decideThirdWave, resolveAttack,
     advanceTurn, readiness, minutesSinceAlert, summary, judge, JUDGE_THRESHOLDS, validateState,
     thirdWaveBriefing, eventTimeline

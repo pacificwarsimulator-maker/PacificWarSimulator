@@ -355,11 +355,31 @@ module.exports = async (ctx) => {
     stanceSel.onchange();
     check('UI真珠湾: 甲標的の航行姿勢を指定できる',
       phUi.getState().midgets[0].stance === 'cautious');
-    // 中隊選択→目標・兵装・攻撃時刻の命令確定
+    // 中隊選択→目標・攻撃時刻の命令確定（兵装は史実配分で固定）
     const unitBtn = document.querySelectorAll('[data-ph-unit]')[0];
     unitBtn.click();
+    check('UI真珠湾項目7: 目標セレクトが分類され粗い状態が併記され兵装セレクトがない',
+      !$('ph-order-loadout')
+      && $('ph-unit-detail').innerHTML.includes('<optgroup label="戦艦">')
+      && $('ph-unit-detail').innerHTML.includes('<optgroup label="巡洋艦">')
+      && $('ph-unit-detail').innerHTML.includes('<optgroup label="駆逐艦">')
+      && $('ph-unit-detail').innerHTML.includes('<optgroup label="その他艦艇">')
+      && $('ph-unit-detail').innerHTML.includes('<optgroup label="飛行場">')
+      && $('ph-unit-detail').innerHTML.includes('<optgroup label="施設">')
+      && $('ph-unit-detail').innerHTML.includes('無傷')
+      && !/損傷\d/.test($('ph-unit-detail').innerHTML)
+      && $('ph-unit-detail').innerHTML.includes('史実配分で固定'));
+    check('UI真珠湾項目8残り: 混雑プレビューが確定前に表示され変更で更新される',
+      $('ph-order-congestion').textContent.includes('混雑見込み')
+      && $('ph-order-congestion').textContent.includes('%')
+      && (() => {
+        const before = $('ph-order-congestion').textContent;
+        $('ph-order-target').value = 'nevada';
+        $('ph-order-target').onchange();
+        return $('ph-order-congestion').textContent.includes('混雑見込み')
+          && $('ph-order-congestion').textContent !== before;
+      })(), `${$('ph-order-target')?.value} / ${$('ph-order-turn')?.value} / ${$('ph-order-congestion')?.textContent}`);
     $('ph-order-target').value = 'maryland';
-    $('ph-order-loadout').value = 'level_ap';
     $('ph-order-apply').click();
     check('UI真珠湾: 中隊の目標指定が命令として確定する',
       phUi.getState().units[0].targetId === 'maryland'
@@ -374,6 +394,25 @@ module.exports = async (ctx) => {
     // 初期表示のままなら航空フェーズの初期表示（1.45倍）へ自動で切り替わる
     check('UI真珠湾: フェーズ移行で初期表示が航空1.45倍（B案）へ切り替わる',
       phUi.getView()?.scale === 1.45 && phUi.getView()?.initialPhase === 'air');
+    // 掃射複数回: 第1波制空隊の1回目掃射後、中隊詳細から中止できる
+    $('ph-advance').click(); await tick();
+    $('ph-advance').click(); await tick();
+    $('ph-advance').click(); await tick();
+    const strafeFighter = phUi.getState().units
+      .find((u) => u.wave === 1 && u.role === 'fighter');
+    const fighterBtn = document.querySelectorAll('[data-ph-unit]')
+      .find((b) => b.dataset.phUnit === strafeFighter.id);
+    if (fighterBtn) fighterBtn.click();
+    check('UI真珠湾掃射複数回: 掃射中の中隊詳細に回数と中止ボタンが出て中止できる',
+      strafeFighter.status === 'attacking' && strafeFighter.strafePasses === 1
+      && Boolean($('ph-order-abort'))
+      && $('ph-unit-detail').innerHTML.includes('機銃掃射 1/3回実施済み')
+      && (() => {
+        $('ph-order-abort').click();
+        return strafeFighter.status === 'returning'
+          && $('ph-notice').textContent.includes('中止');
+      })(),
+      `${strafeFighter.status}/${strafeFighter.strafePasses}`);
     $('ph-advance-milestone').click();
     await tick();
     $('ph-advance-milestone').click();
