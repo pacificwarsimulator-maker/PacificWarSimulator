@@ -2819,7 +2819,7 @@ try {
     const dupSave = JSON.parse(JSON.stringify(phs.createState({ seed: 9 })));
     dupSave.ships[1] = { ...dupSave.ships[0] };
     return texts.includes('P E A R L   H A R B O R')
-      && texts.includes('オアフ島・真珠湾') && texts.includes('小型艦・補助艦')
+      && texts.includes('オアフ島・真珠湾') && texts.includes('小型・補助艦')
       && airLabels.some((l) => l.kind === 'feature' && ['west_loch', 'middle_loch', 'east_loch', 'southeast_loch'].includes(l.id))
       && migrated && phs.validateState(dupSave) === false;
   })());
@@ -2952,7 +2952,7 @@ try {
         { selectedId: m.id, labelObstacles: chips })) > 0) sweepBad++;
     }
     return channelLand === 0 && (!hit || hit.id !== dd.id)
-      && texts.includes('航路・鉄道・機影は模式')
+      && !texts.includes('航路・鉄道・機影は模式') // 項目12で注記はwikiへ
       && midgetOverlaps <= 1 && sweepBad <= 2;
   })());
   // ディテールアップ5d回帰（2026-12-30）: 時刻の光・粗い煙/油膜・
@@ -3064,8 +3064,10 @@ try {
         const size = parseFloat(e.font) || 11;
         return e.x + e.t.length * size <= legendRect.x + legendRect.w;
       });
-    const legendOk = battle.texts.includes('煙・砲火・水柱は演出')
-      && battle.texts.includes('航路・鉄道・機影は模式') && legendFit;
+    // 項目12: 判読できない注記2行は凡例から外しwikiへ寄せた
+    const legendOk = !battle.texts.includes('煙・砲火・水柱は演出')
+      && !battle.texts.includes('航路・鉄道・機影は模式') && legendFit
+      && legendRect.w === 78 && legendRect.h === 66;
     // ネバダ出港時は煙・油膜が現在位置へ付く（係留位置に残らない）
     const nevadaMoved = drawTexts({
       shipStates: { nevada: { smoke: 2, oil: 2, flame: 1,
@@ -3096,7 +3098,10 @@ try {
     const capOk = scales.join(',') === '1,0.55,1,1,1,0.55,1'
       && ph.smokeLengthScales([3, 3, 3, 3, 3], false)
         .every((v) => v === 1)
-      && ph.smokeLengthScales(null, true).length === 0;
+      && ph.smokeLengthScales(null, true).length === 0
+      // 項目12: 初期表示域は全長3本・残り45%
+      && ph.smokeLengthScales([3, 3, 3, 3, 3], true, 3, 0.45)
+        .join(',') === '1,1,1,0.45,0.45';
     // 大爆発: 発火clockから0〜5分だけ。次ターン以降・旧セーブ・
     // 改竄値では出ない
     const boom = (events, minute) => ph.coarseExplosionStates(events, minute);

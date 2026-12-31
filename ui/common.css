@@ -79,7 +79,7 @@ canvas:active { cursor: grabbing; }
 .quick-jump-select { background: #0f263d; border: 1px solid #356d9c; color: #e2f2ff; border-radius: 4px; padding: 1px 4px; font-size: 10px; max-width: 138px; }
 .box { overflow-wrap: break-word; background: rgba(6, 16, 28, 0.84); border: 1px solid #1e4366; border-radius: 5px; padding: 5px 7px; margin-bottom: 5px; font-size: 10.5px; line-height: 1.4; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.chip { max-width: 100%; background: #102a44; border: 1px solid #2b5b84; color: #d5ebff; border-radius: 4px; padding: 6px 8px; font-size: 11px; min-height: 32px; font-weight: bold; cursor: pointer; touch-action: manipulation; }
+.chip { max-width: 100%; background: #102a44; border: 1px solid #2b5b84; color: #d5ebff; border-radius: 4px; padding: 6px 8px; font-size: 11px; min-height: 36px; font-weight: bold; cursor: pointer; touch-action: manipulation; }
 .chip.active { background: #1d4b75; border-color: #ffd166; color: #fff3c4; }
 .chip.warn { background: #4a1618; border-color: #ff4d4f; color: #ffccc7; }
 .chip.ok { background: #154534; border-color: #52c41a; color: #d9f7be; }
@@ -562,22 +562,33 @@ canvas:active { cursor: grabbing; }
 #pearl-harbor-screen { overflow: hidden; }
 /* ヘッダー1行化＋通知統合（UI改善項目5）。横画面では高さ40pxに固定し、
    通知バー行を廃止して地図の高さを稼ぐ。狭い縦画面では折り返しに戻す */
-.ph-header { flex: 0 0 40px; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: 3px calc(8px + env(safe-area-inset-right)) 3px calc(8px + env(safe-area-inset-left)); background: #0b1d30; border-bottom: 1px solid #254e73; overflow: hidden; white-space: nowrap; }
+.ph-header { flex: 0 0 calc(40px + env(safe-area-inset-top)); display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; padding: calc(2px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 2px calc(8px + env(safe-area-inset-left)); background: #0b1d30; border-bottom: 1px solid #254e73; overflow: hidden; white-space: nowrap; }
 .ph-header > div { flex: 0 0 auto; }
 .ph-title { font-weight: bold; font-size: 14px; color: #ffe58f; }
 .ph-phase { font-weight: bold; color: #7dd3fc; }
 .ph-readiness { color: #a8c7e4; }
 .ph-score { color: #ffd166; font-weight: bold; }
 .ph-deadline { color: #fbbf24; font-size: 11px; }
-.ph-header .ph-notice { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; background: #451a03; color: #fed7aa; border-radius: 4px; padding: 3px 6px; }
+.ph-header .ph-notice { flex: 1 1 auto; min-width: 0; min-height: 34px; box-sizing: border-box; display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; background: #451a03; color: #fed7aa; border-radius: 4px; padding: 3px 6px; }
 /* 通知を押すとヘッダー2行目へ全文を折り返す（横スマホでは省略表示が
    約14〜22文字しかなく、titleのホバーもタッチで読めない。監査2026-12-31） */
 .ph-header .ph-notice { cursor: pointer; }
 #pearl-harbor-screen.ph-notice-expanded .ph-header { flex: 0 0 auto; flex-wrap: wrap; }
-#pearl-harbor-screen.ph-notice-expanded .ph-notice { order: 10; flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.5; }
+#pearl-harbor-screen.ph-notice-expanded .ph-notice { order: 10; flex: 1 1 100%; display: block; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.5; }
 /* ズーム限界では＋/−を薄くして押せないことを見た目でも示す（項目11監査） */
 #ph-zoom-in:disabled, #ph-zoom-out:disabled { opacity: 0.45; cursor: default; }
-.ph-header button { flex: 0 0 auto; height: 32px; padding: 0 8px; border-radius: 5px; font-size: 11px; cursor: pointer; }
+/* タップ領域の底上げ＋セーフエリア残り（UI改善項目13）。
+   インラインheightよりmin-heightが勝つが、インラインmin-heightには
+   負けるため命令欄は36pxを直書きする。例外値は詳細度を上げて効かせる
+   （監査2026-12-31）。ヘッダーボタンは高さ40pxの制約内で34px */
+#pearl-harbor-screen button, #pearl-harbor-screen select { min-height: 36px; }
+#pearl-harbor-screen .ph-header button { min-height: 34px; }
+#pearl-harbor-screen .ph-event-banner-head button { min-height: 40px; }
+#pearl-harbor-screen #ph-panel-toggle { min-height: 38px; }
+.ph-zoom-row { position: absolute; right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 4px; align-items: center; max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+.ph-zoom-row button { min-width: 36px; }
+#ph-zoom-scale { min-height: 36px; line-height: 36px !important; }
+.ph-header button { flex: 0 0 auto; height: 34px; min-height: 34px; padding: 0 8px; border-radius: 5px; font-size: 11px; cursor: pointer; }
 .ph-header .ph-btn-primary { background: #b45309; color: #fff; border: 1px solid #f59e0b; font-weight: bold; }
 .ph-header .ph-btn { background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; }
 .ph-header button:disabled { opacity: 0.55; cursor: default; }
@@ -587,27 +598,27 @@ canvas:active { cursor: grabbing; }
   .ph-title, .ph-readiness, .ph-score { display: none; }
 }
 @media (max-width: 760px) {
-  .ph-header { gap: 4px; padding: 3px 6px; }
+  .ph-header { gap: 4px; padding: calc(2px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 2px calc(6px + env(safe-area-inset-left)); }
   .ph-header button { padding: 0 6px; }
 }
 .ph-body { flex: 1 1 auto; display: flex; flex-wrap: nowrap; min-height: 0; overflow: hidden; position: relative; }
 .ph-map-wrap { flex: 1 1 0; min-width: 0; min-height: 0; max-height: 100%; position: relative; overflow: hidden; }
-.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 44px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 8px; display: flex; flex-direction: column; }
+.ph-aside { flex: 0 1 360px; width: min(360px, 44vw); min-width: min(290px, 44vw); min-height: 0; max-height: 100%; overflow-y: auto; background: #0a1929; border-left: 1px solid #254e73; padding: 48px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 8px; display: flex; flex-direction: column; }
 .ph-aside > div { flex: 0 0 auto; }
 /* 右パネル開閉（UI改善項目5）。開時はパネル上部に重ね、閉時は右端44pxの
    縦ボタンだけを残して地図をほぼ全幅にする */
-#ph-panel-toggle { position: absolute; top: 8px; right: calc(8px + env(safe-area-inset-right)); z-index: 5; height: 34px; padding: 0 10px; border-radius: 5px; background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; cursor: pointer; font-size: 11px; }
+#ph-panel-toggle { position: absolute; top: 8px; right: calc(8px + env(safe-area-inset-right)); z-index: 5; height: 38px; min-height: 38px; padding: 0 10px; border-radius: 5px; background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; cursor: pointer; font-size: 11px; }
 .ph-panel-closed .ph-aside { display: none; }
 /* 独自イベント（信号・通信）のバナー。地図左下・縮尺表示の上に出し、
    ヘッダーと右パネル（核心操作）は覆わない。横スマホでも地図幅内に収める */
-.ph-event-banner { position: absolute; left: calc(8px + env(safe-area-inset-left)); bottom: 48px; z-index: 4; width: min(380px, calc(100% - 16px - env(safe-area-inset-left))); max-height: calc(100% - 96px); overflow-y: auto; box-sizing: border-box; background: rgba(28, 18, 6, 0.94); border: 1px solid #f59e0b; border-radius: 6px; padding: 6px 8px; color: #e8f4ff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+.ph-event-banner { position: absolute; left: calc(8px + env(safe-area-inset-left)); bottom: calc(52px + env(safe-area-inset-bottom)); z-index: 4; width: min(380px, calc(100% - 16px - env(safe-area-inset-left))); max-height: calc(100% - 96px); overflow-y: auto; box-sizing: border-box; background: rgba(28, 18, 6, 0.94); border: 1px solid #f59e0b; border-radius: 6px; padding: 6px 8px; color: #e8f4ff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
 .ph-event-banner-head { display: flex; align-items: center; gap: 6px; }
 .ph-event-banner-clock { color: #7dd3fc; font-weight: bold; flex: 0 0 auto; }
 .ph-event-banner-title { color: #ffd166; font-weight: bold; font-size: 13px; flex: 1 1 auto; min-width: 0; }
 .ph-event-banner-head button { flex: 0 0 auto; min-height: 40px; padding: 6px 12px; border-radius: 4px; background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; cursor: pointer; font-size: 11px; }
 .ph-event-banner-body { margin-top: 3px; line-height: 1.5; font-size: 12px; }
 @media (max-width: 760px) {
-  .ph-event-banner { width: min(320px, calc(100% - 16px)); bottom: 44px; padding: 5px 7px; }
+  .ph-event-banner { width: min(320px, calc(100% - 16px - env(safe-area-inset-left))); bottom: calc(52px + env(safe-area-inset-bottom)); padding: 5px 7px; }
   .ph-event-banner-title { font-size: 12px; }
   .ph-event-banner-body { font-size: 11px; line-height: 1.45; }
 }

@@ -1188,7 +1188,7 @@
       // 右下のボタン列（倍率表示＋＋/−＋戦艦列へ拡大＋初期表示＋全体で
       // 幅約305px）。項目11で倍率・初期表示が増えた分まで予約し、
       // ラベルがボタン列の下へ描かれない形にする（監査2026-12-31）
-      { x: w - 320, y: h - 46, w: 312, h: 38, reserve: true }
+      { x: w - 332, y: h - 52, w: 324, h: 44, reserve: true }
     ];
     if (pxPerNm >= 20 && pxPerNm < 70) {
       const sp = geoToPixel(21.340, -157.950, w, h, view);
@@ -1923,8 +1923,10 @@
     if (!Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(pxPerNm)
       || pxPerNm >= 45 || w < 300 || h < 260) return null;
     const compact = w < 520;
-    const bw = compact ? 80 : 110;
-    const bh = compact ? 82 : 118;
+    // 項目12（2026-12-31）: 判読できない注記2行を外してwikiへ寄せ、
+    // 地図の占有を下げる。クリック遮断・ラベル予約も同じ矩形に追随する
+    const bw = compact ? 78 : 102;
+    const bh = compact ? 66 : 92;
     return { x: w - bw - 8, y: 54, w: bw, h: bh, compact };
   }
   // オアフ島位置図と凡例（全体＋初期表示のみ。拡大時は画面を占有するため隠す）
@@ -1932,7 +1934,7 @@
     const rect = insetLegendRect(w, h, pxPerNm);
     if (!rect) return;
     const bw = rect.w; const bh = rect.h; const x0 = rect.x; const y0 = rect.y;
-    const islandH = rect.compact ? 16 : 36;
+    const islandH = rect.compact ? 14 : 28;
     ctx.save();
     ctx.fillStyle = 'rgba(8,26,44,0.82)';
     ctx.strokeStyle = 'rgba(125,211,252,0.55)'; ctx.lineWidth = 1;
@@ -1955,11 +1957,11 @@
     ctx.font = `bold ${rect.compact ? 8 : 9}px sans-serif`;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('オアフ島・真珠湾', x0 + (rect.compact ? 6 : 8),
-      y0 + islandH + (rect.compact ? 11 : 15));
-    const rows = [['#1c2c3e', '大型艦'], ['#1c2c3e', '小型艦・補助艦'],
+      y0 + islandH + (rect.compact ? 11 : 14));
+    const rows = [['#1c2c3e', '大型艦'], ['#1c2c3e', '小型・補助艦'],
       ['#ffe9a8', '飛行場'], ['#ffcf87', '施設目標']];
     rows.forEach(([color, text], i) => {
-      const y = y0 + islandH + (rect.compact ? 20 : 28) + i * (rect.compact ? 9 : 10.5);
+      const y = y0 + islandH + (rect.compact ? 20 : 26) + i * (rect.compact ? 9 : 10);
       ctx.fillStyle = color;
       if (i < 2) ctx.fillRect(x0 + (rect.compact ? 6 : 8), y - 2,
         rect.compact ? (i === 0 ? 13 : 9) : (i === 0 ? 18 : 12), 4);
@@ -1967,15 +1969,6 @@
       ctx.fillStyle = '#dbe7f2'; ctx.font = `${rect.compact ? 8 : 9}px sans-serif`;
       ctx.fillText(text, x0 + (rect.compact ? 22 : 30), y);
     });
-    // 模式配置の明示（監査2026-12-30）
-    ctx.fillStyle = 'rgba(190,210,228,0.85)';
-    ctx.font = `${rect.compact ? 6.5 : 8}px sans-serif`;
-    ctx.fillText('航路・鉄道・機影は模式', x0 + (rect.compact ? 6 : 8),
-      y0 + bh - (rect.compact ? 14 : 13));
-    // 5d演出の明示（煙・砲火・水柱は損傷・戦力の真値を示さない。
-    // 枠内に収まる文言とし、模式の説明はwikiに置く。監査2026-12-30）
-    ctx.fillText('煙・砲火・水柱は演出', x0 + (rect.compact ? 6 : 8),
-      y0 + bh - (rect.compact ? 5 : 4));
     ctx.restore();
   }
 
@@ -2127,14 +2120,17 @@
   // 決定的な疑似乱数（源ごとのシード）で毎回同じ形にし、ゲームの
   // 乱数列は消費しない。lengthScaleは初期表示の上限（強い順4本まで
   // 全長、残り55%）による短縮率。
-  function smokeLengthScales(levels, capActive) {
+  function smokeLengthScales(levels, capActive, fullCount, restScale) {
     const scales = (Array.isArray(levels) ? levels : []).map(() => 1);
     if (!capActive) return scales;
+    const full = Number.isFinite(fullCount) ? Math.max(0, fullCount) : 4;
+    const rest = Number.isFinite(restScale)
+      ? clampState(restScale, 0.3, 1) : 0.55;
     const order = scales.map((_, i) => i)
       .filter((i) => Math.round(clampState(levels[i], 0, 3)) > 0)
       .sort((a, b) => (clampState(levels[b], 0, 3)
         - clampState(levels[a], 0, 3)) || (a - b));
-    order.forEach((idx, rank) => { if (rank >= 4) scales[idx] = 0.55; });
+    order.forEach((idx, rank) => { if (rank >= full) scales[idx] = rest; });
     return scales;
   }
   function drawSmokePlume(ctx, x, y, pxPerNm, level, seed, lengthScale) {
@@ -2153,7 +2149,10 @@
       const t = clusters > 1 ? i / (clusters - 1) : 0;
       const cx = x + dirX * length * t + (rng() - 0.5) * length * 0.06;
       const cy = y + dirY * length * t + (rng() - 0.5) * length * 0.05;
-      const r = length * (0.17 + t * 0.2) * (0.8 + lv * 0.12);
+      // 項目12: 初期表示域では塊の半径だけ0.8倍にし、隣艦・目標群を
+      // 覆いにくくする。濃度（不透明度）と塊の形は確定水準のまま
+      const widthScale = pxPerNm < 45 ? 0.8 : 1;
+      const r = length * (0.17 + t * 0.2) * (0.8 + lv * 0.12) * widthScale;
       // 根元ほぼ黒・不透明度0.98 → 末端灰色・0.52へほぐれる
       const coreShade = Math.round(6 + t * 34);
       const coreAlpha = 0.98 - t * 0.46;
@@ -2192,7 +2191,7 @@
       const t = 1.12 + i * 0.16;
       const cx = x + dirX * length * t + (rng() - 0.5) * length * 0.14;
       const cy = y + dirY * length * t + (rng() - 0.5) * length * 0.08;
-      const r = length * (0.2 - i * 0.035);
+      const r = length * (0.2 - i * 0.035) * (pxPerNm < 45 ? 0.8 : 1);
       for (let k = 0; k < 8; k++) {
         const ang = rng() * Math.PI * 2;
         const dist = Math.sqrt(rng()) * r * 0.7;
@@ -2471,8 +2470,19 @@
     });
     // 初期表示相当の倍率では濃い煙柱の上限を効かせる（強い順4本
     // まで全長、残り55%）。拡大時は画面内の源が限られるため全長。
-    const scales = smokeLengthScales(sources.map((s) => s.level),
-      pxPerNm < 100);
+    // 項目12: 初期表示域（45px/海里未満）は全長3本・残り45%まで
+    // 絞り、多数炎上時の累積で目標群が埋まらないようにする
+    // 上限の強い順は画面内（煙柱が届く範囲）の源だけで競わせる。
+    // 画面外の強い煙が上限を消費すると画面内の煙が全部短縮側になり、
+    // 効き方が不均一になる（監査2026-12-31）。範囲外は短縮側の長さ
+    const capVisible = sources.map((s) => s.x > -60 && s.x < w + 120
+      && s.y > -60 && s.y < h + 100);
+    const capLevels = sources.map((s, i) => (capVisible[i] ? s.level : 0));
+    const scales = pxPerNm < 45
+      ? smokeLengthScales(capLevels, true, 3, 0.45)
+      : smokeLengthScales(capLevels, pxPerNm < 100);
+    const restScale = pxPerNm < 45 ? 0.45 : pxPerNm < 100 ? 0.55 : 1;
+    sources.forEach((s, i) => { if (!capVisible[i]) scales[i] = restScale; });
     sources.forEach((s, i) => {
       if (s.level > 0) {
         drawSmokePlume(ctx, s.x, s.y, pxPerNm, s.level, s.seed, scales[i]);

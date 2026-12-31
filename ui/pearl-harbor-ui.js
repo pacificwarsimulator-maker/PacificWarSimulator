@@ -447,7 +447,7 @@
         <div class="ph-map-wrap">
           <canvas id="ph-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
           <div id="ph-event-banner" class="ph-event-banner" role="status" style="display:none;"></div>
-          <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:4px;align-items:center;max-width:calc(100% - 16px);">
+          <div class="ph-zoom-row">
             <span id="ph-zoom-scale" title="現在の表示倍率" style="height:30px;line-height:30px;padding:0 6px;border-radius:5px;background:rgba(11,29,48,0.9);color:#a8c7e4;border:1px solid #2b5b84;font-size:11px;white-space:nowrap;">1.00倍</span>
             <button type="button" id="ph-zoom-in" aria-label="地図を拡大" title="地図を拡大（表示中心は固定）" style="width:30px;height:30px;flex:0 0 auto;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">+</button>
             <button type="button" id="ph-zoom-out" aria-label="地図を縮小" title="地図を縮小（表示中心は固定）" style="width:30px;height:30px;flex:0 0 auto;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">−</button>
@@ -907,9 +907,9 @@
       const phase = wave === 3 && state.turn < phs().WAVE3_ENTRY_TURN ? '再武装中' : '未進入';
       const text = wave === 3 && phase === '再武装中'
         ? `第3波 再武装中 ${aircraft}機 ↑北方`
-        : `第${wave}波 ${aircraft}機 ↑北方`;
+        : `第${wave}波 待機中 ${aircraft}機 ↑北方`;
       chips.push({ wave, text, units,
-        w: Math.min(chipTextWidth(text), Math.max(60, w - 16)), h: 22 });
+        w: Math.min(chipTextWidth(text), Math.max(60, w - 16)), h: 30 });
     }
     const totalW = chips.reduce((sum, c) => sum + c.w, 0) + Math.max(0, chips.length - 1) * 6;
     if (totalW <= w - 16) {
@@ -917,7 +917,7 @@
       for (const chip of chips) { chip.x = x; chip.y = 8; x += chip.w + 6; }
     } else {
       chips.forEach((chip, i) => {
-        chip.x = Math.max(8, (w - chip.w) / 2); chip.y = 8 + i * 26;
+        chip.x = Math.max(8, (w - chip.w) / 2); chip.y = 8 + i * 34;
       });
     }
     return chips;
@@ -928,7 +928,7 @@
     const text = `第${unit.wave}波 ${unit.carrier} ${unit.roleName}`;
     const width = Math.min(chipTextWidth(text), Math.max(60, w - 16));
     const top = chips.length ? Math.max(...chips.map((c) => c.y + c.h)) + 4 : 8;
-    return { unit, text, x: Math.max(8, (w - width) / 2), y: top, w: width, h: 20 };
+    return { unit, text, x: Math.max(8, (w - width) / 2), y: top, w: width, h: 24 };
   }
   function drawChip(ctx, chip, fill, stroke) {
     ctx.save();
@@ -973,6 +973,14 @@
     // 飛行場名等がバナーの下に描かれて読めなくなるのを防ぐ（監査2026-12-30）
     const bannerRect = eventBannerRect(w, h);
     if (bannerRect) labelObstacles.push(bannerRect);
+    // ズーム行も実位置を障害物にする。セーフエリアで左・上へずれた分を
+    // 固定予約（地図側324×44）が覆えないため（監査2026-12-31）
+    const zoomRow = root?.querySelector?.('.ph-zoom-row');
+    if (zoomRow?.offsetWidth > 0 && Number.isFinite(zoomRow.offsetLeft)
+      && Number.isFinite(zoomRow.offsetTop)) {
+      labelObstacles.push({ x: zoomRow.offsetLeft - 4, y: zoomRow.offsetTop - 4,
+        w: zoomRow.offsetWidth + 8, h: (zoomRow.offsetHeight || 36) + 8 });
+    }
     const labels = phm().layoutLabels(w, h, view,
       { selectedId: selectedTargetId, labelObstacles,
         shipStates: Object.fromEntries((state.ships || [])
@@ -1174,7 +1182,7 @@
       const asideRect = aside.getBoundingClientRect();
       if (Number.isFinite(detailRect.top) && Number.isFinite(asideRect.top)) {
         aside.scrollTop = Math.max(0,
-          aside.scrollTop + detailRect.top - asideRect.top - 44);
+          aside.scrollTop + detailRect.top - asideRect.top - 48);
         return;
       }
     }
@@ -1317,10 +1325,10 @@
       （小隊 ${unit.flights.join('+')}） ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
       <div style="color:#a8c7e4;">現在目標: ${esc(targetName(unit.targetId))} ｜ 兵装: ${esc(loadout.name)}（史実配分で固定） ｜ 攻撃 ${phs().clockForTurn(unit.attackTurn)}${unit.role === 'fighter' && (unit.strafePasses || 0) > 0 ? ` ｜ 機銃掃射 ${unit.strafePasses}/${phs().STRAFE_MAX_PASSES}回実施済み` : ''}</div>
       ${orderable ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;">
-        <label style="grid-column:1 / -1;">目標<select id="ph-order-target" style="width:100%;min-height:32px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select></label>
-        <label>${midStrafe ? '次の掃射時刻' : '攻撃時刻'}<select id="ph-order-turn" style="width:100%;min-height:32px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${turnOpts.join('')}</select></label>
-        <button type="button" id="ph-order-apply" style="align-self:end;min-height:32px;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">命令を確定</button>
-        ${midStrafe ? '<button type="button" id="ph-order-abort" style="grid-column:1 / -1;min-height:32px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:6px;cursor:pointer;">掃射を中止して帰還</button>' : ''}
+        <label style="grid-column:1 / -1;">目標<select id="ph-order-target" style="width:100%;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select></label>
+        <label>${midStrafe ? '次の掃射時刻' : '攻撃時刻'}<select id="ph-order-turn" style="width:100%;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${turnOpts.join('')}</select></label>
+        <button type="button" id="ph-order-apply" style="align-self:end;min-height:36px;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">命令を確定</button>
+        ${midStrafe ? '<button type="button" id="ph-order-abort" style="grid-column:1 / -1;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:6px;cursor:pointer;">掃射を中止して帰還</button>' : ''}
       </div>
       <div id="ph-order-congestion" style="color:#ffd166;margin-top:3px;">${esc(congestionPreviewText(unit, unit.targetId, unit.attackTurn))}</div>
       <div style="color:#a8c7e4;margin-top:3px;">${midStrafe
@@ -1553,7 +1561,14 @@
     const lines = Math.max(1, Math.ceil([...(entry.message || '')].length / charsPerLine));
     const height = banner?.offsetHeight > 0 ? banner.offsetHeight
       : (narrow ? 50 : 52) + lines * (narrow ? 16 : 18);
-    const bottom = narrow ? 44 : 48;
+    // 実位置（セーフエリアでずれた分含む）が取れればそれを使う。
+    // 固定値だとノッチ側でバナー上部・左部のラベルが隠れる（監査2026-12-31）
+    if (banner?.offsetWidth > 0 && Number.isFinite(banner.offsetLeft)
+      && Number.isFinite(banner.offsetTop)) {
+      return { x: banner.offsetLeft, y: banner.offsetTop,
+        w: banner.offsetWidth, h: banner.offsetHeight || height };
+    }
+    const bottom = 52;
     return { x: 8, y: Math.max(0, h - bottom - height), w: width, h: height };
   }
   function renderEventBanner() {
@@ -1655,13 +1670,13 @@
             <div style="font-weight:bold;color:#ffd166;">目標艦の候補（近い順・選ぶとそのまま目標になります）</div>
             <button type="button" id="ph-candidates-close" style="padding:3px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">閉じる</button>
           </div>
-          ${targetCandidates.map((id) => {
+          <div style="max-height:min(180px,38dvh);overflow-y:auto;">${targetCandidates.map((id) => {
             const ship = state.ships.find((x) => x.id === id);
             const candState = ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
               .includes(ship?.status) ? `・${SHIP_STATUS[ship.status]}`
               : ship && ship.damage > 0 ? '・損傷' : '';
             return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${esc(SHIP_KIND[ship.kind] || ship.kind)}・${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}${candState}）</button>` : '';
-          }).join('')}</div>`
+          }).join('')}</div></div>`
       : '');
     const inspectConfirm = $('ph-inspect-confirm');
     if (inspectConfirm) inspectConfirm.onclick = () => confirmInspectedTarget();

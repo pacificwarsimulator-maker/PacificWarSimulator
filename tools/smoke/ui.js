@@ -341,12 +341,25 @@ module.exports = async (ctx) => {
       && phScreenHtml.includes('class="ph-header"')
       && phScreenHtml.includes('id="ph-panel-toggle"'),
       phScreenHtml.slice(0, 200));
+    // UI改善項目13: タップ領域36px底上げとセーフエリア残り
+    check('UI真珠湾UI13: ボタン・セレクト36pxとズーム行セーフエリア',
+      phCss.includes('#pearl-harbor-screen button, #pearl-harbor-screen select { min-height: 36px; }')
+      && phCss.includes('.ph-zoom-row {')
+      && phCss.includes('env(safe-area-inset-bottom)')
+      && phScreenHtml.includes('class="ph-zoom-row"')
+      // 監査2026-12-31: 例外値の詳細度・インライン32px残り・候補内スクロール
+      && phCss.includes('#pearl-harbor-screen .ph-header button { min-height: 34px; }')
+      && phCss.includes('#pearl-harbor-screen .ph-event-banner-head button { min-height: 40px; }')
+      && !fs.readFileSync(path.join(root, 'ui/pearl-harbor-ui.js'), 'utf8')
+        .includes('min-height:32px')
+      && fs.readFileSync(path.join(root, 'ui/pearl-harbor-ui.js'), 'utf8')
+        .includes('max-height:min(180px,38dvh);overflow-y:auto;'));
     check('UI真珠湾: レイアウトCSSが単一行・高さ拘束・縦画面積み上げを持つ',
       /\.ph-body \{[^}]*flex-wrap: nowrap;[^}]*min-height: 0;[^}]*overflow: hidden;/.test(phCss)
       && /\.ph-map-wrap \{[^}]*min-height: 0;[^}]*max-height: 100%;/.test(phCss)
       && /\.ph-aside \{[^}]*min-height: 0;[^}]*max-height: 100%;[^}]*overflow-y: auto;/.test(phCss)
       && /@media \(max-width: 640px\) \{[\s\S]*?\.ph-body \{ flex-direction: column; \}/.test(phCss)
-      && /\.ph-header \{[^}]*flex: 0 0 40px;[^}]*flex-wrap: nowrap;/.test(phCss)
+      && /\.ph-header \{[^}]*flex: 0 0 calc\(40px \+ env\(safe-area-inset-top\)\);[^}]*flex-wrap: nowrap;/.test(phCss)
       && /\.ph-panel-closed \.ph-aside \{ display: none; \}/.test(phCss)
       && /\.ph-panel-closed #ph-panel-toggle \{[^}]*flex: 0 0 calc\(44px/.test(phCss));
     // 甲標的の姿勢指定がUI経路で届く
@@ -731,7 +744,7 @@ module.exports = async (ctx) => {
     detailEl.getBoundingClientRect = () => ({ top: 200, left: 0, width: 344, height: 216 });
     document.querySelectorAll('[data-ph-unit]')[0].click();
     check('UI真珠湾改善監査: 中隊選択で命令欄の実位置へスクロールする',
-      asideEl.scrollTop === 556, String(asideEl.scrollTop));
+      asideEl.scrollTop === 552, String(asideEl.scrollTop));
     // 監査2026-12-30: 確認表示中に状態が変わったら進行を中止する
     // （決定期限の警告中に第3波を実施しても、変更期限を無警告で跨がない）
     st2.turn = 24; st2.clock = '09:40';
