@@ -712,6 +712,7 @@
         friendly: true, inspected: true, detailLevel: 3, ageTurns: 0, freshness: 1, uncertainty: 0,
         defMen, coastal: summarizeBaseDefense(base).coastalDefense || 0,
         portLv: base.portLv || 0, airbaseLv: airFacilityLvOf(base),
+        estAirFacilityKind: airFacilityLvOf(base) > 0 ? base.airType : null,
         estPortCap: base.maxPortLv || base.portLv || 0,
         estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane'
           || airFacilityLvOf(base) > 0) ? (base.maxAirbaseLv || airFacilityLvOf(base)) : 0,
@@ -765,6 +766,11 @@
       coastal: Math.round(blendAt(snap?.estCoastalDefense, prior.coastal, fieldFresh(snap?.estDefenderTurn))),
       portLv: blendAt(snap?.estPortLv, portScale, fieldFresh(snap?.estScaleTurn)),
       airbaseLv: blendAt(snap?.estAirbaseLv, airScale, fieldFresh(snap?.estScaleTurn)),
+      // 施設種別（陸上飛行場／水上機基地）は既知拠点では観測可能な地理
+      // 情報として推定帯に含める。AI判断は真値 airType を直接読まず
+      // この帯だけを使う（監査2026-12-31 L1）。未知拠点では null。
+      estAirFacilityKind: isBaseKnownTo(base, observer) && airFacilityLvOf(base) > 0
+        ? base.airType : null,
       // 潜在上限も正確値でなく規模帯だけ（真値漏れ残課題2026-12-28）。
       // 水上機専用か否かは推定では持たず、飛行場化の余地あり得る側に倒す
       estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),

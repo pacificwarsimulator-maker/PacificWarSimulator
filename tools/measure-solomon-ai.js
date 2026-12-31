@@ -79,7 +79,7 @@ function runOnce(seed, bothAi, trace = false) {
     logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions);
     if (info.hour === 6) logi.processDailyBaseLogistics?.(tac.bases, tac.playerSide, tac.fleets);
     globalThis.SolomonAircraft?.advanceOrdnanceConversionTurn?.(tac.fleets, tac.bases, tac.playerSide);
-    const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2 };
+    const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2, delegatedOwners: bothAi ? ['JP'] : [] };
     if (globalThis.SolomonAirStandingOrders) globalThis.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx);
     if (globalThis.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
       const beforeFlights = [...tac.airFlights];

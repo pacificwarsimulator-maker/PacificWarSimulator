@@ -2217,7 +2217,7 @@ module.exports = async (ctx) => {
     const tassaHtml = selectTac('fleet', supFleet.id);
     check('再点検揚陸: タサファロンガへ重油のみ積載でも揚陸ボタンが出て泊地補給は出ない',
       hasBtn(tassaHtml, 'btn-unload-cargo') && !hasBtn(tassaHtml, 'btn-port-resupply')
-      && tassaHtml.includes('無線封止中（発進不可）／解除する'),
+      && tassaHtml.includes('無線封止中（緊急発進のみ可）／解除する'),
       tassaHtml.slice(0, 240));
     if ($('btn-unload-cargo')) $('btn-unload-cargo').click();
     check('再点検揚陸: 揚陸実行後は積載が消えボタンも消える',
@@ -2250,8 +2250,8 @@ module.exports = async (ctx) => {
     silentCv.radioSilence = true;
     await bootTactical(bs);
     const silentHtml = selectTac('fleet', silentCv.id);
-    check('再点検常設命令: 無線封止中は発進しない旨の警告が出る',
-      silentHtml.includes('無線封止中') && silentHtml.includes('防空戦闘含む'));
+    check('再点検常設命令: 無線封止中の警告に防空緊急発進の例外が出る',
+      silentHtml.includes('無線封止中') && silentHtml.includes('防空戦闘の緊急発進だけは封止中でも行います'));
 
     // 再点検UI: 帰投指令中は分離・艦砲・上陸・補給・揚陸・索敵/攻撃・
     // 常設命令が無効化され理由が出る／実施済みターンも無効化
@@ -2761,6 +2761,91 @@ module.exports = async (ctx) => {
       check('輸送任務AI監査: 昼間の推定航空圏内で静止しない',
         tpDawn.speedMode === 'max' && (tpDawn.waypoints?.length || 0) > 0,
         `speed=${tpDawn.speedMode} wp=${JSON.stringify(tpDawn.waypoints)}`);
+      // 制圧待ち時間切れ4分岐（監査2026-12-31 L4/H3/M6）: 個性を中立化し、
+      // 推定航空圧の推移・積載・延長済みで分岐を決定的に踏む。
+      const runWaitBranch = (mutate) => {
+        const bs = freshBattle();
+        bs.aiPersonalityDisabled = true;
+        const fl = bs.fleets.find((f) => f.id === 'jp_reinforce');
+        fl.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga',
+          aborted: false, waitSinceTurn: 2, stagingWaitDone: false,
+          waitDanger0: 1, waitDecision: null, waitExtended: false };
+        // 推定航空圧を高く固定し、制圧未了の分岐帯に入れる
+        const henderson = bs.bases.find((b) => b.id === 'guadalcanal');
+        henderson.intel = henderson.intel || {};
+        henderson.intel.JP = { ...(henderson.intel.JP || {}),
+          everInspected: true, lastTurn: 1, estAirCount: 90, estAirTurn: 1,
+          observedTurn: 1, confirmedAirKeys: [] };
+        mutate(fl, bs);
+        return runDelegatedJp(bs, 30); // 翌日11:00・待ち28時間で時間切れ
+      };
+      const tpPress = runWaitBranch((fl) => { fl.aiTpMission.waitDanger0 = 200; });
+      check('制圧待ち分岐: 制圧が効いていれば強行する',
+        tpPress.aiTpMission?.waitDecision === 'press'
+        && tpPress.aiTpMission?.stagingWaitDone === true
+        && tpPress.aiTpMission?.aborted === false,
+        `mission=${JSON.stringify(tpPress.aiTpMission)}`);
+      const tpExtend = runWaitBranch(() => {});
+      check('制圧待ち分岐: もう一夜待つは次の薄暮＋夜明けまで保証する',
+        tpExtend.aiTpMission?.waitDecision === 'extend'
+        && tpExtend.aiTpMission?.waitUntilTurn >= 30 + 18
+        && tpExtend.aiTpMission?.stagingWaitDone === false,
+        `mission=${JSON.stringify(tpExtend.aiTpMission)}`);
+      const tpRat = runWaitBranch((fl) => {
+        fl.aiTpMission.waitExtended = true;
+        fl.troopLoad = [{ id: 'rat_troop', manpower: 500, owner: 'JP' }];
+      });
+      check('制圧待ち分岐: 高速艦輸送へ切替は宛先保持で即帰投する',
+        tpRat.aiTpMission?.waitDecision === 'rat'
+        && tpRat.aiTpMission?.aborted === true
+        && tpRat.aiPreferRatTransport?.destId === 'tassafaronga'
+        && (tpRat.waypoints?.length || 0) > 0
+        && tpRat.waypoints[tpRat.waypoints.length - 1][1] < tpRat.lon,
+        `mission=${JSON.stringify(tpRat.aiTpMission)} pref=${JSON.stringify(tpRat.aiPreferRatTransport)} wp=${JSON.stringify(tpRat.waypoints)}`);
+      const tpAbortBranch = runWaitBranch((fl) => {
+        fl.aiTpMission.waitExtended = true;
+      });
+      check('制圧待ち分岐: 中止決定ターンに目的地へ進まず帰投する',
+        tpAbortBranch.aiTpMission?.waitDecision === 'abort'
+        && tpAbortBranch.aiTpMission?.aborted === true
+        && (tpAbortBranch.waypoints?.length || 0) > 0
+        && tpAbortBranch.waypoints[tpAbortBranch.waypoints.length - 1][1] < tpAbortBranch.lon,
+        `mission=${JSON.stringify(tpAbortBranch.aiTpMission)} wp=${JSON.stringify(tpAbortBranch.waypoints)}`);
+      // 揚陸後離脱（H4）: 部分揚陸では離脱せず、全量揚陸で離脱する
+      const bsUnload = freshBattle();
+      const unloadFleet = bsUnload.fleets.find((f) => f.id === 'jp_reinforce');
+      const tassaUnload = bsUnload.bases.find((b) => b.id === 'tassafaronga');
+      unloadFleet.lat = tassaUnload.lat; unloadFleet.lon = tassaUnload.lon;
+      unloadFleet.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga', aborted: false };
+      const tpPartial = runDelegatedJp(bsUnload, 14); // 19:00 夜間
+      const partialKept = Boolean(tpPartial.aiTpMission)
+        && tpPartial.aiTpMission.aborted === false;
+      unloadFleet.troopLoad = null;
+      unloadFleet.cargoLoad = { food: 10 };
+      unloadFleet.equipmentCargo = { aircraft: {}, weapons: {} };
+      delete unloadFleet.portOpDoneTurn;
+      const tpUnloaded = runDelegatedJp(bsUnload, 15);
+      check('揚陸AI: 部分揚陸では離脱せず全量揚陸で離脱する',
+        partialKept && !tpUnloaded.aiTpMission
+        && (tpUnloaded.waypoints?.length || 0) > 0,
+        `partialKept=${partialKept} mission=${JSON.stringify(tpUnloaded.aiTpMission)} wp=${JSON.stringify(tpUnloaded.waypoints)}`);
+      // 制圧ボーナス目標選択（M3）: 制圧待ち中の船団を脅かす飛行場が
+      // 砲撃目標になる
+      const bsSupp = freshBattle();
+      const suppConvoy = bsSupp.fleets.find((f) => f.id === 'jp_reinforce');
+      suppConvoy.aiTpMission = { escort0: 11, tp0: 3, destId: 'tassafaronga',
+        aborted: false, waitSinceTurn: 1, stagingWaitDone: false };
+      runDelegatedJp(bsSupp, 2);
+      const suppVanguard = bsSupp.fleets.find((f) => f.id === 'jp_3rd_vanguard');
+      const suppCover = bsSupp.fleets.find((f) => f.id === 'jp_2nd_fleet');
+      const suppCoverWp = suppCover.waypoints?.[suppCover.waypoints.length - 1];
+      check('制圧・掩護AI: 制圧待ち船団の脅威飛行場を砲撃し掩護は海上に就く',
+        suppVanguard.aiSurfaceMission?.kind === 'bombard'
+        && suppVanguard.aiSurfaceMission?.targetId === 'guadalcanal'
+        && suppCover.aiSurfaceMission?.kind === 'cover'
+        && Boolean(suppCoverWp)
+        && !globalThis.SolomonMap?.isPointOnLand(suppCoverWp[0], suppCoverWp[1], bsSupp.bases),
+        `vanguard=${JSON.stringify(suppVanguard.aiSurfaceMission)} cover=${JSON.stringify(suppCover.aiSurfaceMission)} wp=${JSON.stringify(suppCoverWp)}`);
       // 監査回帰: 座標指定（目標IDなし）の先行攻撃も配分で数える。
       const bsAllocCoord = freshBattle();
       const allocCoordConvoy = bsAllocCoord.fleets.find((f) => f.id === 'jp_reinforce');

@@ -1259,6 +1259,40 @@
           op.cargo = { ammo: Math.max(0, numOr(op.cargo?.ammo, 0)), food: Math.max(0, numOr(op.cargo?.food, 0)) };
         }
       }
+      // 輸送任務・高速艦輸送優先権の正規化（監査2026-12-31 L2）
+      if (f.aiTpMission !== undefined && f.aiTpMission !== null) {
+        const m = f.aiTpMission;
+        const baseIds = new Set((parsed.bases || []).map((b) => b?.id));
+        if (!m || typeof m !== 'object' || Array.isArray(m)
+          || typeof m.destId !== 'string'
+          || (m.destId !== '' && !baseIds.has(m.destId))) f.aiTpMission = null;
+        else {
+          m.escort0 = Math.max(0, Math.min(100, numOr(m.escort0, 0)));
+          m.tp0 = Math.max(0, Math.min(100, Math.floor(numOr(m.tp0, 0))));
+          m.aborted = m.aborted === true;
+          m.waitSinceTurn = Number.isFinite(m.waitSinceTurn) && m.waitSinceTurn >= 0
+            ? Math.floor(m.waitSinceTurn) : null;
+          m.stagingWaitDone = m.stagingWaitDone === true;
+          m.waitDanger0 = Number.isFinite(m.waitDanger0)
+            ? Math.max(0, Math.min(200, m.waitDanger0)) : null;
+          m.waitDecision = ['press', 'abort', 'extend', 'rat']
+            .includes(m.waitDecision) ? m.waitDecision : null;
+          m.waitExtended = m.waitExtended === true;
+          m.waitUntilTurn = Number.isFinite(m.waitUntilTurn) && m.waitUntilTurn >= 0
+            ? Math.floor(m.waitUntilTurn) : null;
+          m.unloadFail = Math.max(0, Math.min(10, Math.floor(numOr(m.unloadFail, 0))));
+        }
+      }
+      if (f.aiPreferRatTransport !== undefined && f.aiPreferRatTransport !== null) {
+        const pref = f.aiPreferRatTransport;
+        const baseIds = new Set((parsed.bases || []).map((b) => b?.id));
+        if (!pref || typeof pref !== 'object' || Array.isArray(pref)
+          || !baseIds.has(pref.destId)) delete f.aiPreferRatTransport;
+        else if (!Number.isFinite(pref.sinceTurn) || pref.sinceTurn < 0
+          || pref.sinceTurn > (parsed.currentTurn || 1)) {
+          pref.sinceTurn = parsed.currentTurn || 1;
+        }
+      }
       // 孤立撤収任務・クールダウンの正規化（2026-12-24監査）
       if (f.aiEvacuation !== undefined && f.aiEvacuation !== null) {
         const op = f.aiEvacuation;

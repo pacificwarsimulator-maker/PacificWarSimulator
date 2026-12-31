@@ -1516,6 +1516,33 @@ try {
   check('封鎖第3段階: AIが鼠輸送を自発実施し同時1任務に限る',
     aiRatActed === 1 && aiRatFleet.ratTransport?.targetId === 'kolombangara' && aiRatAgain === 0,
     JSON.stringify({ aiRatActed, aiRatAgain, target: aiRatFleet.ratTransport?.targetId }));
+  // 高速艦輸送への切替（監査2026-12-31 H2）: 船団が保持した宛先へ
+  // 護衛側の高速艦隊が鼠輸送を優先し、優先権は消費される。
+  // 失効した優先権は消去される。
+  const stPrefRat = mkSolomon();
+  const prefConvoy = mkFleet('jp_pref_convoy', byId(stPrefRat, 'buin'), 'kagero_dd', 1, 'TP');
+  prefConvoy.aiPreferRatTransport = { destId: 'kolombangara' };
+  stPrefRat.fleets.push(prefConvoy);
+  const prefDd = mkFleet('jp_pref_dd', byId(stPrefRat, 'buin'), 'kagero_dd', 4, 'DD');
+  stPrefRat.fleets.push(prefDd);
+  const prefActed = ai.runAiRatTransport(stPrefRat, 'JP', []);
+  check('高速艦切替: 船団の宛先へ高速艦隊が鼠輸送し優先権を消費する',
+    prefActed === 1
+    && stPrefRat.fleets.some((f) => f.ratTransport?.targetId === 'kolombangara')
+    && !prefConvoy.aiPreferRatTransport,
+    JSON.stringify({ prefActed,
+      ratFleets: stPrefRat.fleets.filter((f) => f.ratTransport)
+        .map((f) => [f.id, f.ratTransport.targetId]),
+      pref: prefConvoy.aiPreferRatTransport }));
+  const stPrefExpire = mkSolomon();
+  const expireConvoy = mkFleet('jp_expire_convoy', byId(stPrefExpire, 'buin'), 'kagero_dd', 1, 'TP');
+  expireConvoy.aiPreferRatTransport = { destId: 'kolombangara',
+    sinceTurn: (stPrefExpire.currentTurn || 1) - 9 };
+  stPrefExpire.fleets.push(expireConvoy);
+  ai.runAiRatTransport(stPrefExpire, 'JP', []);
+  check('高速艦切替: 失効した優先権は消去される',
+    !expireConvoy.aiPreferRatTransport,
+    JSON.stringify(expireConvoy.aiPreferRatTransport));
   // セーブ互換: 有効な鼠輸送任務は保持され、宛先不明の任務は解かれる
   const savedRat = JSON.parse(api.exportStrategicSaveData(stAiRat));
   const savedFleet = savedRat.fleets.find((f) => f.id === 'jp_ai_rat_dd');

@@ -1816,6 +1816,16 @@
         abortInvasion(strategicState, side, f, target, logs, '中止しました（河川揚陸条件を喪失）'); return;
       }
       const troopsLeft = (f.troopLoad || []).reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+      // 戦術側で輸送任務を中止した船団は、戦略側でも侵攻を中止して
+      // 帰投させる（監査2026-12-31 H3: aborted を見ずに目的地へ
+      // 進み続けていた）。揚陸完了（積載ゼロ）は下の完了判定を優先。
+      if (troopsLeft > 0 && f.aiTpMission?.aborted === true
+        && (f.aiTpMission.destId === f.aiInvasionTargetId
+          || f.aiTpMission.destId === '')) {
+        abortInvasion(strategicState, side, f, target, logs,
+          '中止しました（輸送任務中止）');
+        return;
+      }
       const beachheadMen = friendlyMenAt(target, side);
       // 橋頭堡が全滅したら残存部隊を各個に投入せず撤退する
       if (op.landedOnce && beachheadMen <= 0 && troopsLeft > 0) {
@@ -3811,12 +3821,38 @@
     const logi = getLogi(), hist = global.SolomonHistorical;
     if (!strategicState || !logi?.startRatTransport || !hist?.seaSupplyArrival) return 0;
     const turn = strategicState.currentTurn || 1;
+    // 高速艦輸送への切替優先権（監査2026-12-31 H2）: 戦術側で船団が
+    // 中止・帰投を決めた宛先を保持し、護衛側の高速艦隊がその宛先への
+    // 鼠輸送を優先する（船団自体は輸送船で鼠輸送の前提を満たさない）。
+    // 宛先が味方港でなくなった・補給到達率が十分で鼠輸送不要・
+    // 8戦略ターン失効、のいずれかで優先権を消去する（L2検証含む）。
+    const arrival0 = hist.seaSupplyArrival(strategicState, side);
+    (strategicState.fleets || []).filter((f) => f.owner === side).forEach((f) => {
+      const pref = f.aiPreferRatTransport;
+      if (pref == null) return;
+      const dest = pref && typeof pref === 'object' && !Array.isArray(pref)
+        && typeof pref.destId === 'string'
+        ? (strategicState.bases || []).find((b) => b.id === pref.destId) : null;
+      if (!dest || (dest.owner !== side && !logi.isAlliedFaction?.(dest.owner, side))
+        || (dest.portLv || 0) < 1 || dest.isPort === false) {
+        delete f.aiPreferRatTransport; return;
+      }
+      if (!Number.isFinite(pref.sinceTurn) || pref.sinceTurn < 0
+        || pref.sinceTurn > turn) pref.sinceTurn = turn;
+      const rate = arrival0?.byBase?.[dest.id]?.rate ?? 1;
+      if (rate > BLOCKADE_STAGE3.ratRateMax || turn - pref.sinceTurn > 8) {
+        delete f.aiPreferRatTransport;
+      }
+    });
+    const preferredDestIds = new Set((strategicState.fleets || [])
+      .filter((f) => f.owner === side && f.aiPreferRatTransport?.destId)
+      .map((f) => f.aiPreferRatTransport.destId));
     if ((strategicState.fleets || []).some((f) => f.owner === side && f.ratTransport)) return 0;
     if (!strategicState.aiRatCooldown || typeof strategicState.aiRatCooldown !== 'object') {
       strategicState.aiRatCooldown = {};
     }
     if ((strategicState.aiRatCooldown[side] || 0) > turn) return 0;
-    const arrival = hist.seaSupplyArrival(strategicState, side);
+    const arrival = arrival0;
     const targets = (strategicState.bases || [])
       .filter((b) => b.owner === side && (b.portLv || 0) >= 1
         && (arrival?.byBase?.[b.id]?.rate ?? 1) <= BLOCKADE_STAGE3.ratRateMax)
@@ -3824,21 +3860,36 @@
         const men = friendlyMenAt(b, side);
         const air = Object.values(b.airUnits || {}).reduce((a, c) => a + Math.max(0, c || 0), 0);
         const need = Math.max(0, 400 - (b.ammo || 0)) + Math.max(0, 400 - (b.food || 0));
-        return { b, men, air, need, rate: arrival.byBase[b.id].rate };
+        return { b, men, air, need, rate: arrival.byBase[b.id].rate,
+          preferred: preferredDestIds.has(b.id) };
       })
       .filter((x) => (x.men >= 500 || x.air > 0) && x.need >= 100)
-      .sort((a, b2) => (b2.need - a.need) || (a.rate - b2.rate));
+      // 切替宛先を最優先に照合する（H2）
+      .sort((a, b2) => (b2.preferred - a.preferred)
+        || (b2.need - a.need) || (a.rate - b2.rate));
     if (!targets.length) return 0;
     const fleets = (strategicState.fleets || []).filter((f) => f.owner === side
       && f.dockedBaseId && !f.aiInvasionTargetId && !f.aiRiverBlockade && !f.aiEvacuation
       && f.aiRetreatOrder !== true
-      && (f.fuel || 0) >= (f.maxFuel || 1000) * 0.5);
-    for (const { b: target, rate } of targets) {
+      && (f.fuel || 0) >= (f.maxFuel || 1000) * 0.5)
+      .sort((a, b) => ((b.aiPreferRatTransport?.destId ? 1 : 0)
+        - (a.aiPreferRatTransport?.destId ? 1 : 0)));
+    for (const { b: target, rate, preferred } of targets) {
       for (const fleet of fleets) {
         const quote = logi.ratTransportQuote(strategicState, fleet, target.id, { arrivalRate: rate });
         if (!quote.ok) continue;
         const r = logi.startRatTransport(strategicState, fleet, target.id);
         if (!r.ok) continue;
+        delete fleet.aiPreferRatTransport;
+        if (preferred) {
+          // 優先権は宛先への鼠輸送開始で消費する（船団側の保持分も消す）
+          (strategicState.fleets || []).forEach((f) => {
+            if (f.owner === side
+              && f.aiPreferRatTransport?.destId === target.id) {
+              delete f.aiPreferRatTransport;
+            }
+          });
+        }
         strategicState.aiRatCooldown[side] = turn + 6;
         const playerSide = strategicState.playerSide || 'JP';
         if (side === playerSide || logi.isAlliedFaction?.(side, playerSide)) logs.push(r.summary);

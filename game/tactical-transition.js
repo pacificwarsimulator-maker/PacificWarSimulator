@@ -223,6 +223,8 @@ if (unit.watchAlert && typeof unit.watchAlert.untilHour === 'number') unit.watch
 // 未来値化して待機が再開した。監査2026-12-30）
 if (unit.aiTpMission && typeof unit.aiTpMission.waitSinceTurn === 'number'
 && Number.isFinite(unit.aiTpMission.waitSinceTurn)) unit.aiTpMission.waitSinceTurn += delta;
+if (unit.aiTpMission && typeof unit.aiTpMission.waitUntilTurn === 'number'
+&& Number.isFinite(unit.aiTpMission.waitUntilTurn)) unit.aiTpMission.waitUntilTurn += delta;
 const isBaseUnit = 'airbaseLv' in unit || 'portLv' in unit;
 if (!isBaseUnit) Object.values(unit.intel || {}).forEach((intel) => {
 if (intel && typeof intel.lastTurn === 'number' && intel.lastTurn > 0) intel.lastTurn += delta;
@@ -253,12 +255,18 @@ rec.gainWindowEndTurn = null;
 // 戦略→戦術: 戦略ターン単位のフィールドを戦術72時間へ写す
 function convertUnitTimesToTactical(unit, state, timeBaseHour) {
 shiftHourFields(unit, -timeBaseHour);
-// 新しい戦術海戦では制圧待ちの完了状態を持ち越さない（同一目的地で
-// 二度と待たなくなる穴。監査2026-12-30）
+// 新しい戦術海戦では制圧待ちの判断状態を持ち越さない（同一目的地で
+// 二度と待たなくなる穴。監査2026-12-30）。リセット対象は判断
+// フィールド全体で揃える（監査2026-12-31 M6: 完了だけ消えて
+// 決定・延長が残ると、待ちが巻き戻ったり永久待機になったりした）
 if (unit.aiTpMission && typeof unit.aiTpMission === 'object') {
 unit.aiTpMission.stagingWaitDone = false;
-if (!(unit.aiTpMission.waitSinceTurn >= 1
-&& unit.aiTpMission.waitSinceTurn <= TACTICAL_MAX_TURN)) unit.aiTpMission.waitSinceTurn = null;
+unit.aiTpMission.waitSinceTurn = null;
+unit.aiTpMission.waitDanger0 = null;
+unit.aiTpMission.waitDecision = null;
+unit.aiTpMission.waitExtended = false;
+unit.aiTpMission.waitUntilTurn = null;
+unit.aiTpMission.unloadFail = 0;
 }
 (unit.groundUnits || []).forEach((u) => {
 if (typeof u.reserveCooldownUntilTurn === 'number') {
@@ -655,6 +663,15 @@ dockedBaseId: null, waypoints: [], collisionIsland: null, withdrawDest: null
 if (c.airStandingOrder) sf.airStandingOrder = c.airStandingOrder; else delete sf.airStandingOrder;
 // 輸送任務状態も書き戻す（古い値が戦略側に残る不整合の防止。監査2026-12-29）
 if (c.aiTpMission && typeof c.aiTpMission === 'object') sf.aiTpMission = c.aiTpMission; else delete sf.aiTpMission;
+// 高速艦輸送への切替優先権も書き戻す（監査2026-12-31 H2: 書き戻しに
+// 無く、戦術側で決めても戦略側へ届かないデッドコードだった）。
+// 宛先付きオブジェクトだけを有効とし、改竄値は持ち込まない（L2）。
+if (c.aiPreferRatTransport && typeof c.aiPreferRatTransport === 'object'
+&& !Array.isArray(c.aiPreferRatTransport)
+&& typeof c.aiPreferRatTransport.destId === 'string'
+&& (state.bases || []).some((b) => b.id === c.aiPreferRatTransport.destId)) {
+sf.aiPreferRatTransport = { destId: c.aiPreferRatTransport.destId };
+} else delete sf.aiPreferRatTransport;
 // 水上任務は戦術側だけの状態（encounterでは付与しない）。戦術ターンの
 // 砲撃時刻を戦略側へ持ち込まない（AI戦力発揮第2段階2026-12-29）
 delete sf.aiSurfaceMission;
@@ -854,7 +871,7 @@ logs.push(...(logi.processSubmarineHourlyCycle?.(tac.fleets, tac.playerSide) || 
 logs.push(...(logi.processHourlyBaseRepairs?.(tac.bases, tac.playerSide, tac.factions, { hourStamp: h, damageFloors: tac.baseRepairFloors }) || []));
 if (info.hour === 6) logs.push(...(logi.processDailyBaseLogistics?.(tac.bases, tac.playerSide, tac.fleets) || []));
 logs.push(...(global.SolomonAircraft?.advanceOrdnanceConversionTurn?.(tac.fleets, tac.bases, tac.playerSide) || []));
-const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2 };
+const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2, delegatedOwners: ownSideOwners || [savedSide] };
 if (global.SolomonAirStandingOrders) logs.push(...global.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx));
 if (global.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
 const beforeFlights = [...tac.airFlights];

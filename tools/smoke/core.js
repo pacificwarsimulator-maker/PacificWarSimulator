@@ -815,8 +815,8 @@ try {
   check('防空戦闘が緊急発進迎撃する', defLogs.some((l) => l.includes('防空戦闘')) && Boolean(raid.scrambledBy?.yokosuka),
     defLogs.join(' / '));
   st.airFlights = [];
-  // 防空戦闘と無線封止（2026-12-28ソロモン再点検）: 封止中艦隊は緊急
-  // 発進せず、解除すれば発進する（手動発進禁止と整合）
+  // 防空戦闘と無線封止（連動2026-12-31）: 封止は送信の禁止であり、
+  // 接近を探知した待機戦闘機の緊急発進そのものは止めない
   {
     const cvDef = st.fleets.find((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'CV'));
     if (cvDef) {
@@ -836,13 +836,129 @@ try {
       const raidOpen = mkRaid('test_raid_open');
       st.airFlights = [raidOpen];
       const openLogs = so.processStandingOrdersHour(st, { hour: 12, phase: 'day', hourTurn: 10002, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
-      check('防空戦闘は無線封止中は発進せず解除で発進する',
-        !silentScrambled && !silentLogs.some((l) => l.includes('防空戦闘'))
+      check('防空戦闘は無線封止中でも緊急発進する',
+        silentScrambled && silentLogs.some((l) => l.includes('防空戦闘'))
         && Boolean(raidOpen.scrambledBy?.[cvDef.id]),
         `silent=${silentScrambled} open=${JSON.stringify(raidOpen.scrambledBy)} ${openLogs.join(' / ')}`);
       st.airFlights = [];
       so.setStandingOrder(cvDef, null);
-    } else check('防空戦闘は無線封止中は発進せず解除で発進する', false, '空母艦隊なし');
+    } else check('防空戦闘は無線封止中でも緊急発進する', false, '空母艦隊なし');
+  }
+  // 船団直掩と委任時の自動付与（制圧・掩護・直掩と突入夜の連動2026-12-31）
+  {
+    const cvDef2 = st.fleets.find((f) => f.owner === 'JP' && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'CV'));
+    const tpFleet = st.fleets.find((f) => f.owner === 'JP' && f.id !== cvDef2?.id
+      && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'TP'));
+    if (cvDef2 && tpFleet) {
+      cvDef2.dockedBaseId = null; cvDef2.radioSilence = false;
+      so.setStandingOrder(cvDef2, null);
+      // プレイヤー艦隊へは自動付与せず、委任対象では付与する
+      so.processStandingOrdersHour(st, { hour: 9, phase: 'day', hourTurn: 10010, playerSide: 'JP', year: 1935, month: 1, firstHour: true });
+      const playerNoAuto = !cvDef2.airStandingOrder;
+      so.processStandingOrdersHour(st, { hour: 9, phase: 'day', hourTurn: 10011, playerSide: 'JP', year: 1935, month: 1, firstHour: true, delegatedOwners: ['JP'] });
+      const delegatedAuto = cvDef2.airStandingOrder?.mission === 'airDefense'
+        && cvDef2.airStandingOrder?.auto === true;
+      check('空母への防空自動付与は委任時のみ', playerNoAuto && delegatedAuto,
+        `playerNoAuto=${playerNoAuto} delegated=${JSON.stringify(cvDef2.airStandingOrder)}`);
+      // 手動復帰で自動命令は消える
+      so.processStandingOrdersHour(st, { hour: 9, phase: 'day', hourTurn: 10012, playerSide: 'JP', year: 1935, month: 1, firstHour: true });
+      check('手動復帰で空母の自動防空命令が消える', !cvDef2.airStandingOrder);
+      // 船団上空の迎撃: 空母から約60nmの船団へ接近する敵編隊を迎撃する
+      so.setStandingOrder(cvDef2, { mission: 'airDefense', maxLossPct: 0 });
+      globalThis.SolomonAircraft.ensureUnitOrdnance('fleet', cvDef2).capRatio = 0.5;
+      tpFleet.type = 'TP'; tpFleet.dockedBaseId = null; tpFleet.withdrawDest = null;
+      tpFleet.stance = 'cautious'; tpFleet.aiRetreatOrder = false;
+      tpFleet.lat = cvDef2.lat + 1.0; tpFleet.lon = cvDef2.lon;
+      tpFleet.troopLoad = [{ id: 'test_troop', manpower: 500, owner: 'JP' }];
+      tpFleet.aiTpMission = { escort0: 1, tp0: 1, destId: 'yokosuka', aborted: false };
+      const convoyRaid = { id: 'test_convoy_raid', name: '敵攻撃隊', shortName: '敵攻撃', owner: 'US', mission: 'strike', status: 'outbound',
+        originType: 'base', originId: enemyBase.id, lat: tpFleet.lat + 0.5, lon: tpFleet.lon,
+        prevLat: tpFleet.lat + 1.2, prevLon: tpFleet.lon,
+        targetLat: tpFleet.lat, targetLon: tpFleet.lon, targetBaseId: null, targetFleetId: tpFleet.id,
+        speedKt: 150, maxRangeNm: 400, flownNm: 0, squadrons: { sbd_3: 12, f4f_4: 6 } };
+      st.airFlights = [convoyRaid];
+      const convoyLogs = so.processStandingOrdersHour(st, { hour: 10, phase: 'day', hourTurn: 10013, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
+      check('防空戦闘が味方輸送船団の上空でも迎撃する',
+        Boolean(convoyRaid.scrambledBy?.[cvDef2.id])
+        && convoyLogs.some((l) => l.includes('上空で')),
+        convoyLogs.join(' / '));
+      // 監査2026-12-31 H1: 無線封止中の空母も船団直掩に割り当てられ迎撃する
+      cvDef2.radioSilence = true;
+      tpFleet.fuel = tpFleet.maxFuel || 1000;
+      let silentConvoyRaid = null;
+      let silentConvoyLogs = [];
+      // 探知抽選で落ちる場合があるため、接近編隊を繰り返して割当自体を見る
+      for (let attempt = 0; attempt < 6 && !silentConvoyRaid?.scrambledBy?.[cvDef2.id]; attempt++) {
+        silentConvoyRaid = { ...convoyRaid, id: `test_convoy_raid_silent_${attempt}`,
+          lat: tpFleet.lat + 0.3, squadrons: { sbd_3: 12, f4f_4: 6 } };
+        delete silentConvoyRaid.scrambledBy;
+        st.airFlights = [silentConvoyRaid];
+        silentConvoyLogs = so.processStandingOrdersHour(st, { hour: 10, phase: 'day', hourTurn: 10014 + attempt, playerSide: 'JP', year: 1935, month: 1, firstHour: false });
+      }
+      check('船団直掩は無線封止中の空母にも割り当てられる',
+        Boolean(silentConvoyRaid.scrambledBy?.[cvDef2.id])
+        && silentConvoyLogs.some((l) => l.includes('上空で')),
+        silentConvoyLogs.join(' / '));
+      cvDef2.radioSilence = false;
+      // 監査2026-12-31 M1: 緊急度順割当で使用済み源を上書きしない。
+      // 不適格源（直掩100%でプール0）が唯一枠を塞がない。
+      {
+        const tpLight = st.fleets.find((f) => f.owner === 'JP' && f.id !== cvDef2.id
+          && f.id !== tpFleet.id
+          && (f.ships || []).some((sh) => !sh.sunk && globalThis.SolomonShips.SHIP_CLASSES[sh.classKey]?.role === 'TP'));
+        if (tpLight) {
+          // 割当源を空母1隊に固定する（他の自動付与源の影響を除く）
+          const savedOrders = new Map();
+          [...st.bases, ...st.fleets].forEach((u) => {
+            if (u.id !== cvDef2.id && u.airStandingOrder) {
+              savedOrders.set(u.id, u.airStandingOrder); delete u.airStandingOrder;
+            }
+          });
+          tpFleet.fuel = tpFleet.maxFuel || 1000;
+          tpFleet.troopLoad = [{ id: 'test_troop_heavy', manpower: 2000, owner: 'JP' }];
+          tpLight.type = 'TP'; tpLight.dockedBaseId = null; tpLight.withdrawDest = null;
+          tpLight.stance = 'cautious'; tpLight.aiRetreatOrder = false;
+          tpLight.fuel = tpLight.maxFuel || 1000;
+          tpLight.lat = cvDef2.lat + 1.0; tpLight.lon = cvDef2.lon + 0.5;
+          tpLight.troopLoad = [{ id: 'test_troop_light', manpower: 100, owner: 'JP' }];
+          tpLight.aiTpMission = { escort0: 1, tp0: 1, destId: 'yokosuka', aborted: false };
+          const assign1 = so.assignConvoyDefense(st, { phase: 'day' });
+          const assignedIds = [...assign1.values()].map((c) => c.id);
+          check('船団直掩割当は緊急度順で源を上書きしない',
+            assign1.size === 1 && assignedIds[0] === tpFleet.id,
+            `assigned=${JSON.stringify(assignedIds)}`);
+          globalThis.SolomonAircraft.ensureUnitOrdnance('fleet', cvDef2).capRatio = 1;
+          const assign2 = so.assignConvoyDefense(st, { phase: 'day' });
+          check('船団直掩割当はプール0の不適格源を割り当てない',
+            ![...assign2.keys()].includes(cvDef2.id),
+            `keys=${JSON.stringify([...assign2.keys()])}`);
+          globalThis.SolomonAircraft.ensureUnitOrdnance('fleet', cvDef2).capRatio = 0.5;
+          tpLight.troopLoad = []; tpLight.aiTpMission = null;
+          [...st.bases, ...st.fleets].forEach((u) => {
+            if (savedOrders.has(u.id)) u.airStandingOrder = savedOrders.get(u.id);
+          });
+        } else {
+          check('船団直掩割当は緊急度順で源を上書きしない', false, '輸送艦隊2隊なし');
+          check('船団直掩割当はプール0の不適格源を割り当てない', false, '輸送艦隊2隊なし');
+        }
+      }
+      // 監査2026-12-31 M7: 自動命令の格上げ（対潜哨戒→防空戦闘）と毎時評価
+      so.setStandingOrder(yoko, { mission: 'asw', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, auto: true });
+      yoko.airStandingOrder.auto = true;
+      so.processStandingOrdersHour(st, { hour: 9, phase: 'day', hourTurn: 10015, playerSide: 'JP', year: 1935, month: 1, firstHour: false, delegatedOwners: ['JP'] });
+      check('自動命令は戦闘機増加で対潜哨戒から防空戦闘へ格上げされる',
+        yoko.airStandingOrder?.mission === 'airDefense'
+        && yoko.airStandingOrder?.auto === true,
+        JSON.stringify(yoko.airStandingOrder));
+      so.setStandingOrder(yoko, null);
+      st.airFlights = [];
+      so.setStandingOrder(cvDef2, null);
+      tpFleet.troopLoad = []; tpFleet.aiTpMission = null;
+    } else {
+      check('空母への防空自動付与は委任時のみ', false, '空母または輸送艦隊なし');
+      check('手動復帰で空母の自動防空命令が消える', false, '空母または輸送艦隊なし');
+      check('防空戦闘が味方輸送船団の上空でも迎撃する', false, '空母または輸送艦隊なし');
+    }
   }
   // 対潜哨戒: 自動発進
   so.setStandingOrder(yoko, { mission: 'asw', bearingDeg: 90, rangeNm: 200, spreadDeg: 60, lineCount: 2, maxLossPct: 0 });
@@ -975,7 +1091,13 @@ try {
   if (next) {
     const tac2 = tt.extractEncounter(st, next);
     tac2.currentTurn = 5;
+    // 監査2026-12-31 H2: 高速艦輸送の優先権が書き戻される
+    const prefFleetId = tac2.fleets[0].id;
+    tac2.fleets[0].aiPreferRatTransport = { destId: st.bases[0].id };
     const sync = tt.applyOutcome(st, tac2);
+    check('高速艦輸送の優先権が戦術から戦略へ書き戻される',
+      st.fleets.find((f) => f.id === prefFleetId)?.aiPreferRatTransport?.destId === st.bases[0].id,
+      JSON.stringify(st.fleets.find((f) => f.id === prefFleetId)?.aiPreferRatTransport));
     check('指揮経路の書き戻しで残り海戦が消える', sync.survivingCount > 0 && st.pendingEncounters.length === 0,
       JSON.stringify(sync));
   } else check('指揮経路の書き戻しで残り海戦が消える', false, '次の海戦なし');

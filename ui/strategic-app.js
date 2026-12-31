@@ -490,7 +490,9 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     }
     function buildAirPanelHtml(sourceType, unit) {
       const bd = airApi.getAirStatusBreakdown ? airApi.getAirStatusBreakdown(sourceType, unit) : { readyMap: {}, readyTotal: 0, cap: 0 };
-      if (bd.readyTotal <= 0 && sourceType === 'fleet') return '';
+      // 稼働機0でも搭載機があれば航空パネル（常設命令含む）を出す
+      // （監査2026-12-31 L3: 修理中・転換中だと命令を設定できなかった）
+      if (bd.readyTotal <= 0 && (bd.loadedTotal || 0) <= 0 && sourceType === 'fleet') return '';
       const ord = airApi.ensureUnitOrdnance(sourceType, unit), hasTorp = airApi.hasTorpedoCapableAircraft(sourceType, unit);
       const reconCap = airApi.getReconCapability(sourceType, unit, reconParams.lineCount, strategicState.factions);
       const readyMap = airApi.getReadyAirMap(sourceType, unit, false);
@@ -498,7 +500,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       const activeFlights = (strategicState.airFlights || []).filter((fl) => fl.originId === unit.id);
       let html = `<div style="margin-top:5px;border-top:1px dashed rgba(125,211,252,0.4);padding-top:4px;font-size:10px;"><b>航空作戦</b>（稼働${bd.readyTotal}機${bd.cap ? `/${bd.cap}機` : ''}: ${airApi.formatAirSummary(bd.readyMap)}）`;
       if (activeFlights.length) html += `<br><span style="color:#7dd3fc;">出撃中: ${activeFlights.map((fl) => fl.name).join('・')}（ターン進行で解決）</span>`;
-      if (sourceType === 'fleet') html += `<div class="chip-row"><button type="button" class="chip ${unit.radioSilence === false ? 'active' : ''}" data-air-silence="1">${unit.radioSilence === false ? '無線封止解除中' : '無線封止中（発進不可）'}</button></div>`;
+      if (sourceType === 'fleet') html += `<div class="chip-row"><button type="button" class="chip ${unit.radioSilence === false ? 'active' : ''}" data-air-silence="1">${unit.radioSilence === false ? '無線封止解除中' : '無線封止中（緊急発進のみ可）'}</button></div>`;
       html += window.SolomonAirPanel.buildCapHtml({ airApi, sourceType, unit, attrName: 'data-air-cap', variant: 'strategic' });
       if (hasTorp) html += `<div>兵装: <b>${ord.rearmTurnsLeft > 0 ? `転換中（残${ord.rearmTurnsLeft}時間）` : ord.mode === 'torpedo' ? '雷装（航空魚雷）' : '爆装（大型爆弾）'}</b> <button type="button" class="chip" data-air-rearm="1" ${ord.rearmTurnsLeft > 0 ? 'disabled' : ''}>${ord.mode === 'torpedo' ? '爆装へ転換（1時間）' : '雷装へ転換（1時間）'}</button></div>`;
       html += `<div class="chip-row">${reconCap.maxLines > 0 ? `<button type="button" class="chip ${airOrderMode === 'recon' ? 'active' : ''}" data-air-mode="recon">扇形索敵</button>` : ''}${canStrike ? `<button type="button" class="chip warn ${airOrderMode === 'strike' ? 'active' : ''}" data-air-mode="strike">攻撃発進</button>` : ''}</div>`;
@@ -527,7 +529,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       if (unit.airStandingOrder) h += ` <span style="color:#fef9c3;">現在: ${so.describeOrder(unit, strategicState)}</span> <button type="button" class="chip warn" data-so-clear="1">解除</button>`;
       else h += ` <span style="color:#94a3b8;">未設定（解除・損耗上限まで毎日継続）</span>`;
       if (sourceType === 'fleet' && unit.type === 'SS' && unit.subDepth !== 'surface') h += `<div style="color:#fde68a;">潜航中のため、常設命令を設定しても浮上するまで発進しません（防空戦闘含む）。</div>`;
-      else if (sourceType === 'fleet' && unit.radioSilence !== false) h += `<div style="color:#fde68a;">無線封止中のため、常設命令を設定しても封止を解除するまで発進しません（防空戦闘含む）。</div>`;
+      else if (sourceType === 'fleet' && unit.radioSilence !== false) h += `<div style="color:#fde68a;">無線封止中のため、常設命令を設定しても封止を解除するまで発進しません（防空戦闘の緊急発進だけは封止中でも行います）。</div>`;
       h += `<div class="chip-row">${Object.entries(so.MISSIONS).map(([k, m]) => `<button type="button" class="chip ${soDraft.mission === k ? 'active' : ''}" data-so-mission="${k}">${m.label}</button>`).join('')}</div>`;
       h += `<div style="color:#cbd5e1;">${so.MISSIONS[soDraft.mission].desc}</div>`;
       if (soDraft.mission === 'recon' || soDraft.mission === 'asw') {
