@@ -1951,6 +1951,26 @@ try {
         && phs.validateState(legit) === true
         && legit.thirdWaveLaunched === true;
     })());
+  // UI18・19監査（2026-12-31）: 未実施の改竄第3波中隊・任意clock・未来ログ
+  check('真珠湾UI18・19監査: 未実施の改竄第3波中隊と任意clock・未来ログが残らない',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true });
+      st.turn = 20; st.clock = '任意文面 damage=98765 12月8日XYZ';
+      const fake = JSON.parse(JSON.stringify(st.units[0]));
+      fake.id = 'jp_w3_1'; fake.wave = 3; fake.role = 'dive';
+      st.units.push(fake);
+      st.log.push({ type: 'attack', turn: 27, clock: st.clock,
+        unitId: st.units[0].id, targetId: 'arizona', hits: 9, destroyed: 99 });
+      const ok = phs.validateState(st) === true;
+      const noFake = !st.units.some((u) => /^jp_w3_\d+$/.test(u.id));
+      const noFuture = !st.log.some((e) => e.type === 'attack' && e.turn > st.turn);
+      const clockOk = st.clock === phs.clockForTurn(st.turn)
+        && !JSON.stringify(st.log).includes('98765');
+      const decided = phs.decideThirdWave(st, true);
+      const ids = st.units.map((u) => u.id);
+      const unique = new Set(ids).size === ids.length;
+      return ok && noFake && noFuture && clockOk && decided.ok && unique;
+    })());
   check('真珠湾監査: 使用不能艦は目標にできず、終了後は命令を受け付けない',
     (() => {
       const st = phs.createState({ seed: 1 });

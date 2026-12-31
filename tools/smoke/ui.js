@@ -733,7 +733,7 @@ module.exports = async (ctx) => {
     let confirmAnswer = true;
     const confirmMsgs2 = [];
     globalThis.confirmDialog = async (msg) => { confirmMsgs2.push(msg); return confirmAnswer; };
-    const orderOf = (id) => $(id).style.order;
+    const orderOf = (id) => String([...$('ph-aside').children].findIndex((el) => el.id === id));
     // 甲標的序盤: 甲標的が最上部、中隊詳細はその直下、判定は折りたたみ
     phUi2.open({ fresh: true });
     check('UI真珠湾改善: 序盤は甲標的→中隊詳細の順で判定は折りたたみ・次の期限を常時表示',
@@ -1139,6 +1139,274 @@ module.exports = async (ctx) => {
     $('ph-close').click();
     stubDraw();
   } catch (e) { check('UI真珠湾信号イベント: バナー経路', false, e.stack); stubDraw(); }
+
+  console.log('[ui] 真珠湾UI改善項目18・19: 細部統一・キーボード・読み上げ');
+  try {
+    const phUi7 = globalThis.SolomonPearlHarborUI;
+    const phm7 = globalThis.SolomonPearlHarborMap;
+    const realConfirm7 = globalThis.confirmDialog;
+    globalThis.confirmDialog = async () => true;
+    const unitBtn7 = (id) => document.querySelectorAll('[data-ph-unit]')
+      .find((b) => b.dataset.phUnit === id);
+    // 項目18: 命令不可理由は期限切れと進入中を区別する
+    phUi7.open({ fresh: true });
+    let st7 = phUi7.getState();
+    const unit7 = st7.units.find((u) => u.wave === 1);
+    st7.phase = 'air'; st7.turn = 3; st7.clock = '07:55'; st7.prologueTurn = 22;
+    unitBtn7(unit7.id).click();
+    const deadlineReason7 = $('ph-unit-detail').innerHTML
+      .includes('第1波の計画変更期限（第2ターン（07:50〜07:55））を過ぎているため')
+      && !$('ph-unit-detail').innerHTML.includes('進入済み、または変更期限');
+    unit7.status = 'approaching';
+    unitBtn7(unit7.id).click();
+    const approachingReason7 = $('ph-unit-detail').innerHTML
+      .includes('この中隊は進入中のため、命令は変更できません');
+    check('UI真珠湾UI18: 命令不可理由が期限切れと進入中を区別する',
+      deadlineReason7 && approachingReason7,
+      $('ph-unit-detail').innerHTML.slice(0, 240));
+    // 項目18・19: 甲標的の目標艦が沈んでもセレクト表示が実状態と合い、
+    // ラベルがあり、命令変更の成功通知が出てフォーカスも残る
+    phUi7.open({ fresh: true });
+    st7 = phUi7.getState();
+    const midget7 = st7.midgets[0];
+    const deadShip7 = st7.ships.find((ship) => ship.id === midget7.targetId);
+    deadShip7.status = 'sunk';
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    const midgetHtml7 = $('ph-midget-panel').innerHTML;
+    const deadTargetShown7 = midgetHtml7
+      .includes(`<option value="${deadShip7.id}" selected disabled>`)
+      && midgetHtml7.includes('目標艦を選び直してください')
+      && midgetHtml7.includes('aria-label="甲標的1の航行姿勢"')
+      && midgetHtml7.includes('aria-label="甲標的1の目標艦"');
+    const stance7 = document.querySelectorAll('[data-ph-midget-stance]')[0];
+    stance7.focus();
+    stance7.value = 'cautious';
+    stance7.onchange();
+    check('UI真珠湾UI18: 甲標的の沈没目標を表示し成功通知とフォーカスが残る',
+      deadTargetShown7
+      && $('ph-notice').textContent
+        .includes(`甲標的1の命令を変更しました（姿勢: 慎重航行、目標艦: ${deadShip7.name}（沈没））`)
+      && document.activeElement?.dataset?.phMidgetStance === midget7.id,
+      `${deadTargetShown7} / ${$('ph-notice').textContent}`);
+    // 項目18: 終了時は進行・節目ボタンとも「作戦終了」で無効色になる
+    st7.finished = true;
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    const css7 = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    check('UI真珠湾UI18: 終了時は進行ボタンが作戦終了表示で無効色になる',
+      $('ph-advance').disabled === true
+      && $('ph-advance').textContent === '作戦終了'
+      && $('ph-advance-milestone').disabled === true
+      && $('ph-advance-milestone').textContent === '作戦終了'
+      && css7.includes('.ph-header .ph-btn-primary:disabled')
+      && css7.includes('background: #334155')
+      && document.querySelectorAll('[data-ph-midget-stance]')[0].disabled === true);
+    // 項目18: 非目標ラベルのクリックが無反応にならない
+    phUi7.open({ fresh: true });
+    st7 = phUi7.getState();
+    const view7 = phm7.resolveView(phUi7.getView(), 800, 500);
+    const targetIds7 = new Set([...st7.ships, ...st7.airfields,
+      ...(st7.facilities || [])].map((t) => t.id));
+    const nonTarget7 = phm7.layoutLabels(800, 500, view7, {})
+      .find((l) => l.id === 'honolulu_city' && !targetIds7.has(l.id)
+        && st7.ships.every((ship) => {
+          const pt = phm7.geoToPixel(ship.lat, ship.lon, 800, 500, view7);
+          return Math.hypot(pt.x - (l.rect.x + l.rect.w / 2),
+            pt.y - (l.rect.y + l.rect.h / 2)) > 60;
+        })
+        && (() => {
+          const feat = phm7.featureAtPixel(l.rect.x + l.rect.w / 2,
+            l.rect.y + l.rect.h / 2, 800, 500, view7, 20,
+            { departedShipIds: [], shipStates: {} });
+          return !feat
+            || !['mooring', 'airfield', 'facility'].includes(feat.anchorKind);
+        })());
+    let nonTargetNotice7 = false;
+    if (nonTarget7) {
+      const cx = nonTarget7.rect.x + nonTarget7.rect.w / 2;
+      const cy = nonTarget7.rect.y + nonTarget7.rect.h / 2;
+      $('ph-canvas').dispatch('pointerdown', { clientX: cx, clientY: cy });
+      $('ph-canvas').dispatch('pointerup', { clientX: cx, clientY: cy });
+      nonTargetNotice7 = $('ph-notice').textContent.includes('地名・区域の表示です');
+    }
+    check('UI真珠湾UI18: 非目標ラベルのクリックで理由が通知される',
+      Boolean(nonTarget7) && nonTargetNotice7,
+      nonTarget7 ? `${nonTarget7.text} / ${$('ph-notice').textContent}` : 'no-label');
+    // 項目19: 波タブのtablist/tabpanel・ロービングtabindex・矢印キー、
+    // 折りたたみのaria-controls、render後のフォーカス復元
+    const waveTab1 = $('ph-wave-tab-1');
+    const tabStructure7 = Boolean(waveTab1)
+      && $('ph-unit-list').innerHTML.includes('role="tablist"')
+      && $('ph-unit-list').innerHTML.includes('role="tabpanel"')
+      && waveTab1.getAttribute('aria-controls') === 'ph-wave-panel'
+      && waveTab1.getAttribute('tabindex') === '0'
+      && $('ph-wave-tab-2').getAttribute('tabindex') === '-1'
+      && $('ph-wave-panel').getAttribute('aria-labelledby') === 'ph-wave-tab-1';
+    waveTab1.focus();
+    waveTab1.dispatch('keydown', { key: 'ArrowRight' });
+    const waveKey7 = document.activeElement === $('ph-wave-tab-2')
+      && $('ph-wave-tab-2').getAttribute('aria-selected') === 'true'
+      && $('ph-wave-panel').getAttribute('aria-labelledby') === 'ph-wave-tab-2';
+    const judgmentToggle7 = document.querySelectorAll('[data-ph-section]')
+      .find((b) => b.dataset.phSection === 'judgment');
+    judgmentToggle7.focus();
+    judgmentToggle7.click();
+    const sectionFocus7 = document.activeElement?.dataset?.phSection === 'judgment'
+      && document.activeElement.getAttribute('aria-controls')
+        === 'ph-section-judgment-body'
+      && Boolean($('ph-section-judgment-body'));
+    check('UI真珠湾UI19: 波タブ構造・矢印キー・折りたたみ対応とフォーカス復元',
+      tabStructure7 && waveKey7 && sectionFocus7,
+      `${tabStructure7} / ${waveKey7} / ${sectionFocus7}`);
+    // 項目19: 地図のキーボード操作（パン・ズーム・Enterで確認）と読み上げ説明
+    const canvas7 = $('ph-canvas');
+    canvas7.focus();
+    const offsetBefore7 = phUi7.getView().offsetX;
+    canvas7.dispatch('keydown', { key: 'ArrowLeft' });
+    const panned7 = phUi7.getView().offsetX !== offsetBefore7;
+    const scaleBefore7 = phUi7.getView().scale;
+    canvas7.dispatch('keydown', { key: '+' });
+    const zoomed7 = phUi7.getView().scale > scaleBefore7;
+    canvas7.dispatch('keydown', { key: 'Enter' });
+    check('UI真珠湾UI19: 地図は矢印・＋・Enterで操作でき説明に選択中隊が出る',
+      canvas7.getAttribute('tabindex') === '0'
+      && panned7 && zoomed7
+      && $('ph-candidates').innerHTML.includes('目標の確認')
+      && document.activeElement === ($('ph-inspect-confirm') || $('ph-inspect-close'))
+      && (canvas7.getAttribute('aria-label') || '').includes('選択中は第')
+      && (canvas7.getAttribute('aria-label') || '').includes('現在目標は'),
+      canvas7.getAttribute('aria-label'));
+    if ($('ph-inspect-close')) $('ph-inspect-close').click();
+    if ($('ph-order-apply')) $('ph-order-apply').click();
+    // 項目19: 通知はボタンとライブ領域を分け、バナー本文だけがstatusになる
+    const noticeLive7 = $('ph-notice').getAttribute('aria-live') === null
+      && $('ph-notice-live').getAttribute('aria-live') === 'polite'
+      && $('ph-notice').textContent.length > 0
+      && $('ph-notice-live').textContent.replace(/\u00a0$/, '')
+        === $('ph-notice').textContent;
+    $('ph-advance-milestone').click();
+    await tick();
+    const bannerLive7 = $('ph-event-banner').getAttribute('role') === 'region'
+      && $('ph-event-banner').innerHTML.includes('role="status"')
+      && $('ph-event-banner').innerHTML.includes('aria-live="polite"');
+    const bannerClose7 = $('ph-event-banner-close');
+    let bannerFocus7 = false;
+    if (bannerClose7) {
+      bannerClose7.focus();
+      bannerClose7.click();
+      bannerFocus7 = document.activeElement === $('ph-advance')
+        || document.activeElement === $('ph-close');
+    }
+    check('UI真珠湾UI19: 通知・バナーの読み上げが分かれ閉鎖後もフォーカスが残る',
+      noticeLive7 && bannerLive7 && bannerFocus7,
+      `${noticeLive7} / ${bannerLive7} / ${bannerFocus7}`);
+    // 項目19: wikiモーダルの初期フォーカス・Tab閉じ込め・呼び出し元復帰
+    $('ph-help').focus();
+    $('ph-help').click();
+    await tick();
+    const wikiModal7 = $('wiki-modal');
+    const wikiOpened7 = wikiModal7.classList.contains('open')
+      && wikiModal7.getAttribute('role') === 'dialog'
+      && wikiModal7.getAttribute('aria-modal') === 'true'
+      && wikiModal7.contains(document.activeElement);
+    const wikiFocusables7 = [...wikiModal7.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), '
+      + 'select:not([disabled]), textarea:not([disabled]), '
+      + '[tabindex]:not([tabindex="-1"])')];
+    let wikiTrap7 = false;
+    if (wikiFocusables7.length > 1) {
+      wikiFocusables7[wikiFocusables7.length - 1].focus();
+      wikiModal7.dispatch('keydown', { key: 'Tab' });
+      wikiTrap7 = document.activeElement === wikiFocusables7[0];
+    }
+    const wikiClose7 = wikiModal7.querySelector('[data-close-modal="wiki-modal"]');
+    if (wikiClose7) wikiClose7.click();
+    await new Promise((r) => setTimeout(r, 10));
+    check('UI真珠湾UI19: wikiはdialogでフォーカスが入り閉じると遊び方へ戻る',
+      wikiOpened7 && wikiTrap7
+      && !wikiModal7.classList.contains('open')
+      && document.activeElement === $('ph-help'),
+      `${wikiOpened7} / ${wikiTrap7} / ${document.activeElement?.id}`);
+    // 項目19: 核心操作がキーボード相当の操作列で判定まで届く
+    phUi7.open({ fresh: true });
+    st7 = phUi7.getState();
+    const coreUnit7 = st7.units.find((u) => u.wave === 1 && u.role === 'dive')
+      || st7.units[0];
+    unitBtn7(coreUnit7.id).focus();
+    unitBtn7(coreUnit7.id).click();
+    const coreFocus7 = document.activeElement === $('ph-order-target');
+    $('ph-order-target').value = 'maryland';
+    $('ph-order-apply').focus();
+    $('ph-order-apply').click();
+    const coreOrder7 = coreUnit7.targetId === 'maryland'
+      && document.activeElement === $('ph-order-apply');
+    $('ph-advance-milestone').focus();
+    $('ph-advance-milestone').click();
+    await tick();
+    $('ph-advance-milestone').click();
+    await tick();
+    $('ph-advance-milestone').click();
+    await tick();
+    const coreDecision7 = Boolean($('ph-third-decline'));
+    if (coreDecision7) {
+      $('ph-third-decline').focus();
+      $('ph-third-decline').click();
+    }
+    const coreAfterDecision7 = document.activeElement === $('ph-advance');
+    $('ph-advance-milestone').focus();
+    $('ph-advance-milestone').click();
+    await tick();
+    check('UI真珠湾UI19: 中隊選択→目標確定→進行→第3波決定→判定が届く',
+      coreFocus7 && coreOrder7 && coreDecision7 && coreAfterDecision7
+      && st7.finished === true
+      && $('ph-judgment').innerHTML.includes('判定:')
+      && document.activeElement !== document.body,
+      `${coreFocus7} / ${coreOrder7} / ${coreDecision7} / ${coreAfterDecision7} / finished=${st7.finished}`);
+    // 監査2026-12-31: 開閉フォーカス・背後inert・DOM順・ロービング・修飾キー
+    phUi7.close();
+    const caller7 = document.createElement('button');
+    caller7.id = 'ph-audit-caller'; caller7.textContent = '呼出元';
+    document.body.appendChild(caller7);
+    caller7.focus();
+    phUi7.open({ fresh: true });
+    const inertOk7 = [...document.body.children]
+      .filter((el) => el.id !== 'pearl-harbor-screen' && el.id !== 'wiki-modal')
+      .every((el) => el.inert === true)
+      && document.activeElement === $('ph-advance');
+    const asideIds7 = [...$('ph-aside').children].map((el) => el.id);
+    const domOrder7 = asideIds7.indexOf('ph-midget-panel')
+      < asideIds7.indexOf('ph-unit-detail')
+      && asideIds7.indexOf('ph-unit-detail') < asideIds7.indexOf('ph-unit-list');
+    const unitRows7 = document.querySelectorAll('[data-ph-unit]');
+    const roving7 = unitRows7.filter((b) => b.getAttribute('tabindex') === '0').length === 1;
+    unitRows7[0].focus();
+    unitRows7[0].dispatch('keydown', { key: 'ArrowDown' });
+    const rowArrow7 = document.activeElement === unitRows7[1];
+    const canvasAudit7 = $('ph-canvas');
+    canvasAudit7.focus();
+    const scaleAudit7 = phUi7.getView().scale;
+    const ctrlEv7 = canvasAudit7.dispatch('keydown', { key: '+', ctrlKey: true });
+    const ctrlIgnored7 = phUi7.getView().scale === scaleAudit7
+      && !ctrlEv7.defaultPrevented;
+    canvasAudit7.dispatch('keydown', { key: '＋' });
+    const fullwidth7 = phUi7.getView().scale > scaleAudit7;
+    // 甲標的の魚雷切れでは目標艦セレクトを無効化する
+    st7 = phUi7.getState();
+    st7.midgets[0].torpedoes = 0;
+    document.querySelectorAll('[data-ph-unit]')[0].click();
+    const midgetNoTorpedo7 = document
+      .querySelectorAll('[data-ph-midget-target]')[0].disabled === true
+      && $('ph-midget-panel').innerHTML.includes('魚雷を使い切っているため');
+    phUi7.close();
+    const closeFocus7 = document.activeElement === caller7
+      && [...document.body.children].every((el) => !el.inert);
+    caller7.remove();
+    check('UI真珠湾UI18・19監査: 開閉inert・DOM順・ロービング・修飾/全角キー・魚雷切れ',
+      inertOk7 && domOrder7 && roving7 && rowArrow7 && ctrlIgnored7
+      && fullwidth7 && midgetNoTorpedo7 && closeFocus7,
+      `${inertOk7}/${domOrder7}/${roving7}/${rowArrow7}/${ctrlIgnored7}/${fullwidth7}/${midgetNoTorpedo7}/${closeFocus7}`);
+    if (realConfirm7) globalThis.confirmDialog = realConfirm7;
+    stubDraw();
+  } catch (e) { check('UI真珠湾UI18・19: 細部・キーボード経路', false, e.stack); stubDraw(); }
 
   console.log('[ui] 戦略画面: 上陸・甲標的・入港・空輸の表示条件');
   try {

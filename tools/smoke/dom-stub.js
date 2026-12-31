@@ -208,6 +208,11 @@ class El {
   get parentNode() { return this.parentElement; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
   set textContent(v) {
+    // 実ブラウザでは削除された要素のフォーカスはbodyへ落ちる（監査2026-12-31）
+    if (global.document?.activeElement && global.document.activeElement !== this
+      && descendantsOf(this).includes(global.document.activeElement)) {
+      global.document.activeElement = bodyEl;
+    }
     for (const el of descendantsOf(this)) if (el.id && registry.get(el.id) === el) registry.delete(el.id);
     this.children = [];
     this._text = String(v ?? '');
@@ -216,6 +221,10 @@ class El {
     this._innerRaw = null;
   }
   set innerHTML(v) {
+    if (global.document?.activeElement && global.document.activeElement !== this
+      && descendantsOf(this).includes(global.document.activeElement)) {
+      global.document.activeElement = bodyEl;
+    }
     // 旧描画のid登録を外す（消えたボタンが残って配線先になる誤検出防止）
     for (const el of descendantsOf(this)) if (el.id && registry.get(el.id) === el) registry.delete(el.id);
     this._html = String(v);
@@ -379,7 +388,7 @@ class El {
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getBoundingClientRect() { return { width: 800, height: 500, left: 0, top: 0, right: 800, bottom: 500 }; }
   getContext() { return ctxStub; }
-  focus() { if (global.document) global.document.activeElement = this; }
+  focus() { if (this.disabled) return; if (global.document) global.document.activeElement = this; }
   blur() { if (global.document?.activeElement === this) global.document.activeElement = bodyEl; }
   scrollIntoView() {}
   scrollTo(x, y) {

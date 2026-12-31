@@ -503,3 +503,5 @@
 - [pearl-harbor-ui-items-14-15-audit-2026-12-31.md](pearl-harbor-ui-items-14-15-audit-2026-12-31.md)
 - [pearl-harbor-ui-items-16-17-implementation-2026-12-31.md](pearl-harbor-ui-items-16-17-implementation-2026-12-31.md)
 - [pearl-harbor-ui-items-16-17-audit-2026-12-31.md](pearl-harbor-ui-items-16-17-audit-2026-12-31.md)
+- [pearl-harbor-ui-items-18-19-implementation-2026-12-31.md](pearl-harbor-ui-items-18-19-implementation-2026-12-31.md)
+- [pearl-harbor-ui-items-18-19-audit-2026-12-31.md](pearl-harbor-ui-items-18-19-audit-2026-12-31.md)

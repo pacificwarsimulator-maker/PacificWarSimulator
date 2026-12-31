@@ -3,13 +3,14 @@
   // confirmは常にtrueにせず、Promiseを返すゲーム内確認ダイアログを使う。
   const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let dialogChain = Promise.resolve();
-  const showDialog = (msg, buttons) => {
+  const showDialog = (msg, buttons, initialIndex = 0) => {
     const run = () => new Promise((resolve) => {
       const prevFocus = document.activeElement;
       const m = document.createElement('div');
       m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.className = 'game-dialog';
       m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.85);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
-      m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:min(92vw,460px);max-height:92dvh;overflow-y:auto;color:#e0f2fe;font-size:13px;">${escapeHtml(msg).replace(/\n/g,'<br>')}<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
+      m.setAttribute('aria-describedby', 'game-dialog-message');
+      m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:460px;width:min(92vw,460px);max-height:92dvh;overflow-y:auto;color:#e0f2fe;font-size:13px;"><div id="game-dialog-message">${escapeHtml(msg).replace(/\n/g,'<br>')}</div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">${buttons.map((b, i) => `<button type="button" class="chip ${b.className || ''}" data-dialog-index="${i}">${escapeHtml(b.label)}</button>`).join('')}</div></div>`;
       document.body.appendChild(m);
       const inerted = [];
       [...(document.body.children || [])].forEach((el) => { if (el !== m && !el.inert) { el.inert = true; inerted.push(el); } });
@@ -22,10 +23,14 @@
         else if (e.key === 'Tab' && btns.length) {
           const i = btns.indexOf(document.activeElement);
           e.preventDefault();
-          btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+          // フォーカスがボタン外にある場合は、進む向きの端へ入れる
+          const next = i < 0 ? (e.shiftKey ? btns.length - 1 : 0)
+            : (i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length;
+          btns[next].focus();
         }
       });
-      if (btns[0]?.focus) btns[0].focus();
+      const initialBtn = btns[initialIndex] || btns[0];
+      if (initialBtn?.focus) initialBtn.focus();
     });
     const result = dialogChain.then(run, run);
     dialogChain = result.then(() => {}, () => {});
@@ -40,10 +45,11 @@
   global.confirmDialog = function(msg){
     const key = String(msg);
     if (pendingConfirms.has(key)) return pendingConfirms.get(key);
+    // 確認系は誤ってEnterで実行しないよう、初期フォーカスをキャンセル側にする
     const result = showDialog(msg, [
       { label: '実行する', value: true, className: 'ok' },
       { label: 'キャンセル', value: false }
-    ]);
+    ], 1);
     pendingConfirms.set(key, result);
     const clear = () => { if (pendingConfirms.get(key) === result) pendingConfirms.delete(key); };
     result.then(clear, clear);
@@ -657,7 +663,16 @@
           + `<span style="color:#94a3b8;font-size:10.5px;">${lazyEscapeHtml(err?.message || err)}</span><br>`
           + `<button type="button" class="chip" data-lazy-retry="1" style="margin-top:8px;">再試行する</button></div>`;
         const retry = body.querySelector('[data-lazy-retry]');
-        if (retry) retry.onclick = () => openLazyModal(bundleName, modalId, bodyId, label, open);
+        if (retry) {
+          // 本文置換でフォーカスが落ちるため、失敗表示へ移して読み上げ・
+          // キーボード操作の起点を保つ（監査2026-12-31 項目19）
+          if (document.activeElement && modal?.contains?.(document.activeElement)) retry.focus?.();
+          retry.onclick = () => {
+            openLazyModal(bundleName, modalId, bodyId, label, open);
+            const liveBody = $(bodyId);
+            if (liveBody) { liveBody.setAttribute?.('tabindex', '-1'); liveBody.focus?.(); }
+          };
+        }
       }
     });
   }

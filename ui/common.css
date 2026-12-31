@@ -592,6 +592,18 @@ canvas:active { cursor: grabbing; }
 .ph-header .ph-btn-primary { background: #b45309; color: #fff; border: 1px solid #f59e0b; font-weight: bold; }
 .ph-header .ph-btn { background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; }
 .ph-header button:disabled { opacity: 0.55; cursor: default; }
+/* 終了時は主ボタンも橙色のまま有効に見せない（項目18）。
+   節目ボタン側も同じ灰色へ落として無効を色でも示す */
+.ph-header .ph-btn-primary:disabled, .ph-header .ph-btn:disabled {
+  background: #334155; color: #94a3b8; border-color: #475569; opacity: 1;
+}
+/* 読み上げ専用のライブ領域（通知・バナー本文。項目19） */
+.ph-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* 真珠湾画面ではフォーカス位置を太めの金色枠で示す（地図・通知含む。項目19） */
+#pearl-harbor-screen :focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+/* 地図は描画領域いっぱいのため、枠を内側へ描いて切り取られない形にする */
+#pearl-harbor-screen #ph-canvas:focus-visible { outline-offset: -3px; }
+#pearl-harbor-screen select:disabled { background: #334155 !important; color: #94a3b8; border-color: #475569 !important; cursor: default; }
 @media (max-width: 900px) {
   /* 通知の省略表示が極端に短くならないよう、題名・即応度・得点は
      右パネル側（即応度は中隊詳細、得点は判定要約）で確認する形にする */

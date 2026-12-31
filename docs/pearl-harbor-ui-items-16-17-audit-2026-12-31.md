@@ -67,3 +67,7 @@
 - push対象は前回push（2026-12-31 13:25 JST）以降に更新されたファイルで確定する。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVGは対象外。`.github/workflows/smoke-test.yml` は既知の乖離のため含めない。
 - push直前にスモーク全合格とESLintクリーン（`eslint data game map ui tools`）を再確認する。スモーク失敗時はシード再現性の揺れか切り分けて再実行する。
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果
+
+- 2026-12-31に `6081bd1` としてpush済み（12ファイル、承認カード承認済み）。push前にmain先頭 `37a2d99` を確認し、スモーク全合格・ESLintクリーンを再確認した。公開ページへの新バージョン `v=20261231-myb38kew` の配信とCI緑化は未確認。

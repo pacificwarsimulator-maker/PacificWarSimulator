@@ -1277,6 +1277,8 @@
     ];
     const map = mapData();
     const entry = map.ENTRY_POINTS.find((e) => e.id === 'jp_northeast_approach');
+    // 改竄・二重決定で残った第3波中隊があるとIDが重複するため、生成前に除く
+    state.units = state.units.filter((u) => !/^jp_w3_\d+$/.test(u.id));
     let created = 0; let index = 0;
     for (const group of plan) {
       const aircraft = Math.max(9, Math.round(total * group.share / WAVE3_MAX_AIRCRAFT));
@@ -2238,7 +2240,7 @@
         eventId,
         clock: validClock(record.clock) ? record.clock
           : (fallbackClock || (typeof record.clock === 'string'
-            && /12月8日/.test(record.clock) ? record.clock : '')),
+            && record.clock === '12月8日' ? record.clock : '')),
         title: typeof record.title === 'string' && record.title
           ? record.title : known.title,
         message: logIndex >= 0 ? log[logIndex].message : '',
@@ -2407,6 +2409,30 @@
         state.thirdWaveDecided = false;
         state.endTurn = FULL_TURNS;
       }
+      // 未実施（未決定・実施しない決定）の間は第3波中隊が存在しない。
+      // 改竄セーブで残ると表示・命令・攻撃ができ、決定後にIDが重複して
+      // 次回ロードでセーブが破棄されるため、未実施なら除去する。
+      // 実施済みでも採番（1〜9）・役割（艦爆・水平・制空）を生成仕様へ寄せる
+      // （監査2026-12-31 項目18・19）
+      if (!state.thirdWaveLaunched) {
+        state.units = state.units.filter((u) => !/^jp_w3_\d+$/.test(u.id));
+      } else {
+        state.units = state.units.filter((u) => {
+          const m = /^jp_w3_(\d+)$/.exec(u.id);
+          if (!m) return true;
+          const idx = Number(m[1]);
+          if (idx < 1 || idx > 9
+            || !['dive', 'level', 'fighter'].includes(u.role)) return false;
+          u.wave = 3;
+          return true;
+        });
+        if (!state.units.some((u) => /^jp_w3_\d+$/.test(u.id))) {
+          state.thirdWaveLaunched = false;
+          state.thirdWaveDecided = false;
+          state.endTurn = FULL_TURNS;
+          if (state.turn > state.endTurn) state.turn = state.endTurn;
+        }
+      }
       // 混雑カウントは解決済みターンの記録だけを残す。現在・未来ターンの
       // 改竄値や文字列が残ると混雑が NaN・下限張り付きになる（監査2026-12-31）
       {
@@ -2444,6 +2470,13 @@
       // 永久に発火抑制されるのを防ぐ。監査2026-12-30）
       state.finished = state.finished === true && state.phase === 'air'
         && state.turn >= state.endTurn;
+      // 時刻は局面・ターンから再導出してからイベント・ログの正規化へ使う。
+      // 改竄した state.clock の任意文面がフォールバックでバナー時計・
+      // 作戦の記録へ残らない形にする（監査2026-12-31 項目18・19）
+      state.clock = state.finished
+        ? (state.endTurn >= WAVE3_ENTRY_TURN ? '13:30' : '10:00')
+        : state.phase === 'midget'
+          ? clockForPrologueTurn(state.prologueTurn) : clockForTurn(state.turn);
       // 米軍警報電文（第3ターン）が発火済みであるべき局面では、警報も
       // 成立済みに寄せる（発火済み推定で安全側接続が迂回されるのを防ぐ）
       if (state.phase === 'air' && state.turn >= 3
@@ -2912,6 +2945,8 @@
             if (['target_already_disabled', 'strafe_ended', 'strafe_aborted']
               .includes(e.type)) {
               if (!unitIds.has(e.unitId) || !targetIds.has(e.targetId)) continue;
+              // 未来ターンの記録は未発生のため残さない（監査2026-12-31）
+              if (Math.floor(e.turn) > state.turn) continue;
               const turn = intIn(e.turn, 1, state.endTurn);
               rebuilt.push({ type: e.type, turn, clock: clockForTurn(turn),
                 unitId: e.unitId, targetId: e.targetId,
@@ -2925,6 +2960,7 @@
             // 攻撃結果（typeなし）。文面はUIがIDと数値から組み立てるため
             // message/titleは持たせない
             if (!unitIds.has(e.unitId) || !targetIds.has(e.targetId)) continue;
+            if (Math.floor(e.turn) > state.turn) continue;
             const turn = intIn(e.turn, 1, state.endTurn);
             const entry = { ...(e.type === 'attack' ? { type: 'attack' } : {}),
               turn, clock: clockForTurn(turn),
