@@ -497,7 +497,8 @@
     const ships = map.MOORINGS.map((m) => {
       const profile = SHIP_PROFILE[m.kind] || SHIP_PROFILE.battleship;
       return {
-        id: m.id, name: m.name, kind: m.kind, berth: m.berth, pairId: m.pairId || null,
+        id: m.id, name: m.name, kind: m.kind, kindLabel: m.kindLabel || null,
+        berth: m.berth, pairId: m.pairId || null,
         lat: m.lat, lon: m.lon, headingDeg: m.headingDeg,
         torpedoReachable: m.torpedoReachable === true,
         nearlyDefenseless: m.nearlyDefenseless === true,
@@ -777,7 +778,7 @@
     const who = haleiwa.scrambled >= 2
       ? 'テイラー少尉とウェルチ少尉らがP-40で' : 'P-40が';
     return recordNarrativeEvent(state, 'haleiwa_scramble',
-      `ハレイワ飛行場から${who}発進した。迎撃に加わっている`);
+      `ハレイワ陸軍補助飛行場から${who}発進した。迎撃に加わっている`);
   }
   // 独自イベント13 モナハンと甲標的（史実08:43頃）。湾内へ入った甲標的が
   // 08:40以降も湾内・主水道付近（緯度21.315以北＝湾口水道の内側）に
@@ -1341,7 +1342,7 @@
     const ship = findShip(state, targetId);
     if (!ship) return { ok: false, reason: '目標艦が見つかりません' };
     if (!ship.torpedoReachable || !MIDGET_TARGET_IDS.includes(ship.id)) {
-      return { ok: false, reason: '甲標的の目標は戦艦列・フォード島西岸・1010ドックの艦に限ります' };
+      return { ok: false, reason: '甲標的の目標は戦艦列・フォード島西岸・1010ドック桟橋（桟橋番号1010の係留場所）の艦に限ります' };
     }
     if (o.targetId && ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) {
       return { ok: false, reason: 'その艦艇は既に戦闘不能・離脱済みです' };
@@ -2362,7 +2363,7 @@
       const templateShipById = new Map(template.ships.map((x) => [x.id, x]));
       for (const ship of state.ships) {
         const t = templateShipById.get(ship.id);
-        for (const key of ['name', 'kind', 'berth', 'pairId', 'headingDeg',
+        for (const key of ['name', 'kind', 'kindLabel', 'berth', 'pairId', 'headingDeg',
           'torpedoReachable', 'nearlyDefenseless', 'canAttemptSortie',
           'maxHp', 'armor', 'aa', 'sinkThreshold']) ship[key] = t[key];
         // ネバダ出港中とネオショー離岸後は現在位置を保持する
@@ -2619,6 +2620,16 @@
       }
       if (!Array.isArray(state.log)) state.log = [];
       state.log = state.log.filter((e) => e && typeof e === 'object');
+      // 項目16以前の旧飛行場名で生成されたログは新名へ寄せて残す
+      // （墜落・ハレイワ発進ログが完全一致検証で消えない形。監査2026-12-31）
+      for (const e of state.log) {
+        if (typeof e.message !== 'string') continue;
+        e.message = e.message
+          .replaceAll('ヒッカム飛行場', 'ヒッカム陸軍飛行場')
+          .replaceAll('ホイーラー飛行場', 'ホイーラー陸軍飛行場')
+          .replaceAll('ベローズ補助飛行場', 'ベローズ陸軍補助飛行場')
+          .replaceAll('ハレイワ補助飛行場', 'ハレイワ陸軍補助飛行場');
+      }
       // 振り替え・掃射の報告フィールドを正規化する（改竄セーブで
       // 掃射99回目や任意の目標名が表示されないよう。監査2026-12-31）
       {
@@ -2756,33 +2767,60 @@
         const seenSignalIds = new Set();
         // 改竄文面は正規文面の冒頭と一致しないものとして落とし、
         // 後ろにある本物のログが残るようにする
-        const messagePrefixes = {
-          kgmb: ['ホノルルのKGMB等は'], to_signal: ['淵田隊長が'],
-          tora_signal: ['「トラ・トラ・トラ」', '米軍は既に警戒態勢'],
-          air_raid_message: ['フォード島から米軍警報電文'],
-          emergency_broadcast: ['ホノルルのKGMB等が'],
-          governor_declaration: ['ポインデクスター知事が', 'その後、ポインデクスター知事は'],
-          sbd_arrival_early: ['エンタープライズから発進したSBD偵察機'],
-          b17_arrival: ['本土から飛来したB-17'],
-          sbd_arrival_main: ['エンタープライズから発進したSBD偵察機'],
-          sbd_arrival_late: ['エンタープライズから発進したSBD偵察機'],
-          haleiwa_scramble: ['ハレイワ飛行場から'],
-          monaghan_ram: ['真珠湾内へ侵入していた'],
-          sakamaki_capture: ['座礁した甲標的の乗員'],
-          arizona_magazine: ['徹甲爆弾がアリゾナ'],
-          shaw_explosion: ['浮きドック内の駆逐艦ショー'],
-          oklahoma_capsize: ['オクラホマは魚雷'],
-          utah_capsize: ['ユタは魚雷'],
-          drydock_fire_spread: ['乾ドック内の'],
-          neosho_fire: ['給油艦ネオショーは航空機ガソリンを荷揚げした直後'],
-          neosho_departure: ['給油艦ネオショーは火災の危険を避け']
+        // 文面は生成可能な定型文の完全一致だけを受け付ける（接頭辞だけ
+        // 正規で後半へ任意文面を差し込む改竄を落とす。監査2026-12-31）
+        const READY_NAMES = '(平時配置|奇襲直後|砲員配置中|部分戦闘配置|戦闘配置完了)';
+        const messagePatterns = {
+          kgmb: new RegExp('^ホノルルのKGMB等は(警報下でも)?通常放送を続けている。'
+            + '淵田隊長は戦後、放送の方位で針路を確認したと述べている'
+            + '（第1波の攻撃精度\\+2%）。(通常放送が続くこと自体、米軍が気づいていない傍証でもある)?$'),
+          to_signal: /^淵田隊長が「ト・ト・ト」（全隊突撃せよ）を発信。第1波、突撃開始$/,
+          tora_signal: new RegExp('^(「トラ・トラ・トラ」——奇襲に成功せり。米軍即応度は「'
+            + READY_NAMES + '」のままで、攻撃開始が迫っている'
+            + '|米軍は既に警戒態勢にある（即応度「' + READY_NAMES + '」）。'
+            + '「トラ・トラ・トラ」（奇襲成功）の信号は送られなかった)$'),
+          air_raid_message: /^フォード島から米軍警報電文「AIR RAID, PEARL HARBOR\. THIS IS NO DRILL\.」（真珠湾空襲さる。演習にあらず）が発信された。米軍即応度は時間とともに段階的に上がっていく$/,
+          emergency_broadcast: new RegExp('^ホノルルのKGMB等が通常番組を中断し、緊急放送を開始した。'
+            + '「全軍人は直ちに帰隊せよ。市民は道路に出ず、電話を使わず、屋内にとどまれ」。'
+            + '帰隊した兵員で砲員配置が進み、米軍即応度は「' + READY_NAMES
+            + '」から段階的に上がっていく$'),
+          governor_declaration: /^(ポインデクスター知事がラジオで緊急事態を宣言し、11:30に防衛期間を布告して準州防衛隊の動員を命じた。第3波の到着前に米軍の警戒は一段上がっている（第3波への対空による損失・損傷\+5%）。同日午後には戒厳令が布告され、軍政へ移行する|その後、ポインデクスター知事はラジオで緊急事態を宣言し、11:30に防衛期間を布告した。同日午後には戒厳令が布告され、ハワイは軍政下に入った)$/,
+          sbd_arrival_early: /^エンタープライズから発進したSBD偵察機2機がフォード島へ到着しつつある。(日本軍機に[0-2]機が撃墜された。)?(味方と分からない米軍対空砲火の誤射で[0-2]機が失われた。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?[0-2]機が着陸した(（うち[0-2]機は損傷）)?$/,
+          sbd_arrival_main: /^エンタープライズから発進したSBD偵察機8機がフォード島へ到着しつつある。(日本軍機に[0-8]機が撃墜された。)?(味方と分からない米軍対空砲火の誤射で[0-8]機が失われた。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?[0-8]機が着陸した(（うち[0-8]機は損傷）)?$/,
+          sbd_arrival_late: /^エンタープライズから発進したSBD偵察機8機がフォード島へ到着しつつある。(日本軍機に[0-8]機が撃墜された。)?(味方と分からない米軍対空砲火の誤射で[0-8]機が失われた。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?[0-8]機が着陸した(（うち[0-8]機は損傷）)?$/,
+          b17_arrival: /^本土から飛来したB-17 12機が、弾薬も積まず丸腰のまま攻撃の最中にヒッカムへ着陸を試みている。(味方と分からない米軍対空砲火を浴びて(1[0-2]|[1-9])機が損傷し、着陸が遅れている。撃墜された機はない|米軍対空砲火を浴びながらも全機が着陸した)$/,
+          haleiwa_scramble: /^ハレイワ陸軍補助飛行場から(テイラー少尉とウェルチ少尉らがP-40で|P-40が)発進した。迎撃に加わっている$/,
+          monaghan_ram: /^真珠湾内へ侵入していた甲標的[1-5]へ駆逐艦モナハンが体当たりし、爆雷攻撃で撃沈した$/,
+          sakamaki_capture: /^座礁した甲標的の乗員、酒巻和男少尉はオアフ島東岸で米軍の捕虜となった。米軍にとって最初の捕虜である$/,
+          arizona_magazine: /^徹甲爆弾がアリゾナの前部弾薬庫を誘爆させ、大爆発とともに沈没した。?(横付けの工作艦ヴェスタルにも火災が移っている)?$/,
+          shaw_explosion: /^浮きドック内の駆逐艦ショーが火災から前部弾薬庫を爆発させ、艦首を吹き飛ばして大破した。浮きドック(と近傍艦にも|にも)破片の被害が出ている$/,
+          oklahoma_capsize: /^オクラホマは魚雷5本を受けて転覆した$/,
+          utah_capsize: /^ユタは魚雷2本を受けて転覆した$/,
+          oil_fire_spread: /^.+から流出した重油が海面で燃え、.+へ火災が移りつつある。煙で照準も悪くなっている$/,
+          drydock_fire_spread: /^乾ドック内の(カシン|ダウンズ|カシン・ダウンズ|ダウンズ・カシン)から、同ドックの艦艇へ火災が移りつつある$/,
+          neosho_fire: /^給油艦ネオショーは航空機ガソリンを荷揚げした直後でほぼ空だったが、空タンク内のガソリン蒸気と配管に引火して大火災となり、大破・炎上した。(炎と煙が隣のカリフォルニアへ迫り、火災が移りつつある|炎と煙がバトルシップ・ロウを覆っている)$/,
+          neosho_departure: /^給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、命令を待たず係留索を切って離岸し、メリーポイントへ向かった$/
         };
+        const oilPairNames = new Set();
+        for (const ship of template.ships) {
+          if (ship.pairId) {
+            const mate = template.ships.find((x) => x.id === ship.pairId);
+            if (mate) oilPairNames.add(`${ship.name}から流出した重油が海面で燃え、${mate.name}へ火災が移りつつある。煙で照準も悪くなっている`);
+          }
+        }
+        for (const [srcId, neighbors] of Object.entries(OIL_FIRE_NEIGHBORS)) {
+          const src = template.ships.find((x) => x.id === srcId);
+          for (const nbId of neighbors) {
+            const nb = template.ships.find((x) => x.id === nbId);
+            if (src && nb) oilPairNames.add(`${src.name}から流出した重油が海面で燃え、${nb.name}へ火災が移りつつある。煙で照準も悪くなっている`);
+          }
+        }
         const messageOk = (e) => typeof e.message === 'string'
           && e.message.length <= 240
           && (e.eventId === 'oil_fire_spread'
-            ? e.message.includes('から流出した重油が海面で燃え')
-            : (messagePrefixes[e.eventId] || [])
-              .some((prefix) => e.message.startsWith(prefix)));
+            ? oilPairNames.has(e.message)
+            : Boolean(messagePatterns[e.eventId])
+              && messagePatterns[e.eventId].test(e.message));
         state.log = state.log.filter((e) => {
           if (e.type === 'damage_event') {
             // 被害イベントのログも eventId ごとに1件へ寄せ、発火済み記録の
@@ -2800,17 +2838,19 @@
           // もの・文面が正規でないもの・重複を落とす（監査2026-12-31）
           if (Object.hasOwn(TIMELINE_LOG_TITLES, e.type)) {
             if (seenSignalIds.has(e.type)) return false;
-            const prefixes = {
-              opana_warning: 'オパナ・レーダーの大編隊探知が',
-              ward_warning: 'ウォード号の特殊潜航艇撃沈報告が',
-              midget_alert: '甲標的の発覚報告が',
-              third_wave_launched: '第3波',
-              third_wave_declined: '第3波は実施しない',
-              third_wave_entry: '再武装した第3波が',
-              b17_delayed_landing: '損傷して着陸が遅れていたB-17'
+            const timelinePatterns = {
+              opana_warning: /^オパナ・レーダーの大編隊探知が正しく伝わり、米軍に一般警報が発令された$/,
+              ward_warning: /^ウォード号の特殊潜航艇撃沈報告が即時処理され、米軍に一般警報が発令された$/,
+              midget_alert: /^甲標的の発覚報告が蓄積し、米軍に一般警報が伝わり始めた$/,
+              third_wave_launched: /^第3波\d+機の発進を決定。帰還機を再武装し、13:00に到達して13:05から燃料タンク群・工廠等を攻撃する$/,
+              third_wave_declined: /^第3波は実施しない。機動部隊は離脱を優先する（史実どおり）$/,
+              third_wave_entry: /^再武装した第3波がオアフ島へ接近。米軍は戦闘配置を完了している$/,
+              b17_delayed_landing: /^損傷して着陸が遅れていたB-17 (1[0-2]|[1-9])機もヒッカムへ着陸した$/
             };
             if (typeof e.message !== 'string' || e.message.length > 240
-              || !e.message.startsWith(prefixes[e.type])) return false;
+              || !timelinePatterns[e.type].test(e.message)) return false;
+            // 題名は正本へ寄せる（改竄titleをバナーへ出さない）
+            e.title = TIMELINE_LOG_TITLES[e.type];
             const evidence = {
               opana_warning: state.warningBranch === 'opana'
                 && state.warningTriggered
@@ -2847,6 +2887,129 @@
           return true;
         });
       }
+      // 汎用ログ（攻撃結果・甲標的・ネバダ・局面）の正規化。既知typeごとに
+      // 許可フィールドだけを再構築し、任意文面・任意時刻・不明ID・正確な
+      // 損傷値の偽造が戦況報告・通知へ出ない形にする（監査2026-12-31）
+      {
+        const validClock = (clock) => {
+          const m = /^(\d{2}):(\d{2})$/.exec(clock || '');
+          if (!m) return false;
+          const minute = Number(m[1]) * 60 + Number(m[2]);
+          return minute >= 6 * 60 && minute <= 13 * 60 + 30;
+        };
+        const unitIds = new Set(state.units.map((u) => u.id));
+        const targetIds = new Set([...template.ships, ...template.airfields,
+          ...template.facilities].map((x) => x.id));
+        const shipNameById = new Map(template.ships.map((x) => [x.id, x.name]));
+        const midgetNameById = new Map(template.midgets.map((x) => [x.id, x.name]));
+        const intIn = (v, lo, hi) => clamp(Math.floor(v) || 0, lo, hi);
+        const rebuilt = [];
+        for (const e of state.log) {
+          if (['signal_event', 'damage_event', 'crash_attack',
+            'target_already_disabled', 'strafe_ended', 'strafe_aborted'].includes(e.type)
+            || Object.hasOwn(TIMELINE_LOG_TITLES, e.type)) {
+            // 定型3種も時刻・IDを検証し、余分なフィールドを落とす
+            if (['target_already_disabled', 'strafe_ended', 'strafe_aborted']
+              .includes(e.type)) {
+              if (!unitIds.has(e.unitId) || !targetIds.has(e.targetId)) continue;
+              const turn = intIn(e.turn, 1, state.endTurn);
+              rebuilt.push({ type: e.type, turn, clock: clockForTurn(turn),
+                unitId: e.unitId, targetId: e.targetId,
+                ...(e.type !== 'target_already_disabled'
+                  ? { strafePasses: intIn(e.strafePasses, 0, STRAFE_MAX_PASSES) } : {}),
+                message: e.message });
+            } else rebuilt.push(e);
+            continue;
+          }
+          if (e.type == null || e.type === 'attack') {
+            // 攻撃結果（typeなし）。文面はUIがIDと数値から組み立てるため
+            // message/titleは持たせない
+            if (!unitIds.has(e.unitId) || !targetIds.has(e.targetId)) continue;
+            const turn = intIn(e.turn, 1, state.endTurn);
+            const entry = { ...(e.type === 'attack' ? { type: 'attack' } : {}),
+              turn, clock: clockForTurn(turn),
+              unitId: e.unitId, targetId: e.targetId,
+              loadout: LOADOUTS[e.loadout] ? e.loadout : 'dive_bomb',
+              aircraft: intIn(e.aircraft, 0, 9), hits: intIn(e.hits, 0, 9),
+              destroyed: intIn(e.destroyed, 0, 99),
+              japaneseLost: intIn(e.japaneseLost, 0, 9),
+              japaneseDamaged: intIn(e.japaneseDamaged, 0, 9),
+              congestion: clamp(e.congestion, 0, 1) };
+            if (e.retargetedFromId != null && shipNameById.has(e.retargetedFromId)
+              && ['沈没', '転覆', '使用不能', '離脱済み'].includes(e.retargetedFromStatus)) {
+              entry.retargetedFromId = e.retargetedFromId;
+              entry.retargetedFromName = shipNameById.get(e.retargetedFromId);
+              entry.retargetedFromStatus = e.retargetedFromStatus;
+            }
+            if (e.strafePass != null) {
+              const pass = intIn(e.strafePass, 0, STRAFE_MAX_PASSES);
+              if (pass >= 1) {
+                entry.strafePass = pass; entry.strafeMaxPasses = STRAFE_MAX_PASSES;
+                if (e.strafeContinues === true) entry.strafeContinues = true;
+                if (['no_targets', 'completed'].includes(e.strafeEnded)) {
+                  entry.strafeEnded = e.strafeEnded;
+                }
+              }
+            }
+            if (e.aaSilenced === true) entry.aaSilenced = true;
+            if (e.crashAttack === true) entry.crashAttack = true;
+            rebuilt.push(entry);
+            continue;
+          }
+          if (['midget_stranded', 'midget_entered', 'midget_sunk',
+            'midget_detected', 'midget_torpedo'].includes(e.type)) {
+            const name = midgetNameById.get(e.midgetId);
+            if (!name || !validClock(e.clock)) continue;
+            let message = null;
+            if (e.type === 'midget_stranded') {
+              message = e.message === `${name}は電池切れで行動不能になった`
+                || e.message === `${name}が防潜網・浅瀬で航行不能になった`
+                ? e.message : null;
+            } else if (e.type === 'midget_entered') {
+              message = e.message === `${name}が真珠湾内へ侵入した` ? e.message : null;
+            } else if (e.type === 'midget_sunk') {
+              message = e.message === `${name}が米哨戒艦艇に発見され撃沈された`
+                ? e.message : null;
+            } else if (e.type === 'midget_detected') {
+              message = e.message === `${name}が発見されたが潜航回避した（報告は確認待ち）`
+                ? e.message : null;
+            } else {
+              const hits = intIn(e.hits, 0, 2);
+              const shipName = shipNameById.get(e.targetId);
+              message = shipName
+                && e.message === `${name}が${shipName}へ魚雷2本を発射し、命中${hits}本`
+                ? e.message : null;
+              if (message) {
+                rebuilt.push({ type: e.type, clock: e.clock, midgetId: e.midgetId,
+                  targetId: e.targetId, hits, message });
+                continue;
+              }
+            }
+            if (message) {
+              rebuilt.push({ type: e.type, clock: e.clock,
+                midgetId: e.midgetId, message });
+            }
+            continue;
+          }
+          if (e.type === 'nevada_sortie' || e.type === 'nevada_grounded') {
+            if (e.shipId !== 'nevada' || !validClock(e.clock)) continue;
+            const expected = e.type === 'nevada_sortie'
+              ? 'ネバダが機関を始動し、真珠湾口へ向けて出港を試みている'
+              : 'ネバダが損傷のため航路脇へ座礁した';
+            if (e.message !== expected) continue;
+            rebuilt.push({ type: e.type, clock: e.clock,
+              shipId: 'nevada', message: expected });
+            continue;
+          }
+          if (e.type === 'air_phase') {
+            if (e.message !== '第1波がオアフ島へ接近。航空攻撃フェーズ開始') continue;
+            rebuilt.push({ type: e.type, clock: clockForTurn(1), message: e.message });
+            continue;
+          }
+          // 未知typeは落とす
+        }
+        state.log = rebuilt;
+      }
       const unitStatus = ['reserve', 'approaching', 'attacking', 'returning', 'returned', 'lost'];
       const templateUnitById = new Map(template.units.map((u) => [u.id, u]));
       for (const unit of state.units) {
@@ -2856,6 +3019,8 @@
           unit.initialAircraft = tu.initialAircraft;
         } else {
           unit.initialAircraft = clamp(Math.floor(unit.initialAircraft) || 9, 1, 9);
+          // 第3波中隊の母艦名は正本（機動部隊）へ寄せる（監査2026-12-31）
+          unit.carrier = '機動部隊';
         }
         if (![1, 2, 3].includes(unit.wave) || !ROLE_INFO[unit.role]) return false;
         // 機種・役割名は役割から決まる正本へ寄せる（改竄セーブで艦爆中隊が
@@ -2919,7 +3084,8 @@
           unit.attackTurn = clamp(state.turn, window[0], window[1]);
         }
         unit.lat = clamp(unit.lat, 20, 23); unit.lon = clamp(unit.lon, -160, -156);
-        if (!Array.isArray(unit.flights)) unit.flights = flightsOf(unit.aircraft);
+        // 小隊編成は残機数から再生成する（改竄した任意文字列・数値を出さない）
+        unit.flights = flightsOf(unit.aircraft);
       }
       const shipStatus = ['moored', 'drydock', 'sortieing', 'sunk', 'capsized', 'disabled', 'grounded', 'escaped'];
       for (const ship of state.ships) {
@@ -3030,6 +3196,8 @@
       }
       const midgetStatus = ['infiltrating', 'inside', 'escaping', 'escaped', 'sunk', 'stranded'];
       for (const midget of state.midgets) {
+        const tm = template.midgets.find((x) => x.id === midget.id);
+        if (tm) { midget.name = tm.name; midget.mother = tm.mother; }
         if (!MIDGET_STANCES[midget.stance] || !midgetStatus.includes(midget.status)) return false;
         if (!MIDGET_TARGET_IDS.includes(midget.targetId)) return false;
         midget.lat = clamp(midget.lat, 20, 23); midget.lon = clamp(midget.lon, -160, -156);

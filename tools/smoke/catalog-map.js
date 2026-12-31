@@ -1290,8 +1290,60 @@ try {
   ph.drawMap(phCtx, 900, 700, { view: ph.initialView(900, 700, 'air') });
   ph.drawMap(phCtx, 900, 700, { view: { scale: 3.2, offsetX: 0, offsetY: 0 }, selectedId: 'arizona' });
   check('真珠湾マップ: 描画で飛行場・戦艦列・縮尺ラベルが出る',
-    ['エワ海兵隊航空基地', 'ヒッカム飛行場', 'ホイーラー飛行場', 'バトルシップ・ロウ', 'アリゾナ', '2海里']
+    ['エワ海兵隊航空基地', 'ヒッカム陸軍飛行場', 'ホイーラー陸軍飛行場', 'バトルシップ・ロウ（戦艦7隻）', '▶アリゾナ', '2海里']
       .every((t) => phTexts.includes(t)), phTexts.join(','));
+  // UI改善項目16・17: 選択ラベルの▶印、凡例の魚雷印・進入矢印、艦種表示名
+  check('真珠湾UI16・17: 選択ラベルに▶印が付き凡例に魚雷・進入の説明が出る', (() => {
+    const labels = ph.layoutLabels(844, 390, ph.initialView(844, 390, 'air'),
+      { selectedId: 'arizona' });
+    const sel = labels.find((l) => l.id === 'arizona');
+    const others = labels.filter((l) => l.id !== 'arizona');
+    const legendTexts = [];
+    const legendCtx = { ...phCtx, fillText: (t) => legendTexts.push(String(t)) };
+    ph.drawMap(legendCtx, 844, 390, { view: ph.initialView(844, 390, 'air') });
+    const legendOk = legendTexts.includes('△魚雷が届く艦')
+      && legendTexts.includes('赤矢印=進入方向')
+      && legendTexts.includes('飛行場・施設')
+      && !legendTexts.includes('施設目標');
+    const pyro = ph.MOORINGS.find((m) => m.id === 'pyro');
+    const castor = ph.MOORINGS.find((m) => m.id === 'castor');
+    return sel && sel.selected === true && sel.text.startsWith('▶')
+      && others.every((l) => !l.selected && !l.text.startsWith('▶'))
+      && legendOk
+      && pyro.kindLabel === '弾薬艦' && castor.kindLabel === '補給艦'
+      && ph.AIRFIELDS.find((a) => a.id === 'hickam').name === 'ヒッカム陸軍飛行場'
+      && ph.AIRFIELDS.find((a) => a.id === 'wheeler').name === 'ホイーラー陸軍飛行場'
+      && ph.OFF_MAP_AIRFIELDS.find((a) => a.id === 'bellows').name
+        === 'ベローズ陸軍補助飛行場（マップ外）';
+  })());
+  // UI改善項目16・17監査: 改竄ログ・旧名ログ・戦闘不能艦の△印
+  check('真珠湾UI16・17監査: 改竄ログが落ち旧名ログが新名で残り戦闘不能は粗表示で分かる', (() => {
+    const phsAudit = globalThis.SolomonPearlHarborScenario;
+    const st = phsAudit.createState({ seed: 19411207, startPhase: 'air' });
+    st.turn = 8; st.clock = phsAudit.clockForTurn(8);
+    st.log = [
+      { turn: 3, clock: 'EVIL_CLOCK', unitId: 'EVIL_UNIT', targetId: 'EVIL_TARGET',
+        message: 'EVIL_MESSAGE 損傷99.9', hits: 99 },
+      { type: 'unknown_type', clock: '07:55', message: 'EVIL_UNKNOWN' },
+      { type: 'midget_entered', clock: '07:00', midgetId: 'jp_midget_1',
+        message: '甲標的1が真珠湾内へ侵入した EVIL' },
+      { type: 'strafe_ended', turn: 6, clock: '08:10',
+        unitId: st.units.find((u) => u.role === 'fighter').id, targetId: 'wheeler',
+        strafePasses: 2,
+        message: `第1波 ${st.units.find((u) => u.role === 'fighter').carrier} 制空隊は、ホイーラー飛行場の駐機が尽きたため機銃掃射2回で打ち切って帰還した` }
+    ];
+    st.midgets[0].name = 'EVIL_MIDGET'; st.midgets[0].mother = 'EVIL_MOTHER';
+    st.units[0].flights = ['EVIL_FLIGHT'];
+    const ok = phsAudit.validateState(st);
+    const texts = st.log.map((e) => e.message || '').join('|');
+    const coarse = ph.coarseShipState({ status: 'capsized', damage: 100,
+      maxHp: 100, fire: 0, flooding: 80, torpedoHits: 5, berth: 'outer' });
+    return ok && !texts.includes('EVIL')
+      && texts.includes('ホイーラー陸軍飛行場の駐機が尽きた')
+      && st.midgets[0].name === '甲標的1' && st.midgets[0].mother === '伊16'
+      && st.units[0].flights.every((f) => Number.isFinite(f) && f <= 3)
+      && coarse.combatDisabled === 1;
+  })());
   // マップ品質ステップ2（2026-12-30）: 飛行場・施設描画の精密化と粗い状態反映
   check('真珠湾ステップ2: 機影は模式数で状態は粗い段階へ丸められ真値が渡らない', (() => {
     const layouts = ph.AIRFIELD_LAYOUTS;

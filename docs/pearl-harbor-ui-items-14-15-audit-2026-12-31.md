@@ -71,3 +71,13 @@
 - push直前にスモーク全合格とESLintクリーン（`eslint data game map ui tools`）を再確認する。スモークのシード再現性の揺れで失敗した場合は再実行で切り分ける。
 - push形式: `/opt/hatch/bin/github push-files --owner pacificwarsimulator-maker --repo PacificWarSimulator --branch main --source-dir /home/hatch/workspace/games/PacificWarSimulator --paths-file <NUL区切りパスファイル>`。
 - push後、main先頭を読み戻して確認し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。push試行が中断した場合は、main先頭が不変であることを確認してから再試行する。
+
+## push結果
+
+- コミット `37a2d99`（main、承認カード承認済み、2026-12-31 13:25 JST）。メッセージ「真珠湾 UI改善項目14・15（遊び方・全画面入口、数値の尺度・意味）＋バグチェック修正」。
+- push前にGitHub main先頭が `7cbc708` のままであることを確認し、競合なし。push後、main先頭が `37a2d99` になっていることを読み戻して確認した。
+- push対象は11ファイル（上記手順のとおり）。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVG、`.github/workflows/smoke-test.yml` は含めていない。
+- push直前の検証: スモーク `npm test` 全セクション合格（シード再現性の揺れなし）、ESLintクリーン（`eslint data game map ui tools`）。
+- 新バージョン `v=20261231-myb1yr9b`（両HTML一致）、374拠点、カタログ全1,230件、登録総数92枚。
+- 公開ページは応答しスタート画面が表示されるが、取得テキストにバージョン文字列が含まれないため、新バージョンの配信そのものは未確認。CI緑化も未確認（GitHub側のCI表示で確認が必要）。
+- 本push結果追記のみが作業コピー側に残る（次回pushに含められる）。

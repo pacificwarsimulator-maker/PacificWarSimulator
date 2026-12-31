@@ -430,6 +430,36 @@ module.exports = async (ctx) => {
           `${bandOk} / ${runwayOk} / ${$('ph-midget-panel').innerHTML.slice(0, 160)}`);
       }
     }
+    // UI改善項目16・17: 文面統一と選択・魚雷可否の視覚手がかり
+    {
+      const detailHtml = $('ph-unit-detail').innerHTML;
+      const listHtml = $('ph-unit-list').innerHTML;
+      check('UI真珠湾UI16: 状態語・飛行場所属・艦種・魚雷印の文面が統一される',
+        $('ph-phase').textContent.includes('ターン')
+        && !/\dT$/.test($('ph-phase').textContent)
+        && detailHtml.includes('待機中')
+        && detailHtml.includes('ヒッカム陸軍飛行場')
+        && detailHtml.includes('ホイーラー陸軍飛行場')
+        && detailHtml.includes('ベローズ陸軍補助飛行場（マップ外）')
+        && detailHtml.includes('パイロ（弾薬艦・無傷・×魚雷不可）')
+        && detailHtml.includes('キャスター（補給艦・無傷・×魚雷不可）')
+        && detailHtml.includes('△魚雷可')
+        && !detailHtml.includes('施設目標'),
+        detailHtml.slice(0, 200));
+      check('UI真珠湾UI17: 選択中中隊が一覧・詳細で▶印と文字で分かる',
+        listHtml.includes('▶選択中')
+        && listHtml.includes('aria-current="true"')
+        && detailHtml.includes('▶選択中')
+        && detailHtml.includes('現在目標: ▶'));
+      // 中隊を選び直すと現在目標が地図の選択表示へ同期する
+      // （選択目標ラベルはlayoutLabels側で▶付きになる。catalog-mapで検証）
+      const secondUnit = document.querySelectorAll('[data-ph-unit]')[1];
+      if (secondUnit) secondUnit.click();
+      const firstUnit = document.querySelectorAll('[data-ph-unit]')[0];
+      if (firstUnit) firstUnit.click();
+      check('UI真珠湾UI17: 中隊選択で詳細の現在目標が追随する',
+        $('ph-unit-detail').innerHTML.includes('▶選択中'));
+    }
     // 甲標的の姿勢指定がUI経路で届く
     const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];
     stanceSel.value = 'cautious';
@@ -871,6 +901,10 @@ module.exports = async (ctx) => {
     check('UI真珠湾改善2: 候補一覧を閉じても命令は変わらない',
       document.querySelectorAll('[data-ph-candidate]').length === 0
       && unit3.targetId === targetBefore);
+    // 項目16・17監査: 候補を閉じたら現在目標の▶表示へ戻る
+    check('UI真珠湾UI17監査: 候補を閉じると現在目標の▶表示へ戻る',
+      $('ph-unit-detail').innerHTML.includes('（地図でも▶印）')
+      && !$('ph-unit-detail').innerHTML.includes('候補を選ぶと地図で▶表示'));
     // 飛行場を押すと目標の確認が開くだけで、命令はまだ変わらない
     let inspected = null;
     for (const field of st3.airfields) {
