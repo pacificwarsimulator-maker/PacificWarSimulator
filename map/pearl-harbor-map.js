@@ -25,14 +25,25 @@
     thirdWave: Object.freeze({ optional: true, historical: false, maxAircraft: 81 })
   });
 
-  // 海岸線（ステップ1c・2026-12-30精密化）。本人が提示した参考地図
-  // （ナショナルジオグラフィック真珠湾配置図。画像自体は取り込まず配置の
-  // 参照のみ）をもとに、西岸→バーバーズポイント→エワ平原→主水道西岸→
-  // 西入り江（West Loch）→ワイピオ半島→中入り江（Middle Loch）→
+  // 海岸線（ステップ1c・2026-12-30精密化、ステップ1d・2026-12-31東ずれ補正）。
+  // 本人が提示した参考地図（ナショナルジオグラフィック真珠湾配置図。画像自体は
+  // 取り込まず配置の参照のみ）をもとに、西岸→バーバーズポイント→エワ平原→
+  // 主水道西岸→西入り江（West Loch）→ワイピオ半島→中入り江（Middle Loch）→
   // パールシティ側半島→東入り江（East Loch、アイエア湾の入り込み）→
   // クアフア半島→南東入り江（Southeast Loch）→工廠側岸線の段差→
   // 主水道東岸→ヒッカム半島→キーイ礁湖→ホノルル港→ワイキキの弧を
   // 一筆書きする167点（ステップ1の77点から増強）。
+  // 1d補正: 参考図の圧縮歪みで入り江・半島が実地形より東へずれていたため、
+  // 西入り江約1.1〜1.3海里・ワイピオ半島約1.2海里・中入り江約1.1海里・
+  // パールシティ半島約0.9海里＋先端を北へ・東入り江約0.8〜0.9海里・
+  // 南東入り江東端約1.1海里・工廠側岸線約0.5〜0.7海里を西へ戻し、
+  // 主水道・湾口・南岸・フォード島・バトルシップ・ロウは不変とした。
+  // クアフア半島西岸の南側は戦艦列東側の係留へ岸が迫るため補正を弱め、
+  // 主水道との接続部では補正量を0へ漸減させる。入り江内の模式係留・
+  // 工廠側係留・施設アンカー・小島・入り江名も同じ補正で移した
+  // （詳細は docs/pearl-harbor-coastline-1d-implementation-2026-12-31.md）。
+  // 監査2026-12-31: 南東入り江東端で補正後の点列が折り返して自己交差
+  // していたため、東端から南岸へ一本の岸線として引き直した。
   // 座標はゲーム用概略値で、入り江幅は初期表示倍率で読めるようやや誇張している。
   // 描画・陸／水判定では制御点を通るCatmull-Rom補間済み点列を使う
   // （Chaikinの角落としは入り江の奥が膨らむため使わない）。
@@ -44,31 +55,31 @@
       [21.304, -158.044], [21.306, -158.038], [21.309, -158.031], [21.311, -158.024],
       [21.313, -158.016], [21.3145, -158.008], [21.316, -158.001], [21.317, -157.995],
       [21.318, -157.989], [21.319, -157.982], [21.32, -157.9785], [21.325, -157.9785],
-      [21.33, -157.978], [21.335, -157.977], [21.34, -157.976], [21.344, -157.975],
-      [21.348, -157.974], [21.351, -157.9725], [21.354, -157.9715], [21.359, -157.972],
-      [21.364, -157.9735], [21.371, -157.976], [21.378, -157.9785], [21.386, -157.9805],
-      [21.39, -157.9825], [21.394, -157.98], [21.401, -157.981], [21.408, -157.9815],
-      [21.414, -157.981], [21.42, -157.982], [21.425, -157.9815], [21.43, -157.9805],
-      [21.433, -157.978], [21.4355, -157.9755], [21.434, -157.9725], [21.4315, -157.971],
-      [21.428, -157.972], [21.42, -157.9735], [21.413, -157.974], [21.405, -157.974],
-      [21.398, -157.9735], [21.39, -157.972], [21.383, -157.969], [21.377, -157.9665],
-      [21.375, -157.965], [21.3745, -157.9632], [21.3755, -157.9615], [21.378, -157.9595],
-      [21.380, -157.958], [21.385, -157.958], [21.392, -157.958], [21.399, -157.9565],
-      [21.405, -157.955], [21.41, -157.9535], [21.415, -157.952], [21.418, -157.9505],
-      [21.419, -157.949], [21.417, -157.947], [21.413, -157.9465], [21.408, -157.949],
-      [21.402, -157.9495], [21.396, -157.95], [21.393, -157.9515], [21.39, -157.95],
-      [21.384, -157.949], [21.378, -157.948], [21.375, -157.9475], [21.3725, -157.9468],
-      [21.3712, -157.9452], [21.3725, -157.9438], [21.3755, -157.943], [21.382, -157.94],
-      [21.388, -157.9385], [21.391, -157.94], [21.394, -157.937], [21.398, -157.935],
-      [21.401, -157.934], [21.403, -157.9315], [21.402, -157.929], [21.4, -157.9268],
-      [21.398, -157.925], [21.394, -157.9235], [21.39, -157.9225], [21.386, -157.925],
-      [21.383, -157.9275], [21.38, -157.93], [21.374, -157.9315], [21.369, -157.932],
-      [21.366, -157.9325], [21.362, -157.931], [21.359, -157.9298], [21.3578, -157.927],
-      [21.3595, -157.9245], [21.361, -157.921], [21.3615, -157.9175], [21.3595, -157.9148],
-      [21.357, -157.9142], [21.355, -157.916], [21.354, -157.92], [21.353, -157.924],
-      [21.352, -157.928], [21.3518, -157.932], [21.3505, -157.9345], [21.349, -157.9355],
-      [21.3495, -157.9375], [21.348, -157.9385], [21.3485, -157.9405], [21.3472, -157.9418],
-      [21.3478, -157.944], [21.3462, -157.9465], [21.345, -157.95], [21.3415, -157.9545],
+      [21.33, -157.978], [21.335, -157.977], [21.34, -157.976], [21.344, -157.9782],
+      [21.348, -157.9804], [21.351, -157.9814], [21.354, -157.9826], [21.359, -157.9859],
+      [21.364, -157.9903], [21.371, -157.9955], [21.378, -158.0009], [21.386, -158.0038],
+      [21.39, -158.0058], [21.394, -158.0033], [21.401, -158.0043], [21.408, -158.0048],
+      [21.414, -158.0043], [21.42, -158.0053], [21.425, -158.0048], [21.43, -158.0038],
+      [21.433, -158.0013], [21.4355, -157.9979], [21.434, -157.994], [21.4315, -157.9925],
+      [21.428, -157.9935], [21.42, -157.995], [21.413, -157.9955], [21.405, -157.9955],
+      [21.398, -157.995], [21.39, -157.9935], [21.383, -157.9887], [21.377, -157.985],
+      [21.375, -157.9823], [21.3745, -157.9793], [21.3755, -157.9785], [21.378, -157.9778],
+      [21.38, -157.9777], [21.385, -157.9777], [21.392, -157.9777], [21.399, -157.9762],
+      [21.405, -157.9747], [21.41, -157.9732], [21.415, -157.9717], [21.418, -157.9702],
+      [21.419, -157.9687], [21.417, -157.9649], [21.413, -157.9635], [21.408, -157.9651],
+      [21.402, -157.9656], [21.396, -157.9661], [21.393, -157.9676], [21.39, -157.9661],
+      [21.384, -157.9651], [21.378, -157.9641], [21.375, -157.9636], [21.3783, -157.9629],
+      [21.3804, -157.9613], [21.3783, -157.959], [21.378, -157.9582], [21.382, -157.9552],
+      [21.388, -157.9537], [21.391, -157.9552], [21.394, -157.9522], [21.398, -157.9502],
+      [21.401, -157.9492], [21.4022, -157.9467], [21.4007, -157.9442], [21.3992, -157.942],
+      [21.398, -157.9402], [21.394, -157.9387], [21.39, -157.9377], [21.386, -157.9402],
+      [21.383, -157.9427], [21.38, -157.9452], [21.374, -157.9467], [21.369, -157.9427],
+      [21.366, -157.9406], [21.362, -157.9373], [21.359, -157.9352], [21.3578, -157.9315],
+      [21.3569, -157.9326], [21.3563, -157.9337], [21.3559, -157.9346], [21.3554, -157.9352],
+      [21.3548, -157.9355], [21.3544, -157.9355], [21.354, -157.9354], [21.353, -157.9379],
+      [21.352, -157.9403], [21.3518, -157.9427], [21.3505, -157.9452], [21.349, -157.9462],
+      [21.3495, -157.9482], [21.348, -157.9483], [21.3485, -157.9489], [21.3472, -157.9488],
+      [21.3478, -157.9496], [21.3462, -157.9507], [21.345, -157.9528], [21.3415, -157.9559],
       [21.338, -157.958], [21.334, -157.9605], [21.328, -157.963], [21.324, -157.965],
       [21.32, -157.967], [21.317, -157.96], [21.315, -157.95], [21.314, -157.943],
       [21.313, -157.936], [21.3135, -157.929], [21.314, -157.922], [21.317, -157.917],
@@ -95,6 +106,9 @@
   // 小島（ステップ1cで追加、監査で実位置へ移設。東入り江のモクヌイ島・
   // モクイキ島とキーイ礁湖南縁のモクオエオ島・モカウエア島。1941年時点で
   // 存在し、形状は概略値。描画と陸／水判定の両方へ入れる）。
+  // 1dでモクヌイ島・モクイキ島を西へ0.15海里移したが、フォード島へ
+  // ほぼ接触したため監査2026-12-31で1cの実位置へ戻した（小島は
+  // バトルシップ・ロウ同様に不変として扱う）。
   const ISLANDS = Object.freeze([
     { id: 'mokunui', name: 'モクヌイ島', coords: Object.freeze([
       [21.3687, -157.9494], [21.3684, -157.9488], [21.3678, -157.9489],
@@ -207,24 +221,24 @@
     { id: 'arizona', name: 'アリゾナ', kind: 'battleship', lat: 21.3652, lon: -157.9502, headingDeg: 215, berth: 'inner', pairId: 'vestal', torpedoReachable: false },
     { id: 'vestal', name: 'ヴェスタル', labelName: 'ヴェスタル（工作艦）', kind: 'repair_ship', lat: 21.3652, lon: -157.9478, headingDeg: 215, berth: 'alongside', pairId: 'arizona', torpedoReachable: true },
     { id: 'nevada', name: 'ネバダ', kind: 'battleship', lat: 21.3672, lon: -157.9485, headingDeg: 215, berth: 'single', torpedoReachable: true, canAttemptSortie: true },
-    { id: 'pennsylvania', name: 'ペンシルベニア', kind: 'battleship', lat: 21.3502, lon: -157.9408, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
+    { id: 'pennsylvania', name: 'ペンシルベニア', kind: 'battleship', lat: 21.3502, lon: -157.9515, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
     { id: 'utah', name: 'ユタ', labelName: 'ユタ（標的艦）', kind: 'target_ship', lat: 21.3700, lon: -157.9660, headingDeg: 55, berth: 'single', torpedoReachable: true, nearlyDefenseless: true },
     // 巡洋艦8隻（重巡2隻は工廠整備中、軽巡6隻）。魚雷が届いたのは史実で被雷した
     // ヘレナ（1010ドック）とローリー（フォード島北西岸）だけで、他は入れ子・工廠側で届かない。
-    { id: 'helena', name: 'ヘレナ', kind: 'light_cruiser', lat: 21.3540, lon: -157.9418, headingDeg: 80, berth: 'dock', torpedoReachable: true },
+    { id: 'helena', name: 'ヘレナ', kind: 'light_cruiser', lat: 21.354, lon: -157.9525, headingDeg: 80, berth: 'dock', torpedoReachable: true },
     { id: 'raleigh', name: 'ローリー', kind: 'light_cruiser', lat: 21.3715, lon: -157.9628, headingDeg: 55, berth: 'single', torpedoReachable: true },
     { id: 'detroit', name: 'デトロイト', kind: 'light_cruiser', lat: 21.3728, lon: -157.9655, headingDeg: 55, berth: 'nest', torpedoReachable: false },
     { id: 'phoenix', name: 'フェニックス', kind: 'light_cruiser', lat: 21.3658, lon: -157.9438, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'honolulu', name: 'ホノルル', labelName: 'ホノルル（軽巡）', kind: 'light_cruiser', lat: 21.3552, lon: -157.9398, headingDeg: 80, berth: 'dock', torpedoReachable: false },
-    { id: 'st_louis', name: 'セントルイス', kind: 'light_cruiser', lat: 21.3578, lon: -157.9378, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'new_orleans', name: 'ニューオーリンズ', kind: 'heavy_cruiser', lat: 21.3518, lon: -157.9372, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
-    { id: 'san_francisco', name: 'サンフランシスコ', kind: 'heavy_cruiser', lat: 21.3498, lon: -157.9388, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'honolulu', name: 'ホノルル', labelName: 'ホノルル（軽巡）', kind: 'light_cruiser', lat: 21.3552, lon: -157.9505, headingDeg: 80, berth: 'dock', torpedoReachable: false },
+    { id: 'st_louis', name: 'セントルイス', kind: 'light_cruiser', lat: 21.3578, lon: -157.9485, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'new_orleans', name: 'ニューオーリンズ', kind: 'heavy_cruiser', lat: 21.3518, lon: -157.9479, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'san_francisco', name: 'サンフランシスコ', kind: 'heavy_cruiser', lat: 21.3498, lon: -157.9495, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
     // 駆逐艦は代表6隻（港内約30隻のうち史実で大破した艦と水道側の艦）。
     // カシン・ダウンズはペンシルベニアと同じ乾ドック、ショーは浮きドック。
-    { id: 'cassin', name: 'カシン', kind: 'destroyer', lat: 21.3494, lon: -157.9416, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
-    { id: 'downes', name: 'ダウンズ', kind: 'destroyer', lat: 21.3510, lon: -157.9416, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
-    { id: 'shaw', name: 'ショー', kind: 'destroyer', lat: 21.3588, lon: -157.9358, headingDeg: 190, berth: 'floating_dock', torpedoReachable: false },
-    { id: 'bagley', name: 'バグレイ', kind: 'destroyer', lat: 21.3608, lon: -157.9368, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'cassin', name: 'カシン', kind: 'destroyer', lat: 21.3494, lon: -157.9523, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
+    { id: 'downes', name: 'ダウンズ', kind: 'destroyer', lat: 21.351, lon: -157.9523, headingDeg: 80, berth: 'drydock', torpedoReachable: false },
+    { id: 'shaw', name: 'ショー', kind: 'destroyer', lat: 21.3588, lon: -157.9465, headingDeg: 190, berth: 'floating_dock', torpedoReachable: false },
+    { id: 'bagley', name: 'バグレイ', kind: 'destroyer', lat: 21.3608, lon: -157.9475, headingDeg: 190, berth: 'nest', torpedoReachable: false },
     { id: 'patterson', name: 'パターソン', kind: 'destroyer', lat: 21.3622, lon: -157.9412, headingDeg: 215, berth: 'nest', torpedoReachable: false },
     { id: 'henley', name: 'ヘンリー', kind: 'destroyer', lat: 21.3565, lon: -157.9448, headingDeg: 200, berth: 'nest', torpedoReachable: false },
     // 主力艦以外も攻撃可能にする追加艦（ブラッシュアップ・2026-12-30本人が指示）。
@@ -235,55 +249,55 @@
     // 監査2026-12-30で史実の入れ子（X-2/X-8/X-14・中入り江D-3等）へ寄せた。
     // 病院船ソレースは
     // 保護対象のため目標に入れない。港外哨戒のウォードも入れない。
-    { id: 'dewey', name: 'デューイ', kind: 'destroyer', lat: 21.3815, lon: -157.9345, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'phelps', name: 'フェルプス', kind: 'destroyer', lat: 21.3803, lon: -157.9338, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'macdonough', name: 'マクドノー', kind: 'destroyer', lat: 21.3791, lon: -157.9331, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'worden', name: 'ウォーデン', kind: 'destroyer', lat: 21.3779, lon: -157.9324, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'hull', name: 'ハル', kind: 'destroyer', lat: 21.3767, lon: -157.9317, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'dobbin', name: 'ドビン', kind: 'destroyer_tender', lat: 21.3828, lon: -157.9355, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'farragut', name: 'ファラガット', kind: 'destroyer', lat: 21.3805, lon: -157.9375, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'dale', name: 'デール', kind: 'destroyer', lat: 21.3793, lon: -157.9368, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'aylwin', name: 'エイルウィン', kind: 'destroyer', lat: 21.3781, lon: -157.9361, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'monaghan', name: 'モナハン', kind: 'destroyer', lat: 21.3769, lon: -157.9354, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'selfridge', name: 'セルフリッジ', kind: 'destroyer', lat: 21.3920, lon: -157.9365, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'case', name: 'ケース', kind: 'destroyer', lat: 21.3908, lon: -157.9358, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'tucker', name: 'タッカー', kind: 'destroyer', lat: 21.3896, lon: -157.9351, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'reid', name: 'リード', kind: 'destroyer', lat: 21.3884, lon: -157.9344, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'conyngham', name: 'コニンガム', kind: 'destroyer', lat: 21.3872, lon: -157.9337, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'allen', name: 'アレン', kind: 'destroyer', lat: 21.3685, lon: -157.9410, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'chew', name: 'チュー', kind: 'destroyer', lat: 21.3673, lon: -157.9403, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'gamble', name: 'ギャンブル', kind: 'minelayer', lat: 21.3900, lon: -157.9525, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'ramsay', name: 'ラムゼイ', kind: 'minelayer', lat: 21.3888, lon: -157.9518, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'breese', name: 'ブリーズ', kind: 'minelayer', lat: 21.3876, lon: -157.9511, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'tracy', name: 'トレイシー', kind: 'minelayer', lat: 21.3520, lon: -157.9328, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
-    { id: 'bobolink', name: 'ボボリンク', kind: 'minesweeper', lat: 21.3520, lon: -157.9495, headingDeg: 215, berth: 'nest', torpedoReachable: false },
-    { id: 'rail', name: 'レイル', kind: 'minesweeper', lat: 21.3508, lon: -157.9488, headingDeg: 215, berth: 'nest', torpedoReachable: false },
-    { id: 'tern', name: 'ターン', kind: 'minesweeper', lat: 21.3565, lon: -157.9392, headingDeg: 80, berth: 'nest', torpedoReachable: false },
-    { id: 'narwhal', name: 'ナーウォール', kind: 'submarine', lat: 21.3615, lon: -157.9320, headingDeg: 80, berth: 'nest', torpedoReachable: false },
-    { id: 'dolphin', name: 'ドルフィン', kind: 'submarine', lat: 21.3603, lon: -157.9315, headingDeg: 80, berth: 'nest', torpedoReachable: false },
-    { id: 'cachalot', name: 'カシャロット', kind: 'submarine', lat: 21.3532, lon: -157.9328, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
-    { id: 'tautog', name: 'トートグ', kind: 'submarine', lat: 21.3579, lon: -157.9305, headingDeg: 80, berth: 'nest', torpedoReachable: false },
+    { id: 'dewey', name: 'デューイ', kind: 'destroyer', lat: 21.3815, lon: -157.9497, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'phelps', name: 'フェルプス', kind: 'destroyer', lat: 21.3803, lon: -157.949, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'macdonough', name: 'マクドノー', kind: 'destroyer', lat: 21.3791, lon: -157.9483, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'worden', name: 'ウォーデン', kind: 'destroyer', lat: 21.3779, lon: -157.9476, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'hull', name: 'ハル', kind: 'destroyer', lat: 21.3767, lon: -157.9469, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'dobbin', name: 'ドビン', kind: 'destroyer_tender', lat: 21.3828, lon: -157.9507, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'farragut', name: 'ファラガット', kind: 'destroyer', lat: 21.3805, lon: -157.9527, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'dale', name: 'デール', kind: 'destroyer', lat: 21.3793, lon: -157.952, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'aylwin', name: 'エイルウィン', kind: 'destroyer', lat: 21.3781, lon: -157.9513, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'monaghan', name: 'モナハン', kind: 'destroyer', lat: 21.3769, lon: -157.9506, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'selfridge', name: 'セルフリッジ', kind: 'destroyer', lat: 21.392, lon: -157.9517, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'case', name: 'ケース', kind: 'destroyer', lat: 21.3908, lon: -157.951, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'tucker', name: 'タッカー', kind: 'destroyer', lat: 21.3896, lon: -157.9503, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'reid', name: 'リード', kind: 'destroyer', lat: 21.3884, lon: -157.9496, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'conyngham', name: 'コニンガム', kind: 'destroyer', lat: 21.3872, lon: -157.9489, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'allen', name: 'アレン', kind: 'destroyer', lat: 21.3685, lon: -157.9464, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'chew', name: 'チュー', kind: 'destroyer', lat: 21.3673, lon: -157.9457, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'gamble', name: 'ギャンブル', kind: 'minelayer', lat: 21.39, lon: -157.9722, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'ramsay', name: 'ラムゼイ', kind: 'minelayer', lat: 21.3888, lon: -157.9715, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'breese', name: 'ブリーズ', kind: 'minelayer', lat: 21.3876, lon: -157.9708, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'tracy', name: 'トレイシー', kind: 'minelayer', lat: 21.352, lon: -157.9435, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
+    { id: 'bobolink', name: 'ボボリンク', kind: 'minesweeper', lat: 21.352, lon: -157.9558, headingDeg: 215, berth: 'nest', torpedoReachable: false },
+    { id: 'rail', name: 'レイル', kind: 'minesweeper', lat: 21.3508, lon: -157.9551, headingDeg: 215, berth: 'nest', torpedoReachable: false },
+    { id: 'tern', name: 'ターン', kind: 'minesweeper', lat: 21.3565, lon: -157.9499, headingDeg: 80, berth: 'nest', torpedoReachable: false },
+    { id: 'narwhal', name: 'ナーウォール', kind: 'submarine', lat: 21.3615, lon: -157.9436, headingDeg: 80, berth: 'nest', torpedoReachable: false },
+    { id: 'dolphin', name: 'ドルフィン', kind: 'submarine', lat: 21.3603, lon: -157.9431, headingDeg: 80, berth: 'nest', torpedoReachable: false },
+    { id: 'cachalot', name: 'カシャロット', kind: 'submarine', lat: 21.3532, lon: -157.9435, headingDeg: 80, berth: 'shipyard', torpedoReachable: false },
+    { id: 'tautog', name: 'トートグ', kind: 'submarine', lat: 21.3579, lon: -157.9421, headingDeg: 80, berth: 'nest', torpedoReachable: false },
     // オグララはヘレナの外側に横付けし、魚雷は同艦の下を抜けてヘレナへ当たった
-    { id: 'oglala', name: 'オグララ', kind: 'minelayer', lat: 21.3540, lon: -157.9393, headingDeg: 80, berth: 'alongside', torpedoReachable: true },
-    { id: 'curtiss', name: 'カーティス', kind: 'seaplane_tender', lat: 21.3785, lon: -157.9575, headingDeg: 200, berth: 'single', torpedoReachable: true },
+    { id: 'oglala', name: 'オグララ', kind: 'minelayer', lat: 21.354, lon: -157.95, headingDeg: 80, berth: 'alongside', torpedoReachable: true },
+    { id: 'curtiss', name: 'カーティス', kind: 'seaplane_tender', lat: 21.3785, lon: -157.9548, headingDeg: 200, berth: 'single', torpedoReachable: true },
     { id: 'tangier', name: 'タンジャー', kind: 'seaplane_tender', lat: 21.3685, lon: -157.9675, headingDeg: 230, berth: 'single', torpedoReachable: true },
     { id: 'neosho', name: 'ネオショー', kind: 'oiler', lat: 21.3580, lon: -157.9560, headingDeg: 215, berth: 'single', torpedoReachable: true },
-    { id: 'medusa', name: 'メデューサ', kind: 'repair_ship', lat: 21.3773, lon: -157.9568, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'rigel', name: 'ライジェル', kind: 'repair_ship', lat: 21.3528, lon: -157.9348, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
-    { id: 'whitney', name: 'ホイットニー', kind: 'destroyer_tender', lat: 21.3932, lon: -157.9350, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'pelias', name: 'ペリアス', kind: 'submarine_tender', lat: 21.3635, lon: -157.9330, headingDeg: 80, berth: 'nest', torpedoReachable: false },
-    { id: 'pyro', name: 'パイロ', labelName: 'パイロ（弾薬艦）', kind: 'auxiliary', kindLabel: '弾薬艦', lat: 21.3720, lon: -157.9750, headingDeg: 190, berth: 'nest', torpedoReachable: false },
-    { id: 'ramapo', name: 'ラマポ', kind: 'oiler', lat: 21.3540, lon: -157.9340, headingDeg: 80, berth: 'nest', torpedoReachable: false },
-    { id: 'castor', name: 'キャスター', labelName: 'キャスター（補給艦）', kind: 'auxiliary', kindLabel: '補給艦', lat: 21.3697, lon: -157.9375, headingDeg: 200, berth: 'nest', torpedoReachable: false },
-    { id: 'argonne', name: 'アルゴンヌ', labelName: 'アルゴンヌ（補助艦）', kind: 'auxiliary', lat: 21.3565, lon: -157.9405, headingDeg: 80, berth: 'dock', torpedoReachable: false },
-    { id: 'sacramento', name: 'サクラメント', kind: 'gunboat', lat: 21.3515, lon: -157.9355, headingDeg: 80, berth: 'shipyard', torpedoReachable: false }
+    { id: 'medusa', name: 'メデューサ', kind: 'repair_ship', lat: 21.3773, lon: -157.955, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'rigel', name: 'ライジェル', kind: 'repair_ship', lat: 21.3528, lon: -157.9455, headingDeg: 80, berth: 'shipyard', torpedoReachable: false, aaOverride: 0.03 },
+    { id: 'whitney', name: 'ホイットニー', kind: 'destroyer_tender', lat: 21.3932, lon: -157.9502, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'pelias', name: 'ペリアス', kind: 'submarine_tender', lat: 21.3635, lon: -157.9437, headingDeg: 80, berth: 'nest', torpedoReachable: false },
+    { id: 'pyro', name: 'パイロ', labelName: 'パイロ（弾薬艦）', kind: 'auxiliary', kindLabel: '弾薬艦', lat: 21.372, lon: -157.9938, headingDeg: 190, berth: 'nest', torpedoReachable: false },
+    { id: 'ramapo', name: 'ラマポ', kind: 'oiler', lat: 21.354, lon: -157.9447, headingDeg: 80, berth: 'nest', torpedoReachable: false },
+    { id: 'castor', name: 'キャスター', labelName: 'キャスター（補給艦）', kind: 'auxiliary', kindLabel: '補給艦', lat: 21.3697, lon: -157.9456, headingDeg: 200, berth: 'nest', torpedoReachable: false },
+    { id: 'argonne', name: 'アルゴンヌ', labelName: 'アルゴンヌ（補助艦）', kind: 'auxiliary', lat: 21.3565, lon: -157.9512, headingDeg: 80, berth: 'dock', torpedoReachable: false },
+    { id: 'sacramento', name: 'サクラメント', kind: 'gunboat', lat: 21.3515, lon: -157.9462, headingDeg: 80, berth: 'shipyard', torpedoReachable: false }
   ].map((m) => Object.freeze(m)));
 
   // 施設目標（第3波の主目標候補。史実では攻撃されなかった燃料・修理基盤）。
   const FACILITIES = Object.freeze([
-    { id: 'oil_storage', name: '燃料タンク群', kind: 'facility', lat: 21.3490, lon: -157.9330, labelPriority: 2 },
-    { id: 'drydock_yard', name: '乾ドック・海軍工廠', kind: 'facility', lat: 21.3490, lon: -157.9362, labelPriority: 2 },
-    { id: 'submarine_base_facility', name: '潜水艦基地', kind: 'facility', lat: 21.3580, lon: -157.9280, labelPriority: 3 }
+    { id: 'oil_storage', name: '燃料タンク群', kind: 'facility', lat: 21.349, lon: -157.9437, labelPriority: 2 },
+    { id: 'drydock_yard', name: '乾ドック・海軍工廠', kind: 'facility', lat: 21.349, lon: -157.9469, labelPriority: 2 },
+    { id: 'submarine_base_facility', name: '潜水艦基地', kind: 'facility', lat: 21.3525, lon: -157.9385, labelPriority: 3 }
   ].map((f) => Object.freeze(f)));
 
   // 飛行場・施設の描画レイアウト（ステップ2・2026-12-30精密化）。
@@ -292,13 +306,21 @@
   // apronSide: 滑走路方位の右側が+1、左側が-1。
   // 機影模式数は実機数の相対比に寄せた（監査2026-12-30: ホイーラー139→36、
   // ヒッカム63→24、フォード島70→21、エワ49→12。LOD簡略でも相対差が残る）。
-  // extraRunwaysは1941年の複数滑走路（ホイーラー三角形・エワX字）の描画のみ。
-  // ヒッカムの三角形は海岸線の東ずれで副滑走路が水上に出るため未描画（残課題）。
+  // extraRunwaysは1941年の複数滑走路（ホイーラー三角形・エワX字・
+  // ヒッカム三角形）の描画のみ。ヒッカムは史実でも主滑走路（北東―南西
+  // 7,048ft）の北西側に飛行線・格納庫列があり、3本の滑走路が三角形を
+  // 形作っていた（NPSヒッカム・フィールド史跡記録）。副滑走路は
+  // 4,025〜4,725ft級（約0.66〜0.78海里）で、主滑走路の北西側へ
+  // 三角形の2辺として描く（南東側はキーイ礁湖の水面で描けない。
+  // 1d補正でも南岸は不変のため北西側配置とした。描画のみで
+  // 陸／水判定・戦闘解決には触れない）。
   const AIRFIELD_LAYOUTS = Object.freeze({
     wheeler: Object.freeze({ apronSide: -1, hangars: 5, rows: 3, cols: 12, planeScale: 1, barracks: true,
       extraRunways: Object.freeze([{ headingDeg: 8, lengthNm: 0.8, cx: 0, cy: -0.08 },
         { headingDeg: 128, lengthNm: 0.8, cx: 0, cy: -0.08 }]) }),
-    hickam: Object.freeze({ apronSide: -1, hangars: 5, rows: 3, cols: 8, planeScale: 1.25, barracks: true }),
+    hickam: Object.freeze({ apronSide: -1, hangars: 5, rows: 3, cols: 8, planeScale: 1.25, barracks: true,
+      extraRunways: Object.freeze([{ headingDeg: 98, lengthNm: 0.66, cx: 0.29, cy: -0.30 },
+        { headingDeg: 22, lengthNm: 0.78, cx: -0.29, cy: -0.30 }]) }),
     ewa: Object.freeze({ apronSide: 1, hangars: 3, rows: 2, cols: 6, planeScale: 0.9, barracks: false,
       extraRunways: Object.freeze([{ headingDeg: 125, lengthNm: 0.75, cx: 0, cy: 0 }]) }),
     // フォード島の水上機施設は島南西半分に集中（駐機場を短く南西へ寄せる）
@@ -436,14 +458,14 @@
     { id: 'pearl_harbor', name: '真珠湾', kind: 'harbor', lat: 21.345, lon: -157.963, labelPriority: 0 },
     { id: 'battleship_row', name: 'バトルシップ・ロウ', kind: 'mooring_area', lat: 21.362, lon: -157.9455, labelPriority: 2 },
     { id: 'carrier_row', name: 'キャリア・ロウ', kind: 'mooring_area', lat: 21.3695, lon: -157.9685, labelPriority: 2 },
-    { id: 'west_loch', name: '西入り江', kind: 'loch', lat: 21.395, lon: -157.978, labelPriority: 2 },
-    { id: 'middle_loch', name: '中入り江', kind: 'loch', lat: 21.392, lon: -157.954, labelPriority: 2 },
-    { id: 'east_loch', name: '東入り江', kind: 'loch', lat: 21.390, lon: -157.930, labelPriority: 2 },
-    { id: 'southeast_loch', name: '南東入り江', kind: 'loch', lat: 21.3565, lon: -157.9245, labelPriority: 2 },
-    { id: 'dock_1010', name: '1010ドック桟橋', kind: 'dock', lat: 21.3525, lon: -157.9428, labelPriority: 2 },
+    { id: 'west_loch', name: '西入り江', kind: 'loch', lat: 21.395, lon: -158.0004, labelPriority: 2 },
+    { id: 'middle_loch', name: '中入り江', kind: 'loch', lat: 21.392, lon: -157.9737, labelPriority: 2 },
+    { id: 'east_loch', name: '東入り江', kind: 'loch', lat: 21.39, lon: -157.9452, labelPriority: 2 },
+    { id: 'southeast_loch', name: '南東入り江', kind: 'loch', lat: 21.3565, lon: -157.9361, labelPriority: 2 },
+    { id: 'dock_1010', name: '1010ドック桟橋', kind: 'dock', lat: 21.3525, lon: -157.9535, labelPriority: 2 },
     { id: 'harbor_entrance', name: '真珠湾口', kind: 'channel', lat: 21.323, lon: -157.968, labelPriority: 2 },
     { id: 'honolulu_city', name: 'ホノルル', kind: 'city', lat: 21.310, lon: -157.858, labelPriority: 1 },
-    { id: 'pearl_city', name: 'パールシティ', kind: 'city', lat: 21.400, lon: -157.970, labelPriority: 3 },
+    { id: 'pearl_city', name: 'パールシティ', kind: 'city', lat: 21.4, lon: -157.9602, labelPriority: 3 },
     { id: 'aiea', name: 'アイエア', kind: 'city', lat: 21.384, lon: -157.925, labelPriority: 3 },
     { id: 'waipahu', name: 'ワイパフ', kind: 'city', lat: 21.386, lon: -158.009, labelPriority: 3 },
     { id: 'wahiawa', name: 'ワヒアワ', kind: 'city', lat: 21.502, lon: -158.023, labelPriority: 3 },
@@ -629,19 +651,39 @@
         overlapY - se.y, h - overlapY - nw.y)
     };
   }
-  // 中心固定ズーム（UI改善項目11）: 投影は画面中心基準のため、倍率比で
-  // offsetを換算すると表示中心の地理座標が保たれる（offset不変だと
-  // 中心が地図中心へ引き戻されて対象が逃げる）。
-  function zoomView(view, w, h, factor) {
+  // アンカー固定ズーム（ピンチ／ホイール・2026-12-31）: アンカー点
+  // （ピンチ中点／カーソル位置）の地理座標を保ったまま拡縮する。
+  // 投影は画面中心基準のため、アンカーの中心からのずれとoffsetを
+  // 倍率比で換算する。倍率限界0.50／16.00とパン制限（clampView）は
+  // 既存どおりで、限界・端ではアンカー固定より制限を優先する。
+  function zoomViewAt(view, w, h, factor, anchorX, anchorY) {
     const v = resolveView(view, w, h);
     const oldScale = viewScale(v);
-    const newScale = clamp(oldScale * (Number.isFinite(factor) ? factor : 1), 0.5, 16);
+    // 異常factor（0・負・非有限）は無操作、積の溢れは上限へ寄せる
+    // （監査2026-12-31。clampの非有限フォールバックで下限へ飛ばない）
+    const safeFactor = Number.isFinite(factor) && factor > 0 ? factor : 1;
+    const scaled = oldScale * safeFactor;
+    const newScale = scaled === Infinity ? 16 : clamp(scaled, 0.5, 16);
     const ratio = newScale / oldScale;
+    const width = Number.isFinite(w) && w > 0 ? w : 900;
+    const height = Number.isFinite(h) && h > 0 ? h : 640;
+    const ax = Number.isFinite(anchorX) ? anchorX : width / 2;
+    const ay = Number.isFinite(anchorY) ? anchorY : height / 2;
+    const offsetX = Number.isFinite(v.offsetX) ? v.offsetX : 0;
+    const offsetY = Number.isFinite(v.offsetY) ? v.offsetY : 0;
     return clampView({
       scale: newScale,
-      offsetX: (Number.isFinite(v.offsetX) ? v.offsetX : 0) * ratio,
-      offsetY: (Number.isFinite(v.offsetY) ? v.offsetY : 0) * ratio
+      offsetX: (ax - width / 2) - ((ax - width / 2) - offsetX) * ratio,
+      offsetY: (ay - height / 2) - ((ay - height / 2) - offsetY) * ratio
     }, w, h);
+  }
+  // 中心固定ズーム（UI改善項目11）: アンカーを画面中心に置いた
+  // zoomViewAt と同じで、表示中心の地理座標が保たれる（offset不変だと
+  // 中心が地図中心へ引き戻されて対象が逃げる）。
+  function zoomView(view, w, h, factor) {
+    return zoomViewAt(view, w, h, factor,
+      (Number.isFinite(w) && w > 0 ? w : 900) / 2,
+      (Number.isFinite(h) && h > 0 ? h : 640) / 2);
   }
   function allAnchors() {
     return [
@@ -1120,19 +1162,20 @@
         }
         ctx.restore();
       }
-      // 乾ドック・海軍工廠（ドックは排水済みの底面として描き、カシン／ダウンズまで
-      // 含む長さにした。1010ドック桟橋はヘレナに接する位置。監査2026-12-30）
+      // 乾ドック・海軍工廠（ドックは排水済みの底面として描き、ペンシルベニアと
+      // 両側のカシン／ダウンズの中心を含む幅にした。1010ドック桟橋は
+      // ヘレナ南舷に接する位置。監査2026-12-30・2026-12-31）
       const yard = byId.drydock_yard;
-      const [dockLat, dockLon] = localGeo(21.3502, -157.9398, 80, -0.03, 0);
-      localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.24, 0.055, '#5d4f3d', concrete);
-      localRect(ctx, w, h, view, 21.3537, -157.9418, 80, 0, 0, 0.2, 0.03, concrete);
+      const [dockLat, dockLon] = localGeo(21.3502, -157.9505, 80, -0.03, 0);
+      localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.24, 0.13, '#5d4f3d', concrete);
+      localRect(ctx, w, h, view, 21.3538, -157.9525, 80, 0, 0, 0.2, 0.03, concrete);
       if (detail >= 2) {
         // 乾ドックのケーソン（入口を閉める扉。5b）
         const [cLat, cLon] = localGeo(dockLat, dockLon, 80, 0.115, 0);
-        localRect(ctx, w, h, view, cLat, cLon, 80, 0, 0, 0.018, 0.06,
+        localRect(ctx, w, h, view, cLat, cLon, 80, 0, 0, 0.018, 0.135,
           '#8a6f4d', 'rgba(40,30,20,0.85)');
         // ドック側壁の段
-        localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.225, 0.042,
+        localRect(ctx, w, h, view, dockLat, dockLon, 80, 0, 0, 0.225, 0.11,
           null, 'rgba(230,220,190,0.5)');
       }
       // 建物群はドックの南側（陸側）。方位80度の右側が南になる
@@ -1178,29 +1221,30 @@
         }
         ctx.restore();
       }
-      // 潜水艦基地（南東入り江へ出す桟橋＋建物群。桟橋は一端が陸に接し、
-      // 建物の四隅が陸側に収まる位置へ寄せた。監査2026-12-30）
+      // 潜水艦基地（南東入り江南岸から北へ出す桟橋＋建物群。桟橋は
+      // 根元が陸側・先端が水側に届き、建物は陸側に収まる
+      // （監査2026-12-31: 旧アンカーでは桟橋3本とも陸上だった））
       const sub = byId.submarine_base_facility;
-      const pierPos = [[0, 0.03], [0.02, 0.07], [0.04, 0.11]];
+      const pierPos = [[-0.04, -0.05], [0, -0.05], [0.04, -0.05]];
       for (let i = 0; i < (detail >= 1 ? 3 : 2); i++) {
-        const [gLat, gLon] = localGeo(sub.lat, sub.lon, 35, pierPos[i][0], pierPos[i][1]);
-        localRect(ctx, w, h, view, gLat, gLon, 35, 0, 0, 0.018, 0.2,
+        const [gLat, gLon] = localGeo(sub.lat, sub.lon, 90, pierPos[i][0], pierPos[i][1]);
+        localRect(ctx, w, h, view, gLat, gLon, 90, 0, 0, 0.018, 0.2,
           concrete, 'rgba(30,40,46,0.7)');
         if (detail >= 2) {
           // 細部: 桟橋の係船柱（最細部では桟橋沿いに並べる）と舷梯
           ctx.save();
           ctx.fillStyle = '#283038';
-          const bollards = detail >= 3 ? [-0.06, 0, 0.06, 0.09] : [0.09];
+          const bollards = detail >= 3 ? [-0.09, -0.06, 0, 0.06] : [-0.09];
           for (const off of bollards) {
-            const [tLat, tLon] = localGeo(sub.lat, sub.lon, 35,
+            const [tLat, tLon] = localGeo(sub.lat, sub.lon, 90,
               pierPos[i][0], pierPos[i][1] + off);
             const p = geoToPixel(tLat, tLon, w, h, view);
             ctx.beginPath(); ctx.arc(p.x, p.y, Math.min(2, Math.max(1, 0.008 * px)), 0, Math.PI * 2); ctx.fill();
           }
-          const [g1Lat, g1Lon] = localGeo(sub.lat, sub.lon, 35,
+          const [g1Lat, g1Lon] = localGeo(sub.lat, sub.lon, 90,
             pierPos[i][0] + 0.01, pierPos[i][1]);
-          const [g2Lat, g2Lon] = localGeo(sub.lat, sub.lon, 35,
-            pierPos[i][0] + 0.045, pierPos[i][1] - 0.02);
+          const [g2Lat, g2Lon] = localGeo(sub.lat, sub.lon, 90,
+            pierPos[i][0] + 0.045, pierPos[i][1] + 0.02);
           const gp1 = geoToPixel(g1Lat, g1Lon, w, h, view);
           const gp2 = geoToPixel(g2Lat, g2Lon, w, h, view);
           ctx.strokeStyle = 'rgba(230,220,190,0.85)'; ctx.lineWidth = 1.4;
@@ -1208,10 +1252,10 @@
           ctx.restore();
         }
       }
-      const subBuildings = [[0.05, -0.06], [0.09, -0.01], [0.09, 0.02]];
+      const subBuildings = [[-0.04, 0.05], [0.02, 0.06], [0.07, 0.04]];
       subBuildings.forEach(([dx, dy], i) => {
-        const [gLat, gLon] = localGeo(sub.lat, sub.lon, 35, dx, dy);
-        localRect(ctx, w, h, view, gLat, gLon, 35, 0, 0, 0.11, 0.04, building, buildingStroke);
+        const [gLat, gLon] = localGeo(sub.lat, sub.lon, 90, dx, dy);
+        localRect(ctx, w, h, view, gLat, gLon, 90, 0, 0, 0.11, 0.04, building, buildingStroke);
         if (spreadPick(i, burningOf('submarine_base_facility'), subBuildings.length)) {
           const p = geoToPixel(gLat, gLon, w, h, view);
           flame(p.x, p.y, clamp(0.03 * px, 4, 12));
@@ -1700,7 +1744,9 @@
         }
         return;
       }
-      const groupKey = (d) => `${d.side}:${d.anchor.lon > -157.945 ? 'E'
+      // 地理グループ閾値は1dで西へ移った東入り江係留に合わせる
+      // （監査2026-12-31: 旧閾値では中央グループへ38隻が寄っていた）
+      const groupKey = (d) => `${d.side}:${d.anchor.lon > -157.950 ? 'E'
         : d.anchor.lon < -157.960 ? 'W' : 'C'}`;
       const groups = new Map();
       for (const def of targets) {
@@ -1872,17 +1918,30 @@
     return Object.freeze(patches);
   })();
   const URBAN_PATCHES = Object.freeze([
-    [21.310, -157.858, 1.5, 0.55], [21.400, -157.970, 0.45, 0.26],
+    [21.310, -157.858, 1.5, 0.55], [21.400, -157.9602, 0.45, 0.26],
     [21.384, -157.925, 0.42, 0.24], [21.386, -158.009, 0.4, 0.22],
-    [21.345, -157.935, 0.85, 0.5], [21.319, -157.920, 0.55, 0.3],
+    [21.345, -157.9422, 0.85, 0.5], [21.319, -157.920, 0.55, 0.3],
     [21.502, -158.023, 0.45, 0.26], [21.322, -158.049, 0.4, 0.24]
   ]);
   const ROAD_LINES = Object.freeze([
-    // 入り江北岸を回る回廊（東入り江・主水道を横切らない。監査2026-12-30）
+    // 入り江の奥より北を回る回廊（監査2026-12-31: 旧経路は中・西入り江を
+    // 横切り、陸地クリップで岸で途切れていた。全区間が陸側）
     [[21.310, -157.845], [21.330, -157.885], [21.355, -157.915], [21.384, -157.925],
-      [21.402, -157.940], [21.410, -157.960], [21.405, -157.985], [21.386, -158.009],
-      [21.440, -158.015], [21.502, -158.023]],
-    [[21.386, -158.009], [21.360, -158.030], [21.322, -158.049]]
+      [21.408, -157.942], [21.418, -157.958], [21.424, -157.972], [21.438, -157.985],
+      [21.440, -158.005], [21.425, -158.016], [21.405, -158.016], [21.386, -158.009]],
+    [[21.386, -158.009], [21.360, -158.030], [21.322, -158.049]],
+    // ワヒアワ方面への支線
+    [[21.438, -157.985], [21.460, -158.005], [21.502, -158.023]]
+  ]);
+  // オアフ鉄道（1941年時点で存在。道路回廊の内陸側を模式的に通す。
+  // 本線ホノルル→ワイパフ→エワ方面とワヒアワ支線。全区間が陸側）
+  const RAIL_LINES = Object.freeze([
+    [[21.318, -157.858], [21.340, -157.890], [21.362, -157.918],
+      [21.390, -157.930], [21.412, -157.950], [21.422, -157.966],
+      [21.430, -157.978], [21.442, -157.990], [21.444, -158.008],
+      [21.430, -158.020], [21.410, -158.020], [21.390, -158.012],
+      [21.370, -158.035], [21.345, -158.055], [21.322, -158.070]],
+    [[21.442, -157.990], [21.460, -158.010], [21.502, -158.023]]
   ]);
   const RIDGE_LINES = Object.freeze([
     [[21.52, -157.83], [21.47, -157.855], [21.42, -157.87], [21.38, -157.86], [21.35, -157.835]],
@@ -2019,16 +2078,7 @@
       ctx.stroke();
     }
     if (pxPerNm >= 28) {
-      // オアフ鉄道（5a。1941年時点で存在。道路回廊の内陸側を模式的に通す）
-      // 本線（ホノルル→ワイパフ→エワ方面）とワヒアワ支線（監査2026-12-30。
-      // 従来は支線だけが本線に見えた）
-      const railLines = [
-        [[21.318, -157.858], [21.340, -157.890], [21.362, -157.918],
-          [21.390, -157.930], [21.408, -157.948], [21.414, -157.968],
-          [21.408, -157.990], [21.390, -158.012], [21.370, -158.035],
-          [21.345, -158.055], [21.322, -158.070]],
-        [[21.408, -157.990], [21.442, -158.018], [21.502, -158.023]]
-      ];
+      const railLines = RAIL_LINES;
       ctx.save();
       ctx.strokeStyle = 'rgba(24,24,28,0.85)';
       ctx.lineWidth = Math.max(1.2, pxPerNm * 0.016);
@@ -2062,7 +2112,7 @@
     }
     if (pxPerNm >= 20) {
       const bRng = seededRand(11);
-      const clusters = [[21.347, -157.936, 22, 0.09], [21.358, -157.927, 10, 0.05],
+      const clusters = [[21.347, -157.9458, 22, 0.09], [21.353, -157.933, 10, 0.05],
         [21.363, -157.963, 12, 0.06], [21.319, -157.918, 10, 0.07],
         [21.483, -158.037, 8, 0.06]];
       ctx.fillStyle = 'rgba(146,104,84,0.85)';
@@ -2161,8 +2211,8 @@
   // 航路は湾口→主水道→工廠側の模式線で、判定には使わない。
   const CHANNEL_LINES = Object.freeze([
     [[21.252, -157.982], [21.295, -157.976], [21.323, -157.968],
-      [21.340, -157.960], [21.352, -157.953], [21.356, -157.944]],
-    [[21.352, -157.953], [21.354, -157.941], [21.357, -157.932]],
+      [21.340, -157.960], [21.352, -157.953], [21.356, -157.9499]],
+    [[21.352, -157.953], [21.354, -157.9499], [21.357, -157.9436]],
     // フォード島西岸の水域を通す（従来は島の陸上を横切った。監査2026-12-30）
     [[21.340, -157.960], [21.348, -157.968], [21.358, -157.970],
       [21.372, -157.968]]
@@ -2791,13 +2841,13 @@
   // 砲の基数・命中位置・残存戦力は示さない。
   const AA_BURST_SPOTS = Object.freeze([
     [21.362, -157.942], [21.352, -157.955], [21.372, -157.965],
-    [21.345, -157.935], [21.338, -157.960], [21.382, -157.945],
+    [21.345, -157.9457], [21.338, -157.960], [21.382, -157.955],
     [21.455, -158.012], [21.332, -157.925], [21.315, -158.055],
-    [21.360, -157.985], [21.395, -157.955], [21.330, -157.975]
+    [21.360, -158.002], [21.395, -157.972], [21.330, -157.975]
   ]);
   const SPLASH_SPOTS = Object.freeze([
-    [21.348, -157.958], [21.358, -157.938], [21.342, -157.955],
-    [21.368, -157.952], [21.328, -157.965], [21.355, -157.968]
+    [21.348, -157.958], [21.358, -157.946], [21.342, -157.960],
+    [21.368, -157.946], [21.328, -157.965], [21.355, -157.968]
   ]);
   function drawAntiAir(ctx, w, h, view, pxPerNm, opts) {
     const atmo = opts.atmosphere || {};
@@ -3703,9 +3753,9 @@
     smokeLengthScales, pairOilFireLevel, coarseExplosionStates, drawCrashAttacks,
     lightAtMinute,
     shipKindScale, shipLabelMinPx, shipDisplayState, normalizeSafeInsets,
-    lodDetail, insetLegendRect, CHANNEL_LINES, SPLASH_SPOTS,
+    lodDetail, insetLegendRect, CHANNEL_LINES, SPLASH_SPOTS, ROAD_LINES, RAIL_LINES,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
-    clampView, zoomView, VIEW_MIN_OVERLAP_PX,
+    clampView, zoomView, zoomViewAt, VIEW_MIN_OVERLAP_PX,
     geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, layoutLabels, drawMap
   });

@@ -751,8 +751,8 @@ module.exports = async (ctx) => {
       && !auditWave3Notice.includes('再武装した第3波がオアフ島へ接近'),
       [auditMultiNotice, noticeEnd, auditWave3Notice].join(' | ').slice(0, 500));
     // UI11監査: 1.45倍から8回拡大した15.997倍は「16.00倍」表示と同時に
-    // ＋が無効化され、2本目の指はドラッグを上書きせず、離しても
-    // 地図クリックにならない。pointercancel後もドラッグが残らない
+    // ＋が無効化される。2本目の指はピンチ拡縮になり（2026-12-31実装）、
+    // 離しても地図クリックにならない。pointercancel後もドラッグが残らない
     $('ph-zoom-initial').click();
     for (let i = 0; i < 8; i++) $('ph-zoom-in').click();
     const auditZoomLimit = $('ph-zoom-scale').textContent === '16.00倍'
@@ -769,11 +769,12 @@ module.exports = async (ctx) => {
       { clientX: 200, clientY: 200, pointerId: 2 });
     auditCanvas.dispatch('pointerup',
       { clientX: 200, clientY: 200, pointerId: 2 });
-    const auditSecondFingerIgnored = phUi.getView().offsetX === auditOffsetX
+    const auditSecondFingerIgnored = phUi.getView().scale < 16
       && $('ph-candidates').innerHTML === auditCandidates;
+    const auditOffsetAfterPinch = phUi.getView().offsetX;
     auditCanvas.dispatch('pointermove',
       { clientX: 430, clientY: 250, pointerId: 1 });
-    const auditPanned = phUi.getView().offsetX === auditOffsetX + 30;
+    const auditPanned = phUi.getView().offsetX === auditOffsetAfterPinch + 30;
     auditCanvas.dispatch('pointerup',
       { clientX: 900, clientY: 250, pointerId: 1 });
     const auditOffsetAfterDrag = phUi.getView().offsetX;
@@ -1348,6 +1349,43 @@ module.exports = async (ctx) => {
       canvas7.getAttribute('aria-label'));
     if ($('ph-inspect-close')) $('ph-inspect-close').click();
     if ($('ph-order-apply')) $('ph-order-apply').click();
+    // ピンチ／ホイール（2026-12-31）: 2本指で拡縮し、離しても目標確認が
+    // 誤発火しない。ホイールはカーソル位置中心に拡縮する
+    const pinchScale0 = phUi7.getView().scale;
+    canvas7.dispatch('pointerdown', { pointerId: 1, clientX: 300, clientY: 250 });
+    canvas7.dispatch('pointerdown', { pointerId: 2, clientX: 400, clientY: 250 });
+    canvas7.dispatch('pointermove', { pointerId: 2, clientX: 500, clientY: 250 });
+    const pinchZoomed7 = phUi7.getView().scale > pinchScale0 * 1.9;
+    canvas7.dispatch('pointerup', { pointerId: 2, clientX: 500, clientY: 250 });
+    canvas7.dispatch('pointerup', { pointerId: 1, clientX: 300, clientY: 250 });
+    const pinchNoClick7 = !$('ph-candidates').innerHTML.includes('目標の確認');
+    const wheelScale0 = phUi7.getView().scale;
+    canvas7.dispatch('wheel', { deltaY: -120, clientX: 400, clientY: 250 });
+    const wheelZoomed7 = phUi7.getView().scale > wheelScale0;
+    canvas7.dispatch('wheel', { deltaY: 120, clientX: 400, clientY: 250 });
+    const wheelBack7 = phUi7.getView().scale < wheelScale0 * 1.01;
+    check('UI真珠湾ピンチ・ホイール: 2本指とホイールで拡縮し誤発火しない',
+      pinchZoomed7 && pinchNoClick7 && wheelZoomed7 && wheelBack7
+      && (canvas7.getAttribute('aria-label') || '').includes('ピンチ'),
+      `${pinchScale0}->${phUi7.getView().scale} / ${pinchNoClick7}`);
+    // ピンチ監査（2026-12-31）: 右ボタン解放で目標確認が誤発火しない。
+    // ボタンなしマウス移動（解放取りこぼし）で幽霊ポインタが残らない。
+    // deltaY=0のホイールでは何も起きない
+    const noticeBefore7 = $('ph-notice').textContent;
+    canvas7.dispatch('pointerdown', { pointerId: 5, button: 0, clientX: 400, clientY: 250 });
+    canvas7.dispatch('pointerup', { pointerId: 5, button: 2, clientX: 400, clientY: 250 });
+    const rightUpNoClick7 = !$('ph-candidates').innerHTML.includes('目標の確認')
+      && $('ph-notice').textContent === noticeBefore7;
+    canvas7.dispatch('pointermove', { pointerId: 5, pointerType: 'mouse', buttons: 0, clientX: 430, clientY: 250 });
+    const ghostScale7 = phUi7.getView().scale;
+    canvas7.dispatch('pointermove', { pointerId: 5, pointerType: 'mouse', buttons: 0, clientX: 460, clientY: 250 });
+    const ghostGone7 = phUi7.getView().scale === ghostScale7
+      && !$('ph-candidates').innerHTML.includes('目標の確認');
+    canvas7.dispatch('wheel', { deltaY: 0, deltaX: -120, clientX: 400, clientY: 250 });
+    const wheelZero7 = phUi7.getView().scale === ghostScale7;
+    check('UI真珠湾ピンチ監査: 右ボタン解放・幽霊ポインタ・横ホイールで誤発火しない',
+      rightUpNoClick7 && ghostGone7 && wheelZero7,
+      `${rightUpNoClick7} / ${ghostGone7} / ${wheelZero7}`);
     // 項目19: 通知はボタンとライブ領域を分け、バナー本文だけがstatusになる
     const noticeLive7 = $('ph-notice').getAttribute('aria-live') === null
       && $('ph-notice-live').getAttribute('aria-live') === 'polite'

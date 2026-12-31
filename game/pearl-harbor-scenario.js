@@ -1039,7 +1039,7 @@
     ship.sortieOrdered = true;
     // メリーポイント（キャスター後方、史実では09:30係留）へ向かう。
     // 移動中・係留後は目標から外れ、地図にも係留艦影を残さない
-    ship.lat = 21.3685; ship.lon = -157.9385;
+    ship.lat = 21.366; ship.lon = -157.9425;
     ship.headingDeg = 120;
     return fireDamageEvent(state, 'neosho_departure',
       '給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、'
@@ -1765,10 +1765,11 @@
   // ユタ・ローリー（フォード島北西岸）は西側水路を回り、射点も西側に置く。
   // ヘレナ（1010ドック）は南方の水面から射つ。いずれも進入・離脱・魚雷線が
   // 陸上を通らないことをスモーク回帰で固定する（ステップ1c監査）。
+  // ヘレナ射点は海岸線1d補正で工廠側係留と一緒に西へ移した。
   const MIDGET_FIRE_POINTS = Object.freeze({
     utah: Object.freeze({ lat: 21.370, lon: -157.9705 }),
     raleigh: Object.freeze({ lat: 21.3735, lon: -157.9655 }),
-    helena: Object.freeze({ lat: 21.351, lon: -157.9418 })
+    helena: Object.freeze({ lat: 21.351, lon: -157.9525 })
   });
   function midgetWaypoint(state, midget) {
     const ship = findShip(state, midget.targetId);
@@ -2372,8 +2373,31 @@
         for (const key of ['name', 'kind', 'kindLabel', 'berth', 'pairId', 'headingDeg',
           'torpedoReachable', 'nearlyDefenseless', 'canAttemptSortie',
           'maxHp', 'armor', 'aa', 'sinkThreshold']) ship[key] = t[key];
-        // ネバダ出港中とネオショー離岸後は現在位置を保持する
-        if (ship.id !== 'nevada'
+        // ネバダは出港中・座礁・離脱済みで航路近傍にある場合だけ現在位置を
+        // 保持し、それ以外（沈没・係留中・遠方の改竄座標）は係留位置へ戻す。
+        // ネオショー離岸後は正本の一点へ寄せ済み（監査2026-12-31）
+        const nevadaRoute = [[t.lat, t.lon], [21.358, -157.9535], [21.352, -157.958],
+          [21.348, -157.963], [21.330, -157.972], [21.315, -157.976],
+          [21.300, -157.977]];
+        const routeDistNm = (lat, lon) => {
+          const px = lon * 60 * 0.932; const py = lat * 60;
+          let best = Infinity;
+          for (let i = 1; i < nevadaRoute.length; i++) {
+            const ax = nevadaRoute[i - 1][1] * 60 * 0.932;
+            const ay = nevadaRoute[i - 1][0] * 60;
+            const bx = nevadaRoute[i][1] * 60 * 0.932;
+            const by = nevadaRoute[i][0] * 60;
+            const dx = bx - ax; const dy = by - ay;
+            const tt = clamp(((px - ax) * dx + (py - ay) * dy)
+              / (dx * dx + dy * dy || 1), 0, 1);
+            best = Math.min(best, Math.hypot(px - (ax + dx * tt), py - (ay + dy * tt)));
+          }
+          return best;
+        };
+        const nevadaUnderway = ship.id === 'nevada'
+          && ['sortieing', 'grounded', 'escaped'].includes(ship.status)
+          && routeDistNm(ship.lat, ship.lon) <= 0.35;
+        if (!nevadaUnderway
           && !(ship.id === 'neosho' && ship.status === 'escaped')) {
           ship.lat = t.lat; ship.lon = t.lon;
         }
@@ -3209,7 +3233,7 @@
             ship.status = 'moored'; ship.lat = t.lat; ship.lon = t.lon;
           } else {
             // 離岸位置は正本の一点へ寄せ、艦首方位も保持する
-            ship.lat = 21.3685; ship.lon = -157.9385; ship.headingDeg = 120;
+            ship.lat = 21.366; ship.lon = -157.9425; ship.headingDeg = 120;
           }
         }
         ship.lat = clamp(ship.lat, 20, 23); ship.lon = clamp(ship.lon, -160, -156);

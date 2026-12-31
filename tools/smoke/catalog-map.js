@@ -1192,6 +1192,44 @@ try {
     }
     return true;
   })());
+  // ピンチ／ホイール（2026-12-31）: アンカー点の地理座標を保って拡縮し、
+  // 倍率限界0.50／16.00とパン制限は中心固定ズームと同じ
+  check('真珠湾ピンチ・ホイール: アンカー固定ズームと倍率限界', (() => {
+    for (const [w, h] of [[484, 350], [800, 500]]) {
+      let v = ph.resolveView(ph.initialView(w, h, 'air'), w, h);
+      delete v.initialPhase; delete v.centerLat; delete v.centerLon;
+      const ax = w * 0.3; const ay = h * 0.65;
+      const g0 = ph.pixelToGeo(ax, ay, w, h, v);
+      v = ph.zoomViewAt(v, w, h, 2, ax, ay);
+      const g1 = ph.pixelToGeo(ax, ay, w, h, v);
+      if (Math.abs(g1.lat - g0.lat) > 1e-9 || Math.abs(g1.lon - g0.lon) > 1e-9) return false;
+      // 中心アンカーは従来の中心固定ズームと一致する
+      const vc = ph.zoomView(v, w, h, 1.35);
+      const va = ph.zoomViewAt(v, w, h, 1.35, w / 2, h / 2);
+      if (vc.scale !== va.scale || Math.abs(vc.offsetX - va.offsetX) > 1e-9
+        || Math.abs(vc.offsetY - va.offsetY) > 1e-9) return false;
+      // 限界で止まり、極端なアンカーでもパン制限が効く
+      let vmax = v;
+      for (let i = 0; i < 30; i++) vmax = ph.zoomViewAt(vmax, w, h, 2, 0, 0);
+      let vmin = v;
+      for (let i = 0; i < 30; i++) vmin = ph.zoomViewAt(vmin, w, h, 0.5, w, h);
+      if (vmax.scale !== 16 || vmin.scale !== 0.5) return false;
+      const nw = ph.geoToPixel(ph.BOUNDS.maxLat, ph.BOUNDS.minLon, w, h, vmin);
+      const se = ph.geoToPixel(ph.BOUNDS.minLat, ph.BOUNDS.maxLon, w, h, vmin);
+      if (!(se.x >= 64 && nw.x <= w - 64 && se.y >= 64 && nw.y <= h - 64)) return false;
+      // 改竄値（NaN倍率・アンカー）でも落ちない
+      const bad = ph.zoomViewAt(v, w, h, NaN, NaN, undefined);
+      if (!Number.isFinite(bad.scale) || !Number.isFinite(bad.offsetX)) return false;
+      // 異常factor（0・負）は無操作、積の溢れは上限へ寄る（監査2026-12-31）
+      for (const f of [0, -1, -100, Infinity, -Infinity]) {
+        if (ph.zoomViewAt(v, w, h, f, ax, ay).scale !== v.scale) return false;
+      }
+      if (ph.zoomViewAt(v, w, h, 1e308, ax, ay).scale !== 16) return false;
+      const badY = ph.zoomViewAt(v, w, h, 2, -1e6, 1e6);
+      if (!Number.isFinite(badY.offsetX) || !Number.isFinite(badY.offsetY)) return false;
+    }
+    return true;
+  })());
   // UI11監査（2026-12-31）: 右下ボタン列（倍率＋＋/−＋戦艦列へ拡大＋
   // 初期表示＋全体、幅約305px）の下へラベルを描かない予約幅を持つ。
   // 横スマホ2サイズの初期表示・全体表示でボタン列矩形と重なるラベル0件
@@ -1246,7 +1284,7 @@ try {
     const east = [21.353, -157.955]; const southwest = [21.352, -157.967];
     const west = [21.364, -157.970];
     const fire = {
-      utah: [21.370, -157.9705], raleigh: [21.3735, -157.9655], helena: [21.351, -157.9418]
+      utah: [21.370, -157.9705], raleigh: [21.3735, -157.9655], helena: [21.351, -157.9525]  // 1d補正で工廠側係留と一緒に西へ
     };
     const reachable = ph.MOORINGS.filter((m) => ['california', 'oklahoma', 'west_virginia', 'vestal', 'nevada', 'utah', 'helena', 'raleigh'].includes(m.id));
     const midgetOk = reachable.length === 8 && reachable.every((m) => {
@@ -1278,6 +1316,159 @@ try {
       && ph.REEF_POLYLINES.every((line) => line.every(([lat, lon]) => !ph.isLand(lat, lon)))
       && new Set(ids).size === ids.length
       && ph.ISLANDS.map((i) => i.id).join(',') === 'mokunui,mokuiki,mokuoeo,mokauea';
+  })());
+  // 海岸線東ずれステップ1d回帰（2026-12-31）: 入り江・半島を西へ戻し、
+  // 主水道・南岸・フォード島・戦艦列は不変。係留・施設・入り江名・小島も
+  // 同じ補正で移し、陸／水判定・航路・魚雷可否・ラベル・初期表示を固定する
+  check('真珠湾海岸線1d: 入り江西へ補正/主水道・戦艦列不変/航路水域内/ラベル重なり0', (() => {
+    const byId = Object.fromEntries(ph.MOORINGS.map((m) => [m.id, m]));
+    const feat = Object.fromEntries(ph.FEATURES.map((f) => [f.id, f]));
+    const coastOk = ph.COASTLINE[49][1] < -157.995 // 西入り江の奥
+      && ph.COASTLINE[72][1] < -157.966 // 中入り江の奥
+      && ph.COASTLINE[84][0] > 21.378 && ph.COASTLINE[84][1] < -157.959 // パールシティ半島先端は西＋北
+      && ph.COASTLINE[107][1] > -157.933 // 南東入り江東端（監査で引き直し）
+      && ph.COASTLINE[110][1] < -157.934 // 東端から南岸へ戻る
+      && ph.COASTLINE[26][0] === 21.32 && ph.COASTLINE[26][1] === -157.9785 // 主水道西岸は不変
+      && ph.COASTLINE[133][0] === 21.317 && ph.COASTLINE[133][1] === -157.96 // 南岸は不変
+      && ph.FORD_ISLAND.coords[0][0] === 21.3742 && ph.FORD_ISLAND.coords[0][1] === -157.9592;
+    const anchorOk = byId.dewey.lon < -157.949 && byId.gamble.lon < -157.97
+      && byId.pennsylvania.lon < -157.949 && byId.helena.lon < -157.95
+      && byId.nevada.lon === -157.9485 && byId.utah.lon === -157.966
+      && byId.california.lon === -157.9545
+      && feat.west_loch.lon < -157.995 && feat.middle_loch.lon < -157.97
+      && feat.east_loch.lon < -157.942 && feat.southeast_loch.lon < -157.933
+      && ph.MOORINGS.every((m) => !ph.isLand(m.lat, m.lon))
+      && ph.FACILITIES.every((f) => ph.isLand(f.lat, f.lon))
+      && ph.AIRFIELDS.every((a) => ph.isLand(a.lat, a.lon))
+      && ph.FEATURES.filter((f) => f.kind === 'city').every((f) => ph.isLand(f.lat, f.lon))
+      && ph.FEATURES.filter((f) => f.kind === 'loch').every((f) => !ph.isLand(f.lat, f.lon))
+      // モクヌイ島・モクイキ島はフォード島東岸より東に残る（島影が島へ重ならない）
+      && ph.ISLANDS.slice(0, 2).every((isle) => isle.coords.every(([, lon]) => lon > -157.9532));
+    const segWater = (a, b) => {
+      for (let i = 0; i <= 200; i++) {
+        if (ph.isLand(a[0] + ((b[0] - a[0]) * i) / 200,
+          a[1] + ((b[1] - a[1]) * i) / 200)) return false;
+      }
+      return true;
+    };
+    const routeWater = (pts) => pts.slice(1).every((pt, i) => segWater(pts[i], pt));
+    const fire = { utah: [21.370, -157.9705], raleigh: [21.3735, -157.9655],
+      helena: [21.351, -157.9525] };
+    const midgetOk = ['california', 'oklahoma', 'west_virginia', 'vestal',
+      'nevada', 'utah', 'helena', 'raleigh'].every((id) => {
+      const m = byId[id];
+      const f = fire[id] || [m.lat - 0.006, m.lon + 0.002];
+      const westSide = id === 'utah' || id === 'raleigh';
+      const entry = westSide
+        ? [[21.322, -157.976], [21.345, -157.963], [21.352, -157.967], [21.364, -157.970], f]
+        : [[21.322, -157.976], [21.345, -157.963], [21.353, -157.955], f];
+      const escape = westSide
+        ? [f, [21.364, -157.970], [21.352, -157.967], [21.345, -157.963], [21.322, -157.976]]
+        : id === 'helena' ? [f, [21.345, -157.963], [21.322, -157.976]]
+          : [f, [21.353, -157.955], [21.345, -157.963], [21.322, -157.976]];
+      return !ph.isLand(f[0], f[1]) && routeWater(entry) && routeWater(escape)
+        && segWater(f, [m.lat, m.lon]);
+    });
+    const nevadaOk = routeWater([[21.3672, -157.9485], [21.358, -157.9535],
+      [21.352, -157.958], [21.348, -157.963], [21.330, -157.972],
+      [21.315, -157.976], [21.300, -157.977]]);
+    // 魚雷可否の内外関係は1dでも不変（二重係留の外側が東、届く艦は同じ12隻）
+    const torpOk = byId.oklahoma.lon > byId.maryland.lon
+      && byId.west_virginia.lon > byId.tennessee.lon
+      && ph.MOORINGS.filter((m) => m.torpedoReachable).map((m) => m.id).join(',')
+        === 'california,oklahoma,west_virginia,vestal,nevada,utah,helena,raleigh,oglala,curtiss,tangier,neosho';
+    // ヒッカム三角形副滑走路（北西側2辺）は全区間が陸側
+    const hickam = ph.AIRFIELDS.find((a) => a.id === 'hickam');
+    const cosLat = Math.cos(21.41 * Math.PI / 180);
+    const local = (lat, lon, hdg, x, y) => {
+      const r = (hdg * Math.PI) / 180;
+      return [lat + (x * Math.cos(r) - y * Math.sin(r)) / 60,
+        lon + (x * Math.sin(r) + y * Math.cos(r)) / (60 * cosLat)];
+    };
+    const hickamOk = ph.AIRFIELD_LAYOUTS.hickam.extraRunways.length === 2
+      && ph.AIRFIELD_LAYOUTS.hickam.extraRunways.every((extra) => {
+        const c = local(hickam.lat, hickam.lon, hickam.runwayHeadingDeg, extra.cx, extra.cy);
+        const a = local(c[0], c[1], extra.headingDeg, -extra.lengthNm / 2, 0);
+        const b = local(c[0], c[1], extra.headingDeg, extra.lengthNm / 2, 0);
+        for (let i = 0; i <= 50; i++) {
+          if (!ph.isLand(a[0] + ((b[0] - a[0]) * i) / 50,
+            a[1] + ((b[1] - a[1]) * i) / 50)) return false;
+        }
+        return true;
+      });
+    // 横画面5サイズ・両フェーズ初期表示: ラベル重なり0、入り江名2件以上、
+    // 飛行場（序盤のホイーラー除く）・入り江名・施設・全係留艦が画面内
+    let labelsOk = true;
+    for (const [w, h] of [[844, 390], [800, 360], [740, 360], [667, 375], [568, 320]]) {
+      for (const phase of ['air', 'midget']) {
+        const view = ph.initialView(w, h, phase);
+        const labels = ph.layoutLabels(w, h, view);
+        for (let i = 0; i < labels.length; i++) {
+          for (let j = i + 1; j < labels.length; j++) {
+            const a = labels[i].rect; const b = labels[j].rect;
+            if (a.x < b.x + b.w && b.x < a.x + a.w
+              && a.y < b.y + b.h && b.y < a.y + a.h) labelsOk = false;
+          }
+        }
+        if (labels.filter((l) => l.id.includes('loch')).length < 2) labelsOk = false;
+        const anchors = [...ph.AIRFIELDS.filter((a) => phase === 'air' || a.id !== 'wheeler'),
+          ...ph.FEATURES.filter((f) => f.kind === 'loch'), ...ph.FACILITIES, ...ph.MOORINGS];
+        if (!anchors.every((a) => {
+          const p = ph.geoToPixel(a.lat, a.lon, w, h, view);
+          return p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h;
+        })) labelsOk = false;
+      }
+    }
+    // 監査2026-12-31: 海岸線自己交差0、小島とフォード島の間隔、
+    // 潜水艦基地桟橋の先端水側、道路・鉄道の全区間陸側、
+    // ヒッカム副滑走路と駐機場の重なり0、ネオショー離岸先の間隔
+    const segInt = (a, b, c, d) => {
+      const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1])
+        - (q[1] - p[1]) * (r[0] - p[0]));
+      return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+    };
+    const selfInt = (pts) => {
+      let n = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        for (let j = i + 2; j < pts.length - 1; j++) {
+          if (segInt(pts[i], pts[i + 1], pts[j], pts[j + 1])) n++;
+        }
+      }
+      return n;
+    };
+    const isleOk = ph.ISLANDS.slice(0, 2).every((isle) => isle.coords.every(
+      ([la, lo]) => ph.FORD_ISLAND.coords.every(
+        ([fa, fo]) => ph.distanceNm(la, lo, fa, fo) > 0.1)));
+    const sub = ph.FACILITIES.find((f) => f.id === 'submarine_base_facility');
+    const pierOk = [[-0.04, -0.05], [0, -0.05], [0.04, -0.05]].every(([dx, dy]) => {
+      const root = local(sub.lat, sub.lon, 90, dx, dy + 0.1);
+      const tip = local(sub.lat, sub.lon, 90, dx, dy - 0.1);
+      return ph.isLand(root[0], root[1]) && !ph.isLand(tip[0], tip[1]);
+    });
+    const lineLand = (line) => line.slice(1).every((b, i) => {
+      for (let k = 0; k <= 100; k++) {
+        if (!ph.isLand(line[i][0] + ((b[0] - line[i][0]) * k) / 100,
+          line[i][1] + ((b[1] - line[i][1]) * k) / 100)) return false;
+      }
+      return true;
+    });
+    const roadRailOk = [...ph.ROAD_LINES, ...ph.RAIL_LINES].every(lineLand);
+    const apronOk = ph.AIRFIELD_LAYOUTS.hickam.extraRunways.every((extra) => {
+      for (let i = 0; i <= 100; i++) {
+        const t = -extra.lengthNm / 2 + (extra.lengthNm * i) / 100;
+        const d = ((extra.headingDeg - hickam.runwayHeadingDeg) * Math.PI) / 180;
+        const x = extra.cx + t * Math.cos(d); const y = extra.cy + t * Math.sin(d);
+        if (Math.abs(x) <= 0.39 && y >= -0.215 && y <= -0.055) return false;
+      }
+      return true;
+    });
+    const neoshoDepOk = ph.MOORINGS.every(
+      (m) => ph.distanceNm(21.366, -157.9425, m.lat, m.lon) > 0.05)
+      && !ph.isLand(21.366, -157.9425);
+    const auditOk = selfInt(ph.COASTLINE) === 0 && selfInt(ph.COAST_POLYLINE) === 0
+      && isleOk && pierOk && roadRailOk && apronOk && neoshoDepOk;
+    return coastOk && anchorOk && midgetOk && nevadaOk && torpOk && hickamOk
+      && labelsOk && auditOk;
   })());
   const phTexts = [];
   const phCtx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'middle',
@@ -1414,9 +1605,9 @@ try {
       return !ph.isLand(la, lo);
     });
     const sub = ph.FACILITIES.find((f) => f.id === 'submarine_base_facility');
-    const subBuildingsLand = [[0.05, -0.06], [0.09, -0.01], [0.09, 0.02]].every(([dx, dy]) => {
-      const [la, lo] = local(sub.lat, sub.lon, 35, dx, dy);
-      return rectLand(la, lo, 35, 0, 0, 0.11, 0.04);
+    const subBuildingsLand = [[-0.04, 0.05], [0.02, 0.06], [0.07, 0.04]].every(([dx, dy]) => {
+      const [la, lo] = local(sub.lat, sub.lon, 90, dx, dy);
+      return rectLand(la, lo, 90, 0, 0, 0.11, 0.04);
     });
     const oil = ph.FACILITIES.find((f) => f.id === 'oil_storage');
     const bermLand = rectLand(oil.lat, oil.lon, 80, 0.03, 0.03, 0.25, 0.17);
@@ -1952,6 +2143,28 @@ try {
         && !launchedSave.units.some((u) => u.wave === 3)
         && phs.validateState(legit) === true
         && legit.thirdWaveLaunched === true;
+    })());
+  // 海岸線1d監査（2026-12-31）: ネバダ改竄座標は出港中・座礁・離脱済みで
+  // 航路近傍の場合だけ保持し、沈没・遠方座標は係留位置へ戻す
+  check('真珠湾海岸線1d監査: ネバダ改竄座標が保持されず航路近傍の出港中だけ残る',
+    (() => {
+      const base = phs.createState({ seed: 1, skipMidget: true });
+      const nev = base.ships.find((s) => s.id === 'nevada');
+      const sunk = JSON.parse(JSON.stringify(base));
+      const sunkNev = sunk.ships.find((s) => s.id === 'nevada');
+      sunkNev.status = 'sunk'; sunkNev.lat = 21.36; sunkNev.lon = -157.85;
+      const far = JSON.parse(JSON.stringify(base));
+      const farNev = far.ships.find((s) => s.id === 'nevada');
+      farNev.status = 'grounded'; farNev.lat = 21.30; farNev.lon = -157.95;
+      const legit = JSON.parse(JSON.stringify(base));
+      const legitNev = legit.ships.find((s) => s.id === 'nevada');
+      legitNev.status = 'sortieing'; legitNev.lat = 21.352; legitNev.lon = -157.958;
+      return phs.validateState(sunk) === true
+        && sunkNev.lat === nev.lat && sunkNev.lon === nev.lon
+        && phs.validateState(far) === true
+        && farNev.lat === nev.lat && farNev.lon === nev.lon
+        && phs.validateState(legit) === true
+        && legitNev.lat === 21.352 && legitNev.lon === -157.958;
     })());
   // UI18・19監査（2026-12-31）: 未実施の改竄第3波中隊・任意clock・未来ログ
   check('真珠湾UI18・19監査: 未実施の改竄第3波中隊と任意clock・未来ログが残らない',

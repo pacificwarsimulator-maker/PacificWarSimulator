@@ -55,3 +55,11 @@
 - 帯の粗さ（同帯内の約2倍差、発進がほぼ常時「わずか」）は設計意図の範囲として維持した。実プレイで判断しにくければ境目の再調整を検討する。
 - push対象は12ファイル: `docs/README.md`、項目18・19監査記録（push結果追記）、右パネル統一の実装記録・本監査記録、`game/pearl-harbor-scenario.js`、`index.html`、`map/pearl-harbor-map.js`、`strategic.html`、`tools/smoke/catalog-map.js`、`tools/smoke/ui.js`、`ui/pearl-harbor-ui.js`、`ui/wiki.js`。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVG・海路データは対象外。`.github/workflows/smoke-test.yml` は既知の乖離のため含めない。
 - push結果はpush後に追記する。公開ページへの新バージョン配信とCI緑化は、確認できなければ未確認と明記する。
+
+## push結果（2026-12-31 15:27 JST）
+
+- コミット `8a6682e`（main、承認カード承認済み、2026-12-31 15:27 JST）。メッセージ「真珠湾 右パネルexact表示と地図粗化の統一＋バグチェック修正」。
+- push対象12ファイル。push前にmain先頭 `c0c34da` のままであることを確認し、push後にmain先頭が `8a6682e` になっていることを読み戻して確認した。
+- 検証: 既定300ラン平均421.52点・損失32.51機で基準と完全一致、スモーク全セクション合格、ESLintクリーン、海路nm `--check` 照合OK、bump-version `v=20261231-myb6dkjv`（両HTML一致）。
+- 公開ページは応答しスタート画面が表示されるが、取得した写しはpush前のものでバージョン文字列も含まれないため、新バージョン `v=20261231-myb6dkjv` の配信は未確認。CI緑化も未確認（GitHub側のCI表示で確認をお願いする）。
+- 本追記のみが未pushとして残る。

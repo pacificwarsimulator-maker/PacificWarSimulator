@@ -735,7 +735,7 @@
       </div>
       <div class="ph-body">
         <div class="ph-map-wrap">
-          <canvas id="ph-canvas" tabindex="0" role="application" aria-label="真珠湾周辺の地図。矢印キーで移動、プラスとマイナスで拡大縮小、0で初期表示、Enterで選択中の中隊の現在目標の確認を開きます。選択中の中隊と現在目標は右パネルにも文字で示されます" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
+          <canvas id="ph-canvas" tabindex="0" role="application" aria-label="真珠湾周辺の地図。ドラッグで移動、2本指のピンチやマウスホイールで拡大縮小できます。矢印キーで移動、プラスとマイナスで拡大縮小、0で初期表示、Enterで選択中の中隊の現在目標の確認を開きます。選択中の中隊と現在目標は右パネルにも文字で示されます" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
           <div id="ph-safe-area-probe" class="ph-safe-area-probe" aria-hidden="true"></div>
           <div id="ph-event-banner" class="ph-event-banner" role="region" aria-label="イベント表示" style="display:none;"></div>
           <div class="ph-zoom-row">
@@ -834,49 +834,138 @@
   function bindCanvas() {
     const canvas = $('ph-canvas');
     let drag = null;
-    // ドラッグは最初に押した主ポインタだけが所有する。2本目以降の指や
-    // 右・中ボタンで上書きすると、パンが跳んだり、離したときに地図
-    // クリックとして誤判定したりする（監査2026-12-31）
-    const isDragPointer = (e) => drag
-      && (drag.pointerId == null || e.pointerId == null
-        || drag.pointerId === e.pointerId);
+    // ピンチ／ホイールズーム（2026-12-31）。ポインタは最大2本まで追跡し、
+    // 1本はドラッグパン＋タップ（目標確認）、2本はピンチ拡縮に使う。
+    // 戦略マップの attachPanZoom（touch/mouse二系統）とは配線が違うため
+    // 共通化せず、拡縮計算だけ地図モジュールの zoomViewAt へ寄せる。
+    const pointers = new Map();
+    let pinch = null;
+    const pointerKey = (e) => (e.pointerId == null ? 'primary' : e.pointerId);
+    const pinchGeometry = () => {
+      const [a, b] = [...pointers.values()];
+      return {
+        dist: Math.hypot(a.x - b.x, a.y - b.y),
+        midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2
+      };
+    };
     canvas.addEventListener?.('pointerdown', (e) => {
-      if (drag || (e.button != null && e.button !== 0)
-        || e.isPrimary === false) return;
-      drag = { x: e.clientX, y: e.clientY, moved: false,
-        pointerId: e.pointerId };
-      // キャンバス外で離してもドラッグ終了を拾う（UI改善項目11）
+      if ((e.button != null && e.button !== 0) || pointers.size >= 2) return;
+      const key = pointerKey(e);
+      if (pointers.has(key)) return;
+      pointers.set(key, { x: e.clientX, y: e.clientY });
+      // キャンバス外で離してもドラッグ／ピンチ終了を拾う（UI改善項目11）
       try { canvas.setPointerCapture?.(e.pointerId); } catch (err) { /* noop */ }
+      if (pointers.size === 1) {
+        drag = { x: e.clientX, y: e.clientY, moved: false, pointerId: key };
+      } else {
+        // 2本目が触れた時点でタップ判定は無効化する（離したときに
+        // 目標確認が誤発火しない）
+        if (drag) drag.moved = true;
+        pinch = pinchGeometry();
+      }
     });
     canvas.addEventListener?.('pointermove', (e) => {
-      if (!isDragPointer(e)) return;
+      const key = pointerKey(e);
+      if (!pointers.has(key)) return;
+      // 解放を取りこぼした幽霊ポインタ対策（監査2026-12-31）:
+      // ボタンなしのマウス／ペン移動はキャンセル終了として扱う
+      if ((e.pointerType === 'mouse' || e.pointerType === 'pen')
+        && e.buttons === 0) { endPointer(e, false); return; }
+      pointers.set(key, { x: e.clientX, y: e.clientY });
+      const w = canvas.clientWidth || 900;
+      const h = canvas.clientHeight || 640;
+      if (pinch && pointers.size >= 2) {
+        const geo = pinchGeometry();
+        // 指間距離0の区間でも中点パンだけは伝え、拡縮は基準距離が
+        // 取れた時点から再開する（監査2026-12-31）
+        if (geo.midX !== pinch.midX || geo.midY !== pinch.midY
+          || (geo.dist > 0 && pinch.dist > 0)) {
+          clearInitialView();
+          // 2本指の平行移動もパンとして伝え、中点をアンカーに拡縮する
+          view.offsetX += geo.midX - pinch.midX;
+          view.offsetY += geo.midY - pinch.midY;
+          view = phm().clampView(view, w, h);
+          if (geo.dist > 0 && pinch.dist > 0) {
+            const rect = canvas.getBoundingClientRect();
+            view = phm().zoomViewAt(view, w, h, geo.dist / pinch.dist,
+              geo.midX - rect.left, geo.midY - rect.top);
+          }
+          draw();
+        }
+        pinch = geo;
+        return;
+      }
+      if (!drag || drag.pointerId !== key) return;
       const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
       if (drag.moved) {
         clearInitialView();
         view.offsetX += dx; view.offsetY += dy;
         // 地図を画面外へ完全に飛ばせないよう制限する
-        view = phm().clampView(view, canvas.clientWidth || 900,
-          canvas.clientHeight || 640);
+        view = phm().clampView(view, w, h);
         drag.x = e.clientX; drag.y = e.clientY;
         draw();
       }
     });
-    canvas.addEventListener?.('pointercancel', (e) => {
-      if (isDragPointer(e)) drag = null;
-    });
-    canvas.addEventListener?.('lostpointercapture', (e) => {
-      if (isDragPointer(e)) drag = null;
-    });
-    canvas.addEventListener?.('pointerup', (e) => {
-      if (!isDragPointer(e)) return;
+    // ピンチ終了後に残った1本は「移動済みドラッグ」として引き継ぎ、
+    // 離したときにタップ（目標確認）として誤判定しない
+    const endPointer = (e, isUp) => {
+      const key = pointerKey(e);
+      if (!pointers.has(key)) return;
+      pointers.delete(key);
+      if (pinch) {
+        if (pointers.size < 2) {
+          pinch = null;
+          const rest = [...pointers.entries()][0];
+          drag = rest
+            ? { x: rest[1].x, y: rest[1].y, moved: true, pointerId: rest[0] }
+            : null;
+        }
+        return;
+      }
+      if (!drag || drag.pointerId !== key) return;
       const wasDrag = drag.moved;
       drag = null;
-      if (wasDrag) return;
+      if (!isUp || wasDrag) return;
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left; const y = e.clientY - rect.top;
       onMapClick(x, y, rect.width, rect.height);
+    };
+    canvas.addEventListener?.('pointercancel', (e) => endPointer(e, false));
+    canvas.addEventListener?.('lostpointercapture', (e) => endPointer(e, false));
+    // 右・中ボタンの解放で左ドラッグが終了扱いになり目標確認が
+    // 誤発火しないよう、主ボタンの解放だけを終了として扱う
+    // （監査2026-12-31）
+    canvas.addEventListener?.('pointerup', (e) => {
+      if (e.button != null && e.button !== 0) return;
+      endPointer(e, true);
     });
+    // ウィンドウが非アクティブになったら追跡を全消去する
+    // （解放の取りこぼしで幽霊ポインタが残らないように。監査2026-12-31）
+    global.addEventListener?.('blur', () => {
+      pointers.clear(); pinch = null; drag = null;
+    });
+    // ホイールズーム（2026-12-31）: カーソル位置をアンカーに拡縮する。
+    // deltaMode（行／ページ）をピクセル換算し、Ctrl+ホイール
+    // （トラックパッドのピンチ相当）は感度を上げる。倍率限界では
+    // 再描画せず、ページスクロールへも伝えない
+    canvas.addEventListener?.('wheel', (e) => {
+      if (!state || !view) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const delta = (Number.isFinite(e.deltaY) ? e.deltaY : 0) * unit;
+      // 横方向のみ・deltaY=0ではスクロールを止めない（監査2026-12-31）
+      if (!delta) return;
+      e.preventDefault?.();
+      const scale = view.scale;
+      if ((delta < 0 && scale >= 16) || (delta > 0 && scale <= 0.5)) return;
+      const factor = Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0016));
+      const rect = canvas.getBoundingClientRect();
+      clearInitialView();
+      view = phm().zoomViewAt(view, canvas.clientWidth || 900,
+        canvas.clientHeight || 640, factor,
+        e.clientX - rect.left, e.clientY - rect.top);
+      draw();
+    }, { passive: false });
     // 地図のキーボード操作（項目19）。矢印でパン、＋/−で中心固定ズーム、
     // 0で初期表示、Enterで選択中中隊の現在目標の確認を開く。
     // 目標の確定自体は右パネルのボタンで行う（誤命令防止は従来どおり）
@@ -2406,6 +2495,7 @@
         : '中隊は選ばれていません。';
       canvasEl.setAttribute?.('aria-label',
         `真珠湾周辺の地図。${phaseLabel()}。${selText}`
+        + 'ドラッグで移動、2本指のピンチやマウスホイールで拡大縮小できます。'
         + '矢印キーで移動、プラスとマイナスで拡大縮小、0で初期表示、'
         + 'Enterで選択中の中隊の現在目標の確認を開きます。'
         + '選択中の中隊と現在目標は右パネルにも文字で示されます。');
