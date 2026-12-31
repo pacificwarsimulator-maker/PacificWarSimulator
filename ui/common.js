@@ -661,8 +661,8 @@
       }
     });
   }
-  const openWikiLazy = (cat) => openLazyModal('wiki', 'wiki-modal', 'wiki-modal-body', 'wiki',
-    () => global.SolomonWiki?.openWiki(cat));
+  const openWikiLazy = (cat, entryId) => openLazyModal('wiki', 'wiki-modal', 'wiki-modal-body', 'wiki',
+    () => global.SolomonWiki?.openWiki(cat, entryId));
   const openEncyclopediaLazy = (kind) => openLazyModal('encyclopedia', 'encyclopedia-modal',
     'encyclopedia-modal-body', '兵器図鑑', () => global.SolomonWeaponEncyclopedia?.openEncyclopedia(kind));
   // 識別図譜は状態が読込中に変わり得るため、開く時点で最新の状態を取る

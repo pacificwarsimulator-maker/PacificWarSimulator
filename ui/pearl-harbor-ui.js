@@ -89,6 +89,111 @@
   }
   const WAVE_COLORS = { 1: '#ff8a7a', 2: '#ffd166', 3: '#c4b5fd' };
 
+  // 数値の尺度・意味（UI改善項目15）。正確な損傷値を新たに出さず、
+  // 段階語と上限・閾値との関係だけを添える。右パネル「米軍戦力の状態」の
+  // 既存の正確な数値は既知残課題として残し、ここでは増やさない。
+  const READINESS_MEANING = {
+    peacetime: '対空砲はほぼ未配置で、08:00前は射撃しません',
+    surprise: '対空砲はごく一部だけ配置につき始めています',
+    manning: '砲員が配置につきつつあり、対空砲火は半分ほどです',
+    partial: '対空砲火はかなり整い、戦闘機の迎撃も始まる頃です',
+    full: '対空砲火は最大で、戦闘機の迎撃も本格化する頃です'
+  };
+  function readinessLabel(ready) {
+    const meaning = READINESS_MEANING[ready?.id];
+    return meaning ? `${ready.name}（${meaning}）` : (ready?.name || '');
+  }
+  // 艦の損傷段階。艦種ごとに沈没・使用不能になる水準が違うため、
+  // その水準に対する割合で段階語にする（水準の数値そのものは出さない）
+  function shipDamageStage(ship) {
+    if (['sunk', 'capsized', 'disabled'].includes(ship.status)) {
+      return SHIP_STATUS[ship.status];
+    }
+    const ratio = Number.isFinite(ship.sinkThreshold) && ship.sinkThreshold > 0
+      ? (Number(ship.damage) || 0) / ship.sinkThreshold : 0;
+    if (ratio <= 0) return '無傷';
+    if (ratio < 0.25) return '小破';
+    if (ratio < 0.55) return '中破';
+    if (ratio < 0.85) return '大破';
+    return '沈没・使用不能寸前';
+  }
+  // 火災・浸水は0〜100。火災50以上で毎ターン被害が進み、70・85で増える
+  function fireStage(value) {
+    const v = Number(value) || 0;
+    if (v <= 0) return '';
+    if (v < 20) return '小火災';
+    if (v < 50) return '火災';
+    if (v < 70) return '大火災';
+    if (v < 85) return '全艦炎上に近い火災';
+    return '全艦炎上';
+  }
+  function floodingStage(value) {
+    const v = Number(value) || 0;
+    if (v <= 0) return '';
+    if (v < 20) return '軽い浸水';
+    if (v < 55) return '浸水';
+    return '転覆しやすい水準の浸水';
+  }
+  function facilityDamageStage(facility) {
+    if (facility.status === 'disabled') return '使用不能';
+    const ratio = Number.isFinite(facility.maxHp) && facility.maxHp > 0
+      ? (Number(facility.damage) || 0) / facility.maxHp : 0;
+    if (ratio <= 0) return '無傷';
+    if (ratio < 0.25) return '軽い被害';
+    if (ratio < 0.55) return '中程度の被害';
+    if (ratio < 0.85) return '大きな被害';
+    return '使用不能寸前';
+  }
+  // 滑走路損傷は0〜100。70以上で戦闘機の発進が止まる水準
+  function runwayStage(value) {
+    const v = Number(value) || 0;
+    if (v <= 0) return '無傷';
+    if (v < 30) return '軽い被害';
+    if (v < 70) return '中程度の被害';
+    if (v < 80) return '大きな被害（新たな戦闘機発進が止まる水準）';
+    return '深刻な被害（新たな戦闘機発進が止まる水準）';
+  }
+  // 甲標的の発覚報告は内部値を出さず帯で示す（警報の閾値は伏せる）
+  function midgetReportBand() {
+    // alertTurnは成立予定ターンとして未来値も入るため、成立済みかは
+    // エンジンの minutesSinceAlert で判定する（監査2026-12-31）
+    const clockMatch = /^(\d+):(\d+)$/.exec(state.clock || '');
+    const clockMinute = clockMatch
+      ? Number(clockMatch[1]) * 60 + Number(clockMatch[2]) : null;
+    // 甲標的序盤はalertTurnが航空フェーズ移行まで入らないため、
+    // 伝達予定時刻を過ぎていれば成立として扱う
+    if (phs().minutesSinceAlert(state) != null
+      || (state.preAlertMinute != null && clockMinute != null
+        && state.preAlertMinute <= clockMinute)) {
+      return '一般警報が成立しています';
+    }
+    if (state.preAlertMinute != null || state.alertTurn != null) {
+      return '一般警報が伝わり始めています';
+    }
+    const score = Number(state.reportScore) || 0;
+    if (score <= 0) return '発覚報告はまだありません';
+    if (score < 5) return '発覚報告はわずかです';
+    if (score < 10) return '発覚報告が蓄積しつつあります';
+    return '発覚報告がかなり蓄積しています（一般警報に近づいています）';
+  }
+  // 得点と判定閾値の関係（あと何点で次の判定か）
+  function scoreThresholdText(j) {
+    if (!j || !j.thresholds || !Number.isFinite(j.score)) return '';
+    const { great, victory, draw } = j.thresholds;
+    if (state.finished) {
+      if (j.score >= great) return `大勝利の目安${great}点を${j.score - great}点上回りました`;
+      if (j.score >= victory) return `勝利の目安${victory}点以上で、大勝利の目安${great}点には${great - j.score}点届きませんでした`;
+      if (j.score >= draw) return `引き分けの目安${draw}点以上で、勝利の目安${victory}点には${victory - j.score}点届きませんでした`;
+      return `引き分けの目安${draw}点に${draw - j.score}点届きませんでした`;
+    }
+    if (j.score >= great) return `大勝利の目安${great}点以上です`;
+    if (j.score >= victory) return `勝利の目安${victory}点以上。あと${great - j.score}点で大勝利です`;
+    if (j.score >= draw) return `引き分けの目安${draw}点以上。あと${victory - j.score}点で勝利です`;
+    return `引き分けの目安${draw}点まであと${draw - j.score}点です`;
+  }
+  const signedPoints = (value) => (!Number.isFinite(value) ? '0点'
+    : value < 0 ? `−${Math.abs(value)}点（差し引き）` : `${value}点`);
+
   // 初期表示はフェーズ別（B案）: 甲標的序盤1.75倍・航空1.45倍。
   // 手動パン・ズームしたら初期表示扱いを外し、フェーズ移行で勝手に戻さない。
   function initialViewForPhase(phase) {
@@ -466,6 +571,8 @@
         <div id="ph-notice" class="ph-notice" aria-live="polite" role="button" tabindex="0" aria-expanded="false" title="押すと通知の全文を表示します" style="display:none;"></div>
         <button type="button" id="ph-advance" class="ph-btn-primary">5分進める ▶</button>
         <button type="button" id="ph-advance-milestone" class="ph-btn">節目まで</button>
+        <button type="button" id="ph-help" class="ph-btn" title="真珠湾攻撃ショートの遊び方（wiki）を開く">遊び方</button>
+        <button type="button" id="ph-fullscreen" class="ph-btn" title="全画面表示にする" aria-label="全画面表示にする" aria-pressed="false">全画面</button>
         <button type="button" id="ph-restart" class="ph-btn" title="作戦を最初からやり直す">最初から</button>
         <button type="button" id="ph-close" class="ph-btn" title="タイトルへ戻る">タイトルへ</button>
       </div>
@@ -505,6 +612,31 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault?.(); toggleNotice(); }
     });
     applyPanelState();
+    // 遊び方・全画面入口（UI改善項目14）。どちらも既存の共通入口を通し、
+    // ブラウザ標準ダイアログは使わない（全画面が解除されてしまうため）。
+    // wikiモーダルは真珠湾オーバーレイより上（z-index 70 > 65）に出る
+    $('ph-help').onclick = () => {
+      const common = global.SolomonCommonUI;
+      // 共通入口があってもwikiモーダルの器が無ければ開いたことにならない
+      // ため、その場合も案内を出す（監査2026-12-31）。遅延読込の失敗は
+      // モーダル内のエラー表示と再試行ボタンで知らせる
+      if (common?.openWikiLazy && document.getElementById('wiki-modal')) {
+        common.openWikiLazy('intro', 'pearlHarbor');
+      } else {
+        notice = '遊び方（wiki）を開けませんでした。タイトル画面のwikiから「真珠湾攻撃ショートの遊び方」を開いてください。';
+        render();
+      }
+    };
+    if (global.SolomonCommonUI?.bindFullscreenButton) {
+      global.SolomonCommonUI.bindFullscreenButton('ph-fullscreen', draw,
+        (msg) => { notice = msg; render(); });
+    } else {
+      // 共通入口が無い環境で押しても無反応にしない（監査2026-12-31）
+      $('ph-fullscreen').onclick = () => {
+        notice = 'お使いのブラウザは全画面表示に対応していません。';
+        render();
+      };
+    }
     $('ph-advance').onclick = () => advance(1);
     $('ph-advance-milestone').onclick = () => advanceToMilestone();
     $('ph-close').onclick = () => close();
@@ -851,26 +983,29 @@
         : ship.berth === 'inner' ? '内側係留で魚雷は届きません'
           : ship.berth === 'drydock' ? '乾ドック内で魚雷は届きません'
             : '魚雷は届きません';
+      const fire = fireStage(ship.fire);
+      const flooding = floodingStage(ship.flooding);
+      const stage = shipDamageStage(ship);
       const stateLabel = ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
         .includes(ship.status)
-        ? SHIP_STATUS[ship.status] + (ship.damage > 0 ? '・損傷しています' : '')
-        : ship.damage > 0 ? '損傷しています' : '無傷です';
+        ? SHIP_STATUS[ship.status]
+          + (ship.damage > 0 && stage !== SHIP_STATUS[ship.status] ? `・${stage}` : '')
+        : ship.damage > 0 ? stage : '無傷です';
+      const extraLabel = [fire, flooding].filter(Boolean).join('・');
       const lostOrGone = ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status);
-      return lostOrGone ? `${kind} ｜ ${stateLabel}` : `${kind} ｜ ${stateLabel} ｜ ${berth}`;
+      const fullLabel = extraLabel ? `${stateLabel}・${extraLabel}` : stateLabel;
+      return lostOrGone ? `${kind} ｜ ${fullLabel}` : `${kind} ｜ ${fullLabel} ｜ ${berth}`;
     }
     const field = state.airfields.find((a) => a.id === targetId);
     if (field) {
       const cs = phm().coarseAirfieldState(field);
       const dmg = cs.burnedRatio > 0 || cs.damagedRatio > 0 || cs.craters > 0
-        ? '被害が出ています' : '無傷です';
+        ? `被害が出ています（滑走路は${runwayStage(field.runwayDamage)}）` : '無傷です';
       return `飛行場 ｜ ${dmg}`;
     }
     const facility = (state.facilities || []).find((f) => f.id === targetId);
     if (facility) {
-      const cs = phm().coarseFacilityState(facility);
-      return `施設目標 ｜ ${facility.status === 'disabled' ? '使用不能'
-        : cs.burning > 0 ? '損傷しています'
-          : facility.damage > 0 ? '軽い被害が出ています' : '無傷です'}`;
+      return `施設目標 ｜ ${facilityDamageStage(facility)}`;
     }
     return '';
   }
@@ -1370,9 +1505,18 @@
       const targetOpts = state.ships.filter((s) => (phs().MIDGET_TARGET_IDS || []).includes(s.id)
         && !['sunk', 'capsized', 'disabled', 'escaped'].includes(s.status)).map((s) =>
         `<option value="${s.id}"${s.id === m.targetId ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+      const stance = phs().MIDGET_STANCES[m.stance] || phs().MIDGET_STANCES.normal;
+      // 電池は移動前に消費し、0以下になるとそのターンは動けないため、
+      // 実際に動けるターン数は切り上げ-1（ちょうど割り切れる残量では
+      // floorだと1ターン多く見える。監査2026-12-31）
+      const batteryValue = Number(m.battery) || 0;
+      const batteryTurns = stance.batteryPerTurn > 0 && batteryValue > 0
+        ? Math.max(0, Math.ceil(batteryValue / stance.batteryPerTurn) - 1) : 0;
+      const batteryNote = alive
+        ? `（現在の姿勢で約${batteryTurns}ターン分）` : '';
       return `<div style="border:1px solid #254e73;border-radius:5px;padding:5px 7px;margin-bottom:5px;background:#0b1d30;">
         <div><b>${esc(m.name)}</b>（${esc(m.mother)}搭載） ${esc(MIDGET_STATUS[m.status] || m.status)}
-        ｜ 電池 ${Math.round(m.battery)} ｜ 魚雷 ${m.torpedoes}本${m.enteredHarbor ? ' ｜ 湾内侵入済み' : ''}</div>
+        ｜ 電池 ${Math.round(m.battery)}/100${batteryNote} ｜ 魚雷 ${m.torpedoes}本${m.enteredHarbor ? ' ｜ 湾内侵入済み' : ''}</div>
         ${alive ? `<div style="display:flex;gap:4px;margin-top:4px;">
           <select data-ph-midget-stance="${m.id}" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${stanceOpts}</select>
           <select data-ph-midget-target="${m.id}" style="flex:1;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select>
@@ -1387,7 +1531,13 @@
     const alive = (state.midgets || [])
       .filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status)).length;
     return sectionToggleHtml('midget', head, `行動中${alive}艇`, collapsed)
-      + (collapsed ? '' : rows);
+      + (collapsed ? '' : `<div style="color:#a8c7e4;margin-bottom:5px;line-height:1.55;">`
+        + '姿勢の目安: 通常航行が標準で、慎重航行は遅い代わりに見つかりにくく電池も長持ちし、'
+        + '強行航行は速い代わりに見つかりやすく電池を大きく使います。'
+        + '待機・潜航停止は止まって電池を節約します'
+        + '（残りターン数は実際に動ける回数で、0になると次は動けません）。'
+        + `<br>${esc(midgetReportBand())}。単発の発覚では一般警報にならず、`
+        + '報告が蓄積すると米軍の対空の立ち上がりが早まります。</div>' + rows);
   }
 
   // 目標セレクトの粗い状態語（項目7）。正確な損傷値は出さず、
@@ -1397,8 +1547,8 @@
       return SHIP_STATUS[ship.status];
     }
     const flame = phm().coarseShipState(ship).flame;
-    if (flame >= 3) return '全艦炎上';
-    if (flame === 2) return '炎上';
+    if (flame >= 3) return '激しい火災';
+    if (flame === 2) return '大きな火災';
     if (flame === 1) return '小火災';
     return ship.damage > 0 ? '損傷' : '無傷';
   }
@@ -1437,7 +1587,7 @@
     const facilityOption = (facility) => {
       const cs = phm().coarseFacilityState(facility);
       const dmg = facility.status === 'disabled' ? '使用不能'
-        : cs.burning > 0 ? '炎上・損傷' : facility.damage > 0 ? '軽い被害' : '無傷';
+        : cs.burning > 0 ? '損傷' : facility.damage > 0 ? '軽い被害' : '無傷';
       const incompatible = !loadout.targetKinds.includes('facility');
       const disabled = facility.id !== unit.targetId
         && (facility.status === 'disabled' || incompatible);
@@ -1468,8 +1618,8 @@
       turnOpts.push(`<option value="${t}"${midStrafe || t === unit.attackTurn ? ' selected' : ''}>${phs().clockForTurn(t)}（第${t}ターン）</option>`);
     }
     return `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#1c1206;">
-      <div><b>第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}</b> ${unit.aircraft}/${unit.initialAircraft}機
-      （小隊 ${unit.flights.join('+')}） ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
+      <div><b>第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}</b> 残り${unit.aircraft}/${unit.initialAircraft}機
+      （小隊 ${unit.flights.join('+')}${unit.damaged > 0 ? `、損傷${unit.damaged}機` : ''}） ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
       <div style="color:#a8c7e4;">現在目標: ${esc(targetName(unit.targetId))} ｜ 兵装: ${esc(loadout.name)}（史実配分で固定） ｜ ${midStrafe ? `次の掃射 ${phs().clockForTurn(strafeTurn)}` : `攻撃 ${phs().clockForTurn(unit.attackTurn)}`}${unit.role === 'fighter' && (unit.strafePasses || 0) > 0 ? ` ｜ 機銃掃射 ${unit.strafePasses}/${phs().STRAFE_MAX_PASSES}回実施済み` : ''}</div>
       ${orderable ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;">
         <label style="grid-column:1 / -1;">目標<select id="ph-order-target" style="width:100%;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select></label>
@@ -1489,7 +1639,7 @@
     const selected = state.units.find((u) => u.id === selectedUnitId) || null;
     const ready = phs().readiness(state);
     return `<div style="font-weight:bold;color:#7cc4f8;margin:4px 0;">飛行中隊（最大9機単位）— 命令
-      <span style="color:#a8c7e4;font-weight:normal;">米軍即応度: ${esc(ready.name)}</span></div>
+      <span style="color:#a8c7e4;font-weight:normal;">米軍即応度: ${esc(readinessLabel(ready))}</span></div>
       ${unitDetailHtml(selected)}`;
   }
   function shownWave() {
@@ -1525,17 +1675,31 @@
     const listedShips = state.ships.filter((s) => s.damage > 0 || s.status === 'escaped'
       || ['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(s.kind));
     const intactOthers = state.ships.filter((s) => !listedShips.includes(s)).length;
-    const shipRows = listedShips.map((s) =>
-      `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ''}</div>`).join('')
+    const shipRows = listedShips.map((s) => {
+      const fire = fireStage(s.fire);
+      const flooding = floodingStage(s.flooding);
+      const stage = shipDamageStage(s);
+      return `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}`
+        + `${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（${stage === SHIP_STATUS[s.status] ? '' : `${stage}。`}魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ' ｜ 無傷'}`
+        + `${fire ? ` ｜ ${fire}` : ''}${flooding ? ` ｜ ${flooding}` : ''}</div>`;
+    }).join('')
       + (intactOthers > 0
         ? `<div style="color:#a8c7e4;">駆逐艦・潜水艦・補助艦など無傷 ${intactOthers}隻（地図と目標一覧から個別に狙えます）</div>` : '');
     const fieldRows = state.airfields.map((a) =>
-      `<div>${esc(a.name)}: 駐機 ${a.parked}機 ｜ 破壊 ${a.destroyed} ｜ 損傷 ${a.damagedAircraft} ｜ 滑走路損傷 ${Math.round(a.runwayDamage)}${a.scrambled ? ` ｜ 発進 ${a.scrambled}機` : ''}${a.denseParking ? ' ｜ 密集駐機' : ''}</div>`).join('');
+      `<div>${esc(a.name)}: 駐機 ${a.parked}/${a.initialParked}機 ｜ 破壊 ${a.destroyed}機 ｜ 損傷 ${a.damagedAircraft}機`
+      + ` ｜ 滑走路損傷 ${Math.round(a.runwayDamage)}/100（${runwayStage(a.runwayDamage)}）`
+      + `${a.scrambled ? ` ｜ 発進 ${a.scrambled}機` : ''}${a.denseParking ? ' ｜ 密集駐機' : ''}</div>`).join('');
     const facilityRows = (state.facilities || []).map((f) =>
-      `<div>${esc(f.name)}: ${f.status === 'disabled' ? '使用不能' : f.damage > 0 ? `損傷 ${Math.round(f.damage)}` : '無傷'}</div>`).join('');
+      `<div>${esc(f.name)}: ${f.status === 'disabled' ? '使用不能'
+        : f.damage > 0 ? `損傷 ${Math.round(f.damage)}（${facilityDamageStage(f)}）` : '無傷'}</div>`).join('');
     const collapsed = sectionCollapsed('target', true);
     return sectionToggleHtml('target', '米軍戦力の状態', '艦艇・飛行場・施設', collapsed)
-      + (collapsed ? '' : `${shipRows}<div style="margin-top:5px;">${fieldRows}</div>
+      + (collapsed ? '' : `<div style="color:#a8c7e4;line-height:1.55;margin-bottom:4px;">`
+        + '読み方: 艦の損傷は艦種ごとに沈没・使用不能になる水準が違い、'
+        + '小破・中破・大破はその水準に対する割合です。火災・浸水・滑走路損傷は0〜100で、'
+        + '火災は50以上で毎ターン被害が進み、70・85で増えます。'
+        + '駐機の分母は初期駐機で、ヒッカムでは着陸したB-17が加わると増えます。</div>'
+        + `${shipRows}<div style="margin-top:5px;">${fieldRows}</div>
       <div style="margin-top:5px;">${facilityRows}</div>`);
   }
 
@@ -1593,7 +1757,7 @@
     const b = j.breakdown;
     const head = state.finished
       ? `<div style="font-size:16px;font-weight:bold;color:#ffd166;">判定: ${esc(j.rank)}（${j.score}点）</div>`
-      : `<div style="font-weight:bold;color:#ffd166;">現在の戦果見込み: ${j.score}点（${esc(j.rank)}水準）</div>`;
+      : `<div style="font-weight:bold;color:#ffd166;">現在の戦果見込み: ${j.score}点（${esc(j.rank)}水準。${esc(scoreThresholdText(j))}）</div>`;
     // 判定画面の結果別イラストv2（終了時のみ）。判定文字は左下・
     // 得点は右下に重ね、作戦の記録はバナーの下に置く。読み込み失敗時は
     // 画像だけ隠れて暗色地の文字が読め、manifestが無ければ従来表示に戻る
@@ -1637,11 +1801,11 @@
         ${b.channelScore ? `｜ 航路閉塞 ${b.channelScore}点` : ''}
         ${b.midgetScore ? `｜ 甲標的 ${b.midgetScore}点` : ''}
         ${b.facilityScore ? `｜ 施設戦果 ${b.facilityScore}点` : ''}
-        ${b.thirdWaveRisk ? `｜ 第3波の代償 ${b.thirdWaveRisk}点` : ''}
-        ｜ 日本軍損失 ${b.lossPenalty}点<br>
+        ${b.thirdWaveRisk ? `｜ 第3波の代償 ${signedPoints(b.thirdWaveRisk)}` : ''}
+        ｜ 日本軍損失 ${signedPoints(b.lossPenalty)}<br>
         沈没・転覆・使用不能: ${esc(b.sunkShips.join('、') || 'なし')} ｜
         地上撃破 ${b.destroyedAircraft}機 ｜ 日本軍損失 ${b.japaneseLost}機・損傷 ${b.japaneseDamaged}機<br>
-        <span style="color:#a8c7e4;">大勝利 ${j.thresholds.great}点〜 / 勝利 ${j.thresholds.victory}点〜 / 引き分け ${j.thresholds.draw}点〜</span>
+        <span style="color:#a8c7e4;">判定の目安: 大勝利 ${j.thresholds.great}点〜 / 勝利 ${j.thresholds.victory}点〜 / 引き分け ${j.thresholds.draw}点〜（${esc(scoreThresholdText(j))}）</span>
       </div></div>` + timelineHtml;
   }
 
@@ -1793,9 +1957,11 @@
     const ready = phs().readiness(state);
     const readinessEl = $('ph-readiness');
     readinessEl.textContent = `即応度:${ready.name}`;
-    readinessEl.title = `米軍即応度: ${ready.name}`;
+    readinessEl.title = `米軍即応度: ${readinessLabel(ready)}`;
     const j = phs().judge ? phs().judge(state) : null;
-    $('ph-score').textContent = j ? `${j.score}点${state.finished ? ` ${j.rank}` : ''}` : '';
+    const scoreEl = $('ph-score');
+    scoreEl.textContent = j ? `${j.score}点${state.finished ? ` ${j.rank}` : ''}` : '';
+    scoreEl.title = j ? `${state.finished ? '判定' : '戦果見込み'} ${j.score}点（${j.rank}${state.finished ? '' : '水準'}。${scoreThresholdText(j)}）` : '';
     const deadline = nextDeadlineInfo();
     const deadlineEl = $('ph-deadline');
     if (deadlineEl) {

@@ -598,8 +598,13 @@ canvas:active { cursor: grabbing; }
   .ph-title, .ph-readiness, .ph-score { display: none; }
 }
 @media (max-width: 760px) {
-  .ph-header { gap: 4px; padding: calc(2px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 2px calc(6px + env(safe-area-inset-left)); }
-  .ph-header button { padding: 0 6px; }
+  /* 項目14で遊び方・全画面の2ボタンが増えたため、667幅＋ノッチの
+     セーフエリアでも通知欄が潰れて右端ボタンが切れないよう圧縮する
+     （監査2026-12-31）。ボタン幅は最小でも約36pxを保つ */
+  .ph-header { gap: 2px; padding: calc(2px + env(safe-area-inset-top)) calc(4px + env(safe-area-inset-right)) 2px calc(4px + env(safe-area-inset-left)); }
+  .ph-phase, .ph-deadline { font-size: 10px; }
+  .ph-header button { padding: 0 3px; font-size: 10px; }
+  .ph-header .ph-notice { padding: 3px 4px; }
 }
 .ph-body { flex: 1 1 auto; display: flex; flex-wrap: nowrap; min-height: 0; overflow: hidden; position: relative; }
 /* Canvas内部描画へ渡すセーフエリア読み取り用probe（表示はしない） */

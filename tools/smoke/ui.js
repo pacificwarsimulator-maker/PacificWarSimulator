@@ -362,6 +362,74 @@ module.exports = async (ctx) => {
       && /\.ph-header \{[^}]*flex: 0 0 calc\(40px \+ env\(safe-area-inset-top\)\);[^}]*flex-wrap: nowrap;/.test(phCss)
       && /\.ph-panel-closed \.ph-aside \{ display: none; \}/.test(phCss)
       && /\.ph-panel-closed #ph-panel-toggle \{[^}]*flex: 0 0 calc\(44px/.test(phCss));
+    // UI改善項目14・15: 遊び方・全画面入口と数値の尺度・意味
+    {
+      const phUiSrc = fs.readFileSync(path.join(root, 'ui/pearl-harbor-ui.js'), 'utf8');
+      check('UI真珠湾UI14: ヘッダーに遊び方・全画面入口があり既存共通入口へ配線される',
+        Boolean($('ph-help')) && Boolean($('ph-fullscreen'))
+        && $('ph-help').textContent.includes('遊び方')
+        && $('ph-fullscreen').textContent.includes('全画面')
+        && phUiSrc.includes("openWikiLazy('intro', 'pearlHarbor')")
+        && phUiSrc.includes("bindFullscreenButton('ph-fullscreen'"));
+      $('ph-help').click();
+      await tick();
+      check('UI真珠湾UI14: 遊び方でwikiモーダルが開き真珠湾の章が出る',
+        $('wiki-modal').classList.contains('open')
+        && ($('wiki-modal-body').innerHTML.includes('真珠湾攻撃ショートの遊び方')
+          || $('wiki-modal-body').innerHTML.includes('読み込んでいます')));
+      $('wiki-modal').classList.remove('open');
+      check('UI真珠湾UI15: 電池・姿勢・発覚報告・即応度・得点に尺度と意味が出る',
+        /電池 \d+\/100（現在の姿勢で約\d+ターン分）/.test($('ph-midget-panel').innerHTML)
+        && $('ph-midget-panel').innerHTML.includes('姿勢の目安')
+        && $('ph-midget-panel').innerHTML.includes('発覚報告はまだありません')
+        && !$('ph-midget-panel').innerHTML.includes('reportScore')
+        && $('ph-unit-detail').innerHTML.includes('米軍即応度:')
+        && $('ph-unit-detail').innerHTML.includes('対空')
+        && /判定の目安|あと\d+点で|目安\d+点/.test($('ph-score').title || ''));
+      // 項目14・15監査: 667幅ヘッダー圧縮、入口の失敗時案内、
+      // 警報成立予定ターンの帯表示、電池ターン数の境界、滑走路段階
+      check('UI真珠湾UI14監査: 667幅ヘッダー圧縮と入口の失敗時案内',
+        phCss.includes('@media (max-width: 760px)')
+        && phCss.includes('.ph-phase, .ph-deadline { font-size: 10px; }')
+        && phCss.includes('.ph-header button { padding: 0 3px; font-size: 10px; }')
+        && phUiSrc.includes("document.getElementById('wiki-modal')")
+        && phUiSrc.includes('お使いのブラウザは全画面表示に対応していません'));
+      {
+        const st = phUi.getState();
+        const savedAlertTurn = st.alertTurn;
+        const savedPreAlert = st.preAlertMinute;
+        const savedBattery = st.midgets[0].battery;
+        const savedRunway = st.airfields[0].runwayDamage;
+        st.alertTurn = st.turn + 2; // 成立予定（未来）では「成立」と言わない
+        st.preAlertMinute = 500;
+        st.midgets[0].battery = 7; // 通常航行3.5/ターンで動けるのは1ターン
+        st.airfields[0].runwayDamage = 85;
+        document.querySelectorAll('[data-ph-unit]')[0].click();
+        const bandOk = $('ph-midget-panel').innerHTML.includes('一般警報が伝わり始めています')
+          && !$('ph-midget-panel').innerHTML.includes('一般警報が成立しています')
+          && $('ph-midget-panel').innerHTML.includes('電池 7/100（現在の姿勢で約1ターン分）');
+        const targetToggle = [...document.querySelectorAll('[data-ph-section]')]
+          .find((el) => el.dataset.phSection === 'target');
+        if (targetToggle) targetToggle.click();
+        const runwayOk = $('ph-target-panel').innerHTML
+          .includes('深刻な被害（新たな戦闘機発進が止まる水準）')
+          && $('ph-target-panel').innerHTML.includes('ヒッカムでは着陸したB-17が加わると増えます')
+          && !$('ph-target-panel').innerHTML.includes('SBDなど到着機');
+        if (targetToggle) {
+          const again = [...document.querySelectorAll('[data-ph-section]')]
+            .find((el) => el.dataset.phSection === 'target');
+          if (again) again.click();
+        }
+        st.alertTurn = savedAlertTurn;
+        st.preAlertMinute = savedPreAlert;
+        st.midgets[0].battery = savedBattery;
+        st.airfields[0].runwayDamage = savedRunway;
+        document.querySelectorAll('[data-ph-unit]')[0].click();
+        check('UI真珠湾UI15監査: 警報帯・電池境界・滑走路段階の表示が正確',
+          bandOk && runwayOk,
+          `${bandOk} / ${runwayOk} / ${$('ph-midget-panel').innerHTML.slice(0, 160)}`);
+      }
+    }
     // 甲標的の姿勢指定がUI経路で届く
     const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];
     stanceSel.value = 'cautious';

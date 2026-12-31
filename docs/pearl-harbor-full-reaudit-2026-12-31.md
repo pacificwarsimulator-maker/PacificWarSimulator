@@ -93,4 +93,10 @@
 
 ## push結果
 
-未push（push手順を記録した時点）。
+- コミット `7cbc708`（main、承認カード承認済み、2026-12-31 12:28 JST）。メッセージ「真珠湾 損傷機突入演出A案＋全体再バグチェック修正」。
+- push前にGitHub main先頭が `2cea053` のままであることを確認し、競合なし。push後、main先頭が `7cbc708` になっていることを読み戻して確認した。
+- push対象は15ファイル（上記手順のとおり）。`package-lock.json`、`node_modules`、WebP原本、内容不変のmanifest・SVG、`.github/workflows/smoke-test.yml` は含めていない。
+- push直前の検証: スモーク `npm test` 全セクション合格（シード再現性の揺れなし）、ESLintクリーン（`eslint data game map ui tools`）。
+- 新バージョン `v=20261231-myazlc3j`（両HTML一致）、374拠点、カタログ全1,230件、登録総数92枚。
+- 公開ページは応答しスタート画面が表示されるが、取得テキストにバージョン文字列が含まれないため、新バージョンの配信そのものは未確認。CI緑化も未確認（GitHub側のCI表示で確認が必要）。
+- 本push結果追記のみが作業コピー側に残る（次回pushに含められる）。
