@@ -362,9 +362,15 @@
         num(ship.torpedoHits) > 0 ? 1 : 0, lost ? 2 : 0);
     // 炎も煙と同じ粗い3段階（小火災・大火災・全艦炎上。火災ビジュアル改善）
     const out = { smoke: Math.min(3, smoke), oil: Math.min(3, oil),
-      flame: escaped ? 0 : coarseCount3(fire / 100), departed: escaped ? 1 : 0 };
+      flame: escaped ? 0 : coarseCount3(fire / 100), departed: escaped ? 1 : 0,
+      // 出港中かどうかは戦況報告で既に知らされる粗い情報。艦首方位も
+      // 艦影の向きとして見える範囲だけを渡す（正確な損傷値は渡さない）
+      underway: ship.status === 'sortieing' ? 1 : 0 };
     if (Number.isFinite(ship.lat) && Number.isFinite(ship.lon)) {
       out.lat = ship.lat; out.lon = ship.lon;
+    }
+    if (Number.isFinite(ship.headingDeg)) {
+      out.headingDeg = ((ship.headingDeg % 360) + 360) % 360;
     }
     return out;
   }
@@ -456,6 +462,83 @@
     const dLat = (bLat - aLat) * 60;
     const dLon = (bLon - aLon) * 60 * Math.cos((((aLat + bLat) / 2) * Math.PI) / 180);
     return Math.hypot(dLat, dLon);
+  }
+  // セーフエリア（横画面のノッチ等）。UI側が drawMap / layoutLabels の
+  // opts.safeInsets {left,right,bottom} で渡す。無い場合は0扱いで従来どおり。
+  // 改竄値（NaN・負数・巨大値）でも描画が落ちたり画面外へ逃げたりしない
+  // よう、有限でない値・負数は0、左右は120px・下は80px（画面の3割）で切る。
+  function normalizeSafeInsets(safeInsets, w, h) {
+    const src = safeInsets && typeof safeInsets === 'object' ? safeInsets : {};
+    const width = Number.isFinite(w) && w > 0 ? w : 0;
+    const height = Number.isFinite(h) && h > 0 ? h : 0;
+    const cap = (value, limit) => (Number.isFinite(value)
+      ? Math.max(0, Math.min(limit, value)) : 0);
+    return {
+      left: cap(src.left, Math.min(120, width * 0.3)),
+      right: cap(src.right, Math.min(120, width * 0.3)),
+      bottom: cap(src.bottom, Math.min(80, height * 0.3))
+    };
+  }
+  // ネバダの出港航路（シナリオ側のウェイポイントと同値。表示専用で
+  // 戦闘解決には使わない）。出港中の艦首方位を航路方向へ合わせるために持つ。
+  const NEVADA_SORTIE_ROUTE = Object.freeze([
+    [21.358, -157.9535], [21.352, -157.958], [21.348, -157.963],
+    [21.330, -157.972], [21.315, -157.976], [21.300, -157.977]
+  ].map((p) => Object.freeze(p)));
+  const bearingDeg = (aLat, aLon, bLat, bLon) => {
+    const east = (bLon - aLon) * Math.cos((((aLat + bLat) / 2) * Math.PI) / 180);
+    const north = bLat - aLat;
+    return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+  };
+  // 現在位置に最も近い航路区間の方向（座礁で航路脇へ寄っても航路の向きを保つ）
+  function sortieRouteHeadingDeg(mooring, lat, lon) {
+    const points = [[mooring.lat, mooring.lon], ...NEVADA_SORTIE_ROUTE];
+    const toNm = ([pLat, pLon]) => ({
+      x: (pLon - mooring.lon) * 60 * COS_CENTER_LAT,
+      y: (pLat - mooring.lat) * 60
+    });
+    const here = toNm([lat, lon]);
+    let best = null;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = toNm(points[i]); const b = toNm(points[i + 1]);
+      const dx = b.x - a.x; const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0
+        ? Math.max(0, Math.min(1, ((here.x - a.x) * dx + (here.y - a.y) * dy) / len2))
+        : 0;
+      const dist = Math.hypot(here.x - (a.x + dx * t), here.y - (a.y + dy * t));
+      if (!best || dist < best.dist) {
+        best = { dist, headingDeg: bearingDeg(
+          points[i][0], points[i][1], points[i + 1][0], points[i + 1][1]) };
+      }
+    }
+    return best ? best.headingDeg : mooring.headingDeg;
+  }
+  // 艦の表示状態の正本。shipStates の現在位置（lat/lon）を艦影・艦名
+  // ラベル・ラベル障害物・当たり判定・煙/油膜/炎まで一貫して使うための
+  // 集約で、係留位置に残る表示を作らない。範囲外・非有限の現在位置は
+  // 係留位置へ倒す。離岸済み（departed）は呼び出し側で非表示にする。
+  // 係留位置から実際に動いた出港可能艦は艦首方位を航路方向へ合わせる
+  // （係留方位215度のまま南下すると航路と大きくずれるため。係留中・
+  // 出港命令直後でまだ動いていない艦は従来どおり係留方位）。
+  function shipDisplayState(mooring, shipState) {
+    if (!mooring) return null;
+    const st = shipState && typeof shipState === 'object' ? shipState : null;
+    let lat = mooring.lat; let lon = mooring.lon;
+    if (st && Number.isFinite(st.lat) && Number.isFinite(st.lon)
+      && st.lat >= BOUNDS.minLat - 0.1 && st.lat <= BOUNDS.maxLat + 0.1
+      && st.lon >= BOUNDS.minLon - 0.1 && st.lon <= BOUNDS.maxLon + 0.1) {
+      lat = st.lat; lon = st.lon;
+    }
+    const movedNm = distanceNm(mooring.lat, mooring.lon, lat, lon);
+    let headingDeg = st && Number.isFinite(st.headingDeg)
+      ? ((st.headingDeg % 360) + 360) % 360 : mooring.headingDeg;
+    const underway = Boolean(st && (st.underway || st.status === 'sortieing'));
+    if (mooring.canAttemptSortie && movedNm > 0.03) {
+      headingDeg = sortieRouteHeadingDeg(mooring, lat, lon);
+    }
+    return { lat, lon, headingDeg, movedNm, underway,
+      departed: Boolean(st && st.departed) };
   }
   const spanNm = () => ({
     widthNm: (BOUNDS.maxLon - BOUNDS.minLon) * 60 * COS_CENTER_LAT,
@@ -568,7 +651,9 @@
     const t = clamp((x - cx) * dx + (y - cy) * dy, -halfLen, halfLen);
     return Math.hypot(x - (cx + dx * t), y - (cy + dy * t));
   }
-  // options: {showMoorings, showAirfields} で非表示種別を当たり判定から外せる
+  // options: {showMoorings, showAirfields, departedShipIds, shipStates}。
+  // shipStates を渡すと出港中の艦（ネバダ）は現在位置・艦首方位で判定し、
+  // 係留位置の当たり判定を残さない。離岸済み艦はどちらで渡されても外す。
   function featureAtPixel(x, y, w, h, view, radiusPx, options) {
     const radius = Number.isFinite(radiusPx) ? radiusPx : 18;
     if (!Number.isFinite(x) || !Number.isFinite(y) || radius < 0) return null;
@@ -581,16 +666,23 @@
     let best = null;
     for (const a of allAnchors()) {
       if (a.anchorKind === 'mooring' && opts.showMoorings === false) continue;
+      // 艦は現在位置・艦首方位で判定する（出港中のネバダを係留位置で拾わない）
+      const shipDisplay = a.anchorKind === 'mooring'
+        ? shipDisplayState(a, opts.shipStates ? opts.shipStates[a.id] : null)
+        : null;
       // 離岸済み艦（ネオショー）は係留位置の当たり判定を残さない
-      if (a.anchorKind === 'mooring' && Array.isArray(opts.departedShipIds)
-        && opts.departedShipIds.includes(a.id)) continue;
+      if (a.anchorKind === 'mooring' && ((Array.isArray(opts.departedShipIds)
+        && opts.departedShipIds.includes(a.id))
+        || (shipDisplay && shipDisplay.departed))) continue;
       if (a.anchorKind === 'airfield' && opts.showAirfields === false) continue;
-      const p = geoToPixel(a.lat, a.lon, w, h, view);
+      const anchorLat = shipDisplay ? shipDisplay.lat : a.lat;
+      const anchorLon = shipDisplay ? shipDisplay.lon : a.lon;
+      const p = geoToPixel(anchorLat, anchorLon, w, h, view);
       // 艦影・滑走路は描画形状（線分）までの距離で判定し、艦首・滑走路端の
       // クリックが隣の艦・地点へ吸われないようにする
       let d = Math.hypot(p.x - x, p.y - y);
       if (a.anchorKind === 'mooring') {
-        d = segmentDistancePx(x, y, p.x, p.y, a.headingDeg,
+        d = segmentDistancePx(x, y, p.x, p.y, shipDisplay.headingDeg,
           (clamp(0.16 * p.pxPerNm, 8, 64) * shipKindScale(a.kind)) / 2);
       } else if (a.anchorKind === 'airfield' || a.anchorKind === 'facility') {
         // 描画が広がった分、駐機場・施設の描画範囲も拾えるようにする
@@ -623,7 +715,10 @@
       }
       if (d <= radius && (!best || rank(a) < rank(best)
         || (rank(a) === rank(best) && d < best.distancePx))) {
-        best = { ...a, distancePx: d, x: p.x, y: p.y };
+        // 返す座標・方位も現在位置に合わせ、呼び出し側が係留位置へ戻らない形にする
+        best = { ...a, lat: anchorLat, lon: anchorLon,
+          ...(shipDisplay ? { headingDeg: shipDisplay.headingDeg } : {}),
+          distancePx: d, x: p.x, y: p.y };
       }
     }
     return best;
@@ -1158,6 +1253,9 @@
   // 方向矢印付き画面端チップ（カネオヘとベローズは分けて出す）。
   // options.labelObstacles: UI側マーカー等の障害物矩形 [{x,y,w,h}]（左上基準）
   // または円 [{x,y,r}]（中心基準）。損傷ドット・中隊マーカー等を渡す。
+  // options.safeInsets {left,right,bottom} は画面端クランプと縮尺・
+  // ボタン列の予約位置へ反映する（無い場合は0扱いで従来どおり）。
+  // options.shipStates の現在位置は艦影障害物・艦名アンカーの正本にする。
   const labelTextWidth = (text, size) => [...String(text)].reduce(
     (sum, ch) => sum + (ch.codePointAt(0) > 0x2000 ? size : size * 0.58), 0);
   function labelRect(cx, cy, text, size, pill) {
@@ -1176,19 +1274,24 @@
       || opts.showLabels === false) return [];
     const pxPerNm = geoToPixel(CENTER.lat, CENTER.lon, w, h, view).pxPerNm;
     const selectedId = opts.selectedId || null;
+    const safe = normalizeSafeInsets(opts.safeInsets, w, h);
     // 障害物: 方位・縮尺・ズームボタン領域、進入矢印、艦影・飛行場・施設の
     // 描画範囲、UI側マーカー（labelObstacles）
-    const barNm = pxPerNm * 2 <= Math.max(40, w - 90) ? 2 : 0.5;
+    const barNm = pxPerNm * 2 <= Math.max(40, w - safe.left - safe.right - 90)
+      ? 2 : 0.5;
     const obstacles = [
       { x: w - 38, y: 6, w: 32, h: 46, reserve: true },
       // 位置図・凡例（ブラッシュアップ。全体＋初期表示のみ描くため同条件で予約）
       ...(insetLegendRect(w, h, pxPerNm)
         ? [{ ...insetLegendRect(w, h, pxPerNm), reserve: true }] : []),
-      { x: 8, y: h - 40, w: Math.max(118, pxPerNm * barNm + 24), h: 32, reserve: true },
+      // 縮尺バーはセーフエリア分だけ内側へ寄せて描くため予約も追随する
+      { x: 8 + safe.left, y: h - 40 - safe.bottom,
+        w: Math.max(118, pxPerNm * barNm + 24), h: 32, reserve: true },
       // 右下のボタン列（倍率表示＋＋/−＋戦艦列へ拡大＋初期表示＋全体で
       // 幅約305px）。項目11で倍率・初期表示が増えた分まで予約し、
-      // ラベルがボタン列の下へ描かれない形にする（監査2026-12-31）
-      { x: w - 332, y: h - 52, w: 324, h: 44, reserve: true }
+      // ラベルがボタン列の下へ描かれない形にする（監査2026-12-31）。
+      // DOM側ボタン列はセーフエリアで内側へ寄るため予約も同じだけずらす
+      { x: w - 332 - safe.right, y: h - 52 - safe.bottom, w: 324, h: 44, reserve: true }
     ];
     if (pxPerNm >= 20 && pxPerNm < 70) {
       const sp = geoToPixel(21.340, -157.950, w, h, view);
@@ -1204,11 +1307,15 @@
     }
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
-        const p = geoToPixel(m.lat, m.lon, w, h, view);
+        // 艦影障害物は現在位置・艦首方位に合わせ、離岸済み艦は残さない
+        const display = shipDisplayState(m,
+          opts.shipStates ? opts.shipStates[m.id] : null);
+        if (display.departed) continue;
+        const p = geoToPixel(display.lat, display.lon, w, h, view);
         const kindScale = shipKindScale(m.kind);
         const len = clamp(0.16 * pxPerNm, 8, 64) * kindScale;
         const wid = Math.max(2.6, len * 0.22);
-        const rad = ((m.headingDeg - 90) * Math.PI) / 180;
+        const rad = ((display.headingDeg - 90) * Math.PI) / 180;
         const hx = (Math.abs(Math.cos(rad)) * len + Math.abs(Math.sin(rad)) * wid) / 2;
         const hy = (Math.abs(Math.sin(rad)) * len + Math.abs(Math.cos(rad)) * wid) / 2;
         obstacles.push({ x: p.x - hx, y: p.y - hy, w: hx * 2, h: hy * 2 });
@@ -1338,36 +1445,43 @@
     const shipDefs = [];
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
-        // 離岸済み艦は係留位置に艦名ラベルを残さない
-        if (opts.shipStates && opts.shipStates[m.id]
-          && opts.shipStates[m.id].departed) continue;
+        // 艦名アンカーは現在位置に合わせ、離岸済み艦は係留位置に残さない。
+        // 列の左右・地理グループも現在位置の経度で決める
+        const display = shipDisplayState(m,
+          opts.shipStates ? opts.shipStates[m.id] : null);
+        if (display.departed) continue;
         const selected = m.id === selectedId;
         // ペンシルベニアは乾ドック側で戦艦列から離れているため、初期表示域でも
         // 単独表示を試みる（重なる場合は落として集約ラベルだけにする）
         const aggregateSolo = !selected && m.id === 'pennsylvania'
           && pxPerNm >= 20 && pxPerNm < 70;
         if (!selected && !aggregateSolo && pxPerNm < shipLabelMinPx(m.kind)) continue;
-        const p = geoToPixel(m.lat, m.lon, w, h, view);
+        const p = geoToPixel(display.lat, display.lon, w, h, view);
         if (!onScreen(p, 6)) {
           if (selected) {
             addDef({ id: m.id, text: `${m.labelName || m.name}（画面外）`, kind: 'edge_chip',
-              anchor: p, lat: m.lat, lon: m.lon, size: 9, pill: true, priority: 18, droppable: false });
+              anchor: p, lat: display.lat, lon: display.lon, size: 9, pill: true, priority: 18, droppable: false });
           }
           continue;
         }
         shipDefs.push({ id: m.id, text: m.labelName || m.name, kind: 'ship', shipKind: m.kind,
-          anchor: { ...p, lon: m.lon }, size: 10,
+          anchor: { ...p, lon: display.lon }, size: 10,
           pill: true, priority: selected ? 1 : 26, droppable: false, aggregateSolo,
-          side: (m.berth === 'inner' || m.lon < -157.953) ? -1 : 1 });
+          side: (display.movedNm <= 0.03 && m.berth === 'inner')
+            || display.lon < -157.953 ? -1 : 1 });
       }
     }
 
     const placed = [];
     const placedRects = () => placed.map((l) => l.rect);
+    // 画面端クランプはセーフエリアの内側まで（左右・下）。ラベルが
+    // セーフエリア内の幅より広い場合は左端を優先し、はみ出しは許容する
     const clampRect = (rect) => ({
       ...rect,
-      x: clamp(rect.x, 4, Math.max(4, w - rect.w - 4)),
-      y: clamp(rect.y, 4, Math.max(4, h - rect.h - 4))
+      x: clamp(rect.x, 4 + safe.left,
+        Math.max(4 + safe.left, w - safe.right - rect.w - 4)),
+      y: clamp(rect.y, 4,
+        Math.max(4, h - safe.bottom - rect.h - 4))
     });
     const scoreRect = (rect, anchor, index, def) => {
       // ラベル同士の重なりを最優先で避け、アイコン障害物は次点、
@@ -1393,7 +1507,8 @@
             { x: a.x - a.w / 2, y: a.y - a.h / 2, w: a.w, h: a.h }, 2) * 30;
         }
       }
-      const effX = clamp(anchor.x, 0, w); const effY = clamp(anchor.y, 0, h);
+      const effX = clamp(anchor.x, safe.left, Math.max(safe.left, w - safe.right));
+      const effY = clamp(anchor.y, 0, Math.max(0, h - safe.bottom));
       const dist = Math.hypot(rect.x + rect.w / 2 - effX, rect.y + rect.h / 2 - effY);
       // 予約領域（UIチップ・ボタン等）は後に描かれてラベルを覆うため強く避け、
       // ラベル同士の重なりはそれ以上に避ける（集約ラベル追加で競合が増えたため
@@ -1409,8 +1524,11 @@
       if (def.kind === 'edge_chip') {
         // 画面端へ寄せ、端に沿うずれと内側2段目の候補を持つ
         // （上端にチップが3件並ぶ序盤でも重ならない形）
-        const cx = clamp(anchor.x, rect0.w / 2 + 4, w - rect0.w / 2 - 4);
-        const cy = clamp(anchor.y, rect0.h / 2 + 4, h - rect0.h / 2 - 4);
+        const cx = clamp(anchor.x, safe.left + rect0.w / 2 + 4,
+          Math.max(safe.left + rect0.w / 2 + 4,
+            w - safe.right - rect0.w / 2 - 4));
+        const cy = clamp(anchor.y, rect0.h / 2 + 4,
+          Math.max(rect0.h / 2 + 4, h - safe.bottom - rect0.h / 2 - 4));
         const shifts = [0, 20, -20, 40, -40, 60, -60, 85, -85, 110, -110, 140, -140];
         const inwardX = anchor.x > w ? -rect0.w - 6 : anchor.x < 0 ? rect0.w + 6 : 0;
         const inwardY = anchor.y > h ? -24 : anchor.y < 0 ? 24 : 0;
@@ -1474,9 +1592,10 @@
       return arrows[Math.round(((bearing + 360) % 360) / 45) % 8];
     };
     const fitSize = (text, size, pill) => {
-      // 小さいキャンバスでもラベル幅が画面幅を超えないよう文字を縮める
+      // 小さいキャンバスでもラベル幅がセーフエリア内の幅を超えないよう縮める
       let fitted = size;
-      while (fitted > 7.5 && labelRect(0, 0, text, fitted, pill).w > w - 8) fitted -= 0.5;
+      const available = Math.max(40, w - safe.left - safe.right - 8);
+      while (fitted > 7.5 && labelRect(0, 0, text, fitted, pill).w > available) fitted -= 0.5;
       return fitted;
     };
     const placeDef = (def) => {
@@ -1554,7 +1673,7 @@
       for (const group of groups.values()) {
         group.sort((a, b) => a.anchor.y - b.anchor.y || (a.id < b.id ? -1 : 1));
         const gap = Math.max(13, Math.min(19,
-          group.length > 1 ? (h - 16) / (group.length - 1) : 19));
+          group.length > 1 ? (h - safe.bottom - 16) / (group.length - 1) : 19));
         const items = group.map((def) => {
           const size = fitSize(def.text, Math.min(def.size, 9.5), true);
           const rect0 = labelRect(def.anchor.x, def.anchor.y, def.text, size, true);
@@ -1566,7 +1685,7 @@
           items[i].cy = Math.max(items[i].cy, items[i - 1].cy + gap);
         }
         if (items.length) {
-          const maxCy = h - 4 - items[items.length - 1].rect.h / 2;
+          const maxCy = h - safe.bottom - 4 - items[items.length - 1].rect.h / 2;
           items[items.length - 1].cy = Math.min(items[items.length - 1].cy, maxCy);
           for (let i = items.length - 2; i >= 0; i--) {
             items[i].cy = Math.min(items[i].cy, items[i + 1].cy - gap);
@@ -1581,7 +1700,7 @@
         }
         for (const item of items) {
           const minCy = 4 + item.rect.h / 2;
-          const maxCy = h - 4 - item.rect.h / 2;
+          const maxCy = h - safe.bottom - 4 - item.rect.h / 2;
           item.cy = clamp(item.cy, minCy, Math.max(minCy, maxCy));
           let best = null;
           const shifts = [[0, 0], [0, -gap], [0, gap], [0, -gap * 2], [0, gap * 2],
@@ -2353,15 +2472,73 @@
     }
     ctx.restore();
   }
+  // 損傷機の墜落（A案）: 発火ターンだけ、煙を引く機体の軌跡と
+  // 小さな火球・黒煙を目標上に描く。艦名ラベルより下に描くため
+  // ラベルは隠れない。渡されるのは粗い情報（目標座標・機種）だけ。
+  function drawCrashAttacks(ctx, w, h, view, pxPerNm, opts) {
+    if (!ctx || !opts || !Array.isArray(opts.crashAttacks)) return;
+    for (const crash of opts.crashAttacks.slice(0, 2)) {
+      if (!crash || !Number.isFinite(crash.lat) || !Number.isFinite(crash.lon)
+        || crash.lat < BOUNDS.minLat - 0.1 || crash.lat > BOUNDS.maxLat + 0.1
+        || crash.lon < BOUNDS.minLon - 0.1 || crash.lon > BOUNDS.maxLon + 0.1) {
+        continue;
+      }
+      const p = geoToPixel(crash.lat, crash.lon, w, h, view);
+      if (p.x < -160 || p.x > w + 160 || p.y < -160 || p.y > h + 160) continue;
+      // 軌跡は北西側から目標へ吸い込まれる模式（進入方向の断定はしない）
+      const reach = clamp(1.5 * pxPerNm, 38, 96);
+      const sx = p.x - reach; const sy = p.y - reach * 0.72;
+      const cx = p.x - reach * 0.42; const cy = p.y - reach * 0.62;
+      const pointAt = (t) => ({
+        x: (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * cx + t * t * p.x,
+        y: (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * cy + t * t * p.y
+      });
+      ctx.save();
+      // 煙の軌跡（後方ほど薄く細く、目標へ近づくほど濃く太く）
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        const q = pointAt(t);
+        const r = clamp(0.05 * pxPerNm, 2.2, 9) * (0.45 + t * 0.9);
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(28,30,36,${(0.16 + t * 0.5).toFixed(3)})`;
+        ctx.fill();
+      }
+      // 煙を引く機体（軌跡の途中、目標方向へ機首を向ける）
+      const plane = pointAt(0.62);
+      const ahead = pointAt(0.72);
+      const headingDeg = ((Math.atan2(ahead.x - plane.x, -(ahead.y - plane.y))
+        * 180) / Math.PI + 360) % 360;
+      drawAircraft(ctx, plane.x, plane.y, {
+        aircraftKey: Object.hasOwn(AIRCRAFT_TYPES, crash.aircraftKey)
+          ? crash.aircraftKey : 'zero_21',
+        wingspanPx: clamp(0.42 * pxPerNm, 18, 38),
+        headingDeg, altitude: 0.12, damaged: 1,
+        // 墜落機の影も時刻連動（取れなければ従来の西北西）
+        minute: minuteFromOpts(opts)
+      });
+      // 小さな火球と黒煙（大爆発より一段小さい）
+      const r = clamp(0.2 * pxPerNm, 8, 30);
+      const ball = (radius, style, dy) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y + dy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = style; ctx.fill();
+      };
+      ball(r * 1.25, 'rgba(24,26,32,0.55)', -r * 0.9);
+      ball(r, 'rgba(154,52,18,0.9)', -r * 0.25);
+      ball(r * 0.68, 'rgba(234,88,12,0.95)', -r * 0.25);
+      ball(r * 0.4, 'rgba(251,191,36,0.97)', -r * 0.25);
+      ctx.restore();
+    }
+  }
   // 重油流出（火災ビジュアル改善）: 黒い広がり＋縁の虹色薄膜の弧。
   // 風下（南西）へ細長く伸びる。陸地・フォード島・小島を除いた
   // 水面へクリップし、岸壁や島の上に乗せない。艦影より前に描く。
   function shipStatePixel(m, st, w, h, view) {
-    const lat = st && Number.isFinite(st.lat) ? st.lat : m.lat;
-    const lon = st && Number.isFinite(st.lon) ? st.lon : m.lon;
-    const ok = lat >= BOUNDS.minLat - 0.1 && lat <= BOUNDS.maxLat + 0.1
-      && lon >= BOUNDS.minLon - 0.1 && lon <= BOUNDS.maxLon + 0.1;
-    return geoToPixel(ok ? lat : m.lat, ok ? lon : m.lon, w, h, view);
+    // 艦影・ラベルと同じ shipDisplayState を正本にし、煙・油膜・炎・
+    // 大爆発の源が艦影とずれない形にする
+    const display = shipDisplayState(m, st);
+    return geoToPixel(display.lat, display.lon, w, h, view);
   }
   function drawOilSlicks(ctx, w, h, view, opts) {
     if (!opts.shipStates) return;
@@ -2439,7 +2616,9 @@
       if (!onScreen(p)) return;
       const len = clamp(0.16 * p.pxPerNm, 8, 64) * shipKindScale(m.kind);
       sources.push({ x: p.x, y: p.y, level: lv, flame,
-        headingDeg: m.headingDeg, span: len, seed: 4100 + i * 17 });
+        // 炎の根元の並びも出港中の艦首方位に合わせる
+        headingDeg: shipDisplayState(m, st).headingDeg,
+        span: len, seed: 4100 + i * 17 });
     });
     AIRFIELDS.forEach((af, i) => {
       const st = opts.airfieldStates ? opts.airfieldStates[af.id] || {} : {};
@@ -2518,7 +2697,7 @@
         } else ctx.arc(mx, my, Math.max(6, dist * 0.4), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        drawFlameTongues(ctx, mx, my, m.headingDeg,
+        drawFlameTongues(ctx, mx, my, shipDisplayState(m, a).headingDeg,
           clamp(dist * 1.1, 12, 44), lv, pxPerNm,
           7300 + MOORINGS.indexOf(m) * 31);
       }
@@ -2689,8 +2868,37 @@
     const order = [0, 1, 2, 3, 6, 4, 8, 5, 7];
     return order.slice(0, n).map((i) => ({ x: slots[i][0], y: slots[i][1], slot: i }));
   }
+  // 描画optsから時刻（分）を取り出す。minute / clockMinute /
+  // atmosphere.minute / clock文字列（'13:05'）のいずれでも受ける。
+  // 取れない・改竄値の場合は null（影は従来の西北西へ倒す）。
+  function minuteFromOpts(opts) {
+    if (!opts || typeof opts !== 'object') return null;
+    const candidates = [opts.minute, opts.clockMinute,
+      opts.atmosphere ? opts.atmosphere.minute : undefined];
+    for (const value of candidates) {
+      if (Number.isFinite(value) && value >= 0 && value < 24 * 60) return value;
+    }
+    const match = typeof opts.clock === 'string'
+      ? /^(\d{1,2}):(\d{2})$/.exec(opts.clock.trim()) : null;
+    if (match && Number(match[1]) <= 23 && Number(match[2]) <= 59) {
+      return Number(match[1]) * 60 + Number(match[2]);
+    }
+    return null;
+  }
+  // 航空機の影方向（画面座標の単位ベクトル×従来の長さ係数）。
+  // 雲影と同じ lightAtMinute の太陽方位の反対側へ落とすため、朝
+  // （07:45〜10:00）は西北西〜北西、第3波の午後（13:00〜）は太陽が
+  // 南西〜西へ回る分だけ北東側（北北東〜北東）へ移る。時刻が取れない
+  // 場合は従来の西北西固定（-0.88,-0.38）。
+  function aircraftShadowVector(opts) {
+    const minute = minuteFromOpts(opts);
+    if (minute == null) return { x: -0.88, y: -0.38 };
+    const rad = (lightAtMinute(minute).azimuthDeg * Math.PI) / 180;
+    const scale = Math.hypot(0.88, 0.38);
+    return { x: -Math.sin(rad) * scale, y: Math.cos(rad) * scale };
+  }
   // 1機の上面シルエット。機首は上（-y）で、headingDegへ回転して使う。
-  // altitude 0〜1で影のずれ（西北西・薄め）と大きさを変える
+  // altitude 0〜1で影のずれ（時刻連動・薄め）と大きさを変える
   function drawAircraft(ctx, x, y, options) {
     if (!ctx || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const opts = options || {};
@@ -2921,12 +3129,14 @@
     };
     ctx.save();
     ctx.translate(x, y);
-    // 影は画面上の西北西・薄め（朝の太陽は東南東）。機首方向で回転させると
-    // 南進時に影が南東へ落ちるため、回転前に画面座標でずらす（監査2026-12-31）。
+    // 影は画面座標で太陽方位の反対側・薄め（朝は西北西、第3波の午後は
+    // 北東側。雲影と同方位）。機首方向で回転させると南進時に影が南東へ
+    // 落ちるため、回転前に画面座標でずらす（監査2026-12-31）。
     // 高度が高いほど離れて薄い
     const shadowOff = span * (0.1 + altitude * 0.42);
+    const shadowVec = aircraftShadowVector(opts);
     ctx.save();
-    ctx.translate(-shadowOff * 0.88, -shadowOff * 0.38);
+    ctx.translate(shadowOff * shadowVec.x, shadowOff * shadowVec.y);
     ctx.rotate((heading * Math.PI) / 180);
     ctx.globalAlpha = 0.55 - altitude * 0.25;
     paintPlane(true);
@@ -2989,8 +3199,10 @@
         ctx.strokeStyle = 'rgba(255,209,102,0.95)';
         ctx.lineWidth = 1.8;
         ctx.setLineDash?.([5, 4]);
+        // 後列両端の機体中心は約2.22翼幅先にあるため、編隊全体を
+        // 囲える2.35翼幅にする（占有半径・当たり判定と同値）
         ctx.beginPath();
-        ctx.arc(x, y, span * 2.15, 0, Math.PI * 2);
+        ctx.arc(x, y, span * 2.35, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       } else if (opts.waveColor) {
@@ -3028,8 +3240,9 @@
       ctx.strokeStyle = 'rgba(255,209,102,0.95)';
       ctx.lineWidth = 1.8;
       ctx.setLineDash?.([5, 4]);
-      // 小隊点列（後方1.12翼幅）まで囲う
-      ctx.beginPath(); ctx.arc(x, y, span * 1.18, 0, Math.PI * 2); ctx.stroke();
+      // 小隊点列の端（後方1.12翼幅・左右0.34翼幅、中心まで約1.17翼幅
+      // ＋点の半径）まで囲える1.28翼幅にする
+      ctx.beginPath(); ctx.arc(x, y, span * 1.28, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     } else if (opts.waveColor) {
       // 代表機表示でも波の色が分かるよう機首脇へ色点を置く（監査2026-12-31）
@@ -3042,7 +3255,7 @@
       ctx.fill(); ctx.stroke();
       ctx.restore();
     }
-    return span * 1.2;
+    return span * 1.28;
   }
 
   // 実描画の翼幅と占有半径（ラベル障害物・当たり判定を実描画へ合わせる正本）
@@ -3055,12 +3268,16 @@
   function aircraftUnitRadius(pxPerNm, status, selected) {
     const span = aircraftWingspanPx(pxPerNm, status, selected);
     return aircraftFormationLod(pxPerNm, status, selected) === 'formation'
-      ? span * 2.35 : span * 1.2;
+      ? span * 2.35 : span * 1.28;
   }
 
   // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId,
-  //   airfieldStates, facilityStates, shipStates, explosions, atmosphere, labelObstacles}
-  //   （状態は粗い段階のみ。atmosphere={minute, aaLevel 0〜3}）
+  //   airfieldStates, facilityStates, shipStates, explosions, atmosphere, labelObstacles,
+  //   safeInsets={left,right,bottom}}
+  //   （状態は粗い段階のみ。atmosphere={minute, aaLevel 0〜3}。
+  //   safeInsetsは縮尺バーの左下位置とラベル配置の画面端クランプへ反映し、
+  //   無い場合は0扱いで従来どおり。placedLabelsを渡す場合はlayoutLabels側へも
+  //   同じsafeInsetsを渡すこと）
   function drawMap(ctx, w, h, options) {
     if (!ctx || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
     const opts = options || {};
@@ -3132,15 +3349,17 @@
     // 選択は金色、内側艦はやや淡くする。アリゾナの常時赤色強調はしない）
     if (opts.showMoorings !== false) {
       for (const m of MOORINGS) {
-        // 離岸済み艦（ネオショー）は係留位置に艦影を残さない
-        if (opts.shipStates && opts.shipStates[m.id]
-          && opts.shipStates[m.id].departed) continue;
-        const p = geoToPixel(m.lat, m.lon, w, h, view);
+        // 艦影は現在位置・艦首方位で描き（出港中のネバダを係留位置に
+        // 残さない）、離岸済み艦（ネオショー）は表示しない
+        const display = shipDisplayState(m,
+          opts.shipStates ? opts.shipStates[m.id] : null);
+        if (display.departed) continue;
+        const p = geoToPixel(display.lat, display.lon, w, h, view);
         const len = clamp(0.16 * p.pxPerNm, 8, 64) * shipKindScale(m.kind);
         const wid = Math.max(2.4, len * 0.24);
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.rotate(((m.headingDeg - 90) * Math.PI) / 180);
+        ctx.rotate(((display.headingDeg - 90) * Math.PI) / 180);
         ctx.fillStyle = opts.selectedId === m.id ? '#ffd166'
           : m.berth === 'inner' ? 'rgba(38,58,82,0.88)' : '#1c2c3e';
         ctx.beginPath();
@@ -3193,8 +3412,10 @@
               ctx.fillStyle = 'rgba(220,235,250,0.85)'; ctx.fill();
             }
           }
-          // 横付け・入れ子の舷梯（隣艦・岸への渡り板を模式的に示す）
-          if (['alongside', 'inner', 'outer', 'nest', 'dock'].includes(m.berth)) {
+          // 横付け・入れ子の舷梯（隣艦・岸への渡り板を模式的に示す。
+          // 現在位置が係留位置から動いた艦には出さない）
+          if (display.movedNm <= 0.03
+            && ['alongside', 'inner', 'outer', 'nest', 'dock'].includes(m.berth)) {
             ctx.strokeStyle = 'rgba(230,220,190,0.8)'; ctx.lineWidth = 1.3;
             ctx.beginPath();
             ctx.moveTo(-len * 0.05, wid * 0.5);
@@ -3307,6 +3528,8 @@
     drawSmokeSources(ctx, w, h, view, pxPerNm0, opts);
     drawAntiAir(ctx, w, h, view, pxPerNm0, opts);
     drawLightOverlay(ctx, w, h, opts);
+    // 損傷機の墜落（発火ターンだけ。艦名ラベルより下に描く）
+    drawCrashAttacks(ctx, w, h, view, pxPerNm0, opts);
     // 日本軍航空機（A案）: 煙より手前、艦名ラベルより下に描く。
     // UI側は機種・兵装・状態・残機・損傷・方向・高度の粗い情報だけを渡す
     if (Array.isArray(opts.aircraftUnits)) {
@@ -3317,7 +3540,11 @@
         if (p.x < -120 || p.x > w + 120 || p.y < -120 || p.y > h + 120) continue;
         const lod = aircraftFormationLod(pxPerNm0, unit.status, unit.selected);
         const wingspanPx = aircraftWingspanPx(pxPerNm0, unit.status, unit.selected);
-        drawAircraftUnit(ctx, p.x, p.y, { ...unit, lod, wingspanPx });
+        // 影方向の時刻連動用に、描画optsの時刻（atmosphere.minute等）を
+        // 中隊へ渡す。中隊側に時刻があればそちらを優先する
+        const unitMinute = minuteFromOpts(unit);
+        drawAircraftUnit(ctx, p.x, p.y, { ...unit, lod, wingspanPx,
+          minute: unitMinute != null ? unitMinute : minuteFromOpts(opts) });
       }
     }
     // ラベル（ステップ3: 決定的配置。進入矢印・選択枠より後に描き覆われない）
@@ -3336,14 +3563,20 @@
       }
     }
     drawInsetLegend(ctx, w, h, pxPerNm0);
-    // 縮尺（2nm）と方位
+    // 縮尺（2nm）と方位。縮尺バーはセーフエリア分だけ左下から内側へ
+    // 寄せ、ノッチ・ホームインジケータの下に隠れない形にする
+    const safe = normalizeSafeInsets(opts.safeInsets, w, h);
     const pxPerNm = geoToPixel(CENTER.lat, CENTER.lon, w, h, view).pxPerNm;
-    const barNm = pxPerNm * 2 <= Math.max(40, w - 90) ? 2 : 0.5;
+    const barNm = pxPerNm * 2 <= Math.max(40, w - safe.left - safe.right - 90)
+      ? 2 : 0.5;
+    const barX = 16 + safe.left;
+    const barY = h - 18 - safe.bottom;
     ctx.save();
     ctx.strokeStyle = '#e8f4ff'; ctx.fillStyle = '#e8f4ff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(16, h - 18); ctx.lineTo(16 + pxPerNm * barNm, h - 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(barX, barY);
+    ctx.lineTo(barX + pxPerNm * barNm, barY); ctx.stroke();
     ctx.font = '11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText(barNm === 2 ? '2海里' : '0.5海里', 16, h - 22);
+    ctx.fillText(barNm === 2 ? '2海里' : '0.5海里', barX, barY - 4);
     ctx.textAlign = 'center';
     ctx.fillText('N', w - 22, 30);
     ctx.beginPath(); ctx.moveTo(w - 22, 34); ctx.lineTo(w - 27, 48); ctx.lineTo(w - 17, 48);
@@ -3360,9 +3593,9 @@
     AIRCRAFT_TYPES, aircraftDetailStage, aircraftFormationLod,
     aircraftFormationOffsets, aircraftWingspanPx, aircraftUnitRadius,
     drawAircraft, drawAircraftUnit,
-    smokeLengthScales, pairOilFireLevel, coarseExplosionStates,
+    smokeLengthScales, pairOilFireLevel, coarseExplosionStates, drawCrashAttacks,
     lightAtMinute,
-    shipKindScale, shipLabelMinPx,
+    shipKindScale, shipLabelMinPx, shipDisplayState, normalizeSafeInsets,
     lodDetail, insetLegendRect, CHANNEL_LINES, SPLASH_SPOTS,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
     clampView, zoomView, VIEW_MIN_OVERLAP_PX,

@@ -65,6 +65,7 @@
       Object.freeze({ id: 'full', name: '戦闘配置完了', maxMinutes: Infinity, aaFactor: 1 })
     ]),
     fighterScrambleMinutes: 30, // 米戦闘機が少数介入し始める目安
+    haleiwaScrambleMinutes: 20, // ハレイワ派遣隊だけ発進準備が早い（史実08:15頃発進）
     dispersalMinutes: 20, // 密集駐機が解け始める目安
     // 修理（分）。小破でもシナリオ内には戻らない。滑走路の応急復旧だけ部分的に効く。
     repairMinutes: Object.freeze({ aircraftLight: 180, aircraftHeavy: 720, runwayEmergency: 60, shipDamageControl: 30 })
@@ -102,7 +103,7 @@
     sbd_arrival_early: 2, sbd_arrival_main: 8, sbd_arrival_late: 8
   });
   const B17_COUNT = 12;
-  const B17_DELAYED_LANDING_TURN = 7; // 08:25〜08:30（損傷機の遅延着陸。史実は全機08:20頃までに着陸）
+  const B17_DELAYED_LANDING_TURN = 7; // 08:15〜08:20（損傷機の遅延着陸。史実は全機08:20頃までに着陸）
   const MONAGHAN_TURN = 12; // 08:40〜08:45（史実08:43頃）
   // KGMB等の通常放送による方位確認の補正（第1波の攻撃精度のみ、相対+2%）
   const KGMB_ACCURACY_FACTOR = 1.02;
@@ -285,6 +286,35 @@
   const STRAFE_PASS_LOSS = Object.freeze([0.3, 0.45, 0.64]);
   const strafePassesOf = (unit) => clamp(Math.floor(unit && unit.strafePasses) || 0,
     0, STRAFE_MAX_PASSES);
+  // 損傷機突入演出A案（2026-12-31）。1941年12月時点では組織的な特攻は
+  // 無く、被弾して帰還不能になった機の個別事象として扱う。プレイヤーは
+  // 命令できず、対象は攻撃解決で撃墜判定を受けた機だけ（損傷判定の機は
+  // 帰還を試みるため対象外）。爆弾・魚雷は投下済みとして数えず、
+  // 機体と残燃料の火災を中心にする。記録:
+  // docs/pearl-harbor-crash-attack-implementation-2026-12-31.md
+  const CRASH_ATTACK = Object.freeze({
+    baseP: 0.025, // 撃墜機1機あたりの基礎確率
+    maxPerRun: 2, // 1ラン最大2件（1中隊の攻撃では最大1件）
+    roleFactor: Object.freeze({ dive: 1.5, torpedo: 1, fighter: 1, level: 0.4 }),
+    // 機種別: 艦への基礎損傷（装甲係数で割る）と火災、飛行場の駐機被害
+    aircraft: Object.freeze({
+      zero_21: Object.freeze({ name: '零戦', shipDamage: 2.5, shipFire: 18,
+        parkedDestroyed: Object.freeze([1, 2]), parkedDamaged: 2 }),
+      val_11: Object.freeze({ name: '九九式艦爆', shipDamage: 4, shipFire: 24,
+        parkedDestroyed: Object.freeze([2, 3]), parkedDamaged: 3 }),
+      kate_12: Object.freeze({ name: '九七式艦攻', shipDamage: 4.5, shipFire: 26,
+        parkedDestroyed: Object.freeze([3, 3]), parkedDamaged: 4 })
+    }),
+    runwayDamage: 4,
+    // 施設別損傷（零戦／艦爆／艦攻）。燃料タンク群だけ引火判定がある
+    facilityDamage: Object.freeze({
+      oil_storage: Object.freeze([4, 6, 7]),
+      drydock_yard: Object.freeze([3.5, 5, 6]),
+      submarine_base_facility: Object.freeze([3, 4, 4.5])
+    }),
+    oilIgnitionP: 0.2, // 燃料タンク1基の炎上（群全体の連鎖にはしない）
+    oilIgnitionDamage: 10
+  });
 
   // 米基地航空隊（マップ内4飛行場＋マップ外3飛行場）。機数は戦力検証記録の名目値。
   // ホイーラー名目161機にはハレイワ・ベローズ派遣分が含まれるため分離して二重計上を避ける。
@@ -538,6 +568,7 @@
       sbdArrival: null, // { arrived, lostFriendly, lostJapanese, damaged }
       units, ships, airfields, facilities, midgets, log: [],
       stats: { torpedoLaunched: 0, torpedoHits: 0, bombHits: 0, japaneseLost: 0, japaneseDamaged: 0,
+        crashAttacks: 0,
         midgetDetected: 0, midgetSunk: 0, midgetEntered: 0,
         midgetTorpedoLaunched: 0, midgetTorpedoHits: 0 },
       seed: Number.isFinite(opts.seed) ? opts.seed : 19411207,
@@ -748,8 +779,13 @@
     return recordNarrativeEvent(state, 'haleiwa_scramble',
       `ハレイワ飛行場から${who}発進した。迎撃に加わっている`);
   }
-  // 独自イベント13 モナハンと甲標的。湾内深く入った甲標的が08:40以降も
-  // 残っていた場合、モナハンが体当たり・爆雷で撃沈を試みる。
+  // 独自イベント13 モナハンと甲標的（史実08:43頃）。湾内へ入った甲標的が
+  // 08:40以降も湾内・主水道付近（緯度21.315以北＝湾口水道の内側）に
+  // 残っていた場合、モナハンが体当たり・爆雷で撃沈を試みる。電池切れ等で
+  // 行動不能（stranded）になった侵入済み甲標的も、浮上・漂流して発見され
+  // 得るため対象に含める（通常プレイでは侵入済み甲標的は08:40時点で
+  // ほぼ行動不能化しており、航行中のものだけでは発火しなかった。
+  // 甲標的の湾内滞留自体は変えない。2026-12-31全体再監査）
   function checkMonaghanRam(state, rng) {
     if (!state || state.phase !== 'air' || state.finished
       || state.turn < MONAGHAN_TURN
@@ -757,13 +793,14 @@
     const monaghan = findShip(state, 'monaghan');
     if (!monaghan || ['sunk', 'capsized', 'disabled', 'escaped'].includes(monaghan.status)) return null;
     const target = (state.midgets || []).find((m) => m.enteredHarbor
-      && m.lat >= 21.345 && ['inside', 'escaping'].includes(m.status));
+      && m.lat >= 21.315
+      && ['inside', 'escaping', 'stranded'].includes(m.status));
     if (!target) return null;
     if (rng() >= 0.65) return null; // 回避されれば次のターンに再試行
     target.status = 'sunk';
     state.stats.midgetSunk++;
     return recordNarrativeEvent(state, 'monaghan_ram',
-      `湾内深く侵入していた${target.name}へ駆逐艦モナハンが体当たりし、`
+      `真珠湾内へ侵入していた${target.name}へ駆逐艦モナハンが体当たりし、`
       + '爆雷攻撃で撃沈した', `${state.clock}頃`);
   }
   // 独自イベント14 酒巻少尉の捕虜。座礁・行動不能の甲標的がある場合の
@@ -810,10 +847,10 @@
         + '（第1波の攻撃精度+2%）。'
         + (alerted ? '' : '通常放送が続くこと自体、米軍が気づいていない傍証でもある');
     } else if (eventId === 'to_signal') {
-      message = '淵田隊長が「ト・ト・ト」（全隊突撃せよ）を発信。第1波、攻撃開始';
+      message = '淵田隊長が「ト・ト・ト」（全隊突撃せよ）を発信。第1波、突撃開始';
     } else if (eventId === 'tora_signal') {
       if (ready.id === 'peacetime' || ready.id === 'surprise') {
-        message = `「トラ・トラ・トラ」——奇襲に成功せり。米軍即応度は「${ready.name}」のまま攻撃を受けた`;
+        message = `「トラ・トラ・トラ」——奇襲に成功せり。米軍即応度は「${ready.name}」のままで、攻撃開始が迫っている`;
       } else {
         title = '奇襲ならず';
         message = `米軍は既に警戒態勢にある（即応度「${ready.name}」）。`
@@ -1003,9 +1040,10 @@
       '給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、'
       + '命令を待たず係留索を切って離岸し、メリーポイントへ向かった');
   }
-  // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破、
-  // または重損傷で燃料タンクが破れ、火災も伴う場合）。軽損傷だけでは
-  // 海面の重油は燃え広がらないため、損傷と火災の両方を条件にする。
+  // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破した場合、
+  // 重損傷（損傷55以上）で燃料が漏れた場合、または損傷35以上と火災50以上が
+  // 重なった場合）。重損傷なら火災がなくても発生源になり、軽損傷だけでは
+  // 海面の重油は燃え広がらない。
   function oilFireSource(state, ship) {
     // 離脱済みの艦は係留位置にいないため発生源にしない（監査2026-12-31）
     if (!ship || !ship.pairId || ship.berth === 'drydock'
@@ -1125,16 +1163,16 @@
         const amount = Math.min(perTurn, cap - (ship.drydockFireDamage || 0));
         if (amount <= 0) {
           fireDamageEvent(state, 'drydock_fire_spread',
-            `乾ドック内で炎上する${drydockSources.map((s) => s.name).join('・')}の火災が、`
-            + '同ドックの艦艇へ移りつつある');
+            `乾ドック内の${drydockSources.map((s) => s.name).join('・')}から、`
+            + '同ドックの艦艇へ火災が移りつつある');
           continue;
         }
         ship.drydockFireDamage = (ship.drydockFireDamage || 0) + amount;
         applyShipDamage(ship, amount, 'fire');
         raiseEventFire(ship, 10, 80);
         fireDamageEvent(state, 'drydock_fire_spread',
-          `乾ドック内で炎上する${drydockSources.map((s) => s.name).join('・')}の火災が、`
-          + '同ドックの艦艇へ移りつつある');
+          `乾ドック内の${drydockSources.map((s) => s.name).join('・')}から、`
+          + '同ドックの艦艇へ火災が移りつつある');
       }
     }
   }
@@ -1178,10 +1216,14 @@
     const targetId = o.targetId || unit.targetId;
     const found = targetOf(state, targetId);
     if (!found) return { ok: false, reason: '目標が見つかりません' };
-    if (found.kind === 'mooring' && ['sunk', 'capsized', 'disabled', 'escaped'].includes(found.target.status)) {
+    // 現在目標のまま攻撃時刻だけを変える場合は、目標が戦闘不能・使用不能でも
+    // 許可する（攻撃時点の振り替えで近くの艦を狙う前提。目標を変える場合は
+    // 従来どおり拒否し、掃射中も従来どおり。2026-12-31全体再監査）
+    const sameTargetTimeOnly = !midStrafe && targetId === unit.targetId;
+    if (!sameTargetTimeOnly && found.kind === 'mooring' && ['sunk', 'capsized', 'disabled', 'escaped'].includes(found.target.status)) {
       return { ok: false, reason: 'その艦艇は既に戦闘不能・離脱済みです' };
     }
-    if (found.kind === 'facility' && found.target.status === 'disabled') {
+    if (!sameTargetTimeOnly && found.kind === 'facility' && found.target.status === 'disabled') {
       return { ok: false, reason: 'その施設は既に使用不能です' };
     }
     if (!LOADOUTS[loadout].targetKinds.includes(found.kind)) {
@@ -1208,7 +1250,8 @@
 
   // 第3波の発進決定（史実では南雲長官が実施しなかった選択肢）。
   // 第2波攻撃中（09:10〜09:45）に決め、実施時は帰還機の再武装を経て
-  // 13:00から燃料タンク群・乾ドック・海軍工廠等を攻撃する。対空は戦闘配置完了で、
+  // 13:00に到達し、13:05から燃料タンク群・乾ドック・海軍工廠等を攻撃する。
+  // 対空は戦闘配置完了で、
   // 米戦闘機の介入も強まるため、戦果と損失のトレードオフになる。
   function decideThirdWave(state, launch) {
     if (!state || state.finished) return { ok: false, reason: '作戦は終了しています' };
@@ -1258,7 +1301,7 @@
     state.thirdWaveLaunched = true;
     state.endTurn = WAVE3_END_TURN;
     state.log.push({ type: 'third_wave_launched', clock: state.clock,
-      message: `第3波${created}機の発進を決定。帰還機を再武装し、13:00に燃料タンク群・工廠等を攻撃する` });
+      message: `第3波${created}機の発進を決定。帰還機を再武装し、13:00に到達して13:05から燃料タンク群・工廠等を攻撃する` });
     return { ok: true, launched: true, aircraft: created };
   }
 
@@ -1313,8 +1356,10 @@
 
   function applyShipDamage(ship, amount, kind) {
     if (['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) return;
-    // 乾ドック艦は同ドックの駆逐艦等へ被害が分散し、爆撃効果が薄まる
-    const effective = ship.berth === 'drydock' && kind === 'bomb' ? amount * 0.55 : amount;
+    // 乾ドック艦は同ドックの駆逐艦等へ被害が分散し、爆撃効果が薄まる。
+    // 被弾機の墜落（crash）も爆弾と同様に分散する扱いにする
+    const effective = ship.berth === 'drydock' && (kind === 'bomb' || kind === 'crash')
+      ? amount * 0.55 : amount;
     ship.damage = clamp(ship.damage + effective, 0, 140);
     ship.hp = Math.max(0, ship.maxHp - ship.damage);
     if (kind === 'torpedo') { ship.torpedoHits++; ship.flooding = clamp(ship.flooding + 22, 0, 100); }
@@ -1332,6 +1377,128 @@
     facility.hp = Math.max(0, facility.maxHp - facility.damage);
     facility.status = facility.damage >= facility.maxHp ? 'disabled'
       : facility.damage > 0 ? 'damaged' : 'intact';
+  }
+
+  // 損傷機突入演出A案。攻撃解決で撃墜判定を受けた機だけが対象で、
+  // 撃墜機ごとに判定し、1中隊の攻撃で最大1件・1ランで最大2件。
+  // 機体は既に撃墜判定で失われているため、追加の機数損失・減点は付けない。
+  // 沈没・転覆・使用不能・離脱済みの艦、使用不能の施設、マップ外飛行場
+  // （演出が出せない）へは起きない。文面は観測事実の形にし、
+  // 「特攻」等の語や美化・命令の表現は使わない。
+  // 判定値の正本はシード・中隊・ターン・撃墜機の序数から導く決定的
+  // ハッシュとし、ゲーム乱数列を消費しない（既存の攻撃解決の乱数列と
+  // 既定配分の較正をずらさず、セーブ往復でも同じ判定になる）。
+  // 直接呼び出しで rng を渡した場合はテスト用にそちらを使う。
+  function crashRoll(state, unit, index, targetId) {
+    let h = ((Number.isFinite(state.seed) ? state.seed : 19411207) >>> 0)
+      ^ 0x9e3779b9;
+    const mix = (value) => {
+      h ^= (value >>> 0) + 0x9e3779b9 + ((h << 6) >>> 0) + (h >>> 2);
+      h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
+    };
+    mix(state.turn * 7919);
+    mix(index * 104729 + 17);
+    for (const ch of String(unit.id || '')) mix(ch.charCodeAt(0) * 131);
+    // 目標も入力に含める（再ロードして目標を変え、同じ判定を価値の
+    // 高い目標へ振り向けられない形にする。監査2026-12-31）
+    for (const ch of String(targetId || '')) mix(ch.charCodeAt(0) * 137 + 29);
+    h ^= h >>> 15;
+    h = Math.imul(h, 0x2c1b3c6d) >>> 0;
+    h ^= h >>> 12;
+    return (h >>> 0) / 4294967296;
+  }
+  function resolveCrashAttack(state, unit, found, japaneseLost, rng) {
+    if (!state || state.phase !== 'air' || state.finished || !unit || !found
+      || !(japaneseLost > 0)) return null;
+    if (!state.stats || typeof state.stats !== 'object') state.stats = {};
+    const count = clamp(Math.floor(state.stats.crashAttacks) || 0,
+      0, CRASH_ATTACK.maxPerRun);
+    state.stats.crashAttacks = count;
+    if (count >= CRASH_ATTACK.maxPerRun) return null;
+    // 同一中隊・同一ターンの二重発生と、掃射を繰り返す戦闘機以外での
+    // 同一中隊2件目を防ぐ（直接呼び出しでも被害が二重に入らない形）
+    const prior = (Array.isArray(state.log) ? state.log : [])
+      .filter((e) => e && e.type === 'crash_attack' && e.unitId === unit.id);
+    if (prior.some((e) => e.turn === state.turn)
+      || (unit.role !== 'fighter' && prior.length > 0)) return null;
+    const target = found.target;
+    if (found.kind === 'mooring' && shipDead(target)) return null;
+    if (found.kind === 'facility' && target.status === 'disabled') return null;
+    // マップ外飛行場は軌跡・火球の演出が出せないため対象外
+    // （被害だけ入れて絵が無い形にしない）
+    if (found.kind === 'airfield' && target.offMap) return null;
+    if (!['mooring', 'airfield', 'facility'].includes(found.kind)) return null;
+    const profile = CRASH_ATTACK.aircraft[unit.aircraftKey]
+      || CRASH_ATTACK.aircraft.zero_21;
+    const p = CRASH_ATTACK.baseP * (CRASH_ATTACK.roleFactor[unit.role] ?? 1);
+    let roll = null;
+    let rollIndex = -1;
+    for (let i = 0; i < japaneseLost; i++) {
+      const value = typeof rng === 'function' ? rng() : crashRoll(state, unit, i, target.id);
+      if (Number.isFinite(value) && value < p) { roll = value; rollIndex = i; break; }
+    }
+    if (roll == null) return null;
+    // 判定値の相対位置で被害の幅（駐機破壊1〜2機等）を決定的に選ぶ
+    const fraction = p > 0 ? clamp(roll / p, 0, 0.999999) : 0;
+    let message = '';
+    if (found.kind === 'mooring') {
+      // 甲板火災と局所損傷が中心で、浸水は付けない。大型艦を一撃で
+      // 沈める水準にはしない（戦艦で損傷2.5〜4.5、駆逐艦で7〜13）
+      applyShipDamage(target, profile.shipDamage / target.armor, 'crash');
+      target.fire = clamp(target.fire + profile.shipFire, 0, 100);
+      // 墜落がとどめになって状態が変わった場合だけ結果を添える
+      // （数値は出さない。監査2026-12-31）
+      const shipResult = { sunk: '、艦は沈没した', capsized: '、艦は転覆した',
+        disabled: '、艦は使用不能になった' }[target.status] || '';
+      message = `被弾した${profile.name}1機が${target.name}へ墜落し、甲板で炎上した${shipResult}`;
+    } else if (found.kind === 'airfield') {
+      const dense = target.denseParking === true;
+      const destroyedRange = profile.parkedDestroyed;
+      let destroyed = destroyedRange[0]
+        + (fraction < 0.5 ? destroyedRange[1] - destroyedRange[0] : 0);
+      let damaged = profile.parkedDamaged;
+      if (!dense) {
+        // 密集していない飛行場（ハレイワ・ベローズ派遣隊等）では半分
+        destroyed = Math.max(1, Math.floor(destroyed / 2));
+        damaged = Math.max(1, Math.floor(damaged / 2));
+      }
+      destroyed = Math.min(target.parked, destroyed);
+      target.parked -= destroyed;
+      target.destroyed += destroyed;
+      damaged = Math.min(target.parked, damaged);
+      target.parked -= damaged;
+      target.damagedAircraft += damaged;
+      target.runwayDamage = clamp(target.runwayDamage
+        + CRASH_ATTACK.runwayDamage, 0, 100);
+      message = destroyed > 0 || damaged > 0
+        ? `被弾した${profile.name}1機が${target.name}の駐機列へ墜落し、周囲が炎上した`
+        : `被弾した${profile.name}1機が${target.name}へ墜落し、滑走路付近で炎上した`;
+    } else {
+      const index = unit.aircraftKey === 'val_11' ? 1
+        : unit.aircraftKey === 'kate_12' ? 2 : 0;
+      const table = CRASH_ATTACK.facilityDamage[target.id]
+        || CRASH_ATTACK.facilityDamage.drydock_yard;
+      applyFacilityDamage(target, table[index]);
+      let ignited = false;
+      if (target.id === 'oil_storage' && target.status !== 'disabled') {
+        // 防油堤で区切られたタンク1基の炎上まで。群全体の連鎖にはしない
+        ignited = (typeof rng === 'function' ? rng()
+          : crashRoll(state, unit, 1000 + rollIndex, target.id)) < CRASH_ATTACK.oilIgnitionP;
+        if (ignited) applyFacilityDamage(target, CRASH_ATTACK.oilIgnitionDamage);
+      }
+      const facilityResult = target.status === 'disabled'
+        ? '、施設は使用不能になった' : '';
+      message = ignited
+        ? `被弾した${profile.name}1機が${target.name}へ墜落し、タンク1基が炎上した${facilityResult}`
+        : `被弾した${profile.name}1機が${target.name}へ墜落し、局所的に炎上した${facilityResult}`;
+    }
+    state.stats.crashAttacks = count + 1;
+    const entry = { type: 'crash_attack', turn: state.turn, clock: state.clock,
+      title: '被弾機の墜落', unitId: unit.id, targetId: target.id,
+      targetKind: found.kind, aircraftKey: unit.aircraftKey, message };
+    if (!Array.isArray(state.log)) state.log = [];
+    state.log.push(entry);
+    return entry;
   }
 
   // 1中隊の攻撃解決。rng は [0,1) を返す関数（テストでは決定的に差し替える）。
@@ -1568,6 +1735,11 @@
     state.stats.japaneseLost += result.japaneseLost;
     state.stats.japaneseDamaged += result.japaneseDamaged;
     state.log.push(result);
+    // 損傷機突入演出A案: 撃墜判定を受けた機だけが対象。攻撃結果の
+    // 報告の後に墜落の報告を残す。判定は決定的ハッシュで、ゲーム
+    // 乱数列は消費しない（既存の攻撃解決の較正をずらさない）
+    const crash = resolveCrashAttack(state, unit, found, result.japaneseLost);
+    if (crash) result.crashAttack = true;
     return result;
   }
 
@@ -1835,9 +2007,16 @@
     if (since != null && since >= TIME_RULES.dispersalMinutes) {
       state.airfields.forEach((a) => { a.denseParking = false; });
     }
-    if (since != null && since >= TIME_RULES.fighterScrambleMinutes) {
+    if (since != null) {
       for (const field of state.airfields) {
-        if (field.fighters > 0 && field.scrambled === 0 && field.runwayDamage < 70) {
+        // ハレイワの派遣隊は発進準備が早く、警報+20分で発進する
+        // （史実分岐では警報07:55→第7ターン08:15〜08:20に発進し、
+        // 代表時刻08:15頃のイベントと一致する。他飛行場は警報+30分のまま。
+        // 2026-12-31全体再監査）
+        const scrambleMinutes = field.id === 'haleiwa'
+          ? TIME_RULES.haleiwaScrambleMinutes : TIME_RULES.fighterScrambleMinutes;
+        if (since >= scrambleMinutes
+          && field.fighters > 0 && field.scrambled === 0 && field.runwayDamage < 70) {
           // 史実は少数（8〜14名級）だけが介入できた。飛行場ごとに上限を置く。
           const cap = field.id === 'wheeler' ? 8 : field.id === 'haleiwa' ? 4
             : field.id === 'bellows' ? 2 : 4;
@@ -2078,6 +2257,20 @@
         logIndex: log.indexOf(e)
       });
     }
+    // 損傷機の墜落（最大2件）も作戦の記録へ同じ文面で収録する。
+    // 観測事実の文面だけを受け付け、改竄文面は出さない
+    let crashCount = 0;
+    for (const e of log) {
+      if (!e || e.type !== 'crash_attack' || crashCount >= CRASH_ATTACK.maxPerRun
+        || typeof e.message !== 'string' || e.message.length > 240
+        || !/^被弾した(零戦|九九式艦爆|九七式艦攻)1機が.+?(へ墜落し、甲板で炎上した(、艦は(沈没|転覆)した|、艦は使用不能になった)?|の駐機列へ墜落し、周囲が炎上した|へ墜落し、滑走路付近で炎上した|へ墜落し、(タンク1基|局所的に)炎上した(、施設は使用不能になった)?)$/.test(e.message)) continue;
+      crashCount++;
+      entries.push({
+        eventId: 'crash_attack', clock: validClock(e.clock) ? e.clock : '',
+        title: '被弾機の墜落', message: e.message,
+        logIndex: log.indexOf(e)
+      });
+    }
     // 同一代表時刻内はログ出現順（実発火順）で安定させる
     return entries
       .map((entry, index) => ({ entry, index }))
@@ -2265,12 +2458,16 @@
       // ターンだけで先行記録にしない（発火抑制防止）
       const haleiwaRaw = (state.airfields || []).find((a) => a && a.id === 'haleiwa');
       const conditionalEvidence = {
-        haleiwa_scramble: state.turn >= 7 && Boolean(haleiwaRaw)
+        // ハレイワ発進イベントは第7ターンの解決中（発進直後）に発火するため、
+        // 第7ターン開始時点のセーブでは発進済みでも未発火として扱い、
+        // 本文・バナーが出るようにする（到着イベントと同種の条件）
+        haleiwa_scramble: state.turn > 7 && Boolean(haleiwaRaw)
           && Number.isFinite(haleiwaRaw.scrambled) && haleiwaRaw.scrambled > 0,
         monaghan_ram: Boolean(state.events && state.events.monaghan_ram)
           && state.turn >= MONAGHAN_TURN
           && (state.midgets || []).some((m) => m && m.status === 'sunk'
-            && Number.isFinite(m.lat) && m.lat >= 21.345),
+            && m.enteredHarbor === true
+            && Number.isFinite(m.lat) && m.lat >= 21.315),
         sakamaki_capture: state.finished === true
           && (state.midgets || []).some((m) => m && m.mother === '伊24'
             && m.status === 'stranded' && !m.jumpStranded)
@@ -2402,6 +2599,7 @@
         state.events = normalized;
       }
       state.reportScore = clamp(state.reportScore, 0, 999);
+      if (!Number.isFinite(state.seed)) state.seed = 19411207;
       state.rngState = (Number.isFinite(state.rngState) ? state.rngState : state.seed) >>> 0;
       state.alertTurn = state.alertTurn == null ? null
         : clamp(Math.floor(state.alertTurn), -6, state.endTurn);
@@ -2412,7 +2610,8 @@
       state.preAlertMinute = Number.isFinite(state.preAlertMinute) ? state.preAlertMinute : null;
       if (!state.stats || typeof state.stats !== 'object') state.stats = {};
       const statsCaps = { torpedoLaunched: 50, torpedoHits: 50, bombHits: 400,
-        japaneseLost: 350, japaneseDamaged: 350, midgetDetected: 99,
+        japaneseLost: 350, japaneseDamaged: 350,
+        crashAttacks: CRASH_ATTACK.maxPerRun, midgetDetected: 99,
         midgetSunk: 5, midgetEntered: 5, midgetTorpedoLaunched: 10,
         midgetTorpedoHits: 10 };
       for (const key of Object.keys(template.stats)) {
@@ -2453,13 +2652,100 @@
           return true;
         });
       }
+      // 損傷機の墜落ログを正規化する（最大2件・観測事実の文面・実在する
+      // 中隊と目標・機種の整合）。発生件数はログ件数と突き合わせ、
+      // セーブ往復で上限を超えて再発火しない形にする
+      {
+        const unitById = new Map(state.units.map((u) => [u.id, u]));
+        const targetKindById = new Map([
+          ...template.ships.map((x) => [x.id, 'mooring']),
+          ...template.airfields.filter((x) => !x.offMap)
+            .map((x) => [x.id, 'airfield']),
+          ...template.facilities.map((x) => [x.id, 'facility'])
+        ]);
+        const targetNameById = new Map([...template.ships,
+          ...template.airfields, ...template.facilities]
+          .map((x) => [x.id, x.name]));
+        const templateUnitById = new Map(template.units.map((u) => [u.id, u]));
+        let crashSeen = 0;
+        const crashKeys = new Set();
+        state.log = state.log.filter((e) => {
+          if (e.type !== 'crash_attack') return true;
+          const unit = unitById.get(e.unitId);
+          // 機種は役割から決まる正本で判定する（改竄された aircraftKey を
+          // そのまま信じない。艦爆中隊が零戦の形になる等の不整合防止）
+          const templateUnit = templateUnitById.get(e.unitId) || unit || {};
+          const role = templateUnit.role;
+          const expectedKey = role === 'fighter' ? 'zero_21'
+            : role === 'dive' ? 'val_11'
+              : ['torpedo', 'level'].includes(role) ? 'kate_12' : null;
+          const profile = expectedKey && CRASH_ATTACK.aircraft[expectedKey];
+          // 文面は生成可能な定型文の完全一致だけを受け付ける（後半へ
+          // 任意文面を差し込む改竄を落とす。監査2026-12-31）
+          const targetName = targetNameById.get(e.targetId);
+          const head = profile && targetName
+            ? `被弾した${profile.name}1機が${targetName}` : '';
+          const suffixes = e.targetKind === 'mooring'
+            ? ['へ墜落し、甲板で炎上した', 'へ墜落し、甲板で炎上した、艦は沈没した',
+              'へ墜落し、甲板で炎上した、艦は転覆した',
+              'へ墜落し、甲板で炎上した、艦は使用不能になった']
+            : e.targetKind === 'airfield'
+              ? ['の駐機列へ墜落し、周囲が炎上した',
+                'へ墜落し、滑走路付近で炎上した']
+              : e.targetKind === 'facility'
+                ? ['へ墜落し、局所的に炎上した',
+                  'へ墜落し、局所的に炎上した、施設は使用不能になった',
+                  ...(e.targetId === 'oil_storage'
+                    ? ['へ墜落し、タンク1基が炎上した',
+                      'へ墜落し、タンク1基が炎上した、施設は使用不能になった']
+                    : [])]
+                : [];
+          const messageOk = Boolean(head)
+            && suffixes.some((s) => e.message === head + s);
+          // 兵装で狙えない対象種別（雷撃隊・第1波水平爆撃隊の飛行場等）と
+          // 同一事象の重複は落とす
+          const loadout = LOADOUTS[fixedLoadoutFor(templateUnit.wave, role)];
+          const templateShip = template.ships.find((x) => x.id === e.targetId);
+          const kindOk = Boolean(loadout)
+            && loadout.targetKinds.includes(e.targetKind)
+            && (fixedLoadoutFor(templateUnit.wave, role) !== 'torpedo'
+              || Boolean(templateShip && templateShip.torpedoReachable))
+            // 第3波中隊は艦爆・水平・戦闘機だけ（改竄した雷撃隊等を落とす）
+            && (templateUnit.wave !== 3
+              || ['dive', 'level', 'fighter'].includes(role));
+          const turn = clamp(Math.floor(e.turn) || 1, 1, state.endTurn);
+          // 現在ターンより未来・攻撃可能時期の外の墜落は落とす
+          const [winStart, winEnd] = attackWindow(templateUnit.wave);
+          const turnOk = turn <= state.turn && turn >= winStart && turn <= winEnd;
+          const dupKey = `${e.unitId}|${turn}`;
+          const unitKey = `unit|${e.unitId}`;
+          if (!unit || !profile || crashSeen >= CRASH_ATTACK.maxPerRun
+            || targetKindById.get(e.targetId) !== e.targetKind
+            || e.aircraftKey !== expectedKey || !messageOk || !kindOk || !turnOk
+            || crashKeys.has(dupKey)
+            || (role !== 'fighter' && crashKeys.has(unitKey))) {
+            return false;
+          }
+          crashSeen++;
+          crashKeys.add(dupKey);
+          crashKeys.add(unitKey);
+          e.title = '被弾機の墜落';
+          e.turn = turn;
+          // 時刻はターンから再導出する（任意時刻で演出を再表示させない）
+          e.clock = clockForTurn(turn);
+          return true;
+        });
+        state.stats.crashAttacks = clamp(
+          Math.max(state.stats.crashAttacks || 0, crashSeen),
+          0, CRASH_ATTACK.maxPerRun);
+      }
       // 信号・被害イベントのログは上限切り捨てから守る（改竄重複で
       // 本物が押し出されるのを防ぐ）
       if (state.log.length > 300) {
         const eventLogs = state.log.filter((e) => e.type === 'signal_event'
-          || e.type === 'damage_event');
+          || e.type === 'damage_event' || e.type === 'crash_attack');
         const others = state.log.filter((e) => e.type !== 'signal_event'
-          && e.type !== 'damage_event');
+          && e.type !== 'damage_event' && e.type !== 'crash_attack');
         const kept = new Set([...eventLogs,
           ...others.slice(-Math.max(0, 300 - eventLogs.length))]);
         state.log = state.log.filter((e) => kept.has(e));
@@ -2481,13 +2767,13 @@
           sbd_arrival_main: ['エンタープライズから発進したSBD偵察機'],
           sbd_arrival_late: ['エンタープライズから発進したSBD偵察機'],
           haleiwa_scramble: ['ハレイワ飛行場から'],
-          monaghan_ram: ['湾内深く侵入していた'],
+          monaghan_ram: ['真珠湾内へ侵入していた'],
           sakamaki_capture: ['座礁した甲標的の乗員'],
           arizona_magazine: ['徹甲爆弾がアリゾナ'],
           shaw_explosion: ['浮きドック内の駆逐艦ショー'],
           oklahoma_capsize: ['オクラホマは魚雷'],
           utah_capsize: ['ユタは魚雷'],
-          drydock_fire_spread: ['乾ドック内で炎上する'],
+          drydock_fire_spread: ['乾ドック内の'],
           neosho_fire: ['給油艦ネオショーは航空機ガソリンを荷揚げした直後'],
           neosho_departure: ['給油艦ネオショーは火災の危険を避け']
         };
@@ -2532,8 +2818,13 @@
               ward_warning: state.warningBranch === 'ward'
                 && state.warningTriggered
                 && (state.phase === 'air' || state.prologueTurn >= 15),
-              midget_alert: state.warningTriggered
-                && state.warningBranch === 'historical',
+              // 甲標的発覚警報は addMidgetReport が preAlertMinute を立て、
+              // 報告蓄積（reportScore10以上）を伴う場合だけ実績として残す
+              // （warningTriggered はウォード・オパナ分岐専用のため、
+              // 史実分岐の甲標的警報ログが往復で消えていた。警報実績の
+              // ない改竄ログは落とす。2026-12-31全体再監査）
+              midget_alert: Number.isFinite(state.preAlertMinute)
+                && state.reportScore >= 10,
               third_wave_launched: Boolean(state.thirdWaveLaunched),
               third_wave_declined: Boolean(state.thirdWaveDecided)
                 && !state.thirdWaveLaunched,
@@ -2680,18 +2971,38 @@
           ship.hp = Math.max(0, ship.maxHp - ship.damage);
         }
       }
+      const templateAirfieldById = new Map(template.airfields.map((a) => [a.id, a]));
       for (const field of state.airfields) {
+        // 名称・座標・マップ外判定は正本へ戻す（改竄でマップ外飛行場へ
+        // 墜落演出を発生させたり任意名称を出したりしない。監査2026-12-31）
+        const tf = templateAirfieldById.get(field.id);
+        if (tf) {
+          field.name = tf.name; field.service = tf.service;
+          field.lat = tf.lat; field.lon = tf.lon; field.offMap = tf.offMap;
+        }
         field.parked = clamp(Math.floor(field.parked), 0, 999);
         field.destroyed = clamp(Math.floor(field.destroyed), 0, 999);
         field.damagedAircraft = clamp(Math.floor(field.damagedAircraft), 0, 999);
         field.runwayDamage = clamp(field.runwayDamage, 0, 100);
         field.scrambled = clamp(Math.floor(field.scrambled), 0, 99);
-        // 改竄セーブで初期駐機数が欠けると状態反映が無傷側へ倒れるため補う
+        // 初期駐機数は正本値で上限を切る（ヒッカムだけB-17着陸分+12まで）
+        const initialCap = tf ? tf.initialParked + (field.id === 'hickam' ? 12 : 0)
+          : 999;
         if (!Number.isFinite(field.initialParked) || field.initialParked <= 0) {
-          field.initialParked = (US_AIRFIELD_FORCES[field.id] || {}).parked
-            || (field.parked + field.destroyed + field.damagedAircraft + field.scrambled);
+          field.initialParked = tf ? tf.initialParked
+            : (field.parked + field.destroyed + field.damagedAircraft + field.scrambled);
         }
-        field.denseParking = field.denseParking === true;
+        field.initialParked = clamp(Math.floor(field.initialParked),
+          tf ? tf.initialParked : 0, initialCap);
+        // 密集駐機は局面から再導出する（警報20分後の分散・第3波進入で解消。
+        // ライブ側は警報20分後のターンの攻撃解決後に解くため、そのターン
+        // 開始時点（sinceAlert===20）のセーブでは密集のまま、次ターン開始
+        // 時点（25分）で解けている形に合わせる。改竄で早期に半減させたり
+        // 分散後に密集へ戻したりしない）
+        const sinceAlert = minutesSinceAlert(state);
+        field.denseParking = Boolean(tf && tf.denseParking)
+          && !(sinceAlert != null && sinceAlert > TIME_RULES.dispersalMinutes)
+          && !(state.thirdWaveLaunched && state.turn >= WAVE3_ENTRY_TURN);
         // 駐機・撃破・損傷・発進の合計が初期駐機数を超えないよう寄せる
         field.destroyed = Math.min(field.destroyed, field.initialParked);
         field.damagedAircraft = Math.min(field.damagedAircraft,
@@ -2760,6 +3071,7 @@
         units: state.units.length,
         aircraft: state.units.reduce((s, u) => s + u.initialAircraft, 0),
         lost: state.stats.japaneseLost, damaged: state.stats.japaneseDamaged,
+        crashAttacks: state.stats.crashAttacks || 0,
         returned: state.units.filter((u) => u.status === 'returned')
           .reduce((s, u) => s + u.aircraft, 0)
       },
@@ -2801,6 +3113,7 @@
     congestionEffect, plannedCongestion, attackWindow,
     RETARGET_MAX_DISTANCE_NM, RETARGET_CANDIDATES, retargetCandidates,
     STRAFE_MAX_PASSES, STRAFE_PASS_EFFECT, STRAFE_PASS_LOSS, strafePassesOf,
+    CRASH_ATTACK, resolveCrashAttack,
     splitSquadrons, createState, issueOrder, issueMidgetOrder, orderSortie, decideThirdWave, resolveAttack,
     advanceTurn, readiness, minutesSinceAlert, summary, judge, JUDGE_THRESHOLDS, validateState,
     thirdWaveBriefing, eventTimeline

@@ -155,7 +155,11 @@
     if (state.phase === 'midget') {
       return `甲標的 ${state.clock} 序盤${state.prologueTurn}/${phs().MIDGET_TURNS}T`;
     }
-    const wave3 = state.thirdWaveLaunched && state.turn >= phs().WAVE3_ENTRY_TURN ? '第3波攻撃 ' : '航空攻撃 ';
+    // 第3波は第28ターン13:00に到達し、攻撃は13:05（第29ターン）から
+    const wave3 = state.thirdWaveLaunched && state.turn > phs().WAVE3_ENTRY_TURN
+      ? '第3波攻撃 '
+      : state.thirdWaveLaunched && state.turn === phs().WAVE3_ENTRY_TURN
+        ? '第3波到達 ' : '航空攻撃 ';
     return `${wave3}${state.clock} 第${state.turn}/${state.endTurn || phs().FULL_TURNS}T`;
   }
 
@@ -368,7 +372,7 @@
         + 'を過ぎました。第3波は実施しません。');
     }
     if (crossed(phs().WAVE3_ENTRY_TURN)) {
-      msgs.push('第3波の攻撃が始まりました'
+      msgs.push('第3波が13:00に到達しました。13:05から攻撃が始まります'
         + `（第${phs().WAVE3_ENTRY_TURN}ターン ${phs().clockForTurn(phs().WAVE3_ENTRY_TURN)}〜`
         + `${phs().clockForTurn(phs().WAVE3_ENTRY_TURN + 1)}）。`);
     }
@@ -468,6 +472,7 @@
       <div class="ph-body">
         <div class="ph-map-wrap">
           <canvas id="ph-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
+          <div id="ph-safe-area-probe" class="ph-safe-area-probe" aria-hidden="true"></div>
           <div id="ph-event-banner" class="ph-event-banner" role="status" style="display:none;"></div>
           <div class="ph-zoom-row">
             <span id="ph-zoom-scale" title="現在の表示倍率" style="height:30px;line-height:30px;padding:0 6px;border-radius:5px;background:rgba(11,29,48,0.9);color:#a8c7e4;border:1px solid #2b5b84;font-size:11px;white-space:nowrap;">1.00倍</span>
@@ -582,6 +587,14 @@
     });
   }
 
+  // 施設・飛行場の描画矩形内を正確に押したか（距離0）。艦候補や中隊
+  // マーカーに中心クリックを奪わせないための判定（監査2026-12-31）
+  function exactGroundHit(x, y, w, h) {
+    const hit = phm().featureAtPixel(x, y, w, h, view, 0,
+      { showMoorings: false });
+    return hit && ['airfield', 'facility'].includes(hit.anchorKind)
+      && hit.distancePx <= 0 ? hit : null;
+  }
   function onMapClick(x, y, w, h) {
     if (!state) return;
     // 待機集約チップを押すとその波の待機中隊を順に選ぶ
@@ -613,7 +626,11 @@
       const ambiguous = nearShips.length > 1
         && nearShips[1].d - nearShips[0].d < 4;
       if (ambiguous && view.scale < 6) {
-        openCandidates(nearShips.slice(0, 8).map((e) => e.ship.id));
+        // 施設・飛行場の描画矩形内なら候補に地物も含める
+        const ground = exactGroundHit(x, y, w, h);
+        const ids = nearShips.slice(0, 8).map((e) => e.ship.id);
+        if (ground && !ids.includes(ground.id)) ids.push(ground.id);
+        openCandidates(ids);
         return;
       }
       inspectTarget(nearShips[0].ship.id);
@@ -635,6 +652,13 @@
         ...(state.facilities || [])].map((t) => t.id));
       if (!targetIds.has(labelHit.id)) return;
       inspectTarget(labelHit.id);
+      return;
+    }
+    // 施設・飛行場の描画矩形内を正確に押した場合は、中隊マーカーより
+    // 地物を優先する（艦中心近傍・ラベルの判定は上で済ませてある）
+    const groundHit = exactGroundHit(x, y, w, h);
+    if (groundHit) {
+      inspectTarget(groundHit.id);
       return;
     }
     // 部隊マーカーを優先して拾う（進入・帰還中の中隊と甲標的）
@@ -671,7 +695,9 @@
     }
     const hit = phm().featureAtPixel(x, y, w, h, view, 20,
       { departedShipIds: state.ships.filter((s) => s.status === 'escaped')
-        .map((s) => s.id) });
+        .map((s) => s.id),
+        shipStates: Object.fromEntries((state.ships || [])
+          .map((ship) => [ship.id, phm().coarseShipState(ship)])) });
     if (hit && hit.anchorKind === 'mooring') {
       // 艦が密集する場所では候補一覧から選ばせ、誤った艦への命令を防ぐ
       // 最近傍が明確（中心近傍で次点と離れている）なら候補一覧を出さない
@@ -698,7 +724,7 @@
     targetCandidates = ids;
     inspectedTargetId = null;
     selectedTargetId = null;
-    notice = '艦が密集しています。目標艦を候補から選んでください（選ぶとそのまま目標になります。「戦艦列へ拡大」も使えます）。';
+    notice = '目標が密集しています。候補から選んでください（選ぶとそのまま目標になります。「戦艦列へ拡大」も使えます）。';
     render();
     const aside = $('ph-aside');
     if (aside) aside.scrollTop = 0;
@@ -719,6 +745,30 @@
     selectedTargetId = unit ? unit.targetId : null;
     render();
   }
+  // 飛行場掃射中（attacking・掃射1〜2回・弾薬未使用）の中隊は、進入後でも
+  // 目標変更を受け付ける（エンジン issueOrder の midStrafe と同じ条件。
+  // 変更期限も掃射中は適用されない。監査2026-12-31）
+  function isMidStrafe(unit) {
+    if (!unit || unit.status !== 'attacking' || unit.role !== 'fighter'
+      || unit.ordnanceUsed) return false;
+    const passes = Math.max(0, Math.min(phs().STRAFE_MAX_PASSES,
+      Math.floor(unit.strafePasses) || 0));
+    return passes >= 1 && passes < phs().STRAFE_MAX_PASSES;
+  }
+  function canChangeOrder(unit) {
+    return Boolean(unit) && !state.finished
+      && ((unit.status === 'reserve'
+        && state.turn <= orderDeadlineTurn(unit.wave)) || isMidStrafe(unit));
+  }
+  // 掃射中の次回解決ターン。エンジンは攻撃ウィンドウ上限へ丸めるため、
+  // 最終ターンに掃射が始まった場合は表示・混雑プレビューも上限ターンに
+  // 合わせる（現在ターンをそのまま出すと実解決とずれる。監査2026-12-31）
+  function nextStrafeTurn(unit) {
+    const [winStart, winEnd] = phs().attackWindow(unit.wave);
+    return Math.max(winStart, Math.min(winEnd, state.turn));
+  }
+  const previewAttackTurn = (unit) => (isMidStrafe(unit)
+    ? nextStrafeTurn(unit) : unit.attackTurn);
   // 確認パネルの事前判定。エンジン（issueOrder）と同じ条件で、
   // 押しても必ず拒否される組み合わせでは確定ボタンを出さない（監査2026-12-30）。
   function inspectedTargetBlockReason(unit, targetId) {
@@ -776,8 +826,8 @@
     const targetId = inspectedTargetId;
     if (!targetId) return;
     const unit = state.units.find((u) => u.id === selectedUnitId);
-    if (!unit || unit.status !== 'reserve') {
-      notice = '命令を変更できる中隊が選ばれていません。待機中の中隊を選んでください。';
+    if (!canChangeOrder(unit)) {
+      notice = '命令を変更できる中隊が選ばれていません。待機中、または飛行場掃射中（掃射1〜2回実施後）の中隊を選んでください。';
       render();
       return;
     }
@@ -827,22 +877,28 @@
   function inspectedTargetHtml() {
     if (!inspectedTargetId) return '';
     const unit = state.units.find((u) => u.id === selectedUnitId);
-    const orderable = Boolean(unit) && !state.finished && unit.status === 'reserve'
-      && state.turn <= orderDeadlineTurn(unit.wave);
+    const orderable = canChangeOrder(unit);
     const already = Boolean(unit) && unit.targetId === inspectedTargetId;
+    // 確定前に混雑プレビューも出す（中隊詳細と同じ計算・文面。監査2026-12-31）。
+    // 現在目標が戦闘不能な場合は振り替え案内になるため、現在の目標でも出す
+    const preview = orderable
+      && (already || !inspectedTargetBlockReason(unit, inspectedTargetId))
+      ? `<div style="color:#ffd166;margin-top:3px;">${esc(congestionPreviewText(unit, inspectedTargetId, previewAttackTurn(unit)))}</div>`
+      : '';
     let action;
     if (already) {
-      action = `<div style="color:#a8c7e4;margin-top:4px;">選択中の中隊（第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}）の現在の目標です。</div>`;
+      action = `<div style="color:#a8c7e4;margin-top:4px;">選択中の中隊（第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}）の現在の目標です。</div>${preview}`;
     } else if (orderable && inspectedTargetBlockReason(unit, inspectedTargetId)) {
       action = `<div style="color:#a8c7e4;margin-top:4px;">選択中: 第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}（現在の目標: ${esc(targetName(unit.targetId))}）</div>
         <div style="color:#fca5a5;margin-top:4px;">${esc(inspectedTargetBlockReason(unit, inspectedTargetId))}</div>`;
     } else if (orderable) {
       action = `<div style="color:#a8c7e4;margin-top:4px;">選択中: 第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}（現在の目標: ${esc(targetName(unit.targetId))}）</div>
+        ${preview}
         <button type="button" id="ph-inspect-confirm" style="display:block;width:100%;margin-top:5px;padding:7px;border-radius:5px;background:#b45309;color:#fff;border:1px solid #f59e0b;cursor:pointer;font-weight:bold;">この目標にする</button>`;
     } else {
       action = `<div style="color:#a8c7e4;margin-top:4px;">${state.finished
         ? '作戦は終了しています。'
-        : '選択中の中隊は命令を変更できません（進入済み、または変更期限を過ぎています）。待機中の中隊を選ぶと目標に指定できます。'}</div>`;
+        : '選択中の中隊は命令を変更できません（進入済み、または変更期限を過ぎています）。待機中、または飛行場掃射中（掃射1〜2回実施後）の中隊を選ぶと目標に指定できます。'}</div>`;
     }
     return `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1034,9 +1090,34 @@
     }
     const labels = phm().layoutLabels(w, h, view,
       { selectedId: selectedTargetId, labelObstacles,
+        safeInsets: safeAreaInsets(),
         shipStates: Object.fromEntries((state.ships || [])
           .map((ship) => [ship.id, phm().coarseShipState(ship)])) });
     return { chips, selectedChip, labelObstacles, labels };
+  }
+
+  // セーフエリア（左・右・下）をprobe要素の計算済みpaddingから読み取り、
+  // Canvas内部描画（drawMapのopts.safeInsets）へ渡す。回転・全画面切替で
+  // 画面寸法が変わったら読み直す（監査2026-12-31）
+  let safeInsetsCache = null;
+  function safeAreaInsets() {
+    const key = `${global.innerWidth || 0}x${global.innerHeight || 0}`;
+    if (safeInsetsCache && safeInsetsCache.key === key) {
+      return safeInsetsCache.value;
+    }
+    let value = { left: 0, right: 0, bottom: 0 };
+    const probe = $('ph-safe-area-probe');
+    if (probe && global.getComputedStyle) {
+      const cs = global.getComputedStyle(probe);
+      const num = (v) => {
+        const n = parseFloat(v);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      };
+      value = { left: num(cs.paddingLeft), right: num(cs.paddingRight),
+        bottom: num(cs.paddingBottom) };
+    }
+    safeInsetsCache = { key, value };
+    return value;
   }
 
   function draw() {
@@ -1088,6 +1169,7 @@
     });
     phm().drawMap(ctx, w, h, {
       view, selectedId: selectedTargetId, labelObstacles, placedLabels: labels,
+      safeInsets: safeAreaInsets(),
       atmosphere: { minute, aaLevel },
       // 火災ビジュアル改善: 油火災の有無（戦況報告で既に知らされる
       // 粗い0/1）と、大爆発ターンだけの火球（イベント記録のclockと
@@ -1096,6 +1178,23 @@
         .map((ship) => [ship.id, { ...phm().coarseShipState(ship),
           oilFire: phs().oilFireActive(state, ship) ? 1 : 0 }])),
       explosions: phm().coarseExplosionStates(state.events, minute),
+      // 損傷機の墜落は発火ターンだけ軌跡と火球を出す（大爆発と同じく
+      // ログ時刻と現在時刻の差0〜5分で判定。粗い情報だけを渡す）。
+      // 節目進行やバナー待ち行列で見逃さないよう、その墜落のバナーが
+      // 表示中（未読先頭）の間も出す（監査2026-12-31）
+      crashAttacks: (state.log || [])
+        .filter((e) => e.type === 'crash_attack')
+        .map((e) => {
+          const m = /^(\d{2}):(\d{2})$/.exec(e.clock || '');
+          const elapsed = m ? minute - (Number(m[1]) * 60 + Number(m[2])) : -1;
+          const target = [...state.ships, ...state.airfields,
+            ...(state.facilities || [])].find((t) => t.id === e.targetId);
+          return ((elapsed >= 0 && elapsed <= 5) || e === nextBannerEntry())
+            && target
+            ? { lat: target.lat, lon: target.lon, aircraftKey: e.aircraftKey }
+            : null;
+        })
+        .filter(Boolean),
       airfieldStates: Object.fromEntries((state.airfields || [])
         .map((a) => [a.id, phm().coarseAirfieldState(a)])),
       facilityStates: Object.fromEntries((state.facilities || [])
@@ -1306,12 +1405,8 @@
   function unitDetailHtml(unit) {
     if (!unit) return '<div style="color:#a8c7e4;">中隊を選ぶと目標・攻撃時刻を指定できます（兵装は史実配分で固定）。地図上の艦艇・飛行場を押すと目標の確認が開き、「この目標にする」で指定できます。</div>';
     // 飛行場掃射中（1〜2回実施後）の中隊は中止・目標変更ができる
-    const midStrafe = !state.finished && unit.status === 'attacking'
-      && unit.role === 'fighter' && !unit.ordnanceUsed
-      && (unit.strafePasses || 0) >= 1
-      && (unit.strafePasses || 0) < phs().STRAFE_MAX_PASSES;
-    const orderable = !state.finished && ((unit.status === 'reserve'
-      && state.turn <= orderDeadlineTurn(unit.wave)) || midStrafe);
+    const midStrafe = !state.finished && isMidStrafe(unit);
+    const orderable = canChangeOrder(unit);
     const loadout = phs().LOADOUTS[unit.loadout];
     const deadShip = (ship) => ['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status);
     // 項目7: 75件を分類し粗い状態を併記。戦闘不能・離脱済みは末尾で
@@ -1364,22 +1459,25 @@
     ].join('');
     const [winStart, winEnd] = phs().attackWindow(unit.wave);
     const turnOpts = [];
-    // 掃射中は次の解決ターン固定（連続ターン。監査2026-12-31）
-    for (let t = midStrafe ? state.turn : winStart;
-      t <= (midStrafe ? state.turn : winEnd); t++) {
-      turnOpts.push(`<option value="${t}"${t === unit.attackTurn ? ' selected' : ''}>${phs().clockForTurn(t)}（第${t}ターン）</option>`);
+    // 掃射中は次の解決ターン固定（連続ターン）。ウィンドウ最終ターンに
+    // 掃射が始まった場合はエンジンが上限ターンへ丸めるため、表示も
+    // 上限ターンに合わせる（現在ターンのままだと実解決とずれる）
+    const strafeTurn = midStrafe ? nextStrafeTurn(unit) : null;
+    for (let t = midStrafe ? strafeTurn : winStart;
+      t <= (midStrafe ? strafeTurn : winEnd); t++) {
+      turnOpts.push(`<option value="${t}"${midStrafe || t === unit.attackTurn ? ' selected' : ''}>${phs().clockForTurn(t)}（第${t}ターン）</option>`);
     }
     return `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#1c1206;">
       <div><b>第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}</b> ${unit.aircraft}/${unit.initialAircraft}機
       （小隊 ${unit.flights.join('+')}） ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
-      <div style="color:#a8c7e4;">現在目標: ${esc(targetName(unit.targetId))} ｜ 兵装: ${esc(loadout.name)}（史実配分で固定） ｜ 攻撃 ${phs().clockForTurn(unit.attackTurn)}${unit.role === 'fighter' && (unit.strafePasses || 0) > 0 ? ` ｜ 機銃掃射 ${unit.strafePasses}/${phs().STRAFE_MAX_PASSES}回実施済み` : ''}</div>
+      <div style="color:#a8c7e4;">現在目標: ${esc(targetName(unit.targetId))} ｜ 兵装: ${esc(loadout.name)}（史実配分で固定） ｜ ${midStrafe ? `次の掃射 ${phs().clockForTurn(strafeTurn)}` : `攻撃 ${phs().clockForTurn(unit.attackTurn)}`}${unit.role === 'fighter' && (unit.strafePasses || 0) > 0 ? ` ｜ 機銃掃射 ${unit.strafePasses}/${phs().STRAFE_MAX_PASSES}回実施済み` : ''}</div>
       ${orderable ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;">
         <label style="grid-column:1 / -1;">目標<select id="ph-order-target" style="width:100%;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select></label>
         <label>${midStrafe ? '次の掃射時刻' : '攻撃時刻'}<select id="ph-order-turn" style="width:100%;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${turnOpts.join('')}</select></label>
         <button type="button" id="ph-order-apply" style="align-self:end;min-height:36px;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;">命令を確定</button>
         ${midStrafe ? '<button type="button" id="ph-order-abort" style="grid-column:1 / -1;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:5px;padding:6px;cursor:pointer;">掃射を中止して帰還</button>' : ''}
       </div>
-      <div id="ph-order-congestion" style="color:#ffd166;margin-top:3px;">${esc(congestionPreviewText(unit, unit.targetId, unit.attackTurn))}</div>
+      <div id="ph-order-congestion" style="color:#ffd166;margin-top:3px;">${esc(congestionPreviewText(unit, unit.targetId, previewAttackTurn(unit)))}</div>
       <div style="color:#a8c7e4;margin-top:3px;">${midStrafe
         ? `飛行場掃射は最大${phs().STRAFE_MAX_PASSES}回まで続きます。回を追うごとに効果は下がり、対空砲火と迎撃で損失は増えます。目標を変えても掃射回数は戻りません（飛行場以外へ変えるとその1回で終了）。`
         : `変更期限: ${orderDeadlineLabel(unit.wave)}。兵装は史実配分で固定のため転換できません。同じ時刻・同じ目標への集中は混雑で効果が下がります。制空隊が飛行場を狙うと機銃掃射を最大${phs().STRAFE_MAX_PASSES}回繰り返します。`}</div>`
@@ -1552,9 +1650,11 @@
     if (state.thirdWaveLaunched) {
       const aircraft = state.units.filter((u) => u.wave === 3)
         .reduce((sum, u) => sum + u.initialAircraft, 0);
-      const body = state.turn >= phs().WAVE3_ENTRY_TURN
-        ? `<b>第3波${aircraft}機</b>が13:00から攻撃中です。目標・攻撃時刻の変更期限は過ぎています。`
-        : `<b>第3波${aircraft}機</b>を13:00に発進予定。目標・攻撃時刻の変更は${orderDeadlineLabel(3)}です。`;
+      const body = state.turn > phs().WAVE3_ENTRY_TURN
+        ? `<b>第3波${aircraft}機</b>が13:05から攻撃中です。目標・攻撃時刻の変更期限は過ぎています。`
+        : state.turn === phs().WAVE3_ENTRY_TURN
+          ? `<b>第3波${aircraft}機</b>が13:00に到達し、13:05から攻撃します。目標・攻撃時刻の変更期限は過ぎています。`
+          : `<b>第3波${aircraft}機</b>が13:00に到達し、13:05から攻撃予定。目標・攻撃時刻の変更は${orderDeadlineLabel(3)}です。`;
       return `<div style="border:1px solid #7c6aae;border-radius:5px;padding:6px 8px;background:#171126;margin-bottom:6px;">
         ${body}</div>`;
     }
@@ -1576,7 +1676,7 @@
         </div>` : '';
     return `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
       <div style="font-weight:bold;color:#ffd166;">第3波を実施しますか？</div>
-      <div style="line-height:1.55;">帰還機を再武装し、13:00に燃料タンク群・乾ドック・海軍工廠等を攻撃します。
+      <div style="line-height:1.55;">帰還機を再武装し、13:00に到達して13:05から燃料タンク群・乾ドック・海軍工廠等を攻撃します。
       米軍は戦闘配置を完了し戦闘機も介入するため損失が増え、離脱遅延のリスクも差し引かれます。</div>
       <div style="display:flex;gap:5px;margin-top:5px;">
         <button type="button" id="ph-third-launch" style="flex:1;background:#b45309;color:#fff;border:1px solid #f59e0b;border-radius:5px;padding:6px;cursor:pointer;font-weight:bold;font-size:12px;">第3波を実施する</button>
@@ -1589,7 +1689,8 @@
   // 地図左下へ出し、閉じると次件へ進む。閉じても戦況報告に残る。
   // 核心操作（ヘッダー・右パネル）は覆わない
   const BANNER_TITLES = { opana_warning: 'オパナ・レーダー探知',
-    ward_warning: 'ウォード号の報告', midget_alert: '甲標的の発覚報告' };
+    ward_warning: 'ウォード号の報告', midget_alert: '甲標的の発覚報告',
+    crash_attack: '被弾機の墜落' };
   function bannerEntries() {
     return (state?.log || []).filter((e) => e.type === 'signal_event'
       || e.type === 'damage_event'
@@ -1628,18 +1729,51 @@
       displayedEventEntry = null;
       banner.style.display = 'none';
       banner.innerHTML = '';
+      banner.classList.remove('ph-event-banner-top');
+      banner.style.top = '';
       return;
     }
-    // 同じ件を表示中ならDOMを作り直さない（読み上げの繰り返しと
-    // 閉じるボタンのフォーカス喪失を防ぐ。監査2026-12-30）
-    if (entry === displayedEventEntry && banner.style.display === 'block') return;
-    displayedEventEntry = entry;
-    banner.style.display = 'block';
+    // 墜落目標が地図南側（エワ・ヒッカム・施設・戦艦列）にある場合は
+    // バナーを上側へ逃がし、軌跡・火球を隠さない（監査2026-12-31）。
+    // 開始位置は待機集約チップ・選択中チップの帯の下（CSS既定76px。
+    // チップが2段に折り返す幅ではその下端までさらに下げる）
+    {
+      const target = entry.type === 'crash_attack' && state
+        ? [...state.ships, ...state.airfields, ...(state.facilities || [])]
+          .find((t) => t.id === entry.targetId) : null;
+      const atTop = Boolean(target && Number.isFinite(target.lat)
+        && target.lat < 21.37);
+      banner.classList.toggle('ph-event-banner-top', atTop);
+      if (atTop && state) {
+        const mapW = $('ph-canvas')?.clientWidth || 900;
+        const chips = reserveChipLayout(mapW);
+        const selChip = selectedChipLayout(mapW, chips);
+        const chipBottom = Math.max(0,
+          ...chips.map((c) => c.y + c.h),
+          selChip ? selChip.y + selChip.h : 0);
+        banner.style.top = `${Math.max(76, chipBottom + 10)}px`;
+      } else {
+        banner.style.top = '';
+      }
+    }
     const remaining = bannerEntries()
       .filter((e) => !dismissedEventEntries.has(e)).length - 1;
+    // 同じ件を表示中ならDOMを作り直さない（読み上げの繰り返しと
+    // 閉じるボタンのフォーカス喪失を防ぐ。監査2026-12-30）。
+    // ただし「あとN件」だけは表示中に増えた分を差分更新する
+    if (entry === displayedEventEntry && banner.style.display === 'block') {
+      const remEl = banner.querySelector?.('.ph-event-banner-remaining');
+      if (remEl) {
+        const text = remaining > 0 ? `（あと${remaining}件）` : '';
+        if (remEl.textContent !== text) remEl.textContent = text;
+      }
+      return;
+    }
+    displayedEventEntry = entry;
+    banner.style.display = 'block';
     banner.innerHTML = `<div class="ph-event-banner-head">
         <span class="ph-event-banner-clock">${esc(entry.clock || '')}</span>
-        <span class="ph-event-banner-title">${esc(entry.title || BANNER_TITLES[entry.type] || '')}${remaining > 0 ? `（あと${remaining}件）` : ''}</span>
+        <span class="ph-event-banner-title">${esc(entry.title || BANNER_TITLES[entry.type] || '')}<span class="ph-event-banner-remaining">${remaining > 0 ? `（あと${remaining}件）` : ''}</span></span>
         <button type="button" id="ph-event-banner-close" aria-label="イベント表示を閉じる">閉じる</button>
       </div>
       <div class="ph-event-banner-body">${esc(entry.message || '')}</div>`;
@@ -1716,15 +1850,29 @@
     $('ph-candidates').innerHTML = inspectedTargetHtml() + (targetCandidates.length
       ? `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div style="font-weight:bold;color:#ffd166;">目標艦の候補（近い順・選ぶとそのまま目標になります）</div>
+            <div style="font-weight:bold;color:#ffd166;">目標の候補（近い順・選ぶとそのまま目標になります）</div>
             <button type="button" id="ph-candidates-close" style="padding:3px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">閉じる</button>
           </div>
           <div style="max-height:min(180px,38dvh);overflow-y:auto;">${targetCandidates.map((id) => {
             const ship = state.ships.find((x) => x.id === id);
-            const candState = ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
-              .includes(ship?.status) ? `・${SHIP_STATUS[ship.status]}`
+            const ground = ship ? null
+              : [...state.airfields, ...(state.facilities || [])]
+                .find((x) => x.id === id);
+            if (!ship && !ground) return '';
+            const candState = ship && ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
+              .includes(ship.status) ? `・${SHIP_STATUS[ship.status]}`
               : ship && ship.damage > 0 ? '・損傷' : '';
-            return ship ? `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${esc(ship.name)}（${esc(SHIP_KIND[ship.kind] || ship.kind)}・${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}${candState}）</button>` : '';
+            const label = ship
+              ? `${esc(ship.name)}（${esc(SHIP_KIND[ship.kind] || ship.kind)}・${ship.torpedoReachable ? '魚雷可' : ship.berth === 'inner' ? '内側・魚雷不可' : ship.berth === 'drydock' ? '乾ドック・魚雷不可' : '魚雷不可'}${candState}）`
+              : `${esc(ground.name)}（${esc(coarseTargetStateLabel(id))}）`;
+            // 確定前に混雑プレビューを出す（中隊詳細と同じ計算・文面）。
+            // 狙えない候補では出さず、確定時の拒否理由に任せる
+            const candUnit = state.units.find((u) => u.id === selectedUnitId);
+            const preview = canChangeOrder(candUnit)
+              && !inspectedTargetBlockReason(candUnit, id)
+              ? `<span style="display:block;color:#ffd166;margin-top:2px;">${esc(congestionPreviewText(candUnit, id, previewAttackTurn(candUnit)))}</span>`
+              : '';
+            return `<button type="button" data-ph-candidate="${esc(id)}" style="display:block;width:100%;text-align:left;margin-top:3px;padding:5px 7px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">${label}${preview}</button>`;
           }).join('')}</div></div>`
       : '');
     const inspectConfirm = $('ph-inspect-confirm');
@@ -1739,8 +1887,7 @@
         const unit = state.units.find((u) => u.id === selectedUnitId);
         if (state.finished) {
           notice = '作戦は終了しています。候補は閲覧のみです。';
-        } else if (unit && unit.status === 'reserve'
-          && state.turn <= orderDeadlineTurn(unit.wave)) {
+        } else if (canChangeOrder(unit)) {
           const res = phs().issueOrder(state, unit.id, { targetId: id });
           notice = res.ok
             ? congestionNotice(res.congestion)
@@ -1753,7 +1900,7 @@
           }
           // 拒否時は候補一覧を維持し、選び直せる形にする（監査2026-12-30）
         } else {
-          notice = `目標候補: ${targetName(id)}（命令を変更できる待機中の中隊を選ぶと、この候補から目標に指定できます）`;
+          notice = `目標候補: ${targetName(id)}（命令を変更できる待機中、または飛行場掃射中（掃射1〜2回実施後）の中隊を選ぶと、この候補から目標に指定できます）`;
         }
         render();
       };
@@ -1783,8 +1930,12 @@
     root.querySelectorAll('[data-ph-section]').forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.phSection;
+        // 作戦の記録の既定値は表示側（13件以上で折りたたみ）と一致させる。
+        // ずれていると13件以上で1回目のクリックが開く動作にならない
         const defaults = { midget: state.phase !== 'midget',
-          judgment: !state.finished, target: true, log: false, timeline: false };
+          judgment: !state.finished, target: true, log: false,
+          timeline: Boolean(state.finished && phs().eventTimeline
+            && phs().eventTimeline(state).length > 12) };
         sectionOverrides[id] = !sectionCollapsed(id, defaults[id]);
         render();
       };
@@ -1820,6 +1971,8 @@
       $('ph-order-target').onchange = updateCongestionPreview;
       $('ph-order-turn').onchange = updateCongestionPreview;
       applyBtn.onclick = () => {
+        // 現在目標が戦闘不能でも、同一目標の時刻のみ変更はUIで弾かず
+        // エンジンへ通す（攻撃時点の振り替え案内は混雑プレビューどおり）
         const turnValue = Number($('ph-order-turn').value);
         const res = phs().issueOrder(state, selectedUnitId, {
           targetId: $('ph-order-target').value,
@@ -1866,6 +2019,7 @@
     displayedEventEntry = null;
     transitionNotice = '';
     newReportNotice = '';
+    noticeExpanded = false;
     panelOpen = true;
     applyPanelState();
     view = initialViewForPhase(state.phase);
@@ -1891,6 +2045,7 @@
       markEventBannerSeen();
       transitionNotice = '';
       newReportNotice = '';
+      noticeExpanded = false;
       panelOpen = true;
       applyPanelState();
       view = view || initialViewForPhase(state.phase);
@@ -1909,6 +2064,7 @@
       markEventBannerSeen();
       transitionNotice = '';
       newReportNotice = '';
+      noticeExpanded = false;
       panelOpen = true;
       applyPanelState();
       view = initialViewForPhase(state.phase);

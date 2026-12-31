@@ -576,8 +576,8 @@ module.exports = async (ctx) => {
       && noticeEnd.includes('第3波の決定期限')
       && noticeEnd.indexOf('第3波の決定期限')
         < noticeEnd.indexOf('作戦が終了しました')
-      && auditWave3Notice.indexOf('第3波の攻撃が始まりました') >= 0
-      && auditWave3Notice.indexOf('第3波の攻撃が始まりました')
+      && auditWave3Notice.indexOf('第3波が13:00に到達しました') >= 0
+      && auditWave3Notice.indexOf('第3波が13:00に到達しました')
         < auditWave3Notice.indexOf('作戦が終了しました')
       && !auditWave3Notice.includes('再武装した第3波がオアフ島へ接近'),
       [auditMultiNotice, noticeEnd, auditWave3Notice].join(' | ').slice(0, 500));

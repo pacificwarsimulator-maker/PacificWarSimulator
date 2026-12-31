@@ -2412,6 +2412,194 @@ try {
         && ship(dead, 'oklahoma').oilFireDamage > 0;
       return lightOk && spreadOk && boundedOk && tamperOk && smokeOk && deadSpreadOk;
     })());
+  // 損傷機突入演出A案（2026-12-31）: 撃墜機のみ・対象別被害・上限・
+  // セーブ往復での再発火防止・文面・描画
+  check('真珠湾損傷機突入: 艦・飛行場・施設の被害と上限、文面は観測事実のみ',
+    (() => {
+      const ship = (st, id) => st.ships.find((x) => x.id === id);
+      const field = (st, id) => st.airfields.find((x) => x.id === id);
+      const facility = (st, id) => st.facilities.find((x) => x.id === id);
+      const unitOf = (st, role) => st.units.find((u) => u.role === role);
+      const foundShip = (st, id) => ({ kind: 'mooring', target: ship(st, id) });
+      // 艦: 艦爆が戦艦へ墜落（損傷4・火災+24、浸水なし、追加損失なし）
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 8; st.clock = phs.clockForTurn(8);
+      const dive = unitOf(st, 'dive');
+      const entry = phs.resolveCrashAttack(st, dive, foundShip(st, 'oklahoma'), 3, () => 0);
+      const shipOk = Boolean(entry) && entry.type === 'crash_attack'
+        && ship(st, 'oklahoma').damage === 4 && ship(st, 'oklahoma').fire === 24
+        && ship(st, 'oklahoma').flooding === 0
+        && entry.message === '被弾した九九式艦爆1機がオクラホマへ墜落し、甲板で炎上した'
+        && st.stats.crashAttacks === 1 && st.stats.japaneseLost === 0;
+      // 撃墜機0では起きず、沈没艦・マップ外飛行場・使用不能施設へも起きない
+      const noneOk = phs.resolveCrashAttack(st, dive, foundShip(st, 'nevada'), 0, () => 0) === null
+        && (() => { ship(st, 'nevada').status = 'sunk';
+          return phs.resolveCrashAttack(st, dive, foundShip(st, 'nevada'), 3, () => 0) === null; })()
+        && phs.resolveCrashAttack(st, dive,
+          { kind: 'airfield', target: field(st, 'kaneohe') }, 3, () => 0) === null
+        && (() => { facility(st, 'oil_storage').status = 'disabled';
+          return phs.resolveCrashAttack(st, dive,
+            { kind: 'facility', target: facility(st, 'oil_storage') }, 3, () => 0) === null; })()
+        && st.stats.crashAttacks === 1;
+      // 飛行場: 密集駐機の艦爆は破壊3機・損傷3機・滑走路+4（上限2件目）
+      const wheeler = field(st, 'wheeler');
+      const parkedBefore = wheeler.parked;
+      const dive2 = st.units.filter((u) => u.role === 'dive')[1];
+      const fieldEntry = phs.resolveCrashAttack(st, dive2,
+        { kind: 'airfield', target: wheeler }, 2, () => 0);
+      const fieldOk = Boolean(fieldEntry) && wheeler.destroyed === 3
+        && wheeler.damagedAircraft === 3 && wheeler.parked === parkedBefore - 6
+        && wheeler.runwayDamage === 4 && st.stats.crashAttacks === 2;
+      // 上限到達後は判定自体をしない
+      const capOk = phs.resolveCrashAttack(st, dive, foundShip(st, 'california'), 9, () => 0) === null
+        && ship(st, 'california').damage === 0;
+      // 施設: 燃料タンク群は艦攻で損傷7＋引火で追加10、工廠は局所火災のみ
+      const st2 = phs.createState({ seed: 2, skipMidget: true, warningBranch: 'historical' });
+      st2.turn = 29; st2.clock = phs.clockForTurn(29);
+      const rolls = [0, 0];
+      const oilEntry = phs.resolveCrashAttack(st2, unitOf(st2, 'level'),
+        { kind: 'facility', target: facility(st2, 'oil_storage') }, 1,
+        () => rolls.shift());
+      const facilityOk = Boolean(oilEntry)
+        && facility(st2, 'oil_storage').damage === 17
+        && oilEntry.message.includes('タンク1基が炎上した')
+        && Boolean(phs.resolveCrashAttack(st2, unitOf(st2, 'fighter'),
+          { kind: 'facility', target: facility(st2, 'drydock_yard') }, 1, () => 0))
+        && facility(st2, 'drydock_yard').damage === 3.5;
+      // 文面に「特攻」等の語が無く、作戦の記録へ収録される
+      const timeline = phs.eventTimeline(st);
+      const textOk = st.log.filter((e) => e.type === 'crash_attack')
+        .every((e) => !/特攻|玉砕/.test(e.message))
+        && timeline.filter((e) => e.eventId === 'crash_attack').length === 2;
+      // セーブ往復: 件数が保持され、改竄ログ（3件目・文面偽造）は落ちる
+      const saved = JSON.parse(JSON.stringify(st));
+      saved.log.push({ type: 'crash_attack', turn: 8, clock: '08:20',
+        title: '被弾機の墜落', unitId: dive.id, targetId: 'california',
+        targetKind: 'mooring', aircraftKey: 'val_11',
+        message: '被弾した九九式艦爆1機がカリフォルニアへ墜落し、甲板で炎上した' });
+      saved.stats.crashAttacks = 0; // 件数を消してもログから復元される
+      const saveOk = phs.validateState(saved)
+        && saved.stats.crashAttacks === 2
+        && saved.log.filter((e) => e.type === 'crash_attack').length === 2
+        && phs.resolveCrashAttack(saved, dive, foundShip(saved, 'california'), 9, () => 0) === null;
+      // 改竄文面の後半差し替え・任意時刻・重複・兵装と合わない対象・
+      // 飛行場の静的情報改竄は落とす／正本へ戻す（監査2026-12-31）
+      const tamperOk = (() => {
+        const t = phs.createState({ seed: 3, skipMidget: true,
+          warningBranch: 'historical' });
+        t.turn = 8; t.clock = phs.clockForTurn(8);
+        const torp = unitOf(t, 'torpedo');
+        const diveT = unitOf(t, 'dive');
+        t.log.push(
+          { type: 'crash_attack', turn: 8, clock: '99:99', title: 'x',
+            unitId: diveT.id, targetId: 'oklahoma', targetKind: 'mooring',
+            aircraftKey: 'val_11',
+            message: '被弾した九九式艦爆1機がオクラホマへ墜落し、任意の文面' },
+          { type: 'crash_attack', turn: 8, clock: '08:20', title: 'x',
+            unitId: torp.id, targetId: 'wheeler', targetKind: 'airfield',
+            aircraftKey: 'kate_12',
+            message: '被弾した九七式艦攻1機がホイーラー飛行場の駐機列へ墜落し、周囲が炎上した' },
+          { type: 'crash_attack', turn: 8, clock: '00:00', title: 'x',
+            unitId: diveT.id, targetId: 'oklahoma', targetKind: 'mooring',
+            aircraftKey: 'val_11',
+            message: '被弾した九九式艦爆1機がオクラホマへ墜落し、甲板で炎上した' },
+          { type: 'crash_attack', turn: 8, clock: '08:20', title: 'x',
+            unitId: diveT.id, targetId: 'oklahoma', targetKind: 'mooring',
+            aircraftKey: 'val_11',
+            message: '被弾した九九式艦爆1機がオクラホマへ墜落し、甲板で炎上した' });
+        const kaneohe = field(t, 'kaneohe');
+        kaneohe.offMap = false; kaneohe.name = '改竄飛行場';
+        kaneohe.lat = 21.36; kaneohe.lon = -157.95;
+        if (!phs.validateState(t)) return false;
+        const kept = t.log.filter((e) => e.type === 'crash_attack');
+        return kept.length === 1 && kept[0].clock === phs.clockForTurn(8)
+          && kaneohe.offMap === true && kaneohe.name !== '改竄飛行場'
+          && phs.eventTimeline(t)
+            .filter((e) => e.eventId === 'crash_attack').length === 1;
+      })();
+      // 描画: 軌跡と火球が例外なく描け、改竄値でも落ちない
+      let arcs = 0;
+      const ctx = new Proxy({}, { get: (t, k) => {
+        if (k === 'canvas') return {};
+        if (k === 'createLinearGradient') return () => ({ addColorStop() {} });
+        if (k === 'measureText') return () => ({ width: 10 });
+        return (...args) => { if (k === 'arc') arcs++; return undefined; };
+      }, set: () => true });
+      ph.drawCrashAttacks(ctx, 844, 390, ph.initialView(844, 390, 'air'), 40, {
+        crashAttacks: [{ lat: 21.364, lon: -157.953, aircraftKey: 'val_11' },
+          { lat: NaN, lon: 0, aircraftKey: 'x' }, null]
+      });
+      ph.drawCrashAttacks(ctx, 844, 390, ph.initialView(844, 390, 'air'), 40);
+      ph.drawCrashAttacks(ctx, 844, 390, ph.initialView(844, 390, 'air'), 40, {
+        crashAttacks: [{ lat: 21.364, lon: -157.953, aircraftKey: '__proto__' }]
+      });
+      const drawOk = arcs > 10;
+      return shipOk && noneOk && fieldOk && capOk && facilityOk && textOk
+        && saveOk && tamperOk && drawOk;
+    })());
+  // 全体再監査（2026-12-31）: セーブ往復の密集境界・警報ログ・ハレイワ・
+  // モナハン・時刻のみ変更・ネバダ現在位置の当たり判定
+  check('真珠湾全体再監査: セーブ往復不変とイベント条件・ネバダ現在位置',
+    (() => {
+      // 密集駐機: 警報20分後のターン開始（第7ターン）では密集のまま、
+      // 次ターン開始では解消済み（ライブ側と一致しセーブ往復で変わらない）
+      const denseAt = (turn) => {
+        const s = phs.createState({ seed: 1, skipMidget: true,
+          warningBranch: 'historical' });
+        s.turn = turn; s.clock = phs.clockForTurn(turn); s.alertTurn = 3;
+        const saved = JSON.parse(JSON.stringify(s));
+        return phs.validateState(saved)
+          && saved.airfields.find((a) => a.id === 'wheeler').denseParking;
+      };
+      const denseOk = denseAt(7) === true && denseAt(8) === false;
+      // ハレイワは警報+20分（第7ターン）で発進し、他飛行場は第9ターン
+      const hs = phs.createState({ seed: 1, skipMidget: true,
+        warningBranch: 'historical' });
+      let haleiwaTurn = null;
+      let wheelerTurn = null;
+      while (!hs.finished) {
+        phs.advanceTurn(hs, () => 0.99);
+        if (haleiwaTurn == null
+          && hs.airfields.find((a) => a.id === 'haleiwa').scrambled > 0) {
+          haleiwaTurn = hs.turn;
+        }
+        if (wheelerTurn == null
+          && hs.airfields.find((a) => a.id === 'wheeler').scrambled > 0) {
+          wheelerTurn = hs.turn;
+        }
+      }
+      const haleiwaOk = haleiwaTurn === 8 && wheelerTurn === 10
+        && Boolean(hs.events.haleiwa_scramble);
+      // 現在目標が戦闘不能でも時刻のみ変更は許可、目標変更は拒否
+      const os = phs.createState({ seed: 1, skipMidget: true,
+        warningBranch: 'historical' });
+      const diveU = os.units.find((u) => u.wave === 1 && u.role === 'level'
+        && os.ships.some((x) => x.id === u.targetId));
+      const sunkTarget = os.ships.find((x) => x.id === diveU.targetId);
+      sunkTarget.status = 'sunk';
+      const orderOk = phs.issueOrder(os, diveU.id,
+        { targetId: diveU.targetId, attackTurn: 5 }).ok === true
+        && diveU.attackTurn === 5
+        && phs.issueOrder(os, diveU.id, { targetId: sunkTarget.id }).ok === true;
+      const otherSunk = os.ships.find((x) => x.id !== diveU.targetId
+        && x.kind === 'battleship');
+      otherSunk.status = 'sunk';
+      const orderNgOk = phs.issueOrder(os, diveU.id,
+        { targetId: otherSunk.id }).ok === false;
+      // ネバダ現在位置: 出港して南下した位置で当たり、係留位置では当たらない
+      const view = ph.initialView(844, 390, 'air');
+      const nevada = ph.MOORINGS.find((m) => m.id === 'nevada');
+      const moved = { lat: 21.340, lon: -157.961, damage: 0, fire: 0,
+        status: 'sortieing' };
+      const shipStates = { nevada: ph.coarseShipState(moved) };
+      const movedPx = ph.geoToPixel(moved.lat, moved.lon, 844, 390, view);
+      const mooredPx = ph.geoToPixel(nevada.lat, nevada.lon, 844, 390, view);
+      const nevadaOk = ph.featureAtPixel(movedPx.x, movedPx.y, 844, 390,
+        view, 20, { shipStates })?.id === 'nevada'
+        && ph.featureAtPixel(mooredPx.x, mooredPx.y, 844, 390,
+          view, 0, { shipStates })?.id !== 'nevada';
+      return denseOk && haleiwaOk && orderOk && orderNgOk && nevadaOk;
+    })());
   // ネオショー大火災と離岸（2026-12-30、被害想定の推し案）
   check('真珠湾ネオショー: 大火災が一度だけ発火し隣接被害・煙・上限が効く',
     (() => {
