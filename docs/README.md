@@ -510,3 +510,5 @@
 - [pearl-harbor-pinch-wheel-coastline-1d-2026-12-31.md](pearl-harbor-pinch-wheel-coastline-1d-2026-12-31.md)
 - [pearl-harbor-coastline-1d-implementation-2026-12-31.md](pearl-harbor-coastline-1d-implementation-2026-12-31.md)
 - [pearl-harbor-pinch-wheel-coastline-1d-audit-2026-12-31.md](pearl-harbor-pinch-wheel-coastline-1d-audit-2026-12-31.md)
+- [catalog-missing-and-hawk2-fix-2026-12-31.md](catalog-missing-and-hawk2-fix-2026-12-31.md)
+- [catalog-encyclopedia-identification-audit-2026-12-31.md](catalog-encyclopedia-identification-audit-2026-12-31.md)

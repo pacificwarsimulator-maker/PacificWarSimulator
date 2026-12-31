@@ -48,8 +48,8 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇434・航空機409・陸上装備387の全1230件を収録',
-    all.length === 1230 && byKind('ship') === 434 && byKind('air') === 409 && byKind('ground') === 387,
+  check('兵器図鑑: 艦艇437・航空機411・陸上装備387の全1235件を収録',
+    all.length === 1235 && byKind('ship') === 437 && byKind('air') === 411 && byKind('ground') === 387,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   // 自動生成の「ゲームでの働き」は諸元表の言い換えにすぎないため削除
   // （2026-12-25 解説文検証）。解説（desc）と史実エピソードは全件残す。
@@ -57,8 +57,8 @@ try {
     all.every((e) => e.name && e.desc && e.categoryLabel && !('commentary' in e)));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1230件で全キーが実在兵器',
-    epKeys.length === 1230 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1235件で全キーが実在兵器',
+    epKeys.length === 1235 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
   // 解説文検証の監査（2026-12-25）: 定型締め削除で文末が読点のまま
   // 切れた未完文（ka_tsu・a2n_90・d4y_4）と開発者用語「本型」の残存を防ぐ。
@@ -82,26 +82,93 @@ try {
     && enc.filterEntries({ kind: 'ship', owner: 'JP', yearBand: '1944' }).every((e) => e.kind === 'ship' && e.owners.includes('JP') && e.year >= 1944)
     && enc.filterEntries({ kind: 'air', owner: 'US', category: 'fighter' }).every((e) => e.category === 'fighter')
     && enc.filterEntries({ query: '存在しない兵器xyz' }).length === 0);
+  // 不足カタログ追加・ホーク区分修正（2026-12-31）: タイ絞り込みで
+  // ホークII/IIIが各1件、真珠湾の艦・米軍機がカタログへ接続される。
+  {
+    const thHawk = (short) => enc.filterEntries({ kind: 'air', owner: 'TH' })
+      .filter((e) => e.short === short).map((e) => e.key);
+    const phMap = globalThis.SolomonPearlHarborMap;
+    const phs = globalThis.SolomonPearlHarborScenario;
+    const shipClasses = globalThis.SolomonShips.SHIP_CLASSES;
+    const airTypes = globalThis.SolomonAircraft.AIRCRAFT_TYPES;
+    const unconnected = phMap.MOORINGS.filter((m) => !m.catalogKey).map((m) => m.id).sort();
+    const phState = phs.createState({ skipMidget: true, seed: 19411207 });
+    const tampered = JSON.parse(JSON.stringify(phState));
+    tampered.ships.find((s) => s.id === 'utah').catalogKey = 'yamato_bb';
+    tampered.ships.find((s) => s.id === 'allen').catalogKey = 'fletcher_dd';
+    tampered.airfields.find((a) => a.id === 'wheeler').aircraftKeys = ['zero_21'];
+    const tamperOk = phs.validateState(tampered);
+    check('図鑑接続: タイのホークII/III各1件・表記ゆれ検索・真珠湾55隻接続と未接続10隻',
+      JSON.stringify(thHawk('ホークII')) === JSON.stringify(['th_hawk_2'])
+      && JSON.stringify(thHawk('ホークIII')) === JSON.stringify(['th_hawk_3'])
+      && enc.filterEntries({ query: 'バグレイ' }).some((e) => e.key === 'bagley_dd')
+      && enc.filterEntries({ query: 'ナーウォール' }).some((e) => e.key === 'narwhal_ss')
+      && enc.filterEntries({ query: 'ボボリンク' }).some((e) => e.key === 'bird_minesweeper')
+      && phMap.MOORINGS.length === 65
+      && phMap.MOORINGS.filter((m) => m.catalogKey).length === 55
+      && phMap.MOORINGS.find((m) => m.id === 'california').catalogKey === 'tennessee_bb'
+      && phMap.MOORINGS.every((m) => !m.catalogKey || shipClasses[m.catalogKey])
+      && JSON.stringify(unconnected) === JSON.stringify(
+        ['allen', 'argonne', 'cachalot', 'castor', 'medusa', 'pyro', 'ramapo', 'rigel', 'tangier', 'whitney'])
+      && Object.values(phs.US_AIRFIELD_FORCES)
+        .every((f) => f.aircraftKeys.length > 0 && f.aircraftKeys.every((k) => airTypes[k])),
+      `unconnected=${unconnected.join(',')}`);
+    check('図鑑接続: 真珠湾開始状態へ複写され改竄セーブで差し替えられない',
+      phState.ships.find((s) => s.id === 'utah').catalogKey === 'utah_target'
+      && phState.ships.find((s) => s.id === 'allen').catalogKey === null
+      && phState.airfields.find((a) => a.id === 'wheeler').aircraftKeys.includes('p40_b')
+      && tamperOk
+      && tampered.ships.find((s) => s.id === 'utah').catalogKey === 'utah_target'
+      && tampered.ships.find((s) => s.id === 'allen').catalogKey === null
+      && JSON.stringify(tampered.airfields.find((a) => a.id === 'wheeler').aircraftKeys)
+        === JSON.stringify(['p40_b', 'p40_c', 'p36']));
+  }
+  // 総点検（2026-12-31）: 掲載年と解禁年の分離、調達品の入手方法、
+  // 徴用船の重複行なし、検索ハイフン正規化、輸送機区分、アンソン陸上機。
+  {
+    const detailOf = (kind, key) => enc.detailHtml(
+      enc.collectEntries().find((e) => e.kind === kind && e.key === key));
+    const armored = detailOf('ship', 'armored_cruiser');
+    const thHawk2 = detailOf('air', 'th_hawk_2');
+    const cnT26 = detailOf('ground', 'cn_t26');
+    const p51b = detailOf('air', 'p51_b');
+    const reqShip = enc.collectEntries().find((e) => e.kind === 'ship' && e.spec.requisition);
+    const reqHtml = detailOf('ship', reqShip.key);
+    check('総点検: 図鑑の掲載年分離・調達表示・重複行なし・検索正規化',
+      armored.includes('登場・掲載年') && armored.includes('建造可能年')
+      && !armored.includes('建造・生産解禁年（ゲーム内）</span><b>1940年')
+      && thHawk2.includes('新規生産はできません（初期配備・供与のみ）')
+      && !thHawk2.includes('生産・建造期間')
+      && cnT26.includes('入手方法') && cnT26.includes('国内生産不可')
+      && p51b.includes('中華民国') && p51b.includes('外国供与')
+      && (reqHtml.match(/入手方法/g) || []).length === 1
+      && enc.filterEntries({ query: 'p51' }).length > 0
+      && enc.filterEntries({ query: 'B29' }).length > 0
+      && enc.filterEntries({ kind: 'air', category: 'transport' })
+        .some((e) => e.key === 'c47')
+      && !globalThis.SolomonAircraft.AIRCRAFT_TYPES.au_anson.isSeaplane,
+      `armored=${armored.slice(0, 200)}`);
+  }
   // 種別ドロップダウンの並び（2026-12-21）: 大分類の見出し＋役割順。
   // 全33種別が重複・欠落なく一度ずつ出て、見出し順と小見出しが意図どおり。
   {
     const groupLabels = (kind) => enc.categoryGroups(kind).map((g) => g.label);
     const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
     const allCats = flatCats('all');
-    check('兵器図鑑: 種別は大分類見出し＋役割順で全33種別が一度ずつ出る',
-      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（434件）', '航空機（409件）', '陸上装備（387件）'])
-      && allCats.length === 33 && new Set(allCats).size === 33
+    check('兵器図鑑: 種別は大分類見出し＋役割順で全34種別が一度ずつ出る',
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（437件）', '航空機（411件）', '陸上装備（387件）'])
+      && allCats.length === 34 && new Set(allCats).size === 34
       && JSON.stringify(allCats) === JSON.stringify([
         'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
         'CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP',
-        'fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon',
+        'fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon', 'transport',
         'armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon',
         'landingCraft', 'heavyMachinery', 'logistics'])
       && JSON.stringify(groupLabels('ship')) === JSON.stringify(['主力艦', '駆逐・護衛・潜水', '補助・輸送'])
       && JSON.stringify(flatCats('ship')) === JSON.stringify(allCats.slice(0, 20))
       && JSON.stringify(groupLabels('air')) === JSON.stringify([null])
       && JSON.stringify(groupLabels('ground')) === JSON.stringify(['戦闘装備', '上陸・支援'])
-      && JSON.stringify(flatCats('ground')) === JSON.stringify(allCats.slice(25)));
+      && JSON.stringify(flatCats('ground')) === JSON.stringify(allCats.slice(26)));
     const lsvOption = enc.categoryGroups('all').flatMap((g) => g.options).find(([v]) => v === 'LSV');
     const lsvJp = all.find((e) => e.kind === 'ship' && e.category === 'LSV' && e.owners.includes('JP'));
     const lsvUk = all.find((e) => e.kind === 'ship' && e.category === 'LSV' && e.owners.includes('UK'));
@@ -133,8 +200,8 @@ try {
     const shipSelect = catSelect(enc.renderHtml({ kind: 'ship', category: 'LSV' }));
     check('兵器図鑑: 種別ドロップダウン描画に見出しと選択状態が届く',
       allSelect.startsWith('<option value="all"')
-      && allSelect.includes('<optgroup label="艦艇（434件）">')
-      && allSelect.includes('<optgroup label="航空機（409件）">')
+      && allSelect.includes('<optgroup label="艦艇（437件）">')
+      && allSelect.includes('<optgroup label="航空機（411件）">')
       && allSelect.includes('<optgroup label="陸上装備（387件）">')
       && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
       && allSelect.indexOf('value="BB"') < allSelect.indexOf('value="fighter"')
@@ -436,7 +503,7 @@ try {
     check('兵器イラスト: 工作艦 朝日は図鑑で通常絵のみ',
       asahiHtml.includes('src="assets/weapon-art/ship/asahi_ar.svg?v=')
       && !asahiHtml.includes('asahi_ar_fire.svg')
-      && asahiHtml.includes('工作艦 朝日（旧式戦艦改造・追加建造不可）')
+      && asahiHtml.includes('工作艦 朝日')
       && manifest.path('ship', 'asahi_ar', true).startsWith('assets/weapon-art/ship/asahi_ar_fire.svg?v='));
     // 高速タンカー登録: 図鑑は通常絵のみ、TL型タンカーとは別キー
     const aoHtml = enc.detailHtml(all.find((e) => e.kind === 'ship' && e.key === 'ao_high_speed'));

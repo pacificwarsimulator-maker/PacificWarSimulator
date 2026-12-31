@@ -9,8 +9,11 @@
   };
   const AIR_CATEGORIES = {
     fighter: '戦闘機', diveBomber: '急降下爆撃機', torpedoBomber: '雷撃機・攻撃機',
-    levelBomber: '爆撃機', recon: '偵察機'
+    levelBomber: '爆撃機', recon: '偵察機', transport: '輸送・支援'
   };
+  // 輸送機・練習機・グライダーは爆撃機区分のままでは実態と合わないため、
+  // 図鑑表示だけ輸送・支援へ寄せる（ゲーム内区分は変えない）。
+  const TRANSPORT_AIR_KEYS = new Set(['l2d','ki56','c47','ki57','ki54','c46','c54','ki34','ki59','h8k2l','cg4_glider','r4_heli','potez_29']);
   const GROUND_CATEGORIES = {
     infantryWeapon: '歩兵火器', artillery: '砲兵', coastalArtillery: '沿岸砲',
     armor: '機甲（戦車・装甲車）', antiAir: '対空火器', logistics: '輜重・輸送',
@@ -23,7 +26,7 @@
   const CATEGORY_ORDER = {
     ship: ['CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
       'CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP'],
-    air: ['fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon'],
+    air: ['fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon', 'transport'],
     ground: ['armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon',
       'landingCraft', 'heavyMachinery', 'logistics']
   };
@@ -63,6 +66,7 @@
   };
   const esc = window.SolomonCommonUI.escapeHtml; // 正本: ui/common.js
   const ownerLabel = (o) => OWNER_LABELS[o] || o || '不明';
+  const ownersLabel = (owners) => (owners || []).length > 5 ? '各国共通' : (owners || []).map(ownerLabel).join('・');
   const ownersOf = (spec) => (spec.owners && spec.owners.length ? spec.owners : [spec.owner || 'BOTH']);
   const yearOf = (spec) => spec.catalogYear || (spec.build && (spec.build.catalogYear || spec.build.minYear)) || null;
 
@@ -87,8 +91,8 @@
     for (const [key, spec] of Object.entries(aircraft)) {
       entries.push({
         kind: 'air', key, name: spec.name || key, short: spec.short || spec.name || key,
-        owners: ownersOf(spec), category: spec.category || '',
-        categoryLabel: AIR_CATEGORIES[spec.category] || spec.category || '航空機',
+        owners: ownersOf(spec), category: TRANSPORT_AIR_KEYS.has(key) ? 'transport' : (spec.category || ''),
+        categoryLabel: TRANSPORT_AIR_KEYS.has(key) ? AIR_CATEGORIES.transport : (AIR_CATEGORIES[spec.category] || spec.category || '航空機'),
         year: yearOf(spec), desc: spec.traitLabel || '',
         episode: episodes[key] || '', spec, searchAlias: MODEL_CODE_ALIASES[key] || ''
       });
@@ -103,6 +107,9 @@
         episode: episodes[key] || '', spec
       });
     }
+    const nameCounts = {};
+    entries.forEach((e) => { nameCounts[e.name] = (nameCounts[e.name] || 0) + 1; });
+    entries.forEach((e) => { if (nameCounts[e.name] > 1) e.name = `${e.name}（${ownersLabel(e.owners)}）`; });
     cache = entries;
     return entries;
   }
@@ -120,16 +127,18 @@
   function filterEntries(state) {
     const st = state || {};
     const ALIAS={'アメリカ':'米国','イギリス':'英国','オーストラリア':'豪州','オランダ':'蘭印','フランス':'仏印','ゼロ戦':'零戦'};
-    const norm=(x)=>String(x||'').replace(/[Ａ-Ｚａ-ｚ０-９]/g,(c)=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).toLowerCase();
-    const terms = norm(st.query).split(/[\s\u3000]+/).filter(Boolean).map((t)=>ALIAS[t]||t);
+    const norm=(x)=>String(x||'').replace(/[Ａ-Ｚａ-ｚ０-９]/g,(c)=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).toLowerCase().replace(/[-\s\u3000・]/g,'');
+    const terms = String(st.query||'').split(/[\s\u3000]+/).filter(Boolean).map((t)=>norm(ALIAS[t]||t)).filter(Boolean);
+    const validCategory = !st.category || st.category === 'all'
+      || collectEntries().some((e) => (!st.kind || st.kind === 'all' || e.kind === st.kind) && e.category === st.category);
     const list = collectEntries().filter((e) =>
       (!st.kind || st.kind === 'all' || e.kind === st.kind)
       && (!st.owner || st.owner === 'all' || e.owners.includes(st.owner))
-      && (!st.category || st.category === 'all' || e.category === st.category)
+      && (!validCategory || !st.category || st.category === 'all' || e.category === st.category)
       && inYearBand(e.year, st.yearBand)
-      && terms.every((t) => `${e.name} ${e.short} ${e.searchAlias || ''} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode} ${e.year||''}`.toLowerCase().includes(t)));
+      && terms.every((t) => norm(`${e.name} ${e.short} ${e.searchAlias || ''} ${e.categoryLabel} ${e.owners.map(ownerLabel).join(' ')} ${e.desc} ${e.episode} ${e.year||''}`).includes(t)));
     const byName = (a, b) => a.name.localeCompare(b.name, 'ja', {numeric:true});
-    if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(e.name.toLowerCase().includes(t)||(e.searchAlias||'').toLowerCase()===t?10:e.short.toLowerCase().includes(t)?6:e.desc.toLowerCase().includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
+    if (terms.length) { const score=(e)=>terms.reduce((n,t)=>n+(norm(e.name).includes(t)||norm(e.searchAlias||'')===t?10:norm(e.short).includes(t)?6:norm(e.desc).includes(t)?2:0),0); list.sort((a,b)=>score(b)-score(a)||byName(a,b)); }
     else if (st.sort === 'name') list.sort(byName);
     else list.sort((a, b) => ((a.year || 1934) - (b.year || 1934)) || byName(a, b));
     return list;
@@ -207,12 +216,13 @@
       add('最高速力', s.maxKt ? `${s.maxKt}kt` : '');
       add('巡航速力', s.cruiseKt ? `${s.cruiseKt}kt` : '');
       // 搭載機数は設計・格納庫最大ではなく甲板駐機込み実運用数（2026-12-25 判断7）
-      add('搭載機（実運用数）', s.airCap ? `${s.airCap}機` : '');
+      add('搭載機（実運用数）', s.airCap != null ? `${s.airCap}機` : '');
       if (s.armament) {
-        add('主兵装', s.armament.main !== 'なし' ? s.armament.main : '');
-        add('対空兵装', s.armament.aaGun !== 'なし' ? s.armament.aaGun : '');
+        add('主兵装', s.armament.main == null ? 'なし（未装備）' : s.armament.main !== 'なし' ? s.armament.main : '');
+        add('対空兵装', s.armament.aaGun == null ? 'なし（未装備）' : s.armament.aaGun !== 'なし' ? s.armament.aaGun : '');
         add('機銃', s.armament.mg && s.armament.mg !== 'なし' ? s.armament.mg : '');
-        add('魚雷', s.armament.torp !== 'なし' ? s.armament.torp : '');
+        add('魚雷', s.armament.torp == null ? 'なし（未装備）' : s.armament.torp !== 'なし' ? s.armament.torp : '');
+        add('爆雷', s.armament.depthCharge && s.armament.depthCharge !== 'なし' ? s.armament.depthCharge : '');
       }
       // 1942年中間増備は後段へ吸収されるため、到達値は吸収込みの
       // 合計ヘルパーで出す（2026-12-25 判断1）。
@@ -236,14 +246,15 @@
         ? window.SolomonShips?.aswValueInYear?.(e.key, 1942, ['asw_upgrade']) : null;
       const aswText = s.asw
         ? `${s.asw}${aswEraNote}${aswRefitDelta ? `（対潜改装後${s.asw + aswRefitDelta}${aswRefit1942 != null && aswRefit1942 !== s.asw + aswRefitDelta ? `・1942年時点${aswRefit1942}` : ''}）` : ''}`
-        : '';
+        : '0';
       // 砲撃力0（砲撤去艦）も明示する（監査2026-12-23）
       add('砲撃力（ゲーム内）', s.gunPower != null ? String(s.gunPower) : '');
-      add('魚雷威力（ゲーム内）', s.torpPower||''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
+      add('魚雷威力（ゲーム内）', s.torpPower != null ? String(s.torpPower) : ''); add('対空（ゲーム内）', aaText); add('対潜（ゲーム内）', aswText); add('輸送能力', s.cargo || '');
       // 電探は艦影・性能と同じ正本（ships.js radarFromYear）の有効年で示す。
       // 対潜・電探強化改装で前倒し／新規装備になる艦級はその旨も併記する
       // （対空・対潜行の「汎用改装後」併記と対称。監査2026-12-24）。
-      const radarFrom = window.SolomonShips?.radarFromYear?.(e.key, []);
+      const radarFromRaw = window.SolomonShips?.radarFromYear?.(e.key, []);
+      const radarFrom = radarFromRaw == null ? null : Math.max(radarFromRaw, e.year || radarFromRaw);
       const radarRefitFrom = (s.refitOptions || []).includes('asw_upgrade')
         ? window.SolomonShips?.radarFromYear?.(e.key, ['asw_upgrade']) : null;
       const radarRefitNote = radarRefitFrom != null && radarRefitFrom !== radarFrom
@@ -298,15 +309,15 @@
       add('行動半径（ゲーム内）', s.rangeNm ? `${s.rangeNm}nm` : '');
       add('空戦能力', s.airCombat || '');
       add('防御', s.defense || '');
-      add('爆撃威力', s.bombPower || '');
+      add('爆撃威力', s.bombPower != null ? String(s.bombPower) : '');
       add('索敵能力', s.reconPower || ''); add('雷撃', s.canTorpedo?'可能':'');
     } else {
       add('区分', e.categoryLabel);
       add('対歩兵・陣地攻撃', s.softAttack || '');
       add('対装甲攻撃', s.hardAttack || '');
-      add('対空攻撃', s.airAttack || '');
+      add('対空攻撃', s.airAttack != null ? String(s.airAttack) : '');
       add('対艦（沿岸）攻撃', s.coastalAttack || '');
-      add('装甲', s.armor || '');
+      add('装甲', s.armor != null ? String(s.armor) : '');
       add('防御', s.defense || '');
       add('設営能力', s.buildPower || ''); add('牽引能力', s.towCap||''); add('積載', s.cargo||s.transportCap||'');
       if (s.towWeight != null) add('牽引負担（ゲーム内）', String(s.towWeight));
@@ -325,26 +336,74 @@
     if (e.kind === 'ship') {
       // 建造定義のない変換型艦級（鳳翔延長後・香取型対潜掃討艦等）でも上限は表示する
       const cap = window.SolomonStrategicWorld?.limitedCapOf?.('ship', e.key);
-      if (cap) add(cap.mode === 'holding' ? '同時保有上限' : '生涯上限', `${cap.total}隻`);
+      if (cap && !s.requisition?.lifetimeCap) add(cap.mode === 'holding' ? '同時保有上限' : '生涯上限', `${cap.total}隻`);
     }
-    // 新規建造不可の固有艦（noNewBuild）は建造期間・解禁年を出さない（監査2026-12-23）。
-    const noNewBuildAll = Boolean(s.build) && (e.owners || []).length > 0 && (e.owners || []).every((owner) =>
-      window.SolomonStrategicWorld?.getProductionWindow?.(e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground', e.key, owner)?.noNewBuild);
-    // 建造定義のない変換先艦級（長門③・金剛③・鳳翔延長後等）も改装専用と明記する（監査2026-12-24）
+    // 入手経路（監査2026-12-31）: 生産窓がある陣営だけ国内生産として出し、
+    // 輸入・供与・鹵獲・初期配備のみの陣営は調達方法を明示する。
+    // catalogYear（掲載年）と建造解禁年（生産窓・build.minYear）は分ける。
+    const kindKey = e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground';
+    const windowOf = (owner) => window.SolomonStrategicWorld?.getProductionWindow?.(kindKey, e.key, owner) || null;
+    const ownerWindows = (e.owners || []).map((owner) => ({ owner, entry: windowOf(owner) }));
+    const producible = ownerWindows.filter((x) => x.entry && !x.entry.noNewBuild);
+    const noNewBuildAll = Boolean(s.build) && ownerWindows.length > 0
+      && ownerWindows.every((x) => x.entry?.noNewBuild);
     const refitOnlyNoBuild = e.kind === 'ship' && !s.build && Object.values(window.SolomonShips?.REFIT_PRESETS || {})
-      .some((p) => p.convertMap && Object.values(p.convertMap).includes(e.key));
+      .some((pr) => pr.convertMap && Object.values(pr.convertMap).includes(e.key));
+    const catalogYear = s.catalogYear || s.build?.catalogYear || null;
+    const buildYear = producible.length ? Math.min(...producible.map((x) => x.entry.minYear))
+      : (s.build?.minYear || null);
     if (!s.build && refitOnlyNoBuild) add('新規建造', 'できません（改装でのみ到達）');
-    else if (!s.build) add('入手方法', '新規建造・生産はできません（既存の艦・装備、改装、イベント等でのみ登場）');
-    add(s.build && !noNewBuildAll ? '建造・生産解禁年（ゲーム内）' : '登場・掲載年（ゲーム内）', e.year ? (e.year<=1935?'1935年以前':`${e.year}年`) : '初期配備・既存装備'); if(!noNewBuildAll && (s.build?.dev||s.build?.reqTech)) add('開発前提','要開発（技術・戦訓画面で開発が必要）'); // 改装専用艦級は改装に開発前提なし（2026-12-23改装第1段階）
-    // 生産・建造終了年と後継（2026-12-21）。既存装備の使用・修理・改装は終了後も可能。
+    else if (!s.build && !s.requisition) add('入手方法', '新規建造・生産はできません（既存の艦・装備、改装、イベント等でのみ登場）');
+    if (catalogYear && buildYear && catalogYear !== buildYear) {
+      add('登場・掲載年（ゲーム内）', catalogYear <= 1935 ? '1935年以前' : `${catalogYear}年`);
+    }
+    if (producible.length) {
+      add('建造・生産解禁年（ゲーム内）', buildYear <= 1935 ? '1935年以前' : `${buildYear}年`);
+      if (s.build?.dev || s.build?.reqTech) add('開発前提', '要開発（技術・戦訓画面で開発が必要）');
+    } else if (!s.build || noNewBuildAll) {
+      add('登場・掲載年（ゲーム内）', e.year ? (e.year <= 1935 ? '1935年以前' : `${e.year}年`) : '初期配備・既存装備');
+    }
+    // 生産窓のない陣営（輸入・供与・鹵獲・初期配備のみ）の入手方法
+    const proc = s.procurement || null;
+    const procModeLabel = { domestic: '国内生産・組立', import: '輸入購入', aid: '外国供与', capture: '鹵獲' };
+    const fmtYM = (ym) => Array.isArray(ym) ? `${ym[0]}年${ym[1] ? `${ym[1]}月` : ''}` : '';
+    const supplyOwners = ownerWindows.filter((x) => !x.entry || x.entry.noNewBuild);
+    if (s.build && supplyOwners.length && producible.length && !noNewBuildAll) {
+      const parts = supplyOwners.map(({ owner }) => {
+        const pr = proc && (!proc.owner || proc.owner === owner) ? proc : null;
+        if (pr && pr.mode !== 'domestic') {
+          const period = pr.from ? `（${fmtYM(pr.from)}${pr.until ? `〜${fmtYM(pr.until)}` : '以降'}）` : '';
+          const capText = pr.totalCap ? `・総数上限${pr.totalCap}` : '';
+          return `${ownerLabel(owner)}：${procModeLabel[pr.mode] || pr.mode}${pr.supplier ? `（${pr.supplier}）` : ''}${period}${capText}・国内生産不可`;
+        }
+        if ((s.supplyOnlyOwners || []).includes(owner)) {
+          return `${ownerLabel(owner)}：新規生産はできません（初期配備・供与のみ）`;
+        }
+        return `${ownerLabel(owner)}：国内生産不可`;
+      });
+      add('入手方法', parts.join('／'));
+    } else if (s.build && !producible.length && !noNewBuildAll) {
+      // 全陣営とも生産窓なし（th_hawk_2・輸入品等）
+      const pr = proc;
+      if (pr && pr.mode !== 'domestic') {
+        const period = pr.from ? `（${fmtYM(pr.from)}${pr.until ? `〜${fmtYM(pr.until)}` : '以降'}）` : '';
+        add('入手方法', `${procModeLabel[pr.mode] || pr.mode}${pr.supplier ? `（${pr.supplier}）` : ''}${period}${pr.totalCap ? `・総数上限${pr.totalCap}` : ''}・国内生産不可`);
+      } else if ((s.supplyOnlyOwners || []).length) {
+        add('入手方法', '新規生産はできません（初期配備・供与のみ）');
+      }
+      if (s.build.maxYear || s.build.successorKey) {
+        const succName = s.build.successorKey
+          ? (e.kind === 'ship' ? window.SolomonShips?.SHIP_CLASSES?.[s.build.successorKey]?.name
+            : e.kind === 'air' ? window.SolomonAircraft?.AIRCRAFT_TYPES?.[s.build.successorKey]?.name
+            : window.SolomonGround?.GROUND_WEAPON_TYPES?.[s.build.successorKey]?.name) : null;
+        add('調達・配備の区切り', `${s.build.maxYear ? `${s.build.maxYear}年まで` : ''}${succName ? `${s.build.maxYear ? '／' : ''}次期型（開発系譜）：${succName}` : ''}`);
+      }
+    }
+    // 生産・建造終了年と次期型。既存装備の使用・修理・改装は終了後も可能。
     {
-      const kindKey = e.kind === 'ship' ? 'ship' : e.kind === 'air' ? 'aircraft' : 'ground';
-      // 複数陣営で期間が違う型（ホークIIIの中華民国組立とタイ等）は陣営別に出す。
-      const entries = (e.owners || []).map((owner) => ({ owner,
-        entry: window.SolomonStrategicWorld?.getProductionWindow?.(kindKey, e.key, owner) }))
-        .filter((x) => x.entry);
+      const entries = ownerWindows.filter((x) => x.entry);
       if (!entries.length) {
-        const entry = window.SolomonStrategicWorld?.getProductionWindow?.(kindKey, e.key, null);
+        const entry = windowOf(null);
         if (entry) entries.push({ owner: null, entry });
       }
       const windowLabel = (entry) => {
@@ -352,26 +411,25 @@
           ? (e.kind === 'ship' ? window.SolomonShips?.SHIP_CLASSES?.[entry.successorKey]?.name
             : e.kind === 'air' ? window.SolomonAircraft?.AIRCRAFT_TYPES?.[entry.successorKey]?.name
             : window.SolomonGround?.GROUND_WEAPON_TYPES?.[entry.successorKey]?.name) : null;
-        return entry.maxYear < 1949 ? `${entry.minYear}〜${entry.maxYear}年${successorName ? `／後継：${successorName}` : ''}`
-          : `${entry.minYear}年〜（終了予定なし）${successorName ? `／後継：${successorName}` : ''}`;
+        return entry.maxYear < 1949 ? `${entry.minYear}〜${entry.maxYear}年${successorName ? `／次期型（開発系譜）：${successorName}` : ''}`
+          : `${entry.minYear}年〜（終了予定なし）${successorName ? `／次期型（開発系譜）：${successorName}` : ''}`;
       };
       const distinct = [...new Map(entries.map((x) => [
         `${x.entry.minYear}-${x.entry.maxYear}-${x.entry.successorKey || ''}-${x.entry.noNewBuild ? 1 : 0}`, x])).values()];
+      const mixedSupply = supplyOwners.length > 0 && producible.length > 0;
       if (entries.length && entries.every((x) => x.entry.noNewBuild)) {
-        // 改装専用艦級（2026-12-23 改装経路第1段階）は固有艦と区別する
         add('新規建造', entries.every((x) => x.entry.refitOnly)
           ? 'できません（改装でのみ到達）'
           : 'できません（既存の固有艦・戦域到着艦）');
-      } else if (distinct.length === 1 && Number.isFinite(distinct[0].entry.maxYear)) {
+      } else if (distinct.length === 1 && !mixedSupply && Number.isFinite(distinct[0].entry.maxYear)) {
         add(e.kind === 'ship' ? '建造可能年（ゲーム内）' : '生産可能年（ゲーム内）', windowLabel(distinct[0].entry));
-      } else if (distinct.length > 1) {
+      } else if (entries.length) {
         add(e.kind === 'ship' ? '建造可能年（ゲーム内）' : '生産可能年（ゲーム内）',
           entries.filter((x) => Number.isFinite(x.entry.maxYear))
             .map((x) => `${x.owner ? `${ownerLabel(x.owner)}：` : ''}${x.entry.refitOnly ? '改装でのみ到達' : x.entry.noNewBuild ? '新規建造不可' : windowLabel(x.entry)}`).join('／'));
       }
     }
-    if (s.build?.buildDays && !noNewBuildAll) {
-      // 艦艇は艦種係数を掛けた実工期をカタログから引く（名目値のままだと実工期と大きくずれる）。
+    if (s.build?.buildDays && producible.length) {
       const catalogDays = e.kind === 'ship'
         ? window.SolomonStrategicWorld?.SHIP_BUILD_CATALOG?.find((c) => c.classKey === e.key)?.buildDays : null;
       add('生産・建造期間（ゲーム内）', `${catalogDays || s.build.buildDays}日${s.build.lotSize ? `／${s.build.lotSize}単位ロット` : ''}${['uk_empire_tp','uk_glen_lsi','uk_dale_tanker','uk_lst2','uk_lci_l'].includes(e.key) ? '＋東洋への回航' : ''}`);
@@ -418,7 +476,7 @@
       ? `<h4>史実エピソード</h4><p>${esc(e.episode)}</p>`
       : '';
     return `<article class="wiki-entry enc-detail">
-      <h3>${esc(e.name)}<span class="wiki-entry-cat">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year<=1935?'1935年以前':e.year+'年'}` : '／初期配備'}</span></h3>
+      <h3>${esc(e.name)}<span class="wiki-entry-cat">${esc(ownersLabel(e.owners))}／${esc(e.categoryLabel)}${e.year ? `／${e.year<=1935?'1935年以前':e.year+'年'}` : '／初期配備'}</span></h3>
       ${art}
       ${e.desc ? `<p class="enc-lead">${esc(e.desc)}</p>` : ''}
       ${episode}
@@ -429,11 +487,13 @@
   const LIST_LIMIT = 400;
   function listHtml(list, selectedKey, limit) { const lim=limit||LIST_LIMIT;
     if (!list.length) return '<div class="wiki-empty">該当する兵器がありません。条件を変えてください。</div>';
-    const shown = list.slice(0, lim);
+    let shown = list.slice(0, lim);
+    const selIdx = list.findIndex((e) => `${e.kind}:${e.key}` === selectedKey);
+    if (selIdx >= lim) shown = shown.concat(list[selIdx]);
     const more = list.length > lim
       ? `<button type="button" class="wiki-toc-item" id="enc-more">さらに表示（${lim}／全${list.length}件）</button>` : '';
     return shown.map((e) =>
-      `<button type="button" class="wiki-toc-item enc-item ${`${e.kind}:${e.key}` === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(e.owners.map(ownerLabel).join('・'))}／${esc(e.categoryLabel)}${e.year ? `／${e.year}` : ''}</span></button>`).join('') + more;
+      `<button type="button" class="wiki-toc-item enc-item ${`${e.kind}:${e.key}` === selectedKey ? 'active' : ''}" data-enc-key="${esc(e.kind)}:${esc(e.key)}">${esc(e.name)}<span class="enc-item-meta">${esc(ownersLabel(e.owners))}／${esc(e.categoryLabel)}${e.year ? `／${e.year <= 1935 ? '1935年以前' : e.year + '年'}` : ''}</span></button>`).join('') + more;
   }
   function chipsHtml(st) {
     return KINDS.map(([id, label]) =>
@@ -519,8 +579,8 @@
     }
     updateResults();
   }
-  function openEncyclopedia(kind) {
-    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: '', listLimit: 400 };
+  function openEncyclopedia(kind, selected) {
+    encState = { query: '', kind: kind || 'all', owner: 'all', category: 'all', yearBand: 'all', sort: 'year', selected: selected || '', listLimit: 400 };
     paint();
     const modal = document.getElementById('encyclopedia-modal');
     if (modal) modal.classList.add('open');

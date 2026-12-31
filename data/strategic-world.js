@@ -1309,7 +1309,7 @@
         // 国境警備哨戒艦は太平洋方面の4隻のみ（建造不可・初期配備専用）
         ['su_patrol_ship',4],
         // 満州国軍 江防艦隊・海上警察隊（2026-12-26）: 史実隻数が生涯上限
-        ['man_shuntian_pb',2],['man_dingbian_pb',2],['man_haiwei_dd',1]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
+        ['man_shuntian_pb',2],['man_dingbian_pb',2],['man_haiwei_dd',1],['gamble_dm',8]] /* 永綏・民生は建造不可・初期配備専用のため上限なし */
         .map(([k,total]) => [k, { total, mode: 'lifetime' }]),
       ['uk_dale_tanker', { total: 4, mode: 'holding' }],
       /* 1124型は史実総数150隻超のため、24はアムール方面の戦域配分上限 */
@@ -1536,7 +1536,8 @@
       // 同年開始の派生型を後継から外した結果、基本期間まで延びてしまう
       // 短命な初期型・後期型は明示で切る。
       zero_11: 1941, kate_11: 1940, d4y_2: 1945, ki45_kai_c: 1945,
-      ki100_5: 1946, n1k2_shidenkai: 1946, ki84_1b: 1946
+      ki100_5: 1946, n1k2_shidenkai: 1946, ki84_1b: 1946,
+      p40_b: 1941, p40_c: 1942
     },
     ground: {
       su_bt5: 1940, su_t26: 1941, type89_iro: 1939, type92_tankette: 1938,
@@ -1558,7 +1559,7 @@
       // 神川丸級は姉妹船4隻が特設水上機母艦化（国川丸は1942年改装）。
       av_kamikawa: 1942, chidori_tb: 1938,
       otori_tb: 1940, armored_cruiser: 1936, seta_gunboat: 1938,
-      clemson_dd: 1937, wickes_dd: 1937, omaha_cl: 1937, pensacola_ca: 1938,
+      clemson_dd: 1937, wickes_dd: 1937, gamble_dm: 1938, omaha_cl: 1937, pensacola_ca: 1938,
       northampton_ca: 1938, s_boat_ss: 1938, wyoming_bb: 1938, arkansas_bb: 1938,
       newyork_bb: 1938, nevada_bb: 1938, pennsylvania_bb: 1938, newmexico_bb: 1938,
       tennessee_bb: 1938, colorado_bb: 1938, sacramento_gunboat: 1939,
@@ -2364,16 +2365,16 @@
         jakarta: { fokker_cv: 6, curtiss_p6_hawk: 6 }, bandung: { fokker_cv: 6 },
         medan: { fokker_cv: 6 }, makassar: { dornier_wal: 3 }, ambon: { dornier_wal: 3 },
         da_nang: { potez_25: 6 }, vientiane: { potez_25: 3 },
-        chiang_mai: { hawk_2: 6 }, khorat: { vought_v93s: 6 },
+        chiang_mai: { th_hawk_2: 6 }, khorat: { vought_v93s: 6 },
         soerabaja: { fokker_t4: 6, dornier_wal: 6 },
         balikpapan: { dornier_wal: 3 },
         // 豪州（リッチモンド=sydney、ポイントクック/ラバートン=melbourne）
-        sydney: { westland_wapiti: 6 }, melbourne: { bristol_bulldog: 8, westland_wapiti: 6 }, karachi: { westland_wapiti: 6 }, delhi: { westland_wapiti: 6, uk_hart_audax: 6 }, calcutta: { uk_vincent: 6 },
+        sydney: { westland_wapiti: 6 }, melbourne: { bristol_bulldog: 8, westland_wapiti: 6 }, karachi: { in_wapiti: 6 }, delhi: { in_wapiti: 6, uk_hart_audax: 6 }, calcutta: { uk_vincent: 6 },
         // 仏印（バクマイ=hanoi、ビエンホア・カットライ=saigon）
         hanoi: { potez_25: 9 },
         saigon: { potez_25: 6, cams_37: 4 }, phnom_penh: { potez_25: 3 },
         // タイ（ドンムアン=bangkok）
-        bangkok: { hawk_2: 12, vought_v93s: 12 },
+        bangkok: { th_hawk_2: 12, vought_v93s: 12 },
         // ソ連極東（ウラジオストク・ハバロフスク）
         vladivostok: { i15: 24, r5_recon: 9, mbr2: 6 },
         khabarovsk: { i15: 12, tb3: 6, r5_recon: 9 },

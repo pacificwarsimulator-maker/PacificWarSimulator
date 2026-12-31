@@ -508,6 +508,9 @@
     holland_as: { len: 0.899, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ホーランド級潜水艦母艦
     dobbin_ad: { len: 0.904, freeboard: 19, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ドビン級駆逐艦母艦
     wright_av: { len: 0.904, freeboard: 20, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, catapult: true, aftDeck: true, turrets: [1, 0], barrels: 1, heights: [[0], []] }, // ライト型水上機母艦
+    utah_target: { len: 0.905, freeboard: 20, bridge: 'tower', bridgeH: 44, funnels: 2, masts: 2, turrets: [0, 0], barrels: 0, heights: [[], []] }, // ユタ（標的艦・主砲撤去済み）
+    gamble_dm: { len: 0.866, freeboard: 17, bridge: 'tower', bridgeH: 36, funnels: 4, funnelW: 13, masts: 2, aftDeck: true, torp: false, turrets: [1, 1], barrels: 1, calibre: 10.2, heights: [[0], [0]] }, // ギャンブル級駆逐敷設艦
+    oglala_cm: { len: 0.883, freeboard: 18, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, aftDeck: true, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // オグララ級敷設艦
     uk_attacker_cve: { len: 0.906, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 1] }, // アタッカー級護衛空母
     uk_ruler_cve: { len: 0.911, freeboard: 20, kind: 'carrier', bridge: 'island', islandX: 0.55, funnels: 1, funnelStyle: 'island', deckRatio: 0.9, casemates: [1, 0] }, // ルーラー級護衛空母
     uk_roberts_monitor: { len: 0.9, freeboard: 19, bridge: 'box', bridgeH: 40, funnels: 1, turrets: [1, 0], barrels: 2, calibre: 38, masts: 1, heights: [[0], []], funnelW: 26 }, // ロバーツ級モニター

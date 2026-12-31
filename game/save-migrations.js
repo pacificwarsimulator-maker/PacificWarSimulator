@@ -780,6 +780,98 @@
   }
   // 旧名称の互換エイリアス（零戦分だけを指していた呼び出し元向け）。
   const migrateRemovedZeroIfRefits = migrateRemovedIfRefits;
+  // 共有区分の国別分割移行（2026-12-31）: ホークII/IIIは中華民国専用へ戻し
+  // タイ分を th_hawk_2/th_hawk_3 へ、ワピチは豪州専用化して英国分を
+  // in_wapiti へ付け替える。所有文脈が一致する容器だけを変換し、
+  // 中華民国・豪州所有分と chinaProcurement 台帳は変換しない。
+  // pendingAirScrap は航空機キーを持たないため対象外。冪等（旧キーは消える）。
+  const SHARED_AIRCRAFT_SPLITS = {
+    TH: { hawk_2: 'th_hawk_2', hawk_3: 'th_hawk_3' },
+    UK: { westland_wapiti: 'in_wapiti' }
+  };
+  function migMoveAirCounts(dict, map) {
+    if (!migObject(dict)) return;
+    Object.entries(map).forEach(([oldKey, newKey]) => {
+      if (!(oldKey in dict)) return;
+      const v = dict[oldKey];
+      if (Number.isFinite(v) && v > 0) {
+        dict[newKey] = (Number.isFinite(dict[newKey]) ? dict[newKey] : 0) + v;
+      }
+      delete dict[oldKey];
+    });
+  }
+  function migRenameAirRepairQueue(queue, map) {
+    migArray(queue).forEach((entry) => {
+      if (migObject(entry) && map[entry.key]) entry.key = map[entry.key];
+    });
+  }
+  function migrateSharedAircraftSplits(st) {
+    if (!migObject(st)) return st;
+    const mapOf = (owner) => SHARED_AIRCRAFT_SPLITS[owner] || null;
+    migArray(st.bases).forEach((base) => {
+      if (!migObject(base)) return;
+      const map = mapOf(base.owner);
+      if (!map) return;
+      migMoveAirCounts(base.airUnits, map);
+      migRenameAirRepairQueue(base.airRepairQueue, map);
+    });
+    migEachShip(st, (sh, owner) => {
+      const map = mapOf(owner);
+      if (!map) return;
+      migMoveAirCounts(sh.airUnits, map);
+      migRenameAirRepairQueue(sh.airRepairQueue, map);
+    });
+    const visitFleetCargo = (fleet) => {
+      if (!migObject(fleet)) return;
+      const map = mapOf(fleet.owner);
+      if (map) migMoveAirCounts(migObject(fleet.equipmentCargo)?.aircraft, map);
+    };
+    migArray(st.fleets).forEach(visitFleetCargo);
+    migArray(st.withdrawnFleets).forEach(visitFleetCargo);
+    migArray(st.pendingReinforcements).forEach((r) => visitFleetCargo(migObject(r)?.fleet));
+    Object.entries(SHARED_AIRCRAFT_SPLITS).forEach(([side, map]) => {
+      migMoveAirCounts(migObject(migObject(st.stockpileBySide)?.[side])?.aircraft, map);
+      migMoveAirCounts(migObject(migObject(st.factionStockpiles)?.[side])?.aircraft, map);
+      if (st.playerSide === side) migMoveAirCounts(migObject(st.stockpile)?.aircraft, map);
+    });
+    migArray(st.factoryQueue).forEach((q) => {
+      if (!migObject(q)) return;
+      const map = mapOf(q.owner);
+      if (!map || !map[q.itemKey]) return;
+      if (q.kind && q.kind !== 'aircraft') return;
+      q.itemKey = map[q.itemKey];
+      const spec = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey];
+      if (spec?.name && typeof q.itemName === 'string') q.itemName = spec.name;
+    });
+    migArray(st.airFlights).forEach((flight) => {
+      if (!migObject(flight)) return;
+      const map = mapOf(flight.owner);
+      if (!map) return;
+      migMoveAirCounts(flight.squadrons, map);
+      migMoveAirCounts(flight.damagedSquadrons, map);
+    });
+    // 識別図譜: 旧キーは中華民国・豪州側で現役のため削除せず、
+    // 新キーへ最大レベル＋注記重複除去で複写統合する（再実行しても不変）。
+    const intelCatalog = migObject(st.intelCatalog);
+    if (intelCatalog) {
+      Object.values(intelCatalog).forEach((obs) => {
+        const aircraft = migObject(migObject(obs)?.aircraft);
+        if (!aircraft) return;
+        Object.values(SHARED_AIRCRAFT_SPLITS).forEach((map) => {
+          Object.entries(map).forEach(([oldKey, newKey]) => {
+            if (!(oldKey in aircraft)) return;
+            const oldV = migObject(aircraft[oldKey]) || {};
+            const cur = migObject(aircraft[newKey]) || { lv: 0, notes: [] };
+            aircraft[newKey] = {
+              lv: Math.max(Number(cur.lv) || 0, Number(oldV.lv) || 0),
+              notes: Array.from(new Set([...migArray(cur.notes), ...migArray(oldV.notes)]))
+            };
+          });
+        });
+      });
+    }
+    return st;
+  }
   function migrateRemovedShipClasses(st) {
     migrateRemovedIfRefits(st);
     migrateNationalRequisitionedTransports(st);
@@ -791,6 +883,7 @@
     migrateUkCapitalShipSplit(st);
     migrateLexingtonRefit(st);
     migrateLateAaMods(st);
+    migrateSharedAircraftSplits(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
     migEachShip(st, (sh) => { if (mig[sh.classKey]) sh.classKey = mig[sh.classKey]; });

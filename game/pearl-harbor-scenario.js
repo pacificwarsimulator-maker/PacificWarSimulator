@@ -318,14 +318,16 @@
 
   // 米基地航空隊（マップ内4飛行場＋マップ外3飛行場）。機数は戦力検証記録の名目値。
   // ホイーラー名目161機にはハレイワ・ベローズ派遣分が含まれるため分離して二重計上を避ける。
+  // aircraftKeys は兵器図鑑カタログへの接続用（2026-12-31）。解決は従来どおり
+  // parked/fighters の機数で行い、得点・損失には影響しない。
   const US_AIRFIELD_FORCES = Object.freeze({
-    wheeler: Object.freeze({ parked: 139, fighters: 123, note: 'P-40B/C・P-36A中心。密集駐機（派遣分は分離）' }),
-    hickam: Object.freeze({ parked: 63, fighters: 0, note: 'B-17D・B-18・A-20A。密集駐機' }),
-    ford_island_nas: Object.freeze({ parked: 70, fighters: 0, note: 'PBY中心の海軍航空隊' }),
-    ewa: Object.freeze({ parked: 49, fighters: 11, note: 'F4F-3・SBD・SB2U。海兵隊' }),
-    kaneohe: Object.freeze({ parked: 36, fighters: 0, note: 'PBY-5 36機。マップ外' }),
-    bellows: Object.freeze({ parked: 10, fighters: 3, note: 'O-47等＋P-40派遣隊。マップ外' }),
-    haleiwa: Object.freeze({ parked: 12, fighters: 12, note: 'P-40派遣隊。史実ではほぼ無傷で発進した。マップ外' })
+    wheeler: Object.freeze({ parked: 139, fighters: 123, aircraftKeys: Object.freeze(['p40_b', 'p40_c', 'p36']), note: 'P-40B/C・P-36A中心。密集駐機（派遣分は分離）' }),
+    hickam: Object.freeze({ parked: 63, fighters: 0, aircraftKeys: Object.freeze(['b17_d', 'b18', 'a20']), note: 'B-17D・B-18・A-20A。密集駐機' }),
+    ford_island_nas: Object.freeze({ parked: 70, fighters: 0, aircraftKeys: Object.freeze(['pby_5']), note: 'PBY中心の海軍航空隊' }),
+    ewa: Object.freeze({ parked: 49, fighters: 11, aircraftKeys: Object.freeze(['f4f_3', 'sbd_2', 'sb2u']), note: 'F4F-3・SBD・SB2U。海兵隊' }),
+    kaneohe: Object.freeze({ parked: 36, fighters: 0, aircraftKeys: Object.freeze(['pby_5']), note: 'PBY-5 36機。マップ外' }),
+    bellows: Object.freeze({ parked: 10, fighters: 3, aircraftKeys: Object.freeze(['o47', 'p40_b']), note: 'O-47等＋P-40派遣隊。マップ外' }),
+    haleiwa: Object.freeze({ parked: 12, fighters: 12, aircraftKeys: Object.freeze(['p40_b']), note: 'P-40派遣隊。史実ではほぼ無傷で発進した。マップ外' })
   });
   const FACILITY_PROFILE = Object.freeze({
     oil_storage: Object.freeze({ hp: 100, aa: 0.55, scoreCap: 45 }),
@@ -498,6 +500,7 @@
       const profile = SHIP_PROFILE[m.kind] || SHIP_PROFILE.battleship;
       return {
         id: m.id, name: m.name, kind: m.kind, kindLabel: m.kindLabel || null,
+        catalogKey: m.catalogKey || null,
         berth: m.berth, pairId: m.pairId || null,
         lat: m.lat, lon: m.lon, headingDeg: m.headingDeg,
         torpedoReachable: m.torpedoReachable === true,
@@ -521,7 +524,8 @@
         destroyed: 0, damagedAircraft: 0, runwayDamage: 0,
         // ハレイワ・ベローズの派遣隊は密集駐機しておらず発進しやすかった
         denseParking: !['haleiwa', 'bellows'].includes(a.id),
-        scrambled: 0, note: force.note
+        scrambled: 0, note: force.note,
+        aircraftKeys: [...(force.aircraftKeys || [])]
       };
     });
     const facilities = (map.FACILITIES || []).map((f) => {
@@ -2370,7 +2374,7 @@
       const templateShipById = new Map(template.ships.map((x) => [x.id, x]));
       for (const ship of state.ships) {
         const t = templateShipById.get(ship.id);
-        for (const key of ['name', 'kind', 'kindLabel', 'berth', 'pairId', 'headingDeg',
+        for (const key of ['name', 'kind', 'kindLabel', 'catalogKey', 'berth', 'pairId', 'headingDeg',
           'torpedoReachable', 'nearlyDefenseless', 'canAttemptSortie',
           'maxHp', 'armor', 'aa', 'sinkThreshold']) ship[key] = t[key];
         // ネバダは出港中・座礁・離脱済みで航路近傍にある場合だけ現在位置を
@@ -3260,6 +3264,7 @@
         if (tf) {
           field.name = tf.name; field.service = tf.service;
           field.lat = tf.lat; field.lon = tf.lon; field.offMap = tf.offMap;
+          field.aircraftKeys = [...(tf.aircraftKeys || [])];
         }
         field.parked = clamp(Math.floor(field.parked), 0, 999);
         field.destroyed = clamp(Math.floor(field.destroyed), 0, 999);

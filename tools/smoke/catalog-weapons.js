@@ -1590,10 +1590,10 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が434/409/387（インド・海峡植民地沿岸徴用船追加・長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
-      added.length === 394
-      && Object.keys(ships.SHIP_CLASSES).length === 434
-      && Object.keys(air).length === 409
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が437/411/387（真珠湾不足カタログ4件・タイ専用ホークII追加後。インド・海峡植民地沿岸徴用船追加・長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+      added.length === 395
+      && Object.keys(ships.SHIP_CLASSES).length === 437
+      && Object.keys(air).length === 411
       && Object.keys(groundAll).length === 387,
       `added=${added.length}`);
     // 各国共通枠トラック削除（2026-12-23）: 国別トラックと旧セーブ付け替え
@@ -2464,9 +2464,97 @@ try {
     return v && typeof v === 'object' ? JSON.stringify(Object.keys(v).sort().map((k) => [k, v[k]])) : String(v ?? 0);
   }).join('|');
   const airFields = ['category','isStrike','isCapFighter','canRecon','canTorpedo','isSeaplane','isLarge','speedKt','rangeNm','airCombat','defense','reconPower','reconWidthNm','attackKind','bombPower','penetration','antiShipHit','traits','strafePower','levelBombPower','levelBombPen','levelBombHit','reconPriority','reconFallbackOrder'];
-  const airPairs = [['b25c_mitchell_nl','b25_c'],['b25d_mitchell_nl','b25_c'],['uk_mitchell_2','b25_c'],['b25j_mitchell_nl','b25_j'],['in_hurricane','uk_hurricane_2b'],['th_ki30','ki30'],['th_ki21','ki21_1'],['th_ki27','ki27_97'],['th_ki43','ki43_2'],['au_mosquito','uk_mosquito_fb6'],['au_beaufighter','uk_beaufighter_10'],['in_lysander','uk_lysander_3'],['in_vengeance','uk_vengeance_2'],['p51d_mustang_nl','p51_mustang'],['p40n_warhawk_nl','p40_n'],['au_kittyhawk','p40_n'],['p40e_kittyhawk_nl','p40_e'],['i16_cn','i16'],['sbd5_fr','sbd_5'],['au_hudson','uk_hudson_6'],['uk_liberator_6','b24_j'],['pby5_catalina_nl','pby_5'],['pby_fr','pby_5'],['au_catalina','pby_5'],['uk_dakota_4','c47'],['dc3_c47_nl','c47'],['c47_fr','c47'],['th_hawk_3','hawk_3'],['in_wapiti','westland_wapiti'],['au_b24','b24_j'],['mosquito_fb6_fr','uk_mosquito_fb6'],['uk_catalina_4a','pby_5'],['fairey_firefly_fr1','uk_firefly_1']];
+  const airPairs = [['b25c_mitchell_nl','b25_c'],['b25d_mitchell_nl','b25_c'],['uk_mitchell_2','b25_c'],['b25j_mitchell_nl','b25_j'],['in_hurricane','uk_hurricane_2b'],['th_ki30','ki30'],['th_ki21','ki21_1'],['th_ki27','ki27_97'],['th_ki43','ki43_2'],['au_mosquito','uk_mosquito_fb6'],['au_beaufighter','uk_beaufighter_10'],['in_lysander','uk_lysander_3'],['in_vengeance','uk_vengeance_2'],['p51d_mustang_nl','p51_mustang'],['p40n_warhawk_nl','p40_n'],['au_kittyhawk','p40_n'],['p40e_kittyhawk_nl','p40_e'],['i16_cn','i16'],['sbd5_fr','sbd_5'],['au_hudson','uk_hudson_6'],['uk_liberator_6','b24_j'],['pby5_catalina_nl','pby_5'],['pby_fr','pby_5'],['au_catalina','pby_5'],['uk_dakota_4','c47'],['dc3_c47_nl','c47'],['c47_fr','c47'],['th_hawk_3','hawk_3'],['th_hawk_2','hawk_2'],['p40_b','p40b_avg'],['in_wapiti','westland_wapiti'],['au_b24','b24_j'],['mosquito_fb6_fr','uk_mosquito_fb6'],['uk_catalina_4a','pby_5'],['fairey_firefly_fr1','uk_firefly_1']];
   const airBad = airPairs.filter(([a,b]) => !airAll[a] || !airAll[b] || sig(airAll[a], airFields) !== sig(airAll[b], airFields)).map(([a,b]) => `${a}=${b}`);
-  check('カタログ整合A案: 航空同型33対が同性能（偵察優先順位含む）', airBad.length === 0, airBad.join(','));
+  check('カタログ整合A案: 航空同型35対が同性能（偵察優先順位含む）', airBad.length === 0, airBad.join(','));
+  // ホーク/ワピチ区分修正（2026-12-31）: 同一型式の所有陣営が重ならず、
+  // 初期配備機数と生産カタログの陣営別出し分けが意図どおりであること。
+  {
+    const ownersOf = (k) => airAll[k].owners || [airAll[k].owner];
+    const overlap = (a, b) => ownersOf(a).some((o) => ownersOf(b).includes(o));
+    const stInit = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const initCount = (owner, key) => stInit.bases.filter((b) => b.owner === owner)
+      .reduce((s, b) => s + (b.airUnits?.[key] || 0), 0);
+    const airCat = (year, owner) => world.getAvailableAircraftCatalog(
+      { eraYear: year, factions: {} }, owner).map((c) => c.airKey);
+    const shipCat = (year) => world.getAvailableBuildCatalog(
+      { eraYear: year, factions: {} }, 'US').map((c) => c.classKey);
+    check('区分修正: ホーク/ワピチの所有陣営が重ならず初期機数不変（CN36・TH18・豪12・英12）',
+      !overlap('hawk_2', 'th_hawk_2') && !overlap('hawk_3', 'th_hawk_3')
+      && !overlap('westland_wapiti', 'in_wapiti')
+      && initCount('CN', 'hawk_2') === 36 && initCount('TH', 'th_hawk_2') === 18
+      && initCount('TH', 'hawk_2') === 0 && initCount('AU', 'westland_wapiti') === 12
+      && initCount('UK', 'in_wapiti') === 12 && initCount('UK', 'westland_wapiti') === 0);
+    check('区分修正: 生産カタログ（タイはホークII不可・III可、英は英印ワピチのみ、ギャンブル級1937〜38年・上限8隻）',
+      !airCat(1935, 'TH').includes('th_hawk_2') && !airCat(1936, 'TH').includes('hawk_2')
+      && !airCat(1936, 'TH').includes('hawk_3') && airCat(1936, 'TH').includes('th_hawk_3')
+      && airCat(1935, 'UK').includes('in_wapiti') && !airCat(1935, 'UK').includes('westland_wapiti')
+      && airCat(1935, 'AU').includes('westland_wapiti')
+      && !shipCat(1935).includes('gamble_dm') && shipCat(1937).includes('gamble_dm')
+      && shipCat(1938).includes('gamble_dm') && !shipCat(1939).includes('gamble_dm')
+      && !shipCat(1935).includes('utah_target') && !shipCat(1935).includes('oglala_cm'));
+    // 旧セーブ移行の冪等性: タイ/英国所有文脈だけ付け替え、CN/豪州と
+    // chinaProcurement 台帳は変換しない。再実行で二重加算しない。
+    const oldSave = {
+      playerSide: 'TH',
+      bases: [
+        { id: 'bangkok', owner: 'TH', airUnits: { hawk_2: 5, th_hawk_2: 2, hawk_3: 3 },
+          airRepairQueue: [{ key: 'hawk_2', count: 1 }, { key: 'hawk_3', count: 1 }] },
+        { id: 'nanjing', owner: 'CN', airUnits: { hawk_2: 9, hawk_3: 4 }, airRepairQueue: [] },
+        { id: 'delhi', owner: 'UK', airUnits: { westland_wapiti: 6 }, airRepairQueue: [] },
+        { id: 'sydney', owner: 'AU', airUnits: { westland_wapiti: 6 }, airRepairQueue: [] }
+      ],
+      fleets: [{ id: 'f_th', owner: 'TH', equipmentCargo: { aircraft: { hawk_3: 2 } },
+        ships: [{ name: 'タイ艦', airUnits: { hawk_2: 1 }, airRepairQueue: [{ key: 'hawk_3', count: 1 }] }] },
+      { id: 'f_uk', owner: 'UK', equipmentCargo: { aircraft: { westland_wapiti: 3 } }, ships: [] }],
+      stockpileBySide: { TH: { aircraft: { hawk_2: 4 } }, UK: { aircraft: { westland_wapiti: 2 } },
+        CN: { aircraft: { hawk_2: 7 } } },
+      stockpile: { aircraft: { hawk_3: 1 } },
+      factoryQueue: [
+        { owner: 'TH', kind: 'aircraft', itemKey: 'hawk_2', itemName: 'カーチス・ホークII' },
+        { owner: 'UK', kind: 'aircraft', itemKey: 'westland_wapiti', itemName: 'ウェストランド・ワピチ' },
+        { owner: 'CN', kind: 'aircraft', itemKey: 'hawk_2', itemName: 'カーチス・ホークII' }
+      ],
+      airFlights: [
+        { owner: 'TH', squadrons: { hawk_2: 6 }, damagedSquadrons: { hawk_3: 1 } },
+        { owner: 'UK', squadrons: { westland_wapiti: 6 }, damagedSquadrons: {} }
+      ],
+      chinaProcurement: { deliveredByKey: { hawk_2: 10 }, reservedByKey: { hawk_3: 2 } },
+      intelCatalog: { JP: { aircraft: {
+        hawk_2: { lv: 2, notes: ['a'] }, th_hawk_2: { lv: 1, notes: ['b', 'a'] },
+        westland_wapiti: { lv: 3, notes: ['c'] } } } }
+    };
+    globalThis.SolomonLogistics.migrateRemovedShipClasses(oldSave);
+    const once = JSON.stringify(oldSave);
+    globalThis.SolomonLogistics.migrateRemovedShipClasses(oldSave);
+    check('区分修正: 旧セーブ移行が冪等で所有文脈外と調達台帳を変換しない',
+      JSON.stringify(oldSave) === once
+      && oldSave.bases[0].airUnits.th_hawk_2 === 7 && !('hawk_2' in oldSave.bases[0].airUnits)
+      && oldSave.bases[0].airUnits.th_hawk_3 === 3
+      && oldSave.bases[0].airRepairQueue[0].key === 'th_hawk_2'
+      && oldSave.bases[1].airUnits.hawk_2 === 9 && oldSave.bases[1].airUnits.hawk_3 === 4
+      && oldSave.bases[2].airUnits.in_wapiti === 6 && oldSave.bases[3].airUnits.westland_wapiti === 6
+      && oldSave.fleets[0].equipmentCargo.aircraft.th_hawk_3 === 2
+      && oldSave.fleets[0].ships[0].airUnits.th_hawk_2 === 1
+      && oldSave.fleets[1].equipmentCargo.aircraft.in_wapiti === 3
+      && oldSave.stockpileBySide.TH.aircraft.th_hawk_2 === 4
+      && oldSave.stockpileBySide.UK.aircraft.in_wapiti === 2
+      && oldSave.stockpileBySide.CN.aircraft.hawk_2 === 7
+      && oldSave.stockpile.aircraft.th_hawk_3 === 1
+      && oldSave.factoryQueue[0].itemKey === 'th_hawk_2'
+      && oldSave.factoryQueue[1].itemKey === 'in_wapiti'
+      && oldSave.factoryQueue[2].itemKey === 'hawk_2'
+      && oldSave.airFlights[0].squadrons.th_hawk_2 === 6
+      && oldSave.airFlights[0].damagedSquadrons.th_hawk_3 === 1
+      && oldSave.airFlights[1].squadrons.in_wapiti === 6
+      && oldSave.chinaProcurement.deliveredByKey.hawk_2 === 10
+      && oldSave.intelCatalog.JP.aircraft.th_hawk_2.lv === 2
+      && JSON.stringify(oldSave.intelCatalog.JP.aircraft.th_hawk_2.notes.sort())
+        === JSON.stringify(['a', 'b'])
+      && oldSave.intelCatalog.JP.aircraft.hawk_2.lv === 2
+      && oldSave.intelCatalog.JP.aircraft.in_wapiti.lv === 3,
+      once);
+  }
   const gFields = ['category','cargoWeight','speedMul','softAttack','hardAttack','airAttack','coastalAttack','armor','defense','towWeight','towCap','buildPower','needsEmplacement'];
   const gGroups = [['m4_sherman','uk_sherman_5','cn_m4_sherman','in_sherman'],['bofors_40mm','uk_bofors_40mm','bofors_40_aa_nl','au_bofors_40','th_bofors_40_aa'],['cn_75mm_mountain','bofors_75_m21_mountain','th_bofors_75_mountain'],['uk_25pdr','au_25pdr','in_25pdr'],['uk_bren_lmg','au_bren_lmg'],['uk_2pdr_at','au_2pdr_at'],['uk_valentine_3','in_valentine'],['uk_universal_carrier','in_universal_carrier'],['thompson_smg','uk_thompson_smg'],['uk_vickers_berthier','in_vickers_berthier'],['uk_37in_mountain','in_37in_mountain'],['su_t26','cn_t26'],['m3_stuart','cn_m3_stuart','uk_stuart_1'],['m3_lee','uk_lee_grant'],['uk_vickers_mmg','au_vickers_mmg','th_vickers_hmg'],['m4a3_76','su_m4a2_76_sherman']];
   const gBad = gGroups.filter((g) => g.some((k) => !groundAll2[k]) || new Set(g.map((k) => sig(groundAll2[k], gFields))).size !== 1).map((g) => g.join('='));

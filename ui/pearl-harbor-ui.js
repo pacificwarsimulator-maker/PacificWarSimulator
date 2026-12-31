@@ -1353,6 +1353,7 @@
         <button type="button" id="ph-inspect-close" aria-label="目標の確認を閉じる" style="padding:3px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">閉じる</button>
       </div>
       <div style="color:#e8f4ff;margin-top:2px;">${esc(coarseTargetStateLabel(inspectedTargetId))}</div>
+      ${(() => { const ck = state.ships.find((sh) => sh.id === inspectedTargetId)?.catalogKey; return ck ? `<button type="button" id="ph-inspect-catalog" data-catalog-key="${esc(ck)}" style="margin-top:5px;padding:5px 9px;border-radius:4px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">兵器図鑑で見る</button>` : ''; })()}
       ${action}
     </div>`;
   }
@@ -2530,6 +2531,10 @@
     if (inspectConfirm) inspectConfirm.onclick = () => confirmInspectedTarget();
     const inspectClose = $('ph-inspect-close');
     if (inspectClose) inspectClose.onclick = () => closeInspectedTarget();
+    const inspectCatalog = $('ph-inspect-catalog');
+    if (inspectCatalog) inspectCatalog.onclick = () => {
+      global.SolomonCommonUI?.openEncyclopediaLazy?.('ship', `ship:${inspectCatalog.dataset.catalogKey}`);
+    };
     const candidatesClose = $('ph-candidates-close');
     if (candidatesClose) candidatesClose.onclick = () => {
       targetCandidates = [];

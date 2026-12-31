@@ -35,7 +35,7 @@
     LSV: { name: '陸軍特殊船', short: '特殊船', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
     AMC: { name: '特設巡洋艦', short: '特設巡', catalogGroup: 'AUX', canOperateSeaplanes: true, canCounterFlood: false },
     APD: { name: '高速輸送艦', short: '高速輸送', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
-    PB:  { name: '哨戒艇', short: '哨戒艇', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
+    PB:  { name: '哨戒・砲艦艇', short: '哨戒・砲艦', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
     TP:  { name: '輸送船', short: '輸送船', catalogGroup: 'AUX', canOperateSeaplanes: false, canCounterFlood: false },
     SS:  { name: '潜水艦・潜航艇', short: '潜水艦', catalogGroup: 'SS', canOperateSeaplanes: true, canCounterFlood: false }
   };

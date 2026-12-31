@@ -409,7 +409,7 @@
     b25: ['b25_c', 'b25_h', 'b25_j', 'pbj_1'], b26: ['b26_b', 'b26_f'], b29: ['b29_superfortress', 'b29_a', 'b29_b', 'b32'],
     mustang: ['p51_a', 'p51_b', 'p51_c', 'p51_mustang', 'p51_h'],
     p38: ['p38_h', 'p38_j', 'p38_l'], p47: ['p47_c', 'p47_d', 'p47_n'],
-    p40: ['p35', 'p36', 'p40_c', 'p40_e', 'p40_k', 'p40_n'], p39: ['p39', 'p400', 'p63'],
+    p40: ['p35', 'p36', 'p40_b', 'p40_c', 'p40_e', 'p40_k', 'p40_n'], p39: ['p39', 'p400', 'p63'],
     ki46: ['ki15', 'ki46_1', 'ki46_2', 'ki46_3'],
     chiha: ['type89_iro', 'type97_chiha', 'type97_shinhoto', 'type1_chihe', 'type3_chinu', 'type4_chito'],
     sherman: ['m3_lee', 'm3_grant', 'm4_sherman', 'm4a1_sherman', 'm4a2_sherman', 'm4_105_sherman', 'm4a3e2_jumbo', 'm4a3_76', 'm4a3e8_sherman'],

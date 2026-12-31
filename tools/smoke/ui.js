@@ -39,7 +39,8 @@ module.exports = async (ctx) => {
       'data-sc-dis': 'data-sc-idのハンドラ内でdataset.scDisを読む付随属性',
       'data-todo-base': 'data-todo-actionのハンドラ内でdataset.todoBaseを読む付随属性',
       'data-scroll-col': 'data-doc-branchのハンドラ内でdataset.scrollColを読む付随属性',
-      'data-owner': '諜報任務の拠点selectでdataset.ownerを読む付随属性'
+      'data-owner': '諜報任務の拠点selectでdataset.ownerを読む付随属性',
+      'data-catalog-key': '真珠湾目標確認の図鑑ボタンでdataset.catalogKeyを読む付随属性'
     };
     const camelOf = (attr) => attr.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     const staleAllow = Object.entries(DATA_ATTR_ALLOW)
