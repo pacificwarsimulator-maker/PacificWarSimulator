@@ -1247,6 +1247,62 @@ try {
       && portlandBurning.includes('ship-detail-art-fallback')
       && !portlandCatalog.includes('<img') && portlandCatalog.includes('<svg'));
 
+    // 逸仙級軽巡登録（2027-01-01）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、隣接中華民国軽巡へ漏れない
+    const yatsenEntry = all.find((e) => e.kind === 'ship' && e.key === 'yatsen_cl');
+    const yatsenHtml = enc.detailHtml(yatsenEntry);
+    const ninghaiHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'ninghai_cl'));
+    const mkYatsen = (hp, fire = 0) => ({ classKey: 'yatsen_cl',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const yatsenLayout = yatsenEntry.spec.layout || 'cl';
+    const yatsenCalm = ryujoUi.buildShipDetailArt(
+      yatsenLayout, mkYatsen(100), '逸仙級軽巡');
+    const yatsenHit = ryujoUi.buildShipDetailArt(
+      yatsenLayout, mkYatsen(85), '逸仙級軽巡');
+    const yatsenBurning = ryujoUi.buildShipDetailArt(
+      yatsenLayout, mkYatsen(100, 1), '逸仙級軽巡');
+    const yatsenHeavy = ryujoUi.buildShipDetailArt(
+      yatsenLayout, mkYatsen(40), '逸仙級軽巡');
+    const yatsenCatalog = ryujoUi.buildShipCatalogArt(
+      yatsenLayout, 'yatsen_cl', '逸仙級軽巡');
+    const yatsenIdent = ryujoUi.buildCatalogEntryArt(
+      'ship', 'yatsen_cl', '逸仙級軽巡',
+      { allowArt: true, fallbackHtml: yatsenCatalog });
+    const yatsenIdentHidden = ryujoUi.buildCatalogEntryArt(
+      'ship', 'yatsen_cl', '逸仙級軽巡',
+      { allowArt: false, fallbackHtml: yatsenCatalog });
+    check('兵器イラスト: 逸仙級軽巡は図鑑で通常絵のみ・隣接軽巡へ漏れない',
+      all.filter((e) => e.key === 'yatsen_cl').length === 1
+      && enc.filterEntries({ query: '逸仙' })
+        .some((e) => e.key === 'yatsen_cl')
+      && yatsenHtml.includes('src="assets/weapon-art/ship/yatsen_cl.svg?v=')
+      && !yatsenHtml.includes('yatsen_cl_fire.svg')
+      && yatsenHtml.includes('逸仙級軽巡')
+      && yatsenHtml.includes('15.2cm単装砲×1・14cm単装砲×1')
+      && yatsenHtml.includes('width="1280" height="480"')
+      && yatsenHtml.includes('alt="逸仙級軽巡のイラスト"')
+      && (yatsenHtml.match(/<img/g) || []).length === 1
+      && !ninghaiHtml.includes('<img')
+      && manifest.path('ship', 'yatsen_cl', false)
+        === `assets/weapon-art/ship/yatsen_cl.svg?v=${manifest.ship.yatsen_cl[2]}`
+      && manifest.path('ship', 'yatsen_cl', true)
+        === `assets/weapon-art/ship/yatsen_cl_fire.svg?v=${manifest.shipFire.yatsen_cl[2]}`
+      && manifest.path('ship', 'ninghai_cl', false) === null
+      && JSON.stringify(manifest.size('ship', 'yatsen_cl', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'yatsen_cl', true)) === '[1280,480]'
+      && manifest.ship.yatsen_cl[2] !== manifest.shipFire.yatsen_cl[2]
+      && yatsenCalm.includes('src="assets/weapon-art/ship/yatsen_cl.svg?v=')
+      && yatsenHit.includes('src="assets/weapon-art/ship/yatsen_cl.svg?v=')
+      && yatsenBurning.includes('src="assets/weapon-art/ship/yatsen_cl_fire.svg?v=')
+      && yatsenHeavy.includes('src="assets/weapon-art/ship/yatsen_cl_fire.svg?v=')
+      && yatsenBurning.includes('alt="逸仙級軽巡のイラスト（火災・大破）"')
+      && yatsenIdent.includes('src="assets/weapon-art/ship/yatsen_cl.svg?v=')
+      && !yatsenIdent.includes('yatsen_cl_fire.svg')
+      && !yatsenIdentHidden.includes('<img')
+      && yatsenIdentHidden.includes('<svg')
+      && !yatsenCatalog.includes('<img') && yatsenCatalog.includes('<svg'));
+
     // 給糧艦間宮登録（2026-12-24）: 図鑑は改装前通常絵のみ、艦艇詳細は
     // aa_1944施工済みで改装後絵へ切替（aa_defenseのみでは改装前）、
     // 火災・大破で各火災絵、伊良湖・迅鯨型等へ漏れない
@@ -2325,8 +2381,8 @@ try {
     // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
     // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 33
-      && Object.keys(manifest.shipFire).length === 30
+      Object.keys(manifest.ship).length === 34
+      && Object.keys(manifest.shipFire).length === 31
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3

@@ -187,7 +187,7 @@
     nagato_1944_bb: { len: 0.95, freeboard: 25, turrets: [2, 2], heights: [[0, 1], [1, 0]], barrels: 2, calibre: 41, funnels: 2, funnelWidths: [20, 18], funnelStyle: 'straight', bridge: 'pagoda', bridgeX: 0.57, bridgeW: 48, bridgeH: 68, aaMounts: 7 },
     kongo_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72 },
     kongo_1944_bb: { len: 0.97, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 72, aaMounts: 7 },
-    kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 3, bridge: 'pagoda', bridgeH: 68 },
+    kongo_1935_bb: { len: 0.96, turrets: [2, 2], heights: [[0, 1], [1, 0]], funnels: 2, bridge: 'pagoda', bridgeH: 68 },
     fuso_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82 },
     fuso_1944_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 82, aaMounts: 7 },
     fuso_1935_bb: { len: 0.94, turrets: [2, 2], midTurrets: 2, heights: [[0, 1], [1, 0]], funnels: 1, bridge: 'pagoda', bridgeH: 78 },
@@ -443,7 +443,7 @@
     shchuka_ss: { len: 0.827, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // シチュカ級潜水艦
     leninets_ss: { len: 0.829, freeboard: 17, bridge: 'sail', turrets: [1, 0], barrels: 1, heights: [[0], []] }, // レーニネツ級潜水艦
     ninghai_cl: { len: 0.908, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 1, turrets: [2, 2], barrels: 2, calibre: 14, catapult: true, masts: 2, heights: [[0, 1], [1, 0]] }, // 寧海級軽巡
-    yatsen_cl: { len: 0.894, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 1, turrets: [1, 1], barrels: 1, calibre: 15.2, masts: 2, heights: [[0], [0]] }, // 逸仙級軽巡
+    yatsen_cl: { len: 0.894, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [1, 1], barrels: 1, calibre: 15.2, masts: 2, heights: [[0], [0]] }, // 逸仙級軽巡
     yingswei_cl: { len: 0.905, freeboard: 17, bridge: 'tower', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, masts: 2, heights: [[0, 1], [1, 0]] }, // 応瑞級練習巡洋艦
     haiyung_cl: { len: 0.899, freeboard: 17, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 15.2, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海容級防護巡洋艦
     haichi_cl: { len: 0.919, freeboard: 18, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 20.3, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海圻級防護巡洋艦

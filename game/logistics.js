@@ -1072,7 +1072,9 @@
     ALL_FACTIONS.forEach((obs) => ['ships', 'aircraft', 'weapons'].forEach((grp) => {
       Object.entries(raw[obs]?.[grp] || {}).forEach(([k, val]) => {
         const prev = base[obs][grp][k] || { lv: 0, notes: [] };
-        base[obs][grp][k] = { lv: Math.max(prev.lv, Number(val?.lv) || 0), notes: Array.from(new Set([...prev.notes, ...(Array.isArray(val?.notes) ? val.notes : [])])) };
+        const rawLv = Number(val?.lv);
+        const lv = Number.isFinite(rawLv) ? Math.max(0, Math.min(3, Math.floor(rawLv))) : 0;
+        base[obs][grp][k] = { lv: Math.max(prev.lv, lv), notes: Array.from(new Set([...prev.notes, ...(Array.isArray(val?.notes) ? val.notes.filter((n) => typeof n === 'string') : [])])) };
       });
     }));
     return base;

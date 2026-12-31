@@ -1345,6 +1345,11 @@
       }
       f.ships.forEach((sh) => {
         if (!sh || typeof sh !== 'object') return;
+        // 区画の null・非オブジェクト要素は、艦載機修理キュー正規化など
+        // 区画を読む処理より前に落とす（改竄セーブで読込が例外死しない）
+        if (Array.isArray(sh.parts)) {
+          sh.parts = sh.parts.filter((p) => p && typeof p === 'object' && !Array.isArray(p));
+        }
         ['torpCount', 'midgetCount', 'landingCraftLost', 'counterFloodCount'].forEach((k) => {
           if (sh[k] !== undefined) sh[k] = Math.max(0, Math.round(numOr(sh[k], 0)));
         });

@@ -298,9 +298,10 @@
       : {};
     const genericUsed = {};
     migEachShip(st, (sh, owner) => {
-      let to = byName[sh.classKey]?.[sh.name];
+      let to = Object.hasOwn(byName, sh.classKey) && Object.hasOwn(byName[sh.classKey], sh.name)
+        ? byName[sh.classKey][sh.name] : null;
       if (!to) {
-        const g = genericTo[sh.classKey];
+        const g = Object.hasOwn(genericTo, sh.classKey) ? genericTo[sh.classKey] : null;
         if (g && g.pattern.test(sh.name || '') && !genericUsed[g.to]
           && !converted[g.to].length) {
           to = g.to; genericUsed[g.to] = true; sh.name = g.name;
@@ -314,13 +315,13 @@
     });
     migArray(st.sunkShipRecords).forEach((r) => {
       const ship = migObject(migObject(r)?.ship);
-      const to = ship ? byName[ship.classKey]?.[ship.name] : null;
+      const to = ship && Object.hasOwn(byName, ship.classKey) && Object.hasOwn(byName[ship.classKey], ship.name) ? byName[ship.classKey][ship.name] : null;
       if (to) ship.classKey = to;
     });
     [...migArray(st.buildQueue), ...migArray(migObject(st.ukOffmap)?.queue)]
       .forEach((q) => {
         if (!migObject(q)) return;
-        const to = byName[q.classKey]?.[q.shipName];
+        const to = Object.hasOwn(byName, q.classKey) && Object.hasOwn(byName[q.classKey], q.shipName) ? byName[q.classKey][q.shipName] : null;
         if (to) q.classKey = to;
       });
     migRebuildSnapshot(st, converted.uk_repulse_bc, 'uk_renown_bc', 'uk_repulse_bc');

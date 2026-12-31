@@ -521,3 +521,5 @@
 - [suppression-cover-cap-dash-linkage-audit-2026-12-31.md](suppression-cover-cap-dash-linkage-audit-2026-12-31.md)
 - [ground-advance-ai-solomon-verification-2026-12-31.md](ground-advance-ai-solomon-verification-2026-12-31.md)
 - [ground-advance-ai-audit-2026-12-31.md](ground-advance-ai-audit-2026-12-31.md)
+- [yatsen-art-register-2027-01-01.md](yatsen-art-register-2027-01-01.md)
+- [yatsen-art-audit-2027-01-01.md](yatsen-art-audit-2027-01-01.md)

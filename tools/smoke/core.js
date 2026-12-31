@@ -720,6 +720,23 @@ try {
   api.importStrategicSaveData('{}');
   check('破損セーブを弾く', false, '例外が出なかった');
 } catch { check('破損セーブを弾く', true); }
+{
+  // 改竄セーブ耐性（逸仙監査2027-01-01）: 区画null・原型由来classKey・
+  // 識別Lv超過で読込が例外死せず、Lvは0〜3へ寄る
+  const tampered = JSON.parse(api.exportStrategicSaveData(state));
+  const tShip = tampered.fleets.find((f) => f.ships?.length)?.ships[0];
+  if (tShip) { tShip.parts = [null]; tShip.classKey = '__proto__'; }
+  tampered.intelCatalog = tampered.intelCatalog || {};
+  tampered.intelCatalog.JP = tampered.intelCatalog.JP || {};
+  tampered.intelCatalog.JP.ships = { ...(tampered.intelCatalog.JP.ships || {}),
+    yatsen_cl: { lv: 999, notes: ['x', 42] } };
+  let tamperedBack = null;
+  try { tamperedBack = api.importStrategicSaveData(JSON.stringify(tampered)); } catch { /* 下で判定 */ }
+  check('改竄セーブ: 区画null・原型由来classKeyでも読込でき識別Lvは3で頭打ち',
+    Boolean(tamperedBack)
+    && tamperedBack.intelCatalog.JP.ships.yatsen_cl.lv === 3
+    && tamperedBack.intelCatalog.JP.ships.yatsen_cl.notes.every((n) => typeof n === 'string'));
+}
 
 // 歴史考証5案（外交・船腹・動員・中国統治・上陸/基地建設）
 {

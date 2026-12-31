@@ -2032,6 +2032,8 @@ try {
           && ['fuso_1935_bb', 'fuso_bb', 'fuso_1944_bb', 'ise_bb', 'ise_hybrid_bb']
             .every((k) => dF(k).funnels === 1)
           && dF('ise_1935_bb').funnels === 2
+          && dF('kongo_1935_bb').funnels === 2
+          && dF('yatsen_cl').funnels === 2
           && f2.name === '扶桑型戦艦（近代化改装後）' && f2.note.includes('近代化改装後の扶桑型')
           && globalThis.SolomonAircraft.initShipAirUnits({ classKey: 'fuso_bb' }, 'JP').airUnits.e7k_95 === 2
           && ['ise_bb', 'kongo_bb', 'nagato_bb'].every((k) => globalThis.SolomonAircraft.initShipAirUnits({ classKey: k }, 'JP').airUnits.e7k_95 > 0)
