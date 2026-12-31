@@ -21,6 +21,9 @@
     });
   }
   const migObject = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  // 改竄セーブの原型由来キー（constructor等）を移行辞書の継承
+  // プロパティとして拾わない（ゴミキー生成・例外の防止、監査2027-01-01）。
+  const migOwn = (dict, key) => (dict && Object.hasOwn(dict, key) ? dict[key] : undefined);
   function migEachShip(st, fn) {
     const visitFleet = (f) => {
       if (!migObject(f)) return;
@@ -693,8 +696,8 @@
   function migrateRemovedIfRefits(st) {
     if (!migObject(st) || ifRefitMigratedStates.has(st)) return st;
     ifRefitMigratedStates.add(st);
-    const targetNameOf = (key) => global.SolomonAircraft?.AIRCRAFT_TYPES?.[key]?.name
-      || global.SolomonGround?.GROUND_WEAPON_TYPES?.[key]?.name || key;
+    const targetNameOf = (key) => migOwn(global.SolomonAircraft?.AIRCRAFT_TYPES, key)?.name
+      || migOwn(global.SolomonGround?.GROUND_WEAPON_TYPES, key)?.name || key;
     const seen = new WeakSet();
     const mergeIntel = (bag, oldKey, targetKey) => {
       const oldV = migObject(bag[oldKey]) || {};
@@ -712,8 +715,8 @@
         let replaced = false;
         for (let i = node.length - 1; i >= 0; i--) {
           if (REMOVED_IF_TECHS.includes(node[i])) node.splice(i, 1);
-          else if (REMOVED_IF_TECH_MIGRATIONS[node[i]]) { node[i] = REMOVED_IF_TECH_MIGRATIONS[node[i]]; replaced = true; }
-          else if (REMOVED_IF_ITEM_MIGRATIONS[node[i]]) { node[i] = REMOVED_IF_ITEM_MIGRATIONS[node[i]]; replaced = true; }
+          else if (migOwn(REMOVED_IF_TECH_MIGRATIONS, node[i])) { node[i] = migOwn(REMOVED_IF_TECH_MIGRATIONS, node[i]); replaced = true; }
+          else if (migOwn(REMOVED_IF_ITEM_MIGRATIONS, node[i])) { node[i] = migOwn(REMOVED_IF_ITEM_MIGRATIONS, node[i]); replaced = true; }
           else walk(node[i]);
         }
         // 付け替えで生じた重複（優先順位リスト等）は先勝ちで畳む。
@@ -732,8 +735,8 @@
           delete node[k];
           return;
         }
-        if (REMOVED_IF_TECH_MIGRATIONS[k]) {
-          const targetKey = REMOVED_IF_TECH_MIGRATIONS[k];
+        if (migOwn(REMOVED_IF_TECH_MIGRATIONS, k)) {
+          const targetKey = migOwn(REMOVED_IF_TECH_MIGRATIONS, k);
           const v = node[k];
           delete node[k];
           if (Number.isFinite(v)) {
@@ -741,8 +744,8 @@
           } else if (!(targetKey in node)) node[targetKey] = v;
           return;
         }
-        if (REMOVED_IF_ITEM_MIGRATIONS[k]) {
-          const targetKey = REMOVED_IF_ITEM_MIGRATIONS[k];
+        if (migOwn(REMOVED_IF_ITEM_MIGRATIONS, k)) {
+          const targetKey = migOwn(REMOVED_IF_ITEM_MIGRATIONS, k);
           const v = node[k];
           delete node[k];
           if (Number.isFinite(v)) {
@@ -762,15 +765,15 @@
           return;
         }
         const v = node[k];
-        if (typeof v === 'string' && REMOVED_IF_ITEM_MIGRATIONS[v]
+        if (typeof v === 'string' && migOwn(REMOVED_IF_ITEM_MIGRATIONS, v)
           && ['itemKey', 'airKey', 'typeKey', 'aircraftKey', 'weaponKey', 'groundKey', 'from', 'to'].includes(k)) {
-          node[k] = REMOVED_IF_ITEM_MIGRATIONS[v];
+          node[k] = migOwn(REMOVED_IF_ITEM_MIGRATIONS, v);
           if (k === 'itemKey' && typeof node.itemName === 'string') node.itemName = targetNameOf(node[k]);
           return;
         }
-        if (typeof v === 'string' && REMOVED_IF_TECH_MIGRATIONS[v]
+        if (typeof v === 'string' && migOwn(REMOVED_IF_TECH_MIGRATIONS, v)
           && ['techKey', 'researchKey', 'nodeKey'].includes(k)) {
-          node[k] = REMOVED_IF_TECH_MIGRATIONS[v];
+          node[k] = migOwn(REMOVED_IF_TECH_MIGRATIONS, v);
           return;
         }
         walk(v);
@@ -803,12 +806,12 @@
   }
   function migRenameAirRepairQueue(queue, map) {
     migArray(queue).forEach((entry) => {
-      if (migObject(entry) && map[entry.key]) entry.key = map[entry.key];
+      if (migObject(entry) && migOwn(map, entry.key)) entry.key = migOwn(map, entry.key);
     });
   }
   function migrateSharedAircraftSplits(st) {
     if (!migObject(st)) return st;
-    const mapOf = (owner) => SHARED_AIRCRAFT_SPLITS[owner] || null;
+    const mapOf = (owner) => migOwn(SHARED_AIRCRAFT_SPLITS, owner) || null;
     migArray(st.bases).forEach((base) => {
       if (!migObject(base)) return;
       const map = mapOf(base.owner);
@@ -838,9 +841,9 @@
     migArray(st.factoryQueue).forEach((q) => {
       if (!migObject(q)) return;
       const map = mapOf(q.owner);
-      if (!map || !map[q.itemKey]) return;
+      if (!map || !migOwn(map, q.itemKey)) return;
       if (q.kind && q.kind !== 'aircraft') return;
-      q.itemKey = map[q.itemKey];
+      q.itemKey = migOwn(map, q.itemKey);
       const spec = global.SolomonAircraft?.AIRCRAFT_TYPES?.[q.itemKey];
       if (spec?.name && typeof q.itemName === 'string') q.itemName = spec.name;
     });
@@ -887,16 +890,16 @@
     migrateSharedAircraftSplits(st);
     if (!migObject(st)) return st;
     const mig = REMOVED_SHIP_CLASS_MIGRATIONS;
-    migEachShip(st, (sh) => { if (mig[sh.classKey]) sh.classKey = mig[sh.classKey]; });
+    migEachShip(st, (sh) => { if (migOwn(mig, sh.classKey)) sh.classKey = migOwn(mig, sh.classKey); });
     migArray(st.sunkShipRecords).forEach((r) => {
       const ship = migObject(migObject(r)?.ship);
-      if (ship && mig[ship.classKey]) ship.classKey = mig[ship.classKey];
+      if (ship && migOwn(mig, ship.classKey)) ship.classKey = migOwn(mig, ship.classKey);
     });
     migArray(st.buildQueue).forEach((q) => {
-      if (migObject(q) && mig[q.classKey]) q.classKey = mig[q.classKey];
+      if (migObject(q) && migOwn(mig, q.classKey)) q.classKey = migOwn(mig, q.classKey);
     });
     migArray(migObject(st.ukOffmap)?.queue).forEach((q) => {
-      if (migObject(q) && mig[q.classKey]) q.classKey = mig[q.classKey];
+      if (migObject(q) && migOwn(mig, q.classKey)) q.classKey = migOwn(mig, q.classKey);
     });
     // 上限台帳の合算: 合算しないと沈んだ長鯨の枠が復活して生涯3隻目が
     // 建造できてしまう。両キーとも欠落した旧セーブではキーを作らず、
@@ -953,7 +956,7 @@
       const rebuilt = {}, counts = {};
       Object.values(snapShips).forEach((v) => {
         if (!migObject(v)) return;
-        if (mig[v.classKey]) v.classKey = mig[v.classKey];
+        if (migOwn(mig, v.classKey)) v.classKey = migOwn(mig, v.classKey);
         const base = `${v.owner}|${v.name}|${v.classKey || ''}`;
         const occ = counts[base] || 0; counts[base] = occ + 1;
         rebuilt[`${base}|${occ}`] = v;

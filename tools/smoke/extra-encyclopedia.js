@@ -2386,7 +2386,7 @@ try {
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3
-      && Object.keys(manifest.air).length === 11
+      && Object.keys(manifest.air).length === 12
       && Object.keys(manifest.ground).length === 9
       && encGenericFailures.length === 0, encGenericFailures.join(','));
     // 九三式重爆イラスト登録（2026-12-25）: 二型の絵・単葉文面・フォールバック
@@ -2496,6 +2496,64 @@ try {
         && manifest.air.f4b_4[2] !== manifest.air.a4n_95[2]
         && manifest.path('air', 'f3f', false) === null
         && !f3fHtml.includes('<img'));
+    }
+    // フィアットCR.32イラスト登録（2027-01-01）: 中華民国専用区分
+    // （他国用の同型区分なし）・通常絵のみ・隣接機種（ホークII）へ
+    // 漏れない・識別図譜は案A（allowArt時のみ表示）
+    {
+      const cr32 = all.find((e) => e.kind === 'air' && e.key === 'cr32_fiat');
+      const cr32Html = enc.detailHtml(cr32);
+      const hawk2Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'hawk_2'));
+      const thHawk2Html = enc.detailHtml(all.find((e) => e.kind === 'air' && e.key === 'th_hawk_2'));
+      const cr32Ident = ryujoUi.buildCatalogEntryArt(
+        'air', 'cr32_fiat', 'フィアットCR.32',
+        { allowArt: true, fallbackHtml: '' });
+      const cr32IdentHidden = ryujoUi.buildCatalogEntryArt(
+        'air', 'cr32_fiat', 'フィアットCR.32',
+        { allowArt: false, fallbackHtml: '' });
+      check('兵器イラスト: フィアットCR.32は通常絵のみ・隣接機種へ漏れない',
+        all.filter((e) => e.key === 'cr32_fiat').length === 1
+        && JSON.stringify(cr32.owners) === '["CN"]'
+        && enc.filterEntries({ query: 'フィアットCR.32' })
+          .some((e) => e.key === 'cr32_fiat')
+        && cr32Html.includes('src="assets/weapon-art/air/cr32_fiat.svg?v=')
+        && !cr32Html.includes('cr32_fiat_fire.svg')
+        && !cr32Html.includes('cr32_fiat_submerged.svg')
+        && (cr32Html.match(/<img/g) || []).length === 1
+        && cr32Html.includes('width="1280" height="720"')
+        && cr32Html.includes('class="enc-art enc-art-air"')
+        && cr32Html.includes('alt="フィアットCR.32のイラスト"')
+        && cr32Html.includes('1934〜36年広東空軍輸入・1936年に中央へ編入')
+        && manifest.path('air', 'cr32_fiat', false)
+          === `assets/weapon-art/air/cr32_fiat.svg?v=${manifest.air.cr32_fiat[2]}`
+        && /^[0-9a-f]{8}$/.test(manifest.air.cr32_fiat[2])
+        && manifest.path('air', 'cr32_fiat', true) === null
+        && manifest.path('air', 'cr32_fiat', 'submerged') === null
+        && JSON.stringify(manifest.size('air', 'cr32_fiat', false)) === '[1280,720]'
+        && manifest.air.cr32_fiat[2] !== manifest.air.f4b_4[2]
+        && cr32Ident.includes('src="assets/weapon-art/air/cr32_fiat.svg?v=')
+        && !cr32IdentHidden.includes('<img')
+        && !cr32IdentHidden.includes('cr32_fiat.svg')
+        && manifest.path('air', 'hawk_2', false) === null
+        && manifest.path('air', 'th_hawk_2', false) === null
+        && !hawk2Html.includes('<img')
+        && !thHawk2Html.includes('<img')
+        && !thHawk2Html.includes('cr32_fiat.svg'));
+      // 改竄セーブの原型由来キー（監査2027-01-01）: 識別図譜の正規化と
+      // 記録・移行が例外やゴミキーを作らない
+      const protoCat = api.ensureIntelCatalog(JSON.parse(
+        '{"JP":{"ships":{"constructor":{"lv":3,"notes":["x"]},"__proto__":{"lv":3}}}}'));
+      const protoMig = { fleets: [{ owner: 'JP', ships: [{ classKey: 'constructor' }] }],
+        intelCatalog: { JP: { ships: { constructor: { lv: 3, notes: [] } } } } };
+      api.migrateRemovedShipClasses(protoMig);
+      check('識別図譜: 原型由来キーで例外・ゴミキーを作らない',
+        protoCat.JP.ships.constructor.lv === 3
+        && !Object.hasOwn(protoCat.JP.ships, '__proto__')
+        && api.recordCatalogIntel(protoCat, 'JP', 'ships', 'toString', 2, '確認') === true
+        && protoCat.JP.ships.toString.lv === 2
+        && api.recordCatalogIntel(protoCat, 'JP', 'ships', '__proto__', 3) === false
+        && protoMig.fleets[0].ships[0].classKey === 'constructor'
+        && Object.keys(protoMig.intelCatalog.JP.ships).join() === 'constructor');
     }
     // 九五式水上偵察機イラスト登録（2026-12-25）: 通常絵のみ・単フロート文面・未登録機はフォールバック
     {

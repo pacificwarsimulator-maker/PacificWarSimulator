@@ -1066,12 +1066,20 @@
     return cat;
   }
 
+  // 改竄セーブの原型由来キー（constructor等）を継承プロパティとして
+  // 拾うと notes が無く例外になるため、自前キーだけを見る。
+  // __proto__ は代入で原型を差し替えるため記録対象から外す
+  // （正規のカタログキーには存在しない。監査2027-01-01）。
+  const isIntelCatalogKey = (k) => typeof k === 'string' && k !== '__proto__';
   function ensureIntelCatalog(raw) {
     const base = createDefaultIntelCatalog();
     if (!raw || typeof raw !== 'object') return base;
     ALL_FACTIONS.forEach((obs) => ['ships', 'aircraft', 'weapons'].forEach((grp) => {
-      Object.entries(raw[obs]?.[grp] || {}).forEach(([k, val]) => {
-        const prev = base[obs][grp][k] || { lv: 0, notes: [] };
+      const rawGrp = raw[obs]?.[grp];
+      if (!rawGrp || typeof rawGrp !== 'object') return;
+      Object.entries(rawGrp).forEach(([k, val]) => {
+        if (!isIntelCatalogKey(k)) return;
+        const prev = Object.hasOwn(base[obs][grp], k) ? base[obs][grp][k] : { lv: 0, notes: [] };
         const rawLv = Number(val?.lv);
         const lv = Number.isFinite(rawLv) ? Math.max(0, Math.min(3, Math.floor(rawLv))) : 0;
         base[obs][grp][k] = { lv: Math.max(prev.lv, lv), notes: Array.from(new Set([...prev.notes, ...(Array.isArray(val?.notes) ? val.notes.filter((n) => typeof n === 'string') : [])])) };
@@ -1081,12 +1089,18 @@
   }
 
   function recordCatalogIntel(catalog, observer, category, key, targetLv = 1, note = null) {
-    if (!catalog?.[observer]?.[category]) return false;
-    const cur = catalog[observer][category][key] || { lv: 0, notes: [] };
+    const bag = catalog?.[observer]?.[category];
+    if (!bag || typeof bag !== 'object' || !isIntelCatalogKey(key)) return false;
+    const rawCur = Object.hasOwn(bag, key) ? bag[key] : null;
+    const cur = (rawCur && typeof rawCur === 'object')
+      ? { lv: Number.isFinite(Number(rawCur.lv)) ? Math.max(0, Math.min(3, Math.floor(Number(rawCur.lv)))) : 0,
+          notes: Array.isArray(rawCur.notes) ? rawCur.notes.filter((n) => typeof n === 'string') : [] }
+      : { lv: 0, notes: [] };
     let changed = false;
-    if (targetLv > cur.lv) { cur.lv = Math.min(3, targetLv); changed = true; }
+    const wantLv = Number.isFinite(Number(targetLv)) ? Math.max(0, Math.min(3, Math.floor(Number(targetLv)))) : 0;
+    if (wantLv > cur.lv) { cur.lv = wantLv; changed = true; }
     if (note && !cur.notes.includes(note)) { cur.notes.push(note); changed = true; }
-    catalog[observer][category][key] = cur;
+    if (changed || rawCur !== cur) bag[key] = cur;
     return changed;
   }
 

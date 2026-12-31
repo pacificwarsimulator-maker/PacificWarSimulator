@@ -523,3 +523,5 @@
 - [ground-advance-ai-audit-2026-12-31.md](ground-advance-ai-audit-2026-12-31.md)
 - [yatsen-art-register-2027-01-01.md](yatsen-art-register-2027-01-01.md)
 - [yatsen-art-audit-2027-01-01.md](yatsen-art-audit-2027-01-01.md)
+- [cr32-art-register-2027-01-01.md](cr32-art-register-2027-01-01.md)
+- [cr32-art-audit-2027-01-01.md](cr32-art-audit-2027-01-01.md)
