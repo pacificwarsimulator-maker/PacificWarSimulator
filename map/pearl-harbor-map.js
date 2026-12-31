@@ -320,7 +320,11 @@
   };
   function coarseAirfieldState(field) {
     if (!field) return { burnedRatio: 0, damagedRatio: 0, airborneRatio: 0, craters: 0 };
-    const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+    // 文字列数値・Infinityでも被害なしと誤読させない（監査2026-12-31）
+    const num = (v) => {
+      const parsed = Number(v);
+      return Number.isNaN(parsed) || parsed <= 0 ? 0 : Math.min(parsed, 999);
+    };
     const initial = num(field.initialParked)
       || (num(field.parked) + num(field.destroyed) + num(field.damagedAircraft)
         + num(field.scrambled));
@@ -330,7 +334,7 @@
       burnedRatio: coarseRatio(ratio(field.destroyed)),
       damagedRatio: coarseRatio(ratio(field.damagedAircraft)),
       airborneRatio: coarseRatio(ratio(field.scrambled)),
-      craters: coarseCount3((Number.isFinite(field.runwayDamage) ? field.runwayDamage : 0) / 100)
+      craters: coarseCount3(num(field.runwayDamage) / 100)
     };
   }
   function coarseFacilityState(facility) {

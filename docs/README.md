@@ -505,3 +505,5 @@
 - [pearl-harbor-ui-items-16-17-audit-2026-12-31.md](pearl-harbor-ui-items-16-17-audit-2026-12-31.md)
 - [pearl-harbor-ui-items-18-19-implementation-2026-12-31.md](pearl-harbor-ui-items-18-19-implementation-2026-12-31.md)
 - [pearl-harbor-ui-items-18-19-audit-2026-12-31.md](pearl-harbor-ui-items-18-19-audit-2026-12-31.md)
+- [pearl-harbor-right-panel-coarse-unification-implementation-2026-12-31.md](pearl-harbor-right-panel-coarse-unification-implementation-2026-12-31.md)
+- [pearl-harbor-right-panel-coarse-unification-audit-2026-12-31.md](pearl-harbor-right-panel-coarse-unification-audit-2026-12-31.md)

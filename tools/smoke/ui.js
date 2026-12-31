@@ -413,7 +413,7 @@ module.exports = async (ctx) => {
         if (targetToggle) targetToggle.click();
         const runwayOk = $('ph-target-panel').innerHTML
           .includes('深刻な被害（新たな戦闘機発進が止まる水準）')
-          && $('ph-target-panel').innerHTML.includes('ヒッカムでは着陸したB-17が加わると増えます')
+          && $('ph-target-panel').innerHTML.includes('正確な損傷値や機数ではなく')
           && !$('ph-target-panel').innerHTML.includes('SBDなど到着機');
         if (targetToggle) {
           const again = [...document.querySelectorAll('[data-ph-section]')]
@@ -459,6 +459,77 @@ module.exports = async (ctx) => {
       if (firstUnit) firstUnit.click();
       check('UI真珠湾UI17: 中隊選択で詳細の現在目標が追随する',
         $('ph-unit-detail').innerHTML.includes('▶選択中'));
+    }
+    // 右パネルexact表示と地図粗化の統一: 正確な損傷値・機数を出さない
+    {
+      const st = phUi.getState();
+      const ship = st.ships[0];
+      const field = st.airfields[0];
+      const facility = st.facilities[0];
+      const saved = {
+        damage: ship.damage, fire: ship.fire, flooding: ship.flooding,
+        torpedoHits: ship.torpedoHits, bombHits: ship.bombHits,
+        parked: field.parked, destroyed: field.destroyed,
+        damagedAircraft: field.damagedAircraft,
+        runwayDamage: field.runwayDamage, scrambled: field.scrambled,
+        facilityDamage: facility.damage
+      };
+      ship.damage = 37; ship.fire = 63; ship.flooding = 41;
+      ship.torpedoHits = 2; ship.bombHits = 3;
+      // 火災だけある小型艦も列挙され「無傷」と言わない（監査2026-12-31）
+      const smallShip = st.ships.find((x) => x.kind === 'destroyer');
+      const smallSaved = { damage: smallShip.damage, fire: smallShip.fire,
+        flooding: smallShip.flooding, status: smallShip.status };
+      smallShip.damage = 0; smallShip.fire = 80; smallShip.flooding = 0;
+      // 駐機が尽きた飛行場へ「密集駐機」を残さない
+      const emptyField = st.airfields[1];
+      const emptySaved = { parked: emptyField.parked,
+        denseParking: emptyField.denseParking };
+      emptyField.parked = 0; emptyField.denseParking = true;
+      field.parked = 47; field.destroyed = 23; field.damagedAircraft = 11;
+      field.runwayDamage = 63; field.scrambled = 8;
+      facility.damage = 37;
+      const toggle = [...document.querySelectorAll('[data-ph-section]')]
+        .find((el) => el.dataset.phSection === 'target');
+      if (toggle) toggle.click();
+      const panelHtml = $('ph-target-panel').innerHTML;
+      const phUiSrc = fs.readFileSync(path.join(root, 'ui/pearl-harbor-ui.js'), 'utf8');
+      const coarseOk = !panelHtml.includes('損傷 37')
+        && !panelHtml.includes('魚雷2・爆弾3命中')
+        && !panelHtml.includes('駐機 47')
+        && !panelHtml.includes('破壊 23機')
+        && !panelHtml.includes('損傷 11機')
+        && !panelHtml.includes('滑走路損傷 63')
+        && !panelHtml.includes('発進 8機')
+        && panelHtml.includes('駐機 中程度')
+        && panelHtml.includes('破壊 少なめ')
+        && panelHtml.includes('損傷機 少なめ')
+        && panelHtml.includes('発進 わずか')
+        && /小破|中破|大破/.test(panelHtml)
+        && panelHtml.includes(`${smallShip.name}: 被害・全艦炎上に近い火災`)
+        && panelHtml.includes('ダウンズ: 無傷 ｜ ×魚雷不可（乾ドック内）')
+        && !(panelHtml.split(`${emptyField.name}:`)[1] || '')
+          .split('<div>')[0].includes('密集駐機')
+        && !phUiSrc.includes('${a.parked}/')
+        && !phUiSrc.includes('torpedoHits}・爆弾');
+      const again = [...document.querySelectorAll('[data-ph-section]')]
+        .find((el) => el.dataset.phSection === 'target');
+      if (again) again.click();
+      Object.assign(ship, {
+        damage: saved.damage, fire: saved.fire, flooding: saved.flooding,
+        torpedoHits: saved.torpedoHits, bombHits: saved.bombHits
+      });
+      Object.assign(field, {
+        parked: saved.parked, destroyed: saved.destroyed,
+        damagedAircraft: saved.damagedAircraft,
+        runwayDamage: saved.runwayDamage, scrambled: saved.scrambled
+      });
+      facility.damage = saved.facilityDamage;
+      Object.assign(smallShip, smallSaved);
+      Object.assign(emptyField, emptySaved);
+      document.querySelectorAll('[data-ph-unit]')[0].click();
+      check('UI真珠湾右パネル統一: 正確な損傷値・機数を出さず段階語と帯で示す',
+        coarseOk, panelHtml.slice(0, 240));
     }
     // 甲標的の姿勢指定がUI経路で届く
     const stanceSel = document.querySelectorAll('[data-ph-midget-stance]')[0];

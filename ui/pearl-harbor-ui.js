@@ -106,8 +106,9 @@
   const WAVE_COLORS = { 1: '#ff8a7a', 2: '#ffd166', 3: '#c4b5fd' };
 
   // 数値の尺度・意味（UI改善項目15）。正確な損傷値を新たに出さず、
-  // 段階語と上限・閾値との関係だけを添える。右パネル「米軍戦力の状態」の
-  // 既存の正確な数値は既知残課題として残し、ここでは増やさない。
+  // 段階語と上限・閾値との関係だけを添える。右パネル「米軍戦力の状態」も
+  // 地図・セレクト・候補・確認パネルと同じ段階語と帯へ統一した
+  // （右パネルexact表示と地図粗化の統一、2026-12-31）。
   const READINESS_MEANING = {
     peacetime: '対空砲はほぼ未配置で、08:00前は射撃しません',
     surprise: '対空砲はごく一部だけ配置につき始めています',
@@ -174,18 +175,40 @@
   function shipStateLabel(ship) {
     const stage = shipDamageStage(ship);
     const statusLabel = SHIP_STATUS[ship.status];
+    const extra = [fireStage(ship.fire), floodingStage(ship.flooding)]
+      .filter(Boolean).join('・');
+    // 火災・浸水だけある艦（損傷値0）を「無傷」と言わない（監査2026-12-31）
     const base = ['sunk', 'capsized', 'disabled', 'escaped', 'grounded', 'sortieing']
       .includes(ship.status)
       ? statusLabel + (ship.damage > 0 && stage !== statusLabel ? `・${stage}` : '')
-      : ship.damage > 0 ? stage : '無傷';
-    const extra = [fireStage(ship.fire), floodingStage(ship.flooding)]
-      .filter(Boolean).join('・');
+      : ship.damage > 0 ? stage : extra ? '被害' : '無傷';
     return extra ? `${base}・${extra}` : base;
+  }
+  // 飛行場の機数は正確な数を出さず粗い帯で示す（駐機・破壊・損傷機・発進で共通）。
+  // 帯の境目は初期駐機10〜139機の範囲で、攻撃価値の大小が読める程度に留める
+  function aircraftBand(value) {
+    // 文字列数値・Infinityでも「なし」と誤読させない（監査2026-12-31）
+    const parsed = Number(value);
+    const v = Number.isNaN(parsed) ? 0 : parsed;
+    if (v <= 0) return 'なし';
+    if (v < 10) return 'わずか';
+    if (v < 30) return '少なめ';
+    if (v < 70) return '中程度';
+    return '多数';
   }
   function airfieldStateLabel(field) {
     const cs = phm().coarseAirfieldState(field);
-    return cs.burnedRatio > 0 || cs.damagedRatio > 0 || cs.craters > 0
+    const base = cs.burnedRatio > 0 || cs.damagedRatio > 0 || cs.craters > 0
       ? `被害（滑走路は${runwayStage(field.runwayDamage)}）` : '無傷';
+    const parts = [base, `駐機 ${aircraftBand(field.parked)}`];
+    // 駐機が尽きた飛行場へ「密集駐機」を残さない（監査2026-12-31）
+    if (field.denseParking && field.parked > 0) parts.push('密集駐機');
+    if (field.destroyed > 0) parts.push(`破壊 ${aircraftBand(field.destroyed)}`);
+    if (field.damagedAircraft > 0) {
+      parts.push(`損傷機 ${aircraftBand(field.damagedAircraft)}`);
+    }
+    if (field.scrambled > 0) parts.push(`発進 ${aircraftBand(field.scrambled)}`);
+    return parts.join('・');
   }
   // 甲標的の発覚報告は内部値を出さず帯で示す（警報の閾値は伏せる）
   function midgetReportBand() {
@@ -1929,34 +1952,36 @@
   }
 
   function targetPanelHtml() {
-    // 艦数が増えたため、主力艦と損傷艦だけを列挙し無傷の小型艦・補助艦は件数で示す
-    const listedShips = state.ships.filter((s) => s.damage > 0 || s.status === 'escaped'
+    // 艦数が増えたため、主力艦と損傷艦だけを列挙し無傷の小型艦・補助艦は
+    // まとめて示す。正確な損傷値・命中数・駐機数は出さず、地図・セレクト・
+    // 候補・確認パネルと同じ段階語と帯で統一する（2026-12-31）
+    // 火災・浸水だけの艦や座礁・出港中・乾ドック内の小型艦も列挙から
+    // 漏らさない（乾ドック内は魚雷不可の判断材料）。まとめ行は本当に
+    // 無傷な未列挙艦がある場合だけ出す（監査2026-12-31）
+    const listedShips = state.ships.filter((s) => s.damage > 0 || s.fire > 0
+      || s.flooding > 0 || s.status !== 'moored'
       || ['battleship', 'heavy_cruiser', 'light_cruiser', 'target_ship'].includes(s.kind));
-    const intactOthers = state.ships.filter((s) => !listedShips.includes(s)).length;
+    const intactOthers = state.ships.some((s) => !listedShips.includes(s)
+      && !(s.damage > 0) && !(s.fire > 0) && !(s.flooding > 0));
     const shipRows = listedShips.map((s) => {
-      const fire = fireStage(s.fire);
-      const flooding = floodingStage(s.flooding);
-      const stage = shipDamageStage(s);
-      return `<div>${esc(s.name)}: ${esc(SHIP_STATUS[s.status] || s.status)}`
-        + `${s.damage > 0 ? ` ｜ 損傷 ${Math.round(s.damage)}（${stage === SHIP_STATUS[s.status] ? '' : `${stage}。`}魚雷${s.torpedoHits}・爆弾${s.bombHits}命中）` : ' ｜ 無傷'}`
-        + `${fire ? ` ｜ ${fire}` : ''}${flooding ? ` ｜ ${flooding}` : ''}</div>`;
+      const mark = torpedoMark(s);
+      return `<div>${esc(s.name)}: ${esc(shipStateLabel(s))}`
+        + `${mark ? ` ｜ ${esc(mark)}` : ''}</div>`;
     }).join('')
-      + (intactOthers > 0
-        ? `<div style="color:#a8c7e4;">駆逐艦・潜水艦・補助艦など無傷 ${intactOthers}隻（地図と目標一覧から個別に狙えます）</div>` : '');
+      + (intactOthers
+        ? '<div style="color:#a8c7e4;">駆逐艦・潜水艦・補助艦など無傷の艦も残っています（地図と目標一覧から個別に狙えます）</div>' : '');
     const fieldRows = state.airfields.map((a) =>
-      `<div>${esc(a.name)}: 駐機 ${a.parked}/${a.initialParked}機 ｜ 破壊 ${a.destroyed}機 ｜ 損傷 ${a.damagedAircraft}機`
-      + ` ｜ 滑走路損傷 ${Math.round(a.runwayDamage)}/100（${runwayStage(a.runwayDamage)}）`
-      + `${a.scrambled ? ` ｜ 発進 ${a.scrambled}機` : ''}${a.denseParking ? ' ｜ 密集駐機' : ''}</div>`).join('');
+      `<div>${esc(a.name)}: ${esc(airfieldStateLabel(a))}</div>`).join('');
     const facilityRows = (state.facilities || []).map((f) =>
-      `<div>${esc(f.name)}: ${f.status === 'disabled' ? '使用不能'
-        : f.damage > 0 ? `損傷 ${Math.round(f.damage)}（${facilityDamageStage(f)}）` : '無傷'}</div>`).join('');
+      `<div>${esc(f.name)}: ${esc(facilityDamageStage(f))}</div>`).join('');
     const collapsed = sectionCollapsed('target', true);
     return sectionToggleHtml('target', '米軍戦力の状態', '艦艇・飛行場・施設', collapsed)
       + (collapsed ? '' : sectionBodyHtml('target', `<div style="color:#a8c7e4;line-height:1.55;margin-bottom:4px;">`
-        + '読み方: 艦の損傷は艦種ごとに沈没・使用不能になる水準が違い、'
-        + '小破・中破・大破はその水準に対する割合です。火災・浸水・滑走路損傷は0〜100で、'
-        + '火災は50以上で毎ターン被害が進み、70・85で増えます。'
-        + '駐機の分母は初期駐機で、ヒッカムでは着陸したB-17が加わると増えます。</div>'
+        + '読み方: 米軍の状態は正確な損傷値や機数ではなく、地図・目標一覧と同じ'
+        + '粗い段階語と帯で示します。艦の小破・中破・大破は、艦種ごとに違う'
+        + '沈没・使用不能の水準に対する割合です。飛行場の駐機・破壊・損傷機・発進は'
+        + '「なし／わずか／少なめ／中程度／多数」の帯で、滑走路は被害の段階で示します'
+        + '（大きな被害以上では新たな戦闘機発進が止まる水準です）。</div>'
         + `${shipRows}<div style="margin-top:5px;">${fieldRows}</div>
       <div style="margin-top:5px;">${facilityRows}</div>`));
   }

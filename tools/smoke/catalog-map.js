@@ -1368,6 +1368,8 @@ try {
       && intact.burnedRatio === 0 && intact.craters === 0
       && wrecked.burnedRatio === 1 && wrecked.craters === 3
       && fac.burning === 2 && facIntact.burning === 0
+      && ph.coarseAirfieldState({ initialParked: '139', destroyed: '10' }).burnedRatio === 0.125
+      && ph.coarseAirfieldState({ initialParked: 139, destroyed: Infinity }).burnedRatio === 1
       && ph.coarseAirfieldState(null).burnedRatio === 0
       && ph.coarseFacilityState(null).burning === 0;
   })());
@@ -2967,6 +2969,54 @@ try {
         && phs.resolveSbdGroup(saved, 'sbd_arrival_main', () => 0) === null
         && saved.log.filter((e) => e.eventId === 'sbd_arrival_main').length === 1;
       return arrivalOk && delayedOk && refire === null && earlyOk && mainOk && saveOk;
+    })());
+  check('真珠湾右パネル統一監査: 到着文面は定性表現・改竄ログの任意文面と生成不可能な数値を落とす',
+    (() => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 7; st.alertTurn = 3;
+      const b17 = phs.resolveB17Arrival(st, () => 0);
+      const sbdEntry = phs.resolveSbdGroup(st, 'sbd_arrival_main', () => 0);
+      const qualitativeOk = b17.message.includes('一部が損傷し')
+        && !/\d+機が損傷し/.test(b17.message)
+        && !/\d+機が(撃墜された|失われた|着陸した)/.test(sbdEntry.message)
+        && !/うち\d+機は損傷/.test(sbdEntry.message);
+      // 旧文面（正確な機数入り）のセーブは定性文面へ寄せて残る
+      const oldSave = JSON.parse(JSON.stringify(st));
+      oldSave.log.find((e) => e.eventId === 'b17_arrival').message =
+        '本土から飛来したB-17 12機が、弾薬も積まず丸腰のまま攻撃の最中にヒッカムへ着陸を試みている。'
+        + '味方と分からない米軍対空砲火を浴びて3機が損傷し、着陸が遅れている。撃墜された機はない';
+      const oldOk = phs.validateState(oldSave)
+        && oldSave.log.find((e) => e.eventId === 'b17_arrival')
+          .message.includes('一部が損傷し');
+      // 定型3種への任意文面差し込み・第3波99999機・生成不可能な攻撃ログ数値
+      const tampered = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      tampered.turn = 10;
+      const unit = tampered.units[0];
+      tampered.log.push(
+        { type: 'target_already_disabled', turn: 5, clock: '08:05',
+          unitId: unit.id, targetId: 'arizona',
+          message: '第1波 損傷値73・火災88は、目標の任意文面999が既に沈没のため攻撃せず帰還した（弾薬は空費）' },
+        { type: 'third_wave_launched', clock: '09:15',
+          message: '第3波99999機の発進を決定。帰還機を再武装し、13:00に到達して13:05から燃料タンク群・工廠等を攻撃する' },
+        { unitId: unit.id, targetId: 'wheeler', turn: 5, clock: '08:05',
+          loadout: 'dive_bomb', aircraft: 9, hits: 9, destroyed: 99,
+          japaneseLost: 9, japaneseDamaged: 9, congestion: 1 });
+      tampered.thirdWaveLaunched = true; tampered.thirdWaveDecided = true;
+      // 座礁・離脱済みのまま沈没水準の損傷は戦闘不能へ寄せる
+      const grounded = tampered.ships.find((x) => x.id === 'nevada');
+      grounded.status = 'grounded'; grounded.damage = 140;
+      const escaped = tampered.ships.find((x) => x.kind === 'destroyer');
+      escaped.status = 'escaped'; escaped.damage = 140; escaped.fire = 100;
+      const tamperOk = phs.validateState(tampered)
+        && !tampered.log.some((e) => e.type === 'target_already_disabled')
+        && !tampered.log.some((e) => e.type === 'third_wave_launched')
+        && tampered.log.filter((e) => e.unitId === unit.id)
+          .every((e) => e.destroyed <= 18
+            && e.japaneseLost + e.japaneseDamaged <= e.aircraft
+            && e.hits <= e.aircraft - e.japaneseLost);
+      const statusOk = ['sunk', 'capsized', 'disabled'].includes(grounded.status)
+        && ['sunk', 'capsized', 'disabled'].includes(escaped.status);
+      return qualitativeOk && oldOk && tamperOk && statusOk;
     })());
   check('真珠湾イベント10/13/14: ハレイワ発進・モナハン体当たり・酒巻捕虜エピローグ',
     (() => {

@@ -702,10 +702,12 @@
       hickam.initialParked += landed;
     }
     state.b17Arrival = { damaged, delayedPending: damaged, landed };
+    // 敵の正確な損傷機数は出さず定性表現にする（右パネル統一監査2026-12-31。
+    // 総数12機は史実固定値のためそのまま示す）
     return recordNarrativeEvent(state, 'b17_arrival',
       '本土から飛来したB-17 12機が、弾薬も積まず丸腰のまま攻撃の最中にヒッカムへ着陸を試みている。'
       + (damaged > 0
-        ? `味方と分からない米軍対空砲火を浴びて${damaged}機が損傷し、着陸が遅れている。撃墜された機はない`
+        ? '味方と分からない米軍対空砲火を浴びて一部が損傷し、着陸が遅れている。撃墜された機はない'
         : '米軍対空砲火を浴びながらも全機が着陸した'));
   }
   function resolveB17DelayedLanding(state) {
@@ -719,7 +721,7 @@
     const hickam = findAirfield(state, 'hickam');
     if (hickam) { hickam.parked += count; hickam.initialParked += count; }
     const entry = { type: 'b17_delayed_landing', clock: state.clock,
-      message: `損傷して着陸が遅れていたB-17 ${count}機もヒッカムへ着陸した` };
+      message: '損傷して着陸が遅れていたB-17もヒッカムへ着陸した' };
     if (!Array.isArray(state.log)) state.log = [];
     state.log.push(entry);
     return entry;
@@ -755,15 +757,17 @@
     total.lostJapanese += lostJapanese;
     total.damaged += damaged;
     state.sbdArrival = total;
+    // 敵の正確な喪失・損傷・着陸機数は出さず定性表現にする
+    // （右パネル統一監査2026-12-31。組の総数は史実固定値のためそのまま示す）
     const parts = [];
-    if (lostJapanese > 0) parts.push(`日本軍機に${lostJapanese}機が撃墜された`);
-    if (lostFriendly > 0) parts.push(`味方と分からない米軍対空砲火の誤射で${lostFriendly}機が失われた`);
+    if (lostJapanese > 0) parts.push('日本軍機に撃墜された機もある');
+    if (lostFriendly > 0) parts.push('味方と分からない米軍対空砲火の誤射で失われた機もある');
     if (silenced) parts.push('米軍対空砲火はまだ始まっておらず、誤射はなかった');
     return recordNarrativeEvent(state, eventId,
       `エンタープライズから発進したSBD偵察機${count}機がフォード島へ到着しつつある。`
       + (parts.length ? `${parts.join('。')}。` : '')
-      + `${arrived}機が着陸した`
-      + (damaged > 0 ? `（うち${damaged}機は損傷）` : ''));
+      + (arrived > 0 ? '残りはフォード島へ着陸した' : '着陸できた機はなかった')
+      + (damaged > 0 ? '（損傷した機も含む）' : ''));
   }
   // 独自イベント10 ハレイワからのP-40発進。迎撃効果は既存の戦闘機発進
   // （scrambled→迎撃係数）へ接続済みで、ここでは二重に強くしない。
@@ -2662,21 +2666,64 @@
           .replaceAll('ホイーラー飛行場', 'ホイーラー陸軍飛行場')
           .replaceAll('ベローズ補助飛行場', 'ベローズ陸軍補助飛行場')
           .replaceAll('ハレイワ補助飛行場', 'ハレイワ陸軍補助飛行場');
+        // 到着イベントの旧文面（正確な損傷・喪失・着陸機数入り）は
+        // 定性文面へ寄せて残す（右パネル統一監査2026-12-31）
+        if (e.eventId === 'b17_arrival') {
+          e.message = e.message.replace(
+            /味方と分からない米軍対空砲火を浴びて\d+機が損傷し、着陸が遅れている。撃墜された機はない$/,
+            '味方と分からない米軍対空砲火を浴びて一部が損傷し、着陸が遅れている。撃墜された機はない');
+        } else if (e.type === 'b17_delayed_landing') {
+          e.message = e.message.replace(
+            /^損傷して着陸が遅れていたB-17 \d+機もヒッカムへ着陸した$/,
+            '損傷して着陸が遅れていたB-17もヒッカムへ着陸した');
+        } else if (typeof e.eventId === 'string'
+          && e.eventId.startsWith('sbd_arrival')) {
+          e.message = e.message
+            .replace(/日本軍機に\d+機が撃墜された/, '日本軍機に撃墜された機もある')
+            .replace(/味方と分からない米軍対空砲火の誤射で\d+機が失われた/,
+              '味方と分からない米軍対空砲火の誤射で失われた機もある')
+            .replace(/\d+機が着陸した（うち\d+機は損傷）$/,
+              '残りはフォード島へ着陸した（損傷した機も含む）')
+            .replace(/0機が着陸した$/, '着陸できた機はなかった')
+            .replace(/[1-9]\d*機が着陸した$/, '残りはフォード島へ着陸した');
+        }
       }
       // 振り替え・掃射の報告フィールドを正規化する（改竄セーブで
       // 掃射99回目や任意の目標名が表示されないよう。監査2026-12-31）
       {
         const targetNameById = new Map([...template.ships, ...template.facilities]
           .map((x) => [x.id, x.name]));
-        const messagePatterns = {
-          target_already_disabled: /^第[123]波 .+は、目標の.+が既に(沈没|転覆|使用不能|離脱済み)のため攻撃せず帰還した（弾薬は空費）$/,
-          strafe_ended: /^第[123]波 .+は、.+の駐機が尽きたため機銃掃射[123]回で打ち切って帰還した$/,
-          strafe_aborted: /^第[123]波 .+は機銃掃射[123]回で中止し、帰還に入った$/
+        // 定型3種は `.+` の緩い照合だと任意文面・任意数値を差し込めるため、
+        // 実在する中隊・目標から生成可能な文面の完全一致だけを受け付ける
+        // （右パネル統一監査2026-12-31）
+        const exactLogMessages = (e) => {
+          const templateUnit = template.units.find((u) => u.id === e.unitId);
+          const stateUnit = state.units.find((u) => u && u.id === e.unitId);
+          const who = templateUnit
+            ? `第${templateUnit.wave}波 ${templateUnit.carrier} ${templateUnit.roleName}`
+            : stateUnit && stateUnit.wave === 3 && ROLE_INFO[stateUnit.role]
+              ? `第3波 機動部隊 ${ROLE_INFO[stateUnit.role].name}` : null;
+          const targetName = new Map([...template.ships, ...template.airfields,
+            ...template.facilities].map((x) => [x.id, x.name])).get(e.targetId);
+          if (!who || !targetName) return [];
+          if (e.type === 'target_already_disabled') {
+            return ['沈没', '転覆', '使用不能', '離脱済み'].map((status) =>
+              `${who}は、目標の${targetName}が既に${status}のため攻撃せず帰還した（弾薬は空費）`);
+          }
+          const pass = Math.floor(e.strafePasses);
+          if (!(pass >= 1 && pass <= STRAFE_MAX_PASSES)) return [];
+          if (e.type === 'strafe_ended') {
+            return [`${who}は、${targetName}の駐機が尽きたため機銃掃射${pass}回で打ち切って帰還した`];
+          }
+          if (e.type === 'strafe_aborted') {
+            return [`${who}は機銃掃射${pass}回で中止し、帰還に入った`];
+          }
+          return [];
         };
         state.log = state.log.filter((e) => {
-          const pattern = messagePatterns[e.type];
-          if (pattern && (typeof e.message !== 'string' || e.message.length > 240
-            || !pattern.test(e.message))) return false;
+          if (['target_already_disabled', 'strafe_ended', 'strafe_aborted']
+            .includes(e.type)
+            && !exactLogMessages(e).includes(e.message)) return false;
           if (e.strafePass != null) {
             const pass = Math.floor(e.strafePass);
             if (pass >= 1 && pass <= STRAFE_MAX_PASSES) {
@@ -2818,10 +2865,10 @@
             + '帰隊した兵員で砲員配置が進み、米軍即応度は「' + READY_NAMES
             + '」から段階的に上がっていく$'),
           governor_declaration: /^(ポインデクスター知事がラジオで緊急事態を宣言し、11:30に防衛期間を布告して準州防衛隊の動員を命じた。第3波の到着前に米軍の警戒は一段上がっている（第3波への対空による損失・損傷\+5%）。同日午後には戒厳令が布告され、軍政へ移行する|その後、ポインデクスター知事はラジオで緊急事態を宣言し、11:30に防衛期間を布告した。同日午後には戒厳令が布告され、ハワイは軍政下に入った)$/,
-          sbd_arrival_early: /^エンタープライズから発進したSBD偵察機2機がフォード島へ到着しつつある。(日本軍機に[0-2]機が撃墜された。)?(味方と分からない米軍対空砲火の誤射で[0-2]機が失われた。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?[0-2]機が着陸した(（うち[0-2]機は損傷）)?$/,
-          sbd_arrival_main: /^エンタープライズから発進したSBD偵察機8機がフォード島へ到着しつつある。(日本軍機に[0-8]機が撃墜された。)?(味方と分からない米軍対空砲火の誤射で[0-8]機が失われた。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?[0-8]機が着陸した(（うち[0-8]機は損傷）)?$/,
-          sbd_arrival_late: /^エンタープライズから発進したSBD偵察機8機がフォード島へ到着しつつある。(日本軍機に[0-8]機が撃墜された。)?(味方と分からない米軍対空砲火の誤射で[0-8]機が失われた。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?[0-8]機が着陸した(（うち[0-8]機は損傷）)?$/,
-          b17_arrival: /^本土から飛来したB-17 12機が、弾薬も積まず丸腰のまま攻撃の最中にヒッカムへ着陸を試みている。(味方と分からない米軍対空砲火を浴びて(1[0-2]|[1-9])機が損傷し、着陸が遅れている。撃墜された機はない|米軍対空砲火を浴びながらも全機が着陸した)$/,
+          sbd_arrival_early: /^エンタープライズから発進したSBD偵察機2機がフォード島へ到着しつつある。(日本軍機に撃墜された機もある。)?(味方と分からない米軍対空砲火の誤射で失われた機もある。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?(残りはフォード島へ着陸した(（損傷した機も含む）)?|着陸できた機はなかった)$/,
+          sbd_arrival_main: /^エンタープライズから発進したSBD偵察機8機がフォード島へ到着しつつある。(日本軍機に撃墜された機もある。)?(味方と分からない米軍対空砲火の誤射で失われた機もある。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?(残りはフォード島へ着陸した(（損傷した機も含む）)?|着陸できた機はなかった)$/,
+          sbd_arrival_late: /^エンタープライズから発進したSBD偵察機8機がフォード島へ到着しつつある。(日本軍機に撃墜された機もある。)?(味方と分からない米軍対空砲火の誤射で失われた機もある。)?(米軍対空砲火はまだ始まっておらず、誤射はなかった。)?(残りはフォード島へ着陸した(（損傷した機も含む）)?|着陸できた機はなかった)$/,
+          b17_arrival: /^本土から飛来したB-17 12機が、弾薬も積まず丸腰のまま攻撃の最中にヒッカムへ着陸を試みている。(味方と分からない米軍対空砲火を浴びて一部が損傷し、着陸が遅れている。撃墜された機はない|米軍対空砲火を浴びながらも全機が着陸した)$/,
           haleiwa_scramble: /^ハレイワ陸軍補助飛行場から(テイラー少尉とウェルチ少尉らがP-40で|P-40が)発進した。迎撃に加わっている$/,
           monaghan_ram: /^真珠湾内へ侵入していた甲標的[1-5]へ駆逐艦モナハンが体当たりし、爆雷攻撃で撃沈した$/,
           sakamaki_capture: /^座礁した甲標的の乗員、酒巻和男少尉はオアフ島東岸で米軍の捕虜となった。米軍にとって最初の捕虜である$/,
@@ -2875,10 +2922,10 @@
               opana_warning: /^オパナ・レーダーの大編隊探知が正しく伝わり、米軍に一般警報が発令された$/,
               ward_warning: /^ウォード号の特殊潜航艇撃沈報告が即時処理され、米軍に一般警報が発令された$/,
               midget_alert: /^甲標的の発覚報告が蓄積し、米軍に一般警報が伝わり始めた$/,
-              third_wave_launched: /^第3波\d+機の発進を決定。帰還機を再武装し、13:00に到達して13:05から燃料タンク群・工廠等を攻撃する$/,
+              third_wave_launched: /^第3波([1-9]|[1-7]\d|8[01])機の発進を決定。帰還機を再武装し、13:00に到達して13:05から燃料タンク群・工廠等を攻撃する$/,
               third_wave_declined: /^第3波は実施しない。機動部隊は離脱を優先する（史実どおり）$/,
               third_wave_entry: /^再武装した第3波がオアフ島へ接近。米軍は戦闘配置を完了している$/,
-              b17_delayed_landing: /^損傷して着陸が遅れていたB-17 (1[0-2]|[1-9])機もヒッカムへ着陸した$/
+              b17_delayed_landing: /^損傷して着陸が遅れていたB-17もヒッカムへ着陸した$/
             };
             if (typeof e.message !== 'string' || e.message.length > 240
               || !timelinePatterns[e.type].test(e.message)) return false;
@@ -2904,6 +2951,7 @@
               third_wave_entry: Boolean(state.thirdWaveLaunched)
                 && state.turn >= WAVE3_ENTRY_TURN,
               b17_delayed_landing: Boolean(state.b17Arrival)
+                && state.b17Arrival.damaged > 0
                 && state.turn >= B17_DELAYED_LANDING_TURN
             };
             if (!evidence[e.type]) return false;
@@ -2962,14 +3010,20 @@
             if (!unitIds.has(e.unitId) || !targetIds.has(e.targetId)) continue;
             if (Math.floor(e.turn) > state.turn) continue;
             const turn = intIn(e.turn, 1, state.endTurn);
+            // 生成可能な範囲へ寄せる（地上撃破は1中隊最大18機、損失＋損傷は
+            // 出撃機数以内、命中は帰還可能な機数以内。監査2026-12-31）
+            const aircraftCount = intIn(e.aircraft, 0, 9);
+            const lostCount = Math.min(intIn(e.japaneseLost, 0, 9), aircraftCount);
             const entry = { ...(e.type === 'attack' ? { type: 'attack' } : {}),
               turn, clock: clockForTurn(turn),
               unitId: e.unitId, targetId: e.targetId,
               loadout: LOADOUTS[e.loadout] ? e.loadout : 'dive_bomb',
-              aircraft: intIn(e.aircraft, 0, 9), hits: intIn(e.hits, 0, 9),
-              destroyed: intIn(e.destroyed, 0, 99),
-              japaneseLost: intIn(e.japaneseLost, 0, 9),
-              japaneseDamaged: intIn(e.japaneseDamaged, 0, 9),
+              aircraft: aircraftCount,
+              hits: Math.min(intIn(e.hits, 0, 9), aircraftCount - lostCount),
+              destroyed: intIn(e.destroyed, 0, 18),
+              japaneseLost: lostCount,
+              japaneseDamaged: Math.min(intIn(e.japaneseDamaged, 0, 9),
+                aircraftCount - lostCount),
               congestion: clamp(e.congestion, 0, 1) };
             if (e.retargetedFromId != null && shipNameById.has(e.retargetedFromId)
               && ['沈没', '転覆', '使用不能', '離脱済み'].includes(e.retargetedFromStatus)) {
@@ -3161,9 +3215,10 @@
         ship.lat = clamp(ship.lat, 20, 23); ship.lon = clamp(ship.lon, -160, -156);
         ship.speedKt = clamp(ship.speedKt, 0, 20);
         ship.hp = Math.max(0, ship.maxHp - ship.damage);
-        // 損傷と状態の整合（大破したまま係留中、等の改竄を正規化する）
+        // 損傷と状態の整合（大破したまま係留中、座礁・離脱済みのまま
+        // 沈没水準、等の改竄を正規化する。監査2026-12-31）
         if (ship.damage >= ship.sinkThreshold
-          && ['moored', 'drydock', 'sortieing'].includes(ship.status)) {
+          && !['sunk', 'capsized', 'disabled'].includes(ship.status)) {
           ship.status = ship.berth === 'drydock' ? 'disabled'
             : ship.flooding >= 55 ? 'capsized' : 'sunk';
         }
