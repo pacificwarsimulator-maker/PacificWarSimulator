@@ -2508,6 +2508,11 @@
           unit.initialAircraft = clamp(Math.floor(unit.initialAircraft) || 9, 1, 9);
         }
         if (![1, 2, 3].includes(unit.wave) || !ROLE_INFO[unit.role]) return false;
+        // 機種・役割名は役割から決まる正本へ寄せる（改竄セーブで艦爆中隊が
+        // 零戦の形で描かれる等の不整合を防ぐ。監査2026-12-31）
+        unit.aircraftKey = unit.role === 'fighter' ? 'zero_21'
+          : unit.role === 'dive' ? 'val_11' : 'kate_12';
+        unit.roleName = ROLE_INFO[unit.role].name;
         if (!LOADOUTS[unit.loadout] || !unitStatus.includes(unit.status)) return false;
         if (!targetOf(state, unit.targetId)) return false;
         // 兵装固定（2026-12-31）: 転換済みの旧セーブは史実配分へ寄せる。

@@ -490,3 +490,6 @@
 - [pearl-harbor-ui-items-10-11-audit-2026-12-31.md](pearl-harbor-ui-items-10-11-audit-2026-12-31.md)
 - [pearl-harbor-ui-items-12-13-implementation-2026-12-31.md](pearl-harbor-ui-items-12-13-implementation-2026-12-31.md)
 - [pearl-harbor-ui-items-12-13-audit-2026-12-31.md](pearl-harbor-ui-items-12-13-audit-2026-12-31.md)
+- [pearl-harbor-aircraft-visuals-prototype-2026-12-31.md](pearl-harbor-aircraft-visuals-prototype-2026-12-31.md)
+- [pearl-harbor-aircraft-visuals-implementation-2026-12-31.md](pearl-harbor-aircraft-visuals-implementation-2026-12-31.md)
+- [pearl-harbor-aircraft-visuals-audit-2026-12-31.md](pearl-harbor-aircraft-visuals-audit-2026-12-31.md)

@@ -2640,6 +2640,424 @@
     ctx.restore();
   }
 
+  // 日本軍航空機ビジュアル（A案・2026-12-31本人が試作v4〜v6で確定）。
+  // 機種シルエットはパラメータ駆動で、生成画像に依存しない。零戦は21型の
+  // 翼形（前縁ほぼ直線・後縁湾曲・丸い翼端）、九九式艦爆は逆ガル翼＋固定脚、
+  // 九七式艦攻は低翼の大きな翼＋太い胴体。塗装は1941年の明灰緑色基調で、
+  // 日の丸は白縁なし、濃緑色・黄色識別帯・赤い尾翼は使わない。
+  // 記録: docs/pearl-harbor-aircraft-visuals-implementation-2026-12-31.md
+  const AIRCRAFT_TYPES = Object.freeze({
+    zero_21: Object.freeze({ kind: 'zero', lengthRatio: 0.755, bodyHalf: 0.052,
+      wingY: -0.02, rootChord: 0.30, tipChord: 0.09, canopy: [-0.16, 0.02],
+      canopyParts: 3, tailSpan: 0.30 }),
+    val_11: Object.freeze({ kind: 'val', lengthRatio: 0.71, bodyHalf: 0.062,
+      wingY: 0.0, rootChord: 0.33, tipChord: 0.10, canopy: [-0.14, 0.16],
+      canopyParts: 5, tailSpan: 0.32, fixedGear: true, gull: true }),
+    kate_12: Object.freeze({ kind: 'kate', lengthRatio: 0.66, bodyHalf: 0.068,
+      wingY: 0.02, rootChord: 0.31, tipChord: 0.10, canopy: [-0.15, 0.15],
+      canopyParts: 3, tailSpan: 0.34 })
+  });
+  const aircraftTypeOf = (key) => AIRCRAFT_TYPES[key] || AIRCRAFT_TYPES.zero_21;
+  // 細部の省略段階（翼幅px）。試作の26/44/72px段階を、実画面の翼幅上限
+  // （編隊40px・代表機42px）で到達できるよう28/38pxへ寄せた（監査2026-12-31。
+  // 旧34/58pxでは排気煤・ヒンジ線が実画面で一度も出なかった）
+  const aircraftDetailStage = (wingspanPx) => (!Number.isFinite(wingspanPx)
+    || wingspanPx < 28 ? 0 : wingspanPx < 38 ? 1 : 2);
+  // 編隊LOD: 初期表示は代表機＋小隊点列、拡大・進入・攻撃で9機編隊。
+  // 選択中中隊は倍率によらず編隊で出す（自分の命令対象を見失わないため）
+  function aircraftFormationLod(pxPerNm, status, selected) {
+    if (selected || status === 'attacking') return 'formation';
+    if (!Number.isFinite(pxPerNm)) return 'representative';
+    if (pxPerNm >= 55) return 'formation';
+    if (status === 'approaching' && pxPerNm >= 38) return 'formation';
+    return 'representative';
+  }
+  // 3機小隊×3の決定的配置。間隔は翼幅の約0.92倍（試作v3の目安。
+  // 0.82倍では同列の翼端が重なった。監査2026-12-31）。
+  // 残機数に応じて後ろの小隊から間引く
+  function aircraftFormationOffsets(count, wingspanPx) {
+    const n = Math.max(0, Math.min(9, Math.floor(count) || 0));
+    const span = Number.isFinite(wingspanPx) && wingspanPx > 0 ? wingspanPx : 24;
+    const dx = span * 0.92; const dy = span * 0.62;
+    // 後列内側は左右へ分ける（旧配置は中央に2機が完全一致して8機に見えた）
+    const slots = [
+      [0, -dy], [-dx, 0], [dx, 0],
+      [-dx, dy], [-dx * 2, dy * 2], [-dx, dy * 2],
+      [dx, dy], [dx, dy * 2], [dx * 2, dy * 2]
+    ];
+    // 小隊の中心3機を先に残し、間引きで編隊の骨格が崩れない順序にする
+    const order = [0, 1, 2, 3, 6, 4, 8, 5, 7];
+    return order.slice(0, n).map((i) => ({ x: slots[i][0], y: slots[i][1], slot: i }));
+  }
+  // 1機の上面シルエット。機首は上（-y）で、headingDegへ回転して使う。
+  // altitude 0〜1で影のずれ（西北西・薄め）と大きさを変える
+  function drawAircraft(ctx, x, y, options) {
+    if (!ctx || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const opts = options || {};
+    const type = aircraftTypeOf(opts.aircraftKey);
+    const span = clamp(opts.wingspanPx, 8, 160);
+    const len = span * type.lengthRatio;
+    const heading = Number.isFinite(opts.headingDeg) ? opts.headingDeg : 180;
+    const altitude = clamp(opts.altitude, 0, 1);
+    const stage = aircraftDetailStage(span);
+    const half = span / 2;
+    const noseY = -len / 2; const tailY = len / 2;
+    const wingY = type.wingY * span;
+    const rootLead = wingY - type.rootChord * span * 0.55;
+    const rootTrail = wingY + type.rootChord * span * 0.45;
+    const tipLead = wingY - type.tipChord * span * 0.4
+      + (type.kind === 'zero' ? span * 0.015 : span * 0.03);
+    const tipTrail = tipLead + type.tipChord * span;
+    const bodyHalf = type.bodyHalf * span;
+    const traceWing = (side) => {
+      ctx.beginPath();
+      ctx.moveTo(side * bodyHalf * 0.6, rootLead);
+      if (type.gull) {
+        // 逆ガル翼の折れ（翼幅の約35%）を平面形にもわずかに出す
+        ctx.quadraticCurveTo(side * half * 0.36, rootLead + span * 0.035,
+          side * half * 0.72, tipLead - span * 0.01);
+      } else if (type.kind === 'zero') {
+        // 21型: 前縁はほぼ直線
+        ctx.lineTo(side * half * 0.86, tipLead - span * 0.012);
+      } else {
+        ctx.quadraticCurveTo(side * half * 0.55, rootLead + span * 0.01,
+          side * half * 0.88, tipLead - span * 0.01);
+      }
+      // 丸い翼端から後縁へ。後縁は翼端へ向けて大きく湾曲する
+      ctx.quadraticCurveTo(side * half, tipLead + span * 0.02,
+        side * half * 0.97, tipTrail);
+      ctx.quadraticCurveTo(side * half * 0.55, rootTrail - span * 0.015,
+        side * bodyHalf * 0.7, rootTrail);
+      ctx.closePath();
+    };
+    const traceBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(0, noseY);
+      ctx.quadraticCurveTo(bodyHalf, noseY + len * 0.1, bodyHalf, wingY);
+      ctx.quadraticCurveTo(bodyHalf * 0.82, len * 0.28, bodyHalf * 0.34, tailY);
+      ctx.lineTo(-bodyHalf * 0.34, tailY);
+      ctx.quadraticCurveTo(-bodyHalf * 0.82, len * 0.28, -bodyHalf, wingY);
+      ctx.quadraticCurveTo(-bodyHalf, noseY + len * 0.1, 0, noseY);
+      ctx.closePath();
+    };
+    const paintPlane = (shadow) => {
+      const base = shadow ? 'rgba(8,18,30,0.30)' : '#c3c9b4';
+      const dark = shadow ? 'rgba(8,18,30,0.30)' : '#9aa48c';
+      const outline = shadow ? 'rgba(8,18,30,0)' : 'rgba(24,34,28,0.85)';
+      // 水平尾翼（円盤状にしないよう前縁に後退角）
+      const tailHalf = type.tailSpan * span / 2;
+      ctx.fillStyle = base; ctx.strokeStyle = outline;
+      ctx.lineWidth = Math.max(0.7, span * 0.014);
+      ctx.beginPath();
+      ctx.moveTo(-bodyHalf * 0.5, tailY - len * 0.16);
+      ctx.lineTo(-tailHalf, tailY - len * 0.05);
+      ctx.quadraticCurveTo(-tailHalf, tailY + len * 0.015, -tailHalf * 0.82, tailY + len * 0.02);
+      ctx.lineTo(bodyHalf * 0.5, tailY + len * 0.02);
+      ctx.lineTo(tailHalf * 0.82, tailY + len * 0.02);
+      ctx.quadraticCurveTo(tailHalf, tailY + len * 0.015, tailHalf, tailY - len * 0.05);
+      ctx.lineTo(bodyHalf * 0.5, tailY - len * 0.16);
+      ctx.closePath(); ctx.fill(); if (!shadow) ctx.stroke();
+      // 主翼
+      for (const side of [-1, 1]) {
+        traceWing(side);
+        ctx.fillStyle = base; ctx.fill();
+        if (!shadow) ctx.stroke();
+        if (!shadow && type.gull) {
+          // 逆ガル内翼をわずかに暗くして折れを読ませる
+          ctx.save();
+          traceWing(side); ctx.clip();
+          ctx.fillStyle = 'rgba(70,84,66,0.35)';
+          ctx.fillRect(side > 0 ? 0 : -half * 0.38, rootLead - span * 0.05,
+            half * 0.38, type.rootChord * span + span * 0.1);
+          ctx.restore();
+        }
+        if (!shadow && stage >= 1) {
+          // 前縁ハイライトと後縁の陰（翼の厚み）
+          ctx.save();
+          traceWing(side); ctx.clip();
+          ctx.strokeStyle = 'rgba(255,255,244,0.55)';
+          ctx.lineWidth = Math.max(0.8, span * 0.02);
+          ctx.beginPath();
+          ctx.moveTo(side * bodyHalf, rootLead + 1);
+          ctx.lineTo(side * half * 0.9, tipLead);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(60,72,58,0.45)';
+          ctx.beginPath();
+          ctx.moveTo(side * bodyHalf, rootTrail - 1);
+          ctx.quadraticCurveTo(side * half * 0.55, rootTrail - span * 0.02,
+            side * half * 0.95, tipTrail);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (!shadow) {
+          // 日の丸（白縁なし・翼端寄り。小さい表示では輪郭優先で縮める）
+          const r = Math.max(1.4, span * (stage === 0 ? 0.04 : 0.048));
+          ctx.beginPath();
+          ctx.arc(side * half * 0.72, (tipLead + tipTrail) / 2 + span * 0.012,
+            r, 0, Math.PI * 2);
+          ctx.fillStyle = '#c1272d'; ctx.fill();
+        }
+        if (!shadow && stage >= 2) {
+          // ヒンジ線（72px級以上）
+          ctx.strokeStyle = 'rgba(70,84,66,0.6)';
+          ctx.lineWidth = Math.max(0.6, span * 0.01);
+          ctx.beginPath();
+          ctx.moveTo(side * half * 0.34, rootTrail - span * 0.035);
+          ctx.lineTo(side * half * 0.92, tipTrail - span * 0.012);
+          ctx.stroke();
+        }
+      }
+      // 固定脚スパッツ（九九式艦爆。輪郭と陰影は一段弱める）
+      if (!shadow && type.fixedGear) {
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.translate(side * half * 0.34, wingY + span * 0.015);
+          ctx.fillStyle = dark;
+          ctx.strokeStyle = 'rgba(24,34,28,0.55)';
+          ctx.lineWidth = Math.max(0.6, span * 0.012);
+          ctx.beginPath();
+          if (typeof ctx.ellipse === 'function') {
+            ctx.ellipse(0, 0, span * 0.035, span * 0.11, 0, 0, Math.PI * 2);
+          } else ctx.arc(0, 0, span * 0.05, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+      }
+      // 胴体下の魚雷／翼下爆弾（九七式艦攻。魚雷は胴体幅との比を抑える）
+      if (!shadow && type.kind === 'kate' && opts.loadout === 'torpedo') {
+        ctx.fillStyle = '#7d8a7a';
+        ctx.strokeStyle = 'rgba(24,34,28,0.6)';
+        ctx.lineWidth = Math.max(0.6, span * 0.012);
+        const tw = Math.max(1.6, bodyHalf * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(-tw / 2, noseY + len * 0.22);
+        ctx.lineTo(tw / 2, noseY + len * 0.22);
+        ctx.lineTo(tw / 2, tailY - len * 0.08);
+        ctx.lineTo(0, tailY - len * 0.02);
+        ctx.lineTo(-tw / 2, tailY - len * 0.08);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (!shadow && type.kind === 'kate' && stage >= 1) {
+        ctx.fillStyle = '#6d7a68';
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          if (typeof ctx.ellipse === 'function') {
+            ctx.ellipse(side * half * 0.3, wingY + span * 0.02,
+              span * 0.028, span * 0.075, 0, 0, Math.PI * 2);
+          } else ctx.arc(side * half * 0.3, wingY, span * 0.04, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // 胴体（断面の陰影で背の盛り上がり。帯は強すぎない濃さ）
+      traceBody();
+      ctx.fillStyle = base; ctx.fill();
+      if (!shadow) {
+        ctx.stroke();
+        ctx.save();
+        traceBody(); ctx.clip();
+        ctx.fillStyle = 'rgba(255,255,244,0.20)';
+        ctx.fillRect(-bodyHalf * 0.42, noseY, bodyHalf * 0.84, len);
+        ctx.fillStyle = 'rgba(60,72,58,0.28)';
+        ctx.fillRect(-bodyHalf, noseY, bodyHalf * 0.4, len);
+        ctx.fillRect(bodyHalf * 0.6, noseY, bodyHalf * 0.4, len);
+        if (stage >= 2) {
+          // 排気煤（72px級以上）
+          ctx.fillStyle = 'rgba(40,42,38,0.35)';
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(side * bodyHalf * 0.7, noseY + len * 0.16);
+            ctx.lineTo(side * bodyHalf * 1.05, noseY + len * 0.34);
+            ctx.lineTo(side * bodyHalf * 0.55, noseY + len * 0.34);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      if (shadow) return;
+      // カウリング（黒）とスピナー。開口部の点は顔に見えないよう入れない
+      ctx.fillStyle = '#20262a';
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(0, noseY + len * 0.055, bodyHalf * 0.92, len * 0.065,
+          0, 0, Math.PI * 2);
+      } else ctx.arc(0, noseY + len * 0.055, bodyHalf * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d7dcc9';
+      ctx.beginPath();
+      ctx.moveTo(0, noseY - span * 0.035);
+      ctx.lineTo(bodyHalf * 0.34, noseY + len * 0.045);
+      ctx.lineTo(-bodyHalf * 0.34, noseY + len * 0.045);
+      ctx.closePath(); ctx.fill();
+      // 風防（分割と反射。44px級以上で分割線）
+      const canopyTop = type.canopy[0] * span;
+      const canopyBottom = type.canopy[1] * span;
+      const canopyHalf = bodyHalf * 0.72;
+      ctx.fillStyle = 'rgba(84,124,150,0.9)';
+      ctx.strokeStyle = 'rgba(24,34,28,0.8)';
+      ctx.lineWidth = Math.max(0.6, span * 0.012);
+      ctx.beginPath();
+      ctx.moveTo(0, canopyTop);
+      ctx.quadraticCurveTo(canopyHalf, canopyTop + span * 0.03,
+        canopyHalf, canopyBottom - span * 0.03);
+      ctx.quadraticCurveTo(canopyHalf * 0.7, canopyBottom, 0, canopyBottom);
+      ctx.quadraticCurveTo(-canopyHalf * 0.7, canopyBottom,
+        -canopyHalf, canopyBottom - span * 0.03);
+      ctx.quadraticCurveTo(-canopyHalf, canopyTop + span * 0.03, 0, canopyTop);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (stage >= 1) {
+        ctx.strokeStyle = 'rgba(24,34,28,0.65)';
+        for (let i = 1; i < type.canopyParts; i++) {
+          const cy = canopyTop + (canopyBottom - canopyTop) * (i / type.canopyParts);
+          ctx.beginPath();
+          ctx.moveTo(-canopyHalf * 0.92, cy); ctx.lineTo(canopyHalf * 0.92, cy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = Math.max(0.8, span * 0.018);
+        ctx.beginPath();
+        ctx.moveTo(-canopyHalf * 0.45, canopyBottom - span * 0.02);
+        ctx.lineTo(canopyHalf * 0.25, canopyTop + span * 0.035);
+        ctx.stroke();
+      }
+    };
+    ctx.save();
+    ctx.translate(x, y);
+    // 影は画面上の西北西・薄め（朝の太陽は東南東）。機首方向で回転させると
+    // 南進時に影が南東へ落ちるため、回転前に画面座標でずらす（監査2026-12-31）。
+    // 高度が高いほど離れて薄い
+    const shadowOff = span * (0.1 + altitude * 0.42);
+    ctx.save();
+    ctx.translate(-shadowOff * 0.88, -shadowOff * 0.38);
+    ctx.rotate((heading * Math.PI) / 180);
+    ctx.globalAlpha = 0.55 - altitude * 0.25;
+    paintPlane(true);
+    ctx.restore();
+    ctx.rotate((heading * Math.PI) / 180);
+    // プロペラ回転面（44px級以上。半透明の円盤＋かすかな翼影）
+    if (stage >= 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(30,36,40,0.35)';
+      ctx.lineWidth = Math.max(1, span * 0.03);
+      ctx.beginPath();
+      if (typeof ctx.ellipse === 'function') {
+        ctx.ellipse(0, noseY - span * 0.01, span * 0.21, span * 0.028,
+          0, 0, Math.PI * 2);
+      } else ctx.arc(0, noseY, span * 0.1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    paintPlane(false);
+    if (opts.damaged) {
+      // 損傷機は後方へ薄い煙を引く（自軍表示。真値の新規開示ではない）
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc((i % 2 ? 1 : -1) * span * 0.02, tailY + span * (0.05 + i * 0.09),
+          span * (0.045 + i * 0.03), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(52,58,64,${0.42 - i * 0.11})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  // 中隊表示。formationは9機編隊、representativeは代表機＋小隊点列。
+  // 戻り値は当たり判定・ラベル障害物用の半径px
+  function drawAircraftUnit(ctx, x, y, options) {
+    if (!ctx || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
+    const opts = options || {};
+    const count = Math.max(0, Math.min(9, Math.floor(opts.aircraft) || 0));
+    if (count <= 0) return 0;
+    const heading = Number.isFinite(opts.headingDeg) ? opts.headingDeg : 180;
+    const rad = (heading * Math.PI) / 180;
+    const rotate = (ox, oy) => ({
+      x: x + ox * Math.cos(rad) - oy * Math.sin(rad),
+      y: y + ox * Math.sin(rad) + oy * Math.cos(rad)
+    });
+    if (opts.lod === 'formation') {
+      const span = clamp(opts.wingspanPx, 16, 56);
+      const offsets = aircraftFormationOffsets(count, span);
+      const damaged = Math.max(0, Math.min(count, Math.floor(opts.damaged) || 0));
+      // 後方の機から描き、編隊長機を手前にする
+      [...offsets].reverse().forEach((off, revIndex) => {
+        const index = offsets.length - 1 - revIndex;
+        const p = rotate(off.x, off.y);
+        drawAircraft(ctx, p.x, p.y, { ...opts, wingspanPx: span,
+          damaged: index >= count - damaged });
+      });
+      if (opts.selected) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,209,102,0.95)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash?.([5, 4]);
+        ctx.beginPath();
+        ctx.arc(x, y, span * 2.15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (opts.waveColor) {
+        ctx.save();
+        ctx.fillStyle = opts.waveColor;
+        ctx.strokeStyle = 'rgba(8,20,34,0.9)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      return span * 2.35;
+    }
+    const span = clamp(opts.wingspanPx, 16, 64);
+    drawAircraft(ctx, x, y, { ...opts, wingspanPx: span,
+      damaged: (Math.floor(opts.damaged) || 0) > 0 });
+    // 小隊点列（残機の目安。代表機の後方へ小隊ごとに並べる）
+    const flights = Math.ceil(count / 3);
+    ctx.save();
+    for (let f = 0; f < flights; f++) {
+      const inFlight = Math.min(3, count - f * 3);
+      for (let i = 0; i < inFlight; i++) {
+        if (f === 0 && i === 0) continue; // 代表機そのもの
+        const p = rotate((i - 1) * span * 0.34, span * (0.52 + f * 0.3));
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.6, span * 0.055), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(232,244,255,0.9)';
+        ctx.strokeStyle = 'rgba(8,20,34,0.85)';
+        ctx.lineWidth = 0.8;
+        ctx.fill(); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    if (opts.selected) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,209,102,0.95)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash?.([5, 4]);
+      // 小隊点列（後方1.12翼幅）まで囲う
+      ctx.beginPath(); ctx.arc(x, y, span * 1.18, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    } else if (opts.waveColor) {
+      // 代表機表示でも波の色が分かるよう機首脇へ色点を置く（監査2026-12-31）
+      const p = rotate(-span * 0.34, -span * 0.34);
+      ctx.save();
+      ctx.fillStyle = opts.waveColor;
+      ctx.strokeStyle = 'rgba(8,20,34,0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    return span * 1.2;
+  }
+
+  // 実描画の翼幅と占有半径（ラベル障害物・当たり判定を実描画へ合わせる正本）
+  function aircraftWingspanPx(pxPerNm, status, selected) {
+    const lod = aircraftFormationLod(pxPerNm, status, selected);
+    const px = Number.isFinite(pxPerNm) ? pxPerNm : 0;
+    return lod === 'formation' ? clamp(px * 0.36, 18, 40)
+      : clamp(px * 0.62, 22, 42);
+  }
+  function aircraftUnitRadius(pxPerNm, status, selected) {
+    const span = aircraftWingspanPx(pxPerNm, status, selected);
+    return aircraftFormationLod(pxPerNm, status, selected) === 'formation'
+      ? span * 2.35 : span * 1.2;
+  }
+
   // options: {view, showMoorings=true, showLabels=true, showEntryArrows=true, selectedId,
   //   airfieldStates, facilityStates, shipStates, explosions, atmosphere, labelObstacles}
   //   （状態は粗い段階のみ。atmosphere={minute, aaLevel 0〜3}）
@@ -2889,6 +3307,19 @@
     drawSmokeSources(ctx, w, h, view, pxPerNm0, opts);
     drawAntiAir(ctx, w, h, view, pxPerNm0, opts);
     drawLightOverlay(ctx, w, h, opts);
+    // 日本軍航空機（A案）: 煙より手前、艦名ラベルより下に描く。
+    // UI側は機種・兵装・状態・残機・損傷・方向・高度の粗い情報だけを渡す
+    if (Array.isArray(opts.aircraftUnits)) {
+      for (const unit of opts.aircraftUnits) {
+        if (!unit || !Number.isFinite(unit.lat) || !Number.isFinite(unit.lon)) continue;
+        const p = geoToPixel(unit.lat, unit.lon, w, h, view);
+        // 編隊占有半径（最大約94px）より広く取り、画面端で突然消えない形にする
+        if (p.x < -120 || p.x > w + 120 || p.y < -120 || p.y > h + 120) continue;
+        const lod = aircraftFormationLod(pxPerNm0, unit.status, unit.selected);
+        const wingspanPx = aircraftWingspanPx(pxPerNm0, unit.status, unit.selected);
+        drawAircraftUnit(ctx, p.x, p.y, { ...unit, lod, wingspanPx });
+      }
+    }
     // ラベル（ステップ3: 決定的配置。進入矢印・選択枠より後に描き覆われない）
     drawPlacedLabels(ctx, Array.isArray(opts.placedLabels)
       ? opts.placedLabels : layoutLabels(w, h, view, opts));
@@ -2926,6 +3357,9 @@
     ISLANDS, ISLAND_POLYGONS, REEF_LINES, REEF_POLYLINES, COAST_POLYLINE, isLand,
     AIRFIELDS, AIRFIELD_LAYOUTS, MOORINGS, FACILITIES, OFF_MAP_AIRFIELDS, FEATURES, ENTRY_POINTS,
     coarseAirfieldState, coarseFacilityState, coarseShipState, coarseAaLevel,
+    AIRCRAFT_TYPES, aircraftDetailStage, aircraftFormationLod,
+    aircraftFormationOffsets, aircraftWingspanPx, aircraftUnitRadius,
+    drawAircraft, drawAircraftUnit,
     smokeLengthScales, pairOilFireLevel, coarseExplosionStates,
     lightAtMinute,
     shipKindScale, shipLabelMinPx,

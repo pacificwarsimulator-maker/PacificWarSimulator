@@ -67,6 +67,28 @@
     seaplane_tender: '水上機母艦', oiler: '給油艦' };
   const $ = (id) => (root ? root.querySelector(`#${id}`) : null);
 
+  // 航空機ビジュアル（A案）: 機首方向は進入・攻撃中は目標方向、帰還中は
+  // 北方（母艦方向）。高度は役割の粗い段階で、影のずれにだけ使う
+  function unitHeadingDeg(unit) {
+    if (unit.status === 'returning') return 0;
+    const target = [...state.ships, ...state.airfields, ...(state.facilities || [])]
+      .find((t) => t.id === unit.targetId);
+    if (!target) return 180;
+    const dx = (target.lon - unit.lon) * Math.cos((unit.lat * Math.PI) / 180);
+    const dy = target.lat - unit.lat;
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return 180;
+    return ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+  }
+  function unitAltitude(unit) {
+    const base = unit.role === 'torpedo' ? 0.08
+      : unit.role === 'level' ? 0.9
+      : unit.role === 'dive' ? (unit.status === 'attacking' ? 0.3 : 0.65)
+      : 0.35;
+    // 帰還中は上昇して帰る（雷撃隊が海面すれすれのまま帰らない。監査2026-12-31）
+    return unit.status === 'returning' ? Math.max(base, 0.55) : base;
+  }
+  const WAVE_COLORS = { 1: '#ff8a7a', 2: '#ffd166', 3: '#c4b5fd' };
+
   // 初期表示はフェーズ別（B案）: 甲標的序盤1.75倍・航空1.45倍。
   // 手動パン・ズームしたら初期表示扱いを外し、フェーズ移行で勝手に戻さない。
   function initialViewForPhase(phase) {
@@ -618,7 +640,8 @@
     // 部隊マーカーを優先して拾う（進入・帰還中の中隊と甲標的）
     const markers = [
       ...state.units.filter((u) => ['approaching', 'attacking', 'returning'].includes(u.status))
-        .map((u) => ({ kind: 'unit', id: u.id, lat: u.lat, lon: u.lon })),
+        .map((u) => ({ kind: 'unit', id: u.id, lat: u.lat, lon: u.lon,
+          status: u.status })),
       ...(state.midgets || []).filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status))
         .map((m) => ({ kind: 'midget', id: m.id, lat: m.lat, lon: m.lon }))
     ];
@@ -626,7 +649,13 @@
     for (const mk of markers) {
       const p = phm().geoToPixel(mk.lat, mk.lon, w, h, view);
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= 16 && (!best || d < best.d)) best = { ...mk, d };
+      // 編隊の翼を押しても中隊を選べるよう実描画半径へ合わせる。
+      // 目標クリックを奪いすぎないよう上限56px（監査2026-12-31）
+      const radius = mk.kind === 'unit'
+        ? Math.min(56, Math.max(34, phm().aircraftUnitRadius(
+          p.pxPerNm, mk.status, mk.id === selectedUnitId)))
+        : 16;
+      if (d <= radius && (!best || d < best.d)) best = { ...mk, d };
     }
     if (best && best.kind === 'unit') {
       selectUnit(best.id);
@@ -908,8 +937,15 @@
       const text = wave === 3 && phase === '再武装中'
         ? `第3波 再武装中 ${aircraft}機 ↑北方`
         : `第${wave}波 待機中 ${aircraft}機 ↑北方`;
-      chips.push({ wave, text, units,
-        w: Math.min(chipTextWidth(text), Math.max(60, w - 16)), h: 30 });
+      // 待機チップは残し、内側左へ機種の代表機を小さく添える（A案）。
+      // 九七式艦攻は雷撃隊と水平爆撃隊で兵装表示が違うため分ける
+      // （水平爆撃隊まで魚雷付きで描かない。監査2026-12-31）
+      const aircraftIcons = [...new Map(units.map((u) => [
+        `${u.aircraftKey}:${u.loadout}`, { key: u.aircraftKey, loadout: u.loadout }
+      ])).values()];
+      chips.push({ wave, text, units, aircraftIcons,
+        w: Math.min(chipTextWidth(text) + aircraftIcons.length * 24 + 6,
+          Math.max(60, w - 16)), h: 30 });
     }
     const totalW = chips.reduce((sum, c) => sum + c.w, 0) + Math.max(0, chips.length - 1) * 6;
     if (totalW <= w - 16) {
@@ -937,12 +973,23 @@
     if (ctx.roundRect) ctx.roundRect(chip.x, chip.y, chip.w, chip.h, 7);
     else ctx.rect(chip.x, chip.y, chip.w, chip.h);
     ctx.fill(); ctx.stroke();
+    const iconW = Array.isArray(chip.aircraftIcons)
+      ? chip.aircraftIcons.length * 24 + 6 : 0;
+    if (iconW && phm().drawAircraft) {
+      chip.aircraftIcons.forEach((icon, i) => {
+        phm().drawAircraft(ctx, chip.x + 16 + i * 24, chip.y + chip.h / 2, {
+          aircraftKey: icon.key, wingspanPx: 21, headingDeg: 90, altitude: 0.25,
+          loadout: icon.loadout
+        });
+      });
+    }
     ctx.fillStyle = '#e8f4ff';
     const fontSize = Math.max(7.5, Math.min(11,
-      11 * (chip.w - 10) / Math.max(1, chipTextWidth(chip.text) - 18)));
+      11 * (chip.w - iconW - 10) / Math.max(1, chipTextWidth(chip.text) - 18)));
     ctx.font = `bold ${fontSize}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(chip.text, chip.x + chip.w / 2, chip.y + chip.h / 2);
+    ctx.fillText(chip.text, chip.x + iconW + (chip.w - iconW) / 2,
+      chip.y + chip.h / 2);
     ctx.restore();
   }
 
@@ -955,7 +1002,11 @@
       ...state.units
         .filter((u) => ['approaching', 'attacking', 'returning'].includes(u.status))
         .map((u) => { const p = phm().geoToPixel(u.lat, u.lon, w, h, view);
-          return { x: p.x, y: p.y, r: 9 }; }),
+          // 実描画の占有半径へ合わせる。ただし予約障害物が大きすぎると
+          // 艦名ラベルが落ちるため上限56px（ラベルは航空機より手前）
+          const r = Math.min(56, phm().aircraftUnitRadius(p.pxPerNm, u.status,
+            u.id === selectedUnitId));
+          return { x: p.x, y: p.y, r }; }),
       ...(state.midgets || [])
         .filter((m) => !['sunk', 'stranded', 'escaped'].includes(m.status))
         .map((m) => { const p = phm().geoToPixel(m.lat, m.lon, w, h, view);
@@ -1048,35 +1099,33 @@
       airfieldStates: Object.fromEntries((state.airfields || [])
         .map((a) => [a.id, phm().coarseAirfieldState(a)])),
       facilityStates: Object.fromEntries((state.facilities || [])
-        .map((f) => [f.id, phm().coarseFacilityState(f)]))
+        .map((f) => [f.id, phm().coarseFacilityState(f)])),
+      // 航空機ビジュアル（A案）: 進入・攻撃・帰還中の中隊を機種シルエット
+      // 編隊で描く（待機は集約チップ＋代表機）。地図側で艦名ラベルより
+      // 下に描くため、ここでは粗い表示情報だけを渡す
+      aircraftUnits: state.units
+        .filter((u) => ['approaching', 'attacking', 'returning'].includes(u.status))
+        .map((u) => ({ lat: u.lat, lon: u.lon, status: u.status,
+          aircraftKey: u.aircraftKey, loadout: u.loadout,
+          aircraft: u.aircraft, damaged: u.damaged,
+          headingDeg: unitHeadingDeg(u), altitude: unitAltitude(u),
+          selected: u.id === selectedUnitId, waveColor: WAVE_COLORS[u.wave] }))
     });
-    // 部隊表示: 進入・攻撃・帰還中の中隊のみ個別マーカー（待機は集約チップ）
-    for (const unit of state.units) {
-      if (!['approaching', 'attacking', 'returning'].includes(unit.status)) continue;
-      const { lat, lon } = unit;
-      const p = phm().geoToPixel(lat, lon, w, h, view);
-      const selected = unit.id === selectedUnitId;
-      ctx.save();
-      ctx.fillStyle = unit.wave === 1 ? '#ff8a7a' : unit.wave === 2 ? '#ffd166' : '#c4b5fd';
-      ctx.strokeStyle = selected ? '#ffffff' : 'rgba(8,20,34,0.9)';
-      ctx.lineWidth = selected ? 2.2 : 1;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, selected ? 7 : 5, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#101820';
-      ctx.font = 'bold 8px sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(unit.aircraft), p.x, p.y);
-      if (selected) {
-        const t = [...state.ships, ...state.airfields, ...(state.facilities || [])].find((x) => x.id === unit.targetId);
-        if (t) {
-          const tp = phm().geoToPixel(t.lat, t.lon, w, h, view);
-          ctx.strokeStyle = 'rgba(255,209,102,0.85)';
-          ctx.setLineDash?.([5, 4]);
-          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(tp.x, tp.y); ctx.stroke();
-        }
+    // 選択中中隊から目標への破線（編隊の上に重ねる）
+    {
+      const unit = state.units.find((u) => u.id === selectedUnitId
+        && ['approaching', 'attacking', 'returning'].includes(u.status));
+      const t = unit && [...state.ships, ...state.airfields,
+        ...(state.facilities || [])].find((x) => x.id === unit.targetId);
+      if (unit && t) {
+        const p = phm().geoToPixel(unit.lat, unit.lon, w, h, view);
+        const tp = phm().geoToPixel(t.lat, t.lon, w, h, view);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,209,102,0.85)';
+        ctx.setLineDash?.([5, 4]);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(tp.x, tp.y); ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
     }
     (state.midgets || []).forEach((m, i) => {
       const p = phm().geoToPixel(m.lat, m.lon, w, h, view);

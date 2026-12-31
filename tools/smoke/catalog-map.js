@@ -3227,6 +3227,73 @@ try {
     return stageOk && capOk && explosionOk && pairOk && drawOk && flameUpOk && boomOk
       && zoomCtxSeq;
   })());
+  // 航空機ビジュアル回帰（2026-12-31）: 機種シルエット・LOD・編隊機数
+  check('真珠湾航空機: 機種別・LOD切替・編隊間引き', (() => {
+    const typesOk = ph.AIRCRAFT_TYPES.zero_21.lengthRatio === 0.755
+      && ph.AIRCRAFT_TYPES.val_11.fixedGear === true
+      && ph.AIRCRAFT_TYPES.val_11.lengthRatio === 0.71
+      && ph.AIRCRAFT_TYPES.kate_12.lengthRatio === 0.66;
+    // 実画面の翼幅上限（編隊40px）で細部段階へ到達できること（監査2026-12-31）
+    const stageOk = ph.aircraftDetailStage(26) === 0
+      && ph.aircraftDetailStage(34) === 1
+      && ph.aircraftDetailStage(40) === 2
+      && ph.aircraftDetailStage(NaN) === 0;
+    const lodOk = ph.aircraftFormationLod(30, 'returning', false)
+        === 'representative'
+      && ph.aircraftFormationLod(38, 'approaching', false) === 'formation'
+      && ph.aircraftFormationLod(55, 'returning', false) === 'formation'
+      && ph.aircraftFormationLod(20, 'attacking', false) === 'formation'
+      && ph.aircraftFormationLod(20, 'returning', true) === 'formation'
+      && ph.aircraftFormationLod(NaN, 'returning', false)
+        === 'representative';
+    const offsets9 = ph.aircraftFormationOffsets(9, 40);
+    const offsets5 = ph.aircraftFormationOffsets(5, 40);
+    const formationOk = offsets9.length === 9 && offsets5.length === 5
+      && ph.aircraftFormationOffsets(0, 40).length === 0
+      && ph.aircraftFormationOffsets(99, 40).length === 9
+      // 間隔は翼幅の約0.92倍（横方向の最大差は翼幅の約3.68倍）
+      && Math.abs((Math.max(...offsets9.map((o) => o.x))
+        - Math.min(...offsets9.map((o) => o.x))) - 40 * 3.68) < 0.01
+      // 9機が同一座標に重ならない（監査2026-12-31: 後列中央の重複修正）
+      && new Set(offsets9.map((o) => `${o.x},${o.y}`)).size === 9
+      && ph.aircraftUnitRadius(200, 'attacking', false) === 40 * 2.35
+      && ph.aircraftUnitRadius(30, 'returning', false) > 20
+      // 間引きでも編隊長機（先頭スロット）は残る
+      && offsets5.some((o) => o.slot === 0);
+    // 描画: 3機種とも日の丸（赤）が出て、編隊は代表機より描画数が多い。
+    // 改竄値でも例外なく描ける
+    const drawCount = (opts) => {
+      let fills = 0; let reds = 0;
+      const ctx = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 1,
+        textAlign: 'left', textBaseline: 'middle', lineCap: '',
+        globalAlpha: 1,
+        save() {}, restore() {}, beginPath() {}, closePath() {},
+        moveTo() {}, lineTo() {}, stroke() {},
+        fill() { fills++; if (this.fillStyle === '#c1272d') reds++; },
+        fillRect() {}, strokeRect() {}, translate() {}, rotate() {},
+        rect() {}, arc() {}, ellipse() {}, quadraticCurveTo() {},
+        clip() {}, setLineDash() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        strokeText() {}, fillText() {} };
+      ph.drawMap(ctx, 844, 390, { view: ph.initialView(844, 390, 'air'),
+        atmosphere: { minute: 490, aaLevel: 0 }, ...opts });
+      return { fills, reds };
+    };
+    const unit = (key, status, aircraft) => ({ lat: 21.36, lon: -157.96,
+      status, aircraftKey: key, aircraft, damaged: 1, headingDeg: 170,
+      altitude: 0.5, loadout: key === 'kate_12' ? 'torpedo' : undefined });
+    const formation = drawCount({ aircraftUnits: [
+      unit('zero_21', 'attacking', 9), unit('val_11', 'attacking', 9),
+      unit('kate_12', 'attacking', 9)] });
+    const representative = drawCount({ aircraftUnits: [
+      unit('zero_21', 'returning', 9)] });
+    const drawOk = formation.reds >= 50 && formation.fills > representative.fills;
+    drawCount({ aircraftUnits: [{ lat: NaN, lon: 0 }, null,
+      { lat: 21.36, lon: -157.96, status: 'attacking',
+        aircraftKey: 'unknown', aircraft: 99, damaged: 99,
+        headingDeg: NaN, altitude: 99 }] });
+    return typesOk && stageOk && lodOk && formationOk && drawOk;
+  })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
 
 };
