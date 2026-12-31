@@ -1164,6 +1164,50 @@ try {
         && ['ewa', 'hickam', 'ford_island_nas', 'wheeler'].every((id) => inScreen(at(id, airView), 390, 354))
         && ph.initialView(390, 354, 'unknown').scale === 1;
     })());
+  // UI改善項目11: 中心固定ズームとパン制限（横スマホ相当の2サイズ）
+  check('真珠湾UI11: ズームで表示中心が逃げずパンで地図が画面外へ飛ばない', (() => {
+    for (const [w, h] of [[484, 350], [374, 335]]) {
+      let v = ph.resolveView(ph.initialView(w, h, 'air'), w, h);
+      delete v.initialPhase; delete v.centerLat; delete v.centerLon;
+      const c0 = ph.pixelToGeo(w / 2, h / 2, w, h, v);
+      v = ph.zoomView(ph.zoomView(v, w, h, 1.35), w, h, 1.35);
+      const c1 = ph.pixelToGeo(w / 2, h / 2, w, h, v);
+      if (Math.abs(c1.lat - c0.lat) > 1e-9 || Math.abs(c1.lon - c0.lon) > 1e-9) return false;
+      // 限界で止まる
+      let vmax = v;
+      for (let i = 0; i < 30; i++) vmax = ph.zoomView(vmax, w, h, 1.35);
+      let vmin = v;
+      for (let i = 0; i < 30; i++) vmin = ph.zoomView(vmin, w, h, 1 / 1.35);
+      if (vmax.scale !== 16 || vmin.scale !== 0.5) return false;
+      // 極端なパンでも地図範囲が画面と64px以上重なる
+      for (const [ox, oy] of [[99999, 99999], [-99999, -99999], [99999, -99999]]) {
+        const pv = ph.clampView({ scale: 1.45, offsetX: ox, offsetY: oy }, w, h);
+        const nw = ph.geoToPixel(ph.BOUNDS.maxLat, ph.BOUNDS.minLon, w, h, pv);
+        const se = ph.geoToPixel(ph.BOUNDS.minLat, ph.BOUNDS.maxLon, w, h, pv);
+        if (!(se.x >= 64 && nw.x <= w - 64 && se.y >= 64 && nw.y <= h - 64)) return false;
+      }
+      // 初期表示はclampで壊れない
+      const iv = ph.initialView(w, h, 'midget');
+      if (ph.clampView(iv, w, h).initialPhase !== 'midget') return false;
+    }
+    return true;
+  })());
+  // UI11監査（2026-12-31）: 右下ボタン列（倍率＋＋/−＋戦艦列へ拡大＋
+  // 初期表示＋全体、幅約305px）の下へラベルを描かない予約幅を持つ。
+  // 横スマホ2サイズの初期表示・全体表示でボタン列矩形と重なるラベル0件
+  check('真珠湾UI11監査: 初期・全体表示でラベルが右下ボタン列と重ならない', (() => {
+    for (const [w, h] of [[484, 350], [374, 335]]) {
+      const row = { x: w - 8 - 305, y: h - 8 - 30, w: 305, h: 30 };
+      for (const view of [ph.initialView(w, h, 'midget'),
+        ph.initialView(w, h, 'air'), ph.createView()]) {
+        const hit = ph.layoutLabels(w, h, view, {}).filter((l) =>
+          l.rect.x < row.x + row.w && l.rect.x + l.rect.w > row.x
+          && l.rect.y < row.y + row.h && l.rect.y + l.rect.h > row.y);
+        if (hit.length) return false;
+      }
+    }
+    return true;
+  })());
   // マップ品質ステップ1c（2026-12-30）: 参考地図をもとに海岸線・島形を精密化
   check('真珠湾海岸線精密化1c: 海岸線167点・フォード島21点・小島4つで飛行場は陸側・係留艦65隻は水側',
     ph.COASTLINE.length === 167 && ph.FORD_ISLAND.coords.length === 21
@@ -1832,6 +1876,28 @@ try {
       phs.advanceTurn(st, () => 0.99);
       return before === 'peacetime' && st.alertTurn === 3
         && phs.minutesSinceAlert(st) >= 0;
+    })());
+  // UI10監査（2026-12-31）: 決定窓より前の決定済み・発進済み改竄セーブは
+  // 未決定へ戻し、決定通知・期限表示・節目進行先の食い違いを残さない
+  check('真珠湾UI10監査: 決定窓前の第3波決定・発進の改竄セーブを未決定へ戻す',
+    (() => {
+      const declined = phs.createState({ seed: 1, skipMidget: true });
+      declined.turn = 10; declined.thirdWaveDecided = true;
+      const launched = phs.createState({ seed: 1, skipMidget: true });
+      launched.turn = 18;
+      phs.decideThirdWave(launched, true);
+      const launchedSave = JSON.parse(JSON.stringify(launched));
+      launchedSave.turn = 10;
+      const legit = JSON.parse(JSON.stringify(launched));
+      return phs.validateState(declined) === true
+        && declined.thirdWaveDecided === false
+        && phs.validateState(launchedSave) === true
+        && launchedSave.thirdWaveDecided === false
+        && launchedSave.thirdWaveLaunched === false
+        && launchedSave.endTurn === phs.FULL_TURNS
+        && !launchedSave.units.some((u) => u.wave === 3)
+        && phs.validateState(legit) === true
+        && legit.thirdWaveLaunched === true;
     })());
   check('真珠湾監査: 使用不能艦は目標にできず、終了後は命令を受け付けない',
     (() => {

@@ -63,3 +63,7 @@
 - push対象は前回push（2026-12-31 08:14 JST）以降に更新された12ファイル（兵装固定＋UI項目7・9・混雑プレビュー、振り替え＋掃射複数回、本監査記録と修正コード、火災ビジュアル監査記録のpush結果追記）。`package-lock.json`・`node_modules`・WebP原本・内容不変manifest/SVG・`.github/workflows/smoke-test.yml`（既知の乖離）は対象外。
 - push直前にスモーク全合格とESLintクリーン（`eslint data game map ui tools`）を再確認する。スモークのシード揺れが出た場合は再実行で切り分ける。
 - push後はmain先頭を読み戻し、公開ページへの新バージョン配信とCI緑化を確認する。確認できなければ未確認と明記する。
+
+## push結果（2026-12-31）
+
+- コミット `9e7547f` としてmainへpush済み（承認カード承認済み）。push対象12ファイル、push直前にスモーク全合格・ESLintクリーンを再確認。公開ページへの新バージョン配信・CI緑化・実機目視は未確認。

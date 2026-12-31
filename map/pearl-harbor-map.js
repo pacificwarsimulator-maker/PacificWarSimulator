@@ -517,6 +517,42 @@
       lon: CENTER.lon + (x - w / 2 - (Number.isFinite(v.offsetX) ? v.offsetX : 0)) / (60 * COS_CENTER_LAT * pxPerNm)
     };
   }
+  // パン制限（UI改善項目11）: 地図範囲の矩形が画面と一定量以上重なる
+  // 範囲へoffsetをclampし、地図を画面外へ完全に飛ばせない形にする。
+  // 初期表示（initialPhase付き）は中心維持の対象のためそのまま返す。
+  const VIEW_MIN_OVERLAP_PX = 64;
+  function clampView(view, w, h) {
+    const v = resolveView(view, w, h);
+    if (!v || v.initialPhase || !Number.isFinite(w) || !Number.isFinite(h)
+      || w <= 0 || h <= 0) return v;
+    const scale = viewScale(v);
+    const base = { scale, offsetX: 0, offsetY: 0 };
+    const nw = geoToPixel(BOUNDS.maxLat, BOUNDS.minLon, w, h, base);
+    const se = geoToPixel(BOUNDS.minLat, BOUNDS.maxLon, w, h, base);
+    const overlapX = Math.min(VIEW_MIN_OVERLAP_PX, w / 2);
+    const overlapY = Math.min(VIEW_MIN_OVERLAP_PX, h / 2);
+    return {
+      scale,
+      offsetX: clamp(Number.isFinite(v.offsetX) ? v.offsetX : 0,
+        overlapX - se.x, w - overlapX - nw.x),
+      offsetY: clamp(Number.isFinite(v.offsetY) ? v.offsetY : 0,
+        overlapY - se.y, h - overlapY - nw.y)
+    };
+  }
+  // 中心固定ズーム（UI改善項目11）: 投影は画面中心基準のため、倍率比で
+  // offsetを換算すると表示中心の地理座標が保たれる（offset不変だと
+  // 中心が地図中心へ引き戻されて対象が逃げる）。
+  function zoomView(view, w, h, factor) {
+    const v = resolveView(view, w, h);
+    const oldScale = viewScale(v);
+    const newScale = clamp(oldScale * (Number.isFinite(factor) ? factor : 1), 0.5, 16);
+    const ratio = newScale / oldScale;
+    return clampView({
+      scale: newScale,
+      offsetX: (Number.isFinite(v.offsetX) ? v.offsetX : 0) * ratio,
+      offsetY: (Number.isFinite(v.offsetY) ? v.offsetY : 0) * ratio
+    }, w, h);
+  }
   function allAnchors() {
     return [
       ...AIRFIELDS.map((a) => ({ ...a, anchorKind: 'airfield' })),
@@ -1149,7 +1185,10 @@
       ...(insetLegendRect(w, h, pxPerNm)
         ? [{ ...insetLegendRect(w, h, pxPerNm), reserve: true }] : []),
       { x: 8, y: h - 40, w: Math.max(118, pxPerNm * barNm + 24), h: 32, reserve: true },
-      { x: w - 216, y: h - 46, w: 208, h: 38, reserve: true }
+      // 右下のボタン列（倍率表示＋＋/−＋戦艦列へ拡大＋初期表示＋全体で
+      // 幅約305px）。項目11で倍率・初期表示が増えた分まで予約し、
+      // ラベルがボタン列の下へ描かれない形にする（監査2026-12-31）
+      { x: w - 320, y: h - 46, w: 312, h: 38, reserve: true }
     ];
     if (pxPerNm >= 20 && pxPerNm < 70) {
       const sp = geoToPixel(21.340, -157.950, w, h, view);
@@ -2882,6 +2921,7 @@
     shipKindScale, shipLabelMinPx,
     lodDetail, insetLegendRect, CHANNEL_LINES, SPLASH_SPOTS,
     isInBounds, distanceNm, spanNm, createView, INITIAL_VIEWS, initialView, resolveView,
+    clampView, zoomView, VIEW_MIN_OVERLAP_PX,
     geoToPixel, pixelToGeo,
     allAnchors, featureAtPixel, layoutLabels, drawMap
   });

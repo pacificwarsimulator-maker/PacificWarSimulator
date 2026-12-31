@@ -48,6 +48,15 @@
   // （最新1件だけだとKGMBが一度も表示されない。監査2026-12-30）
   let dismissedEventEntries = new Set();
   let displayedEventEntry = null;
+  // 局面遷移通知（UI改善項目10）。進行のたびに前後を比較して作り、
+  // 次の進行までヘッダー通知へ残す。新着報告もその進行分だけ出す
+  // （数ターン前の報告が「直近」として残り続けない形）。
+  let transitionNotice = '';
+  let newReportNotice = '';
+  // 横スマホではヘッダー通知が約14〜22文字で省略されるため、通知を押すと
+  // ヘッダー2行目へ全文を折り返して出す（titleのホバーはタッチで読めない。
+  // 監査2026-12-31）。次の進行では畳んだ状態へ戻す
+  let noticeExpanded = false;
 
   const phs = () => global.SolomonPearlHarborScenario;
   const phm = () => global.SolomonPearlHarborMap;
@@ -287,6 +296,86 @@
     }
   }
 
+  // 局面遷移の検出（UI改善項目10）。進行前の控えと進行後の状態を比べ、
+  // 節目を跨いだ分だけ要約を作る。信号・被害イベントは既存バナーで
+  // 出すため、ここでは局面そのものの変化だけを知らせる。
+  function transitionSnapshot() {
+    return { phase: state.phase, turn: state.turn, finished: state.finished,
+      decided: state.thirdWaveDecided, logLength: (state.log || []).length };
+  }
+  function midgetSummary() {
+    const counts = {};
+    for (const m of state.midgets || []) counts[m.status] = (counts[m.status] || 0) + 1;
+    const parts = [];
+    if (counts.inside) parts.push(`湾内潜入中${counts.inside}隻`);
+    if (counts.escaped) parts.push(`脱出完了${counts.escaped}隻`);
+    if (counts.sunk) parts.push(`撃沈${counts.sunk}隻`);
+    if (counts.stranded) parts.push(`座礁・行動不能${counts.stranded}隻`);
+    const other = (state.midgets || []).length
+      - (counts.inside || 0) - (counts.escaped || 0)
+      - (counts.sunk || 0) - (counts.stranded || 0);
+    if (other > 0) parts.push(`接近/脱出中${other}隻`);
+    // 07:45時点の現在状態であり最終顛末ではない（航空中も行動が続く）
+    return parts.length ? `甲標的は現在、${parts.join('、')}です。` : '';
+  }
+  function detectTransitions(prev) {
+    const msgs = [];
+    const crossed = (turn) => prev.phase === 'air' && prev.turn < turn
+      && state.turn >= turn;
+    // 時刻・ターンは期限表示と同じ「第Nターン（開始〜終了）」で統一する
+    if (prev.phase === 'midget' && state.phase === 'air') {
+      msgs.push(`航空フェーズへ移行しました（${deadlineRangeLabel(1)}）。${midgetSummary()}`
+        + `第1波の攻撃開始は${deadlineRangeLabel(phs().ATTACK_START_TURN)}です。`);
+    }
+    if (crossed(phs().ATTACK_START_TURN)) {
+      msgs.push(`第1波の攻撃が始まりました（${deadlineRangeLabel(phs().ATTACK_START_TURN)}）。`);
+    }
+    if (crossed(phs().WAVE2_ENTRY_TURN)) {
+      msgs.push(`第2波が到達しました（${deadlineRangeLabel(phs().WAVE2_ENTRY_TURN)}）。`);
+    }
+    if (crossed(phs().WAVE3_DECISION_START_TURN) && !state.thirdWaveDecided) {
+      msgs.push('第3波を実施するか決める時刻になりました'
+        + `（第${phs().WAVE3_DECISION_START_TURN}〜${phs().WAVE3_DECISION_END_TURN}ターン `
+        + `${phs().clockForTurn(phs().WAVE3_DECISION_START_TURN)}〜`
+        + `${phs().clockForTurn(phs().WAVE3_DECISION_END_TURN + 1)}）。`
+        + '右パネル最上部の「第3波を実施しますか？」で決めてください。');
+    }
+    if (crossed(phs().WAVE3_DECISION_END_TURN + 1) && !state.thirdWaveDecided
+      && !prev.finished) {
+      msgs.push(`第3波の決定期限（${deadlineRangeLabel(phs().WAVE3_DECISION_END_TURN)}）`
+        + 'を過ぎました。第3波は実施しません。');
+    }
+    if (crossed(phs().WAVE3_ENTRY_TURN)) {
+      msgs.push('第3波の攻撃が始まりました'
+        + `（第${phs().WAVE3_ENTRY_TURN}ターン ${phs().clockForTurn(phs().WAVE3_ENTRY_TURN)}〜`
+        + `${phs().clockForTurn(phs().WAVE3_ENTRY_TURN + 1)}）。`);
+    }
+    if (!prev.finished && state.finished) {
+      msgs.push(`作戦が終了しました（${state.clock}）。`
+        + '判定と作戦の記録は右パネル最上部に出ています。');
+    }
+    transitionNotice = msgs.join(' ');
+    noticeExpanded = false;
+    // 新着報告はこの進行で増えた全件を数える（戦況報告の増加件数と一致させる。
+    // messageを持たない攻撃結果や、バナー表示分も件数に入れ、内訳を示す。
+    // 最新1件の要約はバナー分を除いた最後の報告で、攻撃結果も戦況報告と
+    // 同じ文面で示す。監査2026-12-31）
+    const freshAll = (state.log || []).slice(prev.logLength);
+    const isBanner = (e) => e.type === 'signal_event'
+      || e.type === 'damage_event' || Object.hasOwn(BANNER_TITLES, e.type);
+    const bannerCount = freshAll.filter(isBanner).length;
+    // 航空移行・第3波進入のログは局面遷移通知そのものと重なるため、
+    // 件数には数えても最新要約には使わない（同じ知らせを二重に出さない）
+    const fresh = freshAll.filter((e) => !isBanner(e)
+      && e.type !== 'air_phase' && e.type !== 'third_wave_entry');
+    const latest = fresh[fresh.length - 1];
+    newReportNotice = freshAll.length
+      ? `新着報告${freshAll.length}件`
+        + (bannerCount ? `（うち${bannerCount}件は左下バナー）` : '')
+        + (latest ? ` [${logClockLabel(latest)}] ${logEntryText(latest)}` : '')
+      : '';
+  }
+
   // 右パネル開閉（UI改善項目5）。閉じると地図がほぼ全幅になり、
   // 地図クリック・中隊選択・局面遷移で自動展開して核心操作を埋めない
   function applyPanelState() {
@@ -331,6 +420,7 @@
     view = { scale: 9, offsetX: 0, offsetY: 0 };
     const p = phm().geoToPixel(21.362, -157.951, w, h, view);
     view.offsetX = w / 2 - p.x; view.offsetY = h / 2 - p.y;
+    view = phm().clampView(view, w, h);
     draw();
   }
 
@@ -347,7 +437,7 @@
         <div id="ph-readiness" class="ph-readiness"></div>
         <div id="ph-score" class="ph-score"></div>
         <div id="ph-deadline" class="ph-deadline"></div>
-        <div id="ph-notice" class="ph-notice" aria-live="polite" style="display:none;"></div>
+        <div id="ph-notice" class="ph-notice" aria-live="polite" role="button" tabindex="0" aria-expanded="false" title="押すと通知の全文を表示します" style="display:none;"></div>
         <button type="button" id="ph-advance" class="ph-btn-primary">5分進める ▶</button>
         <button type="button" id="ph-advance-milestone" class="ph-btn">節目まで</button>
         <button type="button" id="ph-restart" class="ph-btn" title="作戦を最初からやり直す">最初から</button>
@@ -357,11 +447,13 @@
         <div class="ph-map-wrap">
           <canvas id="ph-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;"></canvas>
           <div id="ph-event-banner" class="ph-event-banner" role="status" style="display:none;"></div>
-          <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:4px;">
-            <button type="button" id="ph-zoom-in" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">+</button>
-            <button type="button" id="ph-zoom-out" style="width:30px;height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">−</button>
-            <button type="button" id="ph-zoom-row" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">戦艦列へ拡大</button>
-            <button type="button" id="ph-zoom-reset" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">全体</button>
+          <div style="position:absolute;right:8px;bottom:8px;display:flex;gap:4px;align-items:center;max-width:calc(100% - 16px);">
+            <span id="ph-zoom-scale" title="現在の表示倍率" style="height:30px;line-height:30px;padding:0 6px;border-radius:5px;background:rgba(11,29,48,0.9);color:#a8c7e4;border:1px solid #2b5b84;font-size:11px;white-space:nowrap;">1.00倍</span>
+            <button type="button" id="ph-zoom-in" aria-label="地図を拡大" title="地図を拡大（表示中心は固定）" style="width:30px;height:30px;flex:0 0 auto;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">+</button>
+            <button type="button" id="ph-zoom-out" aria-label="地図を縮小" title="地図を縮小（表示中心は固定）" style="width:30px;height:30px;flex:0 0 auto;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;">−</button>
+            <button type="button" id="ph-zoom-row" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;font-size:11px;padding:0 6px;white-space:nowrap;">戦艦列へ拡大</button>
+            <button type="button" id="ph-zoom-initial" title="現在の局面の初期表示へ戻る" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;font-size:11px;padding:0 6px;white-space:nowrap;">初期表示</button>
+            <button type="button" id="ph-zoom-reset" title="全体（1.00倍）表示" style="height:30px;border-radius:5px;background:rgba(11,29,48,0.9);color:#e8f4ff;border:1px solid #2b5b84;cursor:pointer;font-size:11px;padding:0 6px;white-space:nowrap;">全体</button>
           </div>
         </div>
         <button type="button" id="ph-panel-toggle" aria-expanded="true"
@@ -379,6 +471,12 @@
       </div>`;
     document.body.appendChild(root);
     $('ph-panel-toggle').onclick = () => setPanelOpen(!panelOpen);
+    // 通知は省略表示が既定で、押すと全文を折り返して出す（もう一度押すと畳む）
+    const toggleNotice = () => { noticeExpanded = !noticeExpanded; render(); };
+    $('ph-notice').onclick = toggleNotice;
+    $('ph-notice').addEventListener?.('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault?.(); toggleNotice(); }
+    });
     applyPanelState();
     $('ph-advance').onclick = () => advance(1);
     $('ph-advance-milestone').onclick = () => advanceToMilestone();
@@ -391,8 +489,22 @@
       clearSaved();
       startNew();
     };
-    $('ph-zoom-in').onclick = () => { clearInitialView(); view.scale = Math.min(16, view.scale * 1.35); draw(); };
-    $('ph-zoom-out').onclick = () => { clearInitialView(); view.scale = Math.max(0.5, view.scale / 1.35); draw(); };
+    // 中心固定ズーム＋パン制限（UI改善項目11）
+    const zoomBy = (factor) => {
+      const canvas = $('ph-canvas');
+      clearInitialView();
+      view = phm().zoomView(view, canvas?.clientWidth || 900,
+        canvas?.clientHeight || 640, factor);
+      draw();
+    };
+    $('ph-zoom-in').onclick = () => zoomBy(1.35);
+    $('ph-zoom-out').onclick = () => zoomBy(1 / 1.35);
+    // 「初期表示」は現在局面の初期表示へ戻す（押したときだけ戻る。
+    // 手動パン・ズーム後にフェーズ移行で勝手に戻さない既存仕様は維持）
+    $('ph-zoom-initial').onclick = () => {
+      view = initialViewForPhase(state ? state.phase : 'air');
+      draw();
+    };
     // 「全体」は従来どおり1.00倍の全範囲表示（手動選択として自動切替の対象外）
     $('ph-zoom-reset').onclick = () => { view = phm().createView(); draw(); };
     $('ph-zoom-row').onclick = () => zoomToBattleshipRow();
@@ -403,23 +515,43 @@
   function bindCanvas() {
     const canvas = $('ph-canvas');
     let drag = null;
+    // ドラッグは最初に押した主ポインタだけが所有する。2本目以降の指や
+    // 右・中ボタンで上書きすると、パンが跳んだり、離したときに地図
+    // クリックとして誤判定したりする（監査2026-12-31）
+    const isDragPointer = (e) => drag
+      && (drag.pointerId == null || e.pointerId == null
+        || drag.pointerId === e.pointerId);
     canvas.addEventListener?.('pointerdown', (e) => {
-      drag = { x: e.clientX, y: e.clientY, moved: false };
+      if (drag || (e.button != null && e.button !== 0)
+        || e.isPrimary === false) return;
+      drag = { x: e.clientX, y: e.clientY, moved: false,
+        pointerId: e.pointerId };
+      // キャンバス外で離してもドラッグ終了を拾う（UI改善項目11）
+      try { canvas.setPointerCapture?.(e.pointerId); } catch (err) { /* noop */ }
     });
     canvas.addEventListener?.('pointermove', (e) => {
-      if (!drag) return;
+      if (!isDragPointer(e)) return;
       const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
       if (drag.moved) {
         clearInitialView();
         view.offsetX += dx; view.offsetY += dy;
+        // 地図を画面外へ完全に飛ばせないよう制限する
+        view = phm().clampView(view, canvas.clientWidth || 900,
+          canvas.clientHeight || 640);
         drag.x = e.clientX; drag.y = e.clientY;
         draw();
       }
     });
-    canvas.addEventListener?.('pointercancel', () => { drag = null; });
+    canvas.addEventListener?.('pointercancel', (e) => {
+      if (isDragPointer(e)) drag = null;
+    });
+    canvas.addEventListener?.('lostpointercapture', (e) => {
+      if (isDragPointer(e)) drag = null;
+    });
     canvas.addEventListener?.('pointerup', (e) => {
-      const wasDrag = drag && drag.moved;
+      if (!isDragPointer(e)) return;
+      const wasDrag = drag.moved;
       drag = null;
       if (wasDrag) return;
       const rect = canvas.getBoundingClientRect();
@@ -705,10 +837,12 @@
     if (!state || state.finished || !snapshotUnchanged(snap)) return;
     const prevPhase = state.phase;
     const prevTurn = state.turn;
+    const prevTransition = transitionSnapshot();
     targetCandidates = [];
     inspectedTargetId = null;
     selectedTargetId = state.units.find((u) => u.id === selectedUnitId)?.targetId || null;
     for (let i = 0; i < count && !state.finished; i++) phs().advanceTurn(state);
+    detectTransitions(prevTransition);
     if (state.finished) delete sectionOverrides.judgment;
     syncViewOnPhaseChange(prevPhase);
     expandPanelOnTransition(prevPhase, prevTurn);
@@ -729,6 +863,7 @@
     if (!state || state.finished || !snapshotUnchanged(snap)) return;
     const prevPhase = state.phase;
     const prevTurn = state.turn;
+    const prevTransition = transitionSnapshot();
     targetCandidates = [];
     inspectedTargetId = null;
     selectedTargetId = state.units.find((u) => u.id === selectedUnitId)?.targetId || null;
@@ -747,6 +882,7 @@
       while (!state.finished && guard++ < 40) phs().advanceTurn(state);
     }
     if (state.finished) delete sectionOverrides.judgment;
+    detectTransitions(prevTransition);
     syncViewOnPhaseChange(prevPhase);
     expandPanelOnTransition(prevPhase, prevTurn);
     notice = '';
@@ -852,6 +988,17 @@
     const h = canvas.clientHeight || 640;
     // 初期表示のままなら実サイズで中心を維持する（リサイズ・初回レイアウト確定）
     view = phm().resolveView(view, w, h);
+    // 手動表示はパン制限の内側へ寄せ、倍率表示と限界の無効化を更新する
+    view = phm().clampView(view, w, h);
+    const scaleEl = $('ph-zoom-scale');
+    if (scaleEl) scaleEl.textContent = `${view.scale.toFixed(2)}倍`;
+    // 無効化は表示倍率（小数2桁）と一致させる。1.45倍から拡大すると
+    // 15.997倍で「16.00倍」と表示されるため、厳密な16到達まで有効だと
+    // 限界表示なのに押せる状態になる（監査2026-12-31）
+    const zoomIn = $('ph-zoom-in');
+    if (zoomIn) zoomIn.disabled = view.scale >= 15.995;
+    const zoomOut = $('ph-zoom-out');
+    if (zoomOut) zoomOut.disabled = view.scale <= 0.505;
     const dpr = Math.min(2, global.devicePixelRatio || 1);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -1248,11 +1395,10 @@
     const endClock = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
     return `${clock}〜${endClock}`;
   }
-  function logHtml() {
-    const entries = [...(state.log || [])].reverse().slice(0, 60);
-    if (!entries.length) return '<div style="color:#a8c7e4;">まだ報告はありません。</div>';
-    return entries.map((e) => {
-      if (e.message) return `<div>[${esc(logClockLabel(e))}] ${esc(e.message)}</div>`;
+  // 戦況報告1件の本文（時刻を除く）。新着報告の最新要約も同じ文面を使い、
+  // 通知と戦況報告で言い方が食い違わない形にする
+  function logEntryText(e) {
+      if (e.message) return e.message;
       const unit = state.units.find((u) => u.id === e.unitId);
       const who = unit ? `第${unit.wave}波 ${unit.carrier} ${unit.roleName}` : e.unitId;
       const hits = e.hits ? `命中${e.hits}` : '';
@@ -1269,8 +1415,13 @@
       const retargetNote = e.retargetedFromId
         ? `目標の${e.retargetedFromName || targetName(e.retargetedFromId)}が既に${e.retargetedFromStatus || '戦闘不能'}のため、${targetName(e.targetId)}へ振り替えて攻撃`
         : `${targetName(e.targetId)}を攻撃`;
-      return `<div>[${esc(logClockLabel(e))}] ${esc(who)}が${esc(retargetNote)}: ${esc(parts)}</div>`;
-    }).join('');
+      return `${who}が${retargetNote}: ${parts}`;
+  }
+  function logHtml() {
+    const entries = [...(state.log || [])].reverse().slice(0, 60);
+    if (!entries.length) return '<div style="color:#a8c7e4;">まだ報告はありません。</div>';
+    return entries.map((e) =>
+      `<div>[${esc(logClockLabel(e))}] ${esc(logEntryText(e))}</div>`).join('');
   }
 
   function logPanelHtml() {
@@ -1450,9 +1601,11 @@
     const deadline = nextDeadlineInfo();
     const deadlineEl = $('ph-deadline');
     if (deadlineEl) {
-      // 横スマホ小（667幅）では期限をさらに短くし、通知の表示幅を残す
+      // 横スマホ小（667幅）では「期限:」だけ落として短くする。第何波の
+      // 変更・決定かを落とすと「期限〜09:45」だけになり意味が取れない
+      // （監査2026-12-31。通知は押して全文表示できるため幅を譲る）
       deadlineEl.textContent = (global.innerWidth || 9999) <= 760
-        ? deadline.short.replace(/^期限:第[123]波(?:変更|決定)/, '期限')
+        ? deadline.short.replace(/^期限:/, '')
           .replace(/^第3波決定 (\d+:\d+)〜\d+:\d+$/, '第3波決定$1〜')
         : deadline.short;
       deadlineEl.title = deadline.text;
@@ -1475,18 +1628,27 @@
         : state.turn < phs().WAVE3_DECISION_START_TURN && !state.thirdWaveDecided
           ? '第3波の決定時刻まで進める' : '終了（判定）まで進める';
     const noticeEl = $('ph-notice');
-    const latest = [...(state.log || [])].reverse().find((e) => e.message);
+    // 局面遷移と新着報告（その進行分だけ）を操作通知と並べる。
+    // 数ターン前の報告が「直近」として残り続けない形（UI改善項目10）
+    // 操作の結果（命令確定等）を先頭に置き、局面遷移・新着報告の長文で
+    // 省略表示の外へ押し出されない形にする（監査2026-12-31）
     const noticeText = [
       saveFailed ? '自動保存に失敗しています（この画面を閉じると進行が失われる場合があります）。' : '',
       notice,
-      latest ? `直近の報告 [${logClockLabel(latest)}] ${latest.message}` : '']
+      transitionNotice,
+      newReportNotice]
       .filter(Boolean).join(' ');
     // 通知はヘッダー内へ統合し、省略表示の全文はtitleに残す（UI改善項目5）。
+    // タッチではtitleが読めないため、押すと2行目へ全文を折り返す。
     // 空でも場所を確保し、ボタン位置が跳ねない形にする
+    if (!noticeText) noticeExpanded = false;
+    root.classList?.toggle('ph-notice-expanded', noticeExpanded);
+    noticeEl.setAttribute?.('aria-expanded', String(noticeExpanded));
     noticeEl.style.display = 'block';
     noticeEl.style.visibility = noticeText ? 'visible' : 'hidden';
     noticeEl.textContent = noticeText;
-    noticeEl.title = noticeText;
+    noticeEl.title = noticeText
+      ? `${noticeText}（押すと全文の表示/非表示を切り替えます）` : '';
     $('ph-candidates').innerHTML = inspectedTargetHtml() + (targetCandidates.length
       ? `<div style="border:1px solid #f59e0b;border-radius:5px;padding:6px 8px;background:#1c1206;margin-bottom:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1638,6 +1800,8 @@
     activeWave = null;
     dismissedEventEntries = new Set();
     displayedEventEntry = null;
+    transitionNotice = '';
+    newReportNotice = '';
     panelOpen = true;
     applyPanelState();
     view = initialViewForPhase(state.phase);
@@ -1661,6 +1825,8 @@
     const saved = opts.fresh ? null : loadSaved();
     if (saveFailed && state && !opts.fresh) {
       markEventBannerSeen();
+      transitionNotice = '';
+      newReportNotice = '';
       panelOpen = true;
       applyPanelState();
       view = view || initialViewForPhase(state.phase);
@@ -1677,6 +1843,8 @@
       sectionOverrides = {};
       activeWave = null;
       markEventBannerSeen();
+      transitionNotice = '';
+      newReportNotice = '';
       panelOpen = true;
       applyPanelState();
       view = initialViewForPhase(state.phase);

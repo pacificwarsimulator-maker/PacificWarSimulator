@@ -2144,6 +2144,17 @@
       if (state.phase === 'midget') state.turn = 1;
       state.endTurn = state.thirdWaveLaunched ? WAVE3_END_TURN : FULL_TURNS;
       state.turn = clamp(Math.floor(state.turn) || 1, 1, state.endTurn);
+      // 決定窓（第18ターン）より前に決定済み・発進済みはあり得ない。
+      // 改竄セーブで残ると決定通知・期限表示・節目進行先が食い違うため、
+      // 第3波中隊ごと未決定へ戻す（監査2026-12-31）
+      if (state.phase !== 'air' || state.turn < WAVE3_DECISION_START_TURN) {
+        if (state.thirdWaveLaunched) {
+          state.units = state.units.filter((u) => !/^jp_w3_\d+$/.test(u.id));
+        }
+        state.thirdWaveLaunched = false;
+        state.thirdWaveDecided = false;
+        state.endTurn = FULL_TURNS;
+      }
       // 混雑カウントは解決済みターンの記録だけを残す。現在・未来ターンの
       // 改竄値や文字列が残ると混雑が NaN・下限張り付きになる（監査2026-12-31）
       {

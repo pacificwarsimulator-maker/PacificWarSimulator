@@ -570,6 +570,13 @@ canvas:active { cursor: grabbing; }
 .ph-score { color: #ffd166; font-weight: bold; }
 .ph-deadline { color: #fbbf24; font-size: 11px; }
 .ph-header .ph-notice { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; background: #451a03; color: #fed7aa; border-radius: 4px; padding: 3px 6px; }
+/* 通知を押すとヘッダー2行目へ全文を折り返す（横スマホでは省略表示が
+   約14〜22文字しかなく、titleのホバーもタッチで読めない。監査2026-12-31） */
+.ph-header .ph-notice { cursor: pointer; }
+#pearl-harbor-screen.ph-notice-expanded .ph-header { flex: 0 0 auto; flex-wrap: wrap; }
+#pearl-harbor-screen.ph-notice-expanded .ph-notice { order: 10; flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.5; }
+/* ズーム限界では＋/−を薄くして押せないことを見た目でも示す（項目11監査） */
+#ph-zoom-in:disabled, #ph-zoom-out:disabled { opacity: 0.45; cursor: default; }
 .ph-header button { flex: 0 0 auto; height: 32px; padding: 0 8px; border-radius: 5px; font-size: 11px; cursor: pointer; }
 .ph-header .ph-btn-primary { background: #b45309; color: #fff; border: 1px solid #f59e0b; font-weight: bold; }
 .ph-header .ph-btn { background: #123a5c; color: #e8f4ff; border: 1px solid #2b5b84; }

@@ -466,6 +466,150 @@ module.exports = async (ctx) => {
     $('ph-zoom-reset').click();
     check('UI真珠湾: 「全体」で1.00倍の全範囲表示に戻る',
       phUi.getView()?.scale === 1 && !phUi.getView()?.initialPhase);
+    // UI改善項目11: 倍率表示と「初期表示」で局面の初期表示へ戻る
+    check('UI真珠湾UI11: 倍率表示が出て初期表示ボタンで航空1.45倍へ戻る',
+      $('ph-zoom-scale').textContent === '1.00倍'
+      && ($('ph-zoom-initial').click(),
+        phUi.getView()?.scale === 1.45 && phUi.getView()?.initialPhase === 'air')
+      && $('ph-zoom-scale').textContent === '1.45倍',
+      $('ph-zoom-scale').textContent);
+    // UI改善項目10: 局面遷移通知（航空移行・第1波開始・第2波・第3波決定・終了）
+    globalThis.confirmDialog = async () => true;
+    phUi.open({ fresh: true });
+    $('ph-advance-milestone').click();
+    await tick();
+    const noticeAir = $('ph-notice').textContent;
+    $('ph-advance').click(); await tick();
+    $('ph-advance').click(); await tick();
+    const noticeAttack = $('ph-notice').textContent;
+    $('ph-advance-milestone').click(); await tick();
+    const noticeWave2 = $('ph-notice').textContent;
+    $('ph-advance-milestone').click(); await tick();
+    const noticeDecision = $('ph-notice').textContent;
+    $('ph-advance-milestone').click(); await tick();
+    const noticeEnd = $('ph-notice').textContent;
+    check('UI真珠湾UI10: 局面遷移が通知に出て古い報告が残らない',
+      noticeAir.includes('航空フェーズへ移行しました')
+      && noticeAttack.includes('第1波の攻撃が始まりました')
+      && noticeWave2.includes('第2波が到達しました')
+      && noticeDecision.includes('第3波を実施するか決める時刻になりました')
+      && noticeEnd.includes('作戦が終了しました')
+      && !noticeEnd.includes('直近の報告'),
+      [noticeAir, noticeAttack, noticeWave2, noticeDecision, noticeEnd].join(' | ').slice(0, 400));
+    // UI10・11監査（2026-12-31）: 新着報告の件数は戦況報告の増加件数と一致し
+    // （攻撃結果・バナー分を含む）、甲標的要約の合計は5隻、時刻・ターンは
+    // 「第Nターン（開始〜終了）」で統一され、通知は押して全文表示できる
+    phUi.open({ fresh: true });
+    const auditLogBefore = phUi.getState().log.length;
+    $('ph-advance-milestone').click();
+    await tick();
+    const auditAirNotice = $('ph-notice').textContent;
+    const auditAirFresh = phUi.getState().log.length - auditLogBefore;
+    const auditMidgetCounts = [...auditAirNotice.matchAll(/(\d+)隻/g)]
+      .map((m) => Number(m[1]));
+    // 操作結果（命令確定）が局面遷移の長文より前に出る
+    $('ph-order-apply').click();
+    const auditOrderNotice = $('ph-notice').textContent;
+    $('ph-notice').click();
+    const auditExpanded = $('pearl-harbor-screen').className.includes('ph-notice-expanded')
+      && $('ph-notice').getAttribute('aria-expanded') === 'true';
+    $('ph-notice').click();
+    const auditCollapsed = !$('pearl-harbor-screen').className.includes('ph-notice-expanded');
+    $('ph-advance').click(); await tick();
+    $('ph-advance').click(); await tick();
+    const auditAttackStartNotice = $('ph-notice').textContent;
+    // 第3ターンの攻撃結果（messageを持たない報告）も件数と最新要約に入る
+    const auditLogBeforeAttack = phUi.getState().log.length;
+    $('ph-advance').click(); await tick();
+    const auditAttackNotice = $('ph-notice').textContent;
+    const auditAttackFresh = phUi.getState().log.length - auditLogBeforeAttack;
+    check('UI真珠湾UI10監査: 新着件数が戦況報告の増加と一致し甲標的要約は5隻・通知を全文表示できる',
+      auditAirNotice.includes(`新着報告${auditAirFresh}件`)
+      && auditAirNotice.includes('うち') && auditAirNotice.includes('左下バナー')
+      && auditMidgetCounts.reduce((sum, n) => sum + n, 0) === 5
+      && auditAirNotice.includes('第1ターン（07:45〜07:50）')
+      && auditAirNotice.includes('第3ターン（07:55〜08:00）')
+      && auditOrderNotice.indexOf('命令を確定しました') >= 0
+      && auditOrderNotice.indexOf('命令を確定しました')
+        < auditOrderNotice.indexOf('航空フェーズへ移行しました')
+      && auditExpanded && auditCollapsed
+      && auditAttackNotice.includes(`新着報告${auditAttackFresh}件`)
+      && auditAttackNotice.includes('を攻撃:')
+      && auditAttackStartNotice.includes('第1波の攻撃が始まりました（第3ターン（07:55〜08:00））'),
+      [auditAirNotice, auditAttackNotice].join(' | ').slice(0, 500));
+    // 667幅では期限表示が「期限〜時刻」だけにならず、第何波か残る
+    globalThis.innerWidth = 667;
+    $('ph-notice').click(); $('ph-notice').click();
+    check('UI真珠湾UI10監査: 667幅でも期限表示に第何波の期限か残る',
+      $('ph-deadline').textContent.includes('第2波変更〜08:40'),
+      $('ph-deadline').textContent);
+    delete globalThis.innerWidth;
+    // UI10・11監査（コード・状態遷移）: 複数遷移を一度に跨いでも順序どおり
+    // 欠落・重複なく出て、航空移行・第3波進入のログ文面と二重にならない。
+    // 決定期限切れ→終了、第3波攻撃開始→終了も同じ進行で順に出る
+    phUi.open({ fresh: true });
+    $('ph-advance-milestone').click(); await tick();
+    $('ph-advance-milestone').click(); await tick();
+    const auditMultiNotice = $('ph-notice').textContent;
+    $('ph-advance-milestone').click(); await tick();
+    $('ph-third-launch').click();
+    $('ph-advance-milestone').click(); await tick();
+    const auditWave3Notice = $('ph-notice').textContent;
+    check('UI真珠湾UI10監査: 複数遷移が順序どおり出て局面ログと二重にならない',
+      auditMultiNotice.indexOf('第1波の攻撃が始まりました') >= 0
+      && auditMultiNotice.indexOf('第1波の攻撃が始まりました')
+        < auditMultiNotice.indexOf('第2波が到達しました')
+      && !noticeAir.includes('航空攻撃フェーズ開始')
+      && noticeEnd.includes('第3波の決定期限')
+      && noticeEnd.indexOf('第3波の決定期限')
+        < noticeEnd.indexOf('作戦が終了しました')
+      && auditWave3Notice.indexOf('第3波の攻撃が始まりました') >= 0
+      && auditWave3Notice.indexOf('第3波の攻撃が始まりました')
+        < auditWave3Notice.indexOf('作戦が終了しました')
+      && !auditWave3Notice.includes('再武装した第3波がオアフ島へ接近'),
+      [auditMultiNotice, noticeEnd, auditWave3Notice].join(' | ').slice(0, 500));
+    // UI11監査: 1.45倍から8回拡大した15.997倍は「16.00倍」表示と同時に
+    // ＋が無効化され、2本目の指はドラッグを上書きせず、離しても
+    // 地図クリックにならない。pointercancel後もドラッグが残らない
+    $('ph-zoom-initial').click();
+    for (let i = 0; i < 8; i++) $('ph-zoom-in').click();
+    const auditZoomLimit = $('ph-zoom-scale').textContent === '16.00倍'
+      && $('ph-zoom-in').disabled === true
+      && $('ph-zoom-out').disabled === false;
+    const auditCanvas = $('ph-canvas');
+    const auditCandidates = $('ph-candidates').innerHTML;
+    const auditOffsetX = phUi.getView().offsetX;
+    auditCanvas.dispatch('pointerdown',
+      { clientX: 400, clientY: 250, pointerId: 1, button: 0, isPrimary: true });
+    auditCanvas.dispatch('pointerdown',
+      { clientX: 100, clientY: 100, pointerId: 2, button: 0, isPrimary: false });
+    auditCanvas.dispatch('pointermove',
+      { clientX: 200, clientY: 200, pointerId: 2 });
+    auditCanvas.dispatch('pointerup',
+      { clientX: 200, clientY: 200, pointerId: 2 });
+    const auditSecondFingerIgnored = phUi.getView().offsetX === auditOffsetX
+      && $('ph-candidates').innerHTML === auditCandidates;
+    auditCanvas.dispatch('pointermove',
+      { clientX: 430, clientY: 250, pointerId: 1 });
+    const auditPanned = phUi.getView().offsetX === auditOffsetX + 30;
+    auditCanvas.dispatch('pointerup',
+      { clientX: 900, clientY: 250, pointerId: 1 });
+    const auditOffsetAfterDrag = phUi.getView().offsetX;
+    auditCanvas.dispatch('pointerdown',
+      { clientX: 400, clientY: 250, pointerId: 3, button: 0, isPrimary: true });
+    auditCanvas.dispatch('pointermove',
+      { clientX: 420, clientY: 250, pointerId: 3 });
+    auditCanvas.dispatch('pointercancel', { pointerId: 3 });
+    auditCanvas.dispatch('pointermove',
+      { clientX: 520, clientY: 250, pointerId: 3 });
+    auditCanvas.dispatch('pointerup',
+      { clientX: 520, clientY: 250, pointerId: 3 });
+    check('UI真珠湾UI11監査: 限界表示で＋無効・複数ポインタとキャンセルで跳ばない',
+      auditZoomLimit && auditSecondFingerIgnored && auditPanned
+      && phUi.getView().offsetX === auditOffsetAfterDrag + 20
+      && $('ph-candidates').innerHTML === auditCandidates,
+      `scale=${$('ph-zoom-scale').textContent} offset=${phUi.getView().offsetX}`);
+    if (realConfirmPearl) globalThis.confirmDialog = realConfirmPearl;
     $('ph-close').click();
     check('UI真珠湾: タイトルへ戻れる', phUi.isOpen() === false);
     stubDraw();
@@ -754,7 +898,8 @@ module.exports = async (ctx) => {
       && $('ph-phase').textContent.includes('甲標的 06:00')
       && $('ph-deadline').textContent.includes('期限:第1波変更〜07:55')
       && $('ph-notice').textContent.length > 0
-      && $('ph-notice').title === $('ph-notice').textContent);
+      && $('ph-notice').title.startsWith($('ph-notice').textContent)
+      && $('ph-notice').title.includes('押すと全文'));
     // 集約ラベルを押すと戦艦列へ拡大する（個別艦名への誘導）
     const view5 = phm5.resolveView(phUi5.getView(), 800, 500);
     const rowLabel5 = phm5.layoutLabels(800, 500, view5)
