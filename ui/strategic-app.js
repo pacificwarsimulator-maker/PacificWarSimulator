@@ -1011,7 +1011,9 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
       const dockedFleets = isInland ? [] : strategicState.fleets.filter((f) => f.owner === playerSide && f.dockedBaseId === b.id && (f.ships || []).some((sh) => !sh.sunk));
       const sailFleet = lastFleetId ? strategicState.fleets.find((f) => f.id === lastFleetId && f.owner === playerSide && f.dockedBaseId !== b.id) : null;
       const sailBtnHtml = sailFleet && (b.portLv || 0) > 0 && b.isPort !== false ? `<div class="chip-row"><button type="button" class="chip ok" id="btn-sail-to-base">${sailFleet.short}をこの拠点へ航行</button></div>` : '';
-      const dockedHtml = (isRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港（${api.RIVER_CLASS_LABELS?.[b.riverClass] || '遡航制限あり'}まで遡航・入港可）。敵河川港への揚陸は遡航区分内＋下流河川港の確保が前提で受入量は港Lv×150名/ターン、自軍・同盟は荷下ろし可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>` : '')
+      const isSingleRiverPort = isRiverPort && !(b.routes || []).length;
+      const dockedHtml = (isSingleRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※単独河川港（下流側に拠点が無く河川航路はありません）。海洋艦隊・定期輸送は到達できず、補給は陸路・鉄道で接続します。現地の河川艇による揚陸・荷下ろしは結氷期を除き可能です。</div>`
+        : isRiverPort ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※河川港（${api.RIVER_CLASS_LABELS?.[b.riverClass] || '遡航制限あり'}まで遡航・入港可）。敵河川港への揚陸は遡航区分内＋下流河川港の確保が前提で受入量は港Lv×150名/ターン、自軍・同盟は荷下ろし可（河川水運${(b.landRoutes || []).length ? '・陸路' : ''}で補給接続）。</div>` : '')
         + sailBtnHtml
         + (isInland
         ? '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">※内陸拠点のため艦隊は入港できません。</div>'
@@ -1088,7 +1090,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
             return `<div class="base-fact"><span>要塞</span><b>${api.fortBandLabel ? api.fortBandLabel(est?.estFortBand) : '概況のみ'}（概況のみ）</b></div>`
               + `<div class="base-fact"><span>地雷原</span><b>${api.minefieldBandLabel ? api.minefieldBandLabel(est?.estMinefieldBand) : '概況のみ'}（概況のみ）</b></div>`; })() : '')
         + (isInland ? '' : isRiverPort
-          ? `<div class="base-fact wide"><span>河川揚陸受入量</span><b>${overviewBase ? '概況のみ（下流河川港の確保が前提）' : `${(b.portLv || 0) * 150}名/ターン（港Lv×150名・下流河川港の確保が前提）`}</b></div>`
+          ? `<div class="base-fact wide"><span>河川揚陸受入量</span><b>${overviewBase ? '概況のみ' : `${(b.portLv || 0) * 150}名/ターン（港Lv×150名${(b.routes || []).length ? '・下流河川港の確保が前提' : '・単独河川港のため現地河川艇のみ'}）`}</b></div>`
           : `<div class="base-fact wide"><span>上陸受入能力</span><b>${overviewBase ? '概況のみ（準備度・天候で変動）' : `約${Math.round((b.beachThroughput || 0) * 2 * 0.7 * (wxHere?.landingMul ?? 1))}〜${Math.round((b.beachThroughput || 0) * 2 * 1.2 * (wxHere?.landingMul ?? 1))}名/ターン（準備度・天候で変動）`}</b></div>`)
         + (() => { const gb = api.groundBattleViewForObserver?.(b, playerSide, curTurn);
             return gb?.visible ? `<div class="base-fact wide"><span>戦況</span><b>${gb.involved ? `${gb.phaseLabel}` : `交戦中と推定（${gb.phaseLabel}・${gb.ageTurns}ターン前の偵察）`}</b></div>` : ''; })()

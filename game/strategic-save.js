@@ -133,7 +133,16 @@
         if (!FACTION_SET.has(b.owner)) { b.owner = ref?.owner || 'NEUTRAL'; delete b.airRepairQueue; } // 所有者差し替え時は修理中機を持ち越さない
         if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL' || (b.id === 'dili' && b.owner === 'NEUTRAL'))) delete b.accessOwner; // 中立ディリに使用権は残さない
         const clampNum = (v, lo, hi, dflt = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
-        b.portLv = Math.round(clampNum(b.portLv, 0, b.maxPortLv ?? ref?.maxPortLv ?? 5, ref?.portLv || 0));
+        // 河川港の拡張上限は既存仕様で一律Lv3（cap表のmaxPortLvより優先。
+        // クラスノヤルスク監査2027-01-01: maxPortLv2のままクランプすると
+        // Lv3へ拡張した河川港が読込のたびにLv2/Lv1へ戻っていた。同種は
+        // フェアバンクス・サクラメント・蚌埠・サワンナケートも同じ）
+        // 再監査2027-01-01: maxPortLv5の河川港でも拡張上限はLv3のため、
+        // 上限は max(3, 初期portLv) とし改竄Lv4-5を残さない（初期Lv4の
+        // サイゴン等の正規値は保持する）。
+        const portCap = b.riverPort ? Math.max(3, ref?.portLv || 0)
+          : (b.maxPortLv ?? ref?.maxPortLv ?? 5);
+        b.portLv = Math.round(clampNum(b.portLv, 0, portCap, ref?.portLv || 0));
         b.airbaseLv = Math.round(clampNum(b.airbaseLv, 0, b.maxAirbaseLv ?? ref?.maxAirbaseLv ?? 5, ref?.airbaseLv || 0));
         if (ref) b.isDockyard = Boolean(ref.isDockyard);
         b.fortLevel = Math.round(clampNum(b.fortLevel || 0, 0, 5));
@@ -514,7 +523,12 @@
       ['saiki', 'sasebo', true], ['zhangye', 'lanzhou', true],
       ['nakhon_si_thammarat', 'bangkok', true], ['cagayan_de_oro', 'manila', true],
       ['shemya', 'dutch_harbor', true], ['hilo', 'pearl_harbor', true],
-      ['howland_baker', 'canton', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['howland_baker', 'canton', true],
+      // クラスノヤルスク追加（374→375、2027-01-01）: 相殺なし純増のため工業は
+      // 保持（イルクーツクから差し引かない）。集約側イルクーツク占領済みの
+      // 旧セーブでは所有追随し、ソ連守備を復活させない。守備・在庫の分割差引は
+      // 既存パターンどおり集約側から行う（二重化防止）。
+      ['krasnoyarsk', 'irkutsk', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -533,7 +547,13 @@
           // （初期定義で所有者が異なる分割ペアは対象外）。ただしハウランド・ベーカー島は
           // 集約側カントン（英領）から354nm離れた米領であり、カントン占領だけで
           // 無血で占領側へ移らないよう追随させない（第4段階C監査2026-12-26）
-          if (newId !== 'howland_baker' && agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
+          // 再監査2027-01-01: クラスノヤルスクは集約側イルクーツクが同盟・
+          // 中立所有のときに追随すると、ソ連所有厳密判定のALSIB・疎開が
+          // 永久に成立しなくなる。交戦相手所有の場合だけ追随させる。
+          const krasAllyFollow = newId === 'krasnoyarsk'
+            && !global.SolomonHistorical?.isHostilePair?.(freshNew.owner, agg.owner, st)
+            && !['JP', 'DE', 'IT', 'MAN'].includes(agg.owner); // 枢軸占領時は外交状態によらず追随
+          if (newId !== 'howland_baker' && !krasAllyFollow && agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
             freshNew.owner = agg.owner; freshNew.groundUnits = []; freshNew.airUnits = {};
             resyncFollowedIds.add(newId);
             delete freshNew.airStandingOrder; delete freshNew.accessOwner; delete freshNew.airRepairQueue;
@@ -718,6 +738,19 @@
         st.historical.timelineDone.dili_allied_occupation1941 = true; // 1943年以降は進駐失効
         delete dili.accessOwner;
       }
+    }
+    // クラスノヤルスク監査（2027-01-01）: ALSIB開始済み（alsibRoute）の
+    // 旧セーブでは開始イベントが消費済みで飛行場Lv3化が二度と走らないため、
+    // 補完側・既存側ともLv3を下限として反映する（投資超過分は保持）。
+    // 疎開工場は未発火なら次ターン処理で発火するためここでは足さない
+    // （期限切れで失効済みのセーブへ工場を復活させない）。
+    // 再監査2027-01-01: 1942年9月の開始より前の年代ではフラグが真でも
+    // Lv3化しない（改竄フラグで1935年から効くのを防ぐ。所有者は問わない。
+    // ALSIB開始後に占領された正規セーブの補完を壊さないため）。
+    if (st.historical?.flags?.alsibRoute
+      && ((st.eraYear || 1935) > 1942 || ((st.eraYear || 1935) === 1942 && (st.eraMonth || 1) >= 9))) {
+      const kras = st.bases.find((b) => b.id === 'krasnoyarsk');
+      if (kras) kras.airbaseLv = Math.max(kras.airbaseLv || 0, 3);
     }
     // 仏印分割: 進駐済みセーブでは使用権を新拠点へ継承し、旧ハノイ停泊艦隊は外港ハイフォンへ移す
     {

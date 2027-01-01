@@ -521,7 +521,8 @@ if (!await window.confirmDialog(`${q.label}の工事を取消しますか？進�
     } else {
       const tpFleets = (strategicState.fleets || []).filter((f) => f.owner === side && f.type === 'TP' && (f.ships || []).some((sh) => !sh.sunk));
       // 河川港も定期輸送の寄港地候補に出す（遡航区分は設定時に判定し理由を表示する）
-      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0);
+      // 単独河川港（クラスノヤルスク・フェアバンクス）は航路が無く寄港できないため候補から外す（再監査2027-01-01）
+      const portBases = (strategicState.bases || []).filter((b) => isFriendlyOwner(b.owner, side) && b.isPort !== false && (b.portLv || 0) > 0 && !(b.riverPort && !(b.routes || []).length));
       const portLabel = (b) => `${b.short}${b.riverPort ? '（河川港）' : ''}（${api.ownerLabel(b.owner)}）`;
       const activeConvoys = (strategicState.autoConvoys || []).filter((ac) => ac.owner === side && (ac.active || ac.suspended));
 

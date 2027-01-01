@@ -2055,7 +2055,7 @@ try {
       h.ensureHistoricalSystems(stP);
       const a1 = h.seaSupplyArrival(stP, 'JP');
       const a2 = h.seaSupplyArrival(stP, 'JP');
-      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 374) return false;
+      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 375) return false;
       // 拠点数が同じままIDが置換されても古い平時結果を返さない（監査2026-12-29）
       const guamP = stP.bases.find((b) => b.id === 'guam');
       guamP.id = 'guam_renamed';
@@ -2116,7 +2116,7 @@ try {
       return h.seaSupplyArrival(stC, 'JP') !== c1;
     })());
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
-    st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0 || b.id === 'fairbanks') /* フェアバンクスは下流拠点なしの河川港2026-12-26 */
+    st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0 || ['fairbanks', 'krasnoyarsk'].includes(b.id)) /* フェアバンクス・クラスノヤルスクは下流拠点なしの単独河川港 */
     && ['jiujiang', 'xiangyang', 'jiamusi', 'blagoveshchensk', 'heihe', 'mandalay', 'phnom_penh', 'yenangyaung', 'kalewa']
       .every((id) => byId.get(id).routes.some((r) => r.kind === 'river')));
   check('海路是正: 回航辺（大阪—舞鶴）と直行置換辺（武漢—重慶・メダン—ペカンバル）が削除され陸路/河川連鎖で接続',
