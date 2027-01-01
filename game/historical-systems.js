@@ -3338,6 +3338,8 @@ vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0,novosib
 barnaul:1.0,karaganda:1.0,alma_ata:1.0,tashkent:1.0,tahiti:0.8,kalgoorlie:0.8,geraldton:0.9,patna:1.0,christmas_island:0.6,kabul:1.0, // 拠点追加第2段階
 denver:0.95,el_paso:1.0, // デンバー・エルパソ追加2027-01-01（内陸後方・国境駐屯地）
 hami:1.0,kashgar:1.0,tongliao:1.0,gangneung:1.0,sibu:1.2,visakhapatnam:1.1,mount_isa:0.8,albuquerque:0.95, // 第1候補群8件2027-01-01
+yining:1.0,aksu:1.0,xining:1.1,yantai:1.0,wuzhou:1.0,baise:0.9,wanxian:1.0,gejiu:0.9, // 中国本土推し8件2027-01-01
+kuqa:1.0,hotan:1.0,tacheng:1.0,altay:0.9,dunhuang:0.9,wuwei:1.0,duolun:0.9,beihai:1.0,yibin:1.0,simao:0.9,xingyi:0.9,linfen:1.0,xinyang:1.0,shangrao:1.0,zhijiang:0.9, // 中国本土第2群15件2027-01-01
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
