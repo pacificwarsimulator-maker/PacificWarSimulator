@@ -296,7 +296,7 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShi
 }
 
 // 拠点数の期待値（正本）。拠点拡充時はここだけ更新する（各所の直書き禁止）。
-const EXPECTED_BASE_COUNT = 394; // デンバー・エルパソ追加2027-01-01
+const EXPECTED_BASE_COUNT = 401; // 日本本土7拠点追加2027-01-01
 const api = globalThis.SolomonLogistics;
 const world = globalThis.SolomonStrategicWorld;
 module.exports = { check, root, fs, path, vm, api, world, loadOrder, apiOverwrites, domStub, EXPECTED_BASE_COUNT,

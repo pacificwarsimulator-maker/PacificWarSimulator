@@ -1778,13 +1778,13 @@ module.exports = async (ctx) => {
         && !manilaPopHtml.includes('都市人口: 約')
         && !manilaPopHtml.includes('規模:'));
       const wiki = globalThis.SolomonWiki;
-      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア641が明記される',
+      check('判断8・11・12・15: wikiに英国勘定・tier方針・人口の別掲・初期スコア652が明記される',
         wiki.searchEntries('昆明').some((e) => e.id === 'base-tier')
         && wiki.ENTRIES.find((e) => e.id === 'base-tier').body.join('').includes('延安は小拠点')
         && wiki.ENTRIES.find((e) => e.id === 'trade').body.join('').includes('英国本土と帝国全体の輸出余力')
         && wiki.ENTRIES.find((e) => e.id === 'uk-offmap').body.join('').includes('東洋配分だけの勘定')
         && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
-        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは641')
+        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは652')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
       // 米本土追加監査（2026-12-25担当3）: wiki拠点数・ALSIB/オフマップ説明の追随と、
       // 新拠点（敵）の詳細で真値を出さないこと
@@ -1792,8 +1792,8 @@ module.exports = async (ctx) => {
         const wikiAll = wiki.ENTRIES.map((e) => `${e.title} ${e.keywords || ''} ${e.body.join('')}`).join('\n');
         const fairHtml = selectStrat('base', 'fairbanks');
         const anchHtml = selectStrat('base', 'anchorage');
-        check('米本土追加UI: wikiは394拠点・ALSIB保持条件・マガダン/ヤクーツク拠点化を明記し旧文面が残らない',
-          wikiAll.includes('394拠点') && !wikiAll.includes('392拠点')
+        check('米本土追加UI: wikiは401拠点・ALSIB保持条件・マガダン/ヤクーツク拠点化を明記し旧文面が残らない',
+          wikiAll.includes('401拠点') && !wikiAll.includes('394拠点')
           && wikiAll.includes('空輸は引渡し地点とノームを米国が、ヤクーツクと終点のクラスノヤルスクをソ連が保持している間だけ続きます')
           && wikiAll.includes('マガダン（ダリストロイ金鉱）とヤクーツク（ALSIB空路の司令部）は拠点として置かれ')
           && !wikiAll.includes('地図北限の外')
@@ -1811,9 +1811,9 @@ module.exports = async (ctx) => {
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'NEUTRAL', accessOwner: 'SU' }).includes('使用権: ソ連')
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'JP', accessOwner: 'JP' }) === '');
       const score0 = globalThis.SolomonHistorical.strategicScore(newState(), 'JP');
-      check('判断15: 日本初期スコア641・勝利1000・大勝利1180が据え置き',
-        score0.total === 641 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
-        && score0.parts.bases === 344 /* 第4段階C佐伯+1 */ && score0.parts.military === 201 /* 満州国軍編成・奉天日本機の京城寄せで軍事+2（2026-12-26） */,
+      check('判断15: 日本初期スコア652・勝利1000・大勝利1180が据え置き',
+        score0.total === 652 && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180
+        && score0.parts.bases === 354 /* 日本本土7件 */ && score0.parts.military === 202,
         JSON.stringify(score0));
     }
     $('btn-open-tech').click();
