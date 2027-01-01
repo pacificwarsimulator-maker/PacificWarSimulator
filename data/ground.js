@@ -526,7 +526,12 @@
   const congestion = route.railwayId
     ? (global.SolomonHistorical?.railCongestionFactor?.(battleState, route, demand, effectiveActorSide) || 1)
     : 2.5;
-  const totalNm = (route.nm || 15) * (railCond < 50? 2: 1) * congestion;
+  // 交通結節・軌間系の個性（第2段階）: 積替え駅では滞留し、結節では
+  // 仕分けが進む。出発・到着両端の平均偏差で小さく効かせる。
+  const transportHoursMul = 1
+    + ((logistics?.getBaseTransportTrait?.(fromBase)?.marchHoursMul || 1) - 1) / 2
+    + ((logistics?.getBaseTransportTrait?.(destBase)?.marchHoursMul || 1) - 1) / 2;
+  const totalNm = (route.nm || 15) * (railCond < 50? 2: 1) * congestion * transportHoursMul;
   const slowest = Math.min(...movable.map((u) => marchSpeedPerHour(u, terrain)));
   return {
   ok: true, route, destBase, terrain, railCond, movable, blockedWeapons, demand, congestion,
@@ -783,7 +788,11 @@
     ? (global.SolomonHistorical?.railwayCondition?.(battleState, x.lr.railwayId) ?? 100) : 100;
   const congestion = x.lr.railwayId
     ? (global.SolomonHistorical?.railCongestionFactor?.(battleState, x.lr, demand, side) || 1) : 2.5;
-  const totalNm = (x.lr.nm || 15) * (cond < 50? 2: 1) * congestion;
+  // 交通結節・軌間系の個性（第2段階）: 後退行軍も前進と同じ扱い
+  const transportHoursMul = 1
+    + ((global.SolomonLogistics?.getBaseTransportTrait?.(base)?.marchHoursMul || 1) - 1) / 2
+    + ((global.SolomonLogistics?.getBaseTransportTrait?.(x.dst)?.marchHoursMul || 1) - 1) / 2;
+  const totalNm = (x.lr.nm || 15) * (cond < 50? 2: 1) * congestion * transportHoursMul;
   return {...x, cond, congestion, totalNm, demand};
   })
   .sort((a, b) => a.totalNm - b.totalNm);
@@ -1441,7 +1450,7 @@
     ({ att: attNow, def: defNow } = currentSides());
     [...attNow, ...defNow].forEach((u) => {
       const order = orderOf.get(u);
-      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleThresholdMen??500))?(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleOrgMul??1.3):1)*(global.SolomonLogistics?.getBaseClimateTrait?.(base)?.orgRecoveryMul ?? 1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig); // 気候の個性: マラリア地帯は回復が鈍り乾燥地は速い（衛生隊補助とは別チャネル）
+      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleThresholdMen??500))?(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleOrgMul??1.3):1)*Math.min(1.20,(global.SolomonLogistics?.getBaseClimateTrait?.(base)?.orgRecoveryMul ?? 1)*(global.SolomonLogistics?.getBaseProvisionTrait?.(base)?.orgRecoveryMul ?? 1)*(global.SolomonLogistics?.getBaseHistoryTrait?.(base)?.orgRecoveryMul ?? 1)*(global.SolomonLogistics?.getBaseCivicTrait?.(base)?.orgRecoveryMul ?? 1));if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig); // 気候・医療保養・歴史象徴の個性: マラリア地帯は鈍く療養地と首都は速い（衛生隊補助とは別チャネル、合成上限1.20）
       else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
       else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
     });

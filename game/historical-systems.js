@@ -2625,7 +2625,7 @@ const inbound=inboundByBase.get(b.id)||{ammo:0,food:0,aluminum:0,iron:0};
 const deficitAmmo=Math.max(0,targetAmmo-stockOf('ammo')-inbound.ammo);
 const deficitFood=Math.max(0,targetFood-stockOf('food')-inbound.food);
 if(deficitAmmo<=0&&deficitFood<=0)return null;
-const throughput=Math.round((bal.throughputBase+bal.throughputPerPortLv*portLv)*(b.riverPort?0.6:1)*(global.SolomonLogistics?.getBasePortTrait?.(b)?.throughputMul||1));
+const throughput=Math.round((bal.throughputBase+bal.throughputPerPortLv*portLv)*(b.riverPort?0.6:1)*(global.SolomonLogistics?.getBasePortTrait?.(b)?.throughputMul||1)*(global.SolomonLogistics?.getBaseTransportTrait?.(b)?.landThroughputMul||1)); // 交通結節・軌間系: 結節の仕分け／積替えの滞留
 const weight=(deficitAmmo+deficitFood)*(battle?bal.battleWeightMul:1);
 if(![targetAmmo,targetFood,deficitAmmo,deficitFood,weight].every(Number.isFinite))return null; // 異常値拠点は配分から外し正常拠点のプールを蒸発させない
 return{base:b,battle,men,aircraft,construction,targetAmmo,targetFood,deficitAmmo,deficitFood,throughput,weight,ammo:0,food:0,aluminum:0,iron:0};
@@ -2735,7 +2735,7 @@ if(!entry){
 entry={base:c.base,battle:c.battle,men:0,aircraft:c.held,construction:false,
 targetAmmo:0,targetFood:0,deficitAmmo:0,deficitFood:0,
 throughput:Math.round((bal.throughputBase+bal.throughputPerPortLv
-*Math.min(5,Math.max(1,Math.floor(Number(c.base.portLv))||1)))*(c.base.riverPort?0.6:1)*(global.SolomonLogistics?.getBasePortTrait?.(c.base)?.throughputMul||1)),
+*Math.min(5,Math.max(1,Math.floor(Number(c.base.portLv))||1)))*(c.base.riverPort?0.6:1)*(global.SolomonLogistics?.getBasePortTrait?.(c.base)?.throughputMul||1)*(global.SolomonLogistics?.getBaseTransportTrait?.(c.base)?.landThroughputMul||1)),
 weight:c.weight,ammo:0,food:0,aluminum:0,iron:0};
 targets.push(entry);
 }
@@ -3208,7 +3208,8 @@ const smallDaysScale=cur===0?0.73:cur===1?0.80:1;
 const occRate=global.SolomonStrategicEconomy?.occupationWorkRate?.(base)??1; // 占領逓減の工期接続（施設建設と同係数）
 const portTraitDaysMul=kind==='port'?(global.SolomonLogistics?.getBasePortTrait?.(base)?.portExpandDaysMul||1):1;
 const climateDaysMul=global.SolomonLogistics?.getBaseClimateTrait?.(base,state.eraMonth)?.buildDaysMul||1; // 気候の個性: 冬季シベリアの工事遅・夏季と乾燥地の工事速（見積もり月の倍率で固定）
-const days=Math.max(45,Math.round((150+cur*90)*smallDaysScale*portTraitDaysMul*climateDaysMul/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30))*occRate)));
+const civicDaysMul=global.SolomonLogistics?.getBaseCivicTrait?.(base)?.buildDaysMul||1; // 火山の個性: 火山灰・地盤への備えで港湾・飛行場拡張も重い（気候系と対象は重ならない）
+const days=Math.max(45,Math.round((150+cur*90)*smallDaysScale*portTraitDaysMul*climateDaysMul*civicDaysMul/(seabees*(1+Math.min(0.6,engineers/4000)+Math.min(0.4,heavy/30))*occRate)));
 const mob=state.historical?.mobilization?.[base.owner]||{};const blockers=[];
 // 実行側ガード: actorSide指定時は拠点所有者と一致しない操作を拒否（省略時は所有国運用）。
 if(actorSide&&actorSide!==base.owner)blockers.push(`${base.short}は同盟国の拠点です。港湾・飛行場の拡張は同盟国が担当します。`);
@@ -3789,7 +3790,7 @@ if((unit.owner!==base.owner&&!isAlliedPair(unit.owner,base.owner,state)&&base.ac
  }
  // 後方再編成中は組織率も少しずつ回復する（前線張り付けとの選択に意味を持たせる）
  if(supply.rear&&(unit.operationOrder==='wait'||unit.operationOrder==='defense'))
- unit.orgPct=clamp((unit.orgPct??80)+1.5*(global.SolomonLogistics?.getBaseClimateTrait?.(base,state.eraMonth)?.orgRecoveryMul||1),20,95); // 気候の個性: マラリア地帯の後方再編成も回復が鈍る
+ unit.orgPct=clamp((unit.orgPct??80)+1.5*Math.min(1.20,(global.SolomonLogistics?.getBaseClimateTrait?.(base,state.eraMonth)?.orgRecoveryMul||1)*(global.SolomonLogistics?.getBaseProvisionTrait?.(base)?.orgRecoveryMul||1)*(global.SolomonLogistics?.getBaseHistoryTrait?.(base)?.orgRecoveryMul||1)*(global.SolomonLogistics?.getBaseCivicTrait?.(base)?.orgRecoveryMul||1)),20,95); // 気候・医療保養・歴史象徴・通信都市学術火山の個性: マラリア地帯は鈍く、療養地と首都と通信・学術の集積は速い（合成上限1.20）
  }
  if(owner===(state.playerSide||'JP')&&totalAdded>0&&(mob.manpower||0)<30000&&(state.currentTurn%10===0)){
  logs.push(`【人的資源逼迫】予備兵力が${Math.round(mob.manpower)}名まで低下し、部隊補充が制限されています（今ターン補充${totalAdded}名）。`);

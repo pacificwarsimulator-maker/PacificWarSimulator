@@ -607,3 +607,14 @@
 - [base-addition-remaining-audit-2027-01-01.md](base-addition-remaining-audit-2027-01-01.md) — 追加拠点残り18件＋セーブ圧縮のバグチェック・歴史考証
 - [base-addition-remaining-2027-01-01.md](base-addition-remaining-2027-01-01.md) — 追加拠点候補の残り18件（高知・松江・長野・網走・根室・南鳥島・ヌクヒバ・クリスマス島（インド洋）・プロヴィデニヤ・ウスチクート・アルダン・オホーツク・セミパラチンスク・パヴロダル・フルンゼ・サマルカンド・チョイバルサン・ジュノー）実装記録
 - [push-china-and-remaining-bases-2027-01-01.md](push-china-and-remaining-bases-2027-01-01.md)
+- [base-personality-remaining-work-2027-01-01.md](base-personality-remaining-work-2027-01-01.md) — 拠点の特徴（個性）作業リストアップ（現状62拠点・系統別残作業・推し順）
+- [base-personality-ai-stage1-2027-01-01.md](base-personality-ai-stage1-2027-01-01.md) — 拠点の特徴（個性）推し順 第1段階: AI評価への接続＋効果量確認
+- [base-transport-personality-prototype-2027-01-01.md](base-transport-personality-prototype-2027-01-01.md) — 拠点の特徴（個性）推し順 第2段階: 交通結節・軌間系の試作（13拠点）
+- [base-climate-personality-stage3-2027-01-02.md](base-climate-personality-stage3-2027-01-02.md) — 拠点の特徴（個性）推し順 第3段階: 気候系の横展開（新規21拠点、計37拠点）
+- [base-port-personality-stage4-2027-01-02.md](base-port-personality-stage4-2027-01-02.md) — 拠点の特徴（個性）推し順 第4段階: 港湾系の拡張（新規20拠点、計36拠点）
+- [base-industry-personality-stage5-2027-01-02.md](base-industry-personality-stage5-2027-01-02.md) — 拠点の特徴（個性）推し順 第5段階: 工業系の拡張（新規16拠点、計32拠点）
+- [base-terrain-personality-stage6-2027-01-02.md](base-terrain-personality-stage6-2027-01-02.md) — 拠点の特徴（個性）推し順 第6段階: 地形系の拡張（新規16拠点、計34拠点）
+- [base-provision-personality-stage7-2027-01-02.md](base-provision-personality-stage7-2027-01-02.md) — 拠点の特徴（個性）推し順 第7段階: 食料産地・医療保養（新規16拠点）
+- [base-history-personality-stage8-2027-01-02.md](base-history-personality-stage8-2027-01-02.md) — 拠点の特徴（個性）推し順 第8段階: 歴史イベント系（首都・行政中枢の切り出し7拠点、戦役・敏感な史実は残課題）
+- [base-civic-personality-stage9-2027-01-02.md](base-civic-personality-stage9-2027-01-02.md) — 拠点の特徴（個性）推し順 第9段階: 通信・諜報／都市・治安／地震・火山／学術／漁業（新規22拠点、諜報能力・治安回復・災害・研究速度は残課題）
+- [push-base-personality-stages-2027-01-02.md](push-base-personality-stages-2027-01-02.md)
