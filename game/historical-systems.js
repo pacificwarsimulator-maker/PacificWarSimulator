@@ -3,7 +3,7 @@
 const rngRandom = global.SolomonRng.randomOrFallback;
 const FACTIONS = global.SolomonConstants.ALL_FACTIONS; // 正本: game/constants.js
 const FUEL_KEYS = global.SolomonConstants.FUEL_KEYS; // 原油・重油・軽油・航燃（正本: game/constants.js）
-const FACTION_INDEX = Object.fromEntries(FACTIONS.map((f,i)=>[f,i]));
+const FACTION_INDEX = Object.assign(Object.create(null), Object.fromEntries(FACTIONS.map((f,i)=>[f,i]))); // 'toString' 等の継承プロパティを陣営索引と誤認しない
 const PAIR_KEYS = FACTIONS.map((a)=>FACTIONS.map((b)=>(a<b?a+'-'+b:b+'-'+a)));
 const pairKey = (a,b) => { const ia=FACTION_INDEX[a], ib=FACTION_INDEX[b]; return ia!==undefined&&ib!==undefined? PAIR_KEYS[ia][ib]: (a < b? a + '-' + b: b + '-' + a);};
 const clamp = (v,min,max) => Math.max(min,Math.min(max,Number.isFinite(v)?v:min));
@@ -815,11 +815,13 @@ const st=state||activeState;
 // 旧形式ミラー（declaredWars/diplomacy）が残る状態は高速経路の前に正本へ取り込む
 // （isWarPairと同条件。isAlliedPair/setPair/setRelationValue経由でも取込が走る）。
 if (st && (st.declaredWars?.length || st.diplomacy)) ensureHistoricalSystems(st);
+// 13陣営以外（改竄セーブの未知所有者等）は、diplomacyPairs に同盟・交戦の
+// ペアが仕込まれていても中立として扱う（同盟集合の候補先行構築と一致させる）
+if (!FACTIONS.includes(a)||!FACTIONS.includes(b)) return {alignment:'neutral',war:false,access:false,relation:0};
 // 高速経路: 外交ペアが初期化済みなら全システム正規化（全拠点走査）を繰り返さない。
 // 正規化自体は processHistoricalSystems 等が明示的に ensureHistoricalSystems を呼ぶ。
 const existing=st?.historical?.diplomacyPairs?.[pairKey(a,b)];
 if (existing) { activeState=st; return existing; }
-if (!FACTIONS.includes(a)||!FACTIONS.includes(b)) return {alignment:'neutral',war:false,access:false,relation:0};
 const h=ensureHistoricalSystems(st);
 const pwKnown=st?.historical?Boolean(st.historical.flags?.pacificWar||st.historical.flags?.southernIndochina||st.historical.pacificWarTransitionDone):null;
 return h?.diplomacyPairs?.[pairKey(a,b)] || {alignment:defaultAlignment(a,b,state?.eraYear||1935,state?.eraMonth||1,pwKnown),war:historicalWar(a,b,state?.eraYear||1935,state?.eraMonth||1,pwKnown),access:false,relation:0};
@@ -840,12 +842,14 @@ return 'NEUTRAL';
 function isAlliedPair(a,b,state=activeState) {
 if (!a||!b||a==='NEUTRAL'||b==='NEUTRAL') return false;
 if (a===b) return true;
+if (!FACTIONS.includes(a)||!FACTIONS.includes(b)) return false; // 未知陣営の仕込みペアで同盟化しない
 const p=(!(state?.declaredWars?.length||state?.diplomacy)&&state?.historical?.diplomacyPairs?.[pairKey(a,b)])||pair(state,a,b);
 if (p.war) return false; // 交戦中は同盟扱いにしない（遷移で同盟+交戦が重なった場合の防御）
 return p.alignment==='ally'||p.alignment==='co_belligerent'||p.alignment==='puppet'||p.alignment==='united_front';
 }
 function isWarPair(a,b,state=activeState) {
 if (!a||!b||a===b||a==='NEUTRAL'||b==='NEUTRAL') return false;
+if (!FACTIONS.includes(a)||!FACTIONS.includes(b)) return false; // 未知陣営の仕込みペアで交戦化しない
 // 旧形式（ミラーのみ）の状態が直接渡された場合は先に正本へ取り込む
 if (state && (state.declaredWars?.length || state.diplomacy)) ensureHistoricalSystems(state);
 const ex=state?.historical?.diplomacyPairs?.[pairKey(a,b)];return Boolean(ex?ex.war:pair(state,a,b).war);
@@ -865,6 +869,16 @@ return 'neutral';
 }
 const isHostilePair=(a,b,state=activeState)=>['hostile','war'].includes(relationOf(a,b,state));
 const visibleToPlayer=(state,owner)=>{const ps=state?.playerSide||'JP';return owner===ps||isAlliedPair(owner,ps,state);};
+// 公知／内部／諜報分離（真値漏れ是正第3段階2027-01-01）: 共通入口
+// pushScopedInfoLog へ委譲する。物流モジュール未読込時は安全側
+// （公知・自軍・同盟概況のみ、他国内部は出さない）に倒す。
+const pushScoped=(logs,state,entry)=>{
+const fn=global.SolomonLogistics?.pushScopedInfoLog;
+if(fn)return fn(logs,state,entry);
+const ps=state?.playerSide||'JP';
+if(entry.scope==='public'||entry.owner===ps){logs.push(entry.text);return true;}
+if(entry.owner&&isAlliedPair(entry.owner,ps,state)&&(entry.overviewText||entry.intelText)){logs.push(entry.overviewText||entry.intelText);return true;}
+return false;};
 function setPair(state,a,b,patch) {
 const p=pair(state,a,b);
 // 交戦中のペアへ同盟系alignmentを上書きしない（海戦検出が消えるため）。停戦はwar:falseを明示すること
@@ -1183,7 +1197,7 @@ if(opts.offsetGarrison){let left=Math.round(actual*0.7);
 const unit={id,name,owner,category:'infantry',manpower:actual,establishment:manpower,orgPct:92,equipment:{...equipment}};
 base.groundUnits=(base.groundUnits||[]).concat([unit]);
 try{assignUnitTemplate(unit,base);}catch(e){/* テンプレート割当失敗でも部隊自体は有効 */}
-if(visibleToPlayer(state,owner))logs.push(`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員兵力不足のため減員編成':''}）。`);
+pushScoped(logs,state,{scope:'internal',owner,key:`histSpawn:${id}`,text:`${name}が${base.short||base.name}で編成されました（${actual.toLocaleString()}名${actual<manpower?'・動員兵力不足のため減員編成':''}）。`,overviewText:`同盟国で新たな部隊が編成された模様です（${base.short||base.name}方面・規模は概況のみ）。`,intelText:`${base.short||base.name}方面で敵の増勢が進んでいる模様です（部隊名・規模不明）。`});
 return true;};
 const auEq={au_lee_enfield_set:24,au_vickers_mmg:12,au_bren_lmg:16,au_25pdr:8,horse:20,au_ford_truck:16};
 const inEq={in_lee_enfield_set:24,in_vickers_berthier:16,uk_vickers_mmg:10,uk_3in_mortar:10,in_25pdr:8,horse:20,uk_morris_truck:12};
@@ -1204,7 +1218,7 @@ histSpawn('aif_8div_malaya1941',ym(1941,8),ym(1941,12),()=>{
     if(left<=0)return; const cut=Math.min(left,Math.max(0,(u.manpower||0)-800));
     u.manpower-=cut; if(u.establishment)u.establishment=Math.max(u.manpower,u.establishment-cut); left-=cut;});
   dest.groundUnits=(dest.groundUnits||[]).concat([unit]);
-  if(visibleToPlayer(state,'AU')||visibleToPlayer(state,'UK'))logs.push('豪州第8師団がマレーへ派遣され、シンガポール防衛に就きました。');
+  pushScoped(logs,state,{scope:'internal',owner:'AU',key:'au8div',text:'豪州第8師団がマレーへ派遣され、シンガポール防衛に就きました。',overviewText:'同盟国の部隊がマレー方面へ派遣された模様です（概況のみ）。',intelText:'マレー方面で敵の守備増強が進んでいる模様です（部隊名・規模不明）。'});
   return true;});
 histSpawn('indian_9div1941',ym(1941,3),ym(1943,3),()=>spawnHistUnit('uk_indian_9div',['kuala_lumpur','singapore','delhi','calcutta'],'UK','英印軍 第9インド師団（マレー派遣）',4500,inEq,{offsetGarrison:true}));
 histSpawn('indian_11div1941',ym(1941,4),ym(1943,4),()=>spawnHistUnit('uk_indian_11div',['ipoh','kuala_lumpur','singapore','delhi','calcutta'],'UK','英印軍 第11インド師団（マレー派遣）',4500,inEq,{offsetGarrison:true}));
@@ -1230,11 +1244,11 @@ if(allFleets.some(f=>(f.ships||[]).some(sh=>sh.name===name)))return;
 // 保有・生涯上限でクランプし、台帳commitは艦を加える前に行う
 const worldCap=global.SolomonStrategicWorld;
 if(worldCap?.limitedCapRoom&&worldCap.limitedCapRoom(state,owner,'ship',classKey)<=0){
-if(visibleToPlayer(state,owner))logs.push(`${label}への${name}納入は総数上限のため見送られました。`);return;}
+pushScoped(logs,state,{scope:'internal',owner,key:`histDeliverSkip:${name}`,text:`${label}への${name}納入は総数上限のため見送られました。`,overviewText:'同盟国への艦艇納入が見送られた模様です（概況のみ）。',intelText:'敵の艦艇整備に遅れが出ている模様です（詳細不明）。'});return;}
 const sh=global.SolomonShips?.ensureShipState?.({name,classKey,mods:[]}); if(!sh)return;
 worldCap?.commitLimitedCap?.(state,owner,'ship',classKey,1);
 global.SolomonAircraft?.initShipAirUnits?.(sh,owner); fleet.ships.push(sh); added.push(name);});
-if(added.length&&visibleToPlayer(state,owner))logs.push(`${label}へ艦艇が納入されました（${added.join('・')}）。`);
+if(added.length)pushScoped(logs,state,{scope:'internal',owner,key:`histDeliver:${label}`,text:`${label}へ艦艇が納入されました（${added.join('・')}）。`,overviewText:'同盟国へ艦艇が納入された模様です（艦名は概況のみ）。',intelText:'敵へ新たな艦艇が加わった模様です（艦名・隻数不明）。'});
 return true;};
 histSpawn('au_sloops1936',ym(1936,1),ym(1938,1),()=>spawnHistShips('AU','sydney',[['ヤラ','au_grimsby_sloop']],'豪州海軍'));
 histSpawn('au_swan1937',ym(1937,1),ym(1939,1),()=>spawnHistShips('AU','sydney',[['スワン','au_grimsby_sloop']],'豪州海軍'));
@@ -1245,7 +1259,7 @@ histSpawn('au_albatross_transfer1938',ym(1938,4),ym(1940,4),()=>{
   let removed=false;
   (state.fleets||[]).forEach(f=>{const i=(f.ships||[]).findIndex(sh=>sh.name==='アルバトロス');
     if(i>=0&&f.owner==='AU'){f.ships.splice(i,1);removed=true;}});
-  if(removed&&visibleToPlayer(state,'AU'))logs.push('水上機母艦アルバトロスが英国へ譲渡されました。');
+  if(removed)pushScoped(logs,state,{scope:'internal',owner:'AU',key:'albatross',text:'水上機母艦アルバトロスが英国へ譲渡されました。',overviewText:'同盟国間で艦艇の譲渡があった模様です（概況のみ）。',intelText:'敵の水上機運用に変化があった模様です（詳細不明）。'});
   return true;});
 histSpawn('thai_sloops1937',ym(1937,6),ym(1940,6),()=>spawnHistShips('TH','bangkok',[['メークローン','th_maeklong_sloop'],['ターチン','th_maeklong_sloop']],'タイ海軍'));
 histSpawn('thai_fleet1938',ym(1938,7),ym(1941,7),()=>spawnHistShips('TH','bangkok',[['トンブリー','th_thonburi_cds'],['シーアユタヤ','th_thonburi_cds'],['マッチャーヌ','th_matchanu_ss'],['ウィルン','th_matchanu_ss'],['シンサムット','th_matchanu_ss'],['プライチュンポン','th_matchanu_ss'],['トラート','th_trad_tb'],['プーケット','th_trad_tb']],'タイ海軍'));
@@ -1268,8 +1282,8 @@ manCommit('aircraft',airKey,total);
 if(deployed>0){base.airUnits=base.airUnits||{};base.airUnits[airKey]=(base.airUnits[airKey]||0)+deployed;}
 if(pooled>0){const pool=global.SolomonStrategicStockpile?.getFactionStockpile?.(state,'MAN');
 if(pool)pool.aircraft[airKey]=(pool.aircraft[airKey]||0)+pooled;}
-if(total<count&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への航空機供与は総数上限のため${total}機に抑えられました。`);
-else if(pooled>0&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への航空機供与のうち${pooled}機は飛行場容量のため備蓄へ回されました。`);
+if(total<count)pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manAirCap',text:`満州国軍への航空機供与は総数上限のため${total}機に抑えられました。`,overviewText:'満州国軍への航空機供与は上限のため抑えられました（概況のみ）。',intelText:'満州方面の敵航空戦力に変化があった模様です（詳細不明）。'});
+else if(pooled>0)pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manAirPool',text:`満州国軍への航空機供与のうち${pooled}機は飛行場容量のため備蓄へ回されました。`,overviewText:'満州国軍への航空機供与の一部は備蓄へ回されました（概況のみ）。',intelText:'満州方面の敵航空戦力に変化があった模様です（詳細不明）。'});
 return {ok:true,total,deployed,pooled,baseId:base.id};};
 const manAddEquip=(unitId,baseIds,key,count)=>{
 const cat=global.SolomonGround?.GROUND_WEAPON_TYPES?.[key]?.category;
@@ -1298,24 +1312,24 @@ found.u.equipment[key]=(found.u.equipment[key]||0)+toUnit;
 global.SolomonStrategicStockpile?.recalcEquipmentFill?.(found.u);}
 if(pooled>0){const pool=global.SolomonStrategicStockpile?.getFactionStockpile?.(state,'MAN');
 if(pool)pool.weapons[key]=(pool.weapons[key]||0)+pooled;}
-if(total<count&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への装備供与は総数上限のため${total}門／両に抑えられました。`);
-else if(pooled>0&&visibleToPlayer(state,'MAN'))logs.push(`満州国軍への装備供与のうち${pooled}門／両は兵科一致の受け皿・装備上限のため備蓄へ回されました。`);
+if(total<count)pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manEquipCap',text:`満州国軍への装備供与は総数上限のため${total}門／両に抑えられました。`,overviewText:'満州国軍への装備供与は上限のため抑えられました（概況のみ）。',intelText:'満州方面の敵装備に変化があった模様です（詳細不明）。'});
+else if(pooled>0)pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manEquipPool',text:`満州国軍への装備供与のうち${pooled}門／両は兵科一致の受け皿・装備上限のため備蓄へ回されました。`,overviewText:'満州国軍への装備供与の一部は備蓄へ回されました（概況のみ）。',intelText:'満州方面の敵装備に変化があった模様です（詳細不明）。'});
 return {ok:true,total,toUnit,pooled};};
 histSpawn('man_flight1937',ym(1937,2),ym(1940,2),()=>{
 if(!manAddAir('hsinking','man_type91_fighter',3))return false;
 manAddAir('hsinking','man_type88_light_bomber',3);
-if(visibleToPlayer(state,'MAN'))logs.push('満州国軍飛行隊が発足しました（九一式戦闘機3機・八八式軽爆撃機3機を日本から供与、新京駐留。残りは自動供与・生産で補充され、各型の生涯上限は24機です）。');
+pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manHist:'+'満州国軍飛行隊が発足しま',text:'満州国軍飛行隊が発足しました（九一式戦闘機3機・八八式軽爆撃機3機を日本から供与、新京駐留。残りは自動供与・生産で補充され、各型の生涯上限は24機です）。',overviewText:'満州国軍の整備が進んでいる模様です（概況のみ）。',intelText:'満州方面の敵戦力に変化があった模様です（詳細不明）。'});
 return true;},'満州国軍飛行隊発足');
 histSpawn('man_haiwei1937',ym(1937,1),ym(1940,1),()=>spawnHistShips('MAN','yingkou',[['海威','man_haiwei_dd']],'満州国海上警察隊',{noFallback:true}),'駆逐艦「海威」譲渡');
 histSpawn('man_kokumin1940',ym(1940,4),ym(1942,4),()=>{
 if(!(state.bases||[]).some(b=>b.id==='hsinking'&&b.owner==='MAN'))return false;
 manAddEquip('man_hsinking_guard',['hsinking','mukden'],'man_type88_75mm_aa',24);
 manAddEquip('man_mukden_guard',['mukden','hsinking'],'man_type88_75mm_aa',24);
-if(visibleToPlayer(state,'MAN'))logs.push('国兵法が公布され、満州国軍の徴兵制が法制化されました。あわせて八八式高射砲が日本から供与されました（入隊は壮丁の約1割にとどまります）。');
+pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manHist:'+'国兵法が公布され、満州国',text:'国兵法が公布され、満州国軍の徴兵制が法制化されました。あわせて八八式高射砲が日本から供与されました（入隊は壮丁の約1割にとどまります）。',overviewText:'満州国軍の整備が進んでいる模様です（概況のみ）。',intelText:'満州方面の敵戦力に変化があった模様です（詳細不明）。'});
 return true;},'国兵法・八八式高射砲供与');
 histSpawn('man_ki27_1942',ym(1942,9),ym(1944,9),()=>{
 if(!manAddAir('mukden','man_ki27',24))return false;
-if(visibleToPlayer(state,'MAN'))logs.push('九七式戦闘機が日本から満州国軍へ供与されました（奉天駐留、保有上限40機）。');
+pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manHist:'+'九七式戦闘機が日本から満',text:'九七式戦闘機が日本から満州国軍へ供与されました（奉天駐留、保有上限40機）。',overviewText:'満州国軍の整備が進んでいる模様です（概況のみ）。',intelText:'満州方面の敵戦力に変化があった模様です（詳細不明）。'});
 return true;},'九七式戦闘機供与');
 histSpawn('man_haiwei_return1942',ym(1942,6),ym(1944,6),()=>{
 // 停泊艦隊だけでなく撤退艦隊・増援待ち・鹵獲艦隊（所有者が変わった艦隊）も探す
@@ -1324,15 +1338,15 @@ const fleets=[...(state.fleets||[]),...(state.withdrawnFleets||[]),
 let removed=false;
 fleets.forEach(f=>{const i=(f.ships||[]).findIndex(sh=>sh.name==='海威'&&!sh.sunk);
 if(i>=0){f.ships.splice(i,1);removed=true;}});
-if(removed&&visibleToPlayer(state,'MAN'))logs.push('駆逐艦「海威」が日本海軍へ返還されました。満州国側に駆逐艦はなくなりました。');
+if(removed)pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manHaiwei',text:'駆逐艦「海威」が日本海軍へ返還されました。満州国側に駆逐艦はなくなりました。',overviewText:'満州国軍から艦艇が返還された模様です（概況のみ）。',intelText:'満州方面の敵海上戦力に変化があった模様です（詳細不明）。'});
 return removed;},'駆逐艦「海威」返還（返還できる艦が見つかりませんでした）');
 histSpawn('man_tk1943',ym(1943,1),ym(1945,1),()=>{
 if(!manAddEquip('man_jingan_army',['mukden','hsinking'],'man_type94_tankette',10))return false;
-if(visibleToPlayer(state,'MAN'))logs.push('九四式軽装甲車TKが日本から満州国軍へ供与され、装甲中隊が編成されました（生涯上限10輌）。');
+pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manHist:'+'九四式軽装甲車TKが日本',text:'九四式軽装甲車TKが日本から満州国軍へ供与され、装甲中隊が編成されました（生涯上限10輌）。',overviewText:'満州国軍の整備が進んでいる模様です（概況のみ）。',intelText:'満州方面の敵戦力に変化があった模様です（詳細不明）。'});
 return true;},'九四式軽装甲車TK供与');
 histSpawn('man_ki43_1945',ym(1945,1),ym(1945,8),()=>{
 if(!manAddAir('mukden','man_ki43',4))return false;
-if(visibleToPlayer(state,'MAN'))logs.push('一式戦闘機・隼が日本から満州国軍へ供与されました（わずか数機）。');
+pushScoped(logs,state,{scope:'internal',owner:'MAN',key:'manHist:'+'一式戦闘機・隼が日本から',text:'一式戦闘機・隼が日本から満州国軍へ供与されました（わずか数機）。',overviewText:'満州国軍の整備が進んでいる模様です（概況のみ）。',intelText:'満州方面の敵戦力に変化があった模様です（詳細不明）。'});
 return true;},'一式戦闘機・隼供与');
 // 仏タイ紛争（1940年10月動員・11月本格化、1941年1月停戦、5月東京協定）
 if(at(1940,11)&&!h.timelineDone.franco_thai_war1940){
@@ -1388,14 +1402,14 @@ else if (yb && yb.owner==='CN' && !(yb.groundUnits||[]).some(u=>!u.marching&&(u.
 h.timelineDone.red_army_shaanbei1935=true;
 const retreat=(state.bases||[]).find(b=>b.id==='xian'&&b.owner==='CN')||(state.bases||[]).find(b=>b.owner==='CN'&&b.id!=='yanan');
 const cnUnits=(yb.groundUnits||[]).filter(u=>u.owner==='CN');
-if (retreat && cnUnits.length) { retreat.groundUnits=(retreat.groundUnits||[]).concat(cnUnits); logs.push(`延安の国民党軍守備隊は${retreat.short}へ後退しました。`); }
+if (retreat && cnUnits.length) { retreat.groundUnits=(retreat.groundUnits||[]).concat(cnUnits); pushScoped(logs,state,{scope:'internal',owner:'CN',key:'yananRetreat',text:`延安の国民党軍守備隊は${retreat.short}へ後退しました。`,overviewText:'同盟国の部隊が延安方面から後退した模様です（概況のみ）。',intelText:'延安方面で敵部隊の移動があった模様です（詳細不明）。'}); }
 yb.owner='CCP'; yb.name='延安（陝北根拠地）'; yb.airUnits={}; delete yb.airRepairQueue; global.SolomonLogistics?.clearBaseEstimateOnOwnerChange?.(yb);
 if(yb.industry){yb.industry.ammoFactory=Math.max(yb.industry.ammoFactory||0,1);yb.industry.militaryFactory=Math.max(yb.industry.militaryFactory||0,1);} // 根拠地の兵工廠
 yb.groundUnits=(yb.groundUnits||[]).filter(u=>u.owner!=='CN');
 yb.groundUnits.push({id:'ccp_red_army_core',name:'紅軍主力（陝北集結）',owner:'CCP',category:'infantry',manpower:4500,orgPct:90,equipment:{ccp_rifle_set:30,ccp_lmg:8,ccp_hmg:2,ccp_82mm_mortar:6,ccp_pack_horse:24,ccp_cavalry:4},initialGarrison:false});
 assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb);
 h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,12);
-logs.push('紅軍が長征を終え陝北へ到達しました。延安周辺が共産党の根拠地となりつつあります（延安入城は1937年1月、陝甘寧辺区の成立は同年9月）。');
+pushScoped(logs,state,{scope:'internal',owner:'CCP',key:'longMarchEnd',text:'紅軍が長征を終え陝北へ到達しました。延安周辺が共産党の根拠地となりつつあります（延安入城は1937年1月、陝甘寧辺区の成立は同年9月）。',overviewText:'同盟勢力が陝北方面に根拠地を固めつつある模様です（概況のみ）。',intelText:'陝北方面で共産党勢力の集結が進んでいる模様です（詳細不明）。'});
 }
 }
 if (at(1936,12)) once('xian_incident1936',()=>{ setPair(state,'CN','CCP',{alignment:'neutral'}); logs.push('西安事件: 張学良・楊虎城が蒋介石を拘束し、内戦停止と抗日統一戦線への転機となりました。'); });
@@ -1412,12 +1426,12 @@ h.timelineDone.ccp_yanan1937=true;
 core.manpower=Math.max(core.manpower||0,6000); core.name='紅軍主力（八路軍基幹）'; core.orgPct=Math.max(core.orgPct||0,92);
 core.equipment={...(core.equipment||{}),ccp_rifle_set:Math.max(core.equipment?.ccp_rifle_set||0,36),ccp_lmg:Math.max(core.equipment?.ccp_lmg||0,12),ccp_hmg:Math.max(core.equipment?.ccp_hmg||0,4),ccp_82mm_mortar:Math.max(core.equipment?.ccp_82mm_mortar||0,8),ccp_pack_horse:Math.max(core.equipment?.ccp_pack_horse||0,30)};
 yb.name='延安（陝甘寧辺区）';
-logs.push('西安事件を経て紅軍主力が延安へ入城し、陝甘寧辺区の防衛が増強されました。');
+pushScoped(logs,state,{scope:'internal',owner:'CCP',key:'ccpYanan',text:'西安事件を経て紅軍主力が延安へ入城し、陝甘寧辺区の防衛が増強されました。',overviewText:'同盟勢力が延安方面の防衛を固めた模様です（概況のみ）。',intelText:'延安方面で共産党軍の増強が進んでいる模様です（詳細不明）。'});
 } else if (!foreignPresent && yb && yb.owner==='CCP' && !(yb.groundUnits||[]).some(u=>u.owner==='CCP'&&(u.manpower||0)>0)) {
 h.timelineDone.ccp_yanan1937=true;
 yb.groundUnits=(yb.groundUnits||[]).concat([{id:'ccp_red_army_core',name:'紅軍主力（八路軍基幹）',owner:'CCP',category:'infantry',manpower:6000,orgPct:92,equipment:{ccp_rifle_set:36,ccp_lmg:12,ccp_hmg:4,ccp_82mm_mortar:8,ccp_pack_horse:30,ccp_cavalry:4}}]);
 assignUnitTemplate(yb.groundUnits[yb.groundUnits.length-1],yb);
-logs.push('紅軍主力が延安へ集結しました。');
+pushScoped(logs,state,{scope:'internal',owner:'CCP',key:'ccpGather',text:'紅軍主力が延安へ集結しました。',overviewText:'同盟勢力が延安方面へ集結した模様です（概況のみ）。',intelText:'延安方面で共産党軍の集結が進んでいる模様です（詳細不明）。'});
 }
 }
 if (at(1937,7)) once('china1937',()=>{ setPair(state,'CN','CCP',{alignment:'united_front'}); setPair(state,'JP','CN',{alignment:'hostile',war:true}); setPair(state,'JP','CCP',{alignment:'hostile',war:true}); setPair(state,'MAN','CN',{alignment:'hostile',war:true}); setPair(state,'MAN','CCP',{alignment:'hostile',war:true}); h.china.guerrillaPressure=Math.max(h.china.guerrillaPressure,35); logs.push('盧溝橋事件を機に日中全面戦争が始まり、国共統一戦線が成立しました。');});
@@ -1526,7 +1540,7 @@ if(ub&&ub.owner==='NEUTRAL'){ if(!ub.accessOwner)ub.accessOwner='SU';
 const gs=(ub.groundUnits||[]).filter(u=>u.owner==='NEUTRAL');
 const cur=gs.reduce((a,u)=>a+(u.manpower||0),0);
 if(gs.length&&cur<12000){gs[0].manpower=(gs[0].manpower||0)+(12000-cur);gs[0].establishment=Math.max(gs[0].establishment||0,gs[0].manpower);}
-logs.push('ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました。');}});
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'mongolReinforce',text:'ノモンハン方面の戦闘を受け、モンゴル軍とソ連軍が東部国境へ増強されました。',overviewText:'同盟国が東部国境方面を増強した模様です（概況のみ）。',intelText:'満蒙国境方面で敵の増強が進んでいる模様です（規模不明）。'});}});
 if (at(1945,8)&&!h.timelineDone.mongolia_entry1945) {
 const ub=(state.bases||[]).find(b=>b.id==='ulaanbaatar');
 if(isWarPair('JP','SU',state)){ h.timelineDone.mongolia_entry1945=true;
@@ -1562,7 +1576,7 @@ state.fleets=(state.fleets||[]).concat([fleet]);}
 toAdd.forEach(name=>{const sh=global.SolomonShips?.ensureShipState?.({name,classKey:'ro_boat_ss',mods:[]});if(sh)fleet.ships.push(sh);});
 if(!fleet.ships.length)return false;
 h.flags.germanMonsun=true;
-logs.push(`ドイツ海軍モンスーン戦隊のUボート${toAdd.join('・')}がペナンへ到着しました（インド洋作戦のため段階派遣）。`);
+pushScoped(logs,state,{scope:'internal',owner:'DE',key:'monsoonUboat',text:`ドイツ海軍モンスーン戦隊のUボート${toAdd.join('・')}がペナンへ到着しました（インド洋作戦のため段階派遣）。`,overviewText:'同盟国の潜水艦がペナン方面へ到着した模様です（艦名・隻数は概況のみ）。',intelText:'インド洋方面で敵潜水艦の活動が増える兆しがあります（詳細不明）。'});
 return true;};
 histSpawn('german_monsun_u178_1943',ym(1943,8),ym(1945,5),()=>spawnMonsunWave(['U-178']));
 histSpawn('german_monsun_u183_1943',ym(1943,10),ym(1945,5),()=>spawnMonsunWave(['U-183','U-188','U-532']));
@@ -1575,14 +1589,14 @@ if(!kure||kure.owner!=='JP')return false;
 const sh=global.SolomonShips?.ensureShipState?.({name:'呂500（旧U-511）',classKey:'ro_boat_ss',mods:[]});
 if(!sh)return false;
 state.fleets=(state.fleets||[]).concat([{id:'jp_ro500_ex_u511',name:'日本海軍 呂500潜水艦（旧U-511）',short:'呂500',owner:'JP',type:'SS',formation:'double_column',lat:kure.lat,lon:kure.lon,strategicZoneId:kure.zoneId,dockedBaseId:'kure',speedMode:'cruise',radioSilence:true,fuel:1200,maxFuel:1200,ammoPct:100,waterPct:100,baseFuelPerHour:10,ecoFuelMultiplier:0.55,maxFuelMultiplier:1.8,ships:[sh],waypoints:[],collisionIsland:null,subDepth:'surface'}]);
-logs.push('ドイツから譲渡されたU-511がペナン寄港を経て呉へ到着し、日本海軍の呂500として就役しました（1943年8月到着）。');
+pushScoped(logs,state,{scope:'internal',owner:'JP',key:'u511',text:'ドイツから譲渡されたU-511がペナン寄港を経て呉へ到着し、日本海軍の呂500として就役しました（1943年8月到着）。',overviewText:'同盟国へ潜水艦が譲渡された模様です（概況のみ）。',intelText:'敵の潜水艦戦力に変化があった模様です（詳細不明）。'});
 return true;});
 // ドイツ降伏（1945年5月）後はモンスーン戦隊を解散する（残存艦は武装解除）
 if(at(1945,5)&&!h.flags.germanMonsunDissolved){
 const before=(state.fleets||[]).length;
 state.fleets=(state.fleets||[]).filter(f=>f.id!=='de_monsun_squadron');
 if((state.fleets||[]).length<before){h.flags.germanMonsunDissolved=true;
-logs.push('ドイツ降伏を受け、ペナンのモンスーン戦隊は解散し、残存Uボートは武装解除されました。');}}
+pushScoped(logs,state,{scope:'internal',owner:'DE',key:'monsoonDisband',text:'ドイツ降伏を受け、ペナンのモンスーン戦隊は解散し、残存Uボートは武装解除されました。',overviewText:'同盟国の潜水艦部隊が解散した模様です（概況のみ）。',intelText:'インド洋方面の敵潜水艦活動が弱まった模様です（詳細不明）。'});}}
 // 判断13 マガダン・ヤクーツク: 拠点としては置かずオフマップ節点として集約する
 // （2026-12-25の北拡張で地図範囲内に入ったが、拠点化はしない）。
 // ダリストロイ（コリマ金鉱、1931年設立）の金産出は外貨獲得として、ALSIB空路
@@ -1590,7 +1604,7 @@ logs.push('ドイツ降伏を受け、ペナンのモンスーン戦隊は解散
 // 輸送として、ソ連の補充供給係数へ小幅に反映する（offmapNorthSupplyFactor）。
 // 判断4のシベリア鉄道鉄鋼流入とは別系統で、鉄鋼量そのものは二重計上しない。
 if (at(1936,1)) once('dalstroy_gold1936',()=>{ h.flags.dalstroyGold=true;
-logs.push('ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています。');});
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'dalstroy',text:'ダリストロイ（コリマ金鉱）の金産出が拡大し、ソ連の外貨獲得を支えています。',overviewText:'同盟国の資源産出が拡大している模様です（概況のみ）。',intelText:'ソ連の外貨獲得が改善している模様です（詳細不明）。'});});
 histSpawn('alsib_route1942',ym(1942,9),ym(1946,1),()=>{
 if(y>=1946)return true; // 失効後は開始しない（旧セーブ・年代ジャンプで開始ログを出さない）
 const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co_belligerent'||pair(state,'US','SU').alignment==='ally'||isWarPair('SU','DE',state));
@@ -1600,7 +1614,7 @@ const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co
 const fairbanksHeld=(state.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
 if(!usSuOk||!fairbanksHeld)return false;
 h.flags.alsibRoute=true;
-logs.push('ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡されます。');
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'alsib',text:'ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡されます。',overviewText:'同盟国への航空輸送路が動き始めた模様です（概況のみ）。',intelText:'アラスカ—シベリア方面で敵の輸送活動が増えている模様です（詳細不明）。'});
 return true;});
 // アメリカ本土追加（2026-12-25）アラスカ防衛強化: エルメンドルフ飛行場・
 // フォート・リチャードソン（1940年）とラッド飛行場（1940年）の開設を、
@@ -1683,15 +1697,25 @@ const bal=SEA_BLOCKADE_BALANCE;
 // 反実仮想（遮断加算の限界価値化）: opts.ownerOverride は {拠点ID: 所有者} の
 // 上書きで、状態を書き換えずに目標喪失後の到達率を計算する。通常キャッシュへは
 // 読まない・書かないため、通常評価を汚染しない。
+// 内部用 opts.ratesOnly（反実仮想の軽量化）: byBase の rate/path/bottleneck/
+// sourceId は通常計算と同一だが、港接近率計算と result.edges 整形を省略する。
+// 契約: ratesOnly 時は全拠点 approachRate=null・approachCause=''・edges=[] で
+// あり、呼び出し側は接近率・辺一覧を読んではならない。通常キャッシュ（平時
+// 含む）へも読まない・書かないため、通常評価を汚染しない。
 const ownerOverride=(opts&&typeof opts.ownerOverride==='object'&&opts.ownerOverride)
 ?(opts.ownerOverride.baseId?{[opts.ownerOverride.baseId]:opts.ownerOverride.owner}:opts.ownerOverride):null;
 const hasOwnerOverride=Boolean(ownerOverride&&Object.keys(ownerOverride).length);
-const effOwner=(b)=>hasOwnerOverride&&b&&ownerOverride[b.id]?ownerOverride[b.id]:b?.owner;
+const ratesOnly=Boolean(opts&&opts.ratesOnly);
+// hasOwn で見る: 拠点IDが 'toString'/'constructor' 等だと継承プロパティを
+// 上書き所有者と誤認し、同盟中継が中立扱いに落ちる（改竄セーブ耐性）
+const effOwner=(b)=>hasOwnerOverride&&b&&Object.hasOwn(ownerOverride,b.id)&&ownerOverride[b.id]?ownerOverride[b.id]:b?.owner;
 // 署名ヒット経路では拠点配列を作らない（有効拠点は走査時に数える）。
 // 配列化はキャッシュミスでグラフを構築するときだけ行う。
 const rawBases=Array.isArray(state?.bases)?state.bases:[];
 let baseCount=0;for(let i=0;i<rawBases.length;i++)if(rawBases[i]&&rawBases[i].id)baseCount++;
-const empty={byBase:{},edges:[],side};
+// byBase はプロトタイプなし辞書（拠点ID '__proto__' でも own property として
+// 保持し、Object.keys/JSON/走査から消えたり継承値を引いたりしない）
+const empty={byBase:Object.create(null),edges:[],side};
 if(!state||!side||baseCount<2)return empty;
 const enemies=[];for(let i=0;i<FACTIONS.length;i++){const o=FACTIONS[i];
 if(o!==side&&isWarPair(side,o,state))enemies.push(o);}
@@ -1703,6 +1727,12 @@ if(o!==side&&isWarPair(side,o,state))enemies.push(o);}
 // 監査でID置換も検出するよう強化。戦時結果も従来から共有オブジェクトを返して
 // おり、呼び出し側は書き換えない前提）。
 if(!enemies.length){
+if(ratesOnly){
+const ratesByBase=Object.create(null);const ratesSeen=new Set();
+for(let i=0;i<rawBases.length;i++){const b=rawBases[i];
+if(!b||!b.id||ratesSeen.has(b.id))continue;ratesSeen.add(b.id);
+ratesByBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:null,approachCause:''};}
+return{byBase:ratesByBase,edges:[],side};}
 let peaceIdHash=0;
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
 const coeff=blockadeMixStrCoeff(String(b.id));
@@ -1711,7 +1741,7 @@ let peacePerState=seaBlockadePeaceCache.get(state);
 if(!peacePerState){peacePerState=new Map();seaBlockadePeaceCache.set(state,peacePerState);}
 const peaceCached=peacePerState.get(side);
 if(peaceCached&&peaceCached.baseCount===baseCount&&peaceCached.idHash===peaceIdHash)return peaceCached.result;
-const byBase={};const seen=new Set();
+const byBase=Object.create(null);const seen=new Set();
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];
 if(!b||!b.id||seen.has(b.id))continue;seen.add(b.id);
 byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,approachCause:''};}
@@ -1719,25 +1749,42 @@ const peaceResult={byBase,edges:[],side};
 peacePerState.set(side,{baseCount,idHash:peaceIdHash,result:peaceResult});
 return peaceResult;}
 const allySet=new Set([side]),enemySet=new Set(enemies);
-{const owners=new Set();
-for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(b&&b.id)owners.add(effOwner(b));}
-const fleetList=Array.isArray(state.fleets)?state.fleets:[];
-for(let i=0;i<fleetList.length;i++)if(fleetList[i])owners.add(fleetList[i].owner);
-for(const o of owners)if(o&&o!==side&&isAlliedPair(o,side,state))allySet.add(o);}
+// 同盟集合は候補先行で構築する（微最適化）: 全13陣営から同盟判定で絞り、
+// 拠点（実効所有者）・艦隊のどちらかに実在する候補だけを加える。実在確認は
+// 見つかった時点で打ち切る。従来の「実在所有者を集めてから同盟判定」と
+// 集合は完全一致する（同盟であり得るのは13陣営のみ。跨呼び出しキャッシュは
+// しない）。
+{const fleetList=Array.isArray(state.fleets)?state.fleets:[];
+for(let i=0;i<FACTIONS.length;i++){const o=FACTIONS[i];
+if(o===side||!isAlliedPair(o,side,state))continue;
+let present=false;
+for(let j=0;j<rawBases.length&&!present;j++){const b=rawBases[j];
+if(b&&b.id&&effOwner(b)===o)present=true;}
+for(let j=0;j<fleetList.length&&!present;j++)
+if(fleetList[j]&&fleetList[j].owner===o)present=true;
+if(present)allySet.add(o);}}
 // キャッシュ署名（2026-12-22監査で是正）: ターン・年月だけでは、ターン内の
 // 開戦・拠点陥落・艦隊任務変更・定期輸送の新設が翌ターンまで反映されず、
 // 平時の満額キャッシュが開戦後も返る欠陥があった。到達率に効く入力
 // （交戦・同盟、拠点所有と施設・航空機・守備の概数、洋上艦隊の任務と位置、
 // 定期輸送、鉄道状態）を軽量ハッシュ化して署名に含める。補充判定は部隊ごとに
 // 呼ばれるため、文字列化せず数値ハッシュで済ませる。
+// ownerOverride・ratesOnly 時は署名を通常キャッシュの読み書きどちらにも
+// 使わないため、署名計算そのものを省略する（軽量化）。このとき辺構成
+// ハッシュキャッシュへの書き込みも起きなくなるが、同キャッシュは通常計算時
+// に辺数・拠点数・検証ハッシュで照合して再計算する純粋なメモ化であり、
+// 書き込みが消えても結果は変わらない（次回通常計算で書き直される）。
+// 天候評価日の導出（下）は辺通過率計算でも使うため省略しない。
+const useSig=!hasOwnerOverride&&!ratesOnly;
 let sigHash=((state.currentTurn||0)*2654435761+(state.eraYear||1935)*100+(state.eraMonth||1))>>>0;
 const mix=(n)=>{sigHash=((sigHash*31)+(n|0))>>>0;};
 const mixStr=(s)=>{const t=typeof s==='string'?s:String(s||'');
 const coeff=blockadeMixStrCoeff(t);
 sigHash=(Math.imul(sigHash,coeff.pow)+coeff.add)>>>0;};
+if(useSig){
 for(let i=0;i<enemies.length;i++)mixStr(enemies[i]);
 const allySorted=[...allySet].sort();
-for(let i=0;i<allySorted.length;i++)mixStr(allySorted[i]);
+for(let i=0;i<allySorted.length;i++)mixStr(allySorted[i]);}
 // 天候第2段階: 補給辺通過率へ荒天を反映するため、天候の評価日とseedも
 // 署名へ入れる。評価日は状態の年月を正とし、日はターン日付と年月が
 // 一致する場合だけその日、そうでなければ15日（テスト・旧状態の防御）。
@@ -1750,6 +1797,7 @@ const wxMid=(wxEff||wxEraMismatch)?null:new Date(Date.UTC(wxDerived?.year||state
 const wxYear=wxEff?.year||(wxEraMismatch?state.eraYear:wxMid.getUTCFullYear()),wxMonth=wxEff?.month||(wxEraMismatch?state.eraMonth:(wxMid.getUTCMonth()+1));
 const wxDay=wxEff?.day||(wxEraMismatch?15:wxMid.getUTCDate());
 const wxSeed=global.SolomonWeather?.normalizeSeed?.(state.weatherSeed)??20261223;
+if(useSig){
 mix(wxYear*372+wxMonth*31+wxDay);
 mix(wxSeed);
 for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(!b||!b.id)continue;
@@ -1827,19 +1875,19 @@ mix(convoyFleet&&(convoyFleet.ships||[]).some(sh=>sh&&!sh.sunk
 &&['TP','AO','LSV','APD','AF'].includes(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role))?1:0);}}}
 {const railways=state.historical?.railways||{};
 for(const k in railways)if(Object.hasOwn(railways,k))
-mix(Math.round(blockadeNum(railways[k]?.condition??100)/5));}
+mix(Math.round(blockadeNum(railways[k]?.condition??100)/5));}}
 const sig=sigHash;
-let perState=seaBlockadeCache.get(state);
-if(!perState){perState=new Map();seaBlockadeCache.set(state,perState);}
-const cached=perState.get(side);
-if(!hasOwnerOverride&&cached&&cached.sig===sig&&cached.baseCount===baseCount)return cached.result;
+let perState=useSig?seaBlockadeCache.get(state):null;
+if(useSig&&!perState){perState=new Map();seaBlockadeCache.set(state,perState);}
+const cached=perState?perState.get(side):null;
+if(useSig&&cached&&cached.sig===sig&&cached.baseCount===baseCount)return cached.result;
 const bases=[];for(let i=0;i<rawBases.length;i++){const b=rawBases[i];if(b&&b.id)bases.push(b);}
 const byId=new Map();bases.forEach(b=>{if(!byId.has(b.id))byId.set(b.id,b);});
 const uniq=[...byId.values()];
-const result={byBase:{},edges:[],side};
-const finish=()=>{if(!hasOwnerOverride)perState.set(side,{sig,baseCount,result});return result;};
+const result={byBase:Object.create(null),edges:[],side};
+const finish=()=>{if(useSig)perState.set(side,{sig,baseCount,result});return result;};
 // 交戦相手なし: 封鎖は働かず全拠点満額（平時バランス不変）
-if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:1,approachCause:''};});return finish();}
+if(!enemies.length){uniq.forEach(b=>{result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,approachRate:ratesOnly?null:1,approachCause:''};});return finish();}
 // 辺の構築（海路 routes ＋ 陸路 landRoutes。陸路は大きい方を取る形で同じグラフへ）
 const edgeMap=new Map();
 const addEdge=(a,b,kind,extra={})=>{
@@ -2062,15 +2110,17 @@ causes.sort((x,y)=>y[0]-x[0]);
 e.cause=frozen?(/松花江/.test(e.name||'')?'松花江の結氷期':'アムール水系の結氷期')
 :(wxFactor<0.98&&wxFactor<=passBeforeWx)?'荒天による航行遅延'
 :causes.length?causes[0][1]:(landCond!==null&&landCond<100?'鉄道・陸路の損傷':'');});
-result.edges=edges.filter(e=>e.kind!=='land'||e.waterRoute)
+// ratesOnly 時は辺一覧の整形を省略し edges=[] のまま返す（上記契約）
+if(!ratesOnly)result.edges=edges.filter(e=>e.kind!=='land'||e.waterRoute)
 .map(e=>({from:e.from,to:e.to,kind:e.kind,waterRoute:Boolean(e.waterRoute),pass:e.pass,cause:e.cause})); // 敵圧の正確値P/Eは返さない（情報公開範囲）
 // 港接近率（2026-12-24封鎖第2段階）: 輸入船がその港へ入れる度合い。
 // 到達率は自軍大港湾が補給源（0.85〜1.0）化するため輸入港の封鎖を
 // 表せない。接続する最良の海路・短距離航路辺の通過率と、港近傍の
 // 敵航空・守備・哨戒圧への直接接近率（辺と同じ式）の幾何平均を取る。
 // 河川辺・陸路は輸入船の接近経路ではないため数えない。
-const approachById=new Map();
-{
+// ratesOnly 時は接近率計算そのものを省略する（approachRate=null 契約）
+const approachById=ratesOnly?null:new Map();
+if(!ratesOnly){
 const bestSea=new Map();
 edges.forEach(e=>{
 if(!(e.kind==='sea'||e.kind==='ferry'||e.seaSegment))return;
@@ -2187,14 +2237,14 @@ uniq.forEach(b=>{
 const d=dist.get(b.id);
 const hasGraph=(adj.get(b.id)||[]).length>0;
 // グラフ外（合成状態・接続なし）は情報なしとして満額にし、既存経路を壊さない
-const approach=approachById.get(b.id);
+const approach=approachById?approachById.get(b.id):null;
 if(!hasGraph||!dist.size){result.byBase[b.id]={rate:1,path:[b.id],bottleneck:null,sourceId:b.id,
-approachRate:approach?approach.rate:1,approachCause:approach?approach.cause:''};return;}
+approachRate:ratesOnly?null:(approach?approach.rate:1),approachCause:approach?approach.cause:''};return;}
 const path=[];let cur=b.id,guard=0;
 while(cur&&guard++<400){path.unshift(cur);cur=prev.get(cur)?.from;}
 result.byBase[b.id]={rate:clamp(d||0,bal.floor,1),path,
 bottleneck:prev.get(b.id)?.bottleneck||null,sourceId:prev.get(b.id)?.sourceId||null,
-approachRate:approach?approach.rate:1,approachCause:approach?approach.cause:''};});
+approachRate:ratesOnly?null:(approach?approach.rate:1),approachCause:approach?approach.cause:''};});
 return finish();
 }
 function supplyArrivalRate(state,side,baseId){
@@ -2528,8 +2578,12 @@ logs.push(`商船船腹 貨物${Math.round(ship.cargo/10000)}万トン／タン�
 // noteAircraftTransfer で基準値を調整して二重計上を避ける）。
 function countAircraft(state,side){
 let n=0;
-(state.bases||[]).forEach((b)=>{if(b.owner===side)n+=(global.SolomonLogistics?.baseAirHeldCount?.(b)??Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));}); // 修理中機も保有機数（損傷で搭乗員を損失計上しない）
-(state.fleets||[]).forEach((f)=>{if(f.owner===side)(f.ships||[]).forEach((sh)=>{if(!sh.sunk)n+=(global.SolomonLogistics?.shipAirHeldCount?.(sh)??Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));});}); // 艦上修理中機も保有
+(state.bases||[]).forEach((b)=>{const foreign=global.SolomonLogistics?.foreignAirRepairCountByOwner?.(b,b.owner)||{};
+if(b.owner===side)n+=(global.SolomonLogistics?.baseAirHeldCount?.(b)??Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0))-Object.values(foreign).reduce((a,v)=>a+v,0);
+else n+=(foreign[side]||0);}); // 修理中機も保有機数。同盟基地の他所有機は元の所有者へ数える（項目12）
+(state.fleets||[]).forEach((f)=>{(f.ships||[]).forEach((sh)=>{if(sh.sunk)return;const foreign=global.SolomonLogistics?.foreignAirRepairCountByOwner?.(sh,f.owner)||{};
+if(f.owner===side)n+=(global.SolomonLogistics?.shipAirHeldCount?.(sh)??Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0))-Object.values(foreign).reduce((a,v)=>a+v,0);
+else n+=(foreign[side]||0);});}); // 艦上修理中機も保有（他所有機は元の所有者へ）
 // 飛行中の機体も保有機数に数える（出撃中に「損失」と誤計上して搭乗員を減らさない・補充枠を空けない）
 (state.airFlights||[]).forEach((fl)=>{if(fl&&fl.owner===side)n+=Object.values(fl.squadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0)+Object.values(fl.damagedSquadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);}); // 損傷帰還中も保有
 return Math.round(n);
@@ -2606,9 +2660,13 @@ function processMobilization(state,logs=[]) {
 const h=ensureHistoricalSystems(state), year=state.eraYear||1935;
 // 航空機総数・乗員需要は全陣営分を1パスで集計する（長期進行の速度維持）
 const aircraftBySide={},crewBySide={};
-(state.bases||[]).forEach((b)=>{aircraftBySide[b.owner]=(aircraftBySide[b.owner]||0)+(global.SolomonLogistics?.baseAirHeldCount?.(b)??Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));});
+(state.bases||[]).forEach((b)=>{const foreign=global.SolomonLogistics?.foreignAirRepairCountByOwner?.(b,b.owner)||{};
+aircraftBySide[b.owner]=(aircraftBySide[b.owner]||0)+(global.SolomonLogistics?.baseAirHeldCount?.(b)??Object.values(b.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0))-Object.values(foreign).reduce((a,v)=>a+v,0);
+Object.entries(foreign).forEach(([o,c])=>{aircraftBySide[o]=(aircraftBySide[o]||0)+c;});});
 (state.fleets||[]).forEach((f)=>{(f.ships||[]).forEach((sh)=>{if(sh.sunk)return;
-aircraftBySide[f.owner]=(aircraftBySide[f.owner]||0)+(global.SolomonLogistics?.shipAirHeldCount?.(sh)??Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0));
+const foreign=global.SolomonLogistics?.foreignAirRepairCountByOwner?.(sh,f.owner)||{};
+aircraftBySide[f.owner]=(aircraftBySide[f.owner]||0)+(global.SolomonLogistics?.shipAirHeldCount?.(sh)??Object.values(sh.airUnits||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0))-Object.values(foreign).reduce((a,v)=>a+v,0);
+Object.entries(foreign).forEach(([o,c])=>{aircraftBySide[o]=(aircraftBySide[o]||0)+c;});
 crewBySide[f.owner]=(crewBySide[f.owner]||0)+shipCrewNeed(sh.classKey);});});
 (state.airFlights||[]).forEach((fl)=>{if(fl&&fl.owner)aircraftBySide[fl.owner]=(aircraftBySide[fl.owner]||0)+Object.values(fl.squadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0)+Object.values(fl.damagedSquadrons||{}).reduce((a,v)=>a+(Number.isFinite(v)?Math.max(0,v):0),0);}); // 損傷帰還中も保有（搭乗員損失にしない）
 // 廃棄機（帰還したが修理不能）は搭乗員が帰還済みのため、保有総数の減少を
@@ -2767,9 +2825,15 @@ const skilledRef=(MOBILIZATION_BASE[owner]?.skilled||200000)*MOB_INIT_FRAC.skill
 const skilledMul=clamp(0.68+0.32*((mob.skilled||0)/Math.max(1,skilledRef)),0.62,1.06);
 return clamp(levelMul*fatigueMul*kindMul*railMul*skilledMul,0.32,1.45);
 }
-function shipyardSlots(base,role) {
+function shipyardSlots(base,role,classKey=null) {
 const port=base?.portLv||0;
-if (!base?.isDockyard||port<4)return 0;
+// 小型船台（2027-01-01）: 工廠が無くても港湾Lv2以上の自軍港では
+// 小型哨戒艦艇（PB・浮力26以下）を同時1隻まで建造できる。
+// 正本の述語は strategic-economy の isSmallYardClass と同じ条件。
+if (!base?.isDockyard||port<4){
+const sc=classKey?global.SolomonShips?.SHIP_CLASSES?.[classKey]:null;
+return base&&!base.riverPort&&port>=2&&sc&&sc.role==='PB'&&(sc.buoyancy||0)<=26?1:0;
+}
 if (['BB','CV'].includes(role)) return port>=5?2:1;
 if (['CA','CL','CVL','CS'].includes(role)) return 2;
 return 4;
@@ -2821,7 +2885,7 @@ const existing=(state.fleets||[]).filter(f=>countedOwners.includes(f.owner)).red
 +(state.sunkShipRecords||[]).filter(r=>countedOwners.includes(r?.owner)&&r?.ship?.classKey===classKey).length; // 例外枠は沈没で復活しない
 if (existing>=allow) return {ok:false,reason:`軍縮条約下（1936年末まで）は${role==='CA'?'8インチ砲巡洋艦の保有枠超過':'主力艦の新規起工が禁止'}のため起工できません。無条約時代（1937年〜）に解禁されます。`};
 }
-const slots=shipyardSlots(base,role);
+const slots=shipyardSlots(base,role,classKey);
 const used=shipyardUse(state,base,role);
 if (used>=slots) return {ok:false,reason:`${base.short}の${['BB','CV'].includes(role)?'大型':'中小型'}船台（最大${slots}隻同時）が満杯です。商船・護衛艦建造や大改装との競合を避けるため起工できません。`};
 const mob=state.historical.mobilization[base.owner];
@@ -3338,7 +3402,9 @@ const carry=(Number.isFinite(holder.conditionAirAttrition[k])?holder.conditionAi
 const lost=Math.min(n,Math.floor(carry));
 holder.conditionAirAttrition[k]=Number((carry-lost).toFixed(4));
 if(lost>0){holder.airUnits[k]=n-lost;if(holder.airUnits[k]<=0)delete holder.airUnits[k];
-rec.frAirAttritionTotal=(rec.frAirAttritionTotal||0)+lost;}});};
+rec.frAirAttritionTotal=(rec.frAirAttritionTotal||0)+lost;
+// 整備不良の廃棄は機体のみで搭乗員は無事なため、搭乗員損失に数えない（項目11）
+global.SolomonLogistics?.recordAirScrap?.(holder,lost,'FR');}});};
 (state.bases||[]).filter(b=>b.owner==='FR').forEach(decayAir);
 (state.fleets||[]).filter(f=>f.owner==='FR').forEach(f=>(f.ships||[]).filter(sh=>!sh.sunk).forEach(decayAir));
 return rec;}
@@ -3485,6 +3551,15 @@ const shipScore=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(
 .reduce((x,sh)=>x+(shipWeight[global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role]||0.8),0),0);
 const ships=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk).length,0);
 const aircraft=countAircraft(state,side);
+// 損傷・修理中機は健全機と同点にせず半分評価（項目4。初期は修理キュー0件で
+// NORMAL641/EASY660不変。保有・搭乗員照合の countAircraft 自体は変えない）
+let repairingAircraft=0;
+const repairCountOf=(e)=>{const n=Math.floor(Number(e?.count));return Number.isFinite(n)?Math.min(2000,Math.max(0,n)):0;};
+// 帰還待ちは修理完了済みのため半分評価にしない。同盟艦上の他所有機も
+// 所有者側で数える（基地側と統一。監査2027-01-01）。
+(state.bases||[]).forEach((b)=>{(b.airRepairQueue||[]).forEach((e)=>{if(!e?.awaitingReturn&&(e?.owner||b.owner)===side)repairingAircraft+=repairCountOf(e);});});
+(state.fleets||[]).forEach((f)=>(f.ships||[]).forEach((sh)=>{if(!sh.sunk)(sh.airRepairQueue||[]).forEach((e)=>{if(!e?.awaitingReturn&&(e?.owner||f.owner)===side)repairingAircraft+=repairCountOf(e);});}));
+const aircraftForScore=Math.max(0,aircraft-repairingAircraft*0.5);
 const ground=owned.reduce((a,b)=>a+(b.groundUnits||[]).filter((u)=>u.owner===side).reduce((x,u)=>x+(u.manpower||0),0),0)
 +(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.troopLoad||[]).reduce((x,u)=>x+(u.manpower||0),0),0);
 // 備蓄は上限つき逓減（平時の備蓄積み上げだけでは稼げない）
@@ -3511,7 +3586,7 @@ const mob=h.mobilization[side]||{};
 const penalties=-Math.round((mob.fatigue||0)*1.2+Math.max(0,70-(mob.aircrewQuality||70))*1.5
 +Math.max(0,100000-(mob.manpower||0))/4000);
 const parts={bases:Math.round(baseScore),
-military:Math.round(shipScore+Math.min(90,aircraft*0.12)+Math.min(70,ground/3500)),
+military:Math.round(shipScore+Math.min(90,aircraftForScore*0.12)+Math.min(70,ground/3500)),
 reserves:Math.round(Math.min(70,reserves/3200)),
 diplomacy,shipping:Math.round(Math.min(42,((shipping?.cargo||0)+(shipping?.tanker||0))/160000)),
 objectives:objectiveBonus,penalties};
@@ -3635,18 +3710,24 @@ if (h0?.railways && Array.isArray(h0.customRailways)) {
 const defs0=allRailwayDefs(state);
 let routeCount=0,routeIdCount=0;
 (state.bases||[]).forEach(b=>{(b.landRoutes||[]).forEach(lr=>{routeCount++;if(lr.railwayId)routeIdCount++;});});
-let sigHash=(h0.customRailways.length*1000003+(state.bases||[]).length*1009+routeCount*37+routeIdCount)>>>0;
+let sigHash=(h0.customRailways.length*1000003+(state.bases||[]).length*1009+routeCount*37+routeIdCount+((state.eraYear||1935)*12+(state.eraMonth||1))*7919)>>>0; // 年月を含め、軌間年代変化の到達で再同期する
 defs0.forEach(rw=>{const r=h0.railways[rw.id];sigHash=((sigHash*31)+((r?Math.round((r.condition||0)*10+(r.capacityMul||1)*100+(r.capacityOverride||0)+(r.doubleTrack?7:0)):0))+(rw.id.length))>>>0;});
 const sig=sigHash;
 if (railSyncCache.get(state)===sig) return h0.railways;
 railSyncCache.set(state,sig);
 }
-const h=ensureHistoricalSystems(state);if(!h.railways||typeof h.railways!=='object')h.railways={};const defs=allRailwayDefs(state);defs.forEach(rw=>{if(!h.railways[rw.id]||typeof h.railways[rw.id]!=='object')h.railways[rw.id]={condition:100};const rec=h.railways[rw.id];rec.condition=clamp(Number.isFinite(rec.condition)?rec.condition:100,0,100);rec.capacityMul=clamp(Number.isFinite(rec.capacityMul)?rec.capacityMul:1,0.5,4);if(rec.capacityOverride!=null)rec.capacityOverride=clamp(Number.isFinite(rec.capacityOverride)?rec.capacityOverride:550,0,3000);if(rec.doubleTrack==null)rec.doubleTrack=Boolean(rw.doubleTrack);if(!rec.gauge)rec.gauge=rw.gauge||'standard';if(!rec.kind)rec.kind=rw.kind||'railway';});
+const h=ensureHistoricalSystems(state);if(!h.railways||typeof h.railways!=='object')h.railways={};const defs=allRailwayDefs(state);defs.forEach(rw=>{if(!h.railways[rw.id]||typeof h.railways[rw.id]!=='object')h.railways[rw.id]={condition:100};const rec=h.railways[rw.id];rec.condition=clamp(Number.isFinite(rec.condition)?rec.condition:100,0,100);rec.capacityMul=clamp(Number.isFinite(rec.capacityMul)?rec.capacityMul:1,0.5,4);if(rec.capacityOverride!=null)rec.capacityOverride=clamp(Number.isFinite(rec.capacityOverride)?rec.capacityOverride:550,0,3000);if(rec.doubleTrack==null)rec.doubleTrack=Boolean(rw.doubleTrack);if(!rec.gauge)rec.gauge=rw.gauge||'standard';if(!rec.kind)rec.kind=rw.kind||'railway';
+const ge=rw.gaugeEraChange; // 軌間の年代変化（2027-01-01）: 年月到達で自動切替
+if(ge&&rec.kind==='railway'){const ym=(state.eraYear||1935)*12+(state.eraMonth||1),gym=ge.year*12+ge.month;
+const mul={broad:1,standard:0.9,metre:0.65,narrow:0.7,light:0.45};
+if(ym<gym&&rec.gauge===ge.to&&rec.gaugeEraState!=='before'){rec.gauge=ge.from;rec.capacityMul=clamp((rec.capacityMul||1)*(mul[ge.from]/mul[ge.to]),0.5,4);rec.gaugeEraState='before';}
+else if(ym>=gym&&rec.gauge===ge.from){rec.gauge=ge.to;rec.capacityMul=clamp((rec.capacityMul||1)*(mul[ge.to]/mul[ge.from]),0.5,4);rec.gaugeEraState='after';} // プレイヤーが先に改軌済み（gauge=切替後）なら工事側調整済みのため触らない
+}});
 const byPair=new Map(),defsById=new Map(),defsByBase=new Map(),baseById=new Map((state.bases||[]).map(b=>[b.id,b]));
 defs.forEach(rw=>{defsById.set(rw.id,rw);if(!byPair.has(`${rw.from}|${rw.to}`)){byPair.set(`${rw.from}|${rw.to}`,rw);byPair.set(`${rw.to}|${rw.from}`,rw);}
 [rw.from,rw.to].forEach(id=>{if(!defsByBase.has(id))defsByBase.set(id,[]);defsByBase.get(id).push(rw);});});
-(state.bases||[]).forEach(base=>{if(!Array.isArray(base.landRoutes))base.landRoutes=[];(defsByBase.get(base.id)||[]).forEach(rw=>{const peer=rw.from===base.id?rw.to:rw.from;if(!base.landRoutes.some(lr=>lr.railwayId===rw.id||(!lr.railwayId&&lr.to===peer))){const dst=baseById.get(peer);const calc=global.SolomonLogistics?.calcNauticalMiles;const pts=dst?[[base.lat,base.lon],...(rw.from===base.id?(rw.via||[]):[...(rw.via||[])].reverse()),[dst.lat,dst.lon]]:[];const nm=dst&&calc?Math.round(pts.reduce((acc,pt,i)=>i?acc+calc(pts[i-1][0],pts[i-1][1],pt[0],pt[1]):acc,0)):180;base.landRoutes.push({to:peer,terrain:rw.kind==='road'?'coastal_track':'railway',name:rw.name,openedYear:rw.openedYear||0,railwayId:rw.id,chokepoint:rw.chokepoint||null,capacity:rw.capacity,gauge:rw.gauge,doubleTrack:rw.doubleTrack,kind:rw.kind,nm});}});
-base.landRoutes.forEach(lr=>{const rw=defsById.get(lr.railwayId)||byPair.get(`${base.id}|${lr.to}`);if(rw){const rec=h.railways[rw.id];lr.railwayId=rw.id;lr.chokepoint=rw.chokepoint;lr.capacity=rec.capacityOverride||rw.capacity;lr.gauge=rec.gauge;lr.doubleTrack=rec.doubleTrack;lr.kind=rec.kind;lr.terrain=rec.kind==='road'?'coastal_track':'railway';lr.name=rec.nameOverride||rw.name;lr.openedYear=rw.openedYear||0;}});});
+(state.bases||[]).forEach(base=>{if(!Array.isArray(base.landRoutes))base.landRoutes=[];(defsByBase.get(base.id)||[]).forEach(rw=>{const peer=rw.from===base.id?rw.to:rw.from;if(!base.landRoutes.some(lr=>lr.railwayId===rw.id||(!lr.railwayId&&lr.to===peer))){const dst=baseById.get(peer);const calc=global.SolomonLogistics?.calcNauticalMiles;const pts=dst?[[base.lat,base.lon],...(rw.from===base.id?(rw.via||[]):[...(rw.via||[])].reverse()),[dst.lat,dst.lon]]:[];const nm=dst&&calc?Math.round(pts.reduce((acc,pt,i)=>i?acc+calc(pts[i-1][0],pts[i-1][1],pt[0],pt[1]):acc,0)):180;base.landRoutes.push({to:peer,terrain:rw.kind==='road'?'coastal_track':'railway',name:rw.name,openedYear:rw.openedYear||0,railwayId:rw.id,chokepoint:rw.chokepoint||null,capacity:rw.capacity,gauge:rw.gaugeEraChange?rw.gaugeEraChange.from:rw.gauge,doubleTrack:rw.doubleTrack,kind:rw.kind,nm});}});
+base.landRoutes.forEach(lr=>{const rw=defsById.get(lr.railwayId)||byPair.get(`${base.id}|${lr.to}`);if(rw){const rec=h.railways[rw.id];lr.railwayId=rw.id;lr.chokepoint=rw.chokepoint;lr.capacity=rec.capacityOverride||Math.round(rw.capacity*({broad:1,standard:0.9,metre:0.65,narrow:0.7,light:0.45}[rec.gauge]||0.9)/({broad:1,standard:0.9,metre:0.65,narrow:0.7,light:0.45}[rw.gauge]||0.9));lr.gauge=rec.gauge;lr.doubleTrack=rec.doubleTrack;lr.kind=rec.kind;lr.terrain=rec.kind==='road'?'coastal_track':'railway';lr.name=rec.nameOverride||rw.name;lr.openedYear=rw.openedYear||0;}});});
 return h.railways;}
 function railwayCondition(state,id){if(!id)return 100;return ensureRailways(state)[id]?.condition??100;}
 // 情報公開範囲（2026-12-22）: 鉄道の状態・混雑・改軌/複線化は、両端が自軍・同盟の区間か
@@ -3672,9 +3753,13 @@ const noise=(kind)=>logi?.intelEstimateNoise?logi.intelEstimateNoise(railwayId,o
 const bands=['不通','大破','一部損傷','良好'];
 let bandIdx=bands.indexOf(railConditionBand(rec.condition??100));
 const shiftP=opts.noRandomEstimate?0:Math.min(0.30,errModel.airRate*0.45),sd=draw('condition');
-if(sd<shiftP/2)bandIdx=Math.max(0,bandIdx-1);else if(sd>1-shiftP/2)bandIdx=Math.min(bands.length-1,bandIdx+1);
+// 鉄道intelへの過大寄せ拡張（2027-01-01）: 索敵・偵察由来では敵輸送能力を
+// 過大に見る側（状態帯は良好側・混雑は空いている側）へ寄せる。戦果報告由来は
+// 損傷申告の過大と逆向きになるため寄せない。ずらし総確率は変えない。
+const overBias=source==='戦果報告'?0:0.2;
+if(sd<shiftP*(0.5-overBias*0.75))bandIdx=Math.max(0,bandIdx-1);else if(sd>1-shiftP*(0.5+overBias*0.75))bandIdx=Math.min(bands.length-1,bandIdx+1);
 const usage=railUsageInfo(state,railwayId,observer);
-const estRatio=(usage.ratio||0)+(opts.noRandomEstimate?0:noise('congested')*(detailLevel>=2?0.12:0.20)*errModel.mul);
+const estRatio=(usage.ratio||0)+(opts.noRandomEstimate?0:(noise('congested')-overBias)*(detailLevel>=2?0.12:0.20)*errModel.mul);
 // 改軌・複線化・種別変更は見落として公知の初期値のままになる場合がある
 const def=allRailwayDefs(state).find(rw=>rw.id===railwayId);
 const missP=opts.noRandomEstimate?0:(detailLevel>=2?Math.min(0.35,0.30*errModel.mul):1);
@@ -3702,8 +3787,10 @@ function updateRailIntel(state,observer){
 if(!state||!observer)return 0;const logi=global.SolomonLogistics;const calc=logi?.calcNauticalMiles;if(!calc)return 0;
 const bases=state.bases||[],baseById=new Map(bases.map(b=>[b.id,b]));
 const friendly=(owner)=>owner===observer||isAlliedPair(owner,observer,state);
+// 使用権拠点も索敵源にし、友好区間判定へ含める（分類共通化の残り。監査2027-01-01）
+const friendlyBase=(b)=>logi?.isFriendlyDisclosureBase?logi.isFriendlyDisclosureBase(b,observer):friendly(b.owner);
 const sources=[];
-bases.forEach(b=>{if(friendly(b.owner))sources.push({lat:b.lat,lon:b.lon,airbaseLv:b.airbaseLv||1,kind:'base'});});
+bases.forEach(b=>{if(friendlyBase(b))sources.push({lat:b.lat,lon:b.lon,airbaseLv:b.airbaseLv||1,kind:'base'});});
 (state.fleets||[]).forEach(f=>{if(friendly(f.owner)&&(f.ships||[]).some(sh=>!sh.sunk))sources.push({lat:f.lat,lon:f.lon,kind:'fleet'});});
 // 軽量化（全体点検2026-12-29）: covered/coveredCloseの二重走査を最小比の1回走査へ。
 // 緯度差プリフィルタは「確実に圏外」だけ弾く保守的条件（距離>=緯度差×59nm）で結果不変。
@@ -3717,7 +3804,7 @@ return level;};
 let recorded=0;
 allRailwayDefs(state).forEach(rw=>{
 const b1=baseById.get(rw.from),b2=baseById.get(rw.to);if(!b1||!b2)return;
-if(friendly(b1.owner)&&friendly(b2.owner))return; // 自軍・同盟区間は正確表示のため記録不要
+if(friendlyBase(b1)&&friendlyBase(b2))return; // 自軍・同盟・使用権区間は友好表示のため記録不要
 const war=isWarPair(b1.owner,observer,state)||isWarPair(b2.owner,observer,state);
 const pts=[[b1.lat,b1.lon],...(rw.via||[]),[b2.lat,b2.lon]];
 const freshDetail=Math.max(0,...[b1,b2].map(b=>{const snap=b.intel?.[observer];
@@ -3770,8 +3857,8 @@ function processRailways(state,logs){const railways=ensureRailways(state),defs=a
 // （同じ工兵部隊が無制限に複数路線を同時復旧しない。優先路線を先に処理する）
 const engineerBudget=new Map();
 const budgetOf=(b)=>{if(!engineerBudget.has(b.id))engineerBudget.set(b.id,engineerManpower(b,b.owner));return engineerBudget.get(b.id);};
-[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);if(ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、${ends.every(b=>visibleToPlayer(state,b.owner))?`状態${Math.round(rec.condition)}`:`損傷ありと推定`}になりました。`);}
-if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50&&ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道復旧】${rw.name}が再開しました（${ends.every(b=>visibleToPlayer(state,b.owner))?`状態${Math.round(rec.condition)}`:`復旧が進んでいると推定`}）。`);}}});}
+[...defs].sort((a,b)=>(b.id===state.historical?.railwayRepairPriority)-(a.id===state.historical?.railwayRepairPriority)).forEach(rw=>{const rec=railways[rw.id];if(!rec)return;const ends=[rw.from,rw.to].map(id=>(state.bases||[]).find(b=>b.id===id)).filter(Boolean);const lowSec=ends.some(b=>b.owner==='JP'&&(b.security??70)<40);const secMen=ends.reduce((a,b)=>a+supportManpower(b,'JP','security'),0);if(lowSec&&rec.condition>0&&rngRandom()<0.08*Math.max(0.25,1-secMen/2000)){rec.condition=Math.max(0,rec.condition-18);if(ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道破壊工作】${rw.name}が遊撃隊に破壊され、${ends.every(b=>b.owner===(state.playerSide||'JP'))?`状態${Math.round(rec.condition)}`:`損傷ありと推定（概況のみ）`}になりました。`);}
+if(rec.condition<100){const repairBase=ends.find(b=>b.owner!=='NEUTRAL'&&budgetOf(b)>=RAIL_REPAIR.engineers&&(b.cement||0)>=RAIL_REPAIR.cementPerTurn&&(b.iron||0)>=RAIL_REPAIR.ironPerTurn);if(repairBase){engineerBudget.set(repairBase.id,budgetOf(repairBase)-RAIL_REPAIR.engineers);repairBase.cement-=RAIL_REPAIR.cementPerTurn;repairBase.iron-=RAIL_REPAIR.ironPerTurn;const before=rec.condition;rec.condition=Math.min(100,rec.condition+(rw.id===state.historical?.railwayRepairPriority?RAIL_REPAIR.priorityRate:RAIL_REPAIR.rate));if(before<50&&rec.condition>=50&&ends.some(b=>visibleToPlayer(state,b.owner)))logs.push(`【鉄道復旧】${rw.name}が再開しました（${ends.every(b=>b.owner===(state.playerSide||'JP'))?`状態${Math.round(rec.condition)}`:`復旧が進んでいると推定（概況のみ）`}）。`);}}});}
 function setRailwayRepairPriority(state,railwayId){ensureRailways(state);state.historical.railwayRepairPriority=railwayId||null;return{ok:true,railwayId:state.historical.railwayRepairPriority};}
 function damageRailwaysByBombardment(state,base,power,scale=1){const railways=ensureRailways(state);let worst=null;(base.landRoutes||[]).forEach(lr=>{if(!lr.railwayId||!railways[lr.railwayId])return;const dmg=Math.min(9,Math.max(1,(power/90)*(lr.chokepoint?1.8:1)*scale));const rec=railways[lr.railwayId];rec.condition=clamp(rec.condition-dmg,0,100);if(!worst||rec.condition<worst.condition)worst={name:lr.name,condition:rec.condition};});
 // 自軍が与えた損傷は戦果報告として確認情報になる（以後は鮮度劣化し、復旧は見えない）

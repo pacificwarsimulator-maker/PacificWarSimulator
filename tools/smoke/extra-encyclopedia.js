@@ -48,8 +48,8 @@ try {
   const enc = globalThis.SolomonWeaponEncyclopedia;
   const all = enc.collectEntries();
   const byKind = (k) => all.filter((e) => e.kind === k).length;
-  check('兵器図鑑: 艦艇437・航空機411・陸上装備387の全1235件を収録',
-    all.length === 1235 && byKind('ship') === 437 && byKind('air') === 411 && byKind('ground') === 387,
+  check('兵器図鑑: 艦艇437・航空機414・陸上装備390の全1241件を収録',
+    all.length === 1241 && byKind('ship') === 437 && byKind('air') === 414 && byKind('ground') === 390,
     `total=${all.length} ship=${byKind('ship')} air=${byKind('air')} ground=${byKind('ground')}`);
   // 自動生成の「ゲームでの働き」は諸元表の言い換えにすぎないため削除
   // （2026-12-25 解説文検証）。解説（desc）と史実エピソードは全件残す。
@@ -57,8 +57,8 @@ try {
     all.every((e) => e.name && e.desc && e.categoryLabel && !('commentary' in e)));
   const episodes = globalThis.SolomonWeaponEpisodes || {};
   const epKeys = Object.keys(episodes);
-  check('兵器図鑑: 史実エピソード全1235件で全キーが実在兵器',
-    epKeys.length === 1235 && epKeys.every((k) => all.some((e) => e.key === k))
+  check('兵器図鑑: 史実エピソード全1241件で全キーが実在兵器',
+    epKeys.length === 1241 && epKeys.every((k) => all.some((e) => e.key === k))
     && all.filter((e) => e.episode).length === epKeys.length, `episodes=${epKeys.length}`);
   // 解説文検証の監査（2026-12-25）: 定型締め削除で文末が読点のまま
   // 切れた未完文（ka_tsu・a2n_90・d4y_4）と開発者用語「本型」の残存を防ぐ。
@@ -159,7 +159,7 @@ try {
     const flatCats = (kind) => enc.categoryGroups(kind).flatMap((g) => g.options.map(([v]) => v));
     const allCats = flatCats('all');
     check('兵器図鑑: 種別は大分類見出し＋役割順で全34種別が一度ずつ出る',
-      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（437件）', '航空機（411件）', '陸上装備（387件）'])
+      JSON.stringify(groupLabels('all')) === JSON.stringify(['艦艇（437件）', '航空機（414件）', '陸上装備（390件）'])
       && allCats.length === 34 && new Set(allCats).size === 34
       && JSON.stringify(allCats) === JSON.stringify([
         'CV', 'CVL', 'CVE', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'PB',
@@ -204,8 +204,8 @@ try {
     check('兵器図鑑: 種別ドロップダウン描画に見出しと選択状態が届く',
       allSelect.startsWith('<option value="all"')
       && allSelect.includes('<optgroup label="艦艇（437件）">')
-      && allSelect.includes('<optgroup label="航空機（411件）">')
-      && allSelect.includes('<optgroup label="陸上装備（387件）">')
+      && allSelect.includes('<optgroup label="航空機（414件）">')
+      && allSelect.includes('<optgroup label="陸上装備（390件）">')
       && allSelect.indexOf('value="CV"') < allSelect.indexOf('value="BB"')
       && allSelect.indexOf('value="BB"') < allSelect.indexOf('value="fighter"')
       && allSelect.includes('<option value="BB" selected>戦艦</option>')
@@ -1631,6 +1631,93 @@ try {
         && byKeyAll('etorofu_de').desc.includes('量産型海防艦の先駆け'));
     }
 
+    // 短い解説の読み物調書き直し第1段階（2027-01-01）: 15字未満382件の
+    // うち1935年まで66件と1936〜39年上位34件の計100件を書き直し、
+    // 短い解説は282件まで減った。1935年までの掲載は全件が読み物調で、
+    // 型式コードの括弧表記を入れていない。
+    {
+      const byKeyStage1 = (k) => all.find((e) => e.key === k);
+      check('兵器図鑑: 短い解説書き直し第1段階100件（残りは第4段階で0件）',
+        all.filter((e) => e.desc.length < 15).length === 0
+        && all.filter((e) => (e.year || 9999) <= 1935)
+          .every((e) => e.desc.length >= 15)
+        && byKeyStage1('northampton_ca').desc.includes('条約型重巡')
+        && byKeyStage1('i121_ss').name === '伊121型機雷敷設潜水艦'
+        && byKeyStage1('vestal_ar').name === 'ヴェスタル級工作艦'
+        && byKeyStage1('soryu_cv').desc.includes('正規空母らしい一隻')
+        && byKeyStage1('kate_12').desc.includes('空母攻撃隊の要')
+        && byKeyStage1('uk_bren_lmg').desc.includes('分隊の火力')
+        && !all.some((e) => /\([A-Z][A-Za-z0-9-]*\)/.test(e.desc)));
+    }
+
+    // 短い解説の読み物調書き直し第2段階（2027-01-01）: 1940〜42年の
+    // 106件を書き直し、短い解説は282件から176件へ減った。1942年までの
+    // 掲載は1936〜39年の残り20件を除き読み物調。旧解説が艦名の一部に
+    // 当たる4件（チャージャー級等）で艦名を壊していないことも固定する。
+    {
+      const byKeyStage2 = (k) => all.find((e) => e.key === k);
+      check('兵器図鑑: 短い解説書き直し第2段階106件で残り0件',
+        all.filter((e) => e.desc.length < 15).length === 0
+        && all.filter((e) => e.year >= 1940 && e.year <= 1942)
+          .every((e) => e.desc.length >= 15)
+        && byKeyStage2('charger_cve').name === 'チャージャー級護衛空母'
+        && byKeyStage2('dixie_ad').name === 'ディキシー級駆逐艦母艦'
+        && byKeyStage2('fulton_as').name === 'フルトン級潜水艦母艦'
+        && byKeyStage2('subchaser_pc').name === 'PC級駆潜艇'
+        && byKeyStage2('zuiho_cvl').desc.includes('飛行甲板を載せ')
+        && byKeyStage2('zero_22').desc.includes('航続力を取り戻した')
+        && byKeyStage2('f4f_3a').desc.includes('高空での力の差')
+        && byKeyStage2('lcvp').desc.includes('前扉を倒せば')
+        && byKeyStage2('in_valentine').desc.includes('歩兵に付いて行く'));
+    }
+
+    // 短い解説の読み物調書き直し第3段階（2027-01-01）: 1936〜39年20件と
+    // 1943年60件、1944年以降20件の計100件を書き直し、短い解説は176件から
+    // 76件へ減った。1936〜43年の掲載は全件読み物調。旧解説が艦名の一部に
+    // 当たる艦（LCI歩兵揚陸艇等）で艦名を壊していないことも固定する。
+    {
+      const byKeyStage3 = (k) => all.find((e) => e.key === k);
+      check('兵器図鑑: 短い解説書き直し第3段階100件で残り0件',
+        all.filter((e) => e.desc.length < 15).length === 0
+        && all.filter((e) => e.year >= 1936 && e.year <= 1943)
+          .every((e) => e.desc.length >= 15)
+        && all.filter((e) => e.desc.length < 15)
+          .every((e) => e.year >= 1944)
+        && byKeyStage3('lci_tp').name === 'LCI歩兵揚陸艇'
+        && byKeyStage3('lsd_tp').name === 'アシュランド級ドック型揚陸艦'
+        && byKeyStage3('apa_tp').name === 'ベイフィールド級攻撃輸送艦'
+        && byKeyStage3('aka_tp').name === 'アンドロメダ級攻撃貨物艦'
+        && byKeyStage3('admirable_minesweeper').name === 'アドミラブル級掃海艇'
+        && byKeyStage3('lct_tp').name === 'LCT戦車揚陸艇'
+        && byKeyStage3('matsu_dd').desc.includes('割り切って造られた')
+        && byKeyStage3('zero_52').desc.includes('主翼を切り詰めて')
+        && byKeyStage3('kaiten_ss').desc.includes('帰還を前提としない')
+        && byKeyStage3('su_37mm_aa').desc.includes('ソ連の標準軽高射砲')
+        && !all.some((e) => /\([A-Z][A-Za-z0-9-]*\)/.test(e.desc)));
+    }
+
+    // 短い解説の読み物調書き直し第4段階・最終（2027-01-01）: 残り76件
+    // （1944年以降）を書き直し、短い解説は0件になった。旧解説が艦名の
+    // 一部に当たる艦（LSM中型揚陸艦等）で艦名を壊していないこと、特攻
+    // 兵器の桜花を美化せず事実のみ書いていることも固定する。
+    {
+      const byKeyStage4 = (k) => all.find((e) => e.key === k);
+      check('兵器図鑑: 短い解説書き直し第4段階76件で残り0件・全件読み物調',
+        all.filter((e) => e.desc.length < 15).length === 0
+        && all.every((e) => e.desc.length >= 15)
+        && byKeyStage4('lsm_tp').name === 'LSM中型揚陸艦'
+        && byKeyStage4('victory_tp').name === 'ビクトリー船'
+        && byKeyStage4('mount_mckinley_agc').name === 'マウント・マッキンリー級指揮艦'
+        && byKeyStage4('casa_grande_lsd').name === 'カサ・グランデ級ドック型揚陸艦'
+        && byKeyStage4('in_sherman').name === 'シャーマン中戦車（英印軍）'
+        && byKeyStage4('ohka').desc.includes('帰還を前提としない')
+        && byKeyStage4('zero_52c').desc.includes('最後の粘り')
+        && byKeyStage4('ki100_5').desc.includes('整備の悩みが消えた')
+        && byKeyStage4('ad1').desc.includes('万能攻撃機')
+        && byKeyStage4('type3_chinu').desc.includes('温存された')
+        && !all.some((e) => /\([A-Z][A-Za-z0-9-]*\)/.test(e.desc)));
+    }
+
     // 高雄型重巡（改装前）登録（2026-12-23）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、改装後 takao_ca へ漏れない
     const takaoEarlyEntry = all.find((e) => e.kind === 'ship' && e.key === 'takao_early_ca');
@@ -2614,7 +2701,7 @@ try {
         && p26Html.includes('width="1280" height="720"')
         && p26Html.includes('class="enc-art enc-art-air"')
         && p26Html.includes('alt="P-26ピーシューターのイラスト"')
-        && p26Html.includes('全金属単葉戦闘機の初期型')
+        && p26Html.includes('金属の翼で新しい時代へ踏み出した')
         && manifest.path('air', 'p26', false)
           === `assets/weapon-art/air/p26.svg?v=${manifest.air.p26[2]}`
         && /^[0-9a-f]{8}$/.test(manifest.air.p26[2])

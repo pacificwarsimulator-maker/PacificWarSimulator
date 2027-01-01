@@ -152,7 +152,7 @@
     { id: 'long_1935_01_01', kind: 'long', disabled: false, badge: 'ロングシナリオ（1935〜1948）', title: '1935年1月1日 — 無条約時代前夜・軍備拡張', startYear: 1935, startMonth: 1, startDay: 1, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ワシントン・ロンドン軍縮条約の失効を目前に控えた1935年元日から開始。日本本土・朝鮮・満州の重工業と15物資の資源精製網を運用し、艦艇建造・改装・技術開発・演練を進めます。' },
     { id: 'long_1941_12_07', kind: 'long', disabled: true, badge: 'ロングシナリオ（今後対応予定）', title: '1941年12月7日 — 太平洋戦争開戦（準備中）', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: ['US'], summary: '日米英蘭開戦前夜から開始するシナリオ（準備中）。' },
     { id: 'short_1941_12_07_pearl_harbor', kind: 'short', disabled: false, badge: 'ショートシナリオ（日本側のみ・甲標的21＋航空27ターン・1ターン=5分）', title: '1941年12月7日 — 真珠湾攻撃', startYear: 1941, startMonth: 12, startDay: 7, playableFactions: ['JP'], plannedFactions: [], summary: '日本側のみプレイ可能です。甲標的5隻の湾内侵入（06:00〜）から始まり、日本軍航空部隊（最大9機の中隊単位・2波350機）が真珠湾在泊艦艇（巡洋艦・駆逐艦含む）と基地航空隊（カネオヘ等マップ外含む）を攻撃するショートシナリオ。攻撃本体は約110分で、接近・離脱まで含めると航空全27ターンです。史実では未実施の第3波も条件付きで選べます。中隊ごとに目標・兵装・攻撃時刻を指定し、戦果で大勝利〜敗北を判定します。' },
-    { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: 'ガダルカナル島ヘンダーソン飛行場奪回を巡る72時間の戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
+    { id: 'short_1942_08_24', kind: 'short', disabled: false, badge: 'ショートシナリオ（全72ターン・1ターン=1時間）', title: '1942年8月24日 — 第二次ソロモン海戦', startYear: 1942, startMonth: 8, startDay: 24, playableFactions: ['JP'], plannedFactions: ['US'], summary: '1942年8月24日06:00から8月27日06:00までの72時間（全72ターン・1ターン=1時間）、ガダルカナル島ヘンダーソン飛行場奪回を巡る戦術海戦シナリオ。戦略パートを介さず、ソロモン諸島戦術戦闘マップで直接艦隊・航空隊を指揮します。' }
   ];
 
   const mkFp = (code, name, short, alliance, activeFromYear, baseIndustry, dockyardSlots, researchSlots, [fuel, ammo, food, water, cement], note, extra = {}) => ({
@@ -609,7 +609,7 @@
     // 真珠湾・カントン）から分割し総量を膨らませない。クラスノヤルスクは西方シベリアを
     // 地図内経済圏へ広げる判断とセットのため入れない（判断事項として記録文書に残す）。
     ['saiki', '佐伯（佐伯海軍航空隊・豊後水道）', '佐伯', 'JP', 32.96, 131.90, 'zone_home_islands', 3, 'major_island', 'airfield', 2, 1, false, [15, 15, 10, 10, 10], ['kure'], {}],
-    ['zhangye', '張掖（河西回廊・甘州）', '張掖', 'CN', 38.93, 100.45, 'zone_china_inland', 3, 'major_island', 'airfield', 2, 0, false, [10, 15, 10, 10, 10], [], {}],
+    ['zhangye', '張掖（河西回廊・甘州）', '張掖', 'CN', 38.93, 100.45, 'zone_china_inland', 3, 'major_island', 'airfield', 1, 0, false, [10, 15, 10, 10, 10], [], {}],
     ['nakhon_si_thammarat', 'ナコンシータマラート（シャム南部・シャム湾岸）', 'ナコンシータマラート', 'TH', 8.43, 99.96, 'zone_gulf_of_thailand', 3, 'major_island', 'airfield', 2, 1, false, [10, 10, 10, 10, 10], ['chumphon', 'songkhla'], {}],
     ['cagayan_de_oro', 'カガヤン・デ・オロ（ミンダナオ北岸港）', 'カガヤン・デ・オロ', 'US', 8.48, 124.64, 'zone_philippines', 3, 'major_island', 'airfield', 2, 2, false, [15, 15, 12, 12, 10], ['zamboanga', 'davao'], {}],
     ['shemya', 'シェミヤ島（アリューシャン西部・無人島）', 'シェミヤ島', 'US', 52.72, 174.11, 'zone_aleutians', 3, 'small_island', 'airfield', 3, 1, false, [5, 5, 8, 8, 5], ['attu', 'kiska'], {}],
@@ -924,9 +924,25 @@
     'jakarta|semarang': '標準軌区間は1942〜43年に狭軌へ改軌',
     'semarang|soerabaja': '標準軌区間は1942〜43年に狭軌へ改軌'
   };
+  // 軌間の年代変化（自動切替、2027-01-01実装）: 年月到達で rec.gauge と
+  // 容量係数を切り替える。代表軌間（gauge）は切替後の値で容量もそれ基準。
+  // プレイヤーが先に改軌工事を済ませた場合は工事側の容量調整と二重にしない。
+  // ジャワの標準軌区間狭軌化は隘路側が当初から狭軌のため対象外。
+  const RAIL_GAUGE_ERA_CHANGES = {
+    'hsinking|harbin': { year: 1935, month: 9, from: 'broad', to: 'standard' },
+    'harbin|botanko': { year: 1936, month: 7, from: 'broad', to: 'standard' },
+    'suifenhe|botanko': { year: 1936, month: 7, from: 'broad', to: 'standard' },
+    'harbin|tsitsihar': { year: 1936, month: 9, from: 'broad', to: 'standard' },
+    'hailar|tsitsihar': { year: 1936, month: 9, from: 'broad', to: 'standard' },
+    'manzhouli|hailar': { year: 1936, month: 9, from: 'broad', to: 'standard' },
+    'shijiazhuang|taiyuan': { year: 1939, month: 1, from: 'metre', to: 'standard' },
+    'datong|taiyuan': { year: 1940, month: 1, from: 'metre', to: 'standard' }
+  };
   const STRATEGIC_RAILWAYS = STRATEGIC_RAILWAYS_RAW.map(([from, to, name]) => {
     const mixedGauges = RAIL_MIXED_GAUGES[`${from}|${to}`] || RAIL_MIXED_GAUGES[`${to}|${from}`] || null;
-    const gauge = mixedGauges
+    const gaugeEraChange = RAIL_GAUGE_ERA_CHANGES[`${from}|${to}`] || RAIL_GAUGE_ERA_CHANGES[`${to}|${from}`] || null;
+    const gauge = gaugeEraChange ? gaugeEraChange.to
+      : mixedGauges
       ? mixedGauges.slice().sort((a, b) => RAIL_GAUGE_CAPACITY_MUL[a] - RAIL_GAUGE_CAPACITY_MUL[b])[0] // 隘路側の軌間を代表値にする
       : /同蒲/.test(name) ? 'metre' // 同蒲線は1,000mmメートル軌（762mm説は計画段階の話で、機関車・正太線接続ともメートル軌。2026-12-26是正）
       : /ウスリー線|シベリア鉄道|外満州線|アムール支線|ヴォロチャーエフカ|東清鉄道|東インド鉄道|北西鉄道|ボンベイ・バローダ鉄道|グレート・インディアン|ベンガル・ナーグプル鉄道|インド中部鉄道|マドラス・南方マラータ鉄道|セイロン鉄道|ヴィクトリア鉄道|東海岸鉄道/.test(name) ? 'broad'
@@ -960,6 +976,7 @@
       gauge,
       mixedGauges,
       gaugeHistory: RAIL_GAUGE_HISTORY[`${from}|${to}`] || RAIL_GAUGE_HISTORY[`${to}|${from}`] || null,
+      gaugeEraChange,
       doubleTrack: /東海道|満鉄本線|山陽本線/.test(name),
       via: (/水運/.test(name) ? (RAIL_VIA_WATER[`${from}|${to}`] || RAIL_VIA_WATER[`${to}|${from}`]?.slice().reverse()) : null)
         || RAIL_VIA[`${from}|${to}`] || RAIL_VIA[`${to}|${from}`]?.slice().reverse() || [] };
@@ -1343,11 +1360,14 @@
     let n = 0;
     if (kind === 'aircraft') {
       // 修理中機も納入済みの保有機（生産キューではない）なので includeQueues によらず数える（監査2026-12-27）
-      (st.bases || []).forEach((b) => { if (b && mine(b.owner)) { keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); }); (b.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key)) n += finiteCount(e.count); }); } });
+      (st.bases || []).forEach((b) => { if (!b) return; if (mine(b.owner)) keys.forEach((k) => { n += finiteCount(b.airUnits?.[k]); });
+        // 他所有の修理中機は元の所有者の保有（項目12）
+        (b.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key) && mine(e?.owner || b.owner)) n += finiteCount(e.count); }); });
       (st.fleets || []).forEach((f) => {
-        if (!f || !mine(f.owner)) return;
-        (f.ships || []).forEach((sh) => { if (sh && !sh.sunk) { keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); }); (sh.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key)) n += finiteCount(e.count); }); } }); // 艦上修理中機も保有
-        keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.aircraft?.[k]); });
+        if (!f) return;
+        (f.ships || []).forEach((sh) => { if (sh && !sh.sunk) { if (mine(f.owner)) keys.forEach((k) => { n += finiteCount(sh.airUnits?.[k]); });
+          (sh.airRepairQueue || []).forEach((e) => { if (keys.includes(e?.key) && mine(e?.owner || f.owner)) n += finiteCount(e.count); }); } }); // 艦上修理中機も保有（他所有機は元の所有者へ）
+        if (mine(f.owner)) keys.forEach((k) => { n += finiteCount(f.equipmentCargo?.aircraft?.[k]); });
       });
       // squadrons は {機種キー: 機数} オブジェクト（配列ではない）
       (st.airFlights || []).forEach((fl) => { if (fl && mine(fl.owner)) keys.forEach((k) => { n += finiteCount(fl.squadrons?.[k]) + finiteCount(fl.damagedSquadrons?.[k]); }); }); // 損傷帰還中も保有
@@ -1543,7 +1563,10 @@
       su_bt5: 1940, su_t26: 1941, type89_iro: 1939, type92_tankette: 1938,
       type94_tankette: 1940, type95_hago: 1943, type93_armored_car: 1939,
       // 九〇式野砲（通常型）は機動型の本格配備（1942年）後も移行期間を置いて1943年まで生産。
-      type90_field_gun: 1943
+      type90_field_gun: 1943,
+      // 無印M4は後継M4A3(75)W（1944年〜）へ寄せても生産終了は1945年のまま
+      // （後継猶予で1946年まで延びるのを防ぐ。2027-01-01）。
+      m4_sherman: 1945
     },
     ship: {
       minekaze_dd: 1937, wakatake_dd: 1937, momi_dd: 1937, kamikaze_dd: 1937,
@@ -1620,13 +1643,19 @@
       a2n_90: 'a5m_96', a5m_96: 'zero_11', type91_fighter: 'ki10_95',
       type92_fighter: 'ki10_95', d1a1_94: 'd3a_96', b2m_89: 'kate_11',
       alf_94: 'e7k_95', h4h_91: 'mavis_97', f4b_4: 'f3f', sbu_1: 'sb2u',
-      p2y_1: 'pby_5', i15: 'i16'
+      p2y_1: 'pby_5', i15: 'i16',
+      // P-36の後継は短命なP-40Bではなく量産型P-40Eへ（P-40Bは1941年で
+      // 生産終了し、後継が前任より先に終わる表示になっていた。2027-01-01）。
+      p36: 'p40_e', i16: 'su_yak1', tb3: 'su_il4'
     },
     ground: {
       type89_iro: 'type97_chiha', type92_tankette: 'type94_tankette',
       type94_tankette: 'type97_teke',
       // 九五式野砲は軽量化した並行型で、九〇式の後継は機動型。
-      type90_field_gun: 'type90_motorized_field_gun'
+      type90_field_gun: 'type90_motorized_field_gun',
+      // 無印M4の後継はカリオペ（派生型）ではなく後期主力のM4A3(75)W。
+      // BT-5/T-26の後継はT-34/76（2027-01-01追加）。
+      m4_sherman: 'm4a3_75w', su_bt5: 'su_t34_76', su_t26: 'su_t34_76'
     },
     ship: {
       minekaze_dd: 'fubuki_dd', wakatake_dd: 'fubuki_dd', momi_dd: 'fubuki_dd',
@@ -1636,7 +1665,10 @@
       // 最上型軽巡の重巡化は改装であって後継建造ではないため後継にしない
       // （建造終了1937年は終了年上書きで維持。2026-12-23監査）。
       // 開発系譜だと改装型（伊勢型航空戦艦）が後継に拾われてしまうため明示する。
-      kongo_bb: 'yamato_bb'
+      kongo_bb: 'yamato_bb',
+      // 神州丸は単艦の陸軍特殊船で、開発系譜の一等輸送艦（1944年〜）を
+      // 後継と表示すると建造終了1939年との間に空白が生じる。後継なしを明示する。
+      lsv_shinshumaru: null
     }
   };
   function annotateProductionWindow(catalog, kind, specs, keyField) {
@@ -1664,8 +1696,12 @@
       // ジープに対するダッジWC等）であり後継ではない。同年開始を後継にすると
       // 主力型の生産が開始翌年に切れてしまうため、系譜導出では除外する
       // （1935年クランプ型の明示後継＝若竹型→吹雪型等は明示指定で残す）。
-      let successorKey = spec?.build?.successorKey || SUCCESSOR_OVERRIDES[kind]?.[key] || null;
-      if (!successorKey) {
+      const successorOverride = SUCCESSOR_OVERRIDES[kind];
+      const hasSuccessorOverride = Boolean(successorOverride)
+        && Object.prototype.hasOwnProperty.call(successorOverride, key);
+      let successorKey = spec?.build?.successorKey
+        || (hasSuccessorOverride ? successorOverride[key] : null);
+      if (!successorKey && !hasSuccessorOverride) {
         const candidates = (successorsByKey[key] || [])
           .map((candidateKey) => entryOf(candidateKey, entry.owner))
           .filter((candidate) => candidate && categoryOf(candidate) === categoryOf(entry)
@@ -1783,7 +1819,13 @@
     ['ev_1944_marianas_leyte', 1944, 6, 20, '絶対国防圏攻防戦（マリアナ・レイテ沖海戦）', '日米最後の主力艦隊決戦。伊400型潜特型や新鋭防空火器が投入される総力戦段階。'],
     ['ev_1945_soviet_entry', 1945, 8, 18, 'ソ連対日参戦（満州進攻）', '日ソ中立条約を破棄したソ連が満州・朝鮮・南樺太へ進攻。北方戦線が開かれ、関東軍は崩壊の危機に直面する。'],
     ['ev_1945_endgame', 1945, 5, 15, 'ドイツ降伏・本土決戦および終戦工作段階', '欧州戦線終結により連合軍の全戦力が太平洋へ集中。1948年までの最終戦略判定フェーズへ移行。']
-  ].map(([id, year, month, doctrinePoints, title, desc]) => ({ id, year, month, doctrinePoints, title, desc }));
+  ].map(([id, year, month, doctrinePoints, title, desc]) => ({
+    id, year, month, doctrinePoints, title, desc,
+    // 公知／内部区分（真値漏れ是正第3段階2027-01-01）: 第四艦隊事件の
+    // 損傷詳細は日本内部情報、それ以外は公知の外交・戦局イベント。
+    scope: id === 'ev_1935_4th_fleet' ? 'internal' : 'public',
+    owner: id === 'ev_1935_4th_fleet' ? 'JP' : null
+  }));
 
   const buildInitialResourceCaps = (ind) => ({
     oilField: (ind.oilField || 0) > 0 ? Math.max(2, ind.oilField * 2) : 0,
@@ -2086,9 +2128,12 @@
         else if (['anchorage', 'fairbanks', 'phoenix', 'salt_lake_city', 'sacramento', 'bakersfield', 'las_vegas', 'spokane', 'boise'].includes(id)) { airLv = 2; }
         // 拠点拡充第4段階C 1941年12月: ナコン飛行場整備は日本軍上陸後（1942年）、
         // シェミヤ飛行場は1943年、ベーカー島飛行場は1943年のため潜在値を出さない。
-        // 張掖は西北航空路の小飛行場、カガヤン・デ・オロ（ルンビア）は1941年整備でLv1
-        else if (['nakhon_si_thammarat', 'shemya', 'howland_baker'].includes(id)) { airLv = 0; }
-        else if (['zhangye', 'cagayan_de_oro'].includes(id)) { airLv = 1; }
+        // 張掖は西北航空路（滬新線は蘭州の次が酒泉）・中ソ航空公司（東端は哈密）・
+        // ソ連援蒋回送路（安西経由）のいずれの寄港地でもなく、常設飛行場の証拠が
+        // 無いため1941年もLv0・潜在上限Lv1（2027-01-01歴史考証で是正）。
+        // カガヤン・デ・オロ（ルンビア）は1941年整備でLv1
+        else if (['nakhon_si_thammarat', 'shemya', 'howland_baker', 'zhangye'].includes(id)) { airLv = 0; }
+        else if (id === 'cagayan_de_oro') { airLv = 1; }
       }
 
       const buildInitialGround = () => {
@@ -2391,13 +2436,13 @@
           const pts = [[lat, lon], ...(rw.from === id ? (rw.via || []) : [...(rw.via || [])].reverse()), [d[4], d[5]]];
           nm = Math.round(pts.reduce((acc, pt, i) => (i ? acc + logi.calcNauticalMiles(pts[i - 1][0], pts[i - 1][1], pt[0], pt[1]) : acc), 0));
         }
-        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gauge, mixedGauges: rw.mixedGauges || null, gaugeHistory: rw.gaugeHistory || null, doubleTrack: rw.doubleTrack, kind: rw.kind, nm };
+        return { to: peerId, terrain: rw.kind === 'road' ? 'coastal_track' : 'railway', name: rw.name, openedYear: rw.openedYear || 0, railwayId: rw.id, chokepoint: rw.chokepoint, capacity: rw.capacity, gauge: rw.gaugeEraChange ? rw.gaugeEraChange.from : rw.gauge, mixedGauges: rw.mixedGauges || null, gaugeHistory: rw.gaugeHistory || null, doubleTrack: rw.doubleTrack, kind: rw.kind, nm };
       });
 
       const b = {
         id, name, short, owner, lat, lon, zoneId, tier: tier || 2, terrainSize: terrainSize || 'major_island',
         waterSource: (terrainSize === 'atoll' || ['green_island','peleliu','emirau','kiriwina'].includes(id)) ? 'none' : 'river', isPort, riverPort: ['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','yenangyaung','kalewa','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento','fairbanks'].includes(id), riverClass: RIVER_PORT_CLASS[id] || (['xiangyang','yichang','jiamusi','blagoveshchensk','chongqing','mandalay','heihe','phnom_penh','kalewa','bengbu','yueyang','savannakhet','sacramento','fairbanks'].includes(id) ? 'upper' : null), canLand: isPort && !['xiangyang','yichang','jiamusi','blagoveshchensk','komsomolsk','wuhan','chongqing','nanjing','jiujiang','mandalay','heihe','phnom_penh','kuala_lumpur','clark','hat_yai','yenangyaung','kalewa','hanoi','saigon','pekanbaru','khabarovsk','bengbu','yueyang','savannakhet','sacramento','fairbanks'].includes(id), ...stock, // ペカンバルはシアク川遡航港のため河川港（2026-12-22。海洋艦隊の直接入港・上陸は不可）
-        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel', 'sitka'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1, los_angeles: 4, portland: 2, sitka: 2, cold_bay: 3, sovetskaya_gavan: 2, posyet: 2, iman: 2, borzya: 2, alexandrovsk_sakhalinsky: 2, birobidzhan: 2, ulaanbaatar: 2, lhasa: 1, phoenix: 3, salt_lake_city: 3, anchorage: 3, fairbanks: 3, sacramento: 3, bakersfield: 2, boise: 2, spokane: 3, reno: 2, las_vegas: 2, saiki: 3, zhangye: 2, nakhon_si_thammarat: 2, cagayan_de_oro: 2, shemya: 3, hilo: 2, howland_baker: 2 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0, los_angeles: 5, portland: 3, sitka: 2, cold_bay: 2, sovetskaya_gavan: 3, posyet: 2, iman: 0, borzya: 0, alexandrovsk_sakhalinsky: 3, birobidzhan: 0, ulaanbaatar: 0, lhasa: 0, phoenix: 0, salt_lake_city: 0, anchorage: 2, fairbanks: 1, sacramento: 2, bakersfield: 0, boise: 0, spokane: 0, reno: 0, las_vegas: 0, saiki: 2, zhangye: 0, nakhon_si_thammarat: 2, cagayan_de_oro: 3, shemya: 2, hilo: 3, howland_baker: 1 }[id]; if (cap == null && rawPortLv === 0) return 0; // 内陸拠点に港上限を持たせない（全拠点点検2026-12-25）
+        airType, airbaseLv: airLv, maxAirType: ['ulithi', 'chichijima', 'tulagi', 'kiska', 'ternate', 'santa_isabel', 'sitka'].includes(id) ? 'seaplane' : 'airfield', maxAirbaseLv: (() => { const cap = { adak: 2, kiska: 1, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 2, qui_nhon: 2, ternate: 1, dili: 1, kolombangara: 1, etorofu: 2, amami_oshima: 2, guisui: 2, bengbu: 2, yueyang: 2, lang_son: 2, savannakhet: 2, meiktila: 3, padang: 2, labuan: 2, jesselton: 2, santa_isabel: 1, port_blair: 2, kokoda: 1, los_angeles: 4, portland: 2, sitka: 2, cold_bay: 3, sovetskaya_gavan: 2, posyet: 2, iman: 2, borzya: 2, alexandrovsk_sakhalinsky: 2, birobidzhan: 2, ulaanbaatar: 2, lhasa: 1, phoenix: 3, salt_lake_city: 3, anchorage: 3, fairbanks: 3, sacramento: 3, bakersfield: 2, boise: 2, spokane: 3, reno: 2, las_vegas: 2, saiki: 3, zhangye: 1, nakhon_si_thammarat: 2, cagayan_de_oro: 2, shemya: 3, hilo: 2, howland_baker: 2 }[id]; return cap != null ? Math.max(airLv, cap) : Math.max(airLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), portLv, maxPortLv: (() => { const cap = { adak: 2, kiska: 2, kodiak: 2, thursday_island: 2, manokwari: 2, alice_springs: 0, qui_nhon: 3, ternate: 2, dili: 2, kolombangara: 1, etorofu: 2, amami_oshima: 3, guisui: 0, bengbu: 2, yueyang: 3, lang_son: 0, savannakhet: 2, meiktila: 0, padang: 3, labuan: 2, jesselton: 3, santa_isabel: 1, port_blair: 2, kokoda: 0, los_angeles: 5, portland: 3, sitka: 2, cold_bay: 2, sovetskaya_gavan: 3, posyet: 2, iman: 0, borzya: 0, alexandrovsk_sakhalinsky: 3, birobidzhan: 0, ulaanbaatar: 0, lhasa: 0, phoenix: 0, salt_lake_city: 0, anchorage: 2, fairbanks: 1, sacramento: 2, bakersfield: 0, boise: 0, spokane: 0, reno: 0, las_vegas: 0, saiki: 2, zhangye: 0, nakhon_si_thammarat: 2, cagayan_de_oro: 3, shemya: 2, hilo: 3, howland_baker: 1 }[id]; if (cap == null && rawPortLv === 0) return 0; // 内陸拠点に港上限を持たせない（全拠点点検2026-12-25）
           return cap != null ? Math.max(portLv, cap) : Math.max(portLv, { atoll: 1, small_island: 2, medium_island: 4, major_island: 5 }[terrainSize] || 4); })(), relayHub: id === 'alice_springs', isDockyard: Boolean(dockyard),
         industry, resourceCaps, innateCementProd, discoveredDepositIds: [], industryDamage: {}, industryStatus: {},
         prodPerTurn: baseProd, maxStock, runwayDamage: 0, airUnits: is1935 ? (initAir1935[id] || {}) : undefined,
