@@ -4801,4 +4801,95 @@ try {
     globalThis.SolomonRng.getState() === rngBeforeCE);
 } catch (e) { check('戦果申告と推定誤差の残り回帰', false, e.stack); }
 
+
+console.log('[拠点の個性・地形系試作] 回帰');
+try {
+  const traitIds = Object.keys(api.BASE_TERRAIN_TRAITS || {});
+  const stTrait = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const baseIdsTrait = new Set(stTrait.bases.map((b) => b.id));
+  check('地形個性: 代表18拠点が全て実在し、倍率は小さくプラスとマイナスを持つ',
+    traitIds.length === 18 && traitIds.every((id) => baseIdsTrait.has(id))
+    && traitIds.every((id) => {
+      const t = api.getBaseTerrainTrait({ id, fortLevel: 5 }); // 洞窟系は要塞化後にプラスが出る
+      const vals = [t.defenderMul, t.shellingMul, t.runwayRepairMul, t.fortifyCostMul, t.coastalMul];
+      // 方向込み判定: 守備・復旧・沿岸は1超がプラス、被害・費用は1未満がプラス
+      const plus = t.defenderMul > 1 || t.shellingMul < 1 || t.runwayRepairMul > 1
+        || t.fortifyCostMul < 1 || t.coastalMul > 1;
+      const minus = t.defenderMul < 1 || t.shellingMul > 1 || t.runwayRepairMul < 1
+        || t.fortifyCostMul > 1 || t.coastalMul < 1;
+      return t.hasTrait && t.label && t.text
+        && vals.every((v) => v >= 0.70 && v <= 1.40) && plus && minus;
+    }),
+    JSON.stringify(traitIds));
+  const iwo0 = api.getBaseTerrainTrait({ id: 'iwo_jima', fortLevel: 0 });
+  const iwo5 = api.getBaseTerrainTrait({ id: 'iwo_jima', fortLevel: 5 });
+  const naha0 = api.getBaseTerrainTrait({ id: 'naha', fortLevel: 0 });
+  const naha5 = api.getBaseTerrainTrait({ id: 'naha', fortLevel: 5 });
+  check('地形個性: 硫黄島・那覇は要塞化で洞窟陣地が強くなるが費用は重い',
+    iwo5.defenderMul > iwo0.defenderMul && iwo5.shellingMul < iwo0.shellingMul
+    && naha5.defenderMul > naha0.defenderMul && naha5.shellingMul < naha0.shellingMul
+    && iwo0.fortifyCostMul > 1 && naha0.fortifyCostMul > 1
+    && api.getBaseTerrainTrait({ id: 'tokyo', fortLevel: 5 }).hasTrait === false,
+    JSON.stringify({ iwo0, iwo5, naha0, naha5 }));
+  // 監査是正: 洞窟陣地は要塞化前には効かず、要塞耐久が落ちれば効きも落ちる。
+  // 改竄ID（__proto__等）で個性あり扱いにならない。
+  const peleliu0 = api.getBaseTerrainTrait({ id: 'peleliu', fortLevel: 0 });
+  const peleliu5 = api.getBaseTerrainTrait({ id: 'peleliu', fortLevel: 5 });
+  const iwoWorn = api.getBaseTerrainTrait({ id: 'iwo_jima', fortLevel: 5, fortIntegrity: 20 });
+  check('地形個性監査: 陣地は要塞化で育ち、耐久低下と改竄IDに耐える',
+    iwo0.defenderMul === 1 && iwo0.shellingMul === 1
+    && naha0.defenderMul === 1 && naha0.shellingMul === 1
+    && peleliu5.defenderMul > peleliu0.defenderMul
+    && peleliu5.shellingMul < peleliu0.shellingMul
+    && iwoWorn.defenderMul < iwo5.defenderMul
+    && iwoWorn.shellingMul > iwo5.shellingMul
+    && api.getBaseTerrainTrait({ id: '__proto__', fortLevel: 5 }).hasTrait === false
+    && api.getBaseTerrainTrait({ id: 'constructor', fortLevel: 5 }).hasTrait === false
+    && api.getBaseTerrainTrait({ id: 'iwo_jima', fortLevel: 'x' }).defenderMul === 1,
+    JSON.stringify({ peleliu0, peleliu5, iwoWorn }));
+  // 守備戦力・沿岸防御・滑走路復旧への配線
+  const mkTraitBase = (id) => ({ id, owner: 'JP', ammo: 500, food: 500, fuel: 500,
+    cement: 500, fortLevel: 0, minefields: 0, airType: 'airfield', airbaseLv: 3,
+    runwayDamage: 50, facilities: {}, groundUnits: [{ owner: 'JP', manpower: 5000,
+      orgPct: 100, equipment: {} }] });
+  const groundTrait = globalThis.SolomonGround;
+  const peleliuBase = mkTraitBase('peleliu');
+  const plainBase = mkTraitBase('tokyo');
+  const defPeleliu = groundTrait.calcGroundForceCombatPower(
+    peleliuBase.groundUnits, peleliuBase, true, {}).power;
+  const defPlain = groundTrait.calcGroundForceCombatPower(
+    plainBase.groundUnits, plainBase, true, {}).power;
+  const wakeBase = mkTraitBase('wake');
+  wakeBase.groundUnits = [{ owner: 'JP', manpower: 1000, orgPct: 100, equipment: {} }];
+  const plainCoastal = mkTraitBase('tokyo');
+  plainCoastal.groundUnits = [{ owner: 'JP', manpower: 1000, orgPct: 100, equipment: {} }];
+  check('地形個性: 守備戦力と沿岸防御へ配線される',
+    defPeleliu > defPlain
+    && api.summarizeBaseDefense(wakeBase).coastalDefense
+      > api.summarizeBaseDefense(plainCoastal).coastalDefense,
+    JSON.stringify({ defPeleliu, defPlain,
+      wake: api.summarizeBaseDefense(wakeBase).coastalDefense,
+      plain: api.summarizeBaseDefense(plainCoastal).coastalDefense }));
+  const repairSlow = mkTraitBase('rabaul');
+  const repairFast = mkTraitBase('pearl_harbor');
+  repairSlow.groundUnits = []; repairFast.groundUnits = [];
+  api.processHourlyBaseRepairs([repairSlow, repairFast], 'JP', {});
+  check('地形個性: ラバウルは復旧が遅く真珠湾は速い',
+    repairSlow.runwayDamage > repairFast.runwayDamage,
+    JSON.stringify({ slow: repairSlow.runwayDamage, fast: repairFast.runwayDamage }));
+  // UI・wiki・戦闘経路の配線（ソース確認）
+  const appSrcTrait = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const wikiSrcTrait = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const groundSrcTrait = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const shipsSrcTrait = fs.readFileSync(path.join(root, 'data/ships.js'), 'utf8');
+  const airSrcTrait = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
+  check('地形個性: 詳細表示・要塞化費用・wiki・砲爆撃経路へ配線される',
+    appSrcTrait.includes('terrainTraitHtml')
+    && appSrcTrait.includes('fortifyCostMul')
+    && wikiSrcTrait.includes('base-terrain-personality')
+    && groundSrcTrait.includes('traitShellingMul')
+    && shipsSrcTrait.includes('getBaseTerrainTrait')
+    && airSrcTrait.includes('getBaseTerrainTrait'));
+} catch (e) { check('拠点の個性・地形系試作回帰', false, e.stack); }
+
 };

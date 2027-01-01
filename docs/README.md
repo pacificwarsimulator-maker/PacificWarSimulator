@@ -583,3 +583,6 @@
 - [solomon-landing-failure-penalty-2027-01-01.md](solomon-landing-failure-penalty-2027-01-01.md)
 - [solomon-landing-failure-penalty-audit-2027-01-01.md](solomon-landing-failure-penalty-audit-2027-01-01.md)
 - [push-solomon-landing-failure-penalty-2027-01-01.md](push-solomon-landing-failure-penalty-2027-01-01.md)
+- [base-terrain-personality-prototype-2027-01-01.md](base-terrain-personality-prototype-2027-01-01.md)
+- [base-terrain-personality-audit-2027-01-01.md](base-terrain-personality-audit-2027-01-01.md)
+- [push-base-terrain-personality-2027-01-01.md](push-base-terrain-personality-2027-01-01.md)

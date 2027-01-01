@@ -2805,7 +2805,7 @@ try {
     airSrc3.includes("const coef = isFighterSweep ? 1.15 : (tr.strafeBonus ? 0.65 : 0.35);")
     && airSrc3.includes('clusterActive ? clusterGroundMulFor(flight.owner, attFact) : 1'));
   check('駐機掃射: 撃破率上限0.38・除数2400（第5段階較正）',
-    airSrc3.includes('Math.min(0.38, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400)'));
+    airSrc3.includes('Math.min(0.38, (((totalGroundStrike / Math.min(1, traitShellingMul)) * (isFighterSweep ? 1.45 : 1.0)) / 2400)'));
   check('駐機掃射: 撃破ゼロでも報告行・攻撃側は駐機有無を漏らさず防御側プレイヤーは正確表示',
     airSrc3.includes('駐機被害は確認されず（駐機の有無・被害の有無は未確認）')
     && airSrc3.includes('自軍駐機${destroyedPlanes}機（${destroyedDetail.join')
@@ -2894,7 +2894,7 @@ try {
   const logiSrcDR = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
   const wikiSrcDR = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
   check('損傷修理: 艦砲上限0.38・ターン開始修理・セーブ正規化・占領破棄・wiki明記',
-    shipsSrcDR.includes('Math.min(0.38, (totalBombardPower / 850)')
+    shipsSrcDR.includes('Math.min(0.38, ((totalBombardPower / Math.min(1, traitShellingMul)) / 850)')
     && ecoSrcDR.includes('processAirRepairTurn?.(strategicState.bases, playerSide, nextTurn)')
     && saveSrcDR.includes('normalizeAirRepairQueue?.(b)')
     && logiSrcDR.includes('delete base.airRepairQueue;')
