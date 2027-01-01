@@ -528,7 +528,14 @@
       // 保持（イルクーツクから差し引かない）。集約側イルクーツク占領済みの
       // 旧セーブでは所有追随し、ソ連守備を復活させない。守備・在庫の分割差引は
       // 既存パターンどおり集約側から行う（二重化防止）。
-      ['krasnoyarsk', 'irkutsk', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['krasnoyarsk', 'irkutsk', true],
+      // 拠点追加第1段階（375→382、2027-01-01）: 相殺なし純増のため工業は保持。
+      // 集約側占領済みの旧セーブでは所有追随し守備を復活させない（同盟・中立
+      // 所有時は下の stage1AllyFollow で追随させない）。
+      ['novosibirsk', 'irkutsk', true], ['omsk', 'irkutsk', true],
+      ['kemerovo', 'irkutsk', true], ['magadan', 'okha', true],
+      ['yakutsk', 'irkutsk', true], ['anadyr', 'petropavlovsk', true],
+      ['nome', 'fairbanks', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
       if (!agg || !ref) return;
@@ -550,7 +557,8 @@
           // 再監査2027-01-01: クラスノヤルスクは集約側イルクーツクが同盟・
           // 中立所有のときに追随すると、ソ連所有厳密判定のALSIB・疎開が
           // 永久に成立しなくなる。交戦相手所有の場合だけ追随させる。
-          const krasAllyFollow = newId === 'krasnoyarsk'
+          const krasAllyFollow = ['krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo',
+            'magadan', 'yakutsk', 'anadyr', 'nome'].includes(newId)
             && !global.SolomonHistorical?.isHostilePair?.(freshNew.owner, agg.owner, st)
             && !['JP', 'DE', 'IT', 'MAN'].includes(agg.owner); // 枢軸占領時は外交状態によらず追随
           if (newId !== 'howland_baker' && !krasAllyFollow && agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
@@ -564,6 +572,8 @@
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.round(u.garrisonBaseEst * gScale);
           });
           let deduct = Math.ceil((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
+          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome'].includes(newId);
+          if (stage1New) { const aggInitMen = (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).reduce((a, u) => a + (u.manpower || 0), 0); deduct = Math.min(deduct, Math.max(0, aggInitMen - 100)); } // 集約側を空にしない（監査2027-01-01）
           // 差引は新拠点守備と同国の初期守備のみ（天津の支那駐屯軍のように所有国と守備国が異なる分割にも対応）
           const deductOwners = new Set((freshNew.groundUnits || []).map((u) => u.owner));
           if (!deductOwners.size) deductOwners.add(freshNew.owner);
@@ -593,7 +603,8 @@
             });
           }
           // 集約側が枯渇している場合は不足分だけ補完側の守備を圧縮し純増を防ぐ
-          if (deduct > 0) { let short = Math.ceil(deduct / gScale); (freshNew.groundUnits || []).forEach((u) => { const take = Math.min(short, u.manpower || 0); u.manpower -= take; short -= take; if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take); }); freshNew.groundUnits = (freshNew.groundUnits || []).filter((u) => (u.manpower || 0) > 0); }
+          if (deduct > 0 && !stage1New) { let short = Math.ceil(deduct / gScale);
+            (freshNew.groundUnits || []).forEach((u) => { const take = Math.min(short, u.manpower || 0); u.manpower -= take; short -= take; if (u.establishment) u.establishment = Math.max(u.manpower, u.establishment - take); }); freshNew.groundUnits = (freshNew.groundUnits || []).filter((u) => (u.manpower || 0) > 0); }
           Object.entries(freshNew.airUnits || {}).forEach(([k, v]) => { const want = Math.round(v * sScale), have = agg.airUnits?.[k] || 0, take = Math.min(have, want); if (agg.airUnits?.[k]) agg.airUnits[k] = have - take; if (want > take) freshNew.airUnits[k] = Math.max(0, v - Math.ceil((want - take) / sScale)); });
           SAVE_STOCK_KEYS.forEach((k) => {
             if (typeof agg[k] === 'number' && typeof freshNew[k] === 'number') { const want = Math.round(freshNew[k] * sScale), take = Math.min(agg[k], want); agg[k] -= take; if (want > take) freshNew[k] = Math.max(0, freshNew[k] - Math.ceil((want - take) / sScale)); }
@@ -641,6 +652,7 @@
         progressed = false;
         for (const fb of missingBases) {
           if (fb.id === 'dili') continue; // ディリはクパン追随を正とし、周辺多数派の汎用反転で上書きしない
+          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome'].includes(fb.id)) continue; // 拠点追加第1段階は集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
           if (!pending.has(fb.id)) continue;
           const neighborWeights = new Map(); // 陸路隣接を海路より重く見る（仁川—京城・羅津—清津等）
           (fb.routes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 1)));
@@ -751,6 +763,8 @@
       && ((st.eraYear || 1935) > 1942 || ((st.eraYear || 1935) === 1942 && (st.eraMonth || 1) >= 9))) {
       const kras = st.bases.find((b) => b.id === 'krasnoyarsk');
       if (kras) kras.airbaseLv = Math.max(kras.airbaseLv || 0, 3);
+      const yak = st.bases.find((b) => b.id === 'yakutsk');
+      if (yak) yak.airbaseLv = Math.max(yak.airbaseLv || 0, 2);
     }
     // 仏印分割: 進駐済みセーブでは使用権を新拠点へ継承し、旧ハノイ停泊艦隊は外港ハイフォンへ移す
     {
@@ -1005,6 +1019,22 @@
         });
       });
     }
+    // 生涯上限台帳は0値を保存しない（読込側は欠落を0として種付けし直す。
+    // 拠点追加第1段階の前提単位2027-01-01。旧セーブの0明示形式も従来どおり読める。
+    // 正の値は累計として保持し、元状態は変更しない）
+    let slimLedger;
+    if (strategicState.limitedUnitLedger && typeof strategicState.limitedUnitLedger === 'object'
+      && !Array.isArray(strategicState.limitedUnitLedger)) {
+      slimLedger = {};
+      Object.entries(strategicState.limitedUnitLedger).forEach(([side, table]) => {
+        if (!table || typeof table !== 'object' || Array.isArray(table)) return;
+        const kept = {};
+        Object.entries(table).forEach(([k, v]) => {
+          if (Number.isFinite(v) && Math.floor(v) > 0) kept[k] = Math.min(100000, Math.floor(v)); // 0.5等の小数で保存値0を作らない（監査2027-01-01）
+        });
+        if (Object.keys(kept).length) slimLedger[side] = kept;
+      });
+    }
     const slimBySide = { ...(strategicState.stockpileBySide || {}) };
     delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
     // saveFormatVersion 3: 外交は diplomacyPairs のみ保存し、旧ミラーは保存しない
@@ -1029,7 +1059,8 @@
     if (pendingScrap.length) outState.pendingAirScrap = pendingScrap;
     else delete outState.pendingAirScrap;
     return JSON.stringify({ ...outState, saveFormatVersion: 3, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
-      stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}) });
+      stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}),
+      limitedUnitLedger: slimLedger || {} }); // 異常な台帳全体もそのまま残さない（監査2027-01-01）
   }
 
   function importStrategicSaveData(raw) {

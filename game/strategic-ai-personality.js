@@ -576,7 +576,7 @@
     'lahore', 'delhi', 'soerabaja', 'jakarta', 'makassar', 'ambon',
     'kendari', 'menado', 'davao', 'manila', 'cebu', 'iloilo',
     'taipei', 'takao_tw', 'keijo', 'pyongyang', 'busan', 'wonsan',
-    'vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'ulan_ude', 'blagoveshchensk',
+    'vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo', 'ulan_ude', 'blagoveshchensk',
     'brisbane', 'sydney', 'perth', 'darwin', 'port_moresby', 'lae',
     'rabaul'
   ]);
@@ -598,7 +598,7 @@
   // 本土防衛値が侵攻スコアで死に値になっていた是正。重みは本土より弱い0.7）。
   const AI_TERRITORY_BASE_IDS = {
     UK: new Set(['calcutta', 'bombay', 'madras', 'karachi', 'delhi', 'lahore', 'rangoon', 'singapore', 'kuala_lumpur', 'penang']),
-    SU: new Set(['vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'ulan_ude', 'blagoveshchensk', 'komsomolsk', 'nikolaevsk']),
+    SU: new Set(['vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo', 'magadan', 'yakutsk', 'anadyr', 'ulan_ude', 'blagoveshchensk', 'komsomolsk', 'nikolaevsk']),
     NL: new Set(['jakarta', 'soerabaja', 'semarang', 'makassar', 'ambon', 'kendari', 'menado', 'tarakan', 'balikpapan', 'medan']),
     FR: new Set(['hanoi', 'saigon', 'haiphong', 'phnom_penh', 'vientiane', 'da_nang', 'cam_ranh'])
   };

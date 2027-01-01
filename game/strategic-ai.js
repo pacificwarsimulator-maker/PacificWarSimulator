@@ -3001,7 +3001,7 @@
     const personality = aiPersonality(strategicState, side, { eraYear });
     const maxAxes = isSu ? 3 : 1;
     let launched = 0;
-    const frontOf = (b) => ['chita','ulan_ude','irkutsk','krasnoyarsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye';
+    const frontOf = (b) => ['chita','ulan_ude','irkutsk','krasnoyarsk','novosibirsk','omsk','kemerovo','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye';
     const usedFronts = new Set();
     const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe', 'rajin', 'jixi', 'jiamusi', 'hailar']);
     const borderScore = (b) => (b.landRoutes || []).some((lr) => borderTargets.has(lr.to)) ? 1 : 0;

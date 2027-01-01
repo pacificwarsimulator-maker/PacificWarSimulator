@@ -454,7 +454,7 @@
     Object.keys(intel.powReports).forEach((k) => { if (!ALL().includes(k)) delete intel.powReports[k]; });
   }
   // ===== 特設監視艇の哨戒線と戦略マップ監視哨（2026-12-29） =====
-  // 哨・区画は拠点ではない（375拠点・占領・所有の対象にしない）。
+  // 哨・区画は拠点ではない（382拠点・占領・所有の対象にしない）。
   // 定義（座標・年代条件）と状態（充足・穴・保留通報）を分け、状態だけを
   // セーブへ持つ。表示・要約は自軍・同盟分だけを返し、敵の哨と穴位置は出さない。
   const WATCH_POST_DEFS = [
@@ -1735,7 +1735,8 @@
     intel.networks?.[side]?.[networkKey(target, zoneId)] || null;
   const SU_HOMELAND_IDS = new Set(['vladivostok', 'khabarovsk', 'chita', 'petropavlovsk',
     'ussuriysk', 'blagoveshchensk', 'svobodny', 'ulan_ude', 'irkutsk', 'komsomolsk',
-    'nikolaevsk', 'sovetskaya_gavan', 'posyet', 'iman', 'borzya', 'birobidzhan', 'krasnoyarsk']);
+    'nikolaevsk', 'sovetskaya_gavan', 'posyet', 'iman', 'borzya', 'birobidzhan', 'krasnoyarsk',
+    'novosibirsk', 'omsk', 'kemerovo', 'magadan', 'yakutsk', 'anadyr']);
   function isHardHomeland(base) {
     if (!base || !['JP', 'US', 'AU', 'SU'].includes(base.owner)) return false;
     if (base.owner === 'SU') return SU_HOMELAND_IDS.has(base.id);

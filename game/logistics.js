@@ -1805,7 +1805,9 @@
     fairbanks: null, sacramento: null,
     // クラスノヤルスク（エニセイ川）: 下流はエニセイスク→ドゥジンカ→カラ海だが
     // 下流側に拠点が無いため連鎖なし（null）。河川辺も張らない単独河川港。
-    krasnoyarsk: null
+    krasnoyarsk: null,
+    // 拠点追加第1段階: オビ川・イルティシュ川・レナ川とも下流拠点なしの単独河川港
+    novosibirsk: null, omsk: null, yakutsk: null
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
@@ -1816,10 +1818,11 @@
   // 封鎖側 RIVER_FROZEN_EDGE_IDS と同じ水系の河川港。遡航・艦砲射撃・
   // 停泊維持は止めない（逐次性と同じく揚陸・荷役だけに効かせる）。
   const RIVER_FROZEN_PORT_IDS = new Set(['heihe', 'blagoveshchensk',
-    'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks', 'krasnoyarsk']);
+    'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks', 'krasnoyarsk',
+    'novosibirsk', 'omsk', 'yakutsk']);
   // 結氷月は水系別: アムール・松花江は11〜4月、タナナ川（フェアバンクス）は
   // 航行期が概ね5月中旬〜10月初めのため10〜4月（外輪船ネナナ号の運航期）。
-  const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4] };
+  const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4], yakutsk: [10, 11, 12, 1, 2, 3, 4, 5] }; // レナ川は航行6〜10月級（監査2027-01-01）
   function riverPortFrozen(state, base) {
     if (!base?.riverPort || !RIVER_FROZEN_PORT_IDS.has(base.id)) return false;
     const month = Number(state?.eraMonth);
@@ -1827,8 +1830,8 @@
   }
   const riverFrozenReason = (base) => (base.id === 'fairbanks'
     ? `${base.short}はタナナ川の結氷期（10〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
-    : base.id === 'krasnoyarsk'
-      ? `${base.short}はエニセイ川の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
+    : ['krasnoyarsk', 'novosibirsk', 'omsk', 'yakutsk'].includes(base.id)
+      ? `${base.short}はシベリア河川の結氷期（${base.id === 'yakutsk' ? '10〜5月' : '11〜4月'}）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
       : `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`);
   function riverDownstreamChain(base, baseList) {
     if (!base?.riverPort) return [];
