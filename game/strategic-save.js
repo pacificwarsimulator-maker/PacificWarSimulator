@@ -139,6 +139,33 @@
         if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL'
           || (['dili', 'lhasa', 'kabul'].includes(b.id) && b.owner === 'NEUTRAL')
           || (b.id === 'ulaanbaatar' && b.owner === 'NEUTRAL' && b.accessOwner !== 'SU'))) delete b.accessOwner;
+        // 型異常の残留是正（監査2027-01-01）: null既定項目へ文字列・数値・
+        // オブジェクトが入った改竄セーブでも、後段の任意連鎖に頼らず型を
+        // 揃える。knownByは陣営キー・真偽値へ、兵装転換は正規形へ寄せる
+        // （rearmTurnsLeftの正規値は0/1。巨大値で転換が永久に終わらない
+        // 状態を残さない）。fortIntegrityは欠落=100%・0=枯渇のため、
+        // 非有限は消して欠落扱い、有限値は0〜100へ寄せる。
+        if (b.groundBattle != null && (typeof b.groundBattle !== 'object' || Array.isArray(b.groundBattle))) b.groundBattle = null;
+        if (b.lastOperationReport != null && (typeof b.lastOperationReport !== 'object' || Array.isArray(b.lastOperationReport))) b.lastOperationReport = null;
+        if (!b.knownBy || typeof b.knownBy !== 'object' || Array.isArray(b.knownBy)) b.knownBy = {};
+        else Object.keys(b.knownBy).forEach((k) => {
+          if (!FACTION_SET.has(k)) delete b.knownBy[k];
+          else b.knownBy[k] = b.knownBy[k] === true;
+        });
+        if (b.ordnanceState != null) {
+          if (typeof b.ordnanceState !== 'object' || Array.isArray(b.ordnanceState)) delete b.ordnanceState;
+          else {
+            const r = typeof b.ordnanceState.rearmTurnsLeft === 'string'
+              && b.ordnanceState.rearmTurnsLeft.trim() !== ''
+              ? Number(b.ordnanceState.rearmTurnsLeft) : b.ordnanceState.rearmTurnsLeft;
+            b.ordnanceState.rearmTurnsLeft = Number.isFinite(r)
+              ? Math.min(72, Math.max(0, Math.round(r))) : 0;
+          }
+        }
+        if (b.fortIntegrity != null) {
+          if (Number.isFinite(b.fortIntegrity)) b.fortIntegrity = Math.min(100, Math.max(0, b.fortIntegrity));
+          else delete b.fortIntegrity;
+        }
         const clampNum = (v, lo, hi, dflt = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
         // 河川港の拡張上限は既存仕様で一律Lv3（cap表のmaxPortLvより優先。
         // クラスノヤルスク監査2027-01-01: maxPortLv2のままクランプすると
@@ -158,6 +185,10 @@
         // 滑走路被害・水際制圧の異常値正規化（監査2026-12-29）:
         // 巨大値だと毎時4pt復旧でも事実上永久に使用不能になる。
         b.runwayDamage = clampNum(Number(b.runwayDamage), 0, 100, 0);
+        // 上陸受入・滑走路長の異常値で受入が無制限にならないよう上限を
+        // 掛ける（欠落は旧セーブ再計算に任せるため触らない。2027-01-01）
+        if (b.beachThroughput != null) b.beachThroughput = clampNum(Number(b.beachThroughput), 0, 10000, 0);
+        if (b.runwayLength != null) b.runwayLength = clampNum(Number(b.runwayLength), 0, 10000, 0);
         b.prepSuppressTurns = Math.round(clampNum(Number(b.prepSuppressTurns), 0, 72, 0));
         b.prepSuppressPower = clampNum(Number(b.prepSuppressPower), 0, 200, 0);
         if (!Number.isFinite(b.lastBaseRepairHour)) delete b.lastBaseRepairHour;
@@ -245,7 +276,7 @@
       // 拠点拡充第2段階（311→321）の路線分割引き継ぎ
       'shanhaiguan|tianjin': ['shanhaiguan|tangshan','tangshan|tianjin'],
       'nanchang|wuhan': ['nanchang|jiujiang','jiujiang|wuhan'], 'nanjing|wuhan': ['jiujiang|nanjing','jiujiang|wuhan'],
-      'urumqi|lanzhou': ['urumqi|yumen','yumen|zhangye','zhangye|lanzhou'],
+      'urumqi|lanzhou': ['urumqi|hami','hami|yumen','yumen|zhangye','zhangye|lanzhou'], 'urumqi|yumen': ['urumqi|hami','hami|yumen'], // 第1候補群で哈密分割（2027-01-01）
       'xian|chongqing': ['xian|baoji','baoji|hanzhong','hanzhong|chongqing'], 'baoji|chengdu': ['baoji|hanzhong','hanzhong|chengdu'],
       // 拠点拡充第4段階A（331→345）の路線分割引き継ぎ
       'datong|baotou': ['datong|guisui','guisui|baotou'],
@@ -268,7 +299,11 @@
       // 拠点追加第2段階（382→392）の路線分割引き継ぎ
       'calcutta|delhi': ['calcutta|patna','patna|delhi'],
       'adelaide|perth': ['adelaide|kalgoorlie','kalgoorlie|perth'],
-      'perth|port_hedland': ['perth|geraldton','geraldton|port_hedland'] };
+      'perth|port_hedland': ['perth|geraldton','geraldton|port_hedland'],
+      // 第1候補群8件（401→409）の路線分割引き継ぎ
+      'calcutta|madras': ['calcutta|visakhapatnam','visakhapatnam|madras'],
+      'denver|el_paso': ['denver|albuquerque','albuquerque|el_paso'],
+      'kuching|miri': ['sibu|miri'] };
     if (!st.historical || typeof st.historical !== 'object') st.historical = {};
     if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
     Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
@@ -586,7 +621,13 @@
       ['hamamatsu', 'nagoya', true], ['matsuyama', 'takamatsu', true],
       ['miyazaki', 'kagoshima', true], ['kushiro', 'muroran', true],
       ['obihiro', 'sapporo', true], ['wakkanai', 'toyohara', true],
-      ['rumoi', 'sapporo', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['rumoi', 'sapporo', true],
+      // 第1候補群8件（401→409、2027-01-01）: 工業ゼロ純増のため保持。集約側占領時は
+      // 所有追随、同盟・中立所有時は非追随（下のリスト）、多数派無血反転の対象外
+      ['hami', 'urumqi', true], ['kashgar', 'urumqi', true],
+      ['tongliao', 'siping', true], ['gangneung', 'keijo', true],
+      ['sibu', 'kuching', true], ['visakhapatnam', 'madras', true],
+      ['mount_isa', 'townsville', true], ['albuquerque', 'el_paso', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const ref = freshMap.get(aggId);
       // 連鎖補完: 集約側も欠落している場合は補完予定のfresh拠点が集約側になる
@@ -615,7 +656,7 @@
           const krasAllyFollow = ['krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo',
             'magadan', 'yakutsk', 'anadyr', 'nome', 'barnaul', 'karaganda',
             'alma_ata', 'tashkent', 'tahiti', 'kalgoorlie', 'geraldton',
-            'patna', 'christmas_island', 'kabul', 'denver', 'el_paso', 'hamamatsu', 'matsuyama', 'miyazaki', 'kushiro', 'obihiro', 'wakkanai', 'rumoi'].includes(newId)
+            'patna', 'christmas_island', 'kabul', 'denver', 'el_paso', 'hamamatsu', 'matsuyama', 'miyazaki', 'kushiro', 'obihiro', 'wakkanai', 'rumoi', 'hami','kashgar','tongliao','gangneung','sibu','visakhapatnam','mount_isa','albuquerque'].includes(newId)
             && !global.SolomonHistorical?.isHostilePair?.(freshNew.owner, agg.owner, st)
             && !['JP', 'DE', 'IT', 'MAN'].includes(agg.owner); // 枢軸占領時は外交状態によらず追随
           if (!['howland_baker', 'tahiti', 'christmas_island', 'kabul'].includes(newId) && !krasAllyFollow && agg.owner !== freshOwnerById.get(aggId) && agg.owner !== freshNew.owner) { // タヒチ・クリスマス島は遠方、カブールは守備あり中立首都のため集約側占領で無血追随させない（拠点追加第2段階。連鎖補完では集約側の初期所有者と比較する）
@@ -629,7 +670,7 @@
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.round(u.garrisonBaseEst * gScale);
           });
           let deduct = Math.ceil((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
-          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso','hamamatsu','matsuyama','miyazaki','kushiro','obihiro','wakkanai','rumoi'].includes(newId); // 拠点追加第1・第2段階とデンバー／エルパソ・日本本土7件は集約側最低守備を残し補完側を圧縮しない
+          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso','hamamatsu','matsuyama','miyazaki','kushiro','obihiro','wakkanai','rumoi','hami','kashgar','tongliao','gangneung','sibu','visakhapatnam','mount_isa','albuquerque'].includes(newId); // 拠点追加第1・第2段階とデンバー／エルパソ・日本本土7件は集約側最低守備を残し補完側を圧縮しない
           if (stage1New) { const aggInitMen = (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).reduce((a, u) => a + (u.manpower || 0), 0); deduct = Math.min(deduct, Math.max(0, aggInitMen - 100)); } // 集約側を空にしない（監査2027-01-01）
           // 差引は新拠点守備と同国の初期守備のみ（天津の支那駐屯軍のように所有国と守備国が異なる分割にも対応）
           const deductOwners = new Set((freshNew.groundUnits || []).map((u) => u.owner));
@@ -709,7 +750,7 @@
         progressed = false;
         for (const fb of missingBases) {
           if (fb.id === 'dili') continue; // ディリはクパン追随を正とし、周辺多数派の汎用反転で上書きしない
-          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso','hamamatsu','matsuyama','miyazaki','kushiro','obihiro','wakkanai','rumoi'].includes(fb.id)) continue; // 拠点追加第1・第2段階とデンバー／エルパソ・日本本土7件は集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
+          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso','hamamatsu','matsuyama','miyazaki','kushiro','obihiro','wakkanai','rumoi','hami','kashgar','tongliao','gangneung','sibu','visakhapatnam','mount_isa','albuquerque'].includes(fb.id)) continue; // 拠点追加第1・第2段階とデンバー／エルパソ・日本本土7件は集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
           if (!pending.has(fb.id)) continue;
           const neighborWeights = new Map(); // 陸路隣接を海路より重く見る（仁川—京城・羅津—清津等）
           (fb.routes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 1)));
@@ -990,6 +1031,60 @@
     'innateCementProd', 'prodPerTurn', 'name', 'short', 'fuel', 'population'
   ]);
 
+  // 拠点の既定値省略（2027-01-01、拠点追加の前提でセーブ余裕を作る）:
+  // 書き出しで既定値と一致する項目だけを落とし、読込で補完する。欠落と
+  // 既定値が同義でない項目（在庫・工業の古代セーブ種付け、portLv等の
+  // 初期Lv復帰、beachThroughput/runwayLengthの再計算、securityの都市別
+  // 既定）があるため、省略形式マーカー baseDefaultsOmitted のある
+  // セーブだけ補完し、マーカーの無い旧セーブは従来移行をそのまま通す。
+  // fortIntegrity（欠落=100%・0=枯渇）やターン刻印類は同義でないため
+  // 対象外。形式はv3のまま追加マーカーで表す。
+  const BASE_SAVE_DEFAULTS = {
+    portLv: 0, airbaseLv: 0, runwayLength: 0, beachThroughput: 0, runwayDamage: 0,
+    fortLevel: 0, minefields: 0, prepSuppressTurns: 0, prepSuppressPower: 0,
+    occupationResistance: 0, operationResolvedTurn: 0, operationExecutedTurn: 0,
+    security: 70, allyBurdenFactor: 1, isDockyard: false,
+    groundBattle: null, lastOperationReport: null, accessOwner: null,
+    industry: {}, airUnits: {}, equipmentStock: {}, facilities: {}, knownBy: {},
+    groundUnits: [], airRepairQueue: []
+  };
+  SAVE_STOCK_KEYS.forEach((k) => { BASE_SAVE_DEFAULTS[k] = 0; });
+  const isBaseSaveDefault = (v, def) => {
+    if (Array.isArray(def)) return Array.isArray(v) && !v.length;
+    if (def && typeof def === 'object') {
+      return Boolean(v) && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length;
+    }
+    return v === def;
+  };
+  // 省略形式セーブの拠点欠落・型異常を既定値へ寄せる（移行・種付けより前。
+  // 数値文字列は数値化し、非有限・型違いは既定値にして初期定義からの
+  // 復活や暴走を防ぐ。範囲クランプは後段の既存正規化に任せる）
+  function fillBaseSaveDefaults(b) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return;
+    Object.entries(BASE_SAVE_DEFAULTS).forEach(([k, def]) => {
+      const v = b[k];
+      if (v === undefined) { b[k] = Array.isArray(def) ? [] : (def && typeof def === 'object' ? {} : def); return; }
+      if (typeof def === 'number') {
+        const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+        b[k] = Number.isFinite(n) ? n : def;
+      } else if (typeof def === 'boolean') {
+        if (typeof v !== 'boolean') b[k] = def;
+      } else if (Array.isArray(def)) {
+        if (!Array.isArray(v)) b[k] = [];
+      } else if (def && typeof def === 'object') {
+        if (!v || typeof v !== 'object' || Array.isArray(v)) b[k] = {};
+      }
+      // null既定（groundBattle等）は値があればそのまま後段の検証に任せる
+    });
+    // 入れ子の既定省略分: rearmTurnsLeft欠落は <=0 / ===0 判定が偽になる
+    // ため0へ戻す（型異常も0。兵装転換中でない状態として扱う）
+    if (b.ordnanceState && typeof b.ordnanceState === 'object' && !Array.isArray(b.ordnanceState)) {
+      const r = b.ordnanceState.rearmTurnsLeft;
+      const n = typeof r === 'string' && r.trim() !== '' ? Number(r) : r;
+      b.ordnanceState.rearmTurnsLeft = Number.isFinite(n) ? n : 0;
+    }
+  }
+
   function exportStrategicSaveData(strategicState) {
     if (!strategicState) return '{}';
     // 未確認intel（拠点・艦隊とも全体の約半分）は保存せず、読込時に再生成する（localStorage上限対策）
@@ -1030,6 +1125,24 @@
           }
         });
         return unitOut;
+      });
+      // 入れ子の0項目も保存しない（industryの0省略と同方式。元状態は
+      // 変更しないよう複製してから落とす）
+      ['airUnits', 'equipmentStock'].forEach((k) => {
+        if (out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+          out[k] = { ...out[k] };
+          Object.keys(out[k]).forEach((kk) => { if (!out[k][kk]) delete out[k][kk]; });
+        }
+      });
+      if (out.ordnanceState && typeof out.ordnanceState === 'object' && !Array.isArray(out.ordnanceState)
+        && out.ordnanceState.rearmTurnsLeft === 0) {
+        out.ordnanceState = { ...out.ordnanceState };
+        delete out.ordnanceState.rearmTurnsLeft;
+      }
+      // 既定値と一致する拠点項目は保存しない（読込時にマーカーを見て
+      // 補完する。2027-01-01）
+      Object.entries(BASE_SAVE_DEFAULTS).forEach(([k, def]) => {
+        if (k in out && isBaseSaveDefault(out[k], def)) delete out[k];
       });
       return out;
     });
@@ -1096,6 +1209,64 @@
     delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
     // saveFormatVersion 3: 外交は diplomacyPairs のみ保存し、旧ミラーは保存しない
     const outState = { ...strategicState };
+    // 鉄道レコードの既定省略（監査2027-01-01）: 読込時に ensureRailways が
+    // 全367区間分を生成するため、無損傷で定義どおりのレコードまで保存すると
+    // 読込→再保存で約39,500文字増え、409拠点では再々保存が760,000文字
+    // ガードを超えた（761,577文字）。既定と一致するレコードだけ落とし、
+    // 損傷・改軌・複線化・容量上書き等のあるレコードは残す。読込側は
+    // 欠落を定義から再生成する（旧ビルドでも同じ再生成が走るため互換）。
+    // 元状態は変更しない（historicalとrailwaysを複製してから落とす）。
+    if (strategicState.historical?.railways
+      && typeof strategicState.historical.railways === 'object'
+      && !Array.isArray(strategicState.historical.railways)) {
+      const railDefs = Array.isArray(strategicState.historical.customRailways)
+        ? (global.SolomonHistorical?.allRailwayDefs?.(strategicState) || [])
+        : (world?.STRATEGIC_RAILWAYS || []);
+      const gaugeMul = { broad: 1, standard: 0.9, metre: 0.65, narrow: 0.7, light: 0.45 };
+      const ym = (strategicState.eraYear || 1935) * 12 + (strategicState.eraMonth || 1);
+      const slimRailways = { ...strategicState.historical.railways };
+      railDefs.forEach((rw) => {
+        const rec = slimRailways[rw.id];
+        if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return;
+        const exp = { condition: 100, capacityMul: 1, doubleTrack: Boolean(rw.doubleTrack),
+          gauge: rw.gauge || 'standard', kind: rw.kind || 'railway', gaugeEraState: undefined };
+        const ge = rw.gaugeEraChange;
+        if (ge && exp.kind === 'railway' && ym < ge.year * 12 + ge.month) {
+          exp.gauge = ge.from;
+          exp.capacityMul = (gaugeMul[ge.from] || 0.9) / (gaugeMul[ge.to] || 0.9);
+          exp.gaugeEraState = 'before';
+        }
+        const isDefault = Object.keys(rec).every((k) => ['condition', 'capacityMul',
+          'doubleTrack', 'gauge', 'kind', 'gaugeEraState', 'damagePct', 'destroyed'].includes(k))
+          && (rec.condition === undefined || rec.condition === 100)
+          && (rec.capacityMul === undefined || Math.abs(rec.capacityMul - exp.capacityMul) < 1e-9)
+          && (rec.doubleTrack === undefined || rec.doubleTrack === exp.doubleTrack)
+          && (rec.gauge === undefined || rec.gauge === exp.gauge)
+          && (rec.kind === undefined || rec.kind === exp.kind)
+          && (rec.gaugeEraState === undefined || rec.gaugeEraState === exp.gaugeEraState
+            || (ge && ym >= ge.year * 12 + ge.month && rec.gaugeEraState === 'after'))
+          && !(rec.damagePct > 0) && rec.destroyed !== true;
+        if (isDefault) delete slimRailways[rw.id];
+      });
+      outState.historical = { ...strategicState.historical, railways: slimRailways };
+    }
+    // 輸出枠在庫のnull項目省略（監査2027-01-01）: 読込時の ensureTradePools が
+    // lastImportFactor/lastExportFactor のnullを補い、再保存のたびに増殖して
+    // いた（2巡目+2,304文字）。nullは欠落と同義（読手は有限値判定のみ）な
+    // ため落とす。元状態は変更しない。
+    if (strategicState.tradePools && typeof strategicState.tradePools === 'object'
+      && !Array.isArray(strategicState.tradePools)) {
+      const slimPools = {};
+      Object.entries(strategicState.tradePools).forEach(([side, pools]) => {
+        if (!pools || typeof pools !== 'object' || Array.isArray(pools)) { slimPools[side] = pools; return; }
+        slimPools[side] = {};
+        Object.entries(pools).forEach(([k, pool]) => {
+          if (!pool || typeof pool !== 'object' || Array.isArray(pool)) { slimPools[side][k] = pool; return; }
+          slimPools[side][k] = Object.fromEntries(Object.entries(pool).filter(([, v]) => v !== null));
+        });
+      });
+      outState.tradePools = slimPools;
+    }
     // 作戦報告は保存時にも無害化し、敵艦名・正確値をセーブへ残さない（第2段階）
     if (global.SolomonLogistics?.sanitizeBattleReports) {
       outState.battleReports = global.SolomonLogistics.sanitizeBattleReports(
@@ -1115,8 +1286,12 @@
     const pendingScrap = global.SolomonLogistics?.exportPendingAirScrap?.() || [];
     if (pendingScrap.length) outState.pendingAirScrap = pendingScrap;
     else delete outState.pendingAirScrap;
+    delete outState.baseDefaultsOmitted; // 下で明示する（読込済み状態の持ち越しと二重にしない）
     return JSON.stringify({ ...outState, saveFormatVersion: 3, savedAt: new Date().toISOString(), bases: slimBases, fleets: slimFleets,
       stockpileBySide: slimBySide, ...(slimCatalog ? { intelCatalog: slimCatalog } : {}),
+      // 拠点既定値省略のマーカー（読込側はこれを見て欠落を補完する。
+      // マーカーの無い旧セーブは従来移行のまま。2027-01-01）
+      baseDefaultsOmitted: 1,
       limitedUnitLedger: slimLedger || {} }); // 異常な台帳全体もそのまま残さない（監査2027-01-01）
   }
 
@@ -1137,6 +1312,13 @@
     if (Number.isFinite(parsed.saveFormatVersion) && parsed.saveFormatVersion > 3) {
       parsed.saveLoadWarning = `セーブ形式 v${parsed.saveFormatVersion} は現行 v3 より新しいため、一部データが正しく読み込めない可能性があります。`;
       console.warn(parsed.saveLoadWarning);
+    }
+    // 拠点既定値省略形式（2027-01-01）: マーカーのあるセーブだけ、移行・
+    // 種付けより前に欠落項目を既定値で補完する。マーカーの無い旧セーブは
+    // 欠落を従来どおり古代移行（初期定義からの種付け等）で解釈する。
+    if (parsed.baseDefaultsOmitted) {
+      parsed.bases.forEach(fillBaseSaveDefaults);
+      delete parsed.baseDefaultsOmitted;
     }
     // 廃止艦級（長鯨→迅鯨型等）の旧セーブ移行。区画再生成・台帳種付けより前に通す
     global.SolomonLogistics?.migrateRemovedShipClasses?.(parsed);

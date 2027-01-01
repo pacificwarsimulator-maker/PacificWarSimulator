@@ -2149,7 +2149,7 @@
     // 拠点追加第1段階: オビ川・イルティシュ川・レナ川とも下流拠点なしの単独河川港
     novosibirsk: null, omsk: null, yakutsk: null,
     // 拠点追加第2段階: バルナウルはオビ川下流ノボシビルスク、パトナはガンジス川下流カルカッタ
-    barnaul: 'novosibirsk', patna: 'calcutta'
+    barnaul: 'novosibirsk', patna: 'calcutta', sibu: null // シブはラジャン川河口が下流端（第1候補群2027-01-01）
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);

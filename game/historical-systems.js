@@ -1233,7 +1233,7 @@ const BALLOON_BOMB = {
   // 被害物資（到達して火災・施設被害を起こすごく一部の合計）
   damageStock: { cement: 15, food: 12, ammo: 8 }, // 迎撃コスト合計の約1/10に留める
   runwayDamage: 6, // 数回に一度、滑走路へ小損傷（wave%3で決定的）
-  targetBaseIds: ['seattle', 'portland', 'san_francisco', 'sacramento', 'los_angeles', 'san_diego', 'spokane', 'boise', 'reno', 'las_vegas', 'phoenix', 'salt_lake_city', 'bakersfield', 'denver', 'el_paso'] // 風船爆弾は内陸深くまで到達した（テキサス・ミシガン等）ため内陸拠点も迎撃・被害対象（2027-01-01）
+  targetBaseIds: ['seattle', 'portland', 'san_francisco', 'sacramento', 'los_angeles', 'san_diego', 'spokane', 'boise', 'reno', 'las_vegas', 'phoenix', 'salt_lake_city', 'bakersfield', 'denver', 'el_paso', 'albuquerque'] // 風船爆弾は内陸深くまで到達した（テキサス・ミシガン等）ため内陸拠点も迎撃・被害対象（2027-01-01）
 };
 function balloonBombStatus(state) {
   const h = ensureHistoricalSystems(state);
@@ -3337,6 +3337,7 @@ hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0,novosibirsk:1.0,omsk:1.0,kemerovo:1.0,magadan:0.8,yakutsk:0.8,anadyr:0.6,nome:0.6, // 後方・辺境拠点（拠点追加第1段階2027-01-01）
 barnaul:1.0,karaganda:1.0,alma_ata:1.0,tashkent:1.0,tahiti:0.8,kalgoorlie:0.8,geraldton:0.9,patna:1.0,christmas_island:0.6,kabul:1.0, // 拠点追加第2段階
 denver:0.95,el_paso:1.0, // デンバー・エルパソ追加2027-01-01（内陸後方・国境駐屯地）
+hami:1.0,kashgar:1.0,tongliao:1.0,gangneung:1.0,sibu:1.2,visakhapatnam:1.1,mount_isa:0.8,albuquerque:0.95, // 第1候補群8件2027-01-01
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
@@ -3843,7 +3844,7 @@ const shipScore=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(
 const ships=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk).length,0);
 const aircraft=countAircraft(state,side);
 // 損傷・修理中機は健全機と同点にせず半分評価（項目4。初期は修理キュー0件で
-// NORMAL652/EASY671（日本本土7件追加後）。保有・搭乗員照合の countAircraft 自体は変えない）
+// NORMAL654/EASY672（第1候補群8件追加後）。保有・搭乗員照合の countAircraft 自体は変えない）
 let repairingAircraft=0;
 const repairCountOf=(e)=>{const n=Math.floor(Number(e?.count));return Number.isFinite(n)?Math.min(2000,Math.max(0,n)):0;};
 // 帰還待ちは修理完了済みのため半分評価にしない。同盟艦上の他所有機も
