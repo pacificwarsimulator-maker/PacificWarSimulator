@@ -2518,4 +2518,193 @@ try {
   }
 } catch (e) { check('判断7・13回帰(extra)', false, e.stack); }
 
+
+// 風船爆弾（2027-01-01）: 技術解禁・任意放球・迎撃コスト・真値漏れ防止・AI発動・図鑑掲載
+try {
+  const hist = globalThis.SolomonHistorical;
+  const tech = globalThis.SolomonTechTree;
+  const node = tech.TECH_TREE_DEFS.JP.find((n) => n.key === 'jp_sci_balloon_bomb');
+  const mkBalloonState = (playerSide = 'JP') => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', playerSide);
+    st.eraYear = 1944; st.eraMonth = 11; st.currentTurn = 1200;
+    hist.ensureHistoricalSystems(st);
+    hist.setPair(st, 'JP', 'US', { alignment: 'hostile', war: true });
+    st.factions.JP.unlockedTechs = [...new Set([...(st.factions.JP.unlockedTechs || []),
+      'jp_sci_base_eng', 'jp_sci_balloon_bomb'])];
+    tech.recalculateFactionModifiers(st.factions.JP, 'JP', 1944);
+    const tokyo = st.bases.find((b) => b.id === 'tokyo');
+    tokyo.ammo = 500; tokyo.cement = 500;
+    hist.BALLOON_BOMB.targetBaseIds.forEach((id) => {
+      const b = st.bases.find((x) => x.id === id);
+      if (b) { b.owner = 'US'; b.avgas = 2000; b.ammo = 2000; b.cement = 2000; b.food = 2000; }
+    });
+    return st;
+  };
+  const stB = mkBalloonState('JP');
+  const before = hist.BALLOON_BOMB.targetBaseIds.reduce((a, id) => {
+    const b = stB.bases.find((x) => x.id === id);
+    return a + (b.avgas || 0) + (b.ammo || 0);
+  }, 0);
+  const logsB = [];
+  const rB = hist.launchBalloonBombs(stB, logsB);
+  const after = hist.BALLOON_BOMB.targetBaseIds.reduce((a, id) => {
+    const b = stB.bases.find((x) => x.id === id);
+    return a + (b.avgas || 0) + (b.ammo || 0);
+  }, 0);
+  const dmgTotal = Object.values(rB.damage || {}).reduce((a, v) => a + v, 0);
+  check('風船爆弾: 1944年技術で解禁し茨城から放球、迎撃コストが被害より大きい',
+    node?.minYear === 1944 && node.effect.balloonBomb === true
+    && stB.factions.JP.techBonuses.balloonBomb === true
+    && rB.ok && rB.launched === 1500 && rB.arrived > 80 && rB.arrived < 160
+    && rB.intercepted > 0 && rB.effective < rB.arrived
+    && rB.interceptAvgas + rB.interceptAmmo > dmgTotal * 3
+    && before - after >= rB.interceptAvgas + rB.interceptAmmo
+    && stB.bases.find((b) => b.id === 'tokyo').ammo === 470,
+    `arrived=${rB.arrived} intercept=${rB.interceptAvgas}+${rB.interceptAmmo} dmg=${dmgTotal}`);
+  check('風船爆弾: 日本側ログに到達数・被害の真値が出ず、間隔内は再放球できない',
+    logsB.length === 1 && logsB[0].includes('茨城県大津')
+    && logsB[0].includes('確認できていません')
+    && !logsB[0].includes(String(rB.arrived))
+    && !hist.balloonBombStatus(stB).ok
+    && hist.launchBalloonBombs(stB, []).ok === false);
+  // 前提不足（技術なし・1944年10月・非交戦）では発動できない
+  const stNoTech = mkBalloonState('JP');
+  stNoTech.factions.JP.unlockedTechs = stNoTech.factions.JP.unlockedTechs
+    .filter((k) => k !== 'jp_sci_balloon_bomb');
+  tech.recalculateFactionModifiers(stNoTech.factions.JP, 'JP', 1944);
+  const stEarly = mkBalloonState('JP'); stEarly.eraMonth = 10;
+  const stPeace = mkBalloonState('JP');
+  hist.setPair(stPeace, 'JP', 'US', { alignment: 'neutral', war: false });
+  check('風船爆弾: 技術なし・1944年10月・非交戦では放球できない',
+    !hist.balloonBombStatus(stNoTech).ok
+    && !hist.balloonBombStatus(stEarly).ok
+    && !hist.balloonBombStatus(stPeace).ok);
+  // 米側プレイヤーには自軍の迎撃・被害が正確に出る
+  const stUs = mkBalloonState('US');
+  const logsUs = [];
+  const rUs = hist.launchBalloonBombs(stUs, logsUs);
+  check('風船爆弾: 米側プレイヤーには迎撃消費と被害が表示される',
+    rUs.ok && logsUs.length === 1 && logsUs[0].includes('迎撃')
+    && logsUs[0].includes(String(rUs.interceptAvgas)));
+  // AI日本側はターン処理で自動放球し、プレイヤー日本側では自動放球しない
+  const stAi = mkBalloonState('US');
+  hist.processHistoricalSystems(stAi, { year: 1944, month: 11 }, []);
+  const stPlayer = mkBalloonState('JP');
+  hist.processHistoricalSystems(stPlayer, { year: 1944, month: 11 }, []);
+  check('風船爆弾: AI日本側は自動放球しプレイヤー日本側は任意発動に委ねる',
+    stAi.historical.balloonBomb.launches === 1
+    && stPlayer.historical.balloonBomb.launches === 0);
+  // 図鑑掲載（生産不可）と画面入口・wiki
+  const enc = globalThis.SolomonWeaponEncyclopedia;
+  const entry = enc.collectEntries().find((e) => e.key === 'jp_balloon_bomb');
+  const detail = entry ? enc.detailHtml(entry) : '';
+  const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const wikiSrc2 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  check('風船爆弾: 図鑑に特殊兵器として載り生産できず、放球入口とwikiがある',
+    entry?.kind === 'ground' && entry.categoryLabel === '特殊兵器'
+    && entry.year === 1944 && entry.episode.includes('茨城県大津')
+    && detail.includes('新規建造・生産はできません')
+    && !globalThis.SolomonGround.GROUND_WEAPON_TYPES.jp_balloon_bomb.build
+    && modalSrc.includes('data-balloon-launch')
+    && wikiSrc2.includes("'balloon-bomb'"));
+  // 監査2027-01-01: 撃墜率は史実水準（総計約20個/到達約1,000個）、
+  // 放球は偏西風期（11月〜4月）のみ、迎撃コストは被害の約10倍
+  const stSummer = mkBalloonState('JP'); stSummer.eraYear = 1945; stSummer.eraMonth = 7;
+  const stSpring = mkBalloonState('JP'); stSpring.eraYear = 1945; stSpring.eraMonth = 4;
+  check('風船爆弾: 撃墜は到達の数%で迎撃コストが被害の約10倍、夏季は放球不可',
+    hist.BALLOON_BOMB.interceptRate <= 0.03 && rB.intercepted <= Math.ceil(rB.arrived * 0.03)
+    && rB.interceptAvgas + rB.interceptAmmo >= dmgTotal * 7
+    && !hist.balloonBombStatus(stSummer).ok && hist.balloonBombStatus(stSpring).ok,
+    `intercepted=${rB.intercepted}/${rB.arrived} cost=${rB.interceptAvgas + rB.interceptAmmo} dmg=${dmgTotal}`);
+  // 滑走路小損傷は同じ拠点に固定されず回ごとに移る
+  const rwIds = [2, 5].map((w) => {
+    const stRw = mkBalloonState('JP');
+    stRw.historical.balloonBomb = { lastTurn: 1100, launches: w, totalLaunched: w * 1500 };
+    return hist.launchBalloonBombs(stRw, []).runwayHitBaseId;
+  });
+  check('風船爆弾: 滑走路小損傷の対象が回ごとに移り、図鑑にユニット諸元を出さない',
+    rwIds[0] && rwIds[1] && rwIds[0] !== rwIds[1]
+    && entry.episode.includes('福島県勿来') && entry.episode.includes('ブライ')
+    && entry.episode.includes('ハンフォード') && entry.episode.includes('対人爆弾')
+    && !detail.includes('対歩兵・陣地攻撃') && !detail.includes('移動倍率'),
+    `runway=${rwIds.join(',')}`);
+  // コード経路監査2027-01-01: 枯れた拠点の負担再配分・記録の整合・
+  // 技術前提・在庫不足時の部分消費なし・第三者ログ
+  {
+    // 先頭12拠点が枯れていても、残り拠点が迎撃・被害の総量を担う
+    const stDry = mkBalloonState('US');
+    hist.BALLOON_BOMB.targetBaseIds.forEach((id, i) => {
+      if (i < 12) {
+        const b = stDry.bases.find((x) => x.id === id);
+        b.avgas = 0; b.ammo = 0; b.cement = 0; b.food = 0;
+      }
+    });
+    const rDry = hist.launchBalloonBombs(stDry, []);
+    // 全拠点枯渇では出撃できず撃墜も成立せず、文面も実態に合う
+    const stEmpty = mkBalloonState('US');
+    hist.BALLOON_BOMB.targetBaseIds.forEach((id) => {
+      const b = stEmpty.bases.find((x) => x.id === id);
+      b.avgas = 0; b.ammo = 0; b.cement = 0; b.food = 0;
+    });
+    const logsEmpty = [];
+    const rEmpty = hist.launchBalloonBombs(stEmpty, logsEmpty);
+    check('風船爆弾: 枯れた西海岸拠点の迎撃負担は残り拠点へ回り、全枯渇では撃墜しない',
+      rDry.ok && rDry.interceptAvgas >= 200 && rDry.interceptAmmo >= 100
+      && Object.values(rDry.damage).reduce((a, v) => a + v, 0) > 0
+      && rEmpty.ok && rEmpty.interceptAvgas === 0 && rEmpty.intercepted === 0
+      && logsEmpty.length === 1 && logsEmpty[0].includes('十分な迎撃出撃ができません')
+      && !logsEmpty[0].includes('小被害が出ています'),
+      `dry=${rDry.interceptAvgas}+${rDry.interceptAmmo} empty=${rEmpty.intercepted}`);
+    // 改竄記録: 未来lastTurn・回数と食い違う累計・放球済みでlastTurn欠落・
+    // 未知フィールド・同ターン内書換えを整合形へ戻し、間隔回避を許さない
+    const stFuture = mkBalloonState('JP');
+    stFuture.historical.balloonBomb = { lastTurn: 99999, launches: 2, totalLaunched: 999999, evil: 1 };
+    const futureStatus = hist.balloonBombStatus(stFuture);
+    const stNoLast = mkBalloonState('JP');
+    stNoLast.historical.balloonBomb = { lastTurn: 0, launches: 5, totalLaunched: 7500 };
+    const noLastStatus = hist.balloonBombStatus(stNoLast);
+    const stBroken = mkBalloonState('JP');
+    hist.launchBalloonBombs(stBroken, []);
+    stBroken.historical.balloonBomb = { lastTurn: 'x', launches: 'y', totalLaunched: 'z' };
+    const brokenStatus = hist.balloonBombStatus(stBroken);
+    check('風船爆弾: 改竄した放球記録は整合形へ丸められ間隔回避できない',
+      !futureStatus.ok && futureStatus.nextInTurns <= 10
+      && stFuture.historical.balloonBomb.totalLaunched === 3000
+      && !('evil' in stFuture.historical.balloonBomb)
+      && !noLastStatus.ok && noLastStatus.nextInTurns === 10
+      && !brokenStatus.ok && brokenStatus.nextInTurns === 10
+      && Number.isInteger(brokenStatus.launches)
+      && Number.isInteger(brokenStatus.totalLaunched)
+      && !brokenStatus.reason.includes('NaN'),
+      `futureNext=${futureStatus.nextInTurns} noLastNext=${noLastStatus.nextInTurns}`);
+    // 技術は前提込みの解禁記録が正本（派生値だけでは解禁しない）
+    const stBonusOnly = mkBalloonState('JP');
+    stBonusOnly.factions.JP.unlockedTechs = stBonusOnly.factions.JP.unlockedTechs
+      .filter((k) => k !== 'jp_sci_balloon_bomb');
+    stBonusOnly.factions.JP.techBonuses.balloonBomb = true;
+    const stNoPrereq = mkBalloonState('JP');
+    stNoPrereq.factions.JP.unlockedTechs = stNoPrereq.factions.JP.unlockedTechs
+      .filter((k) => k !== 'jp_sci_base_eng');
+    check('風船爆弾: 派生値のみ・前提技術なしでは解禁しない',
+      !hist.balloonBombStatus(stBonusOnly).checks.tech
+      && !hist.balloonBombStatus(stNoPrereq).checks.tech);
+    // 在庫不足・異常値では部分消費も記録更新もしない。第三者には出ない
+    const stShort = mkBalloonState('JP');
+    const tokyoShort = stShort.bases.find((b) => b.id === 'tokyo');
+    tokyoShort.ammo = 29; tokyoShort.cement = 500;
+    const rShort = hist.launchBalloonBombs(stShort, []);
+    const stInf = mkBalloonState('JP');
+    const tokyoInf = stInf.bases.find((b) => b.id === 'tokyo');
+    tokyoInf.ammo = Infinity; tokyoInf.cement = Infinity;
+    const logsThird = [];
+    const stThird = mkBalloonState('SU');
+    hist.launchBalloonBombs(stThird, logsThird);
+    check('風船爆弾: 在庫不足・無限値では消費も記録も進まず、第三者ログに出ない',
+      !rShort.ok && tokyoShort.ammo === 29 && tokyoShort.cement === 500
+      && stShort.historical.balloonBomb.launches === 0
+      && !hist.balloonBombStatus(stInf).checks.stock
+      && logsThird.length === 0);
+  }
+} catch (e) { check('風船爆弾回帰', false, e.stack); }
+
 };

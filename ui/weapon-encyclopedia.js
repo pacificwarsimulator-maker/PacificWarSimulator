@@ -17,7 +17,7 @@
   const GROUND_CATEGORIES = {
     infantryWeapon: '歩兵火器', artillery: '砲兵', coastalArtillery: '沿岸砲',
     armor: '機甲（戦車・装甲車）', antiAir: '対空火器', logistics: '輜重・輸送',
-    heavyMachinery: '重機・工兵器材', landingCraft: '上陸用舟艇'
+    heavyMachinery: '重機・工兵器材', landingCraft: '上陸用舟艇', specialWeapon: '特殊兵器'
   };
   const KINDS = [['all', 'すべて'], ['ship', '艦艇'], ['air', '航空機'], ['ground', '陸上装備']];
   // 種別ドロップダウンの並び（2026-12-21）。五十音順に混ぜず、大分類の
@@ -28,7 +28,7 @@
       'CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP'],
     air: ['fighter', 'diveBomber', 'torpedoBomber', 'levelBomber', 'recon', 'transport'],
     ground: ['armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon',
-      'landingCraft', 'heavyMachinery', 'logistics']
+      'specialWeapon', 'landingCraft', 'heavyMachinery', 'logistics']
   };
   // 大分類チップで絞ったときの小見出し（航空機は5種別だけなので見出しなし）。
   const CATEGORY_SUBGROUPS = {
@@ -38,7 +38,7 @@
       ['補助・輸送', ['CS', 'AV', 'AS', 'AR', 'AO', 'AF', 'AMC', 'APD', 'LSV', 'TP']]
     ],
     ground: [
-      ['戦闘装備', ['armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon']],
+      ['戦闘装備', ['armor', 'artillery', 'coastalArtillery', 'antiAir', 'infantryWeapon', 'specialWeapon']],
       ['上陸・支援', ['landingCraft', 'heavyMachinery', 'logistics']]
     ]
   };

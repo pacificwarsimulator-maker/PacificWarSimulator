@@ -423,7 +423,10 @@
     ['man_type92_tankette', '九二式重装甲車（満州国軍）', 'armor', 2, { owner: 'MAN', softAttack: 6, hardAttack: 3, armor: 2, speedMul: 0.95, note: '日本供与の豆戦車。軍官学校装甲科を中心に訓練・警備用として少数配備', procurement: { mode: 'aid', owner: 'MAN', supplier: 'JP', from: [1935, 1], weight: 1, totalCap: 30 }, build: { ...mkGroundBuild(1935, 4, 27, [72, 112, 96], [24, 37, 32]), maxYear: 1938, successorKey: 'man_type94_tankette' } }],
     ['man_type94_tankette', '九四式軽装甲車TK（満州国軍）', 'armor', 2, { owner: 'MAN', softAttack: 6, hardAttack: 2, armor: 2, speedMul: 0.95, note: '1943年に日本から10輌供与され装甲中隊1個を編成した豆戦車', procurement: { mode: 'aid', owner: 'MAN', supplier: 'JP', from: [1943, 1], weight: 1, totalCap: 10 }, build: mkGroundBuild(1943, 5, 21, [45, 70, 60], [15, 23, 20]) }],
     ['man_cavalry', '満州国軍騎兵装備', 'infantryWeapon', 1, { owner: 'MAN', softAttack: 6, defense: 4, speedMul: 1.35, note: '騎銃・軍刀と随伴機関銃・迫撃砲を備える騎兵。満州国軍の主力機動兵科', procurement: { mode: 'domestic', supplier: '国内編成', from: [1935, 1], weight: 2 }, build: mkGroundBuild(1935, 4, 21, [45, 60, 60], [15, 20, 20]) }],
-    ['man_truck', '軍用トラック（同和自動車）', 'logistics', 2, { owner: 'MAN', speedMul: 1.7, towCap: 2, note: '同和自動車工業が部品輸入でノックダウン組立した輸送・牽引車両。輜重は馬匹中心で数量は限られた', procurement: { mode: 'domestic', supplier: '同和自動車工業', from: [1935, 1], weight: 1 }, build: mkGroundBuild(1935, 6, 21, [70, 45, 90], [24, 15, 31]) }]
+    ['man_truck', '軍用トラック（同和自動車）', 'logistics', 2, { owner: 'MAN', speedMul: 1.7, towCap: 2, note: '同和自動車工業が部品輸入でノックダウン組立した輸送・牽引車両。輜重は馬匹中心で数量は限られた', procurement: { mode: 'domestic', supplier: '同和自動車工業', from: [1935, 1], weight: 1 }, build: mkGroundBuild(1935, 6, 21, [70, 45, 90], [24, 15, 31]) }],
+    // 風船爆弾（2027-01-01）: 兵器図鑑の読み物として載せる。生産定義を
+    // 持たないため生産・配備はできず、放球は技術開発後のイベントで処理する。
+    ['jp_balloon_bomb', '風船爆弾（ふ号兵器）', 'specialWeapon', 1, { owner: 'JP', catalogYear: 1944, note: '女学生たちが糊を塗って貼り合わせた和紙の大きな気球に、焼夷弾と対人爆弾を吊り、冬の偏西風へ預けて太平洋を渡らせる。茨城県大津の海岸から放たれたその一部が、やがて北米の森や送電線の上へ落ちていった' }]
 
   ];
 

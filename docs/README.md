@@ -569,3 +569,6 @@
 - [base-addition-stage2-2027-01-01.md](base-addition-stage2-2027-01-01.md)
 - [base-addition-stage2-audit-2027-01-01.md](base-addition-stage2-audit-2027-01-01.md)
 - [push-base-addition-stage2-2027-01-01.md](push-base-addition-stage2-2027-01-01.md)
+- [balloon-bomb-2027-01-01.md](balloon-bomb-2027-01-01.md)
+- [balloon-bomb-audit-2027-01-01.md](balloon-bomb-audit-2027-01-01.md)
+- [push-balloon-bomb-2027-01-01.md](push-balloon-bomb-2027-01-01.md)
