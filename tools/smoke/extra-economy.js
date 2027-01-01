@@ -761,9 +761,10 @@ try {
   sparse.factions = {};
   check('今やるべきこと: 旧セーブ相当の欠落フィールドでも例外なく判定できる',
     Array.isArray(uiTodo.buildStaffTodoItems(sparse)) && uiTodo.buildStaffTodoItems(null).length === 0);
-  check('スクショ監査: 工業拠点の原料分布警告と同盟国含む概算明記が出る',
+  check('スクショ監査: 工業拠点の原料分布警告が出て貿易収支警告は自軍収支の概算明記になる',
     initial.some((i) => i.id === 'industry-distribution')
-    && initial.find((i) => i.id === 'trade-balance')?.reason.includes('同盟国を含む'));
+    && (!initial.some((i) => i.id === 'trade-balance')
+      || initial.find((i) => i.id === 'trade-balance').reason.includes('自軍拠点の収支')));
   const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   const commonCss = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
   const stratApp = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
@@ -2694,5 +2695,104 @@ try {
       qPaid.reqCargoTon === 3000, JSON.stringify({ req: qPaid.reqCargoTon }));
   }
 } catch (e) { check('経済・調達＋歴史係数回帰', false, e.stack); }
+
+
+// AI・経済の残り（2027-01-01）: 戦前近代化AI・港AO自動積載・遮断Δ鮮度・
+// 徴用解除損傷割引・占領逓減ライン/施工枠・小型船台・注記
+try {
+  const econR = globalThis.SolomonStrategicEconomy;
+  const aiR = globalThis.SolomonStrategicAI;
+  const histR = globalThis.SolomonHistorical;
+  const wikiR = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  // 占領逓減: 治安70は従来どおり、治安38でライン6→5・枠3→2、
+  // 同盟負担だけでは枠を重ねて罰しない
+  const occBase = { owner: 'JP', security: 70,
+    industry: { militaryFactory: 6, civilianFactory: 6 } };
+  const occ70 = [econR.getFactoryMaxLines(occBase),
+    econR.getFacilityConstructionSlots(occBase)];
+  occBase.security = 38;
+  const occ38 = [econR.getFactoryMaxLines(occBase),
+    econR.getFacilityConstructionSlots(occBase)];
+  occBase.security = 70; occBase.allyBurdenFactor = 0.82;
+  const occAlly = [econR.getFactoryMaxLines(occBase),
+    econR.getFacilityConstructionSlots(occBase)];
+  check('AI経済残り: 占領逓減はライン数・施工枠へ治安分だけ接続（同盟負担と二重にしない）',
+    occ70.join() === '6,3' && occ38.join() === '5,2' && occAlly.join() === '6,3'
+    && wikiR.includes('生産ライン数と建設施工枠も'),
+    JSON.stringify({ occ70, occ38, occAlly }));
+  // 小型船台: 工廠なし陣営でも小型哨戒艦艇は起工可・同時1隻・大型艦は不可
+  const smallResults = [];
+  for (const [side, baseId, ck] of [['MAN', 'yingkou', 'aux_gunboat'],
+    ['TH', 'bangkok', 'th_rattanakosin_gunboat'],
+    ['FR', 'haiphong', 'tahure_aviso']]) {
+    const stS2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    stS2.eraYear = 1938;
+    const baseS2 = stS2.bases.find((b) => b.id === baseId);
+    Object.assign(baseS2, { iron: 5000, cement: 5000, ammo: 5000, heavyOil: 5000 });
+    const r1 = econR.startShipConstruction(stS2, baseS2, ck, '', side);
+    const r2 = econR.startShipConstruction(stS2, baseS2, ck, '', side);
+    smallResults.push([side, r1.ok, r2.ok]);
+  }
+  const stBig = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const yingkou = stBig.bases.find((b) => b.id === 'yingkou');
+  Object.assign(yingkou, { iron: 9000, cement: 9000, ammo: 9000, heavyOil: 9000 });
+  const bigR = econR.startShipConstruction(stBig, yingkou, 'kongo_bb', '', 'MAN');
+  check('AI経済残り: 小型船台で満州国・タイ・仏印が特設/小型哨戒艦艇へ到達（同時1隻・大型艦不可）',
+    smallResults.every(([, a, b]) => a && !b) && !bigR.ok
+    && histR.shipyardSlots(yingkou, 'PB', 'aux_gunboat') === 1
+    && histR.shipyardSlots(yingkou, 'BB', 'kongo_bb') === 0,
+    JSON.stringify({ smallResults, big: bigR.reason }));
+  // 戦前近代化AI: 1935年日本AIが同時1隻だけ着工し、2回目はレーン満杯で0
+  const stRefit = world.createStrategicScenarioState('long_1935_01_01', 'US');
+  const refit1 = aiR.runAiShipRefits(stRefit, 'JP', []);
+  const refitJobs = stRefit.fleets.flatMap((f) => (f.ships || [])
+    .filter((sh) => sh.refitJob).map((sh) => sh.refitJob.presetKey));
+  const refit2 = aiR.runAiShipRefits(stRefit, 'JP', []);
+  check('AI経済残り: 戦前近代化改装をAIが同時1隻レーンで自発着工する',
+    refit1 === 1 && refitJobs.length === 1 && refit2 === 0
+    && wikiR.includes('戦前の近代化改装（最上型の20.3cm砲換装'),
+    JSON.stringify({ refit1, refitJobs, refit2 }));
+  // 港AO自動積載: AI給油艦隊は港備蓄下限400を残して積み、満載後は積まない
+  const stAo = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const pearl = stAo.bases.find((b) => b.id === 'pearl_harbor');
+  const aoFleet = { id: 'ao_auto_test', owner: 'US', short: '給油艦隊', type: 'AO',
+    dockedBaseId: 'pearl_harbor', lat: pearl.lat, lon: pearl.lon,
+    fuel: 100, maxFuel: 100, cargoLoad: {}, troopLoad: [],
+    ships: [{ name: '給油艦テスト', classKey: 'neches_ao', airUnits: {} }] };
+  stAo.fleets.push(aoFleet);
+  const aoBefore = pearl.heavyOil;
+  const aoLoaded = aiR.runAiOilerLoading(stAo, 'US', []);
+  const aoAgain = aiR.runAiOilerLoading(stAo, 'US', []);
+  check('AI経済残り: 港AO自動積載はAI艦隊のみ・港備蓄下限を残し満載後は積まない',
+    aoLoaded === 1 && (aoFleet.cargoLoad.heavyOil || 0) > 0
+    && pearl.heavyOil === aoBefore - aoFleet.cargoLoad.heavyOil
+    && pearl.heavyOil >= 400 && aoAgain === 0
+    && wikiR.includes('AIの給油艦隊は自軍港に入港中'),
+    JSON.stringify({ aoLoaded, cargo: aoFleet.cargoLoad, pearl: pearl.heavyOil }));
+  // 徴用解除損傷割引: 無傷満額・損傷で逓減（修理後満額の文面含む）
+  const stScrap = world.createStrategicScenarioState('long_1935_01_01', 'UK');
+  const bombayS = stScrap.bases.find((b) => b.id === 'bombay');
+  const mkScrapFleet = (ship) => ({ id: 'scrap_test', owner: 'UK', type: 'TP',
+    dockedBaseId: 'bombay', lat: bombayS.lat, lon: bombayS.lon,
+    cargoLoad: {}, troopLoad: [], ships: [ship] });
+  const shipOk = { name: '無傷徴用船', classKey: 'uk_requisitioned_tp',
+    mods: [], airUnits: {}, paidShippingTonnage: 7000 };
+  const qOk = econR.shipScrapQuote(stScrap, mkScrapFleet(shipOk), shipOk, 'UK');
+  // 区画損傷で中破以上にする（parts生成は艦生成経路に依存するため直接作る）
+  const shipDmg = { name: '損傷徴用船', classKey: 'uk_requisitioned_tp',
+    mods: [], airUnits: {}, paidShippingTonnage: 7000,
+    parts: [{ key: 'hull', hp: 1, maxHp: 100, fire: 3, flood: 5 }] };
+  const qDmg = econR.shipScrapQuote(stScrap, mkScrapFleet(shipDmg), shipDmg, 'UK');
+  check('AI経済残り: 徴用解除は無傷満額・損傷で返還トン数が割り引かれる',
+    qOk.reqCargoTon === 7000 && qOk.reqDamageRate === 1
+    && qDmg.reqDamageRate < 1 && qDmg.reqCargoTon < 7000
+    && qDmg.reqCargoTon === Math.floor(7000 * qDmg.reqDamageRate)
+    && wikiR.includes('損傷したまま返還すると戻る船腹は損傷度で割り引かれます'),
+    JSON.stringify({ qOk: qOk.reqCargoTon, qDmg: [qDmg.reqCargoTon, qDmg.reqDamageRate, qDmg.severity] }));
+  // 昆明・モンスーン代理注記
+  check('AI経済残り: 昆明兵工廠とモンスーン戦隊代理の抽象注記がwikiにある',
+    wikiR.includes('昆明の兵工廠は史実では光学器材・軽機関銃が主産品')
+    && wikiR.includes('呂号中型潜水艦級を性能代理として流用'));
+} catch (e) { check('AI・経済の残り回帰', false, e.stack); }
 
 };

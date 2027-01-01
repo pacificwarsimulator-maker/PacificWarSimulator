@@ -21,11 +21,18 @@
     base[key] = next;
     return Math.max(0, next - cur);
   }
-  // 軍需工場の稼働ライン数（損傷を差し引いた実効Lv基準。実処理と表示で共通）
+  // 軍需工場の稼働ライン数（損傷を差し引いた実効Lv基準。実処理と表示で共通）。
+  // 占領逓減の第2段階接続（2027-01-01）: 治安由来の逓減だけを作業速度
+  // （平方根）でライン数へ反映する。同盟要請負担は産出側で既に効いて
+  // いるため、ライン数へ重ねて二重に罰しない。治安70では従来どおり。
+  // 実行中ジョブが新しい上限を超えても止めず、新規発注だけを絞る。
   function getFactoryMaxLines(base) {
     const eff = effectiveIndustryLv(base, 'militaryFactory');
     if (eff <= 0) return 0;
-    return Math.min(6, Math.max(2, eff));
+    const baseLines = Math.min(6, Math.max(2, eff));
+    const rate = occupationSecurityWorkRate(base);
+    if (rate >= 1) return baseLines;
+    return Math.max(1, Math.min(baseLines, Math.floor(baseLines * rate)));
   }
 
   // 工作機械: 軍需・民需工場と造船の維持消費（摩耗・更新）と効率係数。
@@ -175,10 +182,15 @@
   // 意図的に含めないもの: 民需工場の自動復旧（確率事象。UI注記あり）、
   // 在泊艦隊・輸送・工場生産の消費（作戦/生産消費。収支表示の注記どおり対象外）。
   // 占領後生産逓減: 治安70で満額、日本占領直後（治安38）で約70%。同盟要請負担とは二重に掛けない。
-  function occupationProductionMul(base) {
+  // 治安由来の占領逓減だけを取り出す（同盟要請負担と分離する正本）。
+  function occupationSecurityMul(base) {
     if (!base || base.owner === 'NEUTRAL') return 1;
     const security = Number.isFinite(base.security) ? Math.max(0, Math.min(70, base.security)) : 70;
-    const occupationMul = Math.max(0.35, Math.min(1, 0.35 + 0.65 * security / 70));
+    return Math.max(0.35, Math.min(1, 0.35 + 0.65 * security / 70));
+  }
+  function occupationProductionMul(base) {
+    if (!base || base.owner === 'NEUTRAL') return 1;
+    const occupationMul = occupationSecurityMul(base);
     // 同盟要請負担とは二重に掛けず、効いている方（小さい方）だけを取る。
     // 負担があると占領逓減が消える形にすると負担解消直後に産出が跳ね落ちるため。
     const allyBurdenMul = Number.isFinite(base.allyBurdenFactor)
@@ -187,10 +199,14 @@
   }
   // 占領逓減の工期接続（2026-12-26）: 産出逓減をそのまま工期へ掛けると
   // 占領直後の工事が過度に止まるため、平方根を作業速度として使う。
-  // 治安70・同盟負担なしでは1で従来工期と一致する。ライン数・施工枠は
-  // 今回接続せず第2段階とする。
+  // 治安70・同盟負担なしでは1で従来工期と一致する。
   function occupationWorkRate(base) {
     return Math.sqrt(Math.max(0.01, occupationProductionMul(base)));
+  }
+  // ライン数・施工枠用（2027-01-01第2段階）: 同盟負担を含まない治安分
+  // だけの作業速度。負担は産出で効いているため枠へ重ねない。
+  function occupationSecurityWorkRate(base) {
+    return Math.sqrt(Math.max(0.01, occupationSecurityMul(base)));
   }
   function simulateBaseIndustry(base, factions = null) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
@@ -374,7 +390,10 @@
   function getNationalLogisticsSummary(strategicState) {
     const world = global.SolomonStrategicWorld, logi = getLogi();
     const side = strategicState?.playerSide || 'JP';
-    const friendlyBases = (strategicState?.bases || []).filter((b) => isFriendly(b.owner, side));
+    // 自軍のみ正確集計。同盟・使用権拠点は概況件数だけ（真値漏れ是正第3段階）
+    const friendlyBases = (strategicState?.bases || []).filter((b) => b.owner === side);
+    const alliedBases = (strategicState?.bases || []).filter((b) => b.owner !== side
+      && (isFriendly(b.owner, side) || b.accessOwner === side));
     const resTypes = logi.getAllResourceTypes ? logi.getAllResourceTypes() : [];
 
     const totals = {}, netDelta = {};
@@ -397,7 +416,12 @@
       if (alerts.length) shortageBases.push({ baseId: b.id, baseShort: b.short, baseName: b.name, alerts });
     });
 
-    return { baseCount: friendlyBases.length, totals, netDelta, shortageBases };
+    const alliedShortageCount = alliedBases.filter((b) => Object.values(
+      simulateBaseIndustry(b, strategicState.factions).industryStatus || {})
+      .some((st) => Boolean(st?.shortageKey))).length;
+    return { baseCount: friendlyBases.length, totals, netDelta, shortageBases,
+      alliedOverview: { baseCount: alliedBases.length,
+        shortageCount: alliedShortageCount } };
   }
 
   // 地図外・後方からの資源流入（2026-12-25 判断1・4）。定義は
@@ -598,7 +622,15 @@
   function processFleetUpkeep(strategicState) {
     const baseMap = new Map((strategicState.bases || []).map((b) => [b.id, b]));
     (strategicState.fleets || []).forEach((f) => {
-      if (!f.dockedBaseId) return;
+      if (!f.dockedBaseId) {
+        if ((f.ships || []).some((sh) => !sh.sunk)) {
+          const hasAF = (f.ships || []).some((sh) => !sh.sunk && global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role === 'AF');
+          const cur = Math.max(0, Math.min(100, Number.isFinite(f.waterPct) ? f.waterPct : 100));
+          f.waterPct = Math.max(0, cur - (hasAF ? 12 : 24));
+        }
+        return;
+      }
+      f.waterPct = 100;
       const b = baseMap.get(f.dockedBaseId);
       // 条約港停泊も維持費は停泊先備蓄から引く（最低限の補給と対。2026-12-23）
       if (!b || b.owner === 'NEUTRAL' || (!isFriendly(b.owner, f.owner) && b.accessOwner !== f.owner
@@ -913,12 +945,27 @@
         * occupationWorkRate(base))));
   }
 
+  // 小型船台（2027-01-01）: 造船工廠の無い陣営（満州国・タイ・仏印等）でも
+  // 特設艦艇・小型哨戒艦艇へ到達できるよう、港湾Lv2以上の自軍港では
+  // 小型哨戒艦艇（PB・浮力26以下）だけを同時1隻まで艤装・建造できる。
+  // 大型艦・商船・AOは従来どおり工廠必須で、工廠の優位は残す。両陣営共通。
+  function isSmallYardClass(classKey) {
+    const sc = global.SolomonShips?.SHIP_CLASSES?.[classKey];
+    return Boolean(sc && sc.role === 'PB' && (sc.buoyancy || 0) <= 26);
+  }
+  function canBuildAtBase(base, classKey) {
+    if (!base) return false;
+    if (base.isDockyard && (base.portLv || 0) >= 4) return true;
+    return !base.riverPort && (base.portLv || 0) >= 2 && isSmallYardClass(classKey);
+  }
   function startShipConstruction(strategicState, base, classKey, customName = '', actorSide = null, options = {}) {
     // 同盟国資産方針: actorSide指定時は自国工廠のみ起工可（省略時は所有国AIの自国運用）
     if (actorSide && base && actorSide !== base.owner) return { ok: false, reason: `${base.short}は同盟国の工廠です。新造艦の起工は同盟国が担当します（自軍艦の入港・補給・修理は可能です）。` };
     const world = global.SolomonStrategicWorld, shipApi = global.SolomonShips;
     if (!strategicState || !base || !world || !shipApi) return { ok: false, reason: '造船この操作は現在実行できません。画面を閉じて、対象を選び直してください。' };
-    if (!base.isDockyard || (base.portLv || 0) < 4) return { ok: false, reason: `${base.short}には大型造船ドックがありません。` };
+    if (!canBuildAtBase(base, classKey)) return { ok: false, reason: isSmallYardClass(classKey)
+      ? `${base.short}では小型哨戒艦艇を建造できません。港湾Lv2以上の自軍港が必要です。`
+      : `${base.short}には大型造船ドックがありません。小型哨戒艦艇だけは港湾Lv2以上の自軍港でも建造できます。` };
     if (base.groundBattle?.active || global.SolomonHistorical?.hostilePresentAt?.(strategicState, base, base.owner)) return { ok: false, reason: `${base.short}は地上戦闘中のため起工できません。` };
 
     const eraYear = strategicState.eraYear || 1942;
@@ -1507,12 +1554,19 @@
           if (!cnt) return;
           const lost = Math.min(Math.ceil(cnt * 0.12), Math.floor(cnt * severity * 0.2
             * weatherHash01(`storm-air|${f.id}|${turn}|${stormId || ''}|${shipKey}|${ak}`)));
-          if (lost > 0) { sh.airUnits[ak] = cnt - lost; aircraftLost += lost; }
+          if (lost > 0) { sh.airUnits[ak] = cnt - lost; aircraftLost += lost;
+            // 荒天損耗は機体のみで搭乗員は艦内にいるため、搭乗員損失に数えない（項目11）
+            global.SolomonLogistics?.recordAirScrap?.(sh, lost, f.owner); }
         });
       }
     });
     if ((damaged.length || aircraftLost) && isFriendly(f.owner, playerSide)) {
-      logs.push(`【荒天損傷】${f.short}は${stormLabel || '台風'}の暴風域中心付近を航行し、${damaged.length ? `${damaged.slice(0, 4).join('・')}${damaged.length > 4 ? `ほか${damaged.length - 4}隻` : ''}に損傷` : '艦艇損傷なし'}${aircraftLost ? `、艦載機${aircraftLost}機を損耗` : ''}しました（荒天だけで沈没はしません。修理が必要です）。`);
+      if (f.owner === playerSide) {
+        logs.push(`【荒天損傷】${f.short}は${stormLabel || '台風'}の暴風域中心付近を航行し、${damaged.length ? `${damaged.slice(0, 4).join('・')}${damaged.length > 4 ? `ほか${damaged.length - 4}隻` : ''}に損傷` : '艦艇損傷なし'}${aircraftLost ? `、艦載機${aircraftLost}機を損耗` : ''}しました（荒天だけで沈没はしません。修理が必要です）。`);
+      } else {
+        // 同盟艦隊は概況のみ（艦名・正確な損耗数は出さない）
+        logs.push(`【荒天損傷】同盟艦隊が${stormLabel || '台風'}の影響で損傷した模様です（概況のみ）。`);
+      }
     }
   }
 
@@ -1766,10 +1820,23 @@
               strategicZoneId: yokosuka.zoneId || 'zone_home_islands', dockedBaseId: yokosuka.id, speedMode: 'cruise', radioSilence: true,
               fuel: 1200, maxFuel: 1200, baseFuelPerHour: 8, maxFuelMultiplier: 1.5, ships: [asahiShip]
             }, logi.getEraMaxShips(dateInfo.year, false, strategicState.factions?.JP)));
-            logs.push(`【特別艦編入】日中戦争勃発に伴い、呉海軍工廠で工作艦への改装を終えた旧式戦艦「朝日」が${yokosuka.short}で編入されました（木製のダミー砲で工作艦であることを伏せている）。`);
+            (logi.pushScopedInfoLog
+              ? logi.pushScopedInfoLog(logs, strategicState, { scope: 'internal', owner: 'JP', key: 'asahiAr',
+                  text: `【特別艦編入】日中戦争勃発に伴い、呉海軍工廠で工作艦への改装を終えた旧式戦艦「朝日」が${yokosuka.short}で編入されました（木製のダミー砲で工作艦であることを伏せている）。`,
+                  overviewText: '同盟国で工作艦が編入された模様です（概況のみ）。',
+                  intelText: '日本の工作艦戦力に変化があった模様です（詳細不明）。' })
+              : (playerSide === 'JP' && logs.push(`【特別艦編入】日中戦争勃発に伴い、呉海軍工廠で工作艦への改装を終えた旧式戦艦「朝日」が${yokosuka.short}で編入されました（木製のダミー砲で工作艦であることを伏せている）。`)));
           }
         }
-        logs.push(`【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}${rewardPts > 0 ? `（戦訓ポイント +${rewardPts}pt 獲得）` : ''}`);
+        const evText = `【歴史イベント・${ev.year}年${ev.month}月】${ev.title} — ${ev.desc}${rewardPts > 0 ? `（戦訓ポイント +${rewardPts}pt 獲得）` : ''}`;
+        if (logi.pushScopedInfoLog) {
+          logi.pushScopedInfoLog(logs, strategicState, {
+            scope: ev.scope || 'public', owner: ev.owner || null,
+            key: `timeline:${ev.id}`, text: evText,
+            overviewText: `【歴史イベント・${ev.year}年${ev.month}月】${ev.title}（同盟国の内部事情のため概況のみ）`,
+            intelText: `${ev.title}に関する断片的な情報が入りました（詳細不明）。`
+          });
+        } else logs.push(evText);
       }
     });
 
@@ -1833,15 +1900,23 @@
           // ミナス発見時はパレンバン側の拡張上限を現在Lvへ固定し、総上限の純増を防ぐ
           if (dep.id === 'sumatra_minas_oil') { const pal = (strategicState.bases || []).find((b) => b.id === 'batavia'); if (pal?.resourceCaps?.oilField) { pal.resourceCaps.oilField = pal.industry?.oilField || 0; recalculateBaseIndustrialCapacity(pal); } }
           recalculateBaseIndustrialCapacity(targetBase);
-          if (isFriendly(targetBase.owner, playerSide)) {
-            logs.push(`【大鉱床発見・開鉱】${targetBase.short}にて「${dep.name}」の試掘に成功！${world.INDUSTRIAL_FACILITY_TYPES?.[dep.facilityKey]?.label || ''}Lv.${targetBase.industry[dep.facilityKey]}が稼働開始（最大Lv.${dep.newMaxLv}まで拡張可能）！`);
+          if (logi.pushScopedInfoLog) {
+            logi.pushScopedInfoLog(logs, strategicState, { scope: 'internal',
+              owner: targetBase.owner, accessOwner: targetBase.accessOwner,
+              key: `deposit:${dep.id}`,
+              text: `【大鉱床発見・開鉱】${targetBase.short}にて「${dep.name}」の試掘に成功！${world.INDUSTRIAL_FACILITY_TYPES?.[dep.facilityKey]?.label || ''}Lv.${targetBase.industry[dep.facilityKey]}が稼働開始（最大Lv.${dep.newMaxLv}まで拡張可能）！`,
+              overviewText: `【大鉱床発見】${targetBase.short}方面で資源開発が進んだ模様です（概況のみ）。`,
+              intelText: `${targetBase.short}方面で資源開発の動きがある模様です（詳細不明）。` });
+          } else if (targetBase.owner === playerSide) {
+            logs.push(`【大鉱床発見・開鉱】${targetBase.short}にて「${dep.name}」の試掘に成功しました！`);
           }
         }
       } else if (job.kind === 'dfStation') {
         targetBase.facilities = targetBase.facilities || {};
         if (!targetBase.facilities.df) targetBase.facilities.df = { lv: 0, maxLv: 3, progress: 0 };
         targetBase.facilities.df.lv = Math.min(3, Math.max(targetBase.facilities.df.lv || 0, job.targetLv || 1));
-        if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し、電波探知の範囲と精度が上がりました！`);
+        if (targetBase.owner === playerSide) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し、電波探知の範囲と精度が上がりました！`);
+          else if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}方面で同盟国の施設が完成した模様です（概況のみ）。`);
       } else if (job.kind === 'facility' && world.INDUSTRIAL_FACILITY_TYPES?.[job.facilityKey]) {
         if (!targetBase.industry) targetBase.industry = {};
         // 重複ジョブ（旧セーブ・改竄）で上限を超えないよう目標Lvで止める（全体点検2026-12-29）
@@ -1849,7 +1924,8 @@
           : (targetBase.resourceCaps?.[job.facilityKey] || world.INDUSTRIAL_FACILITY_TYPES[job.facilityKey].maxLv || 99);
         targetBase.industry[job.facilityKey] = Math.min(facCap, (targetBase.industry[job.facilityKey] || 0) + 1);
         recalculateBaseIndustrialCapacity(targetBase);
-        if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し稼働を開始しました！`);
+        if (targetBase.owner === playerSide) logs.push(`【施設竣工】${targetBase.short}にて「${job.label}」が完了し稼働を開始しました！`);
+        else if (isFriendly(targetBase.owner, playerSide)) logs.push(`【施設竣工】${targetBase.short}方面で同盟国の施設が完成した模様です（概況のみ）。`);
       }
     });
 
@@ -2228,7 +2304,11 @@
                   const take = Math.min(e.count || 0, excess);
                   if (take > 0) {
                     aboard -= take;
-                    if (pool?.aircraft) pool.aircraft[e.key] = (pool.aircraft[e.key] || 0) + take;
+                    // 他所有機は所有者の備蓄へ（艦隊所有者の備蓄へ入れない）
+                    const destPool = e.owner && e.owner !== f.owner
+                      ? global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, e.owner) : pool;
+                    if (destPool?.aircraft) destPool.aircraft[e.key] = (destPool.aircraft[e.key] || 0) + take;
+                    else if (pool?.aircraft && !e.owner) pool.aircraft[e.key] = (pool.aircraft[e.key] || 0) + take;
                     if (f.owner === playerSide) logs.push(`【艦載機退避】${sh.name}の修理中${spec?.name || e.key}${take}機を国家備蓄へ戻しました。`);
                   }
                   if ((e.count || 0) - take > 0) kept.push({ ...e, count: e.count - take });
@@ -2485,7 +2565,12 @@
 
   function getFacilityConstructionSlots(base) {
     const civLv = effectiveIndustryLv(base, 'civilianFactory');
-    return Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
+    const baseSlots = Math.min(3, Math.max(1, Math.ceil(civLv / 2)));
+    // 占領逓減第2段階（2027-01-01）: 治安が低い間は同時施工枠も細る。
+    // 実行中工事は止めず、新規着工の見積もりだけがこの枠で絞られる。
+    const rate = occupationSecurityWorkRate(base);
+    if (rate >= 1) return baseSlots;
+    return Math.max(1, Math.min(baseSlots, Math.floor(baseSlots * rate)));
   }
 
   // 施設建設見積もり: カード表示と実行で同じ費用・工期・労働力を使う
@@ -2742,13 +2827,19 @@
     }
     if (facilityKey === 'militaryFactory' && curLv > 0) {
       const afterEff = Math.max(0, (curLv - 1) - (base.industryDamage?.militaryFactory || 0));
-      const afterLines = afterEff <= 0 ? 0 : Math.min(6, Math.max(2, afterEff));
+      const afterBaseLines = afterEff <= 0 ? 0 : Math.min(6, Math.max(2, afterEff));
+      const occRate = occupationSecurityWorkRate(base);
+      const afterLines = afterBaseLines <= 0 || occRate >= 1 ? afterBaseLines
+        : Math.max(1, Math.floor(afterBaseLines * occRate));
       const running = (strategicState.factoryQueue || []).filter((q) => q.baseId === base.id).length;
       if (running > afterLines) blockers.push(`生産中ジョブ${running}件が解体後のライン上限${afterLines}件を超えます。先に生産を取り消してください。`);
     }
     if (facilityKey === 'civilianFactory' && curLv > 0) {
       const afterEff = Math.max(0, (curLv - 1) - (base.industryDamage?.civilianFactory || 0));
-      const afterSlots = Math.min(3, Math.max(1, Math.ceil(afterEff / 2)));
+      const afterBaseSlots = Math.min(3, Math.max(1, Math.ceil(afterEff / 2)));
+      const occRate2 = occupationSecurityWorkRate(base);
+      const afterSlots = occRate2 >= 1 ? afterBaseSlots
+        : Math.max(1, Math.floor(afterBaseSlots * occRate2));
       const running = queue.filter((q) => q.baseId === base.id).length;
       if (running > afterSlots) blockers.push(`工事中ジョブ${running}件が解体後の施工枠${afterSlots}件を超えます。先に工事を取り消してください。`);
     }
@@ -2847,15 +2938,21 @@
     const rate = Math.max(0.1, 0.35 - severity * 0.06);
     // 徴用系は除籍＝商船返還（船腹返還のみ）。船体スクラップも併給すると
     // 徴用→除籍の循環で屑鉄を増やせるため排他にする。
-    const reqCargoTon = reqCargoTon0;
-    const reqTankerTon = reqTankerTon0;
+    // 損傷割引（2027-01-01）: 損傷したまま返還すると商船としての価値が
+    // 下がるため、返還トン数を損傷度で逓減する（無傷100%・小破90%・
+    // 中破70%・大破45%）。修理してから返還すれば満額に戻るため、
+    // 修理費用・工期との釣り合いで選べる形にする。両陣営共通規則。
+    const reqDamageRate = [1, 0.9, 0.7, 0.45][Math.min(3, Math.max(0, severity))] ?? 1;
+    const reqCargoTon = Math.floor(reqCargoTon0 * reqDamageRate);
+    const reqTankerTon = Math.floor(reqTankerTon0 * reqDamageRate);
     const isRequisitioned = isReq0;
     const scrapIronBack = isRequisitioned ? 0 : Math.floor(ironBasis * rate * 0.8);
     const ironBack = isRequisitioned ? 0 : Math.floor(ironBasis * rate * 0.15);
     const ammoBack = isRequisitioned ? 0 : Math.floor((entry?.resourceCost?.ammo || ironBasis * 0.2) * rate * 0.3);
     const airCount = global.SolomonLogistics?.shipAirHeldCount ? global.SolomonLogistics.shipAirHeldCount(ship) : Object.values(ship.airUnits || {}).reduce((a, v) => a + Math.max(0, v || 0), 0); // 修理中機含む
     return { ok: !blockers.length, reason: blockers[0] || '', blockers, base, severity, rate,
-      scrapIronBack, ironBack, ammoBack, airCount, isRequisitioned, reqCargoTon, reqTankerTon, actionLabel };
+      scrapIronBack, ironBack, ammoBack, airCount, isRequisitioned, reqCargoTon, reqTankerTon,
+      reqCargoTonFull: reqCargoTon0, reqTankerTonFull: reqTankerTon0, reqDamageRate, actionLabel };
   }
 
   function scrapShip(strategicState, fleetId, shipName, actorSide = null) {
@@ -2896,17 +2993,23 @@
         transferredQueue.push({
           key: e.key,
           severity: e.severity === 'heavy' ? 'heavy' : 'light',
-          turnsLeft: Math.max(1, Math.floor(e.turnsLeft) || 1),
+          turnsLeft: e.awaitingReturn ? 1 : Math.max(1, Math.floor(e.turnsLeft) || 1),
           count: move,
-          started: e.severity === 'heavy' ? e.started === true : true,
+          started: e.awaitingReturn ? true : e.severity === 'heavy' ? e.started === true : true,
           shipTransferred: true,
-          ...(e.fresh === true ? { fresh: true } : {})
+          ...(e.fresh === true && !e.awaitingReturn ? { fresh: true } : {}),
+          // 他所有機・帰還待ちは除籍移送でも保持する（監査2027-01-01）
+          ...(e.owner && e.owner !== base.owner ? { owner: e.owner } : {}),
+          ...(e.awaitingReturn && e.owner && e.owner !== base.owner ? { awaitingReturn: true } : {})
         });
         airMoved += move; airRoom -= move;
       }
       const rest = n - move;
-      if (rest > 0 && pool) { pool.aircraft = pool.aircraft || {}; pool.aircraft[e.key] = (pool.aircraft[e.key] || 0) + rest; airToPool += rest; }
-      else if (rest > 0) { base.airUnits = base.airUnits || {}; base.airUnits[e.key] = (base.airUnits[e.key] || 0) + rest; airMoved += rest; }
+      const destPool = e.owner && e.owner !== fleet.owner
+        ? global.SolomonStrategicStockpile?.getFactionStockpile?.(strategicState, e.owner) : pool;
+      if (rest > 0 && destPool) { destPool.aircraft = destPool.aircraft || {}; destPool.aircraft[e.key] = (destPool.aircraft[e.key] || 0) + rest; airToPool += rest; }
+      else if (rest > 0 && !e.owner) { base.airUnits = base.airUnits || {}; base.airUnits[e.key] = (base.airUnits[e.key] || 0) + rest; airMoved += rest; }
+      else if (rest > 0) { transferredQueue.push({ key: e.key, severity: e.severity === 'heavy' ? 'heavy' : 'light', turnsLeft: e.awaitingReturn ? 1 : Math.max(1, Math.floor(e.turnsLeft) || 1), count: rest, started: e.awaitingReturn ? true : e.severity === 'heavy' ? e.started === true : true, shipTransferred: true, owner: e.owner, ...(e.awaitingReturn ? { awaitingReturn: true } : {}) }); airMoved += rest; }
     });
     if (transferredQueue.length) {
       global.SolomonLogistics?.normalizeAirRepairQueue?.(base);
@@ -3044,9 +3147,9 @@
     syncBaseFuelTotal, migrateStrategicBasesTo12Resources,
     exportStrategicSaveData, importStrategicSaveData, getBaseResourceNetDelta, getBaseResourceBreakdown, getBaseUpkeepConsumption, addToBaseMax, ensureGarrisonUnit, getNationalLogisticsSummary,
     getDockedRepairShipBonus, getDockedProvisionShipMul,
-    processBaseIndustryAndRefining, processOffmapResourceInflow, simulateBaseIndustry, occupationProductionMul, occupationWorkRate, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
+    processBaseIndustryAndRefining, processOffmapResourceInflow, simulateBaseIndustry, occupationProductionMul, occupationWorkRate, occupationSecurityMul, occupationSecurityWorkRate, AUTO_REPAIR_CEMENT_COST, innateCementOf, getBaseFacilityLimit, getMachineToolNeed, getMachineToolFactor, getEffectivePrimaryProd, effectiveIndustryLv, getFactoryMaxLines, getFacilityConstructionSlots, recalculateBaseIndustrialCapacity,
     startFacilityConstruction, facilityConstructionQuote, startDepositSurvey, depositSurveyQuote, baseExpansionQuote: (...a)=>global.SolomonHistorical?.baseExpansionQuote?.(...a), startBaseExpansion: (...a)=>global.SolomonHistorical?.startBaseExpansion?.(...a),
-    shippingFloorBlocker, quoteShipRefit, startShipRefit, startShipRepair, quoteShipConstructionDays, startShipConstruction, quoteMerchantConstructionDays, startMerchantConstruction, cancelMerchantConstruction,
+    shippingFloorBlocker, quoteShipRefit, startShipRefit, startShipRepair, quoteShipConstructionDays, startShipConstruction, isSmallYardClass, canBuildAtBase, quoteMerchantConstructionDays, startMerchantConstruction, cancelMerchantConstruction,
     requisitionedTransportQuote, startRequisitionedTransport, cancelRequisitionedTransport, ensureUsedShipNames, nextPooledShipName,
     cancelShipConstruction, cancelShipRepairOrRefit, cancelConstructionJob,
     facilityDemolitionQuote, demolishFacility, shipScrapQuote, scrapShip, disbandFleet, disbandFleetQuote,

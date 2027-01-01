@@ -85,6 +85,11 @@
   function formatBaseProductionSummary(base, factions, observer = null) {
     const api = global.SolomonLogistics;
     if (!base || !api?.getAllResourceTypes) return '';
+    // 同盟・使用権拠点は概況のみ（正確な産出・消費・備蓄を出さない）
+    if (observer && base.owner !== observer) {
+      const tierLabel = (base.tier || 2) <= 1 ? '主要拠点' : (base.tier || 2) === 2 ? '中規模拠点' : '小拠点';
+      return `<div class="prod-summary"><div class="prod-summary-title">資源収支（概況のみ）</div>${formatBaseAccessOwnerHtml(base, observer)}<div style="color:#9bc5e8;font-size:11px;">規模: ${tierLabel}。同盟・使用権拠点のため、正確な産出・消費・備蓄は表示しません。</div></div>`;
+    }
     const breakdown = api.getBaseResourceBreakdown
       ? api.getBaseResourceBreakdown(base, factions)
       : Object.fromEntries(Object.entries(api.getBaseResourceNetDelta?.(base, factions) || {}).map(([k, net]) => [k, { produced: Math.max(0, net), consumed: Math.max(0, -net), net }]));
@@ -342,7 +347,7 @@
 
     const side = strategicState.playerSide || 'JP';
     const baseProdRows = (strategicState.bases || [])
-      .filter((b) => b.owner === side || api.isAlliedFaction?.(b.owner, side))
+      .filter((b) => b.owner === side)
       .map((b) => {
         const delta = api.getBaseResourceNetDelta(b, strategicState.factions);
         const items = allRes.filter((r) => (delta[r.key] || 0) !== 0)
@@ -357,7 +362,7 @@
       .join('');
     const baseProdHtml = `<div class="box" style="margin-top:6px;"><b>[拠点別 1ターンの資源純増減]（プラスの純増減合計が多い順）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">プラスが産出、マイナスが精製・工場の原料消費です（維持消費を含み、輸送・作戦消費は含みません）。</div>${baseProdRows || '<div style="font-size:10.5px;color:#8fb7d9;margin-top:4px;">産出のある拠点がありません。</div>'}</div>`;
 
-    body.innerHTML = `<div class="box"><b>自軍・同盟圏 兵站総括（対象 ${summary.baseCount}拠点）</b><div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">総備蓄と、1ターン（3日）あたりの純増減見込みです（採掘・精製・維持消費を含み、輸送・生産・作戦消費は含みません）。マイナスの品目は総備蓄÷純減が持つターン数の目安です。</div></div>` +
+    body.innerHTML = `<div class="box"><b>自軍 兵站総括（対象 ${summary.baseCount}拠点）</b>${summary.alliedOverview?.baseCount ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">同盟・使用権拠点 ${summary.alliedOverview.baseCount}拠点は概況のみ（原料不足の兆候 ${summary.alliedOverview.shortageCount}拠点）。正確な在庫・収支は表示しません。</div>` : ''}<div style="font-size:9.5px;color:#9bc5e8;margin-top:2px;">総備蓄と、1ターン（3日）あたりの純増減見込みです（採掘・精製・維持消費を含み、輸送・生産・作戦消費は含みません）。マイナスの品目は総備蓄÷純減が持つターン数の目安です。</div></div>` +
       `<div class="grid-2" style="grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));">${catCardsHtml}</div>` +
       `<div class="box" style="margin-top:6px;border-color:${summary.shortageBases.length ? '#ef4444' : '#336699'};"><b>[原料不足・稼働低下拠点一覧]（${summary.shortageBases.length}拠点）:</b>${shortageHtml}</div>` + baseProdHtml;
 
@@ -912,7 +917,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
       const availRefits = (sc?.refitOptions || []).filter((rk) => !shipApi.getShipAppliedMods(sh).includes(rk) && !(['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense'].includes(rk) && !(sh.classKey === 'rin_bathurst_corvette' && rk === 'asw_upgrade') && (sc?.build?.minYear || 1935) >= (shipApi.REFIT_PRESETS[rk]?.minYear || 0)));
       const busy = sh.refitJob ? `[改装中] ${sh.refitJob.label}（残${sh.refitJob.daysLeft}日）` : sh.repairJob ? `[修理入渠中]（残${sh.repairJob.daysLeft}日）` : '';
       const scrapQ = !busy ? api.shipScrapQuote?.(strategicState, f, sh, side) : null;
-      const scrapHtml = scrapQ ? `<button type="button" class="chip warn" data-scrap-ship="${f.id}:${sh.name}" ${scrapQ.ok ? '' : 'disabled'} title="${scrapQ.ok ? (scrapQ.isRequisitioned ? `徴用解除して商船へ返還します（船腹${((scrapQ.reqCargoTon || 0) + (scrapQ.reqTankerTon || 0)).toLocaleString()}トンが船腹へ戻ります）。屑鉄は戻らず、艦名台帳・生涯枠も回復しません。乗員は損失計上されません。` : `除籍・解体して屑鉄約${scrapQ.scrapIronBack}・鉄鋼約${scrapQ.ironBack}・弾薬約${scrapQ.ammoBack}を回収します。艦載機は基地へ移り、乗員は損失計上されません。`) : scrapQ.reason}">${scrapQ.actionLabel || '除籍・解体'}${scrapQ.ok ? '' : `不可: ${scrapQ.reason}`}</button>` : '';
+      const scrapHtml = scrapQ ? `<button type="button" class="chip warn" data-scrap-ship="${f.id}:${sh.name}" ${scrapQ.ok ? '' : 'disabled'} title="${scrapQ.ok ? (scrapQ.isRequisitioned ? `徴用解除して商船へ返還します（船腹${((scrapQ.reqCargoTon || 0) + (scrapQ.reqTankerTon || 0)).toLocaleString()}トンが船腹へ戻ります${scrapQ.reqDamageRate < 1 ? `。損傷のため満額${(((scrapQ.reqCargoTonFull || 0) + (scrapQ.reqTankerTonFull || 0))).toLocaleString()}トンから割り引かれています。修理してから返還すれば満額に戻ります` : ''}）。屑鉄は戻らず、艦名台帳・生涯枠も回復しません。乗員は損失計上されません。` : `除籍・解体して屑鉄約${scrapQ.scrapIronBack}・鉄鋼約${scrapQ.ironBack}・弾薬約${scrapQ.ammoBack}を回収します。艦載機は基地へ移り、乗員は損失計上されません。`) : scrapQ.reason}">${scrapQ.actionLabel || '除籍・解体'}${scrapQ.ok ? '' : `不可: ${scrapQ.reason}`}</button>` : '';
       return `<div class="tree-node"><div><b>${sh.name}</b> (${sc?.name || '艦級不明'} / ${f.short}) — <b>${st.condition}</b></div>${busy ? `<div style="color:#ffe58f;margin-top:3px;">${busy} <button type="button" class="chip warn" data-cancel-dockwork="${f.id}:${sh.name}" title="工事を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">工事取消</button></div>` : `<div class="chip-row">${st.severity > 0 || (sh.landingCraftLost || 0) > 0 ? `<button type="button" class="chip ok" data-repair-ship="${f.id}:${sh.name}">損傷修理入渠</button>` : ''}${availRefits.map((rk) => { const p = shipApi.REFIT_PRESETS[rk]; const q = api.quoteShipRefit ? api.quoteShipRefit(sh, rk, targetBase, strategicState, { ownerSide: f.owner }) : null; const d = q?.days ?? (p.days || (p.convertMap ? 180 : p.kind === 'fieldMod' ? 6 : 18)); const costText = q?.cost ? `鉄鋼${q.cost.iron}・セメント${q.cost.cement}・弾薬${q.cost.ammo}・熟練工${q.cost.skilled}` : ''; const reqText = (q?.requirements || []).join('／'); const locked = q ? !q.ok : false; const title = [reqText ? `必須条件: ${reqText}` : '', q?.assistedByRepairShip ? '工作艦支援で工期短縮中' : '', locked ? `不可理由: ${q.reason}` : ''].filter(Boolean).join('。').replace(/"/g, '&quot;'); return `<button type="button" class="chip" data-refit-ship="${f.id}:${sh.name}:${rk}" ${locked ? 'disabled' : ''} title="${title}">${p.label}（実工期${d}日${q?.assistedByRepairShip ? '・工作艦支援' : ''}／${costText}${reqText ? `／${reqText}` : ''}${locked ? `／不可: ${q.reason}` : ''}）</button>`; }).join('')}${scrapHtml}</div>`}</div>`;
     })).join('') || '<div class="box">この泊地に入港中の艦艇はありません。</div>';
 
@@ -952,8 +957,22 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
     const coastalJobs = reqJobs.filter((q) => q.classKey === 'uk_india_coastal_tp');
     const coastalHtml = coastalQuote?.spec?.allowedBaseIds?.includes(targetBase.id)
       ? `<div class="box" style="border-color:#38bdf8;"><b>沿岸船を徴用する（${coastalQuote.spec.name}）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">インド・セイロン・シンガポール方面の小型沿岸船を現地徴用します。積載${coastalQuote.spec.cargo}・巡航${coastalQuote.spec.cruiseKt}kt・乗員${coastalQuote.crewNeed}名で、通常の英国徴用輸送船より小さい代わりに貨物船腹の引き出しも${coastalQuote.spec.tonnage.toLocaleString()}トンと小さく済みます。艤装は${coastalQuote.spec.days}日、生涯${coastalQuote.spec.lifetimeCap}隻までです。シンガポール陥落後は同港では徴用できず、インド側の港でのみ続行できます。${coastalJobs.length ? `艤装中: ${coastalJobs.map((q) => `${q.shipName}(残${q.daysLeft}日)`).join('・')}（取消は上の徴用ボックスの艤装中一覧から）` : ''}</div><div class="chip-row"><button type="button" class="chip ok" data-requisition-coastal="1" ${coastalQuote.ok ? '' : 'disabled'} title="${coastalQuote.ok ? `貨物船腹${coastalQuote.spec.tonnage.toLocaleString()}トンを${coastalQuote.spec.name}1隻へ転換します` : (coastalQuote.blockers||[coastalQuote.reason]).join('／')}">${coastalQuote.spec.name}を艤装（${coastalQuote.spec.days}日 / 鉄鋼${coastalQuote.spec.cost.iron}・セメント${coastalQuote.spec.cost.cement}・弾薬${coastalQuote.spec.cost.ammo}・熟練工${coastalQuote.spec.skilled}・船腹-${coastalQuote.spec.tonnage.toLocaleString()}トン）${coastalQuote.ok ? '' : `／不可: ${(coastalQuote.blockers||[coastalQuote.reason]).join('／')}`}</button></div></div>` : '';
+    // 小型船台（2027-01-01）: 工廠が無くても港湾Lv2以上の自軍港では
+    // 小型哨戒艦艇だけ同時1隻まで建造できる（満州国・タイ・仏印等）。
+    const smallYardCatalog = ownDock && !targetBase.isDockyard && (targetBase.portLv || 0) >= 2 && !targetBase.riverPort
+      ? rawCatalog.filter((c) => api.isSmallYardClass?.(c.classKey)) : [];
+    const smallYardHtml = smallYardCatalog.length
+      ? `<div class="box"><b>小型船台（特設・小型哨戒艦艇のみ／同時1隻）:</b><div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">大型造船工廠が無くても、港湾Lv2以上の自軍港では小型哨戒艦艇だけ艤装・建造できます。大型艦・商船・給油艦は工廠拠点が必要です。</div><div class="chip-row">${smallYardCatalog.map((c) => {
+          const rc = c.resourceCost || { iron: c.cost.cement, heavyOil: c.cost.fuel, ammo: c.cost.ammo, cement: 100 };
+          const effDays = api.quoteShipConstructionDays ? api.quoteShipConstructionDays(strategicState, targetBase, c, rc.iron) : c.buildDays;
+          const reqTonnage = window.SolomonHistorical?.requisitionedClassTonnage?.(c.classKey) || 0;
+          return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}${reqTonnage ? `・船腹-${reqTonnage.toLocaleString()}トン（徴用）` : ''}）</button>`;
+        }).join('')}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id && (!q.owner || q.owner === side)).map((q) => `${q.shipName}(残${q.daysLeft}日)${q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : ''}`).join('・') || 'なし'}</div></div>`
+      : '';
     const buildHtml = !ownDock
       ? '<div class="box" style="color:#9bc5e8;">同盟国の泊地です。新造艦・商船の起工は同盟国が担当します。自軍艦の修理・改装はこの泊地で可能です。</div>'
+      : smallYardHtml
+      ? smallYardHtml
       : targetBase.isDockyard
       ? `<div class="box"><b>新造艦建造（最大3隻同時／建艦効率 ×${buildSpeedMul.toFixed(2)}）:</b>${side === 'UK' ? '<div style="font-size:9.5px;color:#9bc5e8;margin:2px 0;">英国の東洋造船所では小艦艇（哨戒艦・護衛艦・現地輸送艦）だけ建造できます。Empire型標準貨物船・グレン級・デール級・LST（2）・LCI（L）などは英国本土枠で建造・供与され、船腹を使って自動で東洋へ回航されます。</div>' : ''}${mkFilterBar(shipRoleTabs, activeDockShipFilter, 'data-dock-filter')}<div class="chip-row" style="max-height:140px;overflow-y:auto;">${filteredShips.map((c) => {
           const shipRole = shipApi.SHIP_CLASSES[c.classKey]?.role;
@@ -967,7 +986,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
           const successorName = c.successorKey ? shipApi.SHIP_CLASSES[c.successorKey]?.name : null;
           const windowText = Number.isFinite(c.maxYear) && c.maxYear < 1949
             ? `／建造可能${c.minYear}〜${c.maxYear}年${c.maxYear <= eraYear ? '（今年で建造終了）' : c.maxYear === eraYear + 1 ? '（来年で建造終了）' : ''}${successorName ? `・後継：${successorName}` : ''}`
-            : `／建造可能${c.minYear}年〜${successorName ? `・後継：${successorName}` : ''}`;
+            : `／建造可能${c.minYear}年〜（終了予定なし）${successorName ? `・後継：${successorName}` : ''}`;
           const reqTonnage = window.SolomonHistorical?.requisitionedClassTonnage?.(c.classKey) || 0;
           const reqTanker = window.SolomonHistorical?.requisitionedTankerTonnage?.(c.classKey) || 0;
           const reqText = reqTonnage ? `・船腹-${reqTonnage.toLocaleString()}トン（徴用）` : reqTanker ? `・タンカー船腹-${reqTanker.toLocaleString()}トン（徴用）` : '';
@@ -1001,7 +1020,7 @@ if (!await window.confirmDialog(`${q.itemName}×${q.lotSize}${q.unitLabel || ''}
           }
           return `<button type="button" class="chip" data-build-class="${c.classKey}">${shipApi.SHIP_CLASSES[c.classKey]?.name || c.classKey}（${effDays}日 / 鉄${rc.iron}・重${rc.heavyOil}・弾${rc.ammo}・セ${rc.cement}${reqText}${windowText}）</button>`;
         }).join('') || '<span style="color:#8fb7d9;font-size:10px;">該当艦種の建造可能な設計艦がありません。</span>'}</div><div style="margin-top:5px;"><b>建造中:</b> ${(strategicState.buildQueue || []).filter((q) => q.baseId === targetBase.id && (!q.owner || q.owner === side || isFriendlyOwner(q.owner, side))).map((q) => `${q.shipName}(残${q.daysLeft}日${q.riverDeployBaseId ? `・配備先${strategicState.bases.find((b) => b.id === q.riverDeployBaseId)?.short || '配備先'}` : ''}${q.waitingRiverDeploy ? '・配備待機中' : ''})${['merchantCargo', 'merchantTanker'].includes(q.kind) && (q.owner || side) === side ? ` <button type="button" class="chip warn" data-cancel-merchant="${q.id}">取消</button>` : q.classKey && !q.kind && (q.owner || side) === side && !q.historicalInit ? ` <button type="button" class="chip warn" data-cancel-shipbuild="${q.id}" title="建造を取消します（進捗が浅いほど資材・熟練工の返還率が高い）">建造取消</button>` : q.historicalInit ? '（開戦前工事・取消不可）' : ''}`).join('・') || 'なし'}${(strategicState.buildQueue || []).some((q) => q.baseId === targetBase.id && q.owner && q.owner !== side && !isFriendlyOwner(q.owner, side)) ? '（他国建造が船台を占有中・詳細不明）' : ''}</div></div>`
-      : '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください）</div>';
+      :  '<div class="box" style="color:#8fb7d9;">※大型造船工廠なし（新造艦建造は工廠拠点で行ってください。小型哨戒艦艇は港湾Lv2以上の自軍港でも建造できます）</div>';
 
     body.innerHTML = `${baseSelectHtml}${merchantHtml}${requisitionHtml}${linerHtml}${coastalHtml}${buildHtml}<div style="font-weight:bold;color:#7dd3fc;margin:5px 0;">在泊艦艇の兵装改装・修理</div>${shipsHtml}`;
     bindAll(body, 'data-dock-base', (id) => { setSelection('base', id); renderDockModal(ctxObj); });
@@ -1053,7 +1072,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const q = api.shipScrapQuote?.(strategicState, fleet, sh, side);
       if (!q?.ok) return addStratLog(`${q?.actionLabel || '除籍・解体'}不可: ${q?.reason || '不明'}`);
       const confirmText = q.isRequisitioned
-        ? `${sh.name}を徴用解除して商船へ返還しますか？船腹${((q.reqCargoTon || 0) + (q.reqTankerTon || 0)).toLocaleString()}トンが船腹へ戻ります。屑鉄は戻らず、艦名台帳・生涯枠も回復しません。乗員は損失計上されません。この操作は取り消せません。`
+        ? `${sh.name}を徴用解除して商船へ返還しますか？船腹${((q.reqCargoTon || 0) + (q.reqTankerTon || 0)).toLocaleString()}トンが船腹へ戻ります${q.reqDamageRate < 1 ? `（損傷のため満額${(((q.reqCargoTonFull || 0) + (q.reqTankerTonFull || 0))).toLocaleString()}トンから割引。修理後の返還なら満額）` : ''}。屑鉄は戻らず、艦名台帳・生涯枠も回復しません。乗員は損失計上されません。この操作は取り消せません。`
         : `${sh.name}を除籍・解体しますか？屑鉄約${q.scrapIronBack}・鉄鋼約${q.ironBack}・弾薬約${q.ammoBack}を回収します。${q.airCount ? `艦載機${q.airCount}機は基地へ移ります。` : ''}乗員は損失計上されません。建造上限（累計）は回復しません。この操作は取り消せません。`;
       if (!await window.confirmDialog(confirmText)) return;
       const r = api.scrapShip?.(strategicState, fid, sname, side);
@@ -1135,10 +1154,12 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     body.innerHTML = '<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>' +
       (isMixed ? '<div style="margin-bottom:6px;color:#fde68a;font-size:10.5px;">河川艦艇と海洋艦の混成です。艦隊全体が河川艦艇の沿岸上限（最も小さい艦に合わせます）に制限されます。河川艦艇を分離すれば海洋艦は通常航行に戻ります。</div>' : '') +
       alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); return `<label class="split-row"><span><input type="checkbox" class="strat-split-cb" value="${idx}"> <b>${st.name}</b> (${st.className}/${st.maxKt}kt)${riverineOf(sh)}</span><span>${st.condition}</span></label>`; }).join('') +
+      ((fleet.troopLoad || []).length ? '<div style="margin:8px 0 4px;color:#b7d2eb;font-size:10.5px;">分遣隊へ移す積載部隊（貨物・機材は隻数比で按分）:</div>' + fleet.troopLoad.map((u) => `<label class="split-row"><span><input type="checkbox" class="strat-split-troop-cb" value="${u.id}"> <b>${u.name}</b> (${u.manpower}名)</span></label>`).join('') : '') +
       '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip ok" style="flex:1;padding:6px;" id="exec-strat-split">選択した艦艇を分遣隊として分離</button></div>';
     $('exec-strat-split').onclick = () => {
       const checked = Array.from(body.querySelectorAll('.strat-split-cb:checked')).map((el) => Number(el.value));
-      const res = shipApi.splitFleet(fleet, checked, strategicState);
+      const troopIds = Array.from(body.querySelectorAll('.strat-split-troop-cb:checked')).map((el) => el.value);
+      const res = shipApi.splitFleet(fleet, checked, strategicState, (fleet.troopLoad || []).length ? { troopIds } : null);
       if (!res.ok) return addStratLog(`艦隊分離不可: ${res.reason}`);
       res.newFleet.strategicZoneId = fleet.strategicZoneId; res.newFleet.dockedBaseId = fleet.dockedBaseId || null;
       // 分離で停泊資格を失った側（条約港の海洋艦・遡航区分超過等）は停泊を引き継がない
@@ -1345,7 +1366,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const residualPosts = activePosts.filter((x) => x.residual);
       const picket = intelSum.picket;
       const watchAssetsHtml = `<div style="margin-top:3px;">監視哨: 稼働${activePosts.length}か所${residualPosts.length ? `（うち占領下の残留網${residualPosts.length}か所）` : ''}${activePosts.length ? `：${activePosts.map((x) => x.name + (x.residual ? '（残留）' : '')).join('／')}` : '（監視網の整備と年代条件で稼働します）'}</div>`
-        + (picket ? `<div style="margin-top:3px;">東方哨戒線（東経147〜153度）: ${picket.enabled ? `特設監視艇 ${picket.totalBoats}/${picket.totalMax}隻` : '解散中'}${picket.sectors.length ? `（${picket.sectors.filter((x) => x.maxBoats > 0).map((x) => `${x.name.replace('東方哨戒線・', '').replace('哨戒線・', '・')} ${x.boats}/${x.maxBoats}${x.starved ? '（休止）' : ''}`).join('／')}）` : ''}。維持には軽油・糧食（漁業の代償込み）・熟練工を使い、徴用中は船腹が減ります。敵の潜水艦・航空機・水上艦艇に狙われると艇が失われ、区画に穴があきます。地図の「監視」レイヤーで自軍・同盟分だけ確認できます。 ${playerSide === 'JP' && (picket.totalMax > 0 || !picket.enabled) ? `<button type="button" class="chip" data-intel-picket="${picket.enabled ? '0' : '1'}">${picket.enabled ? '解散して船腹へ戻す' : '再編成する'}</button>` : ''}</div>` : '');
+        + (picket ? `<div style="margin-top:3px;">東方哨戒線（東経147〜153度）: ${picket.enabled ? `特設監視艇 ${picket.totalBoats}/${picket.totalMax}隻` : '解散中'}${picket.sectors.length ? `（${picket.sectors.filter((x) => x.maxBoats > 0).map((x) => `${x.name.replace('東方哨戒線・', '').replace('哨戒線・', '・')} ${x.boats}/${x.maxBoats}${x.starved ? '（休止）' : ''}`).join('／')}）` : ''}。維持には1ターン（3日）あたり軽油${picket.upkeep?.diesel ?? 0}・糧食${picket.upkeep?.food ?? 0}（漁業の代償込み）・熟練工${picket.upkeep?.skilled ?? 0}名を使い、徴用中は船腹が減ります。充足した区画でも昼間の大編隊の探知は6割前後で、夜間は1割ほどまで落ちます。敵の潜水艦・航空機・水上艦艇に狙われると艇が失われ、区画に穴があきます。地図の「監視」レイヤーで自軍・同盟分だけ確認できます。 ${playerSide === 'JP' && (picket.totalMax > 0 || !picket.enabled) ? `<button type="button" class="chip" data-intel-picket="${picket.enabled ? '0' : '1'}">${picket.enabled ? '解散して船腹へ戻す' : '再編成する'}</button>` : ''}</div>` : '');
       const stage4Html = `<div style="margin-top:6px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;font-size:10px;"><b>監視網・方位測定・捕虜尋問</b><div style="color:#9bc5e8;">${watchName}は開戦前後に整備された資産で、最初から完成していたものではありません（豪州・NZのコーストウォッチャー骨格が戦前〜開戦直後にありました）。警報の成否は敵が飛行場へ着くまでの時間と通報・処理・発進の競走で決まり、整備すると通報と処理が速くなって警報余裕が増えます。方位測定局は戦前からある傍受・方位測定の施設で、電波探知の範囲と精度を上げます。捕虜尋問は自動で、機関Lvと組織の整備（1942年後半〜1943年に本格化）で断片の質が上がります。</div><div style="margin-top:3px;">${watchName}: Lv${wn.level}/${wn.maxLevel}${wn.building ? '（整備中）' : ''} <button type="button" class="chip" data-intel-watch="1" ${wn.building || wn.level >= wn.maxLevel ? 'disabled' : ''}>整備する（熟練工${120 * (wn.level + 1)}名・約${wn.level === 0 ? 54 : 72}日）</button></div>${watchAssetsHtml}<div style="margin-top:3px;">方位測定局: ${intelSum.dfStations?.length ? intelSum.dfStations.map((d) => `${d.name} Lv${d.lv}`).join('／') : 'なし'} <select id="intel-df-base" style="max-width:160px;">${dfOpts}</select> <button type="button" class="chip" data-intel-df="1" ${dfOpts ? '' : 'disabled'}>建設・増設</button></div>${intelSum.powReports?.length ? intelSum.powReports.slice(0, 3).map((r) => `<div style="margin-top:2px;">捕虜尋問（信頼度${r.confidence}・${Math.max(0, (strategicState.currentTurn || 1) - r.turn)}ターン前）: ${r.text}</div>`).join('') : ''}</div>`;
       return `<div class="box"><b>諜報機関・暗号解読</b><div style="font-size:10px;color:#9bc5e8;">機関Lv${intelSum.level}/${intelSum.maxLevel}（配属熟練工${intelSum.assigned}名・任務枠${intelSum.slots}枠）。優先指定は最大2陣営で、3件目を指定すると最古の指定が外れます。定期的な乱数表・補助暗号の交換は自動でも行われます。解読度は相手・系統ごとに育ち、敵情推定の誤差を小さくし、作戦解読（60以上）では既存の偵察記録の鮮度を保ちます。真の目標や編成までは分かりません。自軍暗号は${intelSum.system === 'codebook' ? 'コードブック＋乱数表方式' : '機械暗号中心'}です。</div><div style="margin-top:4px;font-size:10px;">機関レベル <button type="button" class="chip" data-intel-agency="-1" ${intelSum.level <= 0 ? 'disabled' : ''}>下げる</button> <button type="button" class="chip" data-intel-agency="1" ${intelSum.level >= intelSum.maxLevel ? 'disabled' : ''}>上げる（熟練工配属）</button></div><div style="margin-top:4px;font-size:10px;">通信保安: ${defBtns} <button type="button" class="chip" data-intel-defense="auxUpdate">補助暗号を更新（熟練工30）</button>${intelSum.system === 'machine' ? ` 暗号機配備率${Math.round((intelSum.defense.machineCoverage || 0) * 100)}%` : ''} 漏洩警戒:${intelSum.defense.alertBand || '平常'}（カバー行動は維持に熟練工2名/ターン、解読の進み約8%鈍化と引き換えに警戒の積み上がりが鈍ります） <button type="button" class="chip ${intelSum.cover ? 'ok' : ''}" data-intel-cover="1">カバー行動 ${intelSum.cover ? '実施中' : '停止中'}</button></div>${intelSum.shareFrictions?.length ? `<div style="margin-top:3px;font-size:10px;color:#fca5a5;">同盟摩擦中: ${intelSum.shareFrictions.map((f) => `${api.ownerLabel ? api.ownerLabel(f.ally) : f.ally}との情報共有が鈍っています（あと約${f.remainTurns}ターン）`).join('／')}</div>` : ''}${intelSum.deceptions?.length ? `<div style="margin-top:3px;font-size:10px;">戦略級欺瞞: ${intelSum.deceptions.map((d) => `${api.ownerLabel ? api.ownerLabel(d.target) : d.target}・${d.zoneLabel}（あと約${d.remainTurns}ターン）`).join('／')}</div>` : ''}${rows}${missionHtml}${stage4Html}</div>`;
     })() : '';
@@ -1465,58 +1486,97 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
 
   const PHASE_LABELS = { recon: '索敵', air: '航空戦', surface: '砲雷撃戦', pursuit: '追撃・離脱' };
     const sideLabel = (owners, fallback) => owners?.length ? owners.map((o) => global.SolomonLogistics?.ownerLabel?.(o) || '他国').join('・') : fallback;
-function renderBattleReportHtml(report) {
+function renderBattleReportHtml(report, playerSide = 'JP') {
     if (!report) return '';
+    // 描画時にも無害化＋エスケープ（旧セーブ報告・改竄値対策。第2段階）
+    const clean = global.SolomonLogistics?.sanitizeBattleReports
+      ? global.SolomonLogistics.sanitizeBattleReports([report], playerSide)[0] : report;
+    if (!clean) return '';
+    const esc = cui.escapeHtml || ((v) => String(v ?? '').replace(/[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
     const phaseHtml = Object.entries(PHASE_LABELS).map(([key, label]) => {
-      const lines = report.phases?.[key] || [];
+      const lines = clean.phases?.[key] || [];
       if (!lines.length) return '';
-      const safe = lines.map((l) => String(l).replace(/命中\d+発/g, '命中数発').replace(/\d+発命中/g, '数発命中'));
-      return `<div style="margin-top:6px;"><b>【${label}】</b>${safe.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${l}</div>`).join('')}${safe.length > 6 ? '<div style="font-size:10px;color:#9bc5e8;">他数件（参謀報告ログに記録）</div>' : ''}</div>`;
+      return `<div style="margin-top:6px;"><b>【${label}】</b>${lines.slice(0, 6).map((l) => `<div style="font-size:10.5px;opacity:.92;">${esc(l)}</div>`).join('')}${lines.length > 6 ? '<div style="font-size:10px;color:#9bc5e8;">他数件（参謀報告ログに記録）</div>' : ''}</div>`;
     }).join('');
     const HIT_LABELS = { gun: '砲', torp: '雷', bomb: '爆', strafe: '掃射', depth: '爆雷', mine: '機雷', fire: '火災', flood: '浸水', explosion: '誘爆', other: '他' };
-    // 敵艦の損傷・被弾は区分・概数で報告し、自軍・同盟艦は正確値
-    // （戦果報告の数値ぼかし。2026-12-26。旧報告はfriendly欠落のため
-    // 区分表示へ寄せる）
-    const approxHits = (n) => n <= 2 ? `${n}` : n <= 5 ? '数発' : n <= 12 ? '十数発' : '多数';
+    const approxHits = (n) => !(n > 0) ? 'なし' : n <= 6 ? '数発' : n <= 12 ? '十数発' : '多数';
     const hitText = (r) => Object.entries(HIT_LABELS)
       .filter(([cat]) => (r.hits?.[cat] || 0) > 0 || (r.damageBy?.[cat] || 0) > 0)
       .map(([cat, label]) => r.friendly
         ? ((r.hits?.[cat] || 0) > 0 ? `${label}${r.hits[cat]}` : `${label}損傷${r.damageBy[cat]}`)
         : `${label}${approxHits(r.hits?.[cat] || 1)}`)
       .join(' ') || '―';
-    // 敵行は集約し行数から正確な損害数を数えられないようにする。
-    // 旧報告（friendly欠落・敵艦名残存）も表示側で伏せる（監査2026-12-28）
-    const allRows = report.shipRows || [];
+    // 敵行・同盟行は集約し行数から正確な損害数を数えられないようにする
+    // （同盟は概況のみ、自軍だけ艦名・正確値。監査2027-01-01）
+    const allRows = clean.shipRows || [];
     const friendlyRows = allRows.filter((r) => r.friendly);
-    const enemyAgg = {};
+    const enemyAgg = {}, allyAgg = {};
     allRows.filter((r) => !r.friendly).forEach((r) => {
       const k = r.dmgBand || r.verdict || '損傷';
-      enemyAgg[k] = (enemyAgg[k] || 0) + 1;
+      const agg = r.ally ? allyAgg : enemyAgg;
+      agg[k] = (agg[k] || 0) + 1;
     });
-    const approxN = (n) => n <= 1 ? '1隻程度' : n <= 3 ? '数隻' : n <= 6 ? '5隻前後' : '多数';
+    const approxN = (n) => n <= 3 ? '数隻' : n <= 6 ? '5隻前後' : '多数';
     const rows = friendlyRows.slice(0, 24).map((r) =>
-      `<tr><td>${r.name}</td><td>${r.fleetShort}</td><td>${r.dmgBefore}%→${r.dmgAfter}%</td>` +
-      `<td>${hitText(r)}</td>` +
-      `<td class="state-cell">${[r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.worstParts || [])].filter(Boolean).join('・') || '―'}</td>` +
-      `<td><b>${r.verdict}</b></td></tr>`).join('')
+      `<tr><td>${esc(r.name)}</td><td>${esc(r.fleetShort)}</td><td>${r.dmgBefore ?? '―'}%→${r.dmgAfter ?? '―'}%</td>` +
+      `<td>${esc(hitText(r))}</td>` +
+      `<td class="state-cell">${esc([r.flood ? '浸水' : '', r.fire ? '火災' : '', ...(r.worstParts || [])].filter(Boolean).join('・') || '―')}</td>` +
+      `<td><b>${esc(r.verdict)}</b></td></tr>`).join('')
+      + Object.entries(allyAgg).map(([band, n]) =>
+        `<tr><td>同盟艦（概況）</td><td>同盟艦隊（概況）</td><td>${esc(band)}</td><td>―</td><td>―</td><td><b>${approxN(n)}</b></td></tr>`).join('')
       + Object.entries(enemyAgg).map(([band, n]) =>
-        `<tr><td>不明艦（推定）</td><td>敵艦隊（推定）</td><td>${band}</td><td>―</td><td>―</td><td><b>${approxN(n)}</b></td></tr>`).join('');
-    const sum = report.summary || {};
-    // 戦果集計の敵側は概数化し、自軍・同盟側は正確値を維持する
-    const friendlyOwners = new Set((report.shipRows || []).filter((r) => r.friendly).map((r) => r.owner));
-    const approxShips = (n) => !(n > 0) ? 'なし' : n === 1 ? '1隻程度' : n <= 3 ? '数隻' : n <= 6 ? '5隻前後' : '多数';
-    const tally = (owners, sunk, heavy) => (owners || []).some((o) => friendlyOwners.has(o))
+        `<tr><td>不明艦（推定）</td><td>敵艦隊（推定）</td><td>${esc(band)}</td><td>―</td><td>―</td><td><b>${approxN(n)}</b></td></tr>`).join('');
+    const sum = clean.summary || {};
+    const approxShips = (n) => !(n > 0) ? 'なし' : n <= 3 ? '数隻' : n <= 6 ? '5隻前後' : '多数';
+    // 集計の正確値は自軍参加側だけ（同盟のみの側は概況・概数）
+    const tally = (owners, sunk, heavy) => (owners || []).includes(playerSide)
       ? `沈没${sunk || 0}隻・大破${heavy || 0}隻`
-      : `沈没${approxShips(sunk)}・大破${approxShips(heavy)}（推定）`;
+      : `沈没${approxShips(sunk)}・大破${approxShips(heavy)}（概況）`;
     const airLossText = global.SolomonLogistics?.approxAirLossText
-      ? global.SolomonLogistics.approxAirLossText(report.airLoss || 0) : '不明';
+      ? global.SolomonLogistics.approxAirLossText(clean.airLoss || 0) : '不明';
+    const turnText = Number.isFinite(clean.turn) ? `<div style="font-size:10.5px;color:#9bc5e8;">記録ターン: ${clean.turn}</div>` : '';
     return `<div class="box" style="border-color:#ffd166;background:rgba(32,24,6,0.9);max-height:62vh;overflow-y:auto;">` +
-      `<div style="font-size:14px;font-weight:bold;color:#fff3c4;">${report.battleName}</div>` +
-      `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${report.verdict}</div>` +
-      `<div style="font-size:11px;">戦果集計: ${sideLabel(sum.sideAOwners, '枢軸')}喪失 ${tally(sum.sideAOwners, sum.axisSunk, sum.axisHeavy)} ／ ${sideLabel(sum.sideBOwners, '連合')}喪失 ${tally(sum.sideBOwners, sum.alliesSunk, sum.alliesHeavy)} ／ 航空機喪失 ${airLossText}</div>` +
+      `<div style="font-size:14px;font-weight:bold;color:#fff3c4;">${esc(clean.battleName)}</div>` + turnText +
+      `<div style="font-size:12px;font-weight:bold;margin:3px 0;">判定: ${esc(clean.verdict)}</div>` +
+      `<div style="font-size:11px;">戦果集計: ${esc(sideLabel(sum.sideAOwners, '枢軸'))}喪失 ${tally(sum.sideAOwners, sum.axisSunk, sum.axisHeavy)} ／ ${esc(sideLabel(sum.sideBOwners, '連合'))}喪失 ${tally(sum.sideBOwners, sum.alliesSunk, sum.alliesHeavy)} ／ 航空機喪失 ${esc(airLossText)}</div>` +
       phaseHtml +
       (rows ? `<div class="report-table-wrap"><table class="report-table" style="width:100%;font-size:10.5px;margin-top:8px;border-collapse:collapse;"><tr><th align="left">艦名</th><th align="left">所属</th><th align="left">損傷</th><th align="left">被弾内訳</th><th align="left">状態・主要損傷</th><th align="left">判定</th></tr>${rows}</table></div>${friendlyRows.length > 24 ? '<div style="font-size:10px;color:#9bc5e8;">他数隻は省略</div>' : ''}` : '<div style="margin-top:6px;">艦艇の損傷は記録されていません。</div>') +
       `</div>`;
+  }
+
+  // 作戦報告の閲覧（一覧→詳細→戻る。第2段階）。右パネル「参謀報告」
+  // 付近の入口から開き、保存済み最大12件を新しい順に読み返せる。
+  function openBattleReportsModal(ctxObj) {
+    const { strategicState } = ctxObj || {};
+    const playerSide = strategicState?.playerSide || 'JP';
+    const reports = global.SolomonLogistics?.sanitizeBattleReports
+      ? global.SolomonLogistics.sanitizeBattleReports(strategicState?.battleReports, playerSide)
+      : (Array.isArray(strategicState?.battleReports) ? strategicState.battleReports : []);
+    const esc = cui.escapeHtml || ((v) => String(v ?? ''));
+    const renderList = () => {
+      $('encounter-modal-title').textContent = '作戦報告（過去の海戦）';
+      if (!reports.length) {
+        $('encounter-modal-body').innerHTML =
+          '<div class="box">作戦報告はまだありません。海戦が終わると、ここに最大12件まで記録されます。敵側の損害は推定で表示されます。</div>';
+      } else {
+        const items = [...reports].reverse().map((r, i) =>
+          `<button type="button" class="chip" style="display:block;width:100%;text-align:left;padding:8px;margin-top:6px;font-size:11.5px;" data-battle-report-idx="${i}">` +
+          `${Number.isFinite(r.turn) ? `T${r.turn} ` : ''}${esc(r.battleName)} — 判定: ${esc(r.verdict)}</button>`).join('');
+        $('encounter-modal-body').innerHTML =
+          `<div style="font-size:10.5px;color:#9bc5e8;">新しい順に${reports.length}件。敵側の艦名・損害は推定表示です。</div>${items}`;
+        bindAll($('encounter-modal-body'), 'data-battle-report-idx', (v) => {
+          const report = [...reports].reverse()[Number(v)];
+          if (!report) return;
+          $('encounter-modal-title').textContent = `作戦報告 — ${report.battleName}`;
+          $('encounter-modal-body').innerHTML = renderBattleReportHtml(report, playerSide) +
+            '<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip" style="flex:1;padding:7px;font-size:11px;" id="btn-battle-reports-back">一覧へ戻る</button></div>';
+          $('btn-battle-reports-back').onclick = renderList;
+        });
+      }
+      openModal('encounter-modal');
+    };
+    renderList();
   }
 
   let encounterActionEncId = null; // 指揮移行・委任の実行中は両ボタンを止める（閉じて開き直しても保持）
@@ -1532,9 +1592,17 @@ function renderBattleReportHtml(report) {
       const playerSide = strategicState.playerSide || 'JP';
       const friendly = f.owner === playerSide || api.isAlliedFaction?.(f.owner, playerSide);
       const alive = (f.ships || []).filter((sh) => !sh.sunk);
-      if (friendly) {
+      if (f.owner === playerSide) {
         const cv = alive.filter((sh) => global.SolomonShips?.isCarrierRole?.(global.SolomonShips?.SHIP_CLASSES?.[sh.classKey]?.role)).length;
         return `${f.short}（${alive.length}隻${cv ? `・空母${cv}` : ''}）`;
+      }
+      if (friendly) {
+        // 同盟艦隊は規模の概況のみ（正確な隻数・空母数は出さない）
+        const scale = api.overviewCountText
+          ? api.overviewCountText(alive.length, { key: f.id, observer: playerSide,
+              turn: strategicState.currentTurn || 1, kind: 'allyEncounterShips' }, '隻')
+          : '数隻';
+        return `${f.short}（${scale}規模・概況）`;
       }
       const rq = global.SolomonStrategicMap?.reconQuality?.(f, strategicState.bases, strategicState.fleets, playerSide, strategicState.eraYear || 1935, strategicState.eraMonth || 1) || 0;
       const intelAge = api.intelAgeTurns ? api.intelAgeTurns(f.intel?.[playerSide]?.lastTurn, strategicState.currentTurn || 1) : 0;
@@ -1630,7 +1698,7 @@ function renderBattleReportHtml(report) {
         // （監査2026-12-28。詳細は伏せ済み作戦報告で見る）
         $('encounter-modal-title').textContent = `作戦報告 — ${res.report.battleName}`;
         const next = (strategicState.pendingEncounters || [])[0];
-        $('encounter-modal-body').innerHTML = renderBattleReportHtml(res.report) +
+        $('encounter-modal-body').innerHTML = renderBattleReportHtml(res.report, strategicState.playerSide || 'JP') +
           (next ? `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-next">次の海戦へ（残り${strategicState.pendingEncounters.length}件）</button></div>` : '');
         if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
       } else {
@@ -1653,7 +1721,7 @@ function renderBattleReportHtml(report) {
     addStratLog(`【戦術指揮帰還・${zName}】判定: ${o.verdict}（生還${report.syncInfo?.survivingCount || 0}隻 / 戦没${report.syncInfo?.lostCount || 0}隻）`, 'combat');
     $('encounter-modal-title').textContent = `作戦報告 — ${report.syncInfo?.report?.battleName || `${zName}沖海戦`}`;
     const next = ctxObj?.strategicState?.pendingEncounters?.[0];
-    $('encounter-modal-body').innerHTML = (report.syncInfo?.report ? renderBattleReportHtml(report.syncInfo.report)
+    $('encounter-modal-body').innerHTML = (report.syncInfo?.report ? renderBattleReportHtml(report.syncInfo.report, ctxObj?.strategicState?.playerSide || 'JP')
       : `<div class="box"><b>総合判定: ${o.verdict}</b>${renderSunkSummaryHtml(o, ctxObj?.strategicState?.playerSide || 'JP')}</div>`) +
       (next ? `<div class="chip-row" style="margin-top:8px;"><button type="button" class="chip warn" style="flex:1;padding:7px;font-size:11px;" id="btn-enc-next">次の海戦へ（残り${ctxObj.strategicState.pendingEncounters.length}件）</button></div>` : '');
     if (next) $('btn-enc-next').onclick = () => openEncounterModal(next, ctxObj);
@@ -1683,6 +1751,8 @@ function renderBattleReportHtml(report) {
     showJudgmentModal,
     openEncounterModal,
     isEncounterActionInProgress: () => Boolean(encounterActionEncId),
-    showReturnedBattleSummary
+    showReturnedBattleSummary,
+    openBattleReportsModal,
+    renderBattleReportHtml
   };
 })(window);

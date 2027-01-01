@@ -1859,16 +1859,103 @@ module.exports = async (ctx) => {
         const retryBtn = $('wiki-modal-body').querySelector('[data-lazy-retry]');
         if (retryBtn) retryBtn.click();
         const secondScript = findLazyScript();
-        globalThis.SolomonWiki = realWiki;
+        // 読込完了しても宣言グローバルが無い場合は失敗として扱い、script要素を
+        // 残さず再試行できる（バグチェック2027-01-01）
         if (secondScript?.onload) secondScript.onload();
+        await tick();
+        const missingGlobalFailure = $('wiki-modal-body').innerHTML.includes('読み込みに失敗しました')
+          && Boolean(secondScript) && !document.body.children.includes(secondScript);
+        const retryBtn2 = $('wiki-modal-body').querySelector('[data-lazy-retry]');
+        if (retryBtn2) retryBtn2.click();
+        const thirdScript = findLazyScript();
+        globalThis.SolomonWiki = realWiki;
+        if (thirdScript?.onload) thirdScript.onload();
         await tick();
         check('UI遅延読込: wiki初回はローディング→失敗文面→再試行で開く',
           loadingShown && failureShown && Boolean(retryBtn) && secondScript !== firstScript
+          && missingGlobalFailure && Boolean(retryBtn2)
+          && thirdScript !== secondScript
           && $('wiki-modal-body').innerHTML.length > 500
           && !$('wiki-modal-body').innerHTML.includes('読み込みに失敗しました'),
-          `loading=${loadingShown} failure=${failureShown} retry=${Boolean(retryBtn)}`);
+          `loading=${loadingShown} failure=${failureShown} retry=${Boolean(retryBtn)} missingGlobal=${missingGlobalFailure}`);
       } finally {
         globalThis.SolomonWiki = realWiki;
+      }
+    }
+    // 真珠湾遅延読込実経路（2027-01-01）: 読込中は開始ボタン無効化＋文言、
+    // 読込中にシナリオ選択が変わったら開かず、失敗はnoticeDialogで知らせて再試行できる
+    {
+      const cuiLazy = globalThis.SolomonCommonUI;
+      const realLoadLazyBundle = cuiLazy.loadLazyBundle;
+      const realNotice = globalThis.noticeDialog;
+      const notices = [];
+      let resolveLoad = null, loadMode = 'pending';
+      try {
+        bootStrategic(null);
+        globalThis.noticeDialog = (msg) => { notices.push(String(msg)); return Promise.resolve(true); };
+        const stubLoadLazyBundle = (name) => {
+          if (name !== 'pearlHarbor') return realLoadLazyBundle(name);
+          if (loadMode === 'fail') return Promise.reject(new Error('test load failure'));
+          return new Promise((resolve) => { resolveLoad = resolve; });
+        };
+        cuiLazy.loadLazyBundle = stubLoadLazyBundle;
+        const selectCard = (id) => $('scenario-list-container')
+          .querySelectorAll('[data-sc-id]').find((el) => el.dataset.scId === id).click();
+        selectCard('short_1941_12_07_pearl_harbor');
+        const startBtn = $('btn-start-new-game');
+        const startBtnText = startBtn.textContent;
+        startBtn.click();
+        const loadingShown = startBtn.disabled && startBtn.textContent.includes('読み込んでいます');
+        selectCard('long_1935_01_01'); // 読込中に選択変更
+        resolveLoad();
+        await tick();
+        const notOpenedAfterChange = !globalThis.SolomonPearlHarborUI.isOpen()
+          && !startBtn.disabled && startBtn.textContent === startBtnText;
+        loadMode = 'fail';
+        selectCard('short_1941_12_07_pearl_harbor');
+        startBtn.click();
+        await tick();
+        const failureNoticed = notices.some((m) => m.includes('真珠湾攻撃シナリオの読み込みに失敗しました'))
+          && !startBtn.disabled && startBtn.textContent === startBtnText
+          && !globalThis.SolomonPearlHarborUI.isOpen();
+        cuiLazy.loadLazyBundle = realLoadLazyBundle;
+        startBtn.click();
+        await tick();
+        const retryOpened = globalThis.SolomonPearlHarborUI.isOpen();
+        if (retryOpened) globalThis.SolomonPearlHarborUI.close();
+        // 読込中にロード画面へ移る／wikiモーダルを開いた場合は後から被せない
+        // （バグチェック2027-01-01）。戻って押し直せば開く。
+        cuiLazy.loadLazyBundle = stubLoadLazyBundle;
+        loadMode = 'pending';
+        startBtn.click();
+        $('tab-menu-load').click();
+        resolveLoad();
+        await tick();
+        const notOpenedOnLoadPane = !globalThis.SolomonPearlHarborUI.isOpen() && !startBtn.disabled;
+        $('tab-menu-scenario').click();
+        startBtn.click();
+        $('wiki-modal').classList.add('open');
+        resolveLoad();
+        await tick();
+        const notOpenedUnderWiki = !globalThis.SolomonPearlHarborUI.isOpen() && !startBtn.disabled;
+        $('wiki-modal').classList.remove('open');
+        cuiLazy.loadLazyBundle = realLoadLazyBundle;
+        startBtn.click();
+        await tick();
+        const reopenedAfterReturn = globalThis.SolomonPearlHarborUI.isOpen();
+        if (reopenedAfterReturn) globalThis.SolomonPearlHarborUI.close();
+        // 未知の束名は無言で成功扱いにしない
+        let unknownBundleRejected = false;
+        try { await realLoadLazyBundle('__no_such_bundle__'); } catch { unknownBundleRejected = true; }
+        check('UI遅延読込: 真珠湾は読込中無効化・選択変更で開かず・失敗後再試行で開く',
+          loadingShown && notOpenedAfterChange && failureNoticed && retryOpened
+          && notOpenedOnLoadPane && notOpenedUnderWiki && reopenedAfterReturn
+          && unknownBundleRejected,
+          `loading=${loadingShown} change=${notOpenedAfterChange} fail=${failureNoticed} retry=${retryOpened} loadPane=${notOpenedOnLoadPane} wiki=${notOpenedUnderWiki} reopen=${reopenedAfterReturn} unknown=${unknownBundleRejected} notices=${notices.join('|')}`);
+      } finally {
+        cuiLazy.loadLazyBundle = realLoadLazyBundle;
+        if (realNotice) globalThis.noticeDialog = realNotice;
+        if (globalThis.SolomonPearlHarborUI.isOpen()) globalThis.SolomonPearlHarborUI.close();
       }
     }
     // 海戦判断待ち中は「3日進める」が無効化され、押しても日付が進まない（2026-12-20）
@@ -1912,7 +1999,7 @@ module.exports = async (ctx) => {
       && !hasBtn(anzanHtml, 'btn-base-ferry') && !hasBtn(anzanHtml, 'btn-ground-move')
       && anzanHtml.includes('同盟国の拠点です'), anzanHtml.slice(0, 200));
     check('UI同盟拠点: 同盟駐留部隊を敵部隊と誤表示しない',
-      anzanHtml.includes('同盟駐留（共有情報）') && !anzanHtml.includes('交戦中の敵部隊あり'));
+      anzanHtml.includes('同盟駐留（概況）') && !anzanHtml.includes('交戦中の敵部隊あり'));
     // 奉天（満州国・関東軍駐留。日本機は京城へ寄せたため配備機なし）:
     // 自軍行軍のみ可、建設・訓練・空輸は不可
     const mukdenHtml = selectStrat('base', 'mukden');
@@ -2271,8 +2358,8 @@ module.exports = async (ctx) => {
     check('再点検帰投中: 操作ボタンが無効化され理由が表示される',
       retHtml.includes('帰投指令中')
       && retHtml.includes('id="btn-split-fleet" disabled')
-      && retHtml.includes('id="btn-bombard-base" disabled')
-      && retHtml.includes('id="btn-amphib-landing" disabled')
+      && /id="btn-bombard-base"[^>]* disabled/.test(retHtml)
+      && /id="btn-amphib-landing"[^>]* disabled/.test(retHtml)
       && retHtml.includes('id="unit-recon-btn" disabled')
       && retHtml.includes('id="unit-strike-btn" disabled')
       && /data-so-set="1" disabled/.test(retHtml),
@@ -2280,8 +2367,8 @@ module.exports = async (ctx) => {
     const doneHtml = selectTac('fleet', doneFleet.id);
     check('再点検実施済み: 同一ターン実施済みは揚陸・補給が無効化され理由が出る',
       doneHtml.includes('今ターンは実施済み')
-      && doneHtml.includes('id="btn-unload-cargo" disabled')
-      && doneHtml.includes('id="btn-port-resupply" disabled'),
+      && /id="btn-unload-cargo"[^>]* disabled/.test(doneHtml)
+      && /id="btn-port-resupply"[^>]* disabled/.test(doneHtml),
       doneHtml.slice(0, 300));
 
     // 再点検UI: 橋頭堡は自軍の非初期駐屯部隊がある場合だけ補給揚陸可
@@ -2327,7 +2414,7 @@ module.exports = async (ctx) => {
     const baseHtml = selectTac('base', ownBase.id);
     check('UI戦術拠点: 自軍拠点詳細が描画される', baseHtml.includes(ownBase.short) || baseHtml.length > 100);
 
-    // 同盟艦チップ: 押して詳細が開く（ダメコン操作部なし）。敵艦は開けない。自軍艦はダメコンあり。
+    // 同盟艦隊は概況のみ（艦名チップ・燃料・艦詳細を出さない）。敵艦は開けない。自軍艦はダメコンあり。
     bs = newBattle();
     const ownFleet = bs.fleets.find((f) => f.owner === 'JP' && (f.ships || []).length);
     const allyFleet = JSON.parse(JSON.stringify(ownFleet));
@@ -2335,15 +2422,14 @@ module.exports = async (ctx) => {
     allyFleet.name = '満州国艦隊'; allyFleet.short = '満州艦隊';
     bs.fleets.push(allyFleet);
     await bootTactical(bs);
-    selectTac('fleet', allyFleet.id);
+    const allyDetailHtml = selectTac('fleet', allyFleet.id);
     const allyChip = $('fleet-ship-chips')?.querySelectorAll('.ship-chip')[0];
-    if (allyChip) allyChip.click();
-    const allyModalBody = collect($('modal-ship-body').innerHTML);
-    check('UI戦術同盟艦: チップ押下で詳細が開きダメコン操作部は出ない',
-      Boolean(allyChip) && allyChip.tagName === 'BUTTON' && typeof allyChip.onclick === 'function'
-      && $('ship-modal').classList.contains('open')
-      && allyModalBody.includes('同盟艦') && !allyModalBody.includes('data-dc='),
-      `chip=${allyChip?.tagName} body=${allyModalBody.slice(0, 160)}`);
+    globalThis.SolomonTacticalUI.openShipDetailModal(allyFleet, allyFleet.ships[0], bs);
+    check('UI戦術同盟艦: 艦隊詳細は概況のみで艦チップ・艦詳細・燃料を出さない',
+      allyDetailHtml.includes('同盟艦隊（概況）')
+      && !allyChip && !$('ship-modal').classList.contains('open')
+      && !allyDetailHtml.includes('燃料:'),
+      `chip=${allyChip?.tagName} detail=${allyDetailHtml.slice(0, 160)}`);
     $('ship-modal').classList.remove('open');
     const enemyFleet2 = bs.fleets.find((f) => f.owner !== 'JP' && f.owner !== 'MAN' && (f.ships || []).length);
     globalThis.SolomonTacticalUI.openShipDetailModal(enemyFleet2, enemyFleet2.ships[0], bs);
@@ -2507,6 +2593,14 @@ module.exports = async (ctx) => {
       check('UI戦果モーダル: 最終判定では勝敗文言と戦果指数ptを出す',
         /戦果指数 -?\d+(\.\d+)?pt/.test(finalBody) && finalBody.includes('最終総合評価')
         && (finalBody.match(/指数内訳/g) || []).length === 2);
+      // 戦略帰還時の最終判定は敵側を推定化し、短編最終画面のみ正確表示
+      globalThis.SolomonTacticalUI.openOutcomeModal(bsOld, true, true, null);
+      const stratFinalBody = collect($('outcome-modal-body').innerHTML);
+      check('UI戦果モーダル: 戦略帰還時は最終画面でも敵側が推定表示になる',
+        stratFinalBody.includes('損耗内訳（推定）')
+        && stratFinalBody.includes('戦略画面へ帰還するため')
+        && (stratFinalBody.match(/指数内訳/g) || []).length === 1,
+        stratFinalBody.slice(0, 300));
       $('outcome-modal').classList.remove('open');
 
       // 終了状態（T72）で再開: 最終判定が自動で開き、操作ボタンが無効
@@ -2574,6 +2668,64 @@ module.exports = async (ctx) => {
         && initOutcome.verdict.includes('引き分け')
         && hendersonOutcome.verdict.includes('決定的勝利'),
         `init=${initOutcome.axisNet}/${initOutcome.alliesNet} ${initOutcome.verdict} henderson=${hendersonOutcome.verdict}`);
+      // 1942年8月24日初期配置の同時是正（2027-01-01）: 時刻定義・
+      // TF18補給分離・水上機配備時期・秋月電探・B-17・サラトガ稼働72機・
+      // ヘンダーソン電探なし・TF11護衛艦を両側まとめて固定する。
+      const bsInit = freshBattle();
+      const baseAirSum = (id) => Object.values(bsInit.bases.find((b) => b.id === id)?.airUnits || {})
+        .reduce((a, c) => a + c, 0);
+      const tf11Init = bsInit.fleets.find((f) => f.id === 'us_tf11');
+      const tf18Init = bsInit.fleets.find((f) => f.id === 'us_tf18');
+      const saraInit = tf11Init.ships.find((sh) => sh.name === 'サラトガ');
+      const akizukiInit = bsInit.fleets.flatMap((f) => f.ships).find((sh) => sh.name === '秋月');
+      const shipApiInit = globalThis.SolomonShips;
+      shipApiInit.setEraYear(1944);
+      const akizukiRadar1944 = shipApiInit.getShipEffectiveStats(akizukiInit, null);
+      shipApiInit.setEraYear(1942);
+      const turn1Info = api.getTurnInfo(1, 72, bsInit);
+      const turn72Info = api.getTurnInfo(72, 72, bsInit);
+      check('初期配置同時是正: 8/24 06:00開始・8/27 06:00終了と両側の史実値が一致',
+        turn1Info.dateText === '8/24 06:00' && turn72Info.dateText === '8/27 05:00'
+        && Boolean(tf18Init.withdrawDest) && tf18Init.name.includes('海戦不参加')
+        && baseAirSum('santa_isabel') === 0 && baseAirSum('buin_shortland') === 8
+        && !(bsInit.bases.find((b) => b.id === 'buin_shortland').airUnits?.rufe_2 > 0)
+        && akizukiRadar1944.airRadarNm === 0 && akizukiRadar1944.surfaceRadarNm === 0
+        && bsInit.bases.find((b) => b.id === 'espiritu_santo').airUnits?.b17_e === 6
+        && saraInit.airUnits.f4f_4 === 27 && saraInit.airUnits.sbd_3 === 32
+        && saraInit.airUnits.tbf_1 === 13
+        && (bsInit.bases.find((b) => b.id === 'guadalcanal').facilities?.radar?.lv || 0) === 0
+        && tf11Init.ships.length === 12
+        && ['オーストラリア', 'ホバート', 'デューイ', 'バグレイ', 'パターソン']
+          .every((n) => tf11Init.ships.some((sh) => sh.name === n))
+        && !tf11Init.ships.some((sh) => sh.name === 'デール'),
+        `t1=${turn1Info.dateText} t72=${turn72Info.dateText} tf11=${tf11Init.ships.map((sh) => sh.name).join(',')}`);
+      // ソロモンの残り（2027-01-01）: ラバウル／エスピリトゥサント同時是正、
+      // 艦隊真水の日次消費、候補複数化、分離時の部隊明示移転。
+      const rabaulAir = bsInit.bases.find((b) => b.id === 'rabaul').airUnits || {};
+      const espirituAir = bsInit.bases.find((b) => b.id === 'espiritu_santo').airUnits || {};
+      const bsWater = freshBattle();
+      const waterFleet = bsWater.fleets.find((f) => f.id === 'jp_3rd_fleet');
+      const dockedFleet = bsWater.fleets.find((f) => f.id === 'jp_2nd_fleet');
+      dockedFleet.dockedBaseId = 'rabaul';
+      const waterBefore = waterFleet.waterPct, dockedBefore = dockedFleet.waterPct;
+      api.processDailyBaseLogistics(bsWater.bases, 'JP', bsWater.fleets);
+      const candFleet = bsInit.fleets.find((f) => f.id === 'jp_reinforce');
+      const guadal = bsInit.bases.find((b) => b.id === 'guadalcanal');
+      candFleet.lat = guadal.lat; candFleet.lon = guadal.lon;
+      const enemyCands = api.findNearbyEnemyBases(candFleet, 60, bsInit.bases, 'JP');
+      const bsSplit = freshBattle();
+      const splitSrc = bsSplit.fleets.find((f) => (f.troopLoad || []).length >= 1 && f.ships.filter((sh) => !sh.sunk).length >= 2);
+      const splitTroopId = splitSrc.troopLoad[0].id;
+      const splitRes = shipApiInit.splitFleet(splitSrc, [0], bsSplit, { troopIds: [splitTroopId] });
+      check('ソロモンの残り: 両側配備・真水消費・候補複数・分離部隊移転',
+        rabaulAir.zero_21 === 24 && rabaulAir.zero_32 === 10 && rabaulAir.val_11 === 4
+        && rabaulAir.betty_11 === 32 && rabaulAir.emily_2 === 2 && rabaulAir.mavis_97 === 3
+        && espirituAir.pby_5 === 10 && espirituAir.b17_e === 6 && espirituAir.f4f_3 === 12
+        && waterFleet.waterPct === waterBefore - 8 && dockedFleet.waterPct === dockedBefore
+        && enemyCands.length >= 2 && enemyCands[0].nm <= enemyCands[1].nm
+        && splitRes.ok && splitRes.newFleet.troopLoad?.some((u) => u.id === splitTroopId)
+        && !splitSrc.troopLoad.some((u) => u.id === splitTroopId),
+        `rabaul=${JSON.stringify(rabaulAir)} water=${waterBefore}->${waterFleet.waterPct} cands=${enemyCands.length} split=${splitRes.ok}`);
       // 哨戒艇1隻沈没（12pt）は差-12で引き分け帯、タイボ無血占領は+10。
       const bsPb = freshBattle();
       const pbShip = bsPb.fleets.filter((f) => f.owner === 'JP')
@@ -2735,6 +2887,276 @@ module.exports = async (ctx) => {
       check('攻撃配分AI: 十分な攻撃が向かう目標へ重ねない',
         allocFlights.length === 1 && allocFlights[0].id === 'alloc_existing',
         `flights=${JSON.stringify(allocFlights.map((fl) => [fl.id, fl.originId]))}`);
+      // 空母航空戦是正（2027-01-01）: 索敵の既定方位は自軍要衝への
+      // 方位ではなく、既知の敵飛行場の方向へ向ける。日本機動部隊は
+      // ブイン（後方・南西）でなくツラギ／ヘンダーソン方向（南東）を、
+      // 米TF11はサンタ・イサベル方向（北西）を索敵する。
+      const bsSearch = freshBattle();
+      bsSearch.currentTurn = 2;
+      bsSearch.playerSide = 'US';
+      globalThis.SolomonTacticalAI.runEnemyAI(bsSearch,
+        api.getTurnInfo(2, 72, bsSearch),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      bsSearch.playerSide = 'JP';
+      globalThis.SolomonTacticalAI.runEnemyAI(bsSearch,
+        api.getTurnInfo(2, 72, bsSearch), null);
+      const jpSearch = bsSearch.airFlights.filter((fl) =>
+        fl.mission === 'recon' && fl.originId === 'jp_3rd_fleet');
+      const usSearch = bsSearch.airFlights.filter((fl) =>
+        fl.mission === 'recon' && fl.originId === 'us_tf11');
+      check('索敵AI: 既定方位は敵飛行場方向で後方を索敵しない',
+        jpSearch.length > 0
+        && jpSearch.every((fl) => fl.sectorBearingDeg >= 70
+          && fl.sectorBearingDeg <= 190)
+        && usSearch.length > 0
+        && usSearch.every((fl) => fl.sectorBearingDeg >= 220
+          && fl.sectorBearingDeg <= 350),
+        `jp=${JSON.stringify(jpSearch.map((fl) => fl.sectorBearingDeg))} us=${JSON.stringify(usSearch.map((fl) => fl.sectorBearingDeg))}`);
+      // 空母航空戦是正の監査回帰（2027-01-01）: 25nm以内の敵飛行場しか
+      // 無い場合・滑走路被害推定が大きい場合でも固定方位へ戻さず、
+      // 使用権が自軍にある拠点・自軍所有・中立は敵飛行場に数えない。
+      const searchBearingsWithHenderson = (distNm, mutate) => {
+        const bs = freshBattle();
+        const cv = bs.fleets.find((f) => f.id === 'jp_3rd_fleet');
+        bs.bases.forEach((b) => {
+          if (b.owner === 'US' && b.id !== 'guadalcanal') b.owner = 'NEUTRAL';
+        });
+        const hend = bs.bases.find((b) => b.id === 'guadalcanal');
+        const pt = api.calcDestinationPoint(cv.lat, cv.lon, 90, distNm);
+        hend.lat = pt[0]; hend.lon = pt[1];
+        if (mutate) mutate(hend, bs, cv);
+        bs.currentTurn = 2;
+        bs.playerSide = 'US';
+        globalThis.SolomonTacticalAI.runEnemyAI(bs,
+          api.getTurnInfo(2, 72, bs),
+          { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+        return bs.airFlights
+          .filter((fl) => fl.mission === 'recon'
+            && fl.originId === 'jp_3rd_fleet')
+          .map((fl) => fl.sectorBearingDeg);
+      };
+      const eastSearch = (brgs) => brgs.length > 0
+        && brgs.every((b) => b >= 30 && b <= 125);
+      check('索敵AI監査: 25nm以内の敵飛行場だけでもその方向を索敵する',
+        eastSearch(searchBearingsWithHenderson(10)),
+        JSON.stringify(searchBearingsWithHenderson(10)));
+      check('索敵AI監査: 滑走路被害推定85以上でも敵方向を失わない',
+        eastSearch(searchBearingsWithHenderson(200, (hend) => {
+          hend.intel.JP = { ...hend.intel.JP, everInspected: true,
+            lastTurn: 1, runwayDamageKnown: 95, runwayDamageTurn: 1 };
+        })));
+      check('索敵AI監査: 使用権が自軍・自軍所有・中立は敵飛行場に数えない',
+        !eastSearch(searchBearingsWithHenderson(200, (hend) => {
+          hend.accessOwner = 'JP';
+        }))
+        && !eastSearch(searchBearingsWithHenderson(200, (hend) => {
+          hend.owner = 'JP';
+        }))
+        && !eastSearch(searchBearingsWithHenderson(200, (hend) => {
+          hend.owner = 'NEUTRAL';
+        })));
+      // ゴースト接触は既定方位より優先し、接触データの型改竄
+      // （艦種推定が数値）で例外死しない。複数ゴーストの選択順は
+      // 実測で悪化したため従来どおり（監査記録参照）。
+      const bsGhostAudit = freshBattle();
+      const ghostAuditCv = bsGhostAudit.fleets.find((f) => f.id === 'jp_3rd_fleet');
+      const setGhostAudit = (id, brg, dist, age, roles) => {
+        const f = bsGhostAudit.fleets.find((x) => x.id === id);
+        const pt = api.calcDestinationPoint(ghostAuditCv.lat, ghostAuditCv.lon,
+          brg, dist);
+        f.intel.JP = { ...f.intel.JP, visible: false, everSpotted: true,
+          detailLevel: 3, estimatedCount: 5, estimatedRoles: roles,
+          estimatedSizeBand: '中', lastLat: pt[0], lastLon: pt[1],
+          lastTurn: 2 - age, headingDeg: null, estSpeedKt: null };
+      };
+      setGhostAudit('us_tf16', 90, 100, 0, 123);
+      bsGhostAudit.currentTurn = 2;
+      bsGhostAudit.playerSide = 'US';
+      globalThis.SolomonTacticalAI.runEnemyAI(bsGhostAudit,
+        api.getTurnInfo(2, 72, bsGhostAudit),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      const ghostAuditBearings = bsGhostAudit.airFlights
+        .filter((fl) => fl.mission === 'recon'
+          && fl.originId === 'jp_3rd_fleet')
+        .map((fl) => fl.sectorBearingDeg);
+      check('索敵AI監査: ゴースト優先で型改竄でも例外死しない',
+        eastSearch(ghostAuditBearings), JSON.stringify(ghostAuditBearings));
+      // 龍驤の飛行場攻撃任務の再設計（2027-01-01）: 軽空母級分派隊は
+      // 船団作戦に連動して陸上飛行場を制圧し、正規空母本隊は温存する。
+      // 小規模水上機基地へは空母の攻撃隊を送らない。
+      const bsSuppression = freshBattle();
+      const ryujoSuppressionFleet = bsSuppression.fleets
+        .find((f) => f.id === 'jp_ryujo_det');
+      ryujoSuppressionFleet.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0,
+        capRatio: 0.38 };
+      bsSuppression.bases.find((b) => b.id === 'rabaul').airUnits = {};
+      bsSuppression.currentTurn = 2;
+      bsSuppression.playerSide = 'US';
+      globalThis.SolomonTacticalAI.runEnemyAI(bsSuppression,
+        api.getTurnInfo(2, 72, bsSuppression),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      const carrierBaseFlights = bsSuppression.airFlights.filter((fl) =>
+        fl.mission === 'strike' && fl.originType === 'fleet'
+        && fl.targetBaseId);
+      check('制圧任務AI: 龍驤分派隊がヘンダーソンを制圧し本隊は温存する',
+        carrierBaseFlights.some((fl) => fl.originId === 'jp_ryujo_det'
+          && fl.targetBaseId === 'guadalcanal')
+        && !carrierBaseFlights.some((fl) => fl.originId === 'jp_3rd_fleet')
+        && !carrierBaseFlights.some((fl) =>
+          ['tulagi', 'santa_isabel'].includes(fl.targetBaseId))
+        && ryujoSuppressionFleet.aiLastCarrierBaseStrikeTurn === 2,
+        `flights=${JSON.stringify(carrierBaseFlights.map((fl) => [fl.originId, fl.targetBaseId]))}`);
+      // 艦隊目標を絶対優先する: 射程内に敵艦隊接触があれば制圧へ回らない。
+      const bsSuppressionFleet = freshBattle();
+      const ryujoSuppressionFleet2 = bsSuppressionFleet.fleets
+        .find((f) => f.id === 'jp_ryujo_det');
+      ryujoSuppressionFleet2.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0,
+        capRatio: 0.38 };
+      bsSuppressionFleet.bases.find((b) => b.id === 'rabaul').airUnits = {};
+      const tf11Near = bsSuppressionFleet.fleets
+        .find((f) => f.id === 'us_tf11');
+      const tf11Pt = api.calcDestinationPoint(ryujoSuppressionFleet2.lat,
+        ryujoSuppressionFleet2.lon, 135, 150);
+      tf11Near.lat = tf11Pt[0]; tf11Near.lon = tf11Pt[1];
+      tf11Near.intel.JP = { ...tf11Near.intel.JP, visible: true,
+        everSpotted: true, detailLevel: 3, estimatedCount: 12,
+        estimatedRoles: '空母', lastLat: tf11Pt[0], lastLon: tf11Pt[1],
+        lastTurn: 2, headingDeg: 315, estSpeedKt: 20 };
+      bsSuppressionFleet.currentTurn = 2;
+      bsSuppressionFleet.playerSide = 'US';
+      globalThis.SolomonTacticalAI.runEnemyAI(bsSuppressionFleet,
+        api.getTurnInfo(2, 72, bsSuppressionFleet),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      check('制圧任務AI: 艦隊目標が見えれば飛行場制圧へ回らない',
+        !bsSuppressionFleet.airFlights.some((fl) =>
+          fl.originId === 'jp_ryujo_det' && fl.targetBaseId),
+        `flights=${JSON.stringify(bsSuppressionFleet.airFlights.filter((fl) => fl.originId === 'jp_ryujo_det').map((fl) => [fl.mission, fl.targetBaseId, fl.targetFleetId]))}`);
+      // 情報経路: 接近する大編隊を探知した側は来襲方向から発進元海面を
+      // 推定し、警戒を上げる。改竄した推定値でも例外死しない。
+      const bsRaidInfo = freshBattle();
+      const hendersonRaidBase = bsRaidInfo.bases
+        .find((b) => b.id === 'guadalcanal');
+      const raidPrev = api.calcDestinationPoint(hendersonRaidBase.lat,
+        hendersonRaidBase.lon, 315, 160);
+      const raidNow = api.calcDestinationPoint(hendersonRaidBase.lat,
+        hendersonRaidBase.lon, 315, 20);
+      bsRaidInfo.airFlights.push({ id: 'raid_info_test', owner: 'JP',
+        mission: 'strike', status: 'outbound', originType: 'fleet',
+        originId: 'jp_ryujo_det', prevLat: raidPrev[0],
+        prevLon: raidPrev[1], lat: raidNow[0], lon: raidNow[1],
+        targetLat: hendersonRaidBase.lat, targetLon: hendersonRaidBase.lon,
+        targetFleetId: null, targetBaseId: 'guadalcanal',
+        speedKt: 165, squadrons: { kate_12: 9, zero_21: 12 } });
+      bsRaidInfo.aiMemory = { US: { alertLevel: 0,
+        raidOriginEst: { lat: 'x', lon: null, turn: 'y' } } };
+      bsRaidInfo.currentTurn = 3;
+      globalThis.SolomonTacticalAI.runEnemyAI(bsRaidInfo,
+        api.getTurnInfo(3, 72, bsRaidInfo), null);
+      const raidEst = bsRaidInfo.aiMemory?.US?.raidOriginEst;
+      check('来襲推定AI: 探知した攻撃隊の発進元海面を推定し警戒を上げる',
+        Boolean(raidEst) && Number.isFinite(raidEst.lat)
+        && raidEst.lat > hendersonRaidBase.lat
+        && raidEst.lon < hendersonRaidBase.lon
+        && (bsRaidInfo.aiMemory?.US?.alertLevel || 0) > 0,
+        `est=${JSON.stringify(raidEst)} alert=${bsRaidInfo.aiMemory?.US?.alertLevel}`);
+      // 監査回帰（2027-01-01）: 軽空母級分派隊は船団連動の制圧対象に
+      // 限り、正規空母本隊は敵空母を24時間知覚していない場合に限る。
+      // 制圧刻印の未来値・文字列で48時間制限を解禁しない。AIメモリの
+      // クールダウン欠落で発進が永久に止まらない。
+      const suppressionAudit = (setup) => {
+        const bs = freshBattle();
+        bs.bases.find((b) => b.id === 'rabaul').airUnits = {};
+        const ry = bs.fleets.find((f) => f.id === 'jp_ryujo_det');
+        ry.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 0.38 };
+        setup(bs, ry);
+        bs.currentTurn = 2;
+        bs.playerSide = 'US';
+        globalThis.SolomonTacticalAI.runEnemyAI(bs,
+          api.getTurnInfo(2, 72, bs),
+          { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+        return bs.airFlights.filter((fl) => fl.mission === 'strike'
+          && fl.targetBaseId).map((fl) => fl.originId);
+      };
+      const minorNoConvoy = suppressionAudit((bs) => {
+        bs.fleets = bs.fleets.filter((f) => f.id !== 'jp_reinforce');
+        bs.aiMemory = { JP: { alertLevel: 0, strikeCooldownUntil: 0,
+          lastSigintTurn: -99, lastEnemyCvThreatTurn: -100 } };
+      });
+      const stampTamper = [9999, 'x'].map((stamp) => suppressionAudit((bs, ry) => {
+        ry.aiLastCarrierBaseStrikeTurn = stamp;
+      }));
+      const cooldownMissing = suppressionAudit((bs) => {
+        bs.aiMemory = { JP: { alertLevel: 0 } };
+      });
+      check('制圧任務AI監査: 軽空母は船団連動なしでは制圧せず刻印改竄で解禁しない',
+        minorNoConvoy.length === 0
+        && stampTamper.every((flights) => flights.length === 0)
+        && cooldownMissing.includes('jp_ryujo_det'),
+        `minor=${JSON.stringify(minorNoConvoy)} stamp=${JSON.stringify(stampTamper)} cooldown=${JSON.stringify(cooldownMissing)}`);
+      // 圏外ガード: トラック・中心座標の無い戦略海戦・離脱海域なしで
+      // ソロモンの固定座標へ向かわない。
+      const outsideWaypointDist = (setup) => {
+        const bs = freshBattle();
+        const cv = bs.fleets.find((f) => f.id === 'jp_3rd_fleet');
+        setup(bs, cv);
+        bs.fleets.forEach((f) => {
+          if (f.intel?.JP) {
+            f.intel.JP.visible = false;
+            f.intel.JP.everSpotted = false;
+          }
+        });
+        bs.currentTurn = 3;
+        bs.playerSide = 'US';
+        globalThis.SolomonTacticalAI.runEnemyAI(bs,
+          api.getTurnInfo(3, 72, bs),
+          { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+        return (cv.waypoints || []).map((w) => api.calcNauticalMiles(
+          cv.lat, cv.lon, w[0], w[1]));
+      };
+      const trukDists = outsideWaypointDist((bs, cv) => {
+        bs.scenarioId = 'encounter_test';
+        bs.encounter = { id: 'x' };
+        bs.tacticalCenter = { lat: -7.45, lon: 151.85 };
+        cv.lat = -7.45; cv.lon = 151.85; cv.waypoints = [];
+      });
+      const noCenterDists = outsideWaypointDist((bs, cv) => {
+        bs.scenarioId = 'encounter_test';
+        bs.encounter = { id: 'x' };
+        delete bs.tacticalCenter;
+        cv.lat = 28.2; cv.lon = -177.38; cv.waypoints = [];
+      });
+      const noZoneDists = outsideWaypointDist((bs, cv) => {
+        bs.scenarioId = 'encounter_test';
+        bs.encounter = { id: 'x' };
+        bs.tacticalCenter = { lat: 28.2, lon: -177.38 };
+        bs.withdrawalZones = [];
+        cv.lat = 28.2; cv.lon = -177.38; cv.waypoints = [];
+        cv.withdrawDest = '横須賀';
+      });
+      check('待機座標監査: 圏外・中心なし・離脱海域なしでソロモンへ向かわない',
+        trukDists.every((d) => d < 150)
+        && noCenterDists.every((d) => d < 150)
+        && noZoneDists.length === 0,
+        `truk=${JSON.stringify(trukDists)} noCenter=${JSON.stringify(noCenterDists)} noZone=${JSON.stringify(noZoneDists)}`);
+      // 年・AIメモリ・リスト型の改竄でも例外死しない。
+      const bsTamper = freshBattle();
+      bsTamper.eraYear = 'abc';
+      bsTamper.aiMemory = 'x';
+      bsTamper.currentTurn = 2;
+      bsTamper.playerSide = 'US';
+      const tamperRes = globalThis.SolomonTacticalAI.runEnemyAI(bsTamper,
+        api.getTurnInfo(2, 72, bsTamper),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      const bsTamperList = freshBattle();
+      bsTamperList.bases = {};
+      bsTamperList.airFlights = 123;
+      bsTamperList.currentTurn = 2;
+      bsTamperList.playerSide = 'US';
+      const tamperListRes = globalThis.SolomonTacticalAI.runEnemyAI(
+        bsTamperList, api.getTurnInfo(2, 72, bsTamperList),
+        { delegatedOwners: ['JP'], delegatedPlayerSide: 'JP' });
+      check('改竄耐性監査: 年・AIメモリ・リスト型の異常で例外死しない',
+        Boolean(tamperRes && tamperListRes));
       // 監査回帰（2026-12-30）: 今夜届かない夜間突入で翌昼の圏内静止に
       // 化けない。制圧待ち中は到達可能な夜まで安全待機を保つ。
       const bsTpNightHold = freshBattle();
@@ -3109,8 +3531,9 @@ module.exports = async (ctx) => {
       const bsGhost = freshBattle();
       const ghostFleet = bsGhost.fleets.find((f) => f.id === 'jp_3rd_vanguard');
       ghostFleet.intel = { US: { visible: false, everSpotted: true, lastTurn: 1,
-        lastLat: ghostFleet.lat, lastLon: ghostFleet.lon, detailLevel: 3,
-        estimatedCount: 10 } };
+        lastLat: ghostFleet.lat + 0.1, lastLon: ghostFleet.lon + 0.1,
+        detailLevel: 3, estimatedCount: 10, estimatedSizeBand: '大',
+        posEstimated: true, posErrBearingDeg: 45, posErrNm: 8 } };
       ghostFleet.knownBy = { US: true };
       const ghostSplit = globalThis.SolomonShips.splitFleet(ghostFleet, [0], bsGhost);
       check('離脱判断監査: ゴースト状態の分離は観測者へ漏れない',
@@ -3182,6 +3605,19 @@ module.exports = async (ctx) => {
       check('テンポ監査: 直掩留保は飛行中護衛込み総数基準',
         capAllocAudit.capReserved === 21 && capAllocAudit.escortAvail === 9,
         `reserved=${capAllocAudit.capReserved} avail=${capAllocAudit.escortAvail}`);
+      // 再監査2027-01-01: NaN・非オブジェクトの直掩配分率は初期値へ戻り、
+      // 留保・護衛数がNaN化しない。範囲外は0〜1へ丸める。
+      rabaulCapAudit.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: NaN };
+      const capNanAudit = globalThis.SolomonAircraft.getCapAndEscortAllocation('base', rabaulCapAudit, 0);
+      rabaulCapAudit.ordnanceState = 'broken';
+      const capBrokenAudit = globalThis.SolomonAircraft.getCapAndEscortAllocation('base', rabaulCapAudit, 0);
+      rabaulCapAudit.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 0, capRatio: 1.7 };
+      const capOverAudit = globalThis.SolomonAircraft.getCapAndEscortAllocation('base', rabaulCapAudit, 0);
+      check('直掩再監査: NaN・破損・範囲外の配分率を正規化する',
+        Number.isFinite(capNanAudit.capReserved) && Number.isFinite(capNanAudit.escortAvail)
+        && Number.isFinite(capBrokenAudit.capReserved)
+        && capOverAudit.capRatio === 1 && capOverAudit.escortAvail === 0,
+        JSON.stringify({ nan: capNanAudit, broken: capBrokenAudit, over: capOverAudit }));
       // 監査2026-12-29: 戦略側で復旧済みの被害分（フロア）は二重復旧せず、
       // 新規被害分だけ直す。小被害のセメント消費も実修理量に連動する。
       const bsFloor = freshBattle();

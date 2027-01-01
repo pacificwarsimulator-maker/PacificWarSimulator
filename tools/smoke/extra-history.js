@@ -205,7 +205,7 @@ try {
     Object.assign(kure, { iron: 10000, cement: 10000, ammo: 10000, heavyOil: 10000 });
     const mk = (name, classKey, mods = []) => ({ name, classKey, sunk: false, mods, refits: [...mods], airUnits: {} });
     const chitose = mk('千歳', 'chitose_cs', ['aa_1944']);
-    const maya = mk('摩耶', 'takao_ca', ['aa_1944']);
+    const maya = mk('摩耶', 'takao_early_ca', ['aa_defense']);
     const isuzu = mk('五十鈴', 'nagara_cl', ['aa_1944', 'asw_upgrade']);
     st.fleets.push({ id: 'aux_audit_f', name: '監査検証隊', short: '監査検証', owner: 'JP', type: 'CV',
       dockedBaseId: kure.id, lat: kure.lat, lon: kure.lon, ships: [chitose, maya, isuzu] });
@@ -244,7 +244,8 @@ try {
     && ships.SHIP_CLASSES.chitose_cs.refitOptions.includes('chitose_carrier_refit')
     && ships.SHIP_CLASSES.maya_aa_ca.refitOptions.length === 0
     && ships.SHIP_CLASSES.isuzu_aa_cl.refitOptions.length === 0
-    && ships.SHIP_CLASSES.takao_ca.refitOptions.includes('maya_aa_refit')
+    && ships.SHIP_CLASSES.takao_early_ca.refitOptions.includes('maya_aa_refit')
+    && !ships.SHIP_CLASSES.takao_ca.refitOptions.includes('maya_aa_refit')
     && ships.SHIP_CLASSES.nagara_cl.refitOptions.includes('isuzu_aa_refit'));
   check('歴史考証: 上限（改装形態・試作・高速タンカー・千歳型別名）',
     world.LIMITED_UNIT_CAPS.ship.ise_hybrid_bb.total === 2
@@ -1037,7 +1038,8 @@ try {
   const appSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
   const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
   check('封鎖監査: 敵・中立拠点の詳細と地図に正確な到達率・孤立バッジを出さない',
-    appSrc.includes('isFriendlyOwner(b.owner, playerSide)\n        ? window.SolomonHistorical?.seaSupplyArrival')
+    appSrc.includes('isFriendlyDisclosureBase(b, playerSide)')
+    && appSrc.includes('window.SolomonHistorical?.seaSupplyArrival')
     && mapSrc.includes('isolatedBaseIds && isFriendlyBase && isolatedBaseIds.has(b.id)')
     && mapSrc.includes('cFriendly(cb) && isolatedBaseIds.has(cb.id)'));
 } catch (e) { check('封鎖・補給到達率回帰', false, e.stack); }
@@ -1720,9 +1722,27 @@ try {
     && cutDeltaBuin.cutScore === 0
     && cutDeltaRabaul.downstreamDelta > 0 && cutDeltaRabaul.cutScore > 80
     && cutDeltaRabaul.cutScore <= 260
-    && Math.abs(cutDeltaRabaul.downstreamDelta * 10
-      - Math.round(cutDeltaRabaul.downstreamDelta * 10)) < 1e-9,
+    && cutDeltaRabaul.freshnessConfidence >= 0.75
+    && cutDeltaRabaul.freshnessConfidence <= 1,
     JSON.stringify({ cutDeltaBuin, cutDeltaRabaul }));
+  // 遮断Δ鮮度割引（2027-01-01）: 未偵察は信頼係数0.75、偵察鮮度が
+  // 上がれば係数とcutScoreが増える（下流価値側へは重ねない）
+  const stCutFresh = mkSolomon();
+  const cutUnseen = ai.invasionSupplyCutInfo(stCutFresh, 'US', byId(stCutFresh, 'rabaul'));
+  const rabaulFresh = byId(stCutFresh, 'rabaul');
+  rabaulFresh.intel = rabaulFresh.intel || {};
+  rabaulFresh.intel.US = { everInspected: true, detailLevel: 2,
+    lastTurn: stCutFresh.currentTurn || 1,
+    estDefenderMen: 6000, estPortLv: 4, estAirbaseLv: 3,
+    estIndustryLv: 6, estAirCount: 40, estBerthedShips: 8 };
+  const cutSeen = ai.invasionSupplyCutInfo(stCutFresh, 'US', rabaulFresh);
+  check('AI経済残り: 遮断Δ鮮度割引は未偵察0.75・偵察で信頼係数が上がる',
+    cutUnseen.freshnessConfidence === 0.75
+    && cutSeen.freshnessConfidence > cutUnseen.freshnessConfidence
+    && cutSeen.freshnessConfidence <= 1
+    && cutSeen.downstreamDelta > cutUnseen.downstreamDelta,
+    JSON.stringify({ unseen: [cutUnseen.freshnessConfidence, cutUnseen.downstreamDelta, cutUnseen.cutScore],
+      seen: [cutSeen.freshnessConfidence, cutSeen.downstreamDelta, cutSeen.cutScore] }));
   // 反実仮想は状態・通常キャッシュを汚染しない
   const arrivalBefore = hist.seaSupplyArrival(stCutDelta, 'JP');
   const arrivalCounter = hist.seaSupplyArrival(stCutDelta, 'JP',
@@ -1754,6 +1774,222 @@ try {
     cutCap.cutScore === 260 && cutCapAgain.cutScore === 260 && callsAfterCap === 2
     && cutNoDownstream.downstreamCount === 0 && callsNoDownstream === 1,
     JSON.stringify({ cutCap, callsAfterCap, callsNoDownstream }));
+  // 軽量化回帰（ratesOnly・署名省略・同盟集合候補先行・鼠輸送受け渡し）
+  const sameRates = (x, y) => {
+    const ids = Object.keys(x.byBase);
+    return ids.length === Object.keys(y.byBase).length && ids.every((id) => {
+      const a = x.byBase[id], b = y.byBase[id];
+      return b && a.rate === b.rate && a.sourceId === b.sourceId
+        && JSON.stringify(a.path) === JSON.stringify(b.path)
+        && JSON.stringify(a.bottleneck) === JSON.stringify(b.bottleneck);
+    });
+  };
+  const stRates = mkSolomon();
+  const ratesFirst = hist.seaSupplyArrival(stRates, 'JP', { ratesOnly: true });
+  const normalAfterRates = hist.seaSupplyArrival(stRates, 'JP');
+  const counterPlain = hist.seaSupplyArrival(stRates, 'JP',
+    { ownerOverride: { rabaul: 'US' } });
+  const counterRates = hist.seaSupplyArrival(stRates, 'JP',
+    { ownerOverride: { rabaul: 'US' }, ratesOnly: true });
+  const normalAgain = hist.seaSupplyArrival(stRates, 'JP');
+  check('軽量化: ratesOnlyは通常・反実仮想ともbyBase一致で接近率null・辺なし・不汚染',
+    sameRates(ratesFirst, normalAfterRates) && sameRates(counterRates, counterPlain)
+    && ratesFirst.edges.length === 0 && counterRates.edges.length === 0
+    && Object.values(ratesFirst.byBase)
+      .every((v) => v.approachRate === null && v.approachCause === '')
+    && Object.values(counterRates.byBase).every((v) => v.approachRate === null)
+    && normalAfterRates.edges.length > 0
+    && Object.values(normalAfterRates.byBase)
+      .every((v) => Number.isFinite(v.approachRate))
+    && normalAgain === normalAfterRates && byId(stRates, 'rabaul').owner === 'JP',
+    JSON.stringify({ edges: normalAfterRates.edges.length,
+      kolo: ratesFirst.byBase.kolombangara?.rate,
+      koloNormal: normalAfterRates.byBase.kolombangara?.rate }));
+  const stPeaceRates = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  hist.ensureHistoricalSystems(stPeaceRates);
+  const peaceRates = hist.seaSupplyArrival(stPeaceRates, 'UK', { ratesOnly: true });
+  const peaceNormal = hist.seaSupplyArrival(stPeaceRates, 'UK');
+  check('軽量化: 平時ratesOnlyも接近率nullで通常の満額キャッシュを汚染しない',
+    Object.values(peaceRates.byBase)
+      .every((v) => v.rate === 1 && v.approachRate === null)
+    && peaceRates.edges.length === 0
+    && Object.values(peaceNormal.byBase)
+      .every((v) => v.rate === 1 && v.approachRate === 1),
+    JSON.stringify({ bases: Object.keys(peaceRates.byBase).length }));
+  // 侵攻遮断評価の反実仮想は ratesOnly で呼ばれる
+  const stInvOpts = mkSolomon();
+  const seenOpts = [];
+  hist.seaSupplyArrival = (stArg, sideArg, optsArg) => {
+    seenOpts.push(optsArg || null);
+    return origArrivalRat(stArg, sideArg, optsArg);
+  };
+  try { ai.invasionSupplyCutInfo(stInvOpts, 'US', byId(stInvOpts, 'rabaul')); }
+  finally { hist.seaSupplyArrival = origArrivalRat; }
+  check('軽量化: 遮断加算の反実仮想はratesOnlyで計算される',
+    seenOpts.length === 2 && !seenOpts[0]
+    && seenOpts[1]?.ratesOnly === true && Boolean(seenOpts[1]?.ownerOverride),
+    JSON.stringify(seenOpts));
+  // 同盟集合（候補先行）: 拠点実在・艦隊のみ実在・所有者上書きで実在する
+  // 同盟国が従来どおり効き、中立・敵中継や不在同盟国と混同しない
+  const mkAllyState = (midOwner, fleetOwner = null) => {
+    const pairs = {};
+    for (const o of ['US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU']) {
+      pairs[['JP', o].sort().join('-')] = { alignment: 'neutral', war: false, access: false, relation: 0 };
+    }
+    pairs['JP-US'] = { alignment: 'hostile', war: true, access: false, relation: 0 };
+    pairs['JP-MAN'] = { alignment: 'puppet', war: false, access: true, relation: 0 };
+    pairs['JP-TH'] = { alignment: 'ally', war: false, access: true, relation: 0 };
+    const base = (id, owner, lat, lon, extra = {}) => ({
+      id, short: id, owner, lat, lon, zoneId: 'zone_test', tier: 3,
+      portLv: 0, airbaseLv: 0, fortLevel: 0, riverPort: false,
+      routes: [], landRoutes: [], airUnits: {}, groundUnits: [], industry: {},
+      ...extra
+    });
+    const st = {
+      currentTurn: 200, eraYear: 1943, eraMonth: 8,
+      weatherSeed: globalThis.SolomonWeather.DEFAULT_SEED,
+      bases: [
+        base('ally_src', 'JP', 0, 140, { tier: 1, portLv: 5,
+          landRoutes: [{ to: 'ally_mid', openedYear: 1900 }] }),
+        base('ally_mid', midOwner, 0, 142, {
+          landRoutes: [{ to: 'ally_src', openedYear: 1900 },
+            { to: 'ally_dst', openedYear: 1900 }] }),
+        base('ally_dst', 'JP', 0, 144, { portLv: 1,
+          landRoutes: [{ to: 'ally_mid', openedYear: 1900 }] }),
+        base('enemy_air', 'US', 1, 142, { airbaseLv: 3, airUnits: { f4f_4: 60 } })
+      ],
+      fleets: fleetOwner ? [{
+        id: 'ally_fleet', owner: fleetOwner, mission: 'escort', lat: 0, lon: 142,
+        dockedBaseId: null,
+        ships: Array.from({ length: 4 }, (_, i) => (
+          { name: `ally_dd${i}`, classKey: 'kagero_dd', mods: [] }))
+      }] : [],
+      autoConvoys: [],
+      historical: { diplomacyPairs: pairs, railways: {} }
+    };
+    return st;
+  };
+  const allyBaseRate = hist.seaSupplyArrival(mkAllyState('MAN'), 'JP')
+    .byBase.ally_dst.rate;
+  const neutralMidRate = hist.seaSupplyArrival(mkAllyState('FR'), 'JP')
+    .byBase.ally_dst.rate;
+  const enemyMidRate = hist.seaSupplyArrival(mkAllyState('US'), 'JP')
+    .byBase.ally_dst.rate;
+  const overrideAllyRate = hist.seaSupplyArrival(mkAllyState('US'), 'JP',
+    { ownerOverride: { ally_mid: 'MAN' }, ratesOnly: true }).byBase.ally_dst.rate;
+  // 艦隊のみ実在する同盟国（MAN拠点なし）の護衛圧が辺通過率へ効く
+  const fleetAllyState = mkAllyState('FR', 'MAN');
+  fleetAllyState.bases = fleetAllyState.bases.filter((b) => b.id !== 'ally_mid');
+  fleetAllyState.bases.forEach((b) => { b.landRoutes = []; });
+  fleetAllyState.bases.find((b) => b.id === 'ally_src').routes = [{ to: 'ally_dst', kind: 'sea' }];
+  fleetAllyState.bases.find((b) => b.id === 'ally_dst').routes = [{ to: 'ally_src', kind: 'sea' }];
+  const fleetNeutralState = mkAllyState('FR', 'FR');
+  fleetNeutralState.bases = fleetNeutralState.bases.filter((b) => b.id !== 'ally_mid');
+  fleetNeutralState.bases.forEach((b) => { b.landRoutes = []; });
+  fleetNeutralState.bases.find((b) => b.id === 'ally_src').routes = [{ to: 'ally_dst', kind: 'sea' }];
+  fleetNeutralState.bases.find((b) => b.id === 'ally_dst').routes = [{ to: 'ally_src', kind: 'sea' }];
+  const fleetAllyRate = hist.seaSupplyArrival(fleetAllyState, 'JP')
+    .byBase.ally_dst.rate;
+  const fleetNeutralRate = hist.seaSupplyArrival(fleetNeutralState, 'JP')
+    .byBase.ally_dst.rate;
+  // 中継係数（同盟1.0・中立0.6・敵0.35）の比で見る（辺圧力は共通）
+  check('軽量化: 同盟集合は拠点・艦隊・上書きの実在で従来どおり効く',
+    allyBaseRate > 0.4
+    && Math.abs(neutralMidRate - allyBaseRate * 0.6) < 1e-9
+    && Math.abs(enemyMidRate - allyBaseRate * 0.35) < 1e-9
+    && Math.abs(overrideAllyRate - allyBaseRate) < 1e-9
+    && fleetAllyRate > fleetNeutralRate + 0.03,
+    JSON.stringify({ allyBaseRate, neutralMidRate, enemyMidRate,
+      overrideAllyRate, fleetAllyRate, fleetNeutralRate }));
+  // 改竄耐性: プロトタイプ名の拠点ID・未知陣営の仕込み外交ペア
+  const renameMid = (st, newId) => {
+    st.bases.forEach((b) => {
+      if (b.id === 'ally_mid') b.id = newId;
+      b.landRoutes.forEach((lr) => { if (lr.to === 'ally_mid') lr.to = newId; });
+    });
+    return st;
+  };
+  const toStringMidRate = hist.seaSupplyArrival(renameMid(mkAllyState('MAN'), 'toString'),
+    'JP', { ownerOverride: { ally_dst: 'JP' }, ratesOnly: true }).byBase.ally_dst.rate;
+  const protoMid = hist.seaSupplyArrival(renameMid(mkAllyState('MAN'), '__proto__'),
+    'JP', { ratesOnly: true });
+  const unknownAllyState = mkAllyState('XX');
+  unknownAllyState.historical.diplomacyPairs['JP-XX']
+    = { alignment: 'ally', war: false, access: true, relation: 0 };
+  const unknownWarState = mkAllyState('XX');
+  unknownWarState.historical.diplomacyPairs['JP-XX']
+    = { alignment: 'hostile', war: true, access: false, relation: 0 };
+  check('軽量化: プロトタイプ名拠点IDでも同盟中継とbyBase保持が壊れない',
+    Math.abs(toStringMidRate - allyBaseRate) < 1e-9
+    && Object.keys(protoMid.byBase).length === 4
+    && Object.hasOwn(protoMid.byBase, '__proto__')
+    && Object.getOwnPropertyDescriptor(protoMid.byBase, '__proto__').value.rate
+      > protoMid.byBase.ally_dst.rate
+    && Math.abs(protoMid.byBase.ally_dst.rate - allyBaseRate) < 1e-9
+    && JSON.stringify(protoMid.byBase).includes('"__proto__"'),
+    JSON.stringify({ toStringMidRate, keys: Object.keys(protoMid.byBase) }));
+  check('軽量化: 未知陣営は仕込み外交ペアで同盟・交戦化しない',
+    Math.abs(hist.seaSupplyArrival(unknownAllyState, 'JP').byBase.ally_dst.rate
+      - neutralMidRate) < 1e-9
+    && !hist.isAlliedPair('XX', 'JP', unknownAllyState)
+    && !hist.isWarPair('XX', 'JP', unknownWarState),
+    JSON.stringify({ ally: hist.isAlliedPair('XX', 'JP', unknownAllyState) }));
+  // AI鼠輸送: 到達率は候補判定の1回だけで、開始側で再計算しない
+  const stRatPass = mkSolomon();
+  const ratPassFleet = mkFleet('jp_rat_pass_dd', byId(stRatPass, 'buin'), 'kagero_dd', 4, 'DD');
+  stRatPass.fleets.push(ratPassFleet);
+  let arrivalCallsPass = 0, rateCallsPass = 0;
+  const origSupplyRate = hist.supplyArrivalRate;
+  hist.seaSupplyArrival = (...args) => {
+    arrivalCallsPass += 1; return origArrivalRat(...args);
+  };
+  hist.supplyArrivalRate = (...args) => {
+    rateCallsPass += 1; return origSupplyRate(...args);
+  };
+  let ratPassActed = 0;
+  try { ratPassActed = ai.runAiRatTransport(stRatPass, 'JP', []); }
+  finally {
+    hist.seaSupplyArrival = origArrivalRat;
+    hist.supplyArrivalRate = origSupplyRate;
+  }
+  check('軽量化: AI鼠輸送は到達率を1回だけ計算して開始へ受け渡す',
+    ratPassActed === 1 && ratPassFleet.ratTransport?.targetId === 'kolombangara'
+    && arrivalCallsPass === 1 && rateCallsPass === 0,
+    JSON.stringify({ ratPassActed, arrivalCallsPass, rateCallsPass }));
+  // 明示開始でも到達率受け渡し時は再計算せず、渡さなければ従来どおり計算する
+  const stRatDirect = mkSolomon();
+  const ratDirectFleet = mkFleet('jp_rat_direct_dd', byId(stRatDirect, 'buin'), 'kagero_dd', 4, 'DD');
+  stRatDirect.fleets.push(ratDirectFleet);
+  const directRate = hist.seaSupplyArrival(stRatDirect, 'JP')
+    .byBase.kolombangara.rate;
+  rateCallsPass = 0;
+  hist.supplyArrivalRate = (...args) => {
+    rateCallsPass += 1; return origSupplyRate(...args);
+  };
+  let ratDirectStart = null;
+  try {
+    ratDirectStart = api.startRatTransport(stRatDirect, ratDirectFleet,
+      'kolombangara', { arrivalRate: directRate });
+  } finally { hist.supplyArrivalRate = origSupplyRate; }
+  check('軽量化: 鼠輸送開始は受け渡し到達率で再計算なしに開始できる',
+    ratDirectStart?.ok && rateCallsPass === 0
+    && ratDirectStart.quote.rate === directRate,
+    JSON.stringify({ ok: ratDirectStart?.ok, rateCallsPass, directRate }));
+  // 受け渡し到達率の境界: null opts で落ちず、範囲外の値は再計算へ倒す
+  const stRatBounds = mkSolomon();
+  const ratBoundsFleet = mkFleet('jp_rat_bounds_dd', byId(stRatBounds, 'buin'),
+    'kagero_dd', 4, 'DD');
+  stRatBounds.fleets.push(ratBoundsFleet);
+  check('軽量化: 鼠輸送見積もりはnull optsと範囲外到達率を再計算で受ける',
+    api.ratTransportQuote(stRatBounds, ratBoundsFleet, 'kolombangara', null).ok
+    && api.ratTransportQuote(stRatBounds, ratBoundsFleet, 'rabaul',
+      { arrivalRate: -1 }).reasonCode === 'arrival_sufficient'
+    && api.ratTransportQuote(stRatBounds, ratBoundsFleet, 'kolombangara',
+      { arrivalRate: 2 }).ok,
+    JSON.stringify({
+      neg: api.ratTransportQuote(stRatBounds, ratBoundsFleet, 'rabaul',
+        { arrivalRate: -1 }).reasonCode
+    }));
 } catch (e) { check('封鎖第3段階回帰', false, e.stack); }
 
 
@@ -2032,10 +2268,10 @@ try {
     // 第2段階でオークランドは陸判定になったため、ラベル陸側寄せは不要（null）になる
     && globalThis.SolomonStrategicMap?._auditLandwardLabelAngle?.(akl) === null,
     `aklEdgeMaxNm=${aklEdgeMaxNm.toFixed(2)}`);
-  // 海岸線監査: ゲート488点は全て海面上（地形・地理残り2026-12-26でフアン・デ・フカ・紀伊南岸・玄界灘17点追加。陸上ゲートは実行時に黙って除外されるため
+  // 海岸線監査: ゲート498点は全て海面上（地形・地理残り2026-12-26でフアン・デ・フカ・紀伊南岸・玄界灘17点追加。陸上ゲートは実行時に黙って除外されるため
   // データ側で固定する）。再生成ツールは未知の引数で生成物を上書きしない
   check('海岸線監査: ゲート全点が海面上で再生成ツールが未知の引数を拒否する',
-    (sr._auditGates || []).length === 488
+    (sr._auditGates || []).length === 498
     && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && fs.readFileSync(path.join(root, 'tools/build-coastline.js'), 'utf8').includes('未知の引数'));
   // 切り出し境界の是正（2026-12-22夜）: 全球化で旧境界（緯度61°/-49°・経度63°/249°）の
