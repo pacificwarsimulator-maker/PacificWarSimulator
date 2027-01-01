@@ -2545,7 +2545,8 @@
       if (f) getLogi().ensureFactionProgression?.(f, code, tacticalState.eraYear || strategicState?.eraYear || 1935);
     });
     const enc = tacticalState.encounter || { zoneId: tacticalState.sourceZoneId, zoneName: tacticalState.sourceZoneId, battleName: '作戦海域沖海戦', fleetIds: [] };
-    const outcome = getLogi().evaluateScenarioOutcome ? getLogi().evaluateScenarioOutcome(tacticalState) : null;
+    // 戦略画面への帰還適用は最終判定。戦略海戦のため揚陸失敗減点は付かない（監査2027-01-01で明示）。
+    const outcome = getLogi().evaluateScenarioOutcome ? getLogi().evaluateScenarioOutcome(tacticalState, { isFinal: true }) : null;
     const report = transition.buildBattleReport(enc, tacticalState.beforeSnapshot || { ships: {}, air: {} }, tacticalState, tacticalState.battleLog || [], outcome);
     const sync = transition.applyOutcome(strategicState, tacticalState);
     if (!Array.isArray(strategicState.battleReports)) strategicState.battleReports = [];

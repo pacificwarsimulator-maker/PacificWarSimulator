@@ -2724,7 +2724,22 @@
     return { logs, combatMarkers };
   }
 
-  function evaluateScenarioOutcome(battleState) {
+  function evaluateScenarioOutcome(battleState, opts) {
+    // 揚陸失敗減点は終了時にのみ付く。呼び出し側が最終判定かどうかを
+    // 明示すればそれに従い、無ければ最大ターン到達で終了とみなす
+    // （作戦中の戦果モーダルや開始直後の判定へ減点を持ち込まない）。
+    // 改竄セーブ耐性（監査2027-01-01）: ターンは有限の数値だけを受け付け、
+    // 文字列・NaN・無限大では終了扱いにしない。戦術作戦は全て72時間
+    // （TACTICAL_MAX_TURN）で終わるため、maxTurnを巨大化して72ターン
+    // 到達後も減点を回避することはできない。
+    const turnLimit = global.SolomonConstants.TACTICAL_MAX_TURN;
+    const safeCurrentTurn = Number.isFinite(battleState?.currentTurn)
+      ? battleState.currentTurn : 1;
+    const safeMaxTurn = Number.isFinite(battleState?.maxTurn) && battleState.maxTurn >= 1
+      ? Math.min(battleState.maxTurn, turnLimit) : turnLimit;
+    const isFinalOutcome = typeof opts?.isFinal === 'boolean'
+      ? opts.isFinal
+      : safeCurrentTurn >= safeMaxTurn;
     const logi = getLogi();
     const shipApi = global.SolomonShips;
     const rolePoints = { CV: 120, CVL: 85, CVE: 60, BB: 110, BC: 95, CA: 55, CS: 45, AV: 40, CL: 32, CLT: 36, DD: 18, DE: 12, APD: 16, TP: 24, PB: 12, SS: 22 };
@@ -2734,7 +2749,7 @@
       sunk: [], heavyDamaged: [], withdrawn: [], active: [],
       lossPts: 0, shipLossPts: 0, airLossPts: 0, airLostCount: 0,
       groundLossPts: 0, groundLostMen: 0, basePts: 0,
-      missionPts: 0, reinforcementPts: 0, runwayPts: 0
+      missionPts: 0, reinforcementPts: 0, runwayPts: 0, landingPenaltyPts: 0
     });
     const addPts = (side, key, pts) => {
       if (!stats[side]) stats[side] = mkStat();
@@ -2798,9 +2813,20 @@
     // （encounter）では近傍拠点が戦術状態へ入るため、ソロモン拠点の
     // 重みが艦隊戦の判定へ漏れないよう encounter では加算しない
     // （2026-12-23判断待ち推し案）。
-    const hasTheaterBases = !battleState?.encounter
-      && Array.isArray(battleState?.bases)
-      && battleState.bases.some((b) => b.id === 'guadalcanal');
+    // 破損セーブの null 拠点・非配列 groundUnits で判定全体が落ちないよう
+    // 入口で正規化する（監査2027-01-01）。
+    const baseList = (Array.isArray(battleState?.bases) ? battleState.bases : [])
+      .filter((b) => b && typeof b === 'object');
+    const unitsOf = (b) => (Array.isArray(b?.groundUnits) ? b.groundUnits : [])
+      .filter((u) => u && typeof u === 'object');
+    // 戦略海戦の判定は encounter の有無だけでなく scenarioId／sourceZoneId
+    // でも見る（tactical-app の isStrategicCampaignBattle と同じ切り分け。
+    // encounter が欠けた旧・破損ハンドオフでもソロモン判定・減点を漏らさない）。
+    const isEncounterBattle = Boolean(battleState?.encounter)
+      || String(battleState?.scenarioId || '').startsWith('encounter_')
+      || Boolean(battleState?.sourceZoneId);
+    const hasTheaterBases = !isEncounterBattle
+      && baseList.some((b) => b.id === 'guadalcanal');
     // 拠点点（2026-12-28勝敗判定見直し）: 初期合計を両陣営135ptで揃える。
     // 枢軸はブイン70＋タサファロンガ35＋レカタ30、連合はヘンダーソン110＋
     // ツラギ25（監査でヘンダーソンの中心性を強め、ツラギ単独奪取+50では
@@ -2812,7 +2838,7 @@
     const keyBaseWeights = { guadalcanal: 110, tulagi: 25, tassafaronga: 35, taivu_point: 10, buin_shortland: 70, santa_isabel: 30 };
     if (hasTheaterBases) {
       const seenKeyBases = new Set(); // 破損セーブの拠点重複で拠点点を膨らませない
-      battleState.bases.forEach((b) => {
+      baseList.forEach((b) => {
         if (keyBaseWeights[b.id]) { if (seenKeyBases.has(b.id)) return; seenKeyBases.add(b.id); }
         const ak = logi.getAllianceKey?.(b.owner);
         if ((ak === 'AXIS' || ak === 'ALLIES') && keyBaseWeights[b.id]) {
@@ -2861,13 +2887,13 @@
             });
             if (f.owner === side) groundMen += menOf((f.troopLoad || []).filter((u) => (u.owner || side) === side));
           });
-        (battleState.bases || []).forEach((b) => {
+        baseList.forEach((b) => {
           if (b.owner === side) { airPts += airValueOf(b.airUnits); airCount += airCountOf(b.airUnits); }
           airPts += repairValueOf(b.airRepairQueue, b.owner, side);
           airCount += repairCountOf(b.airRepairQueue, b.owner, side);
         });
-        (battleState.bases || []).forEach((b) => {
-          groundMen += menOf((b.groundUnits || []).filter((u) => (u.owner || b.owner) === side));
+        baseList.forEach((b) => {
+          groundMen += menOf(unitsOf(b).filter((u) => (u.owner || b.owner) === side));
         });
         (battleState.airFlights || []).filter((fl) => fl.owner === side).forEach((fl) => {
           airPts += airValueOf(fl.squadrons) + airValueOf(fl.damagedSquadrons, 0.5);
@@ -2881,24 +2907,60 @@
         addPts(side, 'groundLossPts', Math.round((lostMen / 150) * 10) / 10); // 150名=1pt（監査: 250名では1,000名全滅が駆逐艦の1/4以下で軽すぎた）
       });
 
-      // 増援揚陸: 輸送中の初期増援（一木支隊第二梯団＋横須賀第5特陸、計2,130名）が
-      // ガダルカナル島内拠点へ揚陸して生存している割合で最大30pt。
-      // 分波揚陸では `${id}_ech_${turn}_${seq}` の新ID部隊が生まれるため前方一致で追う
-      const isReinforceUnit = (u) => /^(jp_ichiki_2nd|jp_yokosuka_5th)(_ech_.*)?$/.test(u?.id || '');
-      const landedMen = (battleState.bases || [])
-        .filter((b) => ['tassafaronga', 'taivu_point', 'guadalcanal'].includes(b.id))
-        .reduce((a, b) => a + menOf((b.groundUnits || []).filter(isReinforceUnit)), 0);
-      const reinforcementPts = Math.round(Math.min(30, (landedMen / 2130) * 30) * 10) / 10;
-      if (reinforcementPts > 0) {
-        addPts('JP', 'reinforcementPts', reinforcementPts);
-        addPts('JP', 'missionPts', reinforcementPts);
-      }
+      // 揚陸任務（両陣営共通の規則）: 任務を持つ陣営は、対象部隊が目標拠点へ
+      // 揚陸して生存している割合で任務点（最大30pt）を得て、作戦終了時には
+      // 揚陸できなかった割合に応じて最大10ptの減点を受ける。途中では減点
+      // しない（何もしないまま終わることが任務失敗として表れる形）。
+      // 本シナリオで揚陸任務を持つのは日本側のみ（一木支隊第二梯団1,480名＋
+      // 横須賀第5特陸650名＝2,130名）。米側は開始時点で上陸済みで任務を
+      // 持たないため減点0であり、対称な任務を捏造して数値を寄せない。
+      // 分波揚陸では `${id}_ech_${turn}_${seq}`、荒天時の分割乗船では
+      // `${id}_wxpart_${key}` の新ID部隊が生まれるため、両方の接尾辞で追う
+      // （監査2027-01-01: _wxpart_ の先遣波が目標拠点にいても数えられず、
+      // 減点が過大・任務点が過小になっていた）。
+      // 揚陸後に失われた兵員は任務点・減点とも生存基準で未達成側に数える。
+      // 改竄セーブ耐性: 対象部隊ごとに初期兵力を上限とし、拠点・部隊の
+      // 重複や兵員数の巨大化で揚陸割合を水増しできないようにする。
+      // 所有者が任務陣営でない部隊（owner欠落時は拠点所有者で判定）は数えない。
+      const landingMissions = [{
+        side: 'JP', missionMaxPts: 30, penaltyMaxPts: 10,
+        targetBaseIds: ['tassafaronga', 'taivu_point', 'guadalcanal'],
+        unitGroups: [
+          { rootId: 'jp_ichiki_2nd', totalMen: 1480 },
+          { rootId: 'jp_yokosuka_5th', totalMen: 650 }
+        ]
+      }];
+      landingMissions.forEach((mission) => {
+        const totalMen = mission.unitGroups.reduce((a, g) => a + g.totalMen, 0);
+        const seenTargetBases = new Set(); // 破損セーブの拠点重複で二重に数えない
+        const targetBases = baseList.filter((b) => {
+          if (!mission.targetBaseIds.includes(b.id) || seenTargetBases.has(b.id)) return false;
+          seenTargetBases.add(b.id);
+          return true;
+        });
+        const landedMen = mission.unitGroups.reduce((sum, group) => {
+          const idRe = new RegExp(`^${group.rootId}((_ech_|_wxpart_).*)?$`);
+          const groupMen = targetBases.reduce((a, b) => a + menOf(unitsOf(b)
+            .filter((u) => idRe.test(u.id || '') && (u.owner || b.owner) === mission.side)), 0);
+          return sum + Math.min(group.totalMen, groupMen);
+        }, 0);
+        const landedRatio = Math.min(1, Math.max(0, landedMen / totalMen));
+        const reinforcementPts = Math.round(landedRatio * mission.missionMaxPts * 10) / 10;
+        if (reinforcementPts > 0) {
+          addPts(mission.side, 'reinforcementPts', reinforcementPts);
+          addPts(mission.side, 'missionPts', reinforcementPts);
+        }
+        if (isFinalOutcome) {
+          const landingPenaltyPts = Math.round((1 - landedRatio) * mission.penaltyMaxPts * 10) / 10;
+          if (landingPenaltyPts > 0) addPts(mission.side, 'landingPenaltyPts', landingPenaltyPts);
+        }
+      });
 
       // 滑走路被害: 終了時点の被害率で相手陣営の任務点にする。占領した飛行場が
       // 大破していれば、その分だけ占領の価値が目減りする形にもなる。
       const runwayWeights = { guadalcanal: 20, rabaul: 10, espiritu_santo: 10 }; // 監査: クレーターは数時間で復旧し長時間閉鎖は稀なため上限を引き下げ
       const seenRunwayBases = new Set();
-      (battleState.bases || []).forEach((b) => {
+      baseList.forEach((b) => {
         const weight = runwayWeights[b.id];
         if (!weight || b.airType !== 'airfield' || seenRunwayBases.has(b.id)) return;
         seenRunwayBases.add(b.id);
@@ -2914,17 +2976,18 @@
     }
     Object.values(stats).forEach((s) => {
       s.lossPts = Math.round((s.shipLossPts + s.airLossPts + s.groundLossPts) * 10) / 10;
-      ['missionPts', 'reinforcementPts', 'runwayPts'].forEach((k) => { s[k] = Math.round(s[k] * 10) / 10; });
+      ['missionPts', 'reinforcementPts', 'runwayPts', 'landingPenaltyPts'].forEach((k) => { s[k] = Math.round(s[k] * 10) / 10; });
     });
 
-    // ソロモン判定は指数＝拠点点−自軍損失点＋任務点（損失を差へ二重計上しない）。
+    // ソロモン判定は指数＝拠点点−自軍損失点＋任務点−揚陸失敗減点
+    // （損失を差へ二重計上しない。減点は終了時のみ付く）。
     // 戦略海戦（encounter）は従来式（敵損失を自軍指数へ加算）を維持し、
     // ソロモンの調整が戦略側の判定へ波及しないようにする。
     const axisNet = hasTheaterBases
-      ? Math.round((stats.AXIS.basePts - stats.AXIS.lossPts + stats.AXIS.missionPts) * 10) / 10
+      ? Math.round((stats.AXIS.basePts - stats.AXIS.lossPts + stats.AXIS.missionPts - stats.AXIS.landingPenaltyPts) * 10) / 10
       : stats.AXIS.basePts + stats.ALLIES.lossPts - stats.AXIS.lossPts;
     const alliesNet = hasTheaterBases
-      ? Math.round((stats.ALLIES.basePts - stats.ALLIES.lossPts + stats.ALLIES.missionPts) * 10) / 10
+      ? Math.round((stats.ALLIES.basePts - stats.ALLIES.lossPts + stats.ALLIES.missionPts - stats.ALLIES.landingPenaltyPts) * 10) / 10
       : stats.ALLIES.basePts + stats.AXIS.lossPts - stats.ALLIES.lossPts;
     const playerSide = battleState?.playerSide || 'JP';
     // 海戦の両陣営（encounter）が分かる場合は外交ペア基準で集計する。
@@ -2956,11 +3019,11 @@
             : '引き分け（戦線膠着）';
 
     return {
-      playerSide, verdict, playerDiff,
+      playerSide, verdict, playerDiff, isFinalOutcome,
       jpNet: axisNet, usNet: alliesNet, axisNet, alliesNet, sideANet, sideBNet,
       sideAOwners: enc?.sideAOwners || null, sideBOwners: enc?.sideBOwners || null,
       stats, hasTheaterBases,
-      hendersonOwner: (hasTheaterBases && battleState.bases.find((b) => b.id === 'guadalcanal')?.owner) || 'US'
+      hendersonOwner: (hasTheaterBases && baseList.find((b) => b.id === 'guadalcanal')?.owner) || 'US'
     };
   }
 

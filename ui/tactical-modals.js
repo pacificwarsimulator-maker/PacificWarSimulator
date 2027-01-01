@@ -1042,50 +1042,68 @@
   function openOutcomeModal(battleState, isFinal, isStrategicCampaignBattle, onReturnStrategic) {
     const api = global.SolomonLogistics;
     if (!$('outcome-modal') || !api.evaluateScenarioOutcome) return;
-    const res = api.evaluateScenarioOutcome(battleState);
+    const res = api.evaluateScenarioOutcome(battleState, { isFinal });
+    // 改竄セーブ対策（表示側）: 参加陣営は実在陣営の重複なし一覧へ絞り、
+    // 集計キー（AXIS/ALLIES）混入による二重計上と異常値表示を防ぐ。
+    const safeNum = (v) => (Number.isFinite(v) ? v : 0);
+    const cleanOwners = (owners) => (Array.isArray(owners)
+      ? [...new Set(owners.filter((o) => (api.ALL_FACTIONS || []).includes(o)))] : []);
+    const sideAOwners = cleanOwners(res.sideAOwners), sideBOwners = cleanOwners(res.sideBOwners);
     const mergeStats = (owners, fallback) => {
-      if (!owners?.length) return fallback;
-      const out = { sunk: [], heavyDamaged: [], withdrawn: [], active: [], basePts: 0, shipLossPts: 0, airLossPts: 0, airLostCount: 0, groundLossPts: 0, groundLostMen: 0, missionPts: 0, reinforcementPts: 0, runwayPts: 0 };
+      if (!owners.length) return fallback;
+      const out = { sunk: [], heavyDamaged: [], withdrawn: [], active: [], basePts: 0, shipLossPts: 0, airLossPts: 0, airLostCount: 0, groundLossPts: 0, groundLostMen: 0, missionPts: 0, reinforcementPts: 0, runwayPts: 0, landingPenaltyPts: 0 };
       owners.forEach((o) => {
         const st = res.stats[o]; if (!st) return;
-        ['sunk', 'heavyDamaged', 'withdrawn', 'active'].forEach((k) => out[k].push(...(st[k] || [])));
-        ['basePts', 'shipLossPts', 'airLossPts', 'airLostCount', 'groundLossPts', 'groundLostMen', 'missionPts', 'reinforcementPts', 'runwayPts']
-          .forEach((k) => { out[k] += st[k] || 0; });
+        ['sunk', 'heavyDamaged', 'withdrawn', 'active'].forEach((k) => out[k].push(...(Array.isArray(st[k]) ? st[k] : [])));
+        ['basePts', 'shipLossPts', 'airLossPts', 'airLostCount', 'groundLossPts', 'groundLostMen', 'missionPts', 'reinforcementPts', 'runwayPts', 'landingPenaltyPts']
+          .forEach((k) => { out[k] += safeNum(st[k]); });
       });
       return out;
     };
-    const axis = mergeStats(res.sideAOwners, res.stats.AXIS || res.stats.JP), allies = mergeStats(res.sideBOwners, res.stats.ALLIES || res.stats.US);
-    const sideName = (owners, fb) => owners?.length ? owners.map((o) => api.ownerLabel?.(o) || '他国').join('・') : fb;
-    const netA = res.sideAOwners?.length ? res.sideANet : res.axisNet, netB = res.sideBOwners?.length ? res.sideBNet : res.alliesNet;
-    const fmt = (arr) => arr.length ? arr.join('・') : 'なし';
+    const axis = mergeStats(sideAOwners, res.stats.AXIS || res.stats.JP), allies = mergeStats(sideBOwners, res.stats.ALLIES || res.stats.US);
+    const sideName = (owners, fb) => owners.length ? owners.map((o) => api.ownerLabel?.(o) || '他国').join('・') : fb;
+    const netA = sideAOwners.length ? res.sideANet : res.axisNet, netB = sideBOwners.length ? res.sideBNet : res.alliesNet;
+    const esc = global.escapeHtmlCommon
+      || ((v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    const fmt = (arr) => (Array.isArray(arr) && arr.length ? arr.map((x) => esc(x)).join('・') : 'なし');
+    const pt1 = (v) => Math.round(safeNum(v) * 10) / 10;
+    // 正確表示は自軍参加側だけ。参加陣営一覧が無いソロモン判定では
+    // 日本側・米側本人だけを自軍とし、同盟のみ・中立・未知の視点では
+    // どちらの陣営も自軍扱いしない（監査2027-01-01）。
+    const playerSide = battleState?.playerSide || 'JP';
+    const isOwnSideOf = (owners, cls) => (owners.length
+      ? owners.includes(playerSide)
+      : playerSide === (cls === 'owner-jp' ? 'JP' : 'US'));
     // 最終判定の切り分け（真値漏れ是正第2段階2027-01-01）: 短編の最終
     // 画面だけ敵側の正確表示を可とし、戦略画面へ帰還する海戦では最終
     // 画面でも敵側を集約・概数にする（帰還後の作戦へ真値を持ち込まない）。
     const enemyExactFinal = isFinal && !isStrategicCampaignBattle;
     const approxShipsText = (n) => !(n > 0) ? 'なし（推定）' : n <= 3 ? '数隻（推定）' : n <= 6 ? '5隻前後（推定）' : '多数（推定）';
-    const approxNetText = (v) => `約${Math.round((v || 0) / 50) * 50}pt（推定）`;
-    $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
+    const approxNetText = (v) => `約${Math.round(safeNum(v) / 50) * 50}pt（推定）`;
+    const safeTurn = Number.isFinite(battleState?.currentTurn) ? Math.max(1, Math.floor(battleState.currentTurn)) : 1;
+    const safeMaxTurn = Number.isFinite(battleState?.maxTurn) && battleState.maxTurn > 0
+      ? Math.floor(battleState.maxTurn) : global.SolomonConstants.TACTICAL_MAX_TURN;
+    $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${safeTurn}/${safeMaxTurn}）`;
     $('outcome-modal-body').innerHTML =
-      `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;"><div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div><div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${isFinal ? res.verdict : '作戦中（最終判定は作戦期間終了後）'}</div>` +
-      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: ${isFinal ? (() => { const ps0 = battleState.playerSide || 'JP'; const ownIsA = !res.sideAOwners?.length ? api.getAllianceKey?.(ps0) === 'AXIS' : res.sideAOwners.includes(ps0); const netText = (net, isOwn) => enemyExactFinal || isOwn ? `${net}pt` : approxNetText(net); return `<b class="owner-jp">${sideName(res.sideAOwners, '枢軸陣営')} ${netText(netA, ownIsA)}</b> ／ <b class="owner-us">${sideName(res.sideBOwners, '連合陣営')} ${netText(netB, !ownIsA)}</b>`; })() : '作戦中は推定のみ（正確な指数は作戦終了後に判明）'}${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
+      `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;"><div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div><div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${isFinal ? esc(res.verdict) : '作戦中（最終判定は作戦期間終了後）'}</div>` +
+      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: ${isFinal ? (() => { const netText = (net, isOwn) => enemyExactFinal || isOwn ? `${pt1(net)}pt` : approxNetText(net); return `<b class="owner-jp">${sideName(sideAOwners, '枢軸陣営')} ${netText(netA, isOwnSideOf(sideAOwners, 'owner-jp'))}</b> ／ <b class="owner-us">${sideName(sideBOwners, '連合陣営')} ${netText(netB, isOwnSideOf(sideBOwners, 'owner-us'))}</b>`; })() : '作戦中は推定のみ（正確な指数は作戦終了後に判明）'}${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${esc(api.ownerLabel(res.hendersonOwner))}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
       (enemyExactFinal ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">短編シナリオの講評として、作戦終了後に限り両軍の正確な損耗内訳を表示します。</div>` : '') +
-      (res.hasTheaterBases ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">指数＝拠点点−艦艇・航空機・地上部隊の損失点＋任務点（増援揚陸・滑走路被害）。指数差±55で戦術的勝敗、±140で決定的勝敗。</div>` : '') +
+      (res.hasTheaterBases ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">指数＝拠点点−艦艇・航空機・地上部隊の損失点＋任務点（増援揚陸・滑走路被害）−揚陸失敗減点（終了時のみ、揚陸できなかった割合に応じて最大10pt。本シナリオでは日本側のみで、米側に揚陸任務はありません）。指数差±55で戦術的勝敗、±140で決定的勝敗。</div>` : '') +
       `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}</div>` +
-      [[sideName(res.sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis, res.sideAOwners], [sideName(res.sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies, res.sideBOwners]].map(([lbl, cls, net, st, owners]) => {
-        const ps = battleState.playerSide || 'JP';
-        // 正確表示は自軍参加側だけ。同盟のみの側は概況・概数（監査2027-01-01）
-        const isOwnSide = !owners?.length ? (api.getAllianceKey?.(ps) === 'AXIS') === (cls === 'owner-jp') : owners.includes(ps);
-        if (!isFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl}</b><span>作戦中は推定のみ</span></div><div class="spec-grid"><div class="spec-full">敵の正確な損耗・稼働隻数は作戦終了後に判明します。</div></div></div>`;
+      [[sideName(sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis, sideAOwners], [sideName(sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies, sideBOwners]].map(([lbl, cls, net, st, owners]) => {
+        const isOwnSide = isOwnSideOf(owners, cls);
+        if (!isFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl}</b><span>作戦中は推定のみ</span></div><div class="spec-grid"><div class="spec-full">自軍以外の正確な損耗・稼働隻数は作戦終了後に判明します。</div></div></div>`;
         if (isFinal && !enemyExactFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳（推定）</b><span>戦果指数 ${approxNetText(net)}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${approxShipsText(st.sunk.length)}</div><div><b>大破・航行困難:</b> ${approxShipsText(st.heavyDamaged.length)}</div><div class="spec-full">戦略画面へ帰還するため、自軍以外の艦名・正確な損耗は表示しません（同盟のみの損害は概況）。詳細は作戦報告の推定集計を参照してください。</div></div></div>`;
-        const pt1 = (v) => Math.round((v || 0) * 10) / 10;
-        // 作戦中は任務点合計・滑走路被害点を伏せる（敵飛行場の被害率が正確に逆算できる真値漏れ防止）。
+        // 作戦中は任務点合計・滑走路被害点・揚陸失敗減点を伏せる（敵飛行場の被害率が正確に逆算できる真値漏れ防止。減点自体も終了時にのみ付く）。
         // 増援揚陸点は自軍実績のため表示可。最終判定でのみ全内訳を表示する。
+        const airLost = Math.max(0, Math.round(safeNum(st.airLostCount)));
+        const groundLost = Math.max(0, Math.round(safeNum(st.groundLostMen)));
         const breakdown = res.hasTheaterBases
           ? (isFinal && (enemyExactFinal || isOwnSide)
-            ? `<div class="spec-full"><b>指数内訳:</b> 拠点 ${pt1(st.basePts)}pt − 艦艇損失 ${pt1(st.shipLossPts)}pt（大破は45%評価） − 航空機損失 ${pt1(st.airLossPts)}pt（約${st.airLostCount || 0}機、修理中・損傷機は半分評価） − 地上損失 ${pt1(st.groundLossPts)}pt（約${(st.groundLostMen || 0).toLocaleString()}名） ＋ 任務 ${pt1(st.missionPts)}pt（増援揚陸 ${pt1(st.reinforcementPts)}pt・滑走路被害 ${pt1(st.runwayPts)}pt）</div>`
-            : `<div class="spec-full"><b>自軍内訳:</b> 拠点 ${pt1(st.basePts)}pt − 艦艇損失 ${pt1(st.shipLossPts)}pt（大破は45%評価） − 航空機損失 ${pt1(st.airLossPts)}pt（約${st.airLostCount || 0}機、修理中・損傷機は半分評価） − 地上損失 ${pt1(st.groundLossPts)}pt（約${(st.groundLostMen || 0).toLocaleString()}名） ＋ 増援揚陸 ${pt1(st.reinforcementPts)}pt（滑走路被害の任務点は作戦終了後に判明）</div>`)
+            ? `<div class="spec-full"><b>指数内訳:</b> 拠点 ${pt1(st.basePts)}pt − 艦艇損失 ${pt1(st.shipLossPts)}pt（大破は45%評価） − 航空機損失 ${pt1(st.airLossPts)}pt（約${airLost}機、修理中・損傷機は半分評価） − 地上損失 ${pt1(st.groundLossPts)}pt（約${groundLost.toLocaleString()}名） ＋ 任務 ${pt1(st.missionPts)}pt（増援揚陸 ${pt1(st.reinforcementPts)}pt・滑走路被害 ${pt1(st.runwayPts)}pt） − 揚陸失敗減点 ${pt1(st.landingPenaltyPts)}pt</div>`
+            : `<div class="spec-full"><b>自軍内訳:</b> 拠点 ${pt1(st.basePts)}pt − 艦艇損失 ${pt1(st.shipLossPts)}pt（大破は45%評価） − 航空機損失 ${pt1(st.airLossPts)}pt（約${airLost}機、修理中・損傷機は半分評価） − 地上損失 ${pt1(st.groundLossPts)}pt（約${groundLost.toLocaleString()}名） ＋ 増援揚陸 ${pt1(st.reinforcementPts)}pt（${cls === 'owner-jp' ? '滑走路被害の任務点と揚陸失敗減点は作戦終了後に判明' : '滑走路被害の任務点は作戦終了後に判明。米側に揚陸失敗減点はありません'}）</div>`)
           : '';
-        return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>${isFinal ? `戦果指数 ${net}pt` : '自軍の実績'}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div>${breakdown}<div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`;
+        return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>${isFinal ? `戦果指数 ${pt1(net)}pt` : '自軍の実績'}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div>${breakdown}<div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`;
       }).join('');
     if ($('btn-outcome-return-strat') && onReturnStrategic) $('btn-outcome-return-strat').onclick = onReturnStrategic;
     $('outcome-modal').classList.add('open');

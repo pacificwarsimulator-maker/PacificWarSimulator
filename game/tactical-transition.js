@@ -934,7 +934,8 @@ const axisPresent = tac.fleets.some((f) => ownersA.includes(f.owner));
 const alliesPresent = tac.fleets.some((f) => ownersB.includes(f.owner));
 if (!axisAlive || !alliesAlive || !axisPresent || !alliesPresent) { logs.push('一方の艦隊が戦域から消滅または離脱しました。'); break; }
 }
-const outcome = logi.evaluateScenarioOutcome ? logi.evaluateScenarioOutcome(tac) : null;
+// 委任解決の結果は最終判定。戦略海戦のため揚陸失敗減点は付かない（監査2027-01-01で明示）。
+const outcome = logi.evaluateScenarioOutcome ? logi.evaluateScenarioOutcome(tac, { isFinal: true }) : null;
 const report = buildBattleReport(enc, tac.beforeSnapshot, tac, logs, outcome);
 const sync = applyOutcome(state, tac);
 if (!Array.isArray(state.battleReports)) state.battleReports = [];

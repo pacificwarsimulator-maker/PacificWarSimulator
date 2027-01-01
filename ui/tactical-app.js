@@ -80,7 +80,8 @@
         await window.noticeDialog?.('戦略側の控えが見つからないため、戦果を戦略司令部へ戻せません。この画面に留まります。');
         return;
       }
-      const resultText = JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState), completedAt: Date.now() });
+      // 戦略帰還の確定結果として最終判定で評価する（戦略海戦では減点なし）
+      const resultText = JSON.stringify({ tacticalState: api.exportBattleState(battleState), outcome: api.evaluateScenarioOutcome(battleState, { isFinal: true }), completedAt: Date.now() });
       const resultRes = await cui.saveStoredPayload('pacificwar_tactical_result', 'tactical-result', resultText, { currentTurn: battleState.currentTurn || 1 });
       if (!resultRes.ok) { battleClosed = false; setBattleLock(false); await window.noticeDialog?.(`戦術結果を保存できませんでした。${resultRes.reason}\n保存できないため、この画面に留まります。`); return; }
       const removed = await cui.removeStoredPayload('pacificwar_tactical_handoff');
