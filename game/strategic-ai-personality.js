@@ -576,7 +576,7 @@
     'lahore', 'delhi', 'soerabaja', 'jakarta', 'makassar', 'ambon',
     'kendari', 'menado', 'davao', 'manila', 'cebu', 'iloilo',
     'taipei', 'takao_tw', 'keijo', 'pyongyang', 'busan', 'wonsan',
-    'vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo', 'ulan_ude', 'blagoveshchensk',
+    'vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo', 'karaganda', 'kalgoorlie', 'ulan_ude', 'blagoveshchensk',
     'brisbane', 'sydney', 'perth', 'darwin', 'port_moresby', 'lae',
     'rabaul'
   ]);
@@ -588,7 +588,7 @@
     'rabaul', 'port_moresby', 'darwin', 'brisbane', 'sydney', 'calcutta',
     'bombay', 'madras', 'colombo', 'trincomalee', 'karachi', 'mukden',
     'harbin', 'dalian', 'keijo', 'taipei', 'vladivostok', 'khabarovsk',
-    'chita', 'ulaanbaatar', 'lhasa', 'phnom_penh', 'vientiane', 'delhi',
+    'chita', 'ulaanbaatar', 'lhasa', 'kabul', 'alma_ata', 'tashkent', 'phnom_penh', 'vientiane', 'delhi',
     'lahore'
   ]);
   // 拠点の種別重み（0〜1）。資源・象徴は公知リスト、本土は所有者を
@@ -597,10 +597,10 @@
   // 公知の地理の固定リストで、現在の所有・守備は読まない（監査2026-12-27:
   // 本土防衛値が侵攻スコアで死に値になっていた是正。重みは本土より弱い0.7）。
   const AI_TERRITORY_BASE_IDS = {
-    UK: new Set(['calcutta', 'bombay', 'madras', 'karachi', 'delhi', 'lahore', 'rangoon', 'singapore', 'kuala_lumpur', 'penang']),
-    SU: new Set(['vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo', 'magadan', 'yakutsk', 'anadyr', 'ulan_ude', 'blagoveshchensk', 'komsomolsk', 'nikolaevsk']),
+    UK: new Set(['calcutta', 'bombay', 'madras', 'karachi', 'delhi', 'lahore', 'patna', 'rangoon', 'singapore', 'kuala_lumpur', 'penang']),
+    SU: new Set(['vladivostok', 'khabarovsk', 'chita', 'irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo', 'barnaul', 'karaganda', 'alma_ata', 'tashkent', 'magadan', 'yakutsk', 'anadyr', 'ulan_ude', 'blagoveshchensk', 'komsomolsk', 'nikolaevsk']),
     NL: new Set(['jakarta', 'soerabaja', 'semarang', 'makassar', 'ambon', 'kendari', 'menado', 'tarakan', 'balikpapan', 'medan']),
-    FR: new Set(['hanoi', 'saigon', 'haiphong', 'phnom_penh', 'vientiane', 'da_nang', 'cam_ranh'])
+    FR: new Set(['hanoi', 'saigon', 'haiphong', 'phnom_penh', 'vientiane', 'da_nang', 'cam_ranh', 'tahiti'])
   };
   function aiBaseKindWeights(base, side) {
     if (!base) return { resource: 0, prestige: 0, homeland: 0 };

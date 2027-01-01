@@ -1010,7 +1010,7 @@
     // 250名級に過小推定するため、公知の国軍規模から1,000〜3,000名級の
     // 推定帯の中点へ寄せる（真値ではなく推定。無守備の中立島嶼は対象外）。
     const neutralCapitalPrior = base.owner === 'NEUTRAL'
-      ? ({ ulaanbaatar: 2000, lhasa: 1500 }[base.id] || 0) : 0;
+      ? ({ ulaanbaatar: 2000, lhasa: 1500, kabul: 2500 }[base.id] || 0) : 0;
     const prior = {
       defMen: Math.max(250 + portScale * 450 + airScale * 350, neutralCapitalPrior),
       coastal: portScale * 10 + airScale * 4,
@@ -1807,7 +1807,9 @@
     // 下流側に拠点が無いため連鎖なし（null）。河川辺も張らない単独河川港。
     krasnoyarsk: null,
     // 拠点追加第1段階: オビ川・イルティシュ川・レナ川とも下流拠点なしの単独河川港
-    novosibirsk: null, omsk: null, yakutsk: null
+    novosibirsk: null, omsk: null, yakutsk: null,
+    // 拠点追加第2段階: バルナウルはオビ川下流ノボシビルスク、パトナはガンジス川下流カルカッタ
+    barnaul: 'novosibirsk', patna: 'calcutta'
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
@@ -1819,7 +1821,7 @@
   // 停泊維持は止めない（逐次性と同じく揚陸・荷役だけに効かせる）。
   const RIVER_FROZEN_PORT_IDS = new Set(['heihe', 'blagoveshchensk',
     'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks', 'krasnoyarsk',
-    'novosibirsk', 'omsk', 'yakutsk']);
+    'novosibirsk', 'omsk', 'yakutsk', 'barnaul']);
   // 結氷月は水系別: アムール・松花江は11〜4月、タナナ川（フェアバンクス）は
   // 航行期が概ね5月中旬〜10月初めのため10〜4月（外輪船ネナナ号の運航期）。
   const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4], yakutsk: [10, 11, 12, 1, 2, 3, 4, 5] }; // レナ川は航行6〜10月級（監査2027-01-01）
@@ -1830,7 +1832,7 @@
   }
   const riverFrozenReason = (base) => (base.id === 'fairbanks'
     ? `${base.short}はタナナ川の結氷期（10〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
-    : ['krasnoyarsk', 'novosibirsk', 'omsk', 'yakutsk'].includes(base.id)
+    : ['krasnoyarsk', 'novosibirsk', 'omsk', 'yakutsk', 'barnaul'].includes(base.id)
       ? `${base.short}はシベリア河川の結氷期（${base.id === 'yakutsk' ? '10〜5月' : '11〜4月'}）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
       : `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`);
   function riverDownstreamChain(base, baseList) {
@@ -3124,8 +3126,11 @@
   // 使用権保持陣営とその同盟（ウランバートルのソ連等）は侵犯者にならない。
   function applyNeutralViolationPenalty(base, invaderSide, battleState = null, logs = []) {
     if (!base || base.owner !== 'NEUTRAL' || !invaderSide || invaderSide === 'NEUTRAL' || !battleState) return false;
-    if (!['dili', 'ulaanbaatar', 'lhasa'].includes(base.id)) return false;
-    if (base.accessOwner && (invaderSide === base.accessOwner || isAlliedFaction(invaderSide, base.accessOwner))) return false;
+    if (!['dili', 'ulaanbaatar', 'lhasa', 'kabul'].includes(base.id)) return false;
+    // 使用権で免除されるのはウランバートルのソ連使用権だけ。カブール・ラサ・
+    // ディリに使用権が付いていても侵犯免除にしない（改竄耐性、監査2027-01-01）
+    if (base.id === 'ulaanbaatar' && base.accessOwner === 'SU'
+      && (invaderSide === 'SU' || isAlliedFaction(invaderSide, 'SU'))) return false;
     battleState.historical = battleState.historical || {};
     battleState.historical.flags = battleState.historical.flags || {};
     const flags = battleState.historical.flags;
@@ -3144,12 +3149,12 @@
       const hist = global.SolomonHistorical;
       const atWarAllWestern = ['UK', 'AU', 'NL'].every((x) => hist?.isWarPair
         ? hist.isWarPair('JP', x, battleState) : areFactionsAtWar('JP', x, battleState.eraYear || 1935, battleState.eraMonth || 1));
-      if (atWarAllWestern && ['JP', 'MAN'].includes(invaderSide) && !flags.diliPortugalProtest) {
+      if (atWarAllWestern && ['JP', 'MAN'].includes(invaderSide) && flags.diliPortugalProtest !== true) {
         flags.diliPortugalProtest = true;
         logs.push('【ポルトガル抗議】サラザール政権がディリへの侵入・占領は中立侵犯だと抗議しました。ただし英豪蘭との開戦後のため、関係悪化や禁輸などの追加措置はありません。');
         return true;
       }
-      if (!atWarAllWestern && !flags.diliAlliedOccupation && !flags.diliNeutralViolation) {
+      if (!atWarAllWestern && flags.diliAlliedOccupation !== true && flags.diliNeutralViolation !== true) {
         flags.diliNeutralViolation = true;
         dropRelation([['US', 20], ['UK', 20], ['AU', 20], ['NL', 20]]);
         if (['JP', 'MAN'].includes(invaderSide)) {
@@ -3167,13 +3172,23 @@
     }
     // モンゴル・チベット: ウランバートル侵入はソ連（1936年相互援助議定書以降は
     // 特に）との関係を大きく悪化させ、ラサ侵入は中英の抗議を招く。
-    const flagKey = base.id === 'ulaanbaatar' ? 'mongoliaNeutralViolation' : 'tibetNeutralViolation';
-    if (flags[flagKey]) return false;
+    const flagKey = base.id === 'ulaanbaatar' ? 'mongoliaNeutralViolation'
+      : base.id === 'kabul' ? 'afghanistanNeutralViolation' : 'tibetNeutralViolation';
+    // 単発フラグは真のbooleanだけを発火済みとみなす（文字列・数値の改竄で
+    // ペナルティを回避できないようにする。監査2027-01-01）
+    if (flags[flagKey] === true) return false;
     flags[flagKey] = true;
-    dropRelation(base.id === 'ulaanbaatar' ? [['SU', 40], ['CN', 15]] : [['CN', 20], ['UK', 15]]);
+    dropRelation(base.id === 'ulaanbaatar' ? [['SU', 40], ['CN', 15]]
+      : base.id === 'kabul' ? [['UK', 30], ['SU', 30]] : [['CN', 20], ['UK', 15]]);
+    // ログの関係悪化先は自国除外後の実対象に合わせる（英・ソ自身の侵入で
+    // 自国との関係悪化をうたわない）
+    const kabulAffected = [['UK', '英国'], ['SU', 'ソ連']]
+      .filter(([x]) => x !== invaderSide).map(([, label]) => label).join('・');
     logs.push(base.id === 'ulaanbaatar'
       ? '【中立侵犯】モンゴル人民共和国政府がウランバートルへの侵入に抗議しました。ソ連との関係が大きく悪化します。'
-      : '【中立侵犯】チベット政府がラサへの侵入に抗議しました。中国・英国との関係が悪化します。');
+      : base.id === 'kabul'
+        ? `【中立侵犯】アフガニスタン政府がカブールへの侵入に抗議しました。${kabulAffected}との関係が悪化します。`
+        : '【中立侵犯】チベット政府がラサへの侵入に抗議しました。中国・英国との関係が悪化します。');
     return true;
   }
 

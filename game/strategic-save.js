@@ -131,7 +131,12 @@
       {
         const FACTION_SET = new Set([...global.SolomonConstants.ALL_FACTIONS, 'NEUTRAL']);
         if (!FACTION_SET.has(b.owner)) { b.owner = ref?.owner || 'NEUTRAL'; delete b.airRepairQueue; } // 所有者差し替え時は修理中機を持ち越さない
-        if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL' || (b.id === 'dili' && b.owner === 'NEUTRAL'))) delete b.accessOwner; // 中立ディリに使用権は残さない
+        // 中立首都・ディリに使用権は残さない（改竄で中立侵犯ペナルティと守備戦を
+        // 回避できないようにする。ウランバートルのソ連使用権だけが正規。拠点追加
+        // 第2段階監査2027-01-01: カブール・ラサも同種）
+        if (b.accessOwner != null && (!FACTION_SET.has(b.accessOwner) || b.accessOwner === b.owner || b.accessOwner === 'NEUTRAL'
+          || (['dili', 'lhasa', 'kabul'].includes(b.id) && b.owner === 'NEUTRAL')
+          || (b.id === 'ulaanbaatar' && b.owner === 'NEUTRAL' && b.accessOwner !== 'SU'))) delete b.accessOwner;
         const clampNum = (v, lo, hi, dflt = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt;
         // 河川港の拡張上限は既存仕様で一律Lv3（cap表のmaxPortLvより優先。
         // クラスノヤルスク監査2027-01-01: maxPortLv2のままクランプすると
@@ -231,7 +236,7 @@
       'busan|keijo': ['busan|daegu','daegu|daejeon','daejeon|keijo'], 'pyongyang|andong': ['pyongyang|sinuiju','sinuiju|andong'],
       'keijo|konan': ['keijo|wonsan','wonsan|hamhung','hamhung|konan'], 'anzan|mukden': ['anzan|liaoyang','liaoyang|mukden'],
       'mukden|hsinking': ['mukden|siping','siping|hsinking'], 'chita|hailar': ['chita|manzhouli','manzhouli|hailar'],
-      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|perth'],
+      'vladivostok|botanko': ['vladivostok|ussuriysk','ussuriysk|suifenhe','suifenhe|botanko'], 'kure|osaka': ['hiroshima|okayama','okayama|kobe','kobe|osaka'], 'asahikawa|hakodate': ['sapporo|hakodate'], 'kitakyushu|ube': ['moji|kitakyushu','ube|moji'], 'andong|mukden': ['andong|benxi','benxi|mukden'], 'anzan|benxi': ['benxi|mukden'], 'vladivostok|suifenhe': ['ussuriysk|suifenhe'], 'rajin|yanji': ['seishin|rajin','seishin|yanji'], 'jixi|jiamusi': ['botanko|jixi'], 'blagoveshchensk|tsitsihar': ['blagoveshchensk|heihe','heihe|tsitsihar'], 'townsville|brisbane': ['townsville|rockhampton','rockhampton|brisbane'], 'jakarta|soerabaja': ['jakarta|semarang','semarang|soerabaja'], 'medan|batavia': ['medan|pekanbaru','pekanbaru|batavia'], 'rangoon|mandalay': ['rangoon|yenangyaung','yenangyaung|mandalay'], 'brisbane|sydney': ['brisbane|newcastle_au','newcastle_au|sydney'], 'sydney|perth': ['sydney|melbourne','melbourne|adelaide','adelaide|kalgoorlie','kalgoorlie|perth'],
       // 拠点拡充第1段階（299→311）の路線分割引き継ぎ
       'shanhaiguan|beiping': ['shanhaiguan|tangshan','tangshan|tianjin','tianjin|beiping'], 'beiping|jinan': ['tianjin|jinan'],
       'hat_yai|ipoh': ['hat_yai|alor_setar','alor_setar|ipoh'], 'dibrugarh|imphal': ['dimapur|dibrugarh','dimapur|imphal'], 'calcutta|dibrugarh': ['calcutta|dimapur','dimapur|dibrugarh'],
@@ -257,7 +262,11 @@
       // 拠点拡充第4段階C（367→374）の路線分割引き継ぎ
       'yumen|lanzhou': ['yumen|zhangye','zhangye|lanzhou'],
       'chumphon|hat_yai': ['chumphon|nakhon_si_thammarat','nakhon_si_thammarat|hat_yai'],
-      'zamboanga|davao': ['zamboanga|cagayan_de_oro','cagayan_de_oro|davao'] };
+      'zamboanga|davao': ['zamboanga|cagayan_de_oro','cagayan_de_oro|davao'],
+      // 拠点追加第2段階（382→392）の路線分割引き継ぎ
+      'calcutta|delhi': ['calcutta|patna','patna|delhi'],
+      'adelaide|perth': ['adelaide|kalgoorlie','kalgoorlie|perth'],
+      'perth|port_hedland': ['perth|geraldton','geraldton|port_hedland'] };
     if (!st.historical || typeof st.historical !== 'object') st.historical = {};
     if (!st.historical.railways || typeof st.historical.railways !== 'object') st.historical.railways = {};
     Object.entries(railSplitMap).forEach(([oldId, newIds]) => {
@@ -265,13 +274,19 @@
       const hasQueue = (st.facilityQueue || []).some((q) => q.railwayId === oldId);
       if (!rec && !hasQueue) return;
       if (rec) {
+      // 旧直通レコードの異常値を分割区間へ複製しない（拠点追加第2段階監査
+      // 2027-01-01: damagePct9999・destroyed文字列がそのまま残っていた）
+      const cleanRec = { ...rec,
+        condition: Number.isFinite(rec.condition) ? Math.min(100, Math.max(0, rec.condition)) : 100,
+        damagePct: Number.isFinite(rec.damagePct) ? Math.min(100, Math.max(0, rec.damagePct)) : 0,
+        destroyed: rec.destroyed === true };
       newIds.forEach((nid) => { const def = (global.SolomonHistorical?.allRailwayDefs?.(st) || []).find((r) => r.id === nid);
-        if (!st.historical.railways[nid]) st.historical.railways[nid] = def ? { ...rec, kind: def.kind || rec.kind, gauge: def.gauge || rec.gauge } : { ...rec };
+        if (!st.historical.railways[nid]) st.historical.railways[nid] = def ? { ...cleanRec, kind: def.kind || cleanRec.kind, gauge: def.gauge || cleanRec.gauge } : { ...cleanRec };
         else { // 既存区間がある場合も旧直通の悪い方の損傷状態を引き継ぐ（経路の一部だけ回復扱いにしない）
           const cur = st.historical.railways[nid];
-          if ((rec.damagePct || 0) > (cur.damagePct || 0)) cur.damagePct = rec.damagePct;
-          if ((rec.condition ?? 100) < (cur.condition ?? 100)) cur.condition = rec.condition;
-          if (rec.destroyed) cur.destroyed = true;
+          if (cleanRec.damagePct > (Number.isFinite(cur.damagePct) ? cur.damagePct : 0)) cur.damagePct = cleanRec.damagePct;
+          if (cleanRec.condition < (Number.isFinite(cur.condition) ? cur.condition : 100)) cur.condition = cleanRec.condition;
+          if (cleanRec.destroyed) cur.destroyed = true;
         } });
       delete st.historical.railways[oldId];
       if (st.historical.railwayRepairPriority === oldId) st.historical.railwayRepairPriority = newIds[0];
@@ -473,6 +488,11 @@
       if (q.railwayId === 'da_nang|cam_ranh' && q.targetBaseId === 'saigon') q.targetBaseId = 'cam_ranh';
     });
     const resyncedAggIds = new Set(); // 同じ集約側を複数分割で二重に差し引かない
+    // 集約側自体が旧セーブに無い連鎖補完（例: 第1段階前のセーブでノボシビルスク・
+    // オムスクが欠落し、その集約側とするバルナウル等も欠落）では、補完予定の
+    // fresh拠点を集約側として扱う。所有者判定は補完で変わる前の初期所有者で
+    // 見るため、ここで写し取る（拠点追加第2段階監査2027-01-01）。
+    const freshOwnerById = new Map(freshBases.map((fb) => [fb.id, fb.owner]));
     const resyncFollowedIds = new Set(); // 集約側占領へ追随した新拠点（周辺多数派で反転し戻さない）
     const resyncDeductions = new Map(); // 周辺追随で反転した新拠点の差引分を集約側へ返すため記録
     [['tinian', 'saipan'], ['noumea', 'espiritu_santo'], ['sydney', 'brisbane'], ['hakodate', 'sapporo'], ['asahikawa', 'sapporo'], ['aomori', 'sendai'], ['takamatsu', 'kure'], ['okayama', 'hiroshima'],
@@ -535,9 +555,20 @@
       ['novosibirsk', 'irkutsk', true], ['omsk', 'irkutsk', true],
       ['kemerovo', 'irkutsk', true], ['magadan', 'okha', true],
       ['yakutsk', 'irkutsk', true], ['anadyr', 'petropavlovsk', true],
-      ['nome', 'fairbanks', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['nome', 'fairbanks', true],
+      // 拠点追加第2段階（382→392、2027-01-01）: 相殺なし純増のため工業は保持。
+      // タヒチ・クリスマス島・カブールは集約側占領で無血追随させない（下の noFollow）。
+      ['barnaul', 'novosibirsk', true], ['karaganda', 'omsk', true],
+      ['alma_ata', 'novosibirsk', true], ['tashkent', 'omsk', true],
+      ['tahiti', 'noumea', true], ['kalgoorlie', 'perth', true],
+      ['geraldton', 'perth', true], ['patna', 'calcutta', true],
+      ['christmas_island', 'palmyra', true], ['kabul', 'lahore', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
-      const agg = st.bases.find((b) => b.id === aggId), ref = freshMap.get(aggId);
+      const ref = freshMap.get(aggId);
+      // 連鎖補完: 集約側も欠落している場合は補完予定のfresh拠点が集約側になる
+      // （先行ペアで所有追随・差引済みの状態を引き継ぐ）。従来はここで素通りし、
+      // 占領追随も守備差引も効かず旧所有者の守備が敵後方に湧いていた。
+      const agg = st.bases.find((b) => b.id === aggId) || (!existingIds.has(aggId) ? ref : null);
       if (!agg || !ref) return;
       const prevMaxFood = agg.maxStock?.food || 0, prevMaxWater = agg.maxStock?.water || 0;
       agg.name = ref.name; agg.short = ref.short; agg.population = ref.population;
@@ -558,10 +589,12 @@
           // 中立所有のときに追随すると、ソ連所有厳密判定のALSIB・疎開が
           // 永久に成立しなくなる。交戦相手所有の場合だけ追随させる。
           const krasAllyFollow = ['krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo',
-            'magadan', 'yakutsk', 'anadyr', 'nome'].includes(newId)
+            'magadan', 'yakutsk', 'anadyr', 'nome', 'barnaul', 'karaganda',
+            'alma_ata', 'tashkent', 'tahiti', 'kalgoorlie', 'geraldton',
+            'patna', 'christmas_island', 'kabul'].includes(newId)
             && !global.SolomonHistorical?.isHostilePair?.(freshNew.owner, agg.owner, st)
             && !['JP', 'DE', 'IT', 'MAN'].includes(agg.owner); // 枢軸占領時は外交状態によらず追随
-          if (newId !== 'howland_baker' && !krasAllyFollow && agg.owner !== ref.owner && agg.owner !== freshNew.owner) {
+          if (!['howland_baker', 'tahiti', 'christmas_island', 'kabul'].includes(newId) && !krasAllyFollow && agg.owner !== freshOwnerById.get(aggId) && agg.owner !== freshNew.owner) { // タヒチ・クリスマス島は遠方、カブールは守備あり中立首都のため集約側占領で無血追随させない（拠点追加第2段階。連鎖補完では集約側の初期所有者と比較する）
             freshNew.owner = agg.owner; freshNew.groundUnits = []; freshNew.airUnits = {};
             resyncFollowedIds.add(newId);
             delete freshNew.airStandingOrder; delete freshNew.accessOwner; delete freshNew.airRepairQueue;
@@ -572,7 +605,7 @@
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.round(u.garrisonBaseEst * gScale);
           });
           let deduct = Math.ceil((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
-          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome'].includes(newId);
+          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul'].includes(newId); // 拠点追加第1・第2段階は集約側最低守備を残し補完側を圧縮しない
           if (stage1New) { const aggInitMen = (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).reduce((a, u) => a + (u.manpower || 0), 0); deduct = Math.min(deduct, Math.max(0, aggInitMen - 100)); } // 集約側を空にしない（監査2027-01-01）
           // 差引は新拠点守備と同国の初期守備のみ（天津の支那駐屯軍のように所有国と守備国が異なる分割にも対応）
           const deductOwners = new Set((freshNew.groundUnits || []).map((u) => u.owner));
@@ -652,7 +685,7 @@
         progressed = false;
         for (const fb of missingBases) {
           if (fb.id === 'dili') continue; // ディリはクパン追随を正とし、周辺多数派の汎用反転で上書きしない
-          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome'].includes(fb.id)) continue; // 拠点追加第1段階は集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
+          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul'].includes(fb.id)) continue; // 拠点追加第1・第2段階は集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
           if (!pending.has(fb.id)) continue;
           const neighborWeights = new Map(); // 陸路隣接を海路より重く見る（仁川—京城・羅津—清津等）
           (fb.routes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 1)));

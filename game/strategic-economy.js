@@ -472,7 +472,7 @@
       // シベリア鉄道の西側入口（イルクーツク／クラスノヤルスク）を両方失うと
       // 流入はほぼ止まる。どちらか保持していれば鉄道は西方と繋がる
       // （2027-01-01クラスノヤルスク追加。海上封鎖・対日開戦では止まらない）。
-      const entryHeld = ['irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk'].some((id) => { // ケメロヴォは支線単独では西方接続にならない（監査2027-01-01）
+      const entryHeld = ['irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'tashkent'].some((id) => { // ケメロヴォは支線単独では西方接続にならない（監査2027-01-01）。タシュケントは中央アジア鉄道で地図外西方へ接続（拠点追加第2段階）
         const entry = byId(id);
         return entry && (isFriendly(entry.owner, 'SU') || entry.accessOwner === 'SU'); // 使用権でも鉄道は使える（再監査2027-01-01）
       });

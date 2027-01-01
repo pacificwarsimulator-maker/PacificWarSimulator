@@ -101,15 +101,15 @@
   const DOMESTIC_DEMAND_REFERENCE = {
     US: { crudeOil: 720, ironOre: 360, iron: 1050, /* 判断14: 東海岸建造6隻を回航方式化しジョブ需要11を除外 */ bauxite: 320, coal: 534, scrapIron: 300, machineTools: 150 }, // 石炭=施設500+商船地図内分34。工作機械はサクラメント追加（軍需1・民需2の維持需要+7）で143→150（2026-12-25）
     NL: { crudeOil: 540, bauxite: 0, scrapIron: 0, machineTools: 22 },
-    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 252, scrapIron: 100, machineTools: 81, coal: 182 }, // 石炭=施設150+商船地図内分32
+    UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 256, scrapIron: 100, machineTools: 81, coal: 182 }, // 糧食は拠点追加第2段階（パトナ・クリスマス島）で252→256。石炭=施設150+商船地図内分32
     AU: { ironOre: 120, bauxite: 0, food: 121, scrapIron: 100 },
     FR: { ironOre: 0, food: 62, machineTools: 14 },
     MAN: { ironOre: 300, food: 265, /* 満州国軍7万人編成で国内糧食需要163→265（2026-12-26） */ iron: 280, coal: 500, scrapIron: 250, machineTools: 61 }, // 石炭=施設480+商船地図内分20
-    TH: { food: 45 },
+    TH: { food: 44 }, // 初期実測44へ再校正（拠点追加第2段階監査2027-01-01。同種の校正ずれ）
     CN: { ironOre: 60, food: 763, coal: 131, scrapIron: 50 }, // 石炭=施設90+商船地図内分41
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 294, scrapIron: 0, machineTools: 75 } // 石炭=施設10+商船地図内分6。糧食・工作機械は拠点追加第1段階（2027-01-01）で264→294・56→75（初期実測へ再校正）
+    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 324, scrapIron: 0, machineTools: 86 } // 石炭=施設10+商船地図内分6。糧食・工作機械は拠点追加第2段階（2027-01-01）で294→324・75→86（初期実測へ再校正）
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
@@ -118,17 +118,17 @@
   const INITIAL_OUTPUT_RATIO = {
     US: { ironOre: 1.2, iron: 1.728 }, // ボーキサイトは地図内産出ゼロ（地図外流入・輸出枠側）
     NL: { crudeOil: 2.889, scrapIron: 1.2 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 19.8, scrapIron: 1.488, machineTools: 2.75, coal: 4.0 },
-    AU: { food: 11.04, scrapIron: 3.08 },
-    FR: { food: 2.495 },
+    UK: { crudeOil: 2.6, bauxite: 1.05, food: 19.98, scrapIron: 1.488, machineTools: 2.75, coal: 4.0 }, // 糧食は拠点追加第2段階で19.8→19.98
+    AU: { food: 11.125, scrapIron: 3.08 }, // 糧食は拠点追加第2段階（カルグーリー・ジェラルトン）で11.04→11.125
+    FR: { food: 2.54 }, // 糧食は拠点追加第2段階（タヒチ）で2.495→2.54
     MAN: { food: 5.171, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
     CN: { ironOre: 2.4, food: 20.24, coal: 7.467, scrapIron: 3.86 },
-    SU: { crudeOil: 1.3, coal: 7.2, food: 8.82, scrapIron: 2.18, machineTools: 1.63 } // 拠点追加第1段階（2027-01-01）で初期実測へ再校正（石炭産出480→640）
+    SU: { crudeOil: 1.3, coal: 8.8, food: 12.135, scrapIron: 2.56, machineTools: 1.933 } // 拠点追加第2段階（2027-01-01）で初期実測へ再校正（カラガンダ炭鉱2で石炭産出720→880/T）
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に
   // 輸入が湧き続けないようにする）。米英仏ソ・独伊は地図外本土が残るため従来どおり。
-  const INITIAL_BASE_COUNT = { MAN: 26, TH: 9, CN: 56, NL: 28, AU: 40 }; // 第3段階でNL+2・AU+2、第4段階AでCN+3（帰綏・蚌埠・岳陽）・NL+1（パダン）・AU+1（ココダ）
+  const INITIAL_BASE_COUNT = { MAN: 26, TH: 10, CN: 57, NL: 28, AU: 42 }; // AUは拠点追加第2段階で40→42。TH・CNは第4段階C追加分（ナコンシータンマラート・張掖）の未反映を是正（監査2027-01-01）
   const LOW_OFFMAP_THRESHOLD = 0.3;
   // 基準国内消費ゼロ品目（地図内に消費施設が無い品目）の地図外国内消費の最低基準。
   // 総供給側にも同じ量を足すため1935年初期補充量は不変で、動員倍率が掛かる分だけ細る。
