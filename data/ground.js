@@ -855,10 +855,11 @@
     const foodFactor = isDefender ? ((base.food || 0) <= 0 ? 0.55 : 1.0) : 0.88;
     const defInfo = isDefender && logistics?.summarizeBaseDefense ? logistics.summarizeBaseDefense(base, factions?.[base.owner]) : null;
     const bunkerMul = isDefender ? (1 + ((defInfo?.bunkerBonus || 0) * 1.35)) : 1.0;
+    const terrainTraitMul = isDefender ? (logistics?.getBaseTerrainTrait?.(base)?.defenderMul || 1) : 1.0;
     const techMul = weightedTechMul / totalMen;
     return {
       totalMen,
-      power: Math.max(1, (softPwr + hardPwr * 0.75 + armorRating * 0.6) * ammoFactor * foodFactor * bunkerMul * techMul),
+      power: Math.max(1, (softPwr + hardPwr * 0.75 + armorRating * 0.6) * ammoFactor * foodFactor * bunkerMul * terrainTraitMul * techMul),
       armorRating,
       avgOrg: Math.round(avgOrg / totalMen)
     };
@@ -1236,13 +1237,14 @@
       const suppression = enemyCounterPower > 0 ? Math.max(0.55, 1 - Math.min(0.45, enemyCounterPower / Math.max(1, plan.power + enemyCounterPower) * 0.65)) : 1;
       const effectivePower = plan.power * ammoFactor * suppression * terrain.artillery;
       if (plan.isAttacker) attackerBombardEffectivePower += effectivePower;
-      const fortProtection = plan.isAttacker ? 1 + getEffectiveFortLevel(base) * 0.16 + (base.minefields || 0) * 0.015 : 1;
+      const traitShellingMul = global.SolomonLogistics?.getBaseTerrainTrait?.(base)?.shellingMul || 1;
+      const fortProtection = plan.isAttacker ? (1 + getEffectiveFortLevel(base) * 0.16 + (base.minefields || 0) * 0.015) / traitShellingMul : 1;
       const enemyMen = menOf(plan.enemy);
       const rawLoss = Math.min(enemyMen * 0.14, effectivePower * 0.52 * scale / fortProtection * (0.85 + rngRandom() * 0.3));
       const orgLoss = Math.min(16, (2.5 + effectivePower / 55) * scale / Math.sqrt(fortProtection));
       const lost = damageUnits(plan.enemy, Math.round(rawLoss), orgLoss, { attack: 0.9, defense: 0.75, bombard: 1.15, encircle: 0.9, wait: 1, retreat: 0.4 });
       let baseDamage = { destroyed: [], fortText: '', mineText: '' };
-      if (plan.isAttacker) { baseDamage = destroyBaseByBombardment(effectivePower * terrain.baseDamage); const railText=global.SolomonHistorical?.damageRailwaysByBombardment?.(battleState,base,effectivePower,scale); if(railText) baseDamage.destroyed.push(railText); }
+      if (plan.isAttacker) { baseDamage = destroyBaseByBombardment(effectivePower * terrain.baseDamage * traitShellingMul); const railText=global.SolomonHistorical?.damageRailwaysByBombardment?.(battleState,base,effectivePower,scale); if(railText) baseDamage.destroyed.push(railText); }
       const detail = {
         side: plan.side, power: Math.round(plan.power), effectivePower: Math.round(effectivePower),
         ammoNeed, ammoRatio, enemyLoss: lost, destroyed: baseDamage.destroyed,
@@ -1911,6 +1913,7 @@
     splitGroundDetachment,
     restoreGroundDetachment,
     transferLandSupply,
+    calcGroundForceCombatPower,
     resolveBaseGroundBattle,
     processHourlyGroundOperations
   };

@@ -1686,6 +1686,12 @@
       logs.push(`【決戦兵器】${targetBase.name}上空で原子爆弾が炸裂！施設・守備・駐機に甚大な被害（原子爆弾は同盟単位で消費済み）。`);
     }
     const bunkerMit = 1 - Math.min(isFighterSweep ? 0.82 : 0.60, (defSpec.bunkerBonus || 0) * (isFighterSweep ? 1.15 : 0.80));
+    // 地形の個性: 洞窟・稜線は守備・集積への爆撃被害を和らげるが、露出した
+    // 滑走路と駐機は守らない（軽減側は滑走路・駐機へ掛けない。集中による
+    // 増大側は滑走路・駐機にも効く）。
+    const traitShellingMul = logistics?.getBaseTerrainTrait?.(targetBase)?.shellingMul || 1;
+    totalGroundStrike *= traitShellingMul;
+    totalBombPower *= Math.max(1, traitShellingMul);
     let rwAdd = 0;
     if (isFighterSweep) { if (targetBase.airType === 'airfield' && (targetBase.airbaseLv || 0) > 0) logs.push('・機銃掃射のため、滑走路本体への大きな破壊は確認されなかった（駐機場・露出した施設へ銃撃が集中）。'); }
     else if (targetBase.airType === 'airfield' && (targetBase.airbaseLv || 0) > 0) {
@@ -1698,7 +1704,7 @@
     // 損傷機は修理キューへ移す（修理中機は影響率0.4で再判定）。上限は第5段階
     // （2026-12-29）に0.30→0.38へ。史実の大規模砲撃・空襲では駐機の
     // 約半数が破壊・損傷しており、従来上限では頭打ちだった。除数2400は維持。
-    const parkedProb = Math.min(0.38, ((totalGroundStrike * (isFighterSweep ? 1.45 : 1.0)) / 2400) * (1 - (defSpec.bunkerBonus || 0)) * (mode === 'airfield' ? 1.15 : 0.45));
+    const parkedProb = Math.min(0.38, (((totalGroundStrike / Math.min(1, traitShellingMul)) * (isFighterSweep ? 1.45 : 1.0)) / 2400) * (1 - (defSpec.bunkerBonus || 0)) * (mode === 'airfield' ? 1.15 : 0.45));
     const parkedDmg = logistics?.applyParkedAirDamage
       ? logistics.applyParkedAirDamage(targetBase, parkedProb, rngRandom)
       : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };

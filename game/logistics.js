@@ -1575,6 +1575,68 @@
     return b;
   }
 
+  // 拠点の個性・地形系試作（2027-01-01）: 代表18拠点だけに、史実・地理に
+  // 根ざした小さな倍率を付ける。保存状態は増やさず拠点IDと要塞Lvから導く。
+  // 既存の戦闘地形・要塞・掩体壕・地雷原とは別に、地形そのものの効きだけを表す。
+  const BASE_TERRAIN_TRAITS = Object.freeze({
+    iwo_jima: { label: '火山灰の台地', defenderMul: 1.00, defenderPerFortLv: 0.024, shellingMul: 1.00, shellingPerFortLv: -0.028, runwayRepairMul: 0.90, fortifyCostMul: 1.35, coastalMul: 1.00,
+      text: '摺鉢山と台地の軟らかい火山灰は掘れば坑道になり、要塞化が進むほど地下陣地が艦砲と空爆をしのぎます。反面、掘削と資材輸送は重く、真水も乏しい島です。' },
+    peleliu: { label: '石灰岩の洞窟稜線', defenderMul: 1.02, defenderPerFortLv: 0.012, shellingMul: 0.96, shellingPerFortLv: -0.016, runwayRepairMul: 0.90, fortifyCostMul: 1.25, coastalMul: 1.00,
+      text: '石灰岩の稜線と洞窟は、要塞化して連絡路で結べば事前の砲爆撃でも残る陣地になります。岩盤の工事と真水の確保は重い負担です。' },
+    truk: { label: '広い環礁泊地', defenderMul: 1.00, shellingMul: 0.94, runwayRepairMul: 1.00, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: '大環礁の中に島と泊地が分散し、艦隊の停泊と被害の分散に適しています。島ごとの工事と連絡には手間がかかります。' },
+    rabaul: { label: 'カルデラ港と火山灰', defenderMul: 1.06, shellingMul: 0.94, runwayRepairMul: 0.82, fortifyCostMul: 1.15, coastalMul: 1.06,
+      text: '火山カルデラに抱かれたシンプソン湾は守りやすい良港です。火山灰と雨は滑走路と機材の整備を妨げます。' },
+    tarawa: { label: '狭い環礁', defenderMul: 1.00, defenderPerFortLv: 0.008, shellingMul: 1.10, runwayRepairMul: 0.85, fortifyCostMul: 1.20, coastalMul: 1.00,
+      text: '細長い環礁はコンクリート陣地で固められても縦深がなく、砲爆撃から逃げる場所がありません。淡水も薄いレンズに頼ります。' },
+    saipan: { label: '石灰岩台地と洞窟', defenderMul: 1.02, defenderPerFortLv: 0.006, shellingMul: 0.98, shellingPerFortLv: -0.004, runwayRepairMul: 0.95, fortifyCostMul: 1.10, coastalMul: 1.00,
+      text: 'タポチョ山と石灰岩の洞窟は、要塞化すれば防御の骨格になります。島が大きい分、施設は広がり、工事も広く薄くなります。' },
+    guam: { label: 'アプラ港と起伏', defenderMul: 1.00, shellingMul: 1.00, runwayRepairMul: 1.05, fortifyCostMul: 1.05, coastalMul: 1.06,
+      text: 'アプラ港の天然の入り江と島の起伏が港湾防御を助け、港からの資材輸送で滑走路の復旧も進めやすくなります。石灰岩台地と火山性地形の工事は一様には進みません。' },
+    wake: { label: '小さな環礁', defenderMul: 1.00, shellingMul: 1.12, runwayRepairMul: 0.80, fortifyCostMul: 1.30, coastalMul: 1.08,
+      text: '低く狭い環礁では礁と狭い接近路が上陸を阻みますが、縦深も真水もなく、空爆と砲撃に晒されます。' },
+    midway: { label: '低い環礁', defenderMul: 1.00, shellingMul: 1.08, runwayRepairMul: 0.90, fortifyCostMul: 1.20, coastalMul: 1.04,
+      text: '低い環礁の陸地に飛行場と施設が集中します。環礁内は浅く、被害を逃がす土地の余裕も小さい島です。' },
+    attu: { label: '山地と霧', defenderMul: 1.05, shellingMul: 0.95, runwayRepairMul: 0.75, fortifyCostMul: 1.35, coastalMul: 1.00,
+      text: '山がちで霧の多い島は、攻める側の観測と機動を鈍らせます。港湾と飛行場の整備は天候と地形に強く縛られます。' },
+    kiska: { label: '火山島と霧', defenderMul: 1.04, shellingMul: 0.96, runwayRepairMul: 0.78, fortifyCostMul: 1.30, coastalMul: 1.00,
+      text: '火山性の起伏と霧が守備と離脱を助けます。平地が限られ、建設と復旧は遅れがちです。' },
+    guadalcanal: { label: '稜線と泥', defenderMul: 1.04, shellingMul: 0.96, runwayRepairMul: 0.82, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: '北岸の平地を囲む稜線は防御に使えますが、雨と泥が滑走路と工事を傷めます。' },
+    port_moresby: { label: '山脈の盾', defenderMul: 1.06, shellingMul: 0.95, runwayRepairMul: 0.90, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: 'オーウェン・スタンレー山脈が内陸からの陸上進攻を阻みます。山地の輸送と整備は重い負担です。' },
+    singapore: { label: '低地の軍港', defenderMul: 0.98, shellingMul: 1.05, runwayRepairMul: 1.10, fortifyCostMul: 0.95, coastalMul: 1.00,
+      text: '軍港と修理・補給施設は大きい一方、島は低平で貯水池と海峡側が弱点になります。平地の工事と復旧は進めやすい土地です。' },
+    hong_kong: { label: '急峻だが狭い', defenderMul: 1.05, shellingMul: 1.04, runwayRepairMul: 0.90, fortifyCostMul: 1.10, coastalMul: 1.00,
+      text: '丘陵は防御に使えますが、島と九龍は狭く、港湾・市街・貯水池が集中して被害を受けやすくなります。' },
+    pearl_harbor: { label: '入り組んだ軍港', defenderMul: 1.03, shellingMul: 1.06, runwayRepairMul: 1.12, fortifyCostMul: 0.95, coastalMul: 1.00,
+      text: '入り江と周囲の山地が泊地を守り、修理施設も厚い軍港です。艦艇と飛行場と集積が集中する分、攻撃の的も集まります。' },
+    naha: { label: '石灰岩の稜線', defenderMul: 1.00, defenderPerFortLv: 0.021, shellingMul: 1.00, shellingPerFortLv: -0.021, runwayRepairMul: 0.90, fortifyCostMul: 1.20, coastalMul: 1.00,
+      text: '南部の石灰岩稜線と洞窟は、要塞化が進むほど縦深陣地として効いてきます。那覇拠点は沖縄本島を代表します。掘削と資材の集積には時間と費用がかかります。' },
+    chichijima: { label: '急峻な火山島', defenderMul: 1.02, defenderPerFortLv: 0.008, shellingMul: 0.97, shellingPerFortLv: -0.006, runwayRepairMul: 0.85, fortifyCostMul: 1.25, coastalMul: 1.06,
+      text: '二見港を囲む急峻な地形は防御に適し、要塞化すれば地下陣地も掘れます。平地と水が限られ、建設と復旧は進みにくい島です。' }
+  });
+  const BASE_TERRAIN_TRAIT_DEFAULT = Object.freeze({ label: '', text: '', defenderMul: 1, shellingMul: 1,
+    runwayRepairMul: 1, fortifyCostMul: 1, coastalMul: 1 });
+  function getBaseTerrainTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_TERRAIN_TRAITS, base.id)
+      ? BASE_TERRAIN_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_TERRAIN_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false };
+    // 要塞耐久が落ちた分は洞窟陣地の効きも落ちる（実効要塞Lvで導く）。
+    const effFort = getGroundApi().getEffectiveFortLevel?.(base);
+    const fortLv = Math.max(0, Math.min(5, Number.isFinite(effFort) ? effFort
+      : (Number(base?.fortLevel) || 0)));
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    return {
+      id: base.id, hasTrait: true, label: raw.label, text: raw.text,
+      defenderMul: clampMul(raw.defenderMul + (raw.defenderPerFortLv || 0) * fortLv, 0.90, 1.15),
+      shellingMul: clampMul(raw.shellingMul + (raw.shellingPerFortLv || 0) * fortLv, 0.82, 1.15),
+      runwayRepairMul: clampMul(raw.runwayRepairMul, 0.70, 1.15),
+      fortifyCostMul: clampMul(raw.fortifyCostMul, 0.90, 1.40),
+      coastalMul: clampMul(raw.coastalMul, 0.90, 1.10)
+    };
+  }
+
   function summarizeBaseDefense(base, factionState = null) {
     if (!base) return { aaPower: 0, bunkerBonus: 0, coastalDefense: 0, mineThreat: 0, radarRangeNm: 0, buildPower: 0, totalManpower: 0, landingCraftCount: 0, isSuppressed: false };
     const fac = base.facilities || createDefaultFacilities(base);
@@ -1601,7 +1663,7 @@
     return {
       aaPower: Math.round(((fac.aa?.lv || 0) * 28 + groundAa) * ammoFactor * (factionState?.techBonuses?.baseAaMul || 1)),
       bunkerBonus: Math.min(0.85, ((fac.bunker?.lv || 0) * 0.12 + Math.min(0.15, groundMgDef * 0.001) + (getGroundApi().getEffectiveFortLevel?.(base) || 0) * 0.055) * suppressMul),
-      coastalDefense: Math.round(((fac.coastal?.lv || 0) * 35 + groundCoastal + totalManpower * 0.015) * ammoFactor * suppressMul),
+      coastalDefense: Math.round(((fac.coastal?.lv || 0) * 35 + groundCoastal + totalManpower * 0.015) * ammoFactor * suppressMul * getBaseTerrainTrait(base).coastalMul),
       mineThreat: ((base.ammo || 0) > 0 ? (fac.mines?.lv || 0) * 0.16 : 0) + Math.min(0.35, (base.minefields || 0) * 0.035), radarRangeNm: (fac.radar?.lv || 0) * 35,
       buildPower: Math.max(1, Math.round(groundBuild)), totalManpower, landingCraftCount, isSuppressed
     };
@@ -1705,6 +1767,8 @@
       let repairPts = cement > 0 ? Math.max(2, Math.min(4, Math.round(summarizeBaseDefense(b, factions?.[b.owner]).buildPower * 0.14))) : 1;
       // セメント残量が満額に足りない時間は速度を落とす（微量で全速にしない）。
       if (cement > 0 && cement < repairPts * 1.5) repairPts = Math.max(1, Math.floor(cement / 1.5));
+      // 地形の個性: 火山灰・泥・狭い環礁では復旧が遅く、軍港では速い。
+      repairPts = Math.max(0.5, repairPts * getBaseTerrainTrait(b).runwayRepairMul);
       repairPts = Math.min(repairPts, repairable);
       if (cement > 0) b.cement = Math.max(0, cement - Math.min(cement, Math.ceil(repairPts * 1.5)));
       const prev = b.runwayDamage;
@@ -4022,7 +4086,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimedCountBucket, approxCountText, approxDistanceText, maskCombatLogLine, sanitizeBattleReports, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, estimateFleetPositionOffset, applyFleetPositionOffset, sigintBearingEstimate, baseDisclosureForObserver, isOverviewDisclosure, isFriendlyDisclosureBase, fortBandLabel, minefieldBandLabel, INTEL_BANDS, overviewEstimateValue, overviewCountText, INFO_LOG_SCOPES, classifyInfoLogScope, pushScopedInfoLog, ESTIMATE_OVER_BIAS, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimedCountBucket, approxCountText, approxDistanceText, maskCombatLogLine, sanitizeBattleReports, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, estimateFleetPositionOffset, applyFleetPositionOffset, sigintBearingEstimate, baseDisclosureForObserver, isOverviewDisclosure, isFriendlyDisclosureBase, fortBandLabel, minefieldBandLabel, INTEL_BANDS, overviewEstimateValue, overviewCountText, INFO_LOG_SCOPES, classifyInfoLogScope, pushScopedInfoLog, ESTIMATE_OVER_BIAS, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, BASE_TERRAIN_TRAITS, getBaseTerrainTrait, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap, exportPendingAirScrap, importPendingAirScrap, recordAirScrap, baseScrapShares, foreignAirRepairCountByOwner, shipAirRepairCapacityBonus,
     airFacilityLvOf, findNearbyFriendlyBase, findNearbyFriendlyBases, canUnloadAtFriendlyBase, findNearbyFriendlyUnloadBase, findNearbyFriendlyUnloadBases, findNearbyEnemyBase, findNearbyEnemyBases, findNearbyLandingTarget, findNearbyLandingTargets, findNearbyMergeableFleets,

@@ -2589,12 +2589,14 @@
     }
     if ((defSpec.mineThreat || 0) > 0) fireCounterAttack(1, Math.min(0.65, defSpec.mineThreat), { kind: 'torpedo', category: 'mine', penetration: 18, power: 46 }, (t) => `・接近中の${attFriendly ? t.name : '敵艦'}が${base.short}沖の機雷原に触雷！`);
 
-    const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + rngRandom() * 0.30);
+    const traitShellingMul = logistics?.getBaseTerrainTrait?.(base)?.shellingMul || 1;
+    const totalBombardPower = (heavySalvo * 1.15 + lightSalvo * 0.45) * Math.min(1.0, ammoPct / 65) * (0.85 + rngRandom() * 0.30)
+      * traitShellingMul;
     const bunkerMit = 1 - Math.min(0.55, (defSpec.bunkerBonus || 0) * (mode === 'amphib_prep' ? 0.55 : 0.75));
 
     let runwayDelta = 0;
     if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0 && mode !== 'amphib_prep') {
-      runwayDelta = Math.min(65, Math.max(1, Math.round((totalBombardPower / 11.5) * bunkerMit * afMul)));
+      runwayDelta = Math.min(65, Math.max(1, Math.round(((totalBombardPower / Math.min(1, traitShellingMul)) / 11.5) * bunkerMit * afMul)));
       base.runwayDamage = Math.min(100, (base.runwayDamage || 0) + runwayDelta);
       logs.push(defFriendly ? `・${mode === 'airfield' ? '砲弾が滑走路・誘導路へ集中着弾した。' : '流れ弾が滑走路にも波及した。'}${base.short}の滑走路は「${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}」の状態になった。` : `・${mode === 'airfield' ? '砲弾が滑走路・誘導路へ集中着弾した模様で、' : '流れ弾が滑走路にも波及した模様で、'}${base.short}の滑走路は「${logistics?.runwayDamageBandLabel?.(base.runwayDamage) || '損傷'}」と推定される。`);
     } else if (base.airType === 'seaplane' && (base.airbaseLv || 0) > 0 && mode === 'airfield') {
@@ -2604,7 +2606,7 @@
     // 駐機被害は案A分割型（2026-12-27）: 空襲と同じ分け方を適用し、
     // 上限は空襲と揃え第5段階（2026-12-29）に0.38。損傷機は修理キューへ。
     const parkedProb = mode !== 'amphib_prep'
-      ? Math.min(0.38, (totalBombardPower / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul) : 0;
+      ? Math.min(0.38, ((totalBombardPower / Math.min(1, traitShellingMul)) / 850) * (1 - (defSpec.bunkerBonus || 0)) * afMul) : 0;
     const parkedDmg = logistics?.applyParkedAirDamage
       ? logistics.applyParkedAirDamage(base, parkedProb, rngRandom)
       : { destroyed: 0, damaged: 0, light: 0, heavy: 0, parkedBefore: 0, destroyedByKey: {}, damagedByKey: {} };
