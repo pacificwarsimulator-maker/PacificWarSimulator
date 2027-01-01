@@ -927,7 +927,9 @@
     // デンバー・エルパソ追加2027-01-01（デンバーは山麓の平原、エルパソは砂漠の平原）
     denver: 'plain', el_paso: 'plain',
     // 日本本土7拠点追加2027-01-01
-    hamamatsu: 'plain', matsuyama: 'plain', miyazaki: 'plain', kushiro: 'plain', obihiro: 'plain', wakkanai: 'mountain', rumoi: 'mountain'
+    hamamatsu: 'plain', matsuyama: 'plain', miyazaki: 'plain', kushiro: 'plain', obihiro: 'plain', wakkanai: 'mountain', rumoi: 'mountain',
+    // 第1候補群8件2027-01-01（哈密・喀什はオアシス平原、江陵は太白山脈東麓、シブはラジャン川）
+    hami: 'plain', kashgar: 'plain', tongliao: 'plain', gangneung: 'mountain', sibu: 'river', visakhapatnam: 'plain', mount_isa: 'plain', albuquerque: 'plain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];

@@ -594,3 +594,8 @@
 - [base-climate-personality-audit-2027-01-01.md](base-climate-personality-audit-2027-01-01.md)
 - [base-addition-candidates-by-region-2027-01-01.md](base-addition-candidates-by-region-2027-01-01.md)
 - [push-base-personality-2027-01-01.md](push-base-personality-2027-01-01.md)
+- [save-base-default-omission-2027-01-01.md](save-base-default-omission-2027-01-01.md)
+- [base-addition-first-group-2027-01-01.md](base-addition-first-group-2027-01-01.md)
+- [base-addition-first-group-audit-2027-01-01.md](base-addition-first-group-audit-2027-01-01.md)
+- [base-addition-first-group-history-audit-2027-01-01.md](base-addition-first-group-history-audit-2027-01-01.md)
+- [push-base-addition-first-group-2027-01-01.md](push-base-addition-first-group-2027-01-01.md)
