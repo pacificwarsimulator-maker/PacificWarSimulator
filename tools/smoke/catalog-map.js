@@ -1077,8 +1077,8 @@ try {
       const tanana = smap.INLAND_WATERWAYS.find((w) => w.name === 'タナナ川');
       return yukon.coords.some(([la, lo]) => la === 65.2 && lo === -152.1)
         && JSON.stringify(tanana.coords[tanana.coords.length - 1]) === '[65.2,-152.1]'; })());
-  check('東北拡張監査: 海路ゲート511点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
-    sr._auditGates.length === 511 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
+  check('東北拡張監査: 海路ゲート520点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
+    sr._auditGates.length === 520 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && ['kodiak', 'sitka'].every((id) => {
       const a = byId.get('anchorage'), b = byId.get(id);
       const pts = [[a.lat, a.lon], ...sr.buildSeaWaypoints([a.lat, a.lon], [b.lat, b.lon])];
@@ -4245,7 +4245,7 @@ try {
   };
   check('残り: シアトル―サンフランシスコ沿岸ゲートで実航路級（973→約800nm）',
     seaNm('seattle', 'san_francisco') <= 850 && seaNm('portland', 'san_francisco') <= 680
-    && sr._auditGates.length === 511 && sr._auditGates.every((g) => !sr.isLand(g[0], g[1])),
+    && sr._auditGates.length === 520 && sr._auditGates.every((g) => !sr.isLand(g[0], g[1])),
     `sea-sf=${seaNm('seattle', 'san_francisco')} por-sf=${seaNm('portland', 'san_francisco')} gates=${sr._auditGates.length}`);
   // 軌間年代変化: 1935年1月は東清広軌・正太メートル軌、到達年月で標準軌へ
   const hist = globalThis.SolomonHistorical;
