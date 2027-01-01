@@ -4807,8 +4807,8 @@ try {
   const traitIds = Object.keys(api.BASE_TERRAIN_TRAITS || {});
   const stTrait = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const baseIdsTrait = new Set(stTrait.bases.map((b) => b.id));
-  check('地形個性: 代表18拠点が全て実在し、倍率は小さくプラスとマイナスを持つ',
-    traitIds.length === 18 && traitIds.every((id) => baseIdsTrait.has(id))
+  check('地形個性: 34拠点（試作18＋第6段階16）が全て実在し、倍率は小さくプラスとマイナスを持つ',
+    traitIds.length === 34 && traitIds.every((id) => baseIdsTrait.has(id))
     && traitIds.every((id) => {
       const t = api.getBaseTerrainTrait({ id, fortLevel: 5 }); // 洞窟系は要塞化後にプラスが出る
       const vals = [t.defenderMul, t.shellingMul, t.runwayRepairMul, t.fortifyCostMul, t.coastalMul];
@@ -4847,6 +4847,34 @@ try {
     && api.getBaseTerrainTrait({ id: 'constructor', fortLevel: 5 }).hasTrait === false
     && api.getBaseTerrainTrait({ id: 'iwo_jima', fortLevel: 'x' }).defenderMul === 1,
     JSON.stringify({ peleliu0, peleliu5, iwoWorn }));
+  // 第6段階: 拡張16拠点。洞窟・窑洞・環礁陣地は要塞Lv連動で、要塞化前は
+  // 自然地形分だけ。気候系使用済みと大都市型は重ねず、他系統とは
+  // 既存の重なり（港湾2・気候2）以外で重ならない。
+  const stage6Terrain = ['eniwetok', 'ulithi', 'tinian', 'miyako', 'ishigaki',
+    'amami_oshima', 'chongqing', 'yanan', 'shanhaiguan', 'zhangjiakou',
+    'kokoda', 'baguio', 'nagano', 'cam_ranh', 'port_blair', 'ponape'];
+  check('地形個性 第6段階: 拡張16拠点の型と要塞連動が正しく他系統と重ならない',
+    stage6Terrain.every((id) => api.BASE_TERRAIN_TRAITS[id]
+      && !api.BASE_INDUSTRY_TRAITS[id] && !api.BASE_PORT_TRAITS[id]
+      && !api.BASE_CLIMATE_TRAITS[id] && !api.BASE_TRANSPORT_TRAITS[id])
+    && api.getBaseTerrainTrait({ id: 'miyako', fortLevel: 0 }).defenderMul === 1
+    && api.getBaseTerrainTrait({ id: 'miyako', fortLevel: 5 }).defenderMul > 1
+    && api.getBaseTerrainTrait({ id: 'miyako', fortLevel: 5 }).shellingMul < 1
+    && api.getBaseTerrainTrait({ id: 'yanan', fortLevel: 5 }).defenderMul
+      > api.getBaseTerrainTrait({ id: 'yanan', fortLevel: 0 }).defenderMul
+    && api.getBaseTerrainTrait({ id: 'eniwetok', fortLevel: 0 }).shellingMul > 1
+    && api.getBaseTerrainTrait({ id: 'eniwetok', fortLevel: 5 }).defenderMul > 1
+    && api.getBaseTerrainTrait({ id: 'ulithi', fortLevel: 0 }).shellingMul < 1
+    && api.getBaseTerrainTrait({ id: 'tinian', fortLevel: 0 }).runwayRepairMul > 1
+    && api.getBaseTerrainTrait({ id: 'tinian', fortLevel: 0 }).shellingMul > 1
+    && api.getBaseTerrainTrait({ id: 'chongqing', fortLevel: 0 }).defenderMul > 1
+    && api.getBaseTerrainTrait({ id: 'kokoda', fortLevel: 0 }).defenderMul
+      > api.getBaseTerrainTrait({ id: 'baguio', fortLevel: 0 }).defenderMul
+    && api.getBaseTerrainTrait({ id: 'cam_ranh', fortLevel: 0 }).coastalMul > 1
+    && api.getBaseTerrainTrait({ id: 'port_blair', fortLevel: 0 }).shellingMul > 1
+    && ['kwajalein', 'paramushiro', 'etorofu', 'imphal', 'tokyo', 'osaka', 'nagoya']
+      .every((id) => !api.BASE_TERRAIN_TRAITS[id]),
+    JSON.stringify(stage6Terrain));
   // 守備戦力・沿岸防御・滑走路復旧への配線
   const mkTraitBase = (id) => ({ id, owner: 'JP', ammo: 500, food: 500, fuel: 500,
     cement: 500, fortLevel: 0, minefields: 0, airType: 'airfield', airbaseLv: 3,
@@ -4897,9 +4925,10 @@ try {
   const indIds = Object.keys(api.BASE_INDUSTRY_TRAITS || {});
   const stInd = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const baseMapInd = new Map(stInd.bases.map((b) => [b.id, b]));
-  check('工業個性: 代表16拠点が実在し地形系と重ならず、倍率は小さくプラスとマイナスを持つ',
-    indIds.length === 16 && indIds.every((id) => baseMapInd.has(id))
-    && indIds.every((id) => !api.BASE_TERRAIN_TRAITS[id])
+  check('工業個性: 32拠点（試作16＋第5段階16）が実在し他系統と重ならず、倍率は小さくプラスとマイナスを持つ',
+    indIds.length === 32 && indIds.every((id) => baseMapInd.has(id))
+    && indIds.every((id) => !api.BASE_TERRAIN_TRAITS[id] && !api.BASE_PORT_TRAITS[id]
+      && !api.BASE_CLIMATE_TRAITS[id] && !api.BASE_TRANSPORT_TRAITS[id])
     && indIds.every((id) => {
       const raw = api.BASE_INDUSTRY_TRAITS[id];
       const outs = Object.values(raw.outputMul || {});
@@ -4931,7 +4960,7 @@ try {
   const econInd = globalThis.SolomonStrategicEconomy;
   const cloneForInd = (id, rename) => {
     const b = JSON.parse(JSON.stringify(baseMapInd.get(id)));
-    if (rename) b.id = 'tokyo';
+    if (rename) b.id = `${id}_plain`;
     b.groundUnits = []; b.groundBattle = null; b.security = 70; b.allyBurdenFactor = 1;
     ['iron', 'heavyOil', 'diesel', 'avgas'].forEach((k) => { b[k] = 0; });
     ['ironOre', 'scrapIron', 'bauxite', 'machineTools', 'food', 'water', 'ammo', 'coal', 'crudeOil'].forEach((k) => { b[k] = 100000; });
@@ -4960,7 +4989,7 @@ try {
   const palauQ = JSON.parse(JSON.stringify(baseMapInd.get('palau')));
   palauQ.industry = { ...palauQ.industry, bauxiteMine: 1 };
   palauQ.cement = 100000; palauQ.iron = 100000;
-  const palauPlainQ = JSON.parse(JSON.stringify(palauQ)); palauPlainQ.id = 'tokyo';
+  const palauPlainQ = JSON.parse(JSON.stringify(palauQ)); palauPlainQ.id = 'palau_plain';
   const daysTrait = econInd.facilityConstructionQuote(stInd, palauQ, 'bauxiteMine', palauQ.owner).days;
   const daysPlain = econInd.facilityConstructionQuote(stInd, palauPlainQ, 'bauxiteMine', palauQ.owner).days;
   const daysOther = econInd.facilityConstructionQuote(stInd, palauQ, 'cementPlant', palauQ.owner).days;
@@ -4968,6 +4997,58 @@ try {
   check('工業個性: 増築工期は対象施設だけに効く',
     daysTrait > daysPlain && daysOther === daysOtherPlain,
     JSON.stringify({ daysTrait, daysPlain, daysOther, daysOtherPlain }));
+  // 第5段階: 拡張16拠点の型と方向。マイナスは増築工期だけにしない
+  // （工業系監査の教訓）。非公知（玉門・ペカンバル・コムソモリスク）は
+  // 施設が建つまで効かず、敵側AIにも出ない。港湾系使用済みと京浜は重ねない。
+  const stage5Ind = ['nagoya', 'nagasaki', 'benxi', 'jixi', 'tangshan', 'datong',
+    'taiyuan', 'yumen', 'karaganda', 'komsomolsk', 'okha', 'toyohara',
+    'kushiro', 'miri', 'san_diego', 'pekanbaru'];
+  check('工業個性 第5段階: 拡張16拠点の型と方向が正しく、非公知は施設連動で敵に出ない',
+    stage5Ind.every((id) => {
+      const raw = api.BASE_INDUSTRY_TRAITS[id];
+      return raw && ((raw.burnMul || 1) > 1 || (raw.repairMul || 1) < 1);
+    })
+    && api.getBaseIndustryTrait(baseMapInd.get('nagoya')).active
+    && api.getBaseIndustryTrait(baseMapInd.get('nagoya')).outputMul.militaryFactory > 1
+    && api.getBaseIndustryTrait(baseMapInd.get('tangshan')).outputMul.coalMine > 1
+    && api.getBaseIndustryTrait(baseMapInd.get('benxi')).inputMul.steelWorks < 1
+    && api.getBaseIndustryTrait(baseMapInd.get('taiyuan')).outputMul.ammoFactory > 1
+    && api.getBaseIndustryTrait(baseMapInd.get('miri')).outputMul.oilField > 1
+    && !api.getBaseIndustryTrait(baseMapInd.get('yumen')).active
+    && !api.getBaseIndustryTrait(baseMapInd.get('pekanbaru')).active
+    && !api.getBaseIndustryTrait(baseMapInd.get('komsomolsk')).active
+    && api.getBaseIndustryTrait({ id: 'yumen', industry: { oilField: 1 } }).active
+    && ['yumen', 'pekanbaru', 'komsomolsk'].every((id) => {
+      const foe = api.getBasePersonalityAiFactors(
+        { id, industry: { oilField: 2, steelWorks: 2, militaryFactory: 2 } },
+        { friendly: false, month: 7 });
+      return ['attackDifficulty', 'captureValue', 'holdCost', 'buildEase']
+        .every((k) => foe[k] === 1);
+    })
+    && api.getBasePersonalityAiFactors(
+      { id: 'yumen', industry: { oilField: 2 } }, { friendly: true, month: 7 }).captureValue > 1
+    && ['osaka', 'kobe', 'wuhan', 'seattle', 'tokyo', 'fuxin'].every(
+      (id) => !api.BASE_INDUSTRY_TRAITS[id]),
+    JSON.stringify(stage5Ind));
+  // 軍需工場集積の配線: 屑鉄・工作機械の一次産出へ1回だけ効き、
+  // 製鉄所の個性では屑鉄へ重ねない（二重計上防止）。
+  const nagoyaProd = cloneForInd('nagoya');
+  const nagoyaPlainProd = cloneForInd('nagoya', true);
+  const kamaishiScrap = cloneForInd('kamaishi');
+  const kamaishiScrapPlain = cloneForInd('kamaishi', true);
+  check('工業個性 第5段階: 軍需工場集積は屑鉄・工作機械へ配線され製鉄個性とは重ならない',
+    econInd.getEffectivePrimaryProd(nagoyaProd, 'machineTools')
+      > econInd.getEffectivePrimaryProd(nagoyaPlainProd, 'machineTools')
+    && econInd.getEffectivePrimaryProd(nagoyaProd, 'scrapIron')
+      > econInd.getEffectivePrimaryProd(nagoyaPlainProd, 'scrapIron')
+    && econInd.getEffectivePrimaryProd(kamaishiScrap, 'scrapIron')
+      === econInd.getEffectivePrimaryProd(kamaishiScrapPlain, 'scrapIron'),
+    JSON.stringify({
+      mt: [econInd.getEffectivePrimaryProd(nagoyaProd, 'machineTools'),
+        econInd.getEffectivePrimaryProd(nagoyaPlainProd, 'machineTools')],
+      scrap: [econInd.getEffectivePrimaryProd(nagoyaProd, 'scrapIron'),
+        econInd.getEffectivePrimaryProd(nagoyaPlainProd, 'scrapIron')]
+    }));
   // UI・wiki・焼失・復旧経路の配線（ソース確認）
   const appSrcInd = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
   const wikiSrcInd = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
@@ -4988,9 +5069,9 @@ try {
   const baseMapPort = new Map(stPort.bases.map((b) => [b.id, b]));
   const econPort = globalThis.SolomonStrategicEconomy;
   const histPort = globalThis.SolomonHistorical;
-  check('港湾個性: 代表16拠点が実在し工業系と重ならず地形系とは2拠点だけ重なり、倍率は小さくプラスとマイナスを持つ',
-    portIds.length === 16 && portIds.every((id) => baseMapPort.has(id))
-    && portIds.every((id) => !api.BASE_INDUSTRY_TRAITS[id])
+  check('港湾個性: 36拠点（試作16＋第4段階20）が実在し工業・気候・交通系と重ならず地形系とは2拠点だけ重なり、倍率は小さくプラスとマイナスを持つ',
+    portIds.length === 36 && portIds.every((id) => baseMapPort.has(id))
+    && portIds.every((id) => !api.BASE_INDUSTRY_TRAITS[id] && !api.BASE_CLIMATE_TRAITS[id] && !api.BASE_TRANSPORT_TRAITS[id])
     && JSON.stringify(portIds.filter((id) => api.BASE_TERRAIN_TRAITS[id]).sort())
       === JSON.stringify(['pearl_harbor', 'singapore'])
     && portIds.every((id) => {
@@ -5019,10 +5100,38 @@ try {
     && api.getBasePortTrait({ id: 'constructor', portLv: 5 }).hasTrait === false
     && api.getBasePortTrait({ id: 'singapore', portLv: 'x', isDockyard: true }).throughputMul === 1
     && api.getBasePortTrait({ id: 'tokyo', portLv: 5, isDockyard: true }).hasTrait === false);
+  // 第4段階: 型ごとの方向（大貿易港・鎮守府・玄関口・潮汐土砂・河川港・中継港）
+  check('港湾個性 第4段階: 拡張20拠点の型と方向が正しく、前進泊地は入れていない',
+    api.getBasePortTrait({ id: 'osaka', portLv: 5 }).throughputMul > 1
+    && api.getBasePortTrait({ id: 'osaka', portLv: 5 }).captureKeepMul < 1
+    && api.getBasePortTrait({ id: 'kobe', portLv: 4, isDockyard: true }).shipRepairMul > 1
+    && api.getBasePortTrait({ id: 'moji', portLv: 4 }).mineThreatMul > 1
+    && api.getBasePortTrait({ id: 'yokosuka', portLv: 5, isDockyard: true }).shipRepairMul
+      > api.getBasePortTrait({ id: 'maizuru', portLv: 4, isDockyard: true }).shipRepairMul
+    && api.getBasePortTrait({ id: 'sasebo', portLv: 5, isDockyard: true }).shipRepairMul > 1
+    && api.getBasePortTrait({ id: 'maizuru', portLv: 4 }).portExpandDaysMul > 1
+    && api.getBasePortTrait({ id: 'dalian', portLv: 4, isDockyard: true }).throughputMul > 1
+    && api.getBasePortTrait({ id: 'busan', portLv: 4 }).throughputMul > 1
+    && api.getBasePortTrait({ id: 'incheon', portLv: 3 }).throughputMul < 1
+    && api.getBasePortTrait({ id: 'incheon', portLv: 3 }).supplyUseMul < 1
+    && api.getBasePortTrait({ id: 'tianjin', portLv: 3 }).portExpandDaysMul > 1
+    && api.getBasePortTrait({ id: 'qingdao', portLv: 4 }).supplyUseMul < 1
+    && api.getBasePortTrait({ id: 'guangzhou', portLv: 3 }).mineThreatMul > 1
+    && api.getBasePortTrait({ id: 'haiphong', portLv: 3 }).supplyUseMul < 1
+    && api.getBasePortTrait({ id: 'wuhan', portLv: 3 }).supplyUseMul < 1
+    && api.getBasePortTrait({ id: 'penang', portLv: 3 }).captureKeepMul < 1
+    && api.getBasePortTrait({ id: 'colombo', portLv: 4 }).supplyUseMul > 1
+    && api.getBasePortTrait({ id: 'bombay', portLv: 5, isDockyard: true }).shipRepairMul > 1
+    && api.getBasePortTrait({ id: 'karachi', portLv: 4 }).portExpandDaysMul > 1
+    && api.getBasePortTrait({ id: 'auckland', portLv: 4 }).supplyUseMul < 1
+    && api.getBasePortTrait({ id: 'seattle', portLv: 5, isDockyard: true }).shipRepairMul > 1
+    && api.getBasePortTrait({ id: 'noumea', portLv: 3 }).hasTrait === false
+    && api.getBasePortTrait({ id: 'espiritu_santo', portLv: 1 }).hasTrait === false
+    && api.getBasePortTrait({ id: 'darwin', portLv: 3 }).hasTrait === false);
   // 荷役・糧食維持・機雷脅威の配線（同一条件で個性あり／なしを比べる）
   const clonePort = (id, rename) => {
     const b = JSON.parse(JSON.stringify(baseMapPort.get(id)));
-    if (rename) b.id = 'tokyo';
+    if (rename) b.id = `${id}_plain`;
     return b;
   };
   const unloadAt = (rename) => {
@@ -5056,7 +5165,7 @@ try {
     histPort.ensureHistoricalSystems(stC);
     histPort.setPair(stC, 'JP', 'UK', { war: true, alignment: 'hostile' });
     const b = stC.bases.find((x) => x.id === 'singapore');
-    if (rename) b.id = 'tokyo';
+    if (rename) b.id = 'singapore_plain';
     b.ammo = 1000; b.food = 1000; b.groundUnits = []; b.airUnits = {};
     api.captureBase(b, 'JP', stC, []);
     return b.owner === 'JP' ? b.ammo : -1;
@@ -5116,9 +5225,9 @@ try {
     }
     return plus && minus;
   };
-  check('気候個性: 代表16拠点が実在し工業・港湾系と重ならず地形系とはアッツ・キスカだけ重なり、年間でプラスとマイナスを持つ',
-    climIds.length === 16 && climIds.every((id) => baseMapClim.has(id))
-    && climIds.every((id) => !api.BASE_INDUSTRY_TRAITS[id] && !api.BASE_PORT_TRAITS[id])
+  check('気候個性: 37拠点（試作16＋第3段階21）が実在し工業・港湾・交通系と重ならず地形系とはアッツ・キスカだけ重なり、年間でプラスとマイナスを持つ',
+    climIds.length === 37 && climIds.every((id) => baseMapClim.has(id))
+    && climIds.every((id) => !api.BASE_INDUSTRY_TRAITS[id] && !api.BASE_PORT_TRAITS[id] && !api.BASE_TRANSPORT_TRAITS[id])
     && JSON.stringify(climIds.filter((id) => api.BASE_TERRAIN_TRAITS[id]).sort())
       === JSON.stringify(['attu', 'kiska'])
     && climIds.every(climPlusMinus)
@@ -5142,10 +5251,45 @@ try {
     && api.getBaseClimateTrait({ id: 'attu' }, 'x').sortieMul === 1
     && api.getBaseClimateTrait({ id: 'attu' }, 13).sortieMul === 1
     && api.getBaseClimateTrait({ id: 'tokyo' }, 7).hasTrait === false);
+  // 第3段階: 型ごとの季節方向（霧・極寒・大陸性・オアシス・高地・
+  // モンスーン・マラリア・雨季乾季・砂漠・淡水レンズ・サイクロン）
+  check('気候個性 第3段階: 横展開21拠点の型と季節方向が正しい',
+    api.getBaseClimateTrait({ id: 'paramushiro' }, 7).sortieMul < 1
+    && api.getBaseClimateTrait({ id: 'etorofu' }, 1).sortieMul === 1
+    && api.getBaseClimateTrait({ id: 'shemya' }, 8).waterUseMul < 1
+    && api.getBaseClimateTrait({ id: 'nome' }, 1).buildDaysMul > 1
+    && api.getBaseClimateTrait({ id: 'provideniya' }, 7).buildDaysMul < 1
+    && api.getBaseClimateTrait({ id: 'okhotsk' }, 1).sortieMul < 1
+    && api.getBaseClimateTrait({ id: 'khabarovsk' }, 1).buildDaysMul > 1
+    && api.getBaseClimateTrait({ id: 'khabarovsk' }, 1).buildDaysMul
+      < api.getBaseClimateTrait({ id: 'yakutsk' }, 1).buildDaysMul
+    && api.getBaseClimateTrait({ id: 'irkutsk' }, 7).buildDaysMul < 1
+    && api.getBaseClimateTrait({ id: 'hami' }, 7).waterUseMul > 1
+    && api.getBaseClimateTrait({ id: 'kashgar' }, 7).orgRecoveryMul > 1
+    && api.getBaseClimateTrait({ id: 'dunhuang' }, 1).buildDaysMul < 1
+    && api.getBaseClimateTrait({ id: 'lhasa' }, 7).orgRecoveryMul
+      < api.getBaseClimateTrait({ id: 'xining' }, 7).orgRecoveryMul
+    && api.getBaseClimateTrait({ id: 'lhasa' }, 7).sortieMul < 1
+    && api.getBaseClimateTrait({ id: 'imphal' }, 7).sortieMul < 1
+    && api.getBaseClimateTrait({ id: 'imphal' }, 1).sortieMul === 1
+    && api.getBaseClimateTrait({ id: 'imphal' }, 7).orgRecoveryMul < 1
+    && api.getBaseClimateTrait({ id: 'wewak' }, 1).orgRecoveryMul
+      < api.getBaseClimateTrait({ id: 'wewak' }, 7).orgRecoveryMul
+    && api.getBaseClimateTrait({ id: 'bougainville' }, 1).waterUseMul < 1
+    && api.getBaseClimateTrait({ id: 'darwin' }, 1).waterUseMul < 1
+    && api.getBaseClimateTrait({ id: 'darwin' }, 7).waterUseMul > 1
+    && api.getBaseClimateTrait({ id: 'darwin' }, 1).sortieMul < 1
+    && api.getBaseClimateTrait({ id: 'darwin' }, 7).sortieMul === 1
+    && api.getBaseClimateTrait({ id: 'phoenix' }, 7).waterUseMul
+      > api.getBaseClimateTrait({ id: 'phoenix' }, 1).waterUseMul
+    && api.getBaseClimateTrait({ id: 'kwajalein' }, 7).waterUseMul > 1
+    && api.getBaseClimateTrait({ id: 'nauru' }, 7).orgRecoveryMul < 1
+    && api.getBaseClimateTrait({ id: 'suva' }, 1).sortieMul < 1
+    && api.getBaseClimateTrait({ id: 'suva' }, 7).sortieMul === 1);
   // 真水維持の配線（天候の現在月を夏に合わせて乾燥地／多雨地を比べる）
   const cloneClim = (id, rename) => {
     const b = JSON.parse(JSON.stringify(baseMapClim.get(id)));
-    if (rename) b.id = 'tokyo';
+    if (rename) b.id = `${id}_plain`;
     b.groundUnits = [{ owner: b.owner, manpower: 10000, orgPct: 80, equipment: {} }];
     return b;
   };
@@ -5198,5 +5342,349 @@ try {
     && econSrcClim.includes('orgRecoveryMul') && econSrcClim.includes('waterUseMul')
     && histSrcClim.includes('climateDaysMul'));
 } catch (e) { check('拠点の個性・気候系試作回帰', false, e.stack); }
+
+console.log('[拠点の個性・AI評価接続（推し順第1段階）] 回帰');
+try {
+  const persIds = [...new Set([
+    ...Object.keys(api.BASE_TERRAIN_TRAITS || {}),
+    ...Object.keys(api.BASE_INDUSTRY_TRAITS || {}),
+    ...Object.keys(api.BASE_PORT_TRAITS || {}),
+    ...Object.keys(api.BASE_CLIMATE_TRAITS || {}),
+    ...Object.keys(api.BASE_TRANSPORT_TRAITS || {}),
+    ...Object.keys(api.BASE_PROVISION_TRAITS || {}),
+    ...Object.keys(api.BASE_HISTORY_TRAITS || {}),
+    ...Object.keys(api.BASE_CIVIC_TRAITS || {})
+  ])];
+  const factorKeys = ['attackDifficulty', 'captureValue', 'holdCost', 'buildEase'];
+  check('AI評価: 全個性拠点の係数が小さな範囲に収まり、敵側は0.03刻みの帯になる',
+    persIds.length === 190
+    && persIds.every((id) => {
+      const own = api.getBasePersonalityAiFactors(
+        { id, fortLevel: 3, portLv: 4, isDockyard: true,
+          industry: { steelWorks: 2, coalMine: 2, refinery: 2, oilField: 2,
+            aluminumSmelter: 2, syntheticFuel: 2, ammoFactory: 2, bauxiteMine: 2,
+            militaryFactory: 2 } },
+        { friendly: true, month: 7 });
+      const foe = api.getBasePersonalityAiFactors({ id }, { friendly: false, month: 7 });
+      return own.hasTrait && foe.hasTrait
+        && factorKeys.every((k) => own[k] >= 0.88 && own[k] <= 1.12
+          && foe[k] >= 0.88 && foe[k] <= 1.12
+          && Math.abs(((foe[k] - 1) / 0.03) - Math.round((foe[k] - 1) / 0.03)) < 1e-9);
+    }),
+    JSON.stringify(persIds.length));
+  // 真値漏れ防止: 敵側は要塞Lv・施設・港湾Lvを変えても変わらず、
+  // 非公知の工業（興南）は敵側に出ない。自軍側は状態で変わる。
+  const iwoFoe0 = api.getBasePersonalityAiFactors({ id: 'iwo_jima', fortLevel: 0 }, { friendly: false, month: 7 });
+  const iwoFoe5 = api.getBasePersonalityAiFactors({ id: 'iwo_jima', fortLevel: 5 }, { friendly: false, month: 7 });
+  const iwoOwn0 = api.getBasePersonalityAiFactors({ id: 'iwo_jima', fortLevel: 0 }, { friendly: true, month: 7 });
+  const iwoOwn5 = api.getBasePersonalityAiFactors({ id: 'iwo_jima', fortLevel: 5 }, { friendly: true, month: 7 });
+  const konanFoe = api.getBasePersonalityAiFactors(
+    { id: 'konan', industry: { aluminumSmelter: 3 } }, { friendly: false, month: 7 });
+  const konanOwn = api.getBasePersonalityAiFactors(
+    { id: 'konan', industry: { aluminumSmelter: 3 } }, { friendly: true, month: 7 });
+  const singFoe = api.getBasePersonalityAiFactors(
+    { id: 'singapore', portLv: 5, isDockyard: true }, { friendly: false, month: 7 });
+  const singFoeLow = api.getBasePersonalityAiFactors(
+    { id: 'singapore', portLv: 1, isDockyard: false }, { friendly: false, month: 7 });
+  const georgiaFoe = api.getBasePersonalityAiFactors(
+    { id: 'new_georgia' }, { friendly: false, month: 1 });
+  check('AI評価: 敵側は状態非依存の帯評価で、非公知工業を漏らさない',
+    JSON.stringify(iwoFoe0) === JSON.stringify(iwoFoe5)
+    && iwoOwn5.attackDifficulty > iwoOwn0.attackDifficulty
+    && factorKeys.every((k) => konanFoe[k] === 1)
+    && konanOwn.captureValue > 1
+    && JSON.stringify(singFoe) === JSON.stringify(singFoeLow)
+    && singFoe.captureValue > 1
+    && georgiaFoe.holdCost > 1 && georgiaFoe.captureValue < 1
+    && api.getBasePersonalityAiFactors({ id: 'nanjing' }, { friendly: false }).hasTrait === false
+    && api.getBasePersonalityAiFactors({ id: '__proto__' }, { friendly: false }).hasTrait === false
+    && api.getBasePersonalityAiFactors(null, { friendly: true }).attackDifficulty === 1,
+    JSON.stringify({ iwoFoe0, iwoOwn5, konanFoe, singFoe, georgiaFoe }));
+  const aiSrcPers = fs.readFileSync(path.join(root, 'game/strategic-ai.js'), 'utf8');
+  const tacSrcPers = fs.readFileSync(path.join(root, 'game/tactical-ai.js'), 'utf8');
+  check('AI評価: 侵攻・陸上攻勢・建設・輸送需要・戦術目標へ配線される',
+    aiSrcPers.includes('personalityAiFactors')
+    && aiSrcPers.includes('persScore')
+    && aiSrcPers.includes('attackDifficulty - 1) * 0.5')
+    && aiSrcPers.includes('holdCost - 1) * 0.5')
+    && tacSrcPers.includes('getBasePersonalityAiFactors'));
+} catch (e) { check('拠点の個性・AI評価接続回帰', false, e.stack); }
+
+console.log('[拠点の個性・交通結節・軌間系試作（推し順第2段階）] 回帰');
+try {
+  const transIds = Object.keys(api.BASE_TRANSPORT_TRAITS || {});
+  const stTrans = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const baseMapTrans = new Map(stTrans.bases.map((b) => [b.id, b]));
+  check('交通個性: 代表13拠点が実在し既存4系統と重ならず、プラスとマイナスを持つ',
+    transIds.length === 13 && transIds.every((id) => baseMapTrans.has(id))
+    && transIds.every((id) => !api.BASE_TERRAIN_TRAITS[id] && !api.BASE_INDUSTRY_TRAITS[id]
+      && !api.BASE_PORT_TRAITS[id] && !api.BASE_CLIMATE_TRAITS[id])
+    && transIds.every((id) => {
+      const t = api.getBaseTransportTrait({ id });
+      const plus = t.landThroughputMul > 1 || t.marchHoursMul < 1 || t.supplyUseMul < 1;
+      const minus = t.landThroughputMul < 1 || t.marchHoursMul > 1 || t.supplyUseMul > 1;
+      return t.hasTrait && t.label && t.text && plus && minus
+        && t.landThroughputMul >= 0.94 && t.landThroughputMul <= 1.08
+        && t.marchHoursMul >= 0.96 && t.marchHoursMul <= 1.07
+        && t.supplyUseMul >= 0.97 && t.supplyUseMul <= 1.03;
+    })
+    && api.getBaseTransportTrait({ id: 'manzhouli' }).landThroughputMul < 1
+    && api.getBaseTransportTrait({ id: 'xuzhou' }).landThroughputMul > 1
+    && api.getBaseTransportTrait({ id: '__proto__' }).hasTrait === false
+    && api.getBaseTransportTrait({ id: 'tokyo' }).hasTrait === false,
+    JSON.stringify(transIds));
+  // 糧食維持への配線（結節都市は重く、積替え駅の集積は軽い）
+  const econTrans = globalThis.SolomonStrategicEconomy;
+  const cloneTrans = (id, plain = false) => {
+    const b = JSON.parse(JSON.stringify(baseMapTrans.get(id)));
+    if (plain) b.id = `${id}_plain`;
+    b.population = 2000;
+    b.groundUnits = [{ owner: b.owner, manpower: 5000, marching: false }];
+    return b;
+  };
+  check('交通個性: 糧食維持へ配線される（結節は重く積替え駅は軽い）',
+    econTrans.getBaseUpkeepConsumption(cloneTrans('xuzhou')).food
+      > econTrans.getBaseUpkeepConsumption(cloneTrans('xuzhou', true)).food
+    && econTrans.getBaseUpkeepConsumption(cloneTrans('manzhouli')).food
+      < econTrans.getBaseUpkeepConsumption(cloneTrans('manzhouli', true)).food);
+  const appSrcTrans = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const wikiSrcTrans = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const groundSrcTrans = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const histSrcTrans = fs.readFileSync(path.join(root, 'game/historical-systems.js'), 'utf8');
+  const transportSrcTrans = fs.readFileSync(path.join(root, 'game/strategic-transport.js'), 'utf8');
+  check('交通個性: 詳細表示・wiki・行軍/鉄道配分/前線補給へ配線される',
+    appSrcTrans.includes('transportTraitHtml')
+    && wikiSrcTrans.includes('base-transport-personality')
+    && groundSrcTrans.includes('getBaseTransportTrait')
+    && histSrcTrans.includes('getBaseTransportTrait')
+    && transportSrcTrans.includes('getBaseTransportTrait'));
+} catch (e) { check('拠点の個性・交通結節・軌間系試作回帰', false, e.stack); }
+
+
+console.log('[拠点の個性・食料産地／医療保養系（推し順第7段階）] 回帰');
+try {
+  const provIds = Object.keys(api.BASE_PROVISION_TRAITS || {});
+  const stProv = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const baseMapProv = new Map(stProv.bases.map((b) => [b.id, b]));
+  const foodIds = provIds.filter((id) => api.BASE_PROVISION_TRAITS[id].kind === 'food');
+  const medIds = provIds.filter((id) => api.BASE_PROVISION_TRAITS[id].kind === 'medical');
+  check('食料・医療個性: 代表16拠点（食料10・医療6）が実在し、プラスとマイナスを持つ',
+    provIds.length === 16 && foodIds.length === 10 && medIds.length === 6
+    && provIds.every((id) => baseMapProv.has(id))
+    && provIds.every((id) => {
+      const t = api.getBaseProvisionTrait({ id });
+      const plus = t.foodProdMul > 1 || t.orgRecoveryMul > 1;
+      const minus = t.supplyUseMul > 1 || t.waterUseMul > 1 || t.captureKeepMul < 1;
+      return t.hasTrait && t.label && t.text && plus && minus
+        && t.foodProdMul >= 1 && t.foodProdMul <= 1.07
+        && t.orgRecoveryMul >= 1 && t.orgRecoveryMul <= 1.10
+        && t.supplyUseMul >= 1 && t.supplyUseMul <= 1.04
+        && t.waterUseMul >= 1 && t.waterUseMul <= 1.06
+        && t.captureKeepMul >= 0.94 && t.captureKeepMul <= 1;
+    })
+    // 食料は産出に一本化し、医療は組織回復だけをプラスにする（二重計上回避）
+    && foodIds.every((id) => api.getBaseProvisionTrait({ id }).orgRecoveryMul === 1)
+    && medIds.every((id) => api.getBaseProvisionTrait({ id }).foodProdMul === 1
+      && api.getBaseProvisionTrait({ id }).waterUseMul === 1
+      && api.getBaseProvisionTrait({ id }).captureKeepMul === 1)
+    // 食料10拠点は既存個性と重ならず、医療の重なりはバギオ・大連・青島だけ
+    && foodIds.every((id) => !api.BASE_TERRAIN_TRAITS[id] && !api.BASE_INDUSTRY_TRAITS[id]
+      && !api.BASE_PORT_TRAITS[id] && !api.BASE_CLIMATE_TRAITS[id]
+      && !api.BASE_TRANSPORT_TRAITS[id])
+    && medIds.filter((id) => api.BASE_TERRAIN_TRAITS[id] || api.BASE_INDUSTRY_TRAITS[id]
+      || api.BASE_PORT_TRAITS[id] || api.BASE_CLIMATE_TRAITS[id]
+      || api.BASE_TRANSPORT_TRAITS[id]).sort().join(',') === 'baguio,dalian,qingdao'
+    && api.getBaseProvisionTrait({ id: '__proto__' }).hasTrait === false
+    && api.getBaseProvisionTrait({ id: 'tokyo' }).hasTrait === false
+    && api.getBaseProvisionTrait({ id: 'noumea' }).hasTrait === false,
+    JSON.stringify(provIds));
+  // 糧食産出・維持・真水への配線（産出は増え、灌漑の真水と病院の糧食は重い）
+  const econProv = globalThis.SolomonStrategicEconomy;
+  const cloneProv = (id, plain = false) => {
+    const b = JSON.parse(JSON.stringify(baseMapProv.get(id)));
+    if (plain) b.id = `${id}_plain`;
+    b.population = 2000;
+    b.groundUnits = [{ owner: b.owner, manpower: 5000, marching: false }];
+    return b;
+  };
+  check('食料・医療個性: 糧食産出と維持・真水へ配線される',
+    econProv.getEffectivePrimaryProd(cloneProv('changsha'), 'food')
+      > econProv.getEffectivePrimaryProd(cloneProv('changsha', true), 'food')
+    && econProv.getEffectivePrimaryProd(cloneProv('changsha'), 'coal')
+      === econProv.getEffectivePrimaryProd(cloneProv('changsha', true), 'coal')
+    && econProv.getBaseUpkeepConsumption(cloneProv('changsha')).water
+      > econProv.getBaseUpkeepConsumption(cloneProv('changsha', true)).water
+    && econProv.getBaseUpkeepConsumption(cloneProv('matsuyama')).food
+      > econProv.getBaseUpkeepConsumption(cloneProv('matsuyama', true)).food
+    // 大連は港湾系と重なっても糧食維持の合成上限1.10を超えない
+    && econProv.getBaseUpkeepConsumption(cloneProv('dalian')).food
+      <= Math.round((Math.round(5000 / 500) + Math.round(2000 * 0.15)) * 1.10));
+  // AI評価への接続（敵側は0.03刻み帯で、食料産地は奪取価値が上がる）
+  const changshaFoe = api.getBasePersonalityAiFactors({ id: 'changsha' }, { friendly: false, month: 7 });
+  const sendaiFoe = api.getBasePersonalityAiFactors({ id: 'sendai' }, { friendly: false, month: 7 });
+  check('食料・医療個性: AI評価へ接続され敵側は帯評価になる',
+    changshaFoe.hasTrait && changshaFoe.captureValue > 1
+    && sendaiFoe.hasTrait && sendaiFoe.captureValue > 1
+    && ['attackDifficulty', 'captureValue', 'holdCost', 'buildEase'].every((k) =>
+      Math.abs(((changshaFoe[k] - 1) / 0.03) - Math.round((changshaFoe[k] - 1) / 0.03)) < 1e-9));
+  const appSrcProv = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const wikiSrcProv = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const econSrcProv = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+  const histSrcProv = fs.readFileSync(path.join(root, 'game/historical-systems.js'), 'utf8');
+  const groundSrcProv = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const logiSrcProv = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
+  check('食料・医療個性: 詳細表示・wiki・産出/維持/回復/接収の各経路へ配線される',
+    appSrcProv.includes('provisionTraitHtml')
+    && wikiSrcProv.includes('base-provision-personality')
+    && econSrcProv.includes('foodProdMul') && econSrcProv.includes('orgRecoveryMul')
+    && histSrcProv.includes('getBaseProvisionTrait')
+    && groundSrcProv.includes('getBaseProvisionTrait')
+    && logiSrcProv.includes('captureKeepMul * getBaseProvisionTrait'));
+} catch (e) { check('拠点の個性・食料産地／医療保養系回帰', false, e.stack); }
+
+console.log('[拠点の個性・歴史・象徴系（推し順第8段階）] 回帰');
+try {
+  const histIds = Object.keys(api.BASE_HISTORY_TRAITS || {});
+  const stHist = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const baseMapHist = new Map(stHist.bases.map((b) => [b.id, b]));
+  check('歴史・象徴個性: 首都7拠点が実在し既存6系統と重ならず、プラスとマイナスを持つ',
+    histIds.length === 7 && histIds.every((id) => baseMapHist.has(id))
+    && histIds.every((id) => !api.BASE_TERRAIN_TRAITS[id] && !api.BASE_INDUSTRY_TRAITS[id]
+      && !api.BASE_PORT_TRAITS[id] && !api.BASE_CLIMATE_TRAITS[id]
+      && !api.BASE_TRANSPORT_TRAITS[id] && !api.BASE_PROVISION_TRAITS[id])
+    && histIds.every((id) => {
+      const t = api.getBaseHistoryTrait({ id });
+      return t.hasTrait && t.label && t.text
+        && t.orgRecoveryMul > 1 && t.orgRecoveryMul <= 1.06
+        && t.supplyUseMul > 1 && t.supplyUseMul <= 1.04;
+    })
+    // 敏感な史実・原爆関連には効果を付けない（南京・広島・長崎は歴史系なし）
+    && api.getBaseHistoryTrait({ id: 'nanjing' }).hasTrait === false
+    && api.getBaseHistoryTrait({ id: 'hiroshima' }).hasTrait === false
+    && api.getBaseHistoryTrait({ id: 'nagasaki' }).hasTrait === false
+    && api.getBaseHistoryTrait({ id: '__proto__' }).hasTrait === false,
+    JSON.stringify(histIds));
+  // 糧食維持への配線（首都の消費は重い）
+  const econHist = globalThis.SolomonStrategicEconomy;
+  const cloneHist = (id, plain = false) => {
+    const b = JSON.parse(JSON.stringify(baseMapHist.get(id)));
+    if (plain) b.id = `${id}_plain`;
+    b.population = 2000;
+    b.groundUnits = [{ owner: b.owner, manpower: 5000, marching: false }];
+    return b;
+  };
+  check('歴史・象徴個性: 糧食維持へ配線される（首都の消費）',
+    econHist.getBaseUpkeepConsumption(cloneHist('tokyo')).food
+      > econHist.getBaseUpkeepConsumption(cloneHist('tokyo', true)).food
+    && econHist.getBaseUpkeepConsumption(cloneHist('canberra')).food
+      > econHist.getBaseUpkeepConsumption(cloneHist('canberra', true)).food);
+  // AI評価への接続（実務分だけ。敵側は0.03刻み帯で状態非依存）
+  const tokyoOwn = api.getBasePersonalityAiFactors({ id: 'tokyo' }, { friendly: true, month: 7 });
+  const tokyoFoe = api.getBasePersonalityAiFactors({ id: 'tokyo', fortLevel: 5, portLv: 5 }, { friendly: false, month: 7 });
+  const tokyoFoeLow = api.getBasePersonalityAiFactors({ id: 'tokyo', fortLevel: 0, portLv: 1 }, { friendly: false, month: 7 });
+  check('歴史・象徴個性: AI評価へ接続され敵側は帯評価で状態非依存',
+    tokyoOwn.hasTrait && tokyoOwn.captureValue > 1 && tokyoOwn.holdCost > 1
+    && JSON.stringify(tokyoFoe) === JSON.stringify(tokyoFoeLow)
+    && ['attackDifficulty', 'captureValue', 'holdCost', 'buildEase'].every((k) =>
+      Math.abs(((tokyoFoe[k] - 1) / 0.03) - Math.round((tokyoFoe[k] - 1) / 0.03)) < 1e-9),
+    JSON.stringify({ tokyoOwn, tokyoFoe }));
+  const appSrcHist = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const wikiSrcHist = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const econSrcHist = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+  const histSrcHist = fs.readFileSync(path.join(root, 'game/historical-systems.js'), 'utf8');
+  const groundSrcHist = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const logiSrcHist = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
+  check('歴史・象徴個性: 詳細表示・wiki・維持/回復の各経路へ配線される',
+    appSrcHist.includes('historyTraitHtml')
+    && wikiSrcHist.includes('base-history-personality')
+    && econSrcHist.includes('getBaseHistoryTrait')
+    && histSrcHist.includes('getBaseHistoryTrait')
+    && groundSrcHist.includes('getBaseHistoryTrait')
+    && logiSrcHist.includes('getBaseProvisionTrait(b).supplyUseMul * getBaseHistoryTrait(b).supplyUseMul'));
+} catch (e) { check('拠点の個性・歴史・象徴系回帰', false, e.stack); }
+
+
+console.log('[拠点の個性・通信/都市/火山/学術/漁業系（推し順第9段階）] 回帰');
+try {
+  const civicIds = Object.keys(api.BASE_CIVIC_TRAITS || {});
+  const stCivic = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const baseMapCivic = new Map(stCivic.bases.map((b) => [b.id, b]));
+  const byKindCivic = (kind) => civicIds.filter((id) => api.BASE_CIVIC_TRAITS[id].kind === kind);
+  check('通信/都市/火山/学術/漁業個性: 22拠点が実在し既存7系統と重ならず、プラスとマイナスを持つ',
+    civicIds.length === 22
+    && byKindCivic('comms').length === 5 && byKindCivic('urban').length === 4
+    && byKindCivic('volcanic').length === 4 && byKindCivic('academic').length === 4
+    && byKindCivic('fishery').length === 5
+    && civicIds.every((id) => baseMapCivic.has(id))
+    && civicIds.every((id) => !api.BASE_TERRAIN_TRAITS[id] && !api.BASE_INDUSTRY_TRAITS[id]
+      && !api.BASE_PORT_TRAITS[id] && !api.BASE_CLIMATE_TRAITS[id]
+      && !api.BASE_TRANSPORT_TRAITS[id] && !api.BASE_PROVISION_TRAITS[id]
+      && !api.BASE_HISTORY_TRAITS[id])
+    && civicIds.every((id) => {
+      const t = api.getBaseCivicTrait({ id });
+      const plus = t.orgRecoveryMul > 1 || t.foodProdMul > 1;
+      const minus = t.supplyUseMul > 1 || t.waterUseMul > 1 || t.buildDaysMul > 1;
+      return t.hasTrait && t.label && t.text && plus && minus
+        && t.orgRecoveryMul <= 1.05 && t.supplyUseMul <= 1.06
+        && t.foodProdMul <= 1.06 && t.waterUseMul <= 1.03 && t.buildDaysMul <= 1.05;
+    })
+    // 敏感な史実には効果を付けない（南京は無個性のまま）
+    && api.getBaseCivicTrait({ id: 'nanjing' }).hasTrait === false
+    && api.getBaseCivicTrait({ id: '__proto__' }).hasTrait === false,
+    JSON.stringify(civicIds));
+  // 糧食維持・真水維持・糧食産出への配線
+  const econCivic = globalThis.SolomonStrategicEconomy;
+  const cloneCivic = (id, plain = false) => {
+    const b = JSON.parse(JSON.stringify(baseMapCivic.get(id)));
+    if (plain) b.id = `${id}_plain`;
+    b.population = 2000;
+    b.groundUnits = [{ owner: b.owner, manpower: 5000, marching: false }];
+    return b;
+  };
+  check('通信/都市/火山/学術/漁業個性: 維持消費と糧食産出へ配線される',
+    econCivic.getBaseUpkeepConsumption(cloneCivic('kuala_lumpur')).food
+      > econCivic.getBaseUpkeepConsumption(cloneCivic('kuala_lumpur', true)).food
+    && econCivic.getBaseUpkeepConsumption(cloneCivic('xiamen')).food
+      > econCivic.getBaseUpkeepConsumption(cloneCivic('xiamen', true)).food
+    && econCivic.getBaseUpkeepConsumption(cloneCivic('nemuro')).water
+      > econCivic.getBaseUpkeepConsumption(cloneCivic('nemuro', true)).water
+    && econCivic.getEffectivePrimaryProd(cloneCivic('nemuro'), 'food')
+      > econCivic.getEffectivePrimaryProd(cloneCivic('nemuro', true), 'food')
+    && econCivic.getEffectivePrimaryProd(cloneCivic('bali'), 'food')
+      > econCivic.getEffectivePrimaryProd(cloneCivic('bali', true), 'food'));
+  // 建設工期への配線（火山は施設建設が重い）
+  const quoteCivic = econCivic.facilityConstructionQuote(stCivic, cloneCivic('kagoshima'), 'civilianFactory');
+  const quoteCivicPlain = econCivic.facilityConstructionQuote(stCivic, cloneCivic('kagoshima', true), 'civilianFactory');
+  check('地震・火山個性: 施設建設工期へ配線される',
+    Number.isFinite(quoteCivic?.days) && Number.isFinite(quoteCivicPlain?.days)
+    && quoteCivic.days > quoteCivicPlain.days,
+    JSON.stringify({ quoteCivic: quoteCivic?.days, quoteCivicPlain: quoteCivicPlain?.days }));
+  // AI評価への接続（実務分だけ。敵側は0.03刻み帯で状態非依存）
+  const xiamenOwn = api.getBasePersonalityAiFactors({ id: 'xiamen' }, { friendly: true, month: 7 });
+  const xiamenFoe = api.getBasePersonalityAiFactors({ id: 'xiamen', fortLevel: 5, portLv: 5 }, { friendly: false, month: 7 });
+  const xiamenFoeLow = api.getBasePersonalityAiFactors({ id: 'xiamen', fortLevel: 0, portLv: 1 }, { friendly: false, month: 7 });
+  const kagoshimaOwn = api.getBasePersonalityAiFactors({ id: 'kagoshima' }, { friendly: true, month: 7 });
+  check('通信/都市/火山/学術/漁業個性: AI評価へ接続され敵側は帯評価で状態非依存',
+    xiamenOwn.hasTrait && xiamenOwn.captureValue > 1 && xiamenOwn.holdCost > 1
+    && kagoshimaOwn.buildEase < 1
+    && JSON.stringify(xiamenFoe) === JSON.stringify(xiamenFoeLow)
+    && ['attackDifficulty', 'captureValue', 'holdCost', 'buildEase'].every((k) =>
+      Math.abs(((xiamenFoe[k] - 1) / 0.03) - Math.round((xiamenFoe[k] - 1) / 0.03)) < 1e-9),
+    JSON.stringify({ xiamenOwn, xiamenFoe, kagoshimaOwn }));
+  const appSrcCivic = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  const wikiSrcCivic = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+  const econSrcCivic = fs.readFileSync(path.join(root, 'game/strategic-economy.js'), 'utf8');
+  const histSrcCivic = fs.readFileSync(path.join(root, 'game/historical-systems.js'), 'utf8');
+  const groundSrcCivic = fs.readFileSync(path.join(root, 'data/ground.js'), 'utf8');
+  const logiSrcCivic = fs.readFileSync(path.join(root, 'game/logistics.js'), 'utf8');
+  check('通信/都市/火山/学術/漁業個性: 詳細表示・wiki・維持/回復/工期の各経路へ配線される',
+    appSrcCivic.includes('civicTraitHtml')
+    && wikiSrcCivic.includes('base-civic-personality')
+    && econSrcCivic.includes('getBaseCivicTrait')
+    && histSrcCivic.includes('getBaseCivicTrait')
+    && histSrcCivic.includes('civicDaysMul')
+    && groundSrcCivic.includes('getBaseCivicTrait')
+    && logiSrcCivic.includes('getBaseHistoryTrait(b).supplyUseMul * getBaseCivicTrait(b).supplyUseMul'));
+} catch (e) { check('拠点の個性・通信/都市/火山/学術/漁業系回帰', false, e.stack); }
 
 };

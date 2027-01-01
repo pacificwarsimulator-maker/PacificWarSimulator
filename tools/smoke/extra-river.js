@@ -1722,7 +1722,8 @@ try {
     const plan = hist.frontlineSupplyPlan(st, 'JP', 1000);
     const entry = plan.find((x) => x.baseId === 'wuhan');
     check('河川港3c: 前線補給配分に河川港が含まれ受入上限は0.6倍',
-      Boolean(entry) && entry.throughput === Math.round((30 + 35 * (wuhan.portLv || 0)) * 0.6),
+      Boolean(entry) && entry.throughput === Math.round((30 + 35 * (wuhan.portLv || 0)) * 0.6
+        * api.getBasePortTrait(wuhan).throughputMul), // 武漢の港湾個性（第4段階）込み
       JSON.stringify(entry || plan.map((x) => x.baseId)));
   }
 

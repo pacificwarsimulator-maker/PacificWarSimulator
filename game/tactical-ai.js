@@ -951,6 +951,8 @@
                 + personality.resource * Math.min(8, est.industrySum || 0) * 2.5
                 + personality.prestige * ((est.portLv || 0) >= 3.5 ? 12 : 0)
                 + personality.logisticsCare * est.airbaseLv * 3
+                // 拠点個性（第1段階）: 価値の高い拠点を小さく優先（敵側は帯評価）
+                + ((logi.getBasePersonalityAiFactors?.(eb, { friendly: false })?.captureValue || 1) - 1) * 40
                 // 突入夜に合わせた制圧を優先する（連動2026-12-31）。
                 // 航空攻撃では敵空母への攻撃を潰さないよう弱めに効かせる
                 + suppressionBonusFor(eb.id, 0.4);
@@ -1432,6 +1434,7 @@
               return { base: eb, est, fleetPick,
                 score: est.airbaseLv * 24 + Math.min(60, est.airCount || 0) * 0.5
                   - (est.runwayDamageEst || 0) * 0.35 - fleetPick.dist * 0.12
+                  + ((logi.getBasePersonalityAiFactors?.(eb, { friendly: false })?.captureValue || 1) - 1) * 40
                   + suppressionBonusFor(eb.id) };
             })
             .filter(Boolean)
