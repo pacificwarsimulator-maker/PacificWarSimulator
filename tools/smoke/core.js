@@ -465,6 +465,7 @@ for (const id of ['rabaul', 'guadalcanal']) {
     `tokyo=${tokyoR.scrapIron} sendai=${sendaiR.scrapIron}`);
   // 旧セーブ補完（新品目・プール欠落、現行 saveFormatVersion=3）
   const legacy = JSON.parse(api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP')));
+  delete legacy.baseDefaultsOmitted; // 既定値省略マーカーの無い旧形式として欠落を再現する（2027-01-01）
   legacy.bases.forEach((b) => { delete b.scrapIron; delete b.machineTools; });
   delete legacy.tradePools;
   const restoredLegacy2 = api.importStrategicSaveData(JSON.stringify(legacy));

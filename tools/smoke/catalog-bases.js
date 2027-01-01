@@ -1788,7 +1788,7 @@ try {
   ob('penang').groundUnits[0].manpower += 100; ob('penang').airbaseLv = 2;
   ob('medan').groundUnits[0].manpower += 200; ob('zamboanga').groundUnits[0].manpower += 200;
   ob('calcutta').groundUnits[0].manpower += 400;
-  ob('nikolaevsk').groundUnits[0].manpower += 150; ob('nikolaevsk').industry.civilianFactory = 1;
+  ob('nikolaevsk').groundUnits[0].manpower += 150; (ob('nikolaevsk').industry ??= {}).civilianFactory = 1; // 空industryは既定値省略で保存されない（2027-01-01）
   ob('kuala_lumpur').industry = { ironMine: 1, civilianFactory: 1 };
   ob('singapore').industry.bauxiteMine = 1; ob('manila').industry.ironMine = 1;
   ob('kuantan').industry = {}; ob('legazpi').industry = { civilianFactory: 1 };
@@ -1872,17 +1872,17 @@ try {
     && mp('lanzhou') + mp('zhangye') + mp('yumen') === 7000 /* 第4段階Cで張掖へ500分割 */ && mp('dali') + mp('baoshan') === 3500
     && mp('xian') + mp('baoji') + mp('hanzhong') === 17000
     && mp('naha') + mp('miyako') + mp('ishigaki') === 900 && mp('gwangju') + mp('mokpo') === 400
-    && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
-    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 152550 /* 日本本土7件守備+2,900 */
+    && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 252800
+    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 152850 /* 日本本土7件守備+2,900 */
     && sumOwner('CN', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 80 /* 判断2: 炭鉱-2・弾薬-4 */
     && sumOwner('JP', (b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 169 /* 日本本土7件工業+3 */
-    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4048 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3658
+    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4072 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3682
     && sumOwner('CN', (b) => b.prodPerTurn.fuel) === 0 && sumOwner('CN', (b) => b.prodPerTurn.coal) === 1120
-    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5503 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5337 /* 日本本土7件 */
+    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5514 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5348 /* 日本本土7件 */
     && sumOwner('JP', (b) => b.prodPerTurn.fuel) === 0
     && sumOwner('CN', (b) => b.prodPerTurn.cement) === 125 && sumOwner('JP', (b) => b.prodPerTurn.cement) === 807 /* 判断3: 固有産出引き下げ */
-    && sumOwner('CN', (b) => b.population) === 1765 && sumOwner('JP', (b) => b.population) === 1987 /* 日本本土7件+47万 */
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && sumOwner('CN', (b) => b.population) === 1773 && sumOwner('JP', (b) => b.population) === 1990 /* 日本本土7件+47万 */
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S2: 実在接続と旧直通の廃止・援蒋ルートへの挿入',
     byId.get('fuzhou').landRoutes.some((r) => r.to === 'xiamen' && r.kind === 'road' && !r.openedYear)
     && byId.get('nanchang').landRoutes.some((r) => r.to === 'jiujiang' && r.kind === 'railway' && r.capacity === 252 && !r.chokepoint)
@@ -1893,7 +1893,7 @@ try {
     && byId.get('xuzhou').landRoutes.some((r) => r.to === 'lianyungang' && r.kind === 'railway' && r.capacity === 495)
     && byId.get('shanhaiguan').landRoutes.some((r) => r.to === 'tangshan') && byId.get('tangshan').landRoutes.some((r) => r.to === 'tianjin')
     && !byId.get('shanhaiguan').landRoutes.some((r) => r.to === 'tianjin')
-    && byId.get('lanzhou').landRoutes.some((r) => r.to === 'zhangye') && byId.get('zhangye').landRoutes.some((r) => r.to === 'yumen') && !byId.get('lanzhou').landRoutes.some((r) => r.to === 'yumen') /* 第4段階Cで張掖分割 */ && byId.get('yumen').landRoutes.some((r) => r.to === 'urumqi')
+    && byId.get('lanzhou').landRoutes.some((r) => r.to === 'zhangye') && byId.get('zhangye').landRoutes.some((r) => r.to === 'yumen') && !byId.get('lanzhou').landRoutes.some((r) => r.to === 'yumen') /* 第4段階Cで張掖分割 */ && byId.get('yumen').landRoutes.some((r) => r.to === 'hami') && byId.get('hami').landRoutes.some((r) => r.to === 'urumqi')
     && !byId.get('urumqi').landRoutes.some((r) => r.to === 'lanzhou')
     && byId.get('lashio').landRoutes.some((r) => r.to === 'baoshan' && r.openedYear === 1938)
     && byId.get('baoshan').landRoutes.some((r) => r.to === 'dali' && r.openedYear === 1938)
@@ -1957,7 +1957,7 @@ try {
     && restored.historical.railways['nanchang|jiujiang']?.condition === 53
     && restored.historical.railways['jiujiang|wuhan']?.condition === 53
     && restored.historical.railways['jiujiang|nanjing']?.condition === 59
-    && restored.historical.railways['urumqi|yumen']?.condition === 61
+    && restored.historical.railways['urumqi|hami']?.condition === 61 && restored.historical.railways['hami|yumen']?.condition === 61 /* 第1候補群で哈密分割 */
     && restored.historical.railways['yumen|zhangye']?.condition === 61 && restored.historical.railways['zhangye|lanzhou']?.condition === 61 /* 第4段階Cで張掖分割 */
     && restored.historical.railways['lashio|baoshan']?.condition === 67
     && restored.historical.railways['baoshan|dali']?.condition === 67 && restored.historical.railways['dali|kunming']?.condition === 79
@@ -2050,7 +2050,7 @@ try {
   check('拠点拡充S3: 8件が実在し1935年所有・tier3・港/飛行場が史実整合（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW8).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3
       && !Object.values(byId.get(id).industry).some((v) => v > 0))
-    && ownerCount('US') === 49 && ownerCount('AU') === 42 /* デンバー・エルパソ追加2027-01-01 */ && ownerCount('NL') === 28 && ownerCount('FR') === 14 /* 拠点追加第2段階 */
+    && ownerCount('US') === 50 && ownerCount('AU') === 43 /* デンバー・エルパソ追加2027-01-01 */ && ownerCount('NL') === 28 && ownerCount('FR') === 14 /* 拠点追加第2段階 */
     && byId.get('adak').portLv === 1 && byId.get('adak').airbaseLv === 0 && mp('adak') === 0
     && byId.get('kiska').portLv === 1 && byId.get('kiska').airbaseLv === 0 && mp('kiska') === 0
     && byId.get('kodiak').portLv === 1 && byId.get('kodiak').airbaseLv === 0 && mp('kodiak') === 0 && byId.get('kodiak').lat < 58
@@ -2065,19 +2065,19 @@ try {
   check('拠点拡充S3: 守備・人口・工業の総量相殺と糧食真水の自給純増',
     mp('cairns') + mp('thursday_island') === 300 && mp('sorong') + mp('manokwari') === 150
     && mp('da_nang') + mp('qui_nhon') === 3500 && mp('ambon') + mp('ternate') === 1000
-    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* デンバー800・エルパソ2,000 */
-    && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 33150
+    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20950 /* デンバー800・エルパソ2,000 */
+    && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 33200
     && sumOwner('NL', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 26400
     && sumOwner('FR', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 25700
-    && sumOwner('US', (b) => b.population) === 397 && sumOwner('AU', (b) => b.population) === 384 /* デンバー30万・エルパソ10万 */
+    && sumOwner('US', (b) => b.population) === 400 && sumOwner('AU', (b) => b.population) === 384 /* デンバー30万・エルパソ10万 */
     && sumOwner('NL', (b) => b.population) === 175 && sumOwner('FR', (b) => b.population) === 80
     && byId.get('da_nang').population + byId.get('qui_nhon').population === 4
     && byId.get('ambon').population + byId.get('ternate').population === 3
-    && sumOwner('US', (b) => b.prodPerTurn.food) === 2683 && sumOwner('US', (b) => b.prodPerTurn.water) === 2448 /* 第4段階Cハウランド環礁自給+3/+2、拠点追加第1段階ノーム+8/+8、デンバー・エルパソ糧食+200・真水+170 */
-    && sumOwner('AU', (b) => b.prodPerTurn.food) === 2225 && sumOwner('AU', (b) => b.prodPerTurn.water) === 1981
+    && sumOwner('US', (b) => b.prodPerTurn.food) === 2694 && sumOwner('US', (b) => b.prodPerTurn.water) === 2459 /* 第4段階Cハウランド環礁自給+3/+2、拠点追加第1段階ノーム+8/+8、デンバー・エルパソ糧食+200・真水+170 */
+    && sumOwner('AU', (b) => b.prodPerTurn.food) === 2233 && sumOwner('AU', (b) => b.prodPerTurn.water) === 1989
     && sumOwner('NL', (b) => b.prodPerTurn.food) === 878 && sumOwner('NL', (b) => b.prodPerTurn.water) === 823
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 508 && sumOwner('FR', (b) => b.prodPerTurn.water) === 468
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('拠点拡充S3: 海路・陸路の分割と旧直通の廃止',
     byId.get('attu').routes.some((r) => r.to === 'shemya') && byId.get('shemya').routes.some((r) => r.to === 'kiska') && !byId.get('attu').routes.some((r) => r.to === 'kiska') && byId.get('kiska').routes.some((r) => r.to === 'adak') /* 第4段階Cでシェミヤ分割 */
     && byId.get('adak').routes.some((r) => r.to === 'dutch_harbor') && !byId.get('attu').routes.some((r) => r.to === 'dutch_harbor')
@@ -2149,7 +2149,7 @@ try {
     Object.keys(NEW8).forEach((id) => { stS.bases.find((b) => b.id === id).owner = 'JP'; });
     const after = globalThis.SolomonHistorical.strategicScore(stS, 'JP');
     check('拠点拡充S3: 日本初期スコア不変・全8件占領時の増分は拠点分+8',
-      before.total === 652 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
+      before.total === 654 && after.parts.bases - before.parts.bases === 8 && after.total < after.victoryScore,
       `before=${before.total} after=${after.total}`);
   }
   {
@@ -2282,7 +2282,7 @@ try {
     && dili.short === 'ディリ' && dili.name.includes('ポルトガル領ティモール')
     && !Object.values(dili.industry).some((v) => v > 0)
     && st.bases.filter((b) => b.owner === 'NEUTRAL').length === 7 /* 拠点追加第2段階でカブール追加 */
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   check('ディリ: クパン・ダーウィン・アンボンと海路接続しラベル近接は152nm級',
     ['kupang', 'darwin', 'ambon'].every((id) => dili.routes.some((r) => r.to === id)
       && byId.get(id).routes.some((r) => r.to === 'dili'))
@@ -2499,7 +2499,7 @@ try {
     && !Object.values(kolo.industry).some((v) => v > 0)
     && kolo.prodPerTurn.food === 8 && kolo.prodPerTurn.water === 8
     && kolo.prodPerTurn.cement === 0 && kolo.prodPerTurn.fuel === 0
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654 /* 青葉・加古は改装前だが射出機装備済み（2026-12-24監査で是正） */);
   const dist = (a, b) => globalThis.SolomonLogistics.calcNauticalMiles(a.lat, a.lon, b.lat, b.lon);
   const ng = byId.get('new_georgia'), vella = byId.get('vella_lavella');
   check('コロンバンガラ: ニュージョージア・ベララベラと海路接続し直通は分割廃止される',
@@ -2669,8 +2669,8 @@ try {
     && pairLen('cebu', 'davao') < 480 && pairLen('wenzhou', 'fuzhou') < 220);
   check('地図整理監査: 大阪―舞鶴が本州横断直行にならない',
     pairLen('osaka', 'maizuru') > 400, `len=${Math.round(pairLen('osaka', 'maizuru'))}`);
-  check('地図整理: 拠点401・海路502ペアで旧セーブ往復がv3のまま成立する',
-    st.bases.length === EXPECTED_BASE_COUNT && pairSet.size === 502 /* 日本本土7件で海路+14 */
+  check('地図整理: 拠点409・海路508ペアで旧セーブ往復がv3のまま成立する',
+    st.bases.length === EXPECTED_BASE_COUNT && pairSet.size === 508 /* 日本本土7件で海路+14 */
     && restored.bases.length === EXPECTED_BASE_COUNT && restored.saveFormatVersion === 3,
     `bases=${st.bases.length} pairs=${pairSet.size}`);
 } catch (e) { check('残りゲート4クラスタ地図整理回帰', false, e.stack); }
@@ -2697,9 +2697,9 @@ try {
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
     && st.bases.filter((b) => b.tier === 2).length === 86 /* 拠点追加第2段階でtier2 3件、デンバー・エルパソで+2 */
-    && st.bases.filter((b) => b.tier === 3).length === 285 /* 日本本土7件tier3 */ /* 拠点追加第2段階でtier3 7件 */
-    && ownerCount('JP') === 83 /* 日本本土7件 */ && ownerCount('CN') === 57 && ownerCount('FR') === 14
-    && ownerCount('UK') === 56 && ownerCount('NL') === 28 && ownerCount('AU') === 42
+    && st.bases.filter((b) => b.tier === 3).length === 293 /* 日本本土7件tier3 */ /* 拠点追加第2段階でtier3 7件 */
+    && ownerCount('JP') === 84 /* 日本本土7件 */ && ownerCount('CN') === 59 && ownerCount('FR') === 14
+    && ownerCount('UK') === 58 && ownerCount('NL') === 28 && ownerCount('AU') === 43
     && NEW14.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
       return b && b.owner === owner && b.tier === 3 && b.portLv === port && b.airbaseLv === air
@@ -2710,20 +2710,20 @@ try {
     && byId.get('padang').industry.cementPlant === 1 && byId.get('padang').industry.coalMine === 1
     && !byId.get('medan').industry.cementPlant
     && byId.get('santa_isabel').maxAirType === 'seaplane'
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654);
   check('拠点拡充S4A: 人口・守備・工業の陣営総量が331拠点時点と不変（糧食真水は自給下限分のみ純増）',
-    sumOwner('JP', (b) => b.population) === 1987 /* 日本本土7件+47万 */ && sumOwner('CN', (b) => b.population) === 1765
+    sumOwner('JP', (b) => b.population) === 1990 /* 日本本土7件+47万 */ && sumOwner('CN', (b) => b.population) === 1773
     && sumOwner('FR', (b) => b.population) === 80 && sumOwner('NL', (b) => b.population) === 175
-    && sumOwner('UK', (b) => b.population) === 894 && sumOwner('AU', (b) => b.population) === 384
-    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 152550 /* 日本本土7件守備+2,900 */
-    && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
+    && sumOwner('UK', (b) => b.population) === 901 /* シブ人口2→1万（歴史考証2027-01-01） */ && sumOwner('AU', (b) => b.population) === 384
+    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 152850 /* 日本本土7件守備+2,900 */
+    && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 252800
     && sumOwner('FR', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 25700
     && sumOwner('NL', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 26400
-    && sumOwner('UK', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 62400
-    && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 33150
-    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5503 /* 日本本土7件 */ && sumOwner('CN', (b) => b.prodPerTurn.food) === 4048
+    && sumOwner('UK', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 62800 /* ヴィザガパタム守備800→300（歴史考証2027-01-01） */
+    && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 33200
+    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5514 /* 日本本土7件 */ && sumOwner('CN', (b) => b.prodPerTurn.food) === 4072
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 508 && sumOwner('NL', (b) => b.prodPerTurn.food) === 878
-    && sumOwner('UK', (b) => b.prodPerTurn.food) === 2997 && sumOwner('AU', (b) => b.prodPerTurn.food) === 2225
+    && sumOwner('UK', (b) => b.prodPerTurn.food) === 3020 /* シブ人口減で自給分-1（歴史考証2027-01-01） */ && sumOwner('AU', (b) => b.prodPerTurn.food) === 2233
     && sumOwner('NL', (b) => b.prodPerTurn.cement) === 48 && sumOwner('CN', (b) => b.prodPerTurn.cement) === 125);
   const seaTo = (a, b) => byId.get(a).routes.some((r) => r.to === b);
   const landTo = (a, b) => byId.get(a).landRoutes.some((r) => r.to === b);
@@ -2897,8 +2897,8 @@ try {
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
     && st.bases.filter((b) => b.tier === 2).length === 86 /* デンバー・エルパソ追加2027-01-01 */
-    && st.bases.filter((b) => b.tier === 3).length === 285 /* 日本本土7件tier3 */
-    && ownerCount('US') === 49 && ownerCount('SU') === 29 /* デンバー・エルパソ追加2027-01-01 */ && ownerCount('JP') === 83 /* 日本本土7件 */
+    && st.bases.filter((b) => b.tier === 3).length === 293 /* 日本本土7件tier3 */
+    && ownerCount('US') === 50 && ownerCount('SU') === 29 /* デンバー・エルパソ追加2027-01-01 */ && ownerCount('JP') === 84 /* 日本本土7件 */
     && NEW10.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
       return b && b.owner === owner && b.tier === (id === 'los_angeles' ? 2 : 3) && b.portLv === port && b.airbaseLv === air
@@ -2906,12 +2906,12 @@ try {
         && (id === 'los_angeles' || id === 'portland' ? true : !Object.values(b.industry).some((v) => v > 0)) && !b.isDockyard && !b.riverPort;
     })
     && byId.get('sitka').maxAirType === 'seaplane'
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654);
   check('拠点拡充S4B: SU総量はクラスノヤルスク純増分（人口+16万・守備+2500・軍需+1・炭鉱+1）込み、USはLA tier2化の純増分を明示固定（人口+50万・糧食+232・真水+212・セメント+47・軍需+4）',
-    sumOwner('US', (b) => b.population) === 397 /* デンバー・エルパソ追加2027-01-01 */ && sumOwner('SU', (b) => b.population) === 280 /* 拠点追加第2段階中央アジア+90万（2027-01-01） */
-    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* デンバー・エルパソ守備+2,800 */
+    sumOwner('US', (b) => b.population) === 400 /* デンバー・エルパソ追加2027-01-01 */ && sumOwner('SU', (b) => b.population) === 280 /* 拠点追加第2段階中央アジア+90万（2027-01-01） */
+    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20950 /* デンバー・エルパソ守備+2,800 */
     && sumOwner('SU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 140600
-    && sumOwner('US', (b) => b.prodPerTurn.food) === 2683 && sumOwner('US', (b) => b.prodPerTurn.water) === 2448 /* デンバー・エルパソ分 */
+    && sumOwner('US', (b) => b.prodPerTurn.food) === 2694 && sumOwner('US', (b) => b.prodPerTurn.water) === 2459 /* デンバー・エルパソ分 */
     && sumOwner('SU', (b) => b.prodPerTurn.food) === 2427 && sumOwner('SU', (b) => b.prodPerTurn.water) === 2182
     && sumOwner('US', (b) => b.prodPerTurn.cement) === 404 /* デンバーセメント工場+固有 */ && sumOwner('SU', (b) => b.prodPerTurn.cement) === 70
     && sumOwner('US', (b) => b.industry.militaryFactory) === 24 /* サクラメント軍需1 */
@@ -3081,21 +3081,21 @@ try {
 
 // 全拠点点検 判断5〜7・9・13・14（2026-12-25）回帰: モンゴル・チベットNEUTRAL拠点、
 // ガダルカナル英領明記、独モンスーン戦隊、延安移管の占領時保留、ALSIB/ダリストロイ、
-// 東海岸建造艦の回航方式。拠点数355→357、日本初期スコア652。
+// 東海岸建造艦の回航方式。拠点数355→357、日本初期スコア654。
 try {
   const hist = globalThis.SolomonHistorical, ground = globalThis.SolomonGround;
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const indTotal = (b) => Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
-  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で401拠点、スコア652',
-    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 401
+  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で409拠点、スコア654',
+    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 409
     && ['ulaanbaatar', 'lhasa'].every((id) => { const b = byId.get(id);
       return b && b.owner === 'NEUTRAL' && b.tier === 3 && indTotal(b) === 0
         && b.portLv === 0 && b.maxPortLv === 0 && b.airbaseLv === 0; })
     && byId.get('ulaanbaatar').maxAirbaseLv === 2 && byId.get('lhasa').maxAirbaseLv === 1
     && byId.get('ulaanbaatar').population === 4 && byId.get('lhasa').population === 3
-    && hist.strategicScore(st, 'JP').total === 652,
+    && hist.strategicScore(st, 'JP').total === 654,
     `bases=${st.bases.length} score=${hist.strategicScore(st, 'JP').total}`);
   check('判断5: 現地守備（モンゴル3000・チベット1000）と陸路接続（ステップ70・高原35）',
     menOf(byId.get('ulaanbaatar')) === 3000 && menOf(byId.get('lhasa')) === 1000
@@ -3300,7 +3300,7 @@ try {
     && byId.get('sacramento').riverPort && !byId.get('sacramento').canLand
     && NEW10US.filter(([id]) => id !== 'sacramento' && id !== 'anchorage' && id !== 'fairbanks') /* フェアバンクスはタナナ川河川港2026-12-26 */
       .every(([id]) => byId.get(id).portLv === 0 && byId.get(id).maxPortLv === 0 && byId.get(id).routes.length === 0)
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654);
   check('米本土追加: 工業はサクラメント（民需2・軍需1）の純増とカーン郡油田の移転のみ、銅は抽象化しない',
     byId.get('sacramento').industry.civilianFactory === 2 && byId.get('sacramento').industry.militaryFactory === 1
     && byId.get('bakersfield').industry.oilField === 1 && byId.get('san_francisco').industry.oilField === 2
@@ -3308,9 +3308,9 @@ try {
       .every(([id]) => !Object.values(byId.get(id).industry).some((v) => v > 0))
     && sumUS((b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 106 /* デンバー・エルパソ工業9Lv−集約移転6Lv */
     && sumUS((b) => b.prodPerTurn.crudeOil) === 650
-    && sumUS((b) => b.population) === 397 /* デンバー・エルパソ追加2027-01-01 */
-    && sumUS((b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* ノーム守備100＋デンバー800・エルパソ2,000 */
-    && sumUS((b) => b.prodPerTurn.food) === 2683 && sumUS((b) => b.prodPerTurn.water) === 2448 /* デンバー・エルパソ分 */
+    && sumUS((b) => b.population) === 400 /* デンバー・エルパソ追加2027-01-01 */
+    && sumUS((b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20950 /* ノーム守備100＋デンバー800・エルパソ2,000 */
+    && sumUS((b) => b.prodPerTurn.food) === 2694 && sumUS((b) => b.prodPerTurn.water) === 2459 /* デンバー・エルパソ分 */
     && sumUS((b) => b.prodPerTurn.cement) === 404 /* デンバーセメント工場+固有 */);
   const landTo = (a, b) => byId.get(a).landRoutes.some((r) => r.to === b);
   const seaTo = (a, b) => byId.get(a).routes.some((r) => r.to === b);
@@ -3406,7 +3406,7 @@ try {
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
     && st.bases.filter((b) => b.tier === 2).length === 86 /* デンバー・エルパソ追加2027-01-01 */
-    && st.bases.filter((b) => b.tier === 3).length === 285 /* 日本本土7件tier3 */
+    && st.bases.filter((b) => b.tier === 3).length === 293 /* 日本本土7件tier3 */
     && NEW7.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
       return b && b.owner === owner && b.tier === 3 && b.portLv === port && b.airbaseLv === air
@@ -3416,18 +3416,18 @@ try {
     && byId.get('zhangye').routes.length === 0 && !byId.get('zhangye').canLand
     && byId.get('howland_baker').waterSource === 'none'
     && world.isHomelandBase(byId.get('saiki'), 'JP') && world.isHomelandBase(byId.get('hilo'), 'US')
-    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 652);
+    && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 654);
   check('拠点拡充S4C: 人口・守備・工業・糧食真水セメントの陣営総量は367拠点時点と不変（米糧食+3・真水+2の環礁自給のみ）',
-    sumOwner('JP', (b) => b.population) === 1987 /* 日本本土7件+47万 */ && sumOwner('CN', (b) => b.population) === 1765
-    && sumOwner('TH', (b) => b.population) === 85 && sumOwner('US', (b) => b.population) === 397 /* デンバー・エルパソ追加2027-01-01 */
-    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 152550 /* 日本本土7件守備+2,900 */
-    && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
+    sumOwner('JP', (b) => b.population) === 1990 /* 日本本土7件+47万 */ && sumOwner('CN', (b) => b.population) === 1773
+    && sumOwner('TH', (b) => b.population) === 85 && sumOwner('US', (b) => b.population) === 400 /* デンバー・エルパソ追加2027-01-01 */
+    && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 152850 /* 日本本土7件守備+2,900 */
+    && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 252800
     && sumOwner('TH', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 16900
-    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* デンバー・エルパソ守備+2,800 */
-    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5503 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5337 /* 日本本土7件 */
-    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4048 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3658
+    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20950 /* デンバー・エルパソ守備+2,800 */
+    && sumOwner('JP', (b) => b.prodPerTurn.food) === 5514 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5348 /* 日本本土7件 */
+    && sumOwner('CN', (b) => b.prodPerTurn.food) === 4072 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3682
     && sumOwner('TH', (b) => b.prodPerTurn.food) === 224 && sumOwner('TH', (b) => b.prodPerTurn.water) === 194
-    && sumOwner('US', (b) => b.prodPerTurn.food) === 2683 && sumOwner('US', (b) => b.prodPerTurn.water) === 2448 /* デンバー・エルパソ分 */
+    && sumOwner('US', (b) => b.prodPerTurn.food) === 2694 && sumOwner('US', (b) => b.prodPerTurn.water) === 2459 /* デンバー・エルパソ分 */
     && sumOwner('JP', (b) => b.prodPerTurn.cement) === 807 && sumOwner('CN', (b) => b.prodPerTurn.cement) === 125
     && sumOwner('TH', (b) => b.prodPerTurn.cement) === 40 && sumOwner('US', (b) => b.prodPerTurn.cement) === 404 /* デンバーセメント工場+固有 */
     && mp('sasebo') + mp('saiki') === 2400 && mp('lanzhou') + mp('zhangye') === 6800
@@ -3583,7 +3583,7 @@ try {
   const k = byId.get('krasnoyarsk');
   const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   check('クラスノヤルスク: 実在・SU所有・tier2・飛行場Lv2/上限3・河川港Lv1/上限2・人口16万・守備プリセット2500名・初期航空隊なし（375拠点）',
-    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 401
+    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 409
     && k && k.owner === 'SU' && k.tier === 2 && k.short === 'クラスノヤルスク'
     && k.name === 'クラスノヤルスク（エニセイ川・シベリア鉄道結節）'
     && k.lat === 56.02 && k.lon === 92.87 && k.zoneId === 'zone_manchuria'
@@ -3611,7 +3611,7 @@ try {
     && api.riverPortFrozen({ eraMonth: 5 }, k) === false
     && api.riverPortFrozen({ eraMonth: 10 }, k) === false
     && api.riverFrozenReason(k).includes('シベリア河川の結氷期（11〜4月）')
-    && st.bases.filter((b) => b.riverPort).length === 28);
+    && st.bases.filter((b) => b.riverPort).length === 29);
   // ソ連総量（相殺なし純増。追加前: 人口100万・prodArr[885,1290,1976,1846,1170]・軍需7・民需12・炭鉱5）
   const su = st.bases.filter((b) => b.owner === 'SU');
   const suRows = world.STRATEGIC_BASE_ROWS.filter((r) => r[3] === 'SU');
@@ -3840,7 +3840,7 @@ try {
   const st1 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const byId1 = new Map(st1.bases.map((b) => [b.id, b]));
   const hist1 = globalThis.SolomonHistorical;
-  check('第1段階: 401拠点で7件の所有・tier・飛行場/港・人口が設計どおり',
+  check('第1段階: 409拠点で7件の所有・tier・飛行場/港・人口が設計どおり',
     st1.bases.length === EXPECTED_BASE_COUNT
     && byId1.get('novosibirsk').owner === 'SU' && byId1.get('novosibirsk').tier === 2
     && byId1.get('novosibirsk').population === 32 && byId1.get('novosibirsk').riverPort
@@ -3922,7 +3922,7 @@ try {
   ally1.bases.find((b) => b.id === 'irkutsk').owner = 'US';
   const restoredAlly1 = api.importStrategicSaveData(JSON.stringify(ally1));
   const men1 = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
-  check('第1段階: 旧セーブ補完で401拠点へ戻り、占領追随・同盟非追随が働く',
+  check('第1段階: 旧セーブ補完で409拠点へ戻り、占領追随・同盟非追随が働く',
     restored1.bases.length === EXPECTED_BASE_COUNT
     && restoredOcc1.bases.find((b) => b.id === 'novosibirsk').owner === 'JP'
     && men1(restoredOcc1.bases.find((b) => b.id === 'novosibirsk')) === 0
@@ -3962,7 +3962,7 @@ try {
   const men2 = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const stage2Ids = ['barnaul', 'karaganda', 'alma_ata', 'tashkent', 'tahiti',
     'kalgoorlie', 'geraldton', 'patna', 'christmas_island', 'kabul'];
-  check('第2段階: 401拠点で10件の所有・tier・人口（1935年概数）が設計どおり',
+  check('第2段階: 409拠点で10件の所有・tier・人口（1935年概数）が設計どおり',
     st2.bases.length === EXPECTED_BASE_COUNT
     && byId2.get('barnaul').owner === 'SU' && byId2.get('barnaul').tier === 3
     && byId2.get('barnaul').population === 12 && byId2.get('barnaul').riverPort
@@ -3984,7 +3984,7 @@ try {
     `bases=${st2.bases.length}`);
   check('第2段階: トルクスィブ経路・カラガンダ接続・カイバル峠・分割辺が接続し孤立ゼロ',
     byId2.get('barnaul').landRoutes.map((r) => r.to).sort().join(',') === 'alma_ata,novosibirsk'
-    && byId2.get('alma_ata').landRoutes.map((r) => r.to).sort().join(',') === 'barnaul,tashkent'
+    && byId2.get('alma_ata').landRoutes.map((r) => r.to).sort().join(',') === 'barnaul,kashgar,tashkent'
     && byId2.get('karaganda').landRoutes.map((r) => r.to).join(',') === 'omsk'
     && byId2.get('karaganda').landRoutes[0].gauge === 'broad'
     && byId2.get('kabul').landRoutes.map((r) => r.to).join(',') === 'lahore'
@@ -4024,7 +4024,7 @@ try {
   occ2.bases.find((b) => b.id === 'novosibirsk').owner = 'JP';
   const restoredOcc2 = api.importStrategicSaveData(JSON.stringify(occ2));
   const rById2 = new Map(restored2.bases.map((b) => [b.id, b]));
-  check('第2段階: 旧セーブ補完で401拠点へ戻り、集約側最低守備と無血追随防止が働く',
+  check('第2段階: 旧セーブ補完で409拠点へ戻り、集約側最低守備と無血追随防止が働く',
     restored2.bases.length === EXPECTED_BASE_COUNT
     && men2(rById2.get('kabul')) === 4000 && men2(rById2.get('karaganda')) >= 2500
     && men2(rById2.get('omsk')) >= 100 && men2(rById2.get('novosibirsk')) >= 100
@@ -4220,8 +4220,8 @@ try {
   const usD = stD.bases.filter((b) => b.owner === 'US');
   const facD = (k) => usD.reduce((a, b) => a + (b.industry?.[k] || 0), 0);
   const den = byD.get('denver'), elp = byD.get('el_paso');
-  check('デンバー・エルパソ: 401拠点で所有・tier・人口・飛行場/港・守備が設計どおり',
-    stD.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 401
+  check('デンバー・エルパソ: 409拠点で所有・tier・人口・飛行場/港・守備が設計どおり',
+    stD.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 409
     && den.owner === 'US' && den.tier === 2 && den.population === 30
     && den.airbaseLv === 1 && den.maxAirbaseLv === 3 && den.portLv === 0 && den.maxPortLv === 0
     && menD(den) === 800
@@ -4241,12 +4241,12 @@ try {
     && byD.get('san_diego').industry.civilianFactory === 4
     && den.industry.steelWorks === 1 && den.industry.coalMine === 1
     && den.industry.cementPlant === 1 && den.industry.ironMine === 1
-    && usD.reduce((a, b) => a + (b.population || 0), 0) === 397,
+    && usD.reduce((a, b) => a + (b.population || 0), 0) === 400,
     `mil=${facD('militaryFactory')} civ=${facD('civilianFactory')} steel=${facD('steelWorks')}`);
   check('デンバー・エルパソ: 鉄道3辺（UP・ATSFラトン峠・SP）が接続し孤立ゼロ、東方へ辺なし',
-    den.landRoutes.map((r) => r.to).sort().join(',') === 'el_paso,salt_lake_city'
-    && elp.landRoutes.map((r) => r.to).sort().join(',') === 'denver,phoenix'
-    && den.landRoutes.find((r) => r.to === 'el_paso').chokepoint === 'pass'
+    den.landRoutes.map((r) => r.to).sort().join(',') === 'albuquerque,salt_lake_city'
+    && elp.landRoutes.map((r) => r.to).sort().join(',') === 'albuquerque,phoenix'
+    && den.landRoutes.find((r) => r.to === 'albuquerque').chokepoint === 'pass'
     && stD.bases.every((b) => (b.routes || []).length + (b.landRoutes || []).length > 0));
   // 旧セーブ補完: 2件欠落＋旧集約工業（SF軍需6・民需6・鉄鉱1、SD軍需6・民需5）でも
   // 394へ戻り、移転で総量が膨らまない。集約側占領時は所有追随し、同盟所有時は追随しない
@@ -4265,7 +4265,7 @@ try {
   occD.bases.find((b) => b.id === 'salt_lake_city').owner = 'JP';
   occD.bases.find((b) => b.id === 'phoenix').owner = 'UK';
   const restoredOccD = api.importStrategicSaveData(JSON.stringify(occD));
-  check('デンバー・エルパソ: 旧セーブ補完で401拠点・工業総量不変、占領追随と同盟非追随が働く',
+  check('デンバー・エルパソ: 旧セーブ補完で409拠点・工業総量不変、占領追随と同盟非追随が働く',
     restoredD.bases.length === EXPECTED_BASE_COUNT
     && rFacD('militaryFactory') === 24 && rFacD('civilianFactory') === 29
     && rFacD('ironMine') === 3
@@ -4336,16 +4336,16 @@ try {
   // 飛行場は1935年実在値（歴史考証2027-01-01）: 松山・宮崎・釧路・稚内は未設営Lv0
   const specJ = { hamamatsu: [17, 2, 1, 800], matsuyama: [10, 0, 2, 500], miyazaki: [6, 0, 1, 300],
     kushiro: [7, 0, 3, 400], obihiro: [3, 1, 0, 400], wakkanai: [2, 0, 2, 300], rumoi: [2, 0, 2, 200] };
-  check('日本本土7件: 401拠点で所有・tier3・人口・飛行場/港・守備が設計どおり',
-    stJ.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 401
+  check('日本本土7件: 409拠点で所有・tier3・人口・飛行場/港・守備が設計どおり',
+    stJ.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 409
     && Object.entries(specJ).every(([id, [pop, air, port, men]]) => {
       const b = byJ.get(id);
       return b.owner === 'JP' && b.tier === 3 && b.population === pop
         && b.airbaseLv === air && b.portLv === port && menJ(b) === men;
     }),
     Object.keys(specJ).map((id) => `${id}=${byJ.get(id).population}/${menJ(byJ.get(id))}`).join(' '));
-  check('日本本土7件: 日本総量は人口1,987万・軍需28不変・民需52・炭鉱14・石炭1,120/T、スコア652',
-    jpJ.length === 83 && jpJ.reduce((a, b) => a + (b.population || 0), 0) === 1987
+  check('日本本土7件: 日本総量は人口1,990万・軍需28不変・民需52・炭鉱14・石炭1,120/T、スコア654',
+    jpJ.length === 84 && jpJ.reduce((a, b) => a + (b.population || 0), 0) === 1990
     && facJ('militaryFactory') === 28 && facJ('civilianFactory') === 52
     && facJ('coalMine') === 14
     && jpJ.reduce((a, b) => a + (b.prodPerTurn?.coal || 0), 0) === 1120
@@ -4354,7 +4354,7 @@ try {
     && byJ.get('matsuyama').industry.civilianFactory === 1
     && byJ.get('kushiro').industry.coalMine === 1
     && !(byJ.get('rumoi').industry.coalMine > 0)
-    && globalThis.SolomonHistorical.strategicScore(stJ, 'JP').total === 652,
+    && globalThis.SolomonHistorical.strategicScore(stJ, 'JP').total === 654,
     `pop=${jpJ.reduce((a, b) => a + (b.population || 0), 0)} civ=${facJ('civilianFactory')}`);
   check('日本本土7件: 鉄道・海路が接続し孤立ゼロ、東海道・日豊・稚泊は分割辺になる',
     byJ.get('hamamatsu').landRoutes.map((r) => r.to).sort().join(',') === 'nagoya,tokyo'
@@ -4372,7 +4372,7 @@ try {
   occJ.bases.find((b) => b.id === 'nagoya').owner = 'DE';
   occJ.bases.find((b) => b.id === 'takamatsu').owner = 'UK';
   const restoredOccJ = api.importStrategicSaveData(JSON.stringify(occJ));
-  check('日本本土7件: 旧セーブ補完で401拠点へ戻り、占領追随と同盟非追随が働く',
+  check('日本本土7件: 旧セーブ補完で409拠点へ戻り、占領追随と同盟非追随が働く',
     restoredJ.bases.length === EXPECTED_BASE_COUNT
     && Object.entries(specJ).every(([id, [, , , men]]) =>
       menJ(restoredJ.bases.find((b) => b.id === id)) === men)
@@ -4404,5 +4404,355 @@ try {
   check('日本本土7件: 初期セーブが760,000文字ガード内に余裕を持って収まる',
     rawJ.length < 760000, `chars=${rawJ.length} margin=${760000 - rawJ.length}`);
 } catch (e) { check('日本本土7拠点追加回帰', false, e.stack); }
+
+// セーブ余裕作り: 拠点既定値省略（2027-01-01）
+console.log('[セーブ余裕作り] 拠点既定値省略・旧形式互換・改竄耐性');
+try {
+  const stS = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const tokyoS = stS.bases.find((b) => b.id === 'tokyo');
+  tokyoS.fortLevel = 3; tokyoS.fortIntegrity = 0; tokyoS.minefields = 2;
+  tokyoS.equipmentStock = { type38_75mm: 0, type92_hmg: 5 };
+  tokyoS.airUnits = { ...tokyoS.airUnits, zero_fighter: 0 };
+  const inlandS = stS.bases.find((b) => b.portLv === 0 && b.airbaseLv === 0);
+  inlandS.heavyOil = 0; inlandS.iron = 0; inlandS.industry = {};
+  inlandS.airUnits = {}; inlandS.groundUnits = [];
+  const rawS = api.exportStrategicSaveData(stS);
+  const parsedS = JSON.parse(rawS);
+  const pInlandS = parsedS.bases.find((b) => b.id === inlandS.id);
+  const pTokyoS = parsedS.bases.find((b) => b.id === 'tokyo');
+  check('既定値省略: マーカー付きで0/false/null/空・security70・allyBurdenFactor1を保存しない',
+    parsedS.baseDefaultsOmitted === 1 && parsedS.saveFormatVersion === 3
+    && ['portLv', 'airbaseLv', 'crudeOil', 'heavyOil', 'iron', 'industry', 'airUnits',
+      'groundUnits', 'security', 'allyBurdenFactor', 'runwayDamage', 'occupationResistance']
+      .every((k) => !(k in pInlandS) || inlandS[k] !== undefined && inlandS[k] !== 0 && inlandS[k] !== 70 && inlandS[k] !== 1)
+    && !parsedS.bases.some((b) => b.ordnanceState && 'rearmTurnsLeft' in b.ordnanceState
+      && b.ordnanceState.rearmTurnsLeft === 0)
+    && rawS.length < 700000,
+    `chars=${rawS.length} margin=${760000 - rawS.length}`);
+  check('既定値省略: 非既定値とfortIntegrity0は残り、入れ子0項目だけ落ちる',
+    pTokyoS.fortLevel === 3 && pTokyoS.fortIntegrity === 0 && pTokyoS.minefields === 2
+    && pTokyoS.equipmentStock.type92_hmg === 5 && !('type38_75mm' in pTokyoS.equipmentStock)
+    && !('zero_fighter' in (pTokyoS.airUnits || {}))
+    && tokyoS.equipmentStock.type38_75mm === 0 && tokyoS.airUnits.zero_fighter === 0);
+  const backS = api.importStrategicSaveData(rawS);
+  const FIELDS_S = ['owner', 'portLv', 'airbaseLv', 'isDockyard', 'security', 'allyBurdenFactor',
+    'occupationResistance', 'beachThroughput', 'runwayLength', 'runwayDamage', 'crudeOil',
+    'heavyOil', 'diesel', 'avgas', 'ironOre', 'iron', 'bauxite', 'aluminum', 'cement', 'coal',
+    'scrapIron', 'machineTools', 'ammo', 'food', 'water'];
+  const fieldDiffsS = [];
+  stS.bases.forEach((b) => {
+    const r = backS.bases.find((x) => x.id === b.id);
+    FIELDS_S.forEach((f) => {
+      const a = b[f] ?? (f === 'security' ? 70 : f === 'allyBurdenFactor' ? 1 : 0);
+      if (a !== r[f]) fieldDiffsS.push(`${b.id}.${f}:${a}->${r[f]}`);
+    });
+    const ik = new Set([...Object.keys(b.industry || {}), ...Object.keys(r.industry || {})]);
+    // industry空拠点への史実工場下限補完（既存仕様）は旧形式でも同じため、
+    // ここでは保存前にあった工業Lvが減らないことだけ見る
+    ik.forEach((k) => { if ((r.industry?.[k] || 0) < (b.industry?.[k] || 0)) fieldDiffsS.push(`${b.id}.industry.${k}`); });
+    const ak = new Set([...Object.keys(b.airUnits || {}), ...Object.keys(r.airUnits || {})]);
+    ak.forEach((k) => { if ((b.airUnits?.[k] || 0) !== (r.airUnits?.[k] || 0)) fieldDiffsS.push(`${b.id}.airUnits.${k}`); });
+    if ((b.groundUnits || []).length !== (r.groundUnits || []).length) fieldDiffsS.push(`${b.id}.groundUnits`);
+  });
+  const rInlandS = backS.bases.find((b) => b.id === inlandS.id);
+  check('既定値省略: 往復で全拠点の主要フィールドが意味論的に一致する',
+    backS.bases.length === EXPECTED_BASE_COUNT && fieldDiffsS.length === 0
+    && rInlandS.portLv === 0 && rInlandS.heavyOil === 0 && rInlandS.iron === 0
+    && rInlandS.security === 70 && rInlandS.allyBurdenFactor === 1
+    && rInlandS.groundBattle === null && rInlandS.accessOwner === null
+    && backS.bases.every((b) => b.ordnanceState?.rearmTurnsLeft === 0
+      || (b.ordnanceState?.rearmTurnsLeft || 0) > 0),
+    fieldDiffsS.slice(0, 10).join(','));
+  // 再保存の安定性: 読込後の再書き出しもガード内・拠点部が安定する
+  const rawS2 = api.exportStrategicSaveData(backS);
+  const rawS3 = api.exportStrategicSaveData(api.importStrategicSaveData(rawS2));
+  check('既定値省略: 読込後の再保存も760,000文字内・拠点部が安定する',
+    rawS2.length < 760000
+    && JSON.stringify(JSON.parse(rawS2).bases) === JSON.stringify(JSON.parse(rawS3).bases),
+    `chars2=${rawS2.length} chars3=${rawS3.length}`);
+  // 旧形式（既定値明示・マーカーなし）も同じ状態へ読める
+  const DEF_S = { portLv: 0, airbaseLv: 0, runwayLength: 0, beachThroughput: 0, runwayDamage: 0,
+    fortLevel: 0, minefields: 0, prepSuppressTurns: 0, prepSuppressPower: 0, occupationResistance: 0,
+    operationResolvedTurn: 0, operationExecutedTurn: 0, security: 70, allyBurdenFactor: 1,
+    isDockyard: false, groundBattle: null, lastOperationReport: null, accessOwner: null,
+    industry: {}, airUnits: {}, equipmentStock: {}, facilities: {}, knownBy: {}, groundUnits: [],
+    airRepairQueue: [], crudeOil: 0, heavyOil: 0, diesel: 0, avgas: 0, ironOre: 0, iron: 0,
+    bauxite: 0, aluminum: 0, cement: 0, coal: 0, scrapIron: 0, machineTools: 0, ammo: 0,
+    food: 0, water: 0 };
+  const oldFormS = JSON.parse(rawS);
+  delete oldFormS.baseDefaultsOmitted;
+  oldFormS.bases.forEach((b) => {
+    Object.entries(DEF_S).forEach(([k, v]) => {
+      if (!(k in b)) b[k] = Array.isArray(v) ? [] : (v && typeof v === 'object' ? {} : v);
+    });
+    if (b.ordnanceState && !('rearmTurnsLeft' in b.ordnanceState)) b.ordnanceState.rearmTurnsLeft = 0;
+  });
+  const backOldS = api.importStrategicSaveData(JSON.stringify(oldFormS));
+  const oldDiffsS = [];
+  backS.bases.forEach((b) => {
+    const r = backOldS.bases.find((x) => x.id === b.id);
+    FIELDS_S.forEach((f) => { if (b[f] !== r[f]) oldDiffsS.push(`${b.id}.${f}`); });
+  });
+  check('既定値省略: 旧形式（明示・マーカーなし）も新形式と同じ状態へ読める',
+    backOldS.bases.length === EXPECTED_BASE_COUNT && oldDiffsS.length === 0,
+    oldDiffsS.slice(0, 10).join(','));
+  // マーカーなし欠落は従来移行（初期定義からの種付け）を維持する
+  const legacyS = JSON.parse(rawS);
+  delete legacyS.baseDefaultsOmitted;
+  legacyS.bases.forEach((b) => { delete b.scrapIron; delete b.machineTools; });
+  const backLegacyS = api.importStrategicSaveData(JSON.stringify(legacyS));
+  check('既定値省略: マーカーなし旧セーブの欠落は従来どおり初期値で補完される',
+    backLegacyS.bases.find((b) => b.id === 'tokyo').scrapIron > 0
+    && backLegacyS.bases.find((b) => b.id === 'tokyo').machineTools > 0);
+  // 改竄・型異常（マーカーあり）で例外死・復活・暴走しない
+  const tamS = JSON.parse(rawS);
+  const tbS = tamS.bases.find((b) => b.id === 'tokyo');
+  tbS.portLv = 'x'; tbS.security = null; tbS.industry = 'boom'; tbS.airUnits = [1, 2];
+  tbS.groundUnits = 'x'; tbS.crudeOil = -50; tbS.beachThroughput = 1e12;
+  tbS.runwayLength = 'abc'; tbS.isDockyard = 'yes'; tbS.knownBy = 42;
+  tbS.ordnanceState = { mode: 'bomb', rearmTurnsLeft: 'zz' };
+  const tb2S = tamS.bases.find((b) => b.id === 'osaka');
+  tb2S.portLv = '3'; tb2S.security = '55';
+  let backTamS = null;
+  try { backTamS = api.importStrategicSaveData(JSON.stringify(tamS)); } catch { /* 下で判定 */ }
+  const rTamS = backTamS?.bases.find((b) => b.id === 'tokyo');
+  check('既定値省略: 型異常・巨大値でも読込でき既定・上限へ寄る',
+    Boolean(backTamS) && rTamS.portLv === 0 && rTamS.security === 70
+    && rTamS.crudeOil === 0 && rTamS.beachThroughput === 0 && rTamS.runwayLength === 0
+    && Array.isArray(rTamS.groundUnits) && rTamS.ordnanceState.rearmTurnsLeft === 0
+    && backTamS.bases.find((b) => b.id === 'osaka').portLv === 3
+    && backTamS.bases.find((b) => b.id === 'osaka').security === 55
+    && api.exportStrategicSaveData(backTamS).length < 760000);
+} catch (e) { check('セーブ余裕作り（拠点既定値省略）回帰', false, e.stack); }
+
+
+// 第1候補群8拠点追加（401→409、2027-01-01）: tier3工業ゼロ純増・旧セーブ補完
+console.log('[第1候補群8拠点追加] 哈密・喀什・通遼・江陵・シブ・ヴィザガパタム・マウントアイザ・アルバカーキ');
+try {
+  const stG = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byG = new Map(stG.bases.map((b) => [b.id, b]));
+  const menG = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+  // [所有, 人口(万), 飛行場1935, 港, 守備, 短縮名]。史実根拠は
+  // docs/base-addition-first-group-history-audit-2027-01-01.md（哈密空港1932年
+  // 完成、喀什は1934年省政権復帰で馬木提部2,000+省軍400・ソ連建設飛行場実在、
+  // 江陵飛行場1939年頃開設、シブ飛行場は占領期Tekuが最初・人口は1947年9,983人で
+  // 1万人、ヴィザガパタム内港1933年開港・守備は港湾警備級300、マウントアイザ
+  // 鉄道1929年開通・飛行場1934年実在、アルバカーキ空港1928/29年開港）
+  const specG = { hami: ['CN', 3, 1, 0, 800, '哈密'], kashgar: ['CN', 5, 1, 0, 2400, '喀什'],
+    tongliao: ['MAN', 5, 0, 0, 600, '通遼'], gangneung: ['JP', 3, 0, 1, 300, '江陵'],
+    sibu: ['UK', 1, 0, 2, 100, 'シブ'], visakhapatnam: ['UK', 6, 0, 3, 300, 'ヴィザガパタム'],
+    mount_isa: ['AU', 0, 1, 0, 50, 'マウントアイザ'], albuquerque: ['US', 3, 1, 0, 100, 'アルバカーキ'] };
+  check('第1候補群: 409拠点で所有・tier3・人口・飛行場/港・守備・短縮名が設計どおり、工業ゼロ',
+    stG.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 409
+    && Object.entries(specG).every(([id, [owner, pop, air, port, men, short]]) => {
+      const b = byG.get(id);
+      return b.owner === owner && b.tier === 3 && b.population === pop && b.short === short
+        && b.airbaseLv === air && b.portLv === port && menG(b) === men
+        && !Object.values(b.industry || {}).some((v) => v > 0);
+    }),
+    Object.keys(specG).map((id) => `${id}=${byG.get(id).owner}/${byG.get(id).population}/${menG(byG.get(id))}`).join(' '));
+  const popG = (owner) => stG.bases.filter((b) => b.owner === owner)
+    .reduce((a, b) => a + (b.population || 0), 0);
+  const indG = (owner, k) => stG.bases.filter((b) => b.owner === owner)
+    .reduce((a, b) => a + (b.industry?.[k] || 0), 0);
+  check('第1候補群: 陣営別人口はCN1,773・JP1,990・MAN305・UK901・AU384・US400万、工業総量不変、スコア654',
+    popG('CN') === 1773 && popG('JP') === 1990 && popG('MAN') === 305 && popG('UK') === 901
+    && popG('AU') === 384 && popG('US') === 400
+    && indG('JP', 'militaryFactory') === 28 && indG('JP', 'civilianFactory') === 52
+    && indG('CN', 'militaryFactory') === 9 && indG('UK', 'civilianFactory') === 25
+    && indG('US', 'militaryFactory') === 24 && indG('AU', 'civilianFactory') === 16
+    && indG('MAN', 'civilianFactory') === 20
+    && globalThis.SolomonHistorical.strategicScore(stG, 'JP').total === 654,
+    `CN=${popG('CN')} JP=${popG('JP')} UK=${popG('UK')} US=${popG('US')}`);
+  const landG = (id) => byG.get(id).landRoutes.map((r) => r.to).sort().join(',');
+  const seaG = (id) => byG.get(id).routes.map((r) => r.to).sort().join(',');
+  check('第1候補群: 接続は実経路どおりで孤立ゼロ、分割辺（西北公路・東海岸・ATSF）が成立する',
+    landG('hami') === 'urumqi,yumen' && landG('kashgar') === 'alma_ata,urumqi'
+    && landG('tongliao') === 'jinzhou,siping' && landG('gangneung') === 'keijo'
+    && seaG('gangneung') === 'busan,wonsan' && landG('sibu') === 'miri' && seaG('sibu') === 'kuching,miri'
+    && landG('visakhapatnam') === 'calcutta,madras' && seaG('visakhapatnam') === 'calcutta,madras'
+    && landG('mount_isa') === 'townsville' && landG('albuquerque') === 'denver,el_paso'
+    && !byG.get('kuching').landRoutes.some((r) => r.to === 'miri')
+    && !byG.get('denver').landRoutes.some((r) => r.to === 'el_paso')
+    && !byG.get('calcutta').landRoutes.some((r) => r.to === 'madras')
+    && !byG.get('urumqi').landRoutes.some((r) => r.to === 'yumen')
+    && stG.bases.every((b) => (b.routes || []).length + (b.landRoutes || []).length > 0));
+  const railG = (x, y) => byG.get(x).landRoutes.find((r) => r.to === y);
+  check('第1候補群: 軌間・容量・要衝が実態どおり（広軌東海岸・狭軌QLD・公路容量・峠要衝）',
+    railG('calcutta', 'visakhapatnam').gauge === 'broad' && railG('calcutta', 'visakhapatnam').capacity === 330
+    && railG('visakhapatnam', 'madras').capacity === 550
+    && railG('townsville', 'mount_isa').gauge === 'narrow' && railG('townsville', 'mount_isa').capacity === 385
+    && railG('siping', 'tongliao').capacity === 495 && railG('tongliao', 'jinzhou').capacity === 495
+    && railG('urumqi', 'hami').kind === 'road' && railG('urumqi', 'hami').capacity === 80
+    && railG('kashgar', 'urumqi').capacity === 50
+    && railG('kashgar', 'alma_ata').capacity === 30 && railG('kashgar', 'alma_ata').chokepoint === 'pass'
+    && railG('keijo', 'gangneung').capacity === 96 && railG('keijo', 'gangneung').chokepoint === 'pass'
+    && railG('denver', 'albuquerque').capacity === 297 && railG('denver', 'albuquerque').chokepoint === 'pass'
+    && railG('albuquerque', 'el_paso').capacity === 495
+    && railG('siping', 'tongliao').name.includes('四鄭線・大鄭線')
+    && railG('tongliao', 'jinzhou').name.includes('大鄭線・奉山線')
+    && byG.get('sibu').routes.find((r) => r.to === 'kuching').kind === 'river');
+  const rawOldG = JSON.parse(api.exportStrategicSaveData(stG));
+  rawOldG.bases = rawOldG.bases.filter((b) => !Object.keys(specG).includes(b.id));
+  const restoredG = api.importStrategicSaveData(JSON.stringify(rawOldG));
+  const occG = JSON.parse(JSON.stringify(rawOldG));
+  occG.eraYear = 1942;
+  occG.bases.find((b) => b.id === 'urumqi').owner = 'JP'; // 枢軸占領時は追随（同盟・中立所有では非追随）
+  occG.bases.find((b) => b.id === 'keijo').owner = 'DE'; // 枢軸占領時は追随
+  occG.bases.find((b) => b.id === 'el_paso').owner = 'DE';
+  occG.bases.find((b) => b.id === 'madras').owner = 'JP';
+  const restoredOccG = api.importStrategicSaveData(JSON.stringify(occG));
+  const allyG = JSON.parse(JSON.stringify(rawOldG));
+  allyG.eraYear = 1942;
+  allyG.bases.find((b) => b.id === 'kuching').owner = 'AU'; // UKの同盟側所有では非追随
+  const restoredAllyG = api.importStrategicSaveData(JSON.stringify(allyG));
+  check('第1候補群: 旧セーブ補完で409拠点へ戻り、占領追随と同盟非追随が働く',
+    restoredG.bases.length === EXPECTED_BASE_COUNT
+    && Object.entries(specG).every(([id, [owner, , , , men]]) => {
+      const b = restoredG.bases.find((x) => x.id === id);
+      return b.owner === owner && menG(b) === men;
+    })
+    && restoredOccG.bases.find((b) => b.id === 'hami').owner === 'JP'
+    && restoredOccG.bases.find((b) => b.id === 'kashgar').owner === 'JP'
+    && restoredOccG.bases.find((b) => b.id === 'gangneung').owner === 'DE'
+    && restoredOccG.bases.find((b) => b.id === 'albuquerque').owner === 'DE'
+    && restoredOccG.bases.find((b) => b.id === 'visakhapatnam').owner === 'JP'
+    && restoredAllyG.bases.find((b) => b.id === 'sibu').owner === 'UK',
+    `hami=${restoredOccG.bases.find((b) => b.id === 'hami').owner} sibu=${restoredAllyG.bases.find((b) => b.id === 'sibu').owner}`);
+  // 1941年12月: 哈密・喀什・マウントアイザ・江陵（1939年頃開設）・
+  // ヴィザガパタムLv1、アルバカーキ市営空港Lv2、通遼・シブは飛行場なしLv0
+  const by41G = new Map(world.createStrategicBases('long_1941_12_07').map((b) => [b.id, b]));
+  check('第1候補群歴史考証: 1941年飛行場は哈密1・喀什1・マウントアイザ1・江陵1・ヴィザガパタム1・アルバカーキ2、通遼・シブ0',
+    by41G.get('hami').airbaseLv === 1 && by41G.get('kashgar').airbaseLv === 1
+    && by41G.get('mount_isa').airbaseLv === 1 && by41G.get('gangneung').airbaseLv === 1
+    && by41G.get('visakhapatnam').airbaseLv === 1 && by41G.get('albuquerque').airbaseLv === 2
+    && ['tongliao', 'sibu'].every((id) => by41G.get(id).airbaseLv === 0)
+    && ['hami', 'kashgar', 'tongliao', 'mount_isa', 'albuquerque']
+      .every((id) => by41G.get(id).portLv === 0 && by41G.get(id).maxPortLv === 0),
+    Object.keys(specG).map((id) => `${id}=${by41G.get(id).airbaseLv}`).join(' '));
+  const rawG = api.exportStrategicSaveData(stG);
+  check('第1候補群: 初期セーブが760,000文字ガード内に余裕を持って収まる',
+    rawG.length < 760000, `chars=${rawG.length} margin=${760000 - rawG.length}`);
+} catch (e) { check('第1候補群8拠点追加回帰', false, e.stack); }
+
+// 第1候補群＋セーブ既定値省略コード監査（2027-01-01）:
+// docs/base-addition-first-group-audit-2027-01-01.md
+console.log('[第1候補群監査] 再保存安定・鉄道既定省略・型異常・接続地理・追随');
+try {
+  const NEW8A = ['hami', 'kashgar', 'tongliao', 'gangneung', 'sibu',
+    'visakhapatnam', 'mount_isa', 'albuquerque'];
+  // 再保存を3巡しても760,000文字ガード内・拠点部と鉄道部が安定する
+  // （監査前は1巡目759,277文字・2巡目761,577文字でガード超過。
+  // 読込生成の historical.railways 既定367件と tradePools null項目の
+  // 増殖が主因で、書き出し側の既定省略で是正した）
+  let stA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const cycleCharsA = [];
+  let prevBasesA = null;
+  let basesStableA = true;
+  for (let i = 0; i < 4; i++) {
+    const rawA = api.exportStrategicSaveData(stA);
+    cycleCharsA.push(rawA.length);
+    const basesJsonA = JSON.stringify(JSON.parse(rawA).bases);
+    if (prevBasesA !== null && i >= 2 && basesJsonA !== prevBasesA) basesStableA = false;
+    prevBasesA = basesJsonA;
+    stA = api.importStrategicSaveData(rawA);
+  }
+  check('監査: 読込→再保存を3巡しても760,000文字内・拠点部が安定する',
+    cycleCharsA.every((n) => n < 760000) && basesStableA
+    && stA.bases.length === EXPECTED_BASE_COUNT,
+    `chars=${cycleCharsA.join('/')}`);
+  // 鉄道既定レコードは省略され、損傷・改軌したレコードだけ残って往復する
+  const stRailA = api.importStrategicSaveData(
+    api.exportStrategicSaveData(world.createStrategicScenarioState('long_1935_01_01', 'JP')));
+  const railCountA = Object.keys(stRailA.historical.railways).length;
+  const dmgIdA = 'calcutta|visakhapatnam';
+  stRailA.historical.railways[dmgIdA] = { ...stRailA.historical.railways[dmgIdA],
+    condition: 40, damagePct: 25 };
+  stRailA.historical.railways['denver|albuquerque'] = {
+    ...stRailA.historical.railways['denver|albuquerque'], doubleTrack: true };
+  const snapRailA = JSON.stringify(stRailA.historical.railways);
+  const rawRailA = api.exportStrategicSaveData(stRailA);
+  const savedRailA = JSON.parse(rawRailA).historical.railways;
+  const backRailA = api.importStrategicSaveData(rawRailA);
+  check('監査: 鉄道既定レコードは省略され損傷・複線化分だけ残り、読込で全区間再生成される',
+    Object.keys(savedRailA).length === 2
+    && savedRailA[dmgIdA].condition === 40 && savedRailA[dmgIdA].damagePct === 25
+    && savedRailA['denver|albuquerque'].doubleTrack === true
+    && Object.keys(backRailA.historical.railways).length === railCountA
+    && backRailA.historical.railways[dmgIdA].condition === 40
+    && JSON.stringify(stRailA.historical.railways) === snapRailA,
+    `saved=${Object.keys(savedRailA).join(',')} regen=${Object.keys(backRailA.historical.railways).length}/${railCountA}`);
+  // 型異常の残留是正: null既定項目・knownBy・兵装転換・要塞耐久
+  const rawTamA = JSON.parse(api.exportStrategicSaveData(
+    world.createStrategicScenarioState('long_1935_01_01', 'JP')));
+  Object.assign(rawTamA.bases.find((b) => b.id === 'tokyo'), {
+    groundBattle: 'x', lastOperationReport: 42,
+    knownBy: { JP: 'x', US: 1, ZZ: true }, ordnanceState: 'x', fortIntegrity: -50 });
+  Object.assign(rawTamA.bases.find((b) => b.id === 'kure'), {
+    ordnanceState: { mode: 'bomb', rearmTurnsLeft: 1e9 }, fortIntegrity: 'x' });
+  Object.assign(rawTamA.bases.find((b) => b.id === 'osaka'), {
+    ordnanceState: { mode: 'bomb', rearmTurnsLeft: -5 }, fortIntegrity: 250 });
+  const backTamA = api.importStrategicSaveData(JSON.stringify(rawTamA));
+  const btA = backTamA.bases.find((b) => b.id === 'tokyo');
+  const bkA = backTamA.bases.find((b) => b.id === 'kure');
+  const boA = backTamA.bases.find((b) => b.id === 'osaka');
+  check('監査: 型異常（文字列groundBattle等）が正規形へ寄り真値が増えない',
+    btA.groundBattle === null && btA.lastOperationReport === null
+    && btA.knownBy.JP === false && btA.knownBy.US === false && !('ZZ' in btA.knownBy)
+    && btA.ordnanceState === undefined && btA.fortIntegrity === 0
+    && bkA.ordnanceState.rearmTurnsLeft === 72 && bkA.fortIntegrity === undefined
+    && boA.ordnanceState.rearmTurnsLeft === 0 && boA.fortIntegrity === 100);
+  // マーカーの型違いでも補完が働き、省略値が初期定義から復活しない
+  const stMarkA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stMarkA.bases.find((b) => b.id === 'gangneung').portLv = 0;
+  stMarkA.bases.find((b) => b.id === 'hami').airbaseLv = 0;
+  const rawMarkA = api.exportStrategicSaveData(stMarkA);
+  check('監査: マーカーが文字列・数値・オブジェクトでも省略値が復活しない',
+    ['1', 2, {}, []].every((mv) => {
+      const p = JSON.parse(rawMarkA);
+      p.baseDefaultsOmitted = mv;
+      const r = api.importStrategicSaveData(JSON.stringify(p));
+      return r.bases.find((b) => b.id === 'gangneung').portLv === 0
+        && r.bases.find((b) => b.id === 'hami').airbaseLv === 0;
+    }));
+  // 接続地理: 全拠点到達可能・陸海とも双方向・新8件のviaは実座標で陸上
+  const stGeoA = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byGeoA = new Map(stGeoA.bases.map((b) => [b.id, b]));
+  const seenGeoA = new Set(['tokyo']);
+  const queueGeoA = ['tokyo'];
+  while (queueGeoA.length) {
+    const cur = queueGeoA.pop();
+    [...(byGeoA.get(cur).landRoutes || []), ...(byGeoA.get(cur).routes || [])]
+      .forEach((r) => { if (!seenGeoA.has(r.to)) { seenGeoA.add(r.to); queueGeoA.push(r.to); } });
+  }
+  const symGeoA = stGeoA.bases.every((b) => ['landRoutes', 'routes'].every((k) =>
+    (b[k] || []).every((r) => byGeoA.get(r.to)?.[k]?.some((x) => x.to === b.id))));
+  const srA = globalThis.SolomonSeaRoute;
+  const viaLandA = world.STRATEGIC_RAILWAYS
+    .filter((d) => NEW8A.includes(d.from) || NEW8A.includes(d.to))
+    .every((d) => (d.via || []).length > 0
+      && d.via.every(([la, lo]) => srA.isLand(la, lo)));
+  check('監査: 全409拠点が陸海グラフで到達可能・双方向対称・新8件のviaは陸上実座標',
+    seenGeoA.size === EXPECTED_BASE_COUNT && symGeoA && viaLandA,
+    `reach=${seenGeoA.size} sym=${symGeoA} viaLand=${viaLandA}`);
+  // 旧セーブ補完の追随判定を集約側所有者ごとに固定する
+  const rawOldA = JSON.parse(api.exportStrategicSaveData(stGeoA));
+  rawOldA.bases = rawOldA.bases.filter((b) => !NEW8A.includes(b.id));
+  const aggOfA = { hami: 'urumqi', kashgar: 'urumqi', tongliao: 'siping',
+    gangneung: 'keijo', sibu: 'kuching', visakhapatnam: 'madras',
+    mount_isa: 'townsville', albuquerque: 'el_paso' };
+  const followA = (id, aggOwner) => {
+    const p = JSON.parse(JSON.stringify(rawOldA));
+    p.eraYear = 1942;
+    p.bases.find((b) => b.id === aggOfA[id]).owner = aggOwner;
+    return api.importStrategicSaveData(JSON.stringify(p)).bases.find((b) => b.id === id).owner;
+  };
+  check('監査: 集約側の枢軸占領では追随し、同盟・中立・SU所有では非追随',
+    NEW8A.every((id) => followA(id, 'JP') === 'JP' || id === 'gangneung')
+    && followA('gangneung', 'DE') === 'DE' && followA('tongliao', 'CN') === 'CN'
+    && followA('sibu', 'AU') === 'UK' && followA('mount_isa', 'US') === 'AU'
+    && followA('albuquerque', 'UK') === 'US' && followA('hami', 'SU') === 'CN'
+    && followA('visakhapatnam', 'NEUTRAL') === 'UK');
+} catch (e) { check('第1候補群監査回帰', false, e.stack); }
 
 };
