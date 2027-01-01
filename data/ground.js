@@ -1436,7 +1436,7 @@
     ({ att: attNow, def: defNow } = currentSides());
     [...attNow, ...defNow].forEach((u) => {
       const order = orderOf.get(u);
-      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleThresholdMen??500))?(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleOrgMul??1.3):1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig);
+      const sig=(global.SolomonHistorical?.signalsFactor?.(base,u.owner)||1)*(['jungle','island'].includes(terrain.key)&&((global.SolomonHistorical?.supportManpower?.(base,u.owner,'medical')||0)>=(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleThresholdMen??500))?(global.SolomonHistorical?.SUPPORT_BALANCE?.medical?.jungleOrgMul??1.3):1)*(global.SolomonLogistics?.getBaseClimateTrait?.(base)?.orgRecoveryMul ?? 1);if (order === 'wait') u.orgPct = Math.min(100, (u.orgPct ?? 100) + 9 * scale * sig); // 気候の個性: マラリア地帯は回復が鈍り乾燥地は速い（衛生隊補助とは別チャネル）
       else if (order === 'defense') u.orgPct = Math.min(100, (u.orgPct ?? 100) + (isReserveActive(u, order, currentTurn) ? 5 : 3) * scale * sig);
       else if (order === 'bombard') u.orgPct = Math.max(0, (u.orgPct ?? 100) - 1.5 * scale);
     });

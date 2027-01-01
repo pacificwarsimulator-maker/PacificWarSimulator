@@ -994,7 +994,7 @@
     // （予約見込みと実積載で同じ計画を使うため二重に絞られない）
     const portMul = Math.max(0.1, Math.min(1,
       global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon)?.portMul ?? 1));
-    const roomCap = Math.max(0, Math.min(Math.floor(Math.max(0, cap.maxSupply - used) * portMul), opts.limit ?? Infinity));
+    const roomCap = Math.max(0, Math.min(Math.floor(Math.max(0, cap.maxSupply - used) * portMul * (logi.getBasePortTrait?.(base)?.throughputMul || 1)), opts.limit ?? Infinity));
     const destMax = destBase ? (logi.getBaseMaxStock ? logi.getBaseMaxStock(destBase) : (destBase.maxStock || {})) : {};
     const srcMax = logi.getBaseMaxStock ? logi.getBaseMaxStock(base) : (base.maxStock || {});
     const cargoLoad = opts.cargoLoad ?? fleet.cargoLoad ?? {};
@@ -1227,7 +1227,8 @@
         const portMulU = Math.max(0.1, Math.min(1,
           global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon)?.portMul ?? 1));
         const totalCargo = Object.values(fleet.cargoLoad || {}).reduce((a, v) => a + Math.max(0, v || 0), 0);
-        let unloadBudget = Math.max(10, Math.floor(totalCargo * portMulU));
+        // 港湾・補給の個性: 荷役能力の高い港は荒天でも揚陸が細りにくい
+        let unloadBudget = Math.max(10, Math.floor(totalCargo * portMulU * (logi.getBasePortTrait?.(base)?.throughputMul || 1)));
         Object.keys(fleet.cargoLoad).forEach((k) => {
           const amt = fleet.cargoLoad[k] || 0;
           if (amt <= 0) return;

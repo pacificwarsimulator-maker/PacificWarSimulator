@@ -734,11 +734,11 @@
     const budgetKey = `${dNow ? `${dNow.year}-${dNow.month}-${dNow.day}` : 'nodate'}|${base.id}`;
     if (!fleet.wxPortLoad || fleet.wxPortLoad.key !== budgetKey) {
       fleet.wxPortLoad = { key: budgetKey,
-        cap: Math.floor(Math.max(0, cap.maxSupply - used) * portMul), used: 0,
-        troopCap: Math.floor(Math.max(0, cap.maxTroops) * portMul), troopUsed: 0 };
+        cap: Math.floor(Math.max(0, cap.maxSupply - used) * Math.round(portMul * (logi.getBasePortTrait?.(base)?.throughputMul || 1) * 1000) / 1000), used: 0,
+        troopCap: Math.floor(Math.max(0, cap.maxTroops) * Math.round(portMul * (logi.getBasePortTrait?.(base)?.throughputMul || 1) * 1000) / 1000), troopUsed: 0 };
     }
     const maxByWeather = Math.floor(Math.max(0, fleet.wxPortLoad.cap - fleet.wxPortLoad.used) / unitWeight);
-    if (maxByWeather <= 0) return { ok: false, reason: `荒天のため${base.short}のこのターンの荷役量は上限に達しています（港湾×${portMul}）。` };
+    if (maxByWeather <= 0) return { ok: false, reason: `${base.short}のこのターンの荷役量は上限に達しています（天候・港湾機能の制限。次ターンを待ってください）。` };
     const moveCnt = Math.min(chk.avail, maxByCap, maxByWeather, Math.max(1, count));
     fleet.wxPortLoad.used += moveCnt * unitWeight;
     consumePoolItem(chk.bucket, itemKey, moveCnt);
@@ -751,7 +751,7 @@
 
     return {
       ok: true, moved: moveCnt,
-      summary: `【輸送機材積載】国家備蓄から「${getItemDisplayName(kind, itemKey)}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました${moveCnt < Math.max(1, count) && portMul < 1 ? `（荒天のため荷役制限・港湾×${portMul}）` : ''}。`
+      summary: `【輸送機材積載】国家備蓄から「${getItemDisplayName(kind, itemKey)}」${moveCnt}${kind === 'aircraft' ? '機（分解梱包）' : '門/両'}を${fleet.short}へ積載しました${moveCnt < Math.max(1, count) && portMul * (logi.getBasePortTrait?.(base)?.throughputMul || 1) < 1 ? '（天候・港湾機能のため荷役制限）' : ''}。`
     };
   }
 
@@ -778,7 +778,7 @@
     const portMulU = Math.max(0.1, Math.min(1, wxPortU?.portMul ?? 1));
     const totalEqWeight = Object.values(fleet.equipmentCargo?.aircraft || {}).reduce((a, c) => a + (c || 0) * 8, 0)
       + Object.values(fleet.equipmentCargo?.weapons || {}).reduce((a, c) => a + (c || 0) * 5, 0);
-    let equipBudget = Math.max(10, Math.floor(totalEqWeight * portMulU)), equipMovedWeight = 0;
+    let equipBudget = Math.max(10, Math.floor(totalEqWeight * portMulU * (logi.getBasePortTrait?.(base)?.throughputMul || 1))), equipMovedWeight = 0;
     if (base.riverPort) {
       const capMen = Math.max(0, Math.floor(base.portLv || 0)) * 150;
       const active = base.landingThroughputUsedTurn === turn
@@ -977,7 +977,8 @@
     if (room <= 0) return { ok: false, reason: `${toBase.short}の基地航空隊収容上限（${toCap}機）が満杯です。` };
 
     const sortieMulFrom = Math.max(0.1, Math.min(1,
-      global.SolomonWeather?.getWeatherAt?.(fromBase.lat, fromBase.lon)?.sortieMul ?? 1));
+      global.SolomonWeather?.getWeatherAt?.(fromBase.lat, fromBase.lon)?.sortieMul ?? 1,
+      getLogi().getBaseClimateTrait?.(fromBase, strategicState.eraMonth)?.sortieMul ?? 1)); // 気候の個性は天候とmin合成
     const sendCnt = Math.min(curFrom, room,
       Math.max(1, Math.floor(Math.max(1, count) * sortieMulFrom)));
     const fuelCost = Math.max(10, Math.round(sendCnt * (distNm / 120) * (sp.isLarge ? 4.5 : 2.5)));

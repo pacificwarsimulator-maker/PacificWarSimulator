@@ -1637,6 +1637,280 @@
     };
   }
 
+  // 拠点の個性・工業・資源系試作（2027-01-01）: 代表16拠点だけに、史実の
+  // 工業・資源立地に根ざした小さな倍率を付ける。保存状態は増やさず拠点IDと
+  // 現在の産業施設Lvから導く。施設が無い年代・状態では産出・焼失・復旧は
+  // 効かない（1935年に存在しない施設を完成済み扱いしない）。
+  // 事故・火災の「一時停止・長期停止」は停止タイマーを作らず、復旧の遅さ
+  // （repairMul）と集積の燃えやすさ（burnMul）で表す。
+  const BASE_INDUSTRY_TRAITS = Object.freeze({
+    kamaishi: { label: '海沿いの製鉄所', publicKnown: true,
+      outputMul: { steelWorks: 1.08 }, burnMul: 1.10,
+      text: '釜石鉱山の鉄鉱石と港がすぐ近くにあり、製鉄所は原料と積出の両方に恵まれています。反面、製鉄所と集積が海岸に集中し、艦砲射撃と空襲の的になりやすい土地です。' },
+    kitakyushu: { label: '八幡製鉄所と原料依存', publicKnown: true,
+      outputMul: { steelWorks: 1.06 }, inputMul: { steelWorks: 1.05 },
+      text: '八幡製鉄所は日本最大級の製鉄拠点で、筑豊の石炭も近いのですが、鉄鉱石は海の向こうからの輸入に頼ります。原料の船が止まれば高炉も細ります。' },
+    muroran: { label: '製鉄所と炭鉱の港', publicKnown: true,
+      outputMul: { steelWorks: 1.05 }, burnMul: 1.06,
+      text: '室蘭の製鉄所と夕張の石炭が北海道の重工業を支えます。港と工場と集積が海岸に集まる分、艦砲と空襲には晒されます。' },
+    anzan: { label: '昭和製鋼所と鉄鉱山', publicKnown: true,
+      outputMul: { steelWorks: 1.07 }, inputMul: { steelWorks: 0.96 }, burnMul: 1.05,
+      text: '鞍山の鉄鉱山に隣接する昭和製鋼所は、原料をすぐ隣から運べる満州最大の製鉄拠点です。大きな工場と集積は空襲の的にもなります。' },
+    fushun: { label: '露天掘り炭鉱', publicKnown: true,
+      outputMul: { coalMine: 1.08 }, repairMul: 0.85, buildDaysMul: 1.10,
+      text: '撫順炭鉱は世界最大級の露天掘りで、石炭も油母頁岩も豊富です。大きな坑内はガスと事故の危険を抱え、止まると復旧と拡張に時間がかかります。' },
+    kemerovo: { label: 'クズバス炭田', publicKnown: true,
+      outputMul: { coalMine: 1.07 }, repairMul: 0.90, buildDaysMul: 1.12,
+      text: 'クズネツク炭田はソ連最大級の石炭産地です。シベリア内陸のため、機材と労働力を運び込む拡張工事は重くなります。' },
+    batavia: { label: 'プラジュ精油所', publicKnown: true,
+      outputMul: { refinery: 1.08 }, burnMul: 1.12, repairMul: 0.80,
+      text: '南スマトラの油田とプラジュの精油所は、蘭印最大の石油拠点です。精油装置と貯油が集中するため、火災が起きると燃え広がり、復旧も長引きます。' },
+    balikpapan: { label: '東ボルネオの精油所', publicKnown: true,
+      outputMul: { refinery: 1.06 }, burnMul: 1.10,
+      text: '東ボルネオの油田とバリクパパンの精油所は、石油の積出に適した立地です。精油装置と貯油の集中は、攻撃を受けたときの火災の元にもなります。' },
+    tarakan: { label: '小島の油田', publicKnown: true,
+      outputMul: { oilField: 1.06 }, burnMul: 1.08,
+      text: 'タラカン島の油田は良質の原油で知られます。小さな島に油井と貯油が集中し、被害を逃がす土地の余裕がありません。' },
+    yenangyaung: { label: 'イラワジの油田', publicKnown: true,
+      outputMul: { oilField: 1.06 }, burnMul: 1.10,
+      text: 'イラワジ川沿いの油田地帯はビルマの石油の中心です。油井と貯油が川沿いに集まり、戦火が及ぶと破壊と火災の被害が大きくなります。' },
+    konan: { label: '朝鮮窒素と軽金属', publicKnown: false,
+      outputMul: { aluminumSmelter: 1.08 }, burnMul: 1.06,
+      text: '興南では水力発電を背景に化学と軽金属の工場が集積します。アルミ精錬が建てば産出は伸びますが、大きな工場と集積は空襲の的になります。' },
+    ube: { label: '燃料廠と人造石油', publicKnown: false,
+      outputMul: { syntheticFuel: 1.06 }, burnMul: 1.10,
+      text: '徳山の燃料廠と宇部の石炭工業は、燃料の製造と貯蔵の拠点です。人造石油の設備が建てば産出は伸びますが、燃料貯蔵の集中は火災に弱い面を持ちます。' },
+    mukden: { label: '奉天陸軍造兵廠', publicKnown: true,
+      outputMul: { ammoFactory: 1.06 }, burnMul: 1.06,
+      text: '奉天の造兵廠は満州最大の兵器・弾薬の生産拠点です。工場と弾薬集積が集中する分、空襲の被害も集まります。' },
+    palau: { label: 'ボーキサイト鉱山', publicKnown: false,
+      outputMul: { bauxiteMine: 1.06 }, burnMul: 1.05, buildDaysMul: 1.15,
+      text: 'バベルダオブ島のボーキサイトは航空機用アルミの原料になります。島の鉱山は機材と労働力の輸送が重く、拡張には時間がかかります。港と集積も島に集中します。' },
+    newcastle_au: { label: '石炭と製鉄の港', publicKnown: true,
+      outputMul: { coalMine: 1.06 }, burnMul: 1.05,
+      text: 'ニューカッスルは石炭の積出港で製鉄所も抱えます。港と工場と集積が海岸に集まり、砲撃と空襲には晒されます。' },
+    los_angeles: { label: 'カリフォルニア油田と精油', publicKnown: true,
+      outputMul: { oilField: 1.06 }, burnMul: 1.05,
+      text: 'ロサンゼルス盆地は世界有数の油田地帯で、精油所と貯油施設が沿岸に並びます。石油の集積が大きい分、火災の被害も大きくなります。' }
+  });
+  const BASE_INDUSTRY_TRAIT_DEFAULT = Object.freeze({ label: '', text: '', publicKnown: false,
+    outputMul: Object.freeze({}), inputMul: Object.freeze({}), burnMul: 1, repairMul: 1, buildDaysMul: 1 });
+  function getBaseIndustryTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_INDUSTRY_TRAITS, base.id)
+      ? BASE_INDUSTRY_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_INDUSTRY_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false, active: false };
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    const facilityKeys = [...new Set([...Object.keys(raw.outputMul || {}), ...Object.keys(raw.inputMul || {})])];
+    // 対象施設が1つも無い状態（1935年に未建設等）では産出・焼失・復旧は効かない。
+    const active = facilityKeys.some((fk) => {
+      const lv = Number(base?.industry?.[fk]);
+      return Number.isFinite(lv) && lv > 0;
+    });
+    const scaleMap = (map) => Object.fromEntries(Object.entries(map || {})
+      .map(([fk, v]) => [fk, active ? clampMul(v, 0.85, 1.15) : 1]));
+    return {
+      id: base.id, hasTrait: true, active, label: raw.label, text: raw.text,
+      publicKnown: Boolean(raw.publicKnown), facilityKeys,
+      outputMul: scaleMap(raw.outputMul), inputMul: scaleMap(raw.inputMul),
+      burnMul: active ? clampMul(raw.burnMul, 0.85, 1.20) : 1,
+      repairMul: active ? clampMul(raw.repairMul, 0.60, 1.20) : 1,
+      // 増築工期は対象施設の見積もり側で施設キーと照合して使うため、
+      // 施設の有無によらず返す（新規建設の見積もりにも効く）。
+      buildDaysMul: clampMul(raw.buildDaysMul, 0.85, 1.30)
+    };
+  }
+
+  // 拠点の個性・港湾・補給系試作（2027-01-01）: 代表16拠点だけに、史実の
+  // 港湾・補給立地に根ざした小さな倍率を付ける。保存状態は増やさず拠点IDと
+  // 現在の港湾Lv・造船工廠の有無から導く。地形系とはシンガポール・真珠湾
+  // だけ重なるが、チャネル（荷役・艦艇修理・糧食維持・占領時接収・機雷
+  // 脅威・港湾拡張工期）は地形系（守備・砲爆撃被害・滑走路復旧・要塞化
+  // 費用）と重ならない。工業系16拠点とは対象を重ねない。
+  // 占領直後の施設損傷は損傷タイマーを作らず、接収できる集積の目減り
+  // （captureKeepMul）で表す。補給距離そのものは航路・船腹側で既に効いて
+  // いるため、真珠湾等では現地調達の弱さ（supplyUseMul）だけを表す。
+  const BASE_PORT_TRAITS = Object.freeze({
+    singapore: { label: 'セレター軍港と中継港', throughputMul: 1.10, shipRepairMul: 1.08,
+      repairMinPortLv: 5, supplyUseMul: 1.06, captureKeepMul: 0.82,
+      text: '東南アジア最大級の中継港で、荷役と艦艇修理の基盤が厚い港です。セレター軍港の修理施設が整えば工廠としての力も発揮します。反面、島は食料を輸入に頼り、港湾と油槽の施設が集中するため、戦火が及ぶと集積の損傷も大きくなります。' },
+    manila: { label: 'コレヒドールの湾口', throughputMul: 0.96, shipRepairMul: 1.07,
+      mineThreatMul: 1.15, captureKeepMul: 0.85,
+      text: 'マニラ湾口はコレヒドール島の要塞と機雷原で封鎖でき、敵艦の接近を阻みます。カビテの工廠は艦艇修理に使えますが、出入港は狭い水道に限られ、港湾施設が戦火を受けると集積の損傷も大きくなります。' },
+    pearl_harbor: { label: '太平洋の修理拠点', throughputMul: 1.05, shipRepairMul: 1.12,
+      supplyUseMul: 1.08,
+      text: '真珠湾の乾ドックと修理施設は太平洋方面の要で、損傷艦を現地で直して再び送り出せます。反面、オアフ島は食料も燃料も本土からの輸送に頼り、維持の負担は重くなります。' },
+    soerabaja: { label: '蘭印最大の軍港', throughputMul: 1.05, shipRepairMul: 1.08,
+      captureKeepMul: 0.85,
+      text: 'スラバヤは蘭印海軍の主基地で、造船と修理の施設が集まっています。港湾と工廠が集中する分、占領の際の破壊や戦火で集積が失われやすくなります。' },
+    trincomalee: { label: '天然の良港', throughputMul: 1.05, shipRepairMul: 1.05,
+      supplyUseMul: 1.03, portExpandDaysMul: 1.08,
+      text: '世界有数の天然港で、艦隊の停泊と修理に適しています。東岸の乾燥地帯にあり後背地の基盤は薄いため、糧食の調達と港湾の拡張工事は重くなります。' },
+    sydney: { label: 'ガーデン島の工廠', throughputMul: 1.06, shipRepairMul: 1.06,
+      supplyUseMul: 1.04,
+      text: '豪州最大の港で、ガーデン島の海軍工廠が艦艇修理を支えます。大都市の消費も大きく、糧食の維持負担は重くなります。' },
+    vladivostok: { label: '太平洋艦隊の母港', throughputMul: 1.05, shipRepairMul: 1.05,
+      supplyUseMul: 1.06, portExpandDaysMul: 1.10,
+      text: '太平洋艦隊の母港で造船所を持ちます。物資はシベリア鉄道の長距離輸送に依存し、冬の結氷もあって、維持と拡張工事の負担は重くなります。' },
+    shanghai: { label: '黄浦江の国際港', throughputMul: 1.10, shipRepairMul: 1.05,
+      mineThreatMul: 1.08, supplyUseMul: 1.05, captureKeepMul: 0.90,
+      text: '中国最大の貿易港で造船所もあり、長江河口は機雷封鎖の要地です。大都市の消費が大きく、戦火が及ぶと港湾施設と集積の損傷も大きくなります。' },
+    saigon: { label: 'メコンの河川港', throughputMul: 1.06, supplyUseMul: 0.95,
+      mineThreatMul: 1.10, portExpandDaysMul: 1.10,
+      text: 'メコンデルタの米を積み出す河川港で、糧食の現地調達に恵まれます。水道は狭く機雷封鎖に適しますが、浚渫を伴う港湾拡張は重い工事になります。' },
+    rangoon: { label: '米の積出港', throughputMul: 1.05, supplyUseMul: 0.94,
+      captureKeepMul: 0.85,
+      text: 'ビルマ米の輸出港で、糧食の現地調達に恵まれます。港湾と精油の施設が集まるため、撤退時の破壊や戦火で集積が失われやすくなります。' },
+    calcutta: { label: 'フーグリー川の港', throughputMul: 1.06, supplyUseMul: 1.04,
+      portExpandDaysMul: 1.12,
+      text: 'インド東部の大貿易港で荷役能力は厚いのですが、フーグリー川の土砂堆積で浚渫が欠かせず、港湾拡張は重い工事になります。大都市の消費も大きくなります。' },
+    jakarta: { label: 'タンジュンプリオク港', throughputMul: 1.07, supplyUseMul: 0.97,
+      captureKeepMul: 0.88,
+      text: 'タンジュンプリオクの近代的な港湾施設が荷役を支え、ジャワの米で糧食調達も軽くなります。港湾施設が集中する分、占領の際の破壊で集積が失われやすくなります。' },
+    fremantle: { label: 'インド洋への門', throughputMul: 1.05, supplyUseMul: 1.05,
+      text: '西豪州の主要港でインド洋航路の要衝です。内陸は乾燥し現地調達が限られるため、糧食の維持負担は重くなります。' },
+    kure: { label: '瀬戸内の海軍工廠', throughputMul: 1.04, shipRepairMul: 1.10,
+      supplyUseMul: 1.04,
+      text: '呉海軍工廠は日本最大級の造船・修理拠点です。工廠都市として消費も大きく、糧食の維持負担は重くなります。' },
+    san_francisco: { label: 'メアアイランド工廠', throughputMul: 1.08, shipRepairMul: 1.08,
+      supplyUseMul: 1.03,
+      text: 'メアアイランド海軍工廠と乾ドックを持つ西海岸最大級の港湾・修理拠点です。大都市の消費も大きくなります。' },
+    bangkok: { label: 'チャオプラヤ川の浅い港', throughputMul: 0.95,
+      throughputMaxPortLv: 3, supplyUseMul: 0.93, portExpandDaysMul: 1.10,
+      text: '河口の砂州で大型船は遡れず、艀による積替えが荷役を細らせます。港湾を整備すればこの制約は解消します。米の産地で糧食調達は軽いのですが、浚渫を伴う拡張工事は重くなります。' }
+  });
+  const BASE_PORT_TRAIT_DEFAULT = Object.freeze({ label: '', text: '',
+    throughputMul: 1, shipRepairMul: 1, supplyUseMul: 1, captureKeepMul: 1,
+    mineThreatMul: 1, portExpandDaysMul: 1 });
+  function getBasePortTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_PORT_TRAITS, base.id)
+      ? BASE_PORT_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_PORT_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false };
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    const rawPortLv = Number(base?.portLv);
+    const portLv = Number.isFinite(rawPortLv) ? Math.max(0, Math.min(5, Math.floor(rawPortLv))) : 0;
+    // 荷役は港湾Lv2以上の施設があって初めて効く。バンコクの喫水制限は
+    // 港湾Lv4以上への拡張（クロントーイ港整備の抽象）で解消する。
+    const throughputActive = portLv >= 2
+      && !(Number.isFinite(raw.throughputMaxPortLv) && portLv > raw.throughputMaxPortLv);
+    // 艦艇修理は造船工廠＋港湾Lv4以上が前提。シンガポールはセレター軍港
+    // 完成（1938年）に相当する港湾Lv5まで修理個性が効かない。
+    const repairMinPortLv = Number.isFinite(raw.repairMinPortLv)
+      ? Math.max(4, raw.repairMinPortLv) : 4;
+    const repairActive = Boolean(base?.isDockyard) && portLv >= repairMinPortLv;
+    return {
+      id: base.id, hasTrait: true, label: raw.label, text: raw.text,
+      throughputMul: throughputActive ? clampMul(raw.throughputMul, 0.85, 1.15) : 1,
+      shipRepairMul: repairActive ? clampMul(raw.shipRepairMul, 0.85, 1.20) : 1,
+      supplyUseMul: clampMul(raw.supplyUseMul, 0.85, 1.15),
+      captureKeepMul: clampMul(raw.captureKeepMul, 0.70, 1.15),
+      mineThreatMul: clampMul(raw.mineThreatMul, 0.85, 1.25),
+      portExpandDaysMul: clampMul(raw.portExpandDaysMul, 0.85, 1.30)
+    };
+  }
+
+  // 拠点の個性・気候系試作（2027-01-01）: 代表16拠点だけに、史実・地理に
+  // 根ざした小さな倍率を付ける。保存状態は増やさず拠点IDと月から導く。
+  // アッツ・キスカは地形系と重なるが、地形系は守備・砲爆撃被害・復旧・
+  // 要塞化費用を担い、気候系は夏季の霧による出撃の細りと真水調達だけを
+  // 担う（霧の隠蔽は地形系の被害減で既に表れているため索敵へは掛けない）。
+  // 工業系・港湾系とは対象を重ねない。天候の出撃倍率とは掛け算せず
+  // 小さい方だけを取る（呼び出し側でmin合成）。結氷期の河川揚陸停止
+  // （riverPortFrozen）とは別チャネルで、荷役・通過率へは触れない。
+  // 疾病は新しい損耗を作らず、組織率回復の遅さで表す。
+  // 季節指定は { months: [...], mul } またはその配列（先勝ち）。
+  // 数値だけの場合は通年。対象月以外は1（無効）。
+  const FOG_SUMMER = Object.freeze({ months: Object.freeze([6, 7, 8, 9]), mul: 0.88 });
+  const MALARIA_ORG = Object.freeze([
+    Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3, 4]), mul: 0.55 }),
+    Object.freeze({ months: Object.freeze([5, 6, 7, 8, 9, 10]), mul: 0.70 })
+  ]);
+  const ARID_WATER_NORTH = Object.freeze([
+    Object.freeze({ months: Object.freeze([6, 7, 8]), mul: 1.28 }),
+    Object.freeze({ months: Object.freeze([1, 2, 3, 4, 5, 9, 10, 11, 12]), mul: 1.12 })
+  ]);
+  const SIBERIA_BUILD = Object.freeze([
+    Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3]), mul: 1.20 }),
+    Object.freeze({ months: Object.freeze([6, 7, 8]), mul: 0.92 })
+  ]);
+  const SIBERIA_SORTIE = Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3]), mul: 0.90 });
+  const BASE_CLIMATE_TRAITS = Object.freeze({
+    attu: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
+      text: '夏は海霧が島を包み、飛行場からの出撃が細ります。反面、雨と霧で真水には恵まれる島です。' },
+    kiska: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
+      text: '夏の海霧は守備と離脱を助ける一方、自軍の航空運用も縛ります。雨と霧で真水には恵まれます。' },
+    adak: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
+      text: 'アリューシャン中部の前進基地も夏は霧と雨に悩まされ、出撃が細ります。真水の調達は軽い土地です。' },
+    new_georgia: { label: 'マラリアと雨', orgRecoveryMul: MALARIA_ORG, waterUseMul: 0.90,
+      text: '密林と湿地のマラリアが駐留部隊の回復を鈍らせ、雨季には更に重くなります。雨量が多く真水の調達は軽い土地です。' },
+    kolombangara: { label: 'マラリアと雨', orgRecoveryMul: MALARIA_ORG, waterUseMul: 0.90,
+      text: '密林と湿地のマラリアが駐留部隊の回復を鈍らせます。雨量が多く真水の調達は軽い島です。' },
+    buin: { label: 'マラリアと雨', orgRecoveryMul: MALARIA_ORG, waterUseMul: 0.90,
+      text: '多雨の密林でマラリアが重く、長期駐留部隊の回復が鈍ります。真水の調達は軽い土地です。' },
+    buna: { label: 'マラリアと湿地', waterUseMul: 0.94,
+      orgRecoveryMul: Object.freeze([
+        Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3, 4]), mul: 0.48 }),
+        Object.freeze({ months: Object.freeze([5, 6, 7, 8, 9, 10]), mul: 0.60 })
+      ]),
+      text: '湿地のマラリアと赤痢が両軍を苦しめた土地で、駐留部隊の回復は大きく鈍ります。水は多いものの飲用には難があり、真水の軽さは控えめです。' },
+    lae: { label: 'マラリアと雨', orgRecoveryMul: MALARIA_ORG, waterUseMul: 0.90,
+      text: 'ニューギニア北岸のマラリア常在地で、駐留部隊の回復が鈍ります。雨量が多く真水の調達は軽い土地です。' },
+    tashkent: { label: '乾燥した大陸性気候', waterUseMul: ARID_WATER_NORTH,
+      orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      text: '中央アジアのオアシス都市で、夏は高温乾燥のため真水の需要が増えます。乾燥地は疾病が少なく、部隊の回復と工事は進めやすい土地です。' },
+    alma_ata: { label: '山麓の乾燥気候', waterUseMul: ARID_WATER_NORTH,
+      orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      text: '天山山麓の乾燥した気候で、夏は真水の需要が増えます。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    urumqi: { label: 'オアシスの乾燥', waterUseMul: ARID_WATER_NORTH,
+      orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      text: '新疆のオアシス都市で降水が少なく、真水は雪解け水と灌漑に依存します。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    alice_springs: { label: '内陸の乾燥', orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      waterUseMul: Object.freeze([
+        Object.freeze({ months: Object.freeze([12, 1, 2]), mul: 1.30 }),
+        Object.freeze({ months: Object.freeze([3, 4, 5, 6, 7, 8, 9, 10, 11]), mul: 1.12 })
+      ]),
+      text: '豪州中央部の乾燥地で井戸水に依存し、南半球の夏は真水の需要が増えます。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    yakutsk: { label: '極寒と長い昼', sortieMul: Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3]), mul: 0.88 }),
+      buildDaysMul: Object.freeze([
+        Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3]), mul: 1.25 }),
+        Object.freeze({ months: Object.freeze([6, 7, 8]), mul: 0.92 })
+      ]),
+      text: 'レナ川沿いの極寒地で、冬は工事も航空運用も厳しくなります。夏は昼が長く、工事が進む季節です。' },
+    magadan: { label: '極東北部の冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
+      text: 'オホーツク海北岸の厳しい冬は工事と航空運用を縛ります。短い夏は昼が長く、工事が進む季節です。' },
+    anadyr: { label: 'チュクチの冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
+      text: 'チュクチ半島の極寒地で、冬の工事と航空運用は厳しくなります。夏は昼が長く、工事が進む季節です。' },
+    petropavlovsk: { label: 'カムチャツカの冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
+      text: 'カムチャツカ半島の冬は降雪と寒さで工事と航空運用を縛ります。夏は昼が長く、工事が進む季節です。' }
+  });
+  const BASE_CLIMATE_TRAIT_DEFAULT = Object.freeze({ label: '', text: '',
+    sortieMul: 1, orgRecoveryMul: 1, waterUseMul: 1, buildDaysMul: 1 });
+  function getBaseClimateTrait(base, month = null) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_CLIMATE_TRAITS, base.id)
+      ? BASE_CLIMATE_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_CLIMATE_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false, month: null };
+    // 月は呼び出し側の指定を優先し、省略時は天候モジュールの現在月。
+    // 異常値（文字列・範囲外）は全倍率1へ寄せる（改竄耐性）。
+    let m = month;
+    if (m == null) m = global.SolomonWeather?.getCurrentDate?.()?.month;
+    const validMonth = Number.isInteger(m) && m >= 1 && m <= 12;
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    const seasonal = (spec) => {
+      if (!validMonth || spec == null) return 1;
+      if (typeof spec === 'number') return spec;
+      const rows = Array.isArray(spec) ? spec : [spec];
+      const hit = rows.find((r) => r && Array.isArray(r.months) && r.months.includes(m));
+      return hit ? hit.mul : 1;
+    };
+    return {
+      id: base.id, hasTrait: true, label: raw.label, text: raw.text,
+      month: validMonth ? m : null,
+      sortieMul: clampMul(seasonal(raw.sortieMul), 0.80, 1),
+      orgRecoveryMul: clampMul(seasonal(raw.orgRecoveryMul), 0.40, 1.25),
+      waterUseMul: clampMul(seasonal(raw.waterUseMul), 0.85, 1.40),
+      buildDaysMul: clampMul(seasonal(raw.buildDaysMul), 0.85, 1.35)
+    };
+  }
+
   function summarizeBaseDefense(base, factionState = null) {
     if (!base) return { aaPower: 0, bunkerBonus: 0, coastalDefense: 0, mineThreat: 0, radarRangeNm: 0, buildPower: 0, totalManpower: 0, landingCraftCount: 0, isSuppressed: false };
     const fac = base.facilities || createDefaultFacilities(base);
@@ -1664,7 +1938,7 @@
       aaPower: Math.round(((fac.aa?.lv || 0) * 28 + groundAa) * ammoFactor * (factionState?.techBonuses?.baseAaMul || 1)),
       bunkerBonus: Math.min(0.85, ((fac.bunker?.lv || 0) * 0.12 + Math.min(0.15, groundMgDef * 0.001) + (getGroundApi().getEffectiveFortLevel?.(base) || 0) * 0.055) * suppressMul),
       coastalDefense: Math.round(((fac.coastal?.lv || 0) * 35 + groundCoastal + totalManpower * 0.015) * ammoFactor * suppressMul * getBaseTerrainTrait(base).coastalMul),
-      mineThreat: ((base.ammo || 0) > 0 ? (fac.mines?.lv || 0) * 0.16 : 0) + Math.min(0.35, (base.minefields || 0) * 0.035), radarRangeNm: (fac.radar?.lv || 0) * 35,
+      mineThreat: (((base.ammo || 0) > 0 ? (fac.mines?.lv || 0) * 0.16 : 0) + Math.min(0.35, (base.minefields || 0) * 0.035)) * getBasePortTrait(base).mineThreatMul, radarRangeNm: (fac.radar?.lv || 0) * 35,
       buildPower: Math.max(1, Math.round(groundBuild)), totalManpower, landingCraftCount, isSuppressed
     };
   }
@@ -1709,9 +1983,11 @@
         });
       });
 
-      const dailyFood = Math.max(6, Math.round(((b.portLv || 1) * 18 + (b.airbaseLv || 0) * 22 + airCount * 1.2 + groundManpower * 0.008) * provisionMul));
+      // 港湾・補給の個性: 現地調達の弱い港は糧食維持が重く、米の産地は軽い
+      const dailyFood = Math.max(6, Math.round(((b.portLv || 1) * 18 + (b.airbaseLv || 0) * 22 + airCount * 1.2 + groundManpower * 0.008) * provisionMul * getBasePortTrait(b).supplyUseMul));
       const ws = WATER_SOURCES[b.waterSource] || WATER_SOURCES.river;
-      const dailyWater = Math.round((ws.dailyWaterUse + (b.waterSource === 'none' ? (airCount * 0.8 + groundManpower * 0.005) : 0)) * provisionMul);
+      // 気候の個性: 乾燥地は真水消費が増え、多雨地は軽い（戦略側の維持消費と代替の時間尺度）
+      const dailyWater = Math.round((ws.dailyWaterUse + (b.waterSource === 'none' ? (airCount * 0.8 + groundManpower * 0.005) : 0)) * provisionMul * getBaseClimateTrait(b).waterUseMul);
 
       b.food = Math.max(0, (b.food || 0) - dailyFood);
       if (dailyWater > 0) b.water = Math.max(0, (b.water || 0) - dailyWater);
@@ -2561,11 +2837,14 @@
     // 天候第3段階: 荒天港では荷役が細り、1回の積載量が港湾機能倍率で絞られる
     const wxPort = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
     const portMul = Math.max(0.1, Math.min(1, wxPort?.portMul ?? 1));
+    // 港湾・補給の個性も荷役予算へ含める。制限の理由表示は天候と個性の
+    // 合成倍率で判定し、個性だけが細らせる港で「備蓄不足」と誤表示しない
+    const effPortMul = Math.round(portMul * getBasePortTrait(base).throughputMul * 1000) / 1000;
     const budgetKey = `${wxBudgetKey()}|${base.id}`;
     if (!fleet.wxPortLoad || fleet.wxPortLoad.key !== budgetKey) {
       fleet.wxPortLoad = { key: budgetKey,
-        cap: Math.floor(Math.max(0, cap.maxSupply - curSupply) * portMul), used: 0,
-        troopCap: Math.floor(Math.max(0, cap.maxTroops) * portMul), troopUsed: 0 };
+        cap: Math.floor(Math.max(0, cap.maxSupply - curSupply) * effPortMul), used: 0,
+        troopCap: Math.floor(Math.max(0, cap.maxTroops) * effPortMul), troopUsed: 0 };
     }
     let portBudget = Math.max(0, fleet.wxPortLoad.cap - fleet.wxPortLoad.used);
     const loadedSummary = [];
@@ -2620,16 +2899,16 @@
         return true;
       });
     }
-    if (loadedSummary.length && portMul < 1 && loadedTotal < requestedTotal) {
-      loadedSummary.push(`荒天のため荷役制限（港湾×${portMul}）`);
+    if (loadedSummary.length && effPortMul < 1 && loadedTotal < requestedTotal) {
+      loadedSummary.push(`荷役制限（天候・港湾機能×${effPortMul}）`);
     }
     if (loadedSummary.length) return { ok: true, summaryText: loadedSummary.join('・'), curSupply, maxSupply: cap.maxSupply };
     const noRoom = curSupply >= cap.maxSupply
       && fleet.troopLoad.reduce((a, u) => a + (u.manpower || 0), 0) >= cap.maxTroops;
     return { ok: false, reason: noRoom
       ? '積載容量上限に達しているため積み込みできませんでした。'
-      : (portMul < 1 && portBudget <= 0)
-        ? `荒天のため${base.short}のこのターンの荷役量は上限に達しています（${wxPort?.label || '荒天'}。天候の回復か次ターンを待ってください）。`
+      : (effPortMul < 1 && portBudget <= 0)
+        ? `${base.short}のこのターンの荷役量は上限に達しています（天候・港湾機能×${effPortMul}。次ターンを待ってください）。`
         : '拠点備蓄不足のため積み込みできませんでした。' };
   }
 
@@ -2675,9 +2954,11 @@
     const needFood = isMidget ? 2 : Math.max(3, Math.round(aliveShips.length * 4 * provisionMul));
     if (!needFuel && !needAmmo && !needWater && lostCraftTotal <= 0 && (!isSub || curBat >= 100)) return { ok: false, reason: `${fleet.short}はすでに燃料・弾薬・缶水・舟艇ともに満タンです。` };
 
-    // 天候第3段階: 荒天港では補給作業が細る（満タン化は次ターン以降へ）
+    // 天候第3段階: 荒天港では補給作業が細る（満タン化は次ターン以降へ）。
+    // 港湾・補給の個性は荷役能力として荒天の細りを和らげるが、必要量を
+    // 超えて在庫を引かないよう上限1で丸める。
     const wxPort = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
-    const portMul = Math.max(0.1, Math.min(1, wxPort?.portMul ?? 1));
+    const portMul = Math.round(Math.max(0.1, Math.min(1, (wxPort?.portMul ?? 1) * getBasePortTrait(base).throughputMul)) * 1000) / 1000;
     let gotFuel = 0;
     if (is12ResourceBase(base)) {
       const { heavyOilRatio, coalRatio } = getFleetFuelRatio(fleet);
@@ -2704,7 +2985,7 @@
       const hasStock = (base.fuel || 0) > 0 || (base.heavyOil || 0) > 0 || (base.diesel || 0) > 0
         || (base.ammo || 0) > 0 || (base.water || 0) > 0 || (base.food || 0) > 0;
       return { ok: false, reason: hasStock
-        ? `荒天のため${base.short}での補給作業が進みませんでした（港湾×${portMul}。次ターン以降に再実行してください）。`
+        ? `${base.short}での補給作業が進みませんでした（天候・港湾機能×${portMul}。次ターン以降に再実行してください）。`
         : `${base.short}に補給可能な重油/軽油・弾薬・真水の備蓄がありません。` };
     }
 
@@ -2751,7 +3032,7 @@
     // 天候第3段階: 友好港への荷下ろしも荒天で細る（強襲上陸の受入はlandingMul側）
     const wxPortUnload = global.SolomonWeather?.getWeatherAt?.(base.lat, base.lon);
     const portMulUnload = Math.max(0.1, Math.min(1, wxPortUnload?.portMul ?? 1));
-    let remCap = Math.max(10, Math.round((fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75) * assaultLiftMul))) * portMulUnload));
+    let remCap = Math.max(10, Math.round((fleet.type === 'SS' ? Math.max(35, (sum?.totalCargo || 2) * 14) : Math.max(60, Math.round((sum?.totalCargo || 10) * 18 * ((base.portLv || 0) > 0 ? (1 + base.portLv * 0.25) : 0.75) * assaultLiftMul))) * portMulUnload * getBasePortTrait(base).throughputMul));
     const unloaded = {};
     if (load) resKeys.forEach((key) => {
       if (remCap <= 0 || !(load[key] > 0)) return;
@@ -2946,7 +3227,7 @@
     // （見積もり全量が積めない・降ろせない常態化を防ぐ。2026-12-24監査）
     const homePortMul = Math.max(0.1, Math.min(1,
       global.SolomonWeather?.getWeatherAt?.(home.lat, home.lon)?.portMul ?? 1));
-    const loadCap = Math.floor(room * homePortMul);
+    const loadCap = Math.floor(room * homePortMul * getBasePortTrait(home).throughputMul);
     const sumShips = global.SolomonShips?.summarizeFleetShips?.(fleet);
     const targetPortMul = Math.max(0.1, Math.min(1,
       global.SolomonWeather?.getWeatherAt?.(target.lat, target.lon)?.portMul ?? 1));
@@ -2954,7 +3235,7 @@
       ? Math.max(35, (sumShips?.totalCargo || 2) * 14)
       : Math.max(60, Math.round((sumShips?.totalCargo || 10) * 18
         * ((target.portLv || 0) > 0 ? (1 + target.portLv * 0.25) : 0.75)
-        * (sumShips?.hasAssaultShip ? 1.35 : 1.0)))) * targetPortMul));
+        * (sumShips?.hasAssaultShip ? 1.35 : 1.0)))) * targetPortMul * getBasePortTrait(target).throughputMul));
     const totalCap = Math.min(room, shipCap, loadCap, unloadCap);
     if (totalCap < 20) return fail('capacity_insufficient', '鼠輸送で運べる積載余力が不足しています。');
     // 宛先の不足が大きい品目を優先し、積出港の備蓄下限は残す
@@ -3288,7 +3569,9 @@
     if (prevOwner !== 'NEUTRAL') {
       const capturedItems = [];
       const resKeys = is12ResourceBase(base) ? getAllResourceTypes().map((r) => r.key) : SUPPLY_TYPES.map((s) => s.key);
-      resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * 0.55); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${approxQty(kept)}`); } });
+      // 港湾・補給の個性: 破壊工作・施設集中の港は接収できる集積が目減りする
+      const captureKeepRatio = Math.max(0.35, Math.min(0.70, 0.55 * getBasePortTrait(base).captureKeepMul));
+      resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * captureKeepRatio); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${approxQty(kept)}`); } });
       syncBaseFuelTotal(base);
       if (capturedItems.length && winnerFriendly) logs.push(`・拠点内の集積物資を接収した（${capturedItems.join('・')}）。`);
       if (base.airType === 'airfield' && (base.airbaseLv || 0) > 0) base.runwayDamage = Math.min(95, (base.runwayDamage || 0) + 18);
@@ -4086,7 +4369,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimedCountBucket, approxCountText, approxDistanceText, maskCombatLogLine, sanitizeBattleReports, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, estimateFleetPositionOffset, applyFleetPositionOffset, sigintBearingEstimate, baseDisclosureForObserver, isOverviewDisclosure, isFriendlyDisclosureBase, fortBandLabel, minefieldBandLabel, INTEL_BANDS, overviewEstimateValue, overviewCountText, INFO_LOG_SCOPES, classifyInfoLogScope, pushScopedInfoLog, ESTIMATE_OVER_BIAS, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, BASE_TERRAIN_TRAITS, getBaseTerrainTrait, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimedCountBucket, approxCountText, approxDistanceText, maskCombatLogLine, sanitizeBattleReports, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, estimateFleetPositionOffset, applyFleetPositionOffset, sigintBearingEstimate, baseDisclosureForObserver, isOverviewDisclosure, isFriendlyDisclosureBase, fortBandLabel, minefieldBandLabel, INTEL_BANDS, overviewEstimateValue, overviewCountText, INFO_LOG_SCOPES, classifyInfoLogScope, pushScopedInfoLog, ESTIMATE_OVER_BIAS, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, BASE_TERRAIN_TRAITS, getBaseTerrainTrait, BASE_INDUSTRY_TRAITS, getBaseIndustryTrait, BASE_PORT_TRAITS, getBasePortTrait, BASE_CLIMATE_TRAITS, getBaseClimateTrait, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap, exportPendingAirScrap, importPendingAirScrap, recordAirScrap, baseScrapShares, foreignAirRepairCountByOwner, shipAirRepairCapacityBonus,
     airFacilityLvOf, findNearbyFriendlyBase, findNearbyFriendlyBases, canUnloadAtFriendlyBase, findNearbyFriendlyUnloadBase, findNearbyFriendlyUnloadBases, findNearbyEnemyBase, findNearbyEnemyBases, findNearbyLandingTarget, findNearbyLandingTargets, findNearbyMergeableFleets,
