@@ -387,7 +387,7 @@ try {
       && classes.independence_cvl.airCap === 34,
       JSON.stringify({ penn: classes.pennsylvania_bb.airRadarNm, nelson: classes.uk_nelson_bb.aa }));
     check('対空整合: 小型艦・護衛空母・日本艦の累積は艦種別に逓減する',
-      aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 15
+      aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 17
       && aaOf('pt_boat', ['aa_1944']) === 10
       && aaOf('lst_2', ['aa_1944']) === 12
       && aaOf('taiyo_cve', ['aa_1944']) === 15
@@ -431,7 +431,7 @@ try {
     check('年代粒度: 後期竣工艦の上積みは同世代最終形を超えない',
       aaOf('akizuki_dd', ['aa_1944', 'asw_upgrade']) === 27
       && classes.fuyutsuki_dd.aa === 27
-      && aaOf('matsu_dd', ['aa_1944']) === 18 && classes.tachibana_dd.aa === 18
+      && aaOf('matsu_dd', ['aa_1944']) === 17 && classes.tachibana_dd.aa === 17
       && aaOf('oyodo_cl', ['aa_1943', 'asw_upgrade']) === 24
       && aaOf('hiyo_cv', ['aa_1944']) === 24 && classes.unryu_cv.aa === 24
       && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 20
@@ -455,6 +455,50 @@ try {
       && aaOf('mutsuki_dd', ['aa_defense', 'apd_transport', 'asw_upgrade']) === 11
       && ships.getRefitAaDelta('apd_transport', 'mutsuki_dd') === 2,
       JSON.stringify({ n: solomonJp.length }));
+    // カタログ・文面の残り第1段階（2027-01-01）: 艦艇諸元・文面の是正回帰。
+    check('カタログ残り1: 中間増備+1944累積の小逆転が解消（軽巡20以下・駆逐艦は陽炎17が上限側）',
+      aaOf('kuma_cl', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 20
+      && aaOf('nagara_cl', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 20
+      && aaOf('sendai_cl', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 20
+      && aaOf('yubari_cl', ['aa_defense', 'aa_1944']) === 20
+      && aaOf('mogami_cl', ['aa_1944']) === 20
+      && aaOf('tenryu_cl', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 19
+      && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 20
+      && classes.tama_aa_cl.aa === 20
+      && aaOf('asashio_dd', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 15
+      && aaOf('shiratsuyu_dd', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 16
+      && aaOf('hatsuharu_dd', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 16
+      && aaOf('fubuki_dd', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 15
+      && aaOf('akatsuki_dd', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 15
+      && aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 17
+      && aaOf('yugumo_dd', ['aa_1944', 'asw_upgrade']) === 17);
+    check('カタログ残り1: 高雄型改装前は対空9+中間増備でソロモン姿12、摩耶改装は改装前からだけ',
+      classes.takao_early_ca.aa === 9
+      && aaOf('takao_early_ca', ['aa_defense']) === 12
+      && ships.REFIT_PRESETS.takao_modernize.deltaAa === 5
+      && ships.REFIT_PRESETS.maya_aa_refit.convertMap.takao_early_ca === 'maya_aa_ca'
+      && !ships.REFIT_PRESETS.maya_aa_refit.convertMap.takao_ca
+      && classes.takao_early_ca.refitOptions.includes('maya_aa_refit')
+      && !classes.takao_ca.refitOptions.includes('maya_aa_refit')
+      && ships.getRefitEffectText('maya_aa_refit', 'takao_early_ca', ['aa_defense']).includes('対空30')
+      && solomonJp.filter((sh) => sh.name === '摩耶' || sh.name === '鳥海')
+        .every((sh) => (sh.mods || []).includes('aa_defense')
+          && ships.getShipEffectiveStats(sh).aa === 12));
+    check('カタログ残り1: 搭載機数・砲撃力・松橘・複数型まとめの是正と文面明記',
+      classes.minelayer_okijima.airCap === 1 && classes.minelayer_okijima.gunPower === 16
+      && classes.minelayer_okijima.note.includes('水上偵察機1機')
+      && classes.ise_hybrid_bb.airCap === 22 && classes.ise_hybrid_bb.note.includes('計画値')
+      && classes.av_kamikawa.airCap === 12 && classes.av_kamikawa.note.includes('代表値')
+      && classes.hayasui_ao.airCap === 0 && classes.hayasui_ao.note.includes('数えない')
+      && classes.super_yamato_bb.gunPower === 138 && classes.super_yamato_bb.gunPen === 54
+      && classes.agano_cl.gunPower === 24 && classes.oyodo_cl.gunPower === 25
+      && classes.matsu_dd.aa === 13 && classes.tachibana_dd.aa === 17
+      && classes.matsu_dd.armament.main.includes('(3門)')
+      && classes.tachibana_dd.armament.main.includes('(3門)')
+      && classes.tachibana_dd.armament.mg.includes('単装×12挺級')
+      && classes.ro_boat_ss.name.includes('海中5・6型')
+      && !classes.ro_boat_ss.name.includes('呂百型')
+      && classes.ro100_ss.name.includes('呂百型'));
     const fletcher = { name: 'フレッチャー', classKey: 'fletcher_dd', mods: ['aa_1944'] };
     const fletcherStats = ships.getShipEffectiveStats(fletcher);
     const kgvParts = ships.createShipParts('uk_king_george_v_bb', ['aa_1944']);
@@ -478,7 +522,7 @@ try {
       qNc.ok && qNc.effectText.includes('第一段階と合わせて対空+16')
       && qKgv.ok && qKgv.requirements.some((r) => r.includes('後方での対空機銃増備'))
       && !qKgv.requirements.some((r) => r.includes('25mm'))
-      && qKagero.ok && qKagero.effectText === '対空+6'
+      && qKagero.ok && qKagero.effectText === '対空+8'
       && qKagero.requirements.some((r) => r.includes('九六式25mm'))
       && !qKagero.requirements.some((r) => r.includes('ボフォース')),
       JSON.stringify([qNc, qKgv, qKagero]));
@@ -530,7 +574,7 @@ try {
       && classes.unryu_cv.aa === 24 && classes.fuyutsuki_dd.aa === 27
       && classes.taiho_cv.aa === 26 && classes.uk_implacable_cv.aa === 34
       && aaOf('wichita_ca', ['aa_1943', 'aa_1944', 'asw_upgrade']) === 28
-      && aaOf('tenryu_cl', ['aa_1944', 'asw_upgrade']) === 19
+      && aaOf('tenryu_cl', ['aa_1944', 'asw_upgrade']) === 16
       && !ships.createShipParts('essex_cv', []).some((pt) => pt.label.includes('28mm'))
       && classes.porter_dd.armament.mg.includes('28mm')
       && classes.southdakota_bb.armament.mg.includes('40mm'));
@@ -652,6 +696,15 @@ try {
         && aaVt('newmexico_bb', ['aa_1943', 'aa_1944']) === 35
         && aaVt('ranger_cv', ['aa_1942', 'aa_1944']) === 26,
         JSON.stringify({ tb: vtFact.techBonuses, nc: aaVt('nc_bb', ['aa_1943', 'aa_1944']) }));
+      // 再監査2027-01-01: VT信管（1943年導入）は設計開始年未到達の
+      // 解禁が残っていても、その年が来るまで効果を効かせない。
+      const vtEarlyFact = { unlockedTechs: ['us_sci_base_eng', 'us_bofors_oerlikon', 'us_vt_fuze'] };
+      tree.recalculateFactionModifiers(vtEarlyFact, 'US', 1942);
+      const vtEarlyMul = vtEarlyFact.techBonuses.shipAaMulVt;
+      tree.recalculateFactionModifiers(vtEarlyFact, 'US', 1943);
+      check('直掩再監査: VT信管は1943年まで効かない',
+        vtEarlyMul === 1 && vtEarlyFact.techBonuses.shipAaMulVt === 1.26,
+        JSON.stringify({ early: vtEarlyMul, later: vtEarlyFact.techBonuses.shipAaMulVt }));
       check('判断13: 英主力艦の電探ゲートは1941年（空母・米主力艦は1940年）',
         ships.radarFromYear('uk_king_george_v_bb', []) === 1941
         && ships.radarFromYear('uk_queen_elizabeth_bb', []) === 1941
@@ -803,7 +856,7 @@ try {
           || ships.createShipParts(k).some((pt) => pt.type === 'torpedo'))
         && Object.keys(classes).every((k) => initAirOf(k) <= classes[k].airCap)
         && byName['ワスプ'].mods.includes('aa_1942')
-        && Object.values(byName['サラトガ'].airUnits).reduce((a, c) => a + c, 0) === 80
+        && Object.values(byName['サラトガ'].airUnits).reduce((a, c) => a + c, 0) === 72
         && classes.uk_nelson_bb.aa === 28
         && migGeneric.fleets[0].ships[0].classKey === 'uk_repulse_bc'
         && migGeneric.fleets[0].ships[0].name === 'レパルス'
@@ -1405,7 +1458,7 @@ try {
       check('改装第3段階: 汎用改装の費用・工期が艦種係数で逓減し変換型は不変',
         qBb.ok && qBb.cost.iron === 100 && qBb.cost.skilled === 350 && qBb.days === 18 && qBb.roleFactor === 1
         && qCl.ok && qCl.cost.iron === 60 && qCl.cost.cement === 48 && qCl.cost.skilled === 210 && qCl.days === 11
-        && qDd.ok && qDd.cost.iron === 35 && qDd.cost.skilled === 123 && qDd.days === 6
+        && qDd.ok && qDd.cost.iron === 47 && qDd.cost.skilled === 163 && qDd.days === 8 /* 陽炎型は艦級別delta8のため費用・工期も比例 */
         && qPb.ok && qPb.cost.iron === 30 && qPb.cost.skilled === 105 && qPb.days === 5
         && qConv.ok && qConv.cost.iron === 120 && qConv.days === 60 && qConv.roleFactor === 1,
         JSON.stringify({ qBb: [qBb.cost, qBb.days], qCl: [qCl.cost, qCl.days],
@@ -1545,7 +1598,7 @@ try {
       air.f4u_corsair.speedKt === 238 && air.f4u_4.speedKt === 248 && air.f6f_3.speedKt === 218
       && air.sbd_5.defense >= air.sbd_3.defense && air.sbd_5.bombPower >= air.sbd_3.bombPower
       && ground.type97_20at.hardAttack >= 6 && ground.type97_20at.hardAttack <= 7
-      && ships.SHIP_CLASSES.zuiho_cvl.airCap === 32 && ships.SHIP_CLASSES.oyodo_cl.gunPower === 30
+      && ships.SHIP_CLASSES.zuiho_cvl.airCap === 32 && ships.SHIP_CLASSES.oyodo_cl.gunPower === 25
       && ships.SHIP_CLASSES.sargo_ss.torpPower < ships.SHIP_CLASSES.gato_ss.torpPower
       && air.b26_b.speedKt === 205 && air.zero_52.defense === 16 && !air.zero_armor && !air.zero_engine && !air.f4u_rocket && !air.b29_incendiary);
   }
@@ -1590,11 +1643,11 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が437/411/387（真珠湾不足カタログ4件・タイ専用ホークII追加後。インド・海峡植民地沿岸徴用船追加・長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が437/414/390（後継拡充6件追加後。真珠湾不足カタログ4件・タイ専用ホークII追加後。インド・海峡植民地沿岸徴用船追加・長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
       added.length === 395
       && Object.keys(ships.SHIP_CLASSES).length === 437
-      && Object.keys(air).length === 411
-      && Object.keys(groundAll).length === 387,
+      && Object.keys(air).length === 414
+      && Object.keys(groundAll).length === 390,
       `added=${added.length}`);
     // 各国共通枠トラック削除（2026-12-23）: 国別トラックと旧セーブ付け替え
     {
@@ -2563,9 +2616,9 @@ try {
   check('カタログ整合A案: 陸上同型16系統が同性能（シャーマン英印のコスト逆転も解消）',
     gBad.length === 0 && JSON.stringify(groundAll2.in_sherman.build.cost) === JSON.stringify(groundAll2.uk_sherman_5.build.cost), gBad.join(','));
   const wikiSrc = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
-  check('カタログ整合A案: 砲撃力は斉射総量・貫通は口径の質（モンタナ124=大和124、貫通42<46）',
+  check('カタログ整合A案: 砲撃力は斉射総量・貫通は口径の質（モンタナ124=大和124、貫通38<46）',
     shipsAll2.montana_bb.gunPower === 124 && shipsAll2.yamato_bb.gunPower === 124
-    && shipsAll2.montana_bb.gunPen === 42 && shipsAll2.yamato_bb.gunPen === 46
+    && shipsAll2.montana_bb.gunPen === 38 && shipsAll2.montana_bb.gunPen === shipsAll2.iowa_bb.gunPen && shipsAll2.yamato_bb.gunPen === 46
     && wikiSrc.includes('斉射総量'));
   check('カタログ整合A案: トライバル級英型の逆転解消（砲撃22・魚雷42・36kt）',
     shipsAll2.uk_tribal_dd.gunPower === 22 && shipsAll2.uk_tribal_dd.torpPower === 42 && shipsAll2.uk_tribal_dd.maxKt >= 36);
@@ -2648,6 +2701,74 @@ try {
     && wikiSrc2.includes('撒布弾（タ弾・三号爆弾）') && wikiSrc2.includes('エムチャ'));
 } catch (e) { check('エムチャ＋撒布弾回帰', false, e.stack); }
 
+// カタログ・文面の残り第2段階 2027-01-01 回帰
+try {
+  const ground2 = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
+  const win = (kind, key, owner) => world.getProductionWindow(kind, key, owner);
+  check('後継拡充: M4A3(75)Wは無印M4同値・1944年〜・後継表示と無印M4終了1945年',
+    ground2.m4a3_75w?.softAttack === 20 && ground2.m4a3_75w?.hardAttack === 22
+    && ground2.m4a3_75w?.armor === 14 && win('ground', 'm4a3_75w', 'US')?.minYear === 1944
+    && win('ground', 'm4_sherman', 'US')?.successorKey === 'm4a3_75w'
+    && win('ground', 'm4_sherman', 'US')?.maxYear === 1945);
+  check('後継拡充: ソ連戦闘機・爆撃・機甲の生産空白が埋まる',
+    win('aircraft', 'i16', 'SU')?.successorKey === 'su_yak1'
+    && win('aircraft', 'su_yak1', 'SU')?.maxYear === 1944
+    && win('aircraft', 'su_yak1', 'SU')?.successorKey === 'su_yak9'
+    && win('aircraft', 'su_yak9', 'SU')?.minYear === 1943
+    && win('aircraft', 'tb3', 'SU')?.successorKey === 'su_il4'
+    && win('aircraft', 'su_il4', 'SU')?.minYear === 1940
+    && win('ground', 'su_bt5', 'SU')?.successorKey === 'su_t34_76'
+    && win('ground', 'su_t34_76', 'SU')?.maxYear === 1944
+    && win('ground', 'su_t34_76', 'SU')?.successorKey === 'su_t34_85'
+    && win('ground', 'su_t34_85', 'SU')?.minYear === 1944);
+  check('終了年上書き監査: 神州丸は後継なし明示・P-36後継はP-40E・開始年より前の終了なし',
+    !win('ship', 'lsv_shinshumaru', 'JP')?.successorKey
+    && win('aircraft', 'p36', 'US')?.successorKey === 'p40_e'
+    && [...world.SHIP_BUILD_CATALOG, ...world.AIRCRAFT_BUILD_CATALOG, ...world.GROUND_BUILD_CATALOG]
+      .every((e) => e.noNewBuild || e.maxYear >= e.minYear));
+  const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  const encSrc = fs.readFileSync(path.join(root, 'ui/weapon-encyclopedia.js'), 'utf8');
+  check('1949年以降表示: 工場・造船・図鑑とも終了予定なしに統一',
+    modalSrc.includes('生産可能：${entry.minYear}年〜（終了予定なし）')
+    && modalSrc.includes('建造可能${c.minYear}年〜（終了予定なし）')
+    && encSrc.includes("s.build.maxYear < 1949 ? `${s.build.maxYear}年まで` : '終了予定なし'"));
+  check('兵装文面: 門数化した代表例と読み方明記・図鑑電探方針のwiki明記',
+    globalThis.SolomonShips.SHIP_CLASSES.bogue_cve.armament.aaGun.includes('×2門')
+    && globalThis.SolomonShips.SHIP_CLASSES.richelieu_bb.armament.aaGun.includes('×3基(9門)')
+    && encSrc.includes('兵装の読み方')
+    && fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8').includes('電探の索敵距離と有効年も同じ扱い'));
+} catch (e) { check('カタログ・文面第2段階回帰', false, e.stack); }
+
+// カタログ・文面の残り監査 2027-01-01 回帰（docs/catalog-text-remaining-audit-2027-01-01.md）
+try {
+  const clsA = globalThis.SolomonShips.SHIP_CLASSES;
+  check('監査: 松型・橘型・摩耶型防空の機銃文面が単装機銃を含む史実寄り表記',
+    clsA.matsu_dd.armament.mg.includes('単装×8挺級')
+    && clsA.tachibana_dd.armament.mg.includes('単装×12挺級')
+    && clsA.maya_aa_ca.armament.mg.includes('13mm機銃×36挺'));
+  const winA = (kind, key, owner) => world.getProductionWindow(kind, key, owner);
+  const succBad = [];
+  for (const [kind, catalog, keyField] of [['ship', world.SHIP_BUILD_CATALOG, 'classKey'],
+    ['aircraft', world.AIRCRAFT_BUILD_CATALOG, 'airKey'], ['ground', world.GROUND_BUILD_CATALOG, 'weaponKey']]) {
+    for (const e of catalog) {
+      if (!e.successorKey) continue;
+      const succ = winA(kind, e.successorKey, e.owner);
+      if (!succ || succ.minYear < e.minYear || succ.maxYear < e.maxYear) succBad.push(`${kind}:${e[keyField]}->${e.successorKey}`);
+    }
+  }
+  check('監査: 後継は前任より先に開始・終了せず同陣営で生産可能（全体検索）',
+    succBad.length === 0, succBad.slice(0, 5).join(' / '));
+  const encA = globalThis.SolomonWeaponEncyclopedia;
+  check('監査: 新規6件と海中5・6型が図鑑検索で到達できる',
+    ['M4A3(75)W', 'Yak-1', 'Yak-9', 'Il-4', 'T-34/76', 'T-34-85', '海中5・6型']
+      .every((q) => encA.filterEntries({ query: q }).length > 0));
+  check('監査: 図鑑全件の詳細描画にundefined・NaN・[objectが露出しない',
+    encA.collectEntries().every((e) => {
+      const html = encA.detailHtml(e);
+      return html && !/undefined|NaN|\[object/.test(html);
+    }));
+} catch (e) { check('カタログ・文面監査回帰', false, e.stack); }
+
 // 駐機機掃射被害の修正1〜3 2026-12-26 回帰
 try {
   const airSrc3 = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
@@ -2712,10 +2833,11 @@ try {
   check('損傷修理: 部品が揃うと着手時に消費して修理が進む（同時4機・アルミ3+鉄鋼2/機）',
     bHeavy.aluminum === 8 && bHeavy.iron === 12
     && bHeavy.airRepairQueue[0].turnsLeft === 2 && bHeavy.airRepairQueue[0].started === true);
-  // 修理中機は再攻撃対象外: 稼働0なら被害0でキュー不変
+  // 修理中機も低率で再攻撃被害を受ける（2027-01-01 項目2）:
+  // ロール0は稼働機の4割の影響率でも撃破帯に入り、中破4機が失われる
   const rAgain = logiDR.applyParkedAirDamage(bHeavy, 0.30, () => 0);
-  check('損傷修理: 修理中機は再攻撃対象外', rAgain.destroyed === 0 && rAgain.damaged === 0
-    && logiDR.airRepairQueueCount(bHeavy) === 4);
+  check('損傷修理: 修理中機は低率で再攻撃被害を受ける', rAgain.queueDestroyed === 4
+    && logiDR.airRepairQueueCount(bHeavy) === 0);
   // 監査2026-12-29: 共通判定の上限も0.38（下流0.30クランプで第5段階の
   // 引き上げが無効化されていた）。p=0.38・ロール0.22は撃破帯
   // （0.65×0.38=0.247）に入るが旧上限0.30の撃破帯（0.195）では損傷になる。
@@ -2875,9 +2997,10 @@ try {
     warnLogs.push(...logiPS.processAirRepairTurn([ownWarn, allyWarn, enemyWarn], 'JP', t));
   });
   const warnOnly = warnLogs.filter((l) => l.includes('航空機修理部品不足'));
-  check('部品供給: 部品不足警告は自軍・同盟のみ・5ターン間引きで敵情報を出さない',
+  check('部品供給: 部品不足警告は自軍正確・同盟概況・5ターン間引きで敵情報を出さない',
     warnOnly.length === 4
-    && warnOnly.every((l) => l.includes('着手待ち') && l.includes('目標在庫アルミ60・鉄鋼40')),
+    && warnOnly.filter((l) => l.includes('目標在庫アルミ60・鉄鋼40')).length === 2
+    && warnOnly.filter((l) => l.includes('概況のみ')).length === 2,
     warnOnly.join(' / '));
   ownWarn.aluminum = 20; ownWarn.iron = 20;
   logiPS.processAirRepairTurn([ownWarn], 'JP', 16);
@@ -3194,7 +3317,7 @@ try {
   check('基地廃棄枠: 駐機廃棄の表示分けとwiki明記（攻撃側へ廃棄機数を漏らさない）',
     airSrcBaseCD.includes('廃棄${scrappedPlanes}機（${scrappedDetail.join')
     && shipsSrcBaseCD.includes('廃棄${scrappedPlanes}機（${det(parkedDmg.scrappedByKey')
-    && airSrcBaseCD.includes('damagedPlanes + scrappedPlanes > 0')
+    && airSrcBaseCD.includes('damagedPlanes + scrappedPlanes + worsenedPlanes > 0')
     && wikiSrcBaseCD.includes('基地へ帰還した損傷機は小破（約6割、修理1ターン・アルミ1）・中破（約3割、修理2〜4ターン・アルミ3＋鉄鋼2）・廃棄（約1割')
     && wikiSrcBaseCD.includes('駐機被害は撃破と損傷に分かれます')
     && !wikiSrcBaseCD.includes('廃棄にはならず'));
@@ -3254,6 +3377,141 @@ try {
     pendingScrapCD.length > 0
     && pendingScrapCD.reduce((a, e) => a + e.count, 0) > 0
     && pendingScrapCD.some((e) => e.owner === 'JP'));
+  // === 損傷・修理の残り12項目（2027-01-01） ===
+  // 項目9: 飛行場Lv・部品枯渇で廃棄率に差（Lv3中央・合計1）
+  const sharesLv3 = logiCD.baseScrapShares({ airbaseLv: 3, aluminum: 99, iron: 99 }, 0.5, 0.35, 0.15);
+  const sharesLv1 = logiCD.baseScrapShares({ airbaseLv: 1, aluminum: 99, iron: 99 }, 0.5, 0.35, 0.15);
+  const sharesLv5 = logiCD.baseScrapShares({ airbaseLv: 5, aluminum: 99, iron: 99 }, 0.5, 0.35, 0.15);
+  const sharesDry = logiCD.baseScrapShares({ airbaseLv: 3, aluminum: 0, iron: 0 }, 0.5, 0.35, 0.15);
+  check('残り項目9: 廃棄率はLv3で現行値・低Lvと部品枯渇で増え高Lvで減る',
+    Math.abs(sharesLv3.scrap - 0.15) < 1e-9 && sharesLv1.scrap > sharesLv3.scrap
+    && sharesLv5.scrap < sharesLv3.scrap && sharesDry.scrap > sharesLv3.scrap
+    && Math.abs(sharesLv1.light + sharesLv1.heavy + sharesLv1.scrap - 1) < 1e-9);
+  // 項目2: 修理中機は稼働機の4割の影響率（小破→中破→廃棄の悪化）
+  const bQueueHit = { owner: 'JP', short: '試験', airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99,
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 2, started: false }] };
+  // p=0.25: 稼働撃破帯0.1625・損傷帯0.2625。修理中は4割で撃破0.065・影響0.17。
+  // ロール0.10は悪化帯（小破→中破、ターン抽選0.5で3ターン）
+  let qHitSeq = 0;
+  const rQueueHit = logiCD.applyParkedAirDamage(bQueueHit, 0.25,
+    () => [0.10, 0.5, 0.99][qHitSeq++ % 3]);
+  check('残り項目2: 修理中の小破は再攻撃で中破へ悪化し無事な機は残る',
+    rQueueHit.queueWorsened === 1 && rQueueHit.queueDestroyed === 0
+    && logiCD.airRepairQueueCount(bQueueHit) === 2
+    && bQueueHit.airRepairQueue.some((e) => e.severity === 'heavy')
+    && bQueueHit.airRepairQueue.some((e) => e.severity === 'light'));
+  // 項目5・6: 港停泊・工作艦随伴で修理枠+1ずつ、予備部品補充は港規模で速度差
+  const capShipR = { name: '試験空母R', classKey: 'akagi_cv', airUnits: {}, parts: [] };
+  globalThis.SolomonShips.ensureShipState(capShipR);
+  const arShipR = { name: '試験工作艦', classKey: 'akashi_ar', airUnits: {}, parts: [] };
+  globalThis.SolomonShips.ensureShipState(arShipR);
+  const fleetR = { owner: 'JP', short: '試験', dockedBaseId: 'port_r', ships: [capShipR, arShipR] };
+  const portR = { id: 'port_r', owner: 'JP', portLv: 3, aluminum: 99, iron: 99 };
+  const bonusR = logiCD.shipAirRepairCapacityBonus(fleetR, [fleetR], portR);
+  const bonusSeaR = logiCD.shipAirRepairCapacityBonus(
+    { owner: 'JP', ships: [capShipR] }, [{ owner: 'JP', ships: [capShipR] }], null);
+  capShipR.airSpareParts = { aluminum: 0, iron: 0 };
+  const smallPortR = { id: 'port_small', owner: 'JP', portLv: 1, aluminum: 99, iron: 99 };
+  const movedSmallR = logiCD.replenishShipAirSpareParts(capShipR, smallPortR);
+  const capPartsR = logiCD.shipAirSparePartsCap(capShipR);
+  capShipR.airSpareParts = { aluminum: 0, iron: 0 };
+  const bigPortR = { id: 'port_big', owner: 'JP', portLv: 5, aluminum: 99, iron: 99 };
+  const movedBigR = logiCD.replenishShipAirSpareParts(capShipR, bigPortR);
+  check('残り項目5・6: 港+工作艦で修理枠+2・小港の部品補充は遅く大港は満載',
+    bonusR === 2 && bonusSeaR === 0
+    && logiCD.shipAirRepairCapacityOf(capShipR, bonusR) === logiCD.shipAirRepairCapacityOf(capShipR) + 2
+    && movedSmallR.aluminum < capPartsR.aluminum && movedBigR.aluminum === capPartsR.aluminum);
+  // 項目12・3: 同盟基地の他所有機は所有者を保持し、直れば所有者基地へ戻る。
+  // 使用権・同盟を失えば所有者基地のキューへ退避する。
+  const allyBaseR = { id: 'ally_r', owner: 'MAN', short: '同盟試験', airbaseLv: 3, airType: 'airfield',
+    lat: 30, lon: 130, airUnits: {}, aluminum: 99, iron: 99 };
+  const homeBaseR = { id: 'home_r', owner: 'JP', short: '自軍試験', airbaseLv: 3, airType: 'airfield',
+    lat: 31, lon: 131, airUnits: {}, aluminum: 99, iron: 99 };
+  const enqForeignR = logiCD.enqueueAirRepairDamage(allyBaseR, { zero_52: 1 }, 'base', () => 0.10, { owner: 'JP' });
+  const foreignTaggedR = allyBaseR.airRepairQueue?.[0]?.owner === 'JP';
+  logiCD.processAirRepairTurn([allyBaseR, homeBaseR], 'JP'); // fresh点検
+  logiCD.processAirRepairTurn([allyBaseR, homeBaseR], 'JP'); // 小破完了→所有者基地へ
+  check('残り項目12: 同盟基地の修理中機は元の所有者のまま直って所有者基地へ戻る',
+    enqForeignR.damaged === 1 && foreignTaggedR
+    && !(allyBaseR.airUnits.zero_52 > 0) && homeBaseR.airUnits.zero_52 === 1
+    && logiCD.airRepairQueueCount(allyBaseR) === 0);
+  const strandedBaseR = { id: 'stranded_r', owner: 'FR', short: '使用権試験', airbaseLv: 3, airType: 'airfield',
+    lat: 13, lon: 100, airUnits: {}, aluminum: 99, iron: 99,
+    airRepairQueue: [{ key: 'zero_52', severity: 'heavy', turnsLeft: 3, count: 1, started: false, owner: 'JP' }] };
+  logiCD.processAirRepairTurn([strandedBaseR, homeBaseR], 'JP');
+  check('残り項目3: 使用権・同盟を失った他所有機は所有者基地のキューへ退避する',
+    logiCD.airRepairQueueCount(strandedBaseR) === 0
+    && homeBaseR.airRepairQueue?.some((e) => e.key === 'zero_52' && !e.owner));
+  // 項目10: 自軍甲板火災は正確値、敵は個別行を出さない（真値漏れなし）
+  const rngStateBeforeDeckR = globalThis.SolomonRng.getState();
+  globalThis.SolomonRng.setSeed(20270101);
+  const deckShipR = { name: '試験空母D', classKey: 'akagi_cv', airUnits: { zero_52: 20 }, parts: [] };
+  globalThis.SolomonShips.ensureShipState(deckShipR);
+  const hangarR = deckShipR.parts.find((pt) => pt.type === 'hangar');
+  hangarR.armor = 0;
+  deckShipR.parts = [hangarR];
+  const friendlyLogsR = [];
+  for (let i = 0; i < 60 && !friendlyLogsR.some((l) => l.includes('格納火災により')); i++) {
+    hangarR.hp = 100; hangarR.fire = 0; hangarR.flood = 0;
+    deckShipR.sunk = false; deckShipR.airUnits = { zero_52: 20 };
+    delete deckShipR.airDeckFireStageApplied; delete deckShipR.airRepairQueue;
+    friendlyLogsR.push(...globalThis.SolomonShips.applyHitToShip(deckShipR,
+      { kind: 'bomb', penetration: 30, power: 20, reportFriendly: true }));
+  }
+  const enemyLogsR = globalThis.SolomonShips.applyHitToShip(deckShipR,
+    { kind: 'bomb', penetration: 30, power: 60, reportFriendly: false });
+  check('残り項目10: 自軍甲板火災は正確な内訳・敵は個別行なし',
+    friendlyLogsR.some((l) => /格納火災により搭載機\d+機が炎上|格納火災により.*損傷\d+機/.test(l))
+    && enemyLogsR.length === 0);
+  globalThis.SolomonRng.setState(rngStateBeforeDeckR); // 後段テストの乱数列をずらさない
+  // === 残り項目監査（2027-01-01）回帰 ===
+  // fresh刻印でも同一ターンの次の攻撃では修理中機が判定を受ける
+  const bFreshHit = { owner: 'JP', airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99,
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 3, started: false, fresh: true }] };
+  const rFreshHit = logiCD.applyParkedAirDamage(bFreshHit, 0.38, () => 0);
+  check('残り監査: fresh修理中機も再攻撃で判定を受ける（無敵にならない）',
+    rFreshHit.queueDestroyed === 3 && logiCD.airRepairQueueCount(bFreshHit) === 0);
+  // 改竄owner・不整合awaitingReturnは正規化で通常修理へ戻る
+  const bTamper = { owner: 'MAN', airUnits: {},
+    airRepairQueue: [{ key: 'zero_52', severity: 'heavy', turnsLeft: 4, count: 1, started: false, owner: 'ZZ', awaitingReturn: true },
+      { key: 'zero_52', severity: 'heavy', turnsLeft: 3, count: -2, started: false, owner: 'JP' },
+      { key: 'zero_52', severity: 'heavy', turnsLeft: 3, count: 1, started: false, owner: 'JP', awaitingReturn: true }] };
+  const qTamper = logiCD.normalizeAirRepairQueue(bTamper);
+  check('残り監査: 改竄owner・不整合帰還待ち・負数は正規化で寄せる',
+    qTamper.length === 2 && qTamper.every((e) => !e.awaitingReturn)
+    && qTamper.some((e) => !e.owner) && qTamper.some((e) => e.owner === 'JP'));
+  // 基地の次ターン復帰見込みは帰還待ちを数えない
+  const bAwait = { owner: 'MAN', airbaseLv: 3, airUnits: {}, aluminum: 99, iron: 99,
+    airRepairQueue: [{ key: 'zero_52', severity: 'heavy', turnsLeft: 1, count: 2, started: true, owner: 'JP', awaitingReturn: true }] };
+  check('残り監査: 基地の復帰見込みは帰還待ち機を数えない',
+    logiCD.airRepairNextTurnReturnCount(bAwait) === 0);
+  // 艦上他所有機は機種所有者整合で消えない（セーブ読込経路）
+  const shipForeign = { name: '試験艦F', classKey: 'akagi_cv', airUnits: {}, parts: [],
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 1, started: false, owner: 'JP' }] };
+  globalThis.SolomonShips.ensureShipState(shipForeign);
+  globalThis.SolomonAircraft.initShipAirUnits(shipForeign, 'US', false);
+  check('残り監査: 同盟艦上の他所有修理機は所有者整合で消えない',
+    logiCD.airRepairQueueCount(shipForeign) === 1
+    && shipForeign.airRepairQueue[0].owner === 'JP');
+  // 退避は処理順によらず同ターンに修理完了しない（fresh点検を保持）
+  const homeEvac = { id: 'home_evac', owner: 'JP', short: '自軍', airbaseLv: 3, airType: 'airfield',
+    lat: 31, lon: 131, airUnits: {}, aluminum: 99, iron: 99 };
+  const frEvac = { id: 'fr_evac', owner: 'FR', short: '使用権', airbaseLv: 3, airType: 'airfield',
+    lat: 13, lon: 100, airUnits: {}, aluminum: 99, iron: 99,
+    airRepairQueue: [{ key: 'zero_52', severity: 'light', turnsLeft: 1, count: 1, started: false, fresh: true, owner: 'JP' }] };
+  logiCD.processAirRepairTurn([frEvac, homeEvac], 'JP');
+  check('残り監査: 退避機は同ターンに修理完了せずキューに残る',
+    logiCD.airRepairQueueCount(homeEvac) === 1 && !(homeEvac.airUnits.zero_52 > 0));
+  // 戦略スコア: 同盟艦上の他所有修理中機も半分評価、帰還待ちは満額
+  const scoreStateR = { playerSide: 'JP', eraYear: 1935, bases: [], airFlights: [],
+    fleets: [{ owner: 'MAN', ships: [{ name: '同盟艦', classKey: 'akagi_cv', airUnits: {},
+      airRepairQueue: [{ key: 'zero_52', severity: 'heavy', turnsLeft: 2, count: 100, started: true, owner: 'JP' }] }] }] };
+  const scoreRepairR = globalThis.SolomonHistorical.strategicScore(scoreStateR, 'JP');
+  scoreStateR.fleets[0].ships[0].airRepairQueue[0].awaitingReturn = true;
+  scoreStateR.fleets[0].ships[0].airRepairQueue[0].turnsLeft = 1;
+  const scoreAwaitR = globalThis.SolomonHistorical.strategicScore(scoreStateR, 'JP');
+  check('残り監査: 同盟艦上の他所有修理中機は半分評価・帰還待ちは満額',
+    scoreRepairR.aircraft === 100 && scoreAwaitR.parts.military > scoreRepairR.parts.military);
   // 配線の存在確認（3経路・甲板・wiki・セーブ・戦術）
   const airSrcCD = fs.readFileSync(path.join(root, 'data/aircraft.js'), 'utf8');
   const standingSrcCD = fs.readFileSync(path.join(root, 'game/air-standing-orders.js'), 'utf8');
@@ -3270,7 +3528,7 @@ try {
     && wikiSrcCD.includes('空戦・対空砲火の被害も撃破と損傷帰還に分かれます')
     && saveSrcCD.includes('normalizeShipAirRepairQueue')
     && saveSrcCD.includes('exportPendingAirScrap') && saveSrcCD.includes('importPendingAirScrap')
-    && shipsSrcCD.includes('damagedPlanes + scrappedPlanes > 0')
+    && shipsSrcCD.includes('damagedPlanes + scrappedPlanes + worsenedPlanes > 0')
     && tacSrcCD.includes('shipAirHeld')
     && standingSrcCD.includes('participantMap')
     && saveSrcCD.includes('normalizeAirFlightCounts')
@@ -3279,5 +3537,237 @@ try {
     && !wikiSrcCD.includes('軽損傷') && !wikiSrcCD.includes('重損傷（修理'));
 } catch (e) { check('艦載機損傷第2段階回帰', false, e.stack); }
 
+// 索敵センサー軽量集計（summarizeFleetSensorStats）: 現行集計
+// （summarizeFleetShips）との値・副作用の一致を、全初期艦隊×年代5点と
+// 合成境界ケースで固定する。getFleetSensors の totalAsw 追加・旧API
+// フォールバック、recon-combat の深々度判定がキャッシュ済みセンサーを
+// 読むことも合わせて確認する。
+try {
+  const shipsSL = globalThis.SolomonShips;
+  const logiSL = globalThis.SolomonLogistics;
+  const fleetSL = (ships, extra = {}) => ({ owner: 'JP', type: 'TF', formation: 'double_column', ships, ...extra });
+  const shipSL = (classKey, extra = {}) => {
+    const sh = { name: '検証艦', classKey, mods: [], ...extra };
+    shipsSL.ensureShipState(sh);
+    return sh;
+  };
+  const mismatchSL = [];
+  // 同じ艦隊を2つ作り、軽量集計と現行集計の値・副作用（艦隊種別/深度・
+  // listDeg・区画数・装備・改装）を比べる。hasCombatShip は従来の別走査式と比べる。
+  const compareSL = (label, makeFleet, faction = null, year = 1945) => {
+    shipsSL.setEraYear(year);
+    const fleetLight = makeFleet(), fleetFull = makeFleet();
+    const expectedCombat = (fleetLight.ships || []).some((sh) => !sh.sunk
+      && !['TP', 'SS'].includes(shipsSL.SHIP_CLASSES[sh.classKey]?.role || 'DD'));
+    const light = shipsSL.summarizeFleetSensorStats(fleetLight, faction);
+    const full = shipsSL.summarizeFleetShips(fleetFull, faction);
+    const sideOf = (fl) => JSON.stringify({
+      type: fl.type, subDepth: fl.subDepth, batteryMax: fl.batteryMax,
+      ships: (fl.ships || []).map((sh) => [sh.listDeg, sh.parts?.length, sh.equipment, sh.mods, sh.refits])
+    });
+    if (Object.keys(light).length !== 4 || light.totalAsw !== full.totalAsw
+      || light.maxSurfaceRadarNm !== full.maxSurfaceRadarNm
+      || light.maxAirRadarNm !== full.maxAirRadarNm
+      || light.hasCombatShip !== expectedCombat
+      || sideOf(fleetLight) !== sideOf(fleetFull)) {
+      mismatchSL.push(`${label}@${year}: light=${JSON.stringify(light)} full=${full.totalAsw}/${full.maxSurfaceRadarNm}/${full.maxAirRadarNm} combat=${expectedCombat}`);
+    }
+    return light;
+  };
+  // 全初期艦隊×年代5点（技術 shipAswMul と陣形補正 aswMul 込み）
+  const factionSL = { techBonuses: { shipAswMul: 1.13 },
+    doctrine: { formationBonuses: { ring: { aswMul: 1.07 }, line_ahead: { aswMul: 0.93 },
+      double_column: { aswMul: 1.11 }, echelon: { aswMul: 0.87 }, dispersed: { aswMul: 1.03 } } } };
+  for (const yearSL of [1935, 1939, 1942, 1944, 1945]) {
+    for (const defSL of shipsSL.INITIAL_FLEET_DEFS) {
+      compareSL(`初期艦隊${defSL.id}`, () => JSON.parse(JSON.stringify(defSL)), factionSL, yearSL);
+    }
+  }
+  check('索敵センサー軽量集計: 全初期艦隊×年代5点で現行集計・副作用と一致',
+    mismatchSL.length === 0, mismatchSL.slice(0, 5).join(' / '));
+  // 艦橋/通信 hp境界と発電出力比境界（0.5ちょうどは稼働、未満は停止）
+  const sensorShipSL = (bridgeHp = 100, commsHp = 100, gens = [{ hp: 100 }]) => shipSL('fletcher_dd', {
+    parts: [{ id: 'brg', type: 'bridge', hp: bridgeHp, flood: 0 },
+      { id: 'com', type: 'comms', hp: commsHp, flood: 0 },
+      ...gens.map((g, i) => ({ id: `gen${i}`, type: 'generator', hp: g.hp ?? 100, flood: 0, submerged: Boolean(g.sub) }))]
+  });
+  const radarOfSL = (makeFleet, year = 1945) => compareSL('合成電探', makeFleet, null, year);
+  check('索敵センサー軽量集計: 艦橋/通信hp40で停止・41で稼働',
+    radarOfSL(() => fleetSL([sensorShipSL(40)])).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([sensorShipSL(41)])).maxSurfaceRadarNm === 20
+    && radarOfSL(() => fleetSL([sensorShipSL(41)])).maxAirRadarNm === 50
+    && radarOfSL(() => fleetSL([sensorShipSL(100, 40)])).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([sensorShipSL(100, 41)])).maxAirRadarNm === 50);
+  check('索敵センサー軽量集計: 発電出力比0.5ちょうどは稼働・未満と水没停止は停止・発電区画なしは稼働',
+    radarOfSL(() => fleetSL([sensorShipSL(100, 100, [{ hp: 100 }, { hp: 0 }])])).maxAirRadarNm === 50
+    && radarOfSL(() => fleetSL([sensorShipSL(100, 100, [{ hp: 49 }])])).maxAirRadarNm === 50
+    && radarOfSL(() => fleetSL([sensorShipSL(100, 100, [{ hp: 49 }, { hp: 0 }])])).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([sensorShipSL(100, 100, [{ hp: 100, sub: true }, { hp: 0 }])])).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([sensorShipSL(100, 100, [])])).maxAirRadarNm === 50);
+  // 個別装備・年代ゲート・RADAR_NEVER・異常値・優先順位
+  check('索敵センサー軽量集計: 個別装備は1940年から有効で艦級普及前でも効く（種別ごと）',
+    radarOfSL(() => fleetSL([shipSL('shokaku_cv', { airRadarNm: 30 })]), 1939).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([shipSL('shokaku_cv', { airRadarNm: 30 })]), 1940).maxAirRadarNm === 30
+    && radarOfSL(() => fleetSL([shipSL('shokaku_cv', { airRadarNm: 30 })]), 1942).maxSurfaceRadarNm === 0);
+  check('索敵センサー軽量集計: 艦級年代ゲートと個別0の明示が艦級値を抑える',
+    radarOfSL(() => fleetSL([shipSL('akizuki_dd')]), 1942).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([shipSL('akizuki_dd')]), 1943).maxAirRadarNm === 25
+    && radarOfSL(() => fleetSL([shipSL('akizuki_dd', { airRadarNm: 0, surfaceRadarNm: 0 })]), 1944).maxAirRadarNm === 0);
+  check('索敵センサー軽量集計: RADAR_NEVER艦級は個別装備でも電探なし',
+    radarOfSL(() => fleetSL([shipSL('de_ruyter', { surfaceRadarNm: 40, airRadarNm: 50 })])).maxSurfaceRadarNm === 0
+    && radarOfSL(() => fleetSL([shipSL('de_ruyter', { surfaceRadarNm: 40, airRadarNm: 50 })])).maxAirRadarNm === 0);
+  const abnormalShipSL = () => {
+    const sh = shipSL('fletcher_dd', { surfaceRadarNm: 99, airRadarNm: 99 });
+    sh.equipment = { surfaceRadar: { rangeNm: '異常' }, airRadar: { rangeNm: NaN } };
+    return sh;
+  };
+  const nullEquipShipSL = () => {
+    const sh = shipSL('fletcher_dd');
+    sh.equipment = { surfaceRadar: { rangeNm: null }, airRadar: null };
+    sh.surfaceRadarNm = 17; sh.airRadarNm = 23;
+    return sh;
+  };
+  const priorityShipSL = () => {
+    const sh = shipSL('fletcher_dd', { surfaceRadarNm: 17, airRadarNm: 23 });
+    sh.equipment = { surfaceRadar: { rangeNm: 33 }, airRadar: { rangeNm: 44 } };
+    return sh;
+  };
+  check('索敵センサー軽量集計: 個別装備の優先順位（equipment ?? 艦値 ?? 艦級値）と異常値0',
+    radarOfSL(() => fleetSL([abnormalShipSL()])).maxSurfaceRadarNm === 0
+    && radarOfSL(() => fleetSL([abnormalShipSL()])).maxAirRadarNm === 0
+    && radarOfSL(() => fleetSL([nullEquipShipSL()])).maxSurfaceRadarNm === 17
+    && radarOfSL(() => fleetSL([nullEquipShipSL()])).maxAirRadarNm === 23
+    && radarOfSL(() => fleetSL([priorityShipSL()])).maxSurfaceRadarNm === 33
+    && radarOfSL(() => fleetSL([priorityShipSL()])).maxAirRadarNm === 44);
+  // 未知艦級・改装デルタ・技術倍率の艦ごと丸め・陣形aswMul
+  check('索敵センサー軽量集計: 未知艦級は基礎4＋改装デルタ・電探なし・戦闘艦扱い',
+    (() => {
+      const plain = compareSL('未知艦級', () => fleetSL([shipSL('unknown_sensor_class', { surfaceRadarNm: 99, airRadarNm: 99 })]));
+      const modded = compareSL('未知艦級改装', () => fleetSL([shipSL('unknown_sensor_class', { mods: ['asw_upgrade', 'cv_flush_deck'] })]));
+      const tech = compareSL('未知艦級技術', () => fleetSL([shipSL('unknown_sensor_class', { mods: ['asw_upgrade'] })]),
+        { techBonuses: { shipAswMul: 1.13 } });
+      return plain.totalAsw === 5 && plain.maxSurfaceRadarNm === 0 && plain.hasCombatShip === true
+        && modded.totalAsw === 13 && tech.totalAsw === 13;
+    })());
+  // 改竄耐性: プロトタイプ名の classKey・formation を継承プロパティと誤認しない
+  check('索敵センサー軽量集計: toString等のclassKey・formationは未知扱いでNaNにならない',
+    ['toString', 'constructor', '__proto__'].every((ck) => {
+      const r = compareSL(`プロトタイプ艦級${ck}`,
+        () => fleetSL([shipSL(ck, { surfaceRadarNm: 99, airRadarNm: 99 })]));
+      return r.totalAsw === 5 && r.maxSurfaceRadarNm === 0 && r.maxAirRadarNm === 0;
+    })
+    && compareSL('プロトタイプ陣形',
+      () => fleetSL([shipSL('fletcher_dd')], { formation: 'toString' })).totalAsw === 16
+    && shipSL('toString').parts.every((p) => Number.isFinite(p.armor) && p.armor >= 1));
+  check('索敵センサー軽量集計: 対潜は改装デルタ・技術倍率（艦ごと丸め）・陣形aswMulを通る',
+    compareSL('対潜改装', () => fleetSL([shipSL('fletcher_dd', { mods: ['asw_upgrade'] })])).totalAsw === 23
+    && compareSL('対潜技術', () => fleetSL([shipSL('fletcher_dd')]), { techBonuses: { shipAswMul: 1.13 } }).totalAsw === 18
+    && compareSL('陣形ring', () => fleetSL([shipSL('fletcher_dd')], { formation: 'ring' })).totalAsw === 15
+    && compareSL('陣形dispersed', () => fleetSL([shipSL('fletcher_dd')], { formation: 'dispersed' })).totalAsw === 17);
+  // 潜航・空艦隊・戦闘艦有無
+  check('索敵センサー軽量集計: 潜航中は電探0で対潜は加算、浮上中は電探有効',
+    (() => {
+      const surface = compareSL('潜水艦浮上', () => fleetSL([shipSL('gato_ss')], { type: 'SS', subDepth: 'surface' }));
+      const peri = compareSL('潜水艦潜望鏡', () => fleetSL([shipSL('gato_ss')], { type: 'SS', subDepth: 'periscope' }));
+      const deepMixed = compareSL('深々度混成', () => fleetSL([shipSL('fletcher_dd'), shipSL('gato_ss')], { type: 'SS', subDepth: 'deep' }));
+      const ddFirst = compareSL('駆逐先頭深々度指定', () => fleetSL([shipSL('fletcher_dd'), shipSL('gato_ss')], { subDepth: 'deep' }));
+      return surface.maxSurfaceRadarNm === 18 && surface.maxAirRadarNm === 30 && surface.hasCombatShip === false
+        && peri.maxSurfaceRadarNm === 0 && peri.maxAirRadarNm === 0
+        && deepMixed.maxAirRadarNm === 0 && deepMixed.totalAsw === 16 && deepMixed.hasCombatShip === true
+        && ddFirst.maxSurfaceRadarNm === 20;
+    })());
+  check('索敵センサー軽量集計: ensureSubmarineState副作用（種別・深度・電池の初期化）',
+    (() => {
+      shipsSL.setEraYear(1945);
+      const fl = fleetSL([shipSL('gato_ss')], { type: undefined });
+      const light = shipsSL.summarizeFleetSensorStats(fl);
+      const emptySs = fleetSL([], { type: 'SS' });
+      const emptyLight = shipsSL.summarizeFleetSensorStats(emptySs);
+      return fl.type === 'SS' && fl.subDepth === 'periscope' && fl.batteryMax === 105
+        && light.maxAirRadarNm === 0 && emptySs.subDepth === 'periscope'
+        && emptyLight.totalAsw === 0 && emptyLight.hasCombatShip === false;
+    })());
+  check('索敵センサー軽量集計: 空艦隊・null・輸送船のみ・全滅は0で戦闘艦なし',
+    (() => {
+      const empty = compareSL('空艦隊', () => fleetSL([]));
+      const tpOnly = compareSL('輸送船のみ', () => fleetSL([shipSL('tp_transport')]));
+      const sunkMix = compareSL('撃沈駆逐＋輸送船', () => fleetSL([
+        { ...shipSL('fletcher_dd'), sunk: true }, shipSL('tp_transport')]));
+      const nullLight = shipsSL.summarizeFleetSensorStats(null);
+      return empty.totalAsw === 0 && empty.hasCombatShip === false
+        && tpOnly.hasCombatShip === false && sunkMix.hasCombatShip === false && sunkMix.totalAsw === 0
+        && nullLight.totalAsw === 0 && nullLight.maxAirRadarNm === 0 && nullLight.hasCombatShip === false;
+    })());
+  // listDeg・ensureShipState の副作用
+  const floodShipSL = (counterFloodCount = 0) => {
+    const sh = shipSL('fletcher_dd', { parts: [
+      { id: 'hull_s', type: 'hull', side: 'starboard', pos: 'mid', hp: 100, flood: 1 },
+      { id: 'brg', type: 'bridge', hp: 100, flood: 0 },
+      { id: 'gen', type: 'generator', hp: 100, flood: 0 }] });
+    sh.listDeg = 999; sh.counterFloodCount = counterFloodCount;
+    return sh;
+  };
+  check('索敵センサー軽量集計: listDeg副作用（浸水傾斜の再計算・反対舷注水）',
+    (() => {
+      shipsSL.setEraYear(1945);
+      const fl = fleetSL([floodShipSL()]);
+      shipsSL.summarizeFleetSensorStats(fl);
+      const flCounter = fleetSL([floodShipSL(1)]);
+      shipsSL.summarizeFleetSensorStats(flCounter);
+      compareSL('浸水傾斜', () => fleetSL([floodShipSL()]));
+      compareSL('浸水傾斜注水', () => fleetSL([floodShipSL(1)]));
+      return fl.ships[0].listDeg === 25.2 && flCounter.ships[0].listDeg === 12;
+    })());
+  check('索敵センサー軽量集計: ensureShipState副作用（区画・装備・改装の初期化）',
+    (() => {
+      shipsSL.setEraYear(1945);
+      const sh = { name: '未初期化艦', classKey: 'fletcher_dd', mods: 'asw_upgrade', surfaceRadarNm: 33 };
+      const light = shipsSL.summarizeFleetSensorStats(fleetSL([sh]));
+      return sh.parts.length > 0 && sh.equipment.surfaceRadar.rangeNm === 33
+        && sh.refits.includes('asw_upgrade') && sh.listDeg === 0
+        && light.maxSurfaceRadarNm === 33 && light.maxAirRadarNm === 50 && light.totalAsw === 23;
+    })());
+  check('索敵センサー軽量集計: 合成ケース全体で現行集計・副作用と一致',
+    mismatchSL.length === 0, mismatchSL.slice(0, 5).join(' / '));
+  // getFleetSensors: totalAsw 追加・技術電探ボーナスの戦闘艦条件・旧APIフォールバック
+  shipsSL.setEraYear(1945);
+  const techFactionSL = { techBonuses: { surfaceRadarBonusNm: 60, airRadarBonusNm: 70 } };
+  const ddSensorsSL = logiSL.getFleetSensors(fleetSL([shipSL('fletcher_dd')]), 'day', techFactionSL);
+  const tpSensorsSL = logiSL.getFleetSensors(fleetSL([shipSL('tp_transport')]), 'day', techFactionSL);
+  const deepSensorsSL = logiSL.getFleetSensors(
+    fleetSL([shipSL('fletcher_dd'), shipSL('gato_ss')], { type: 'SS', subDepth: 'deep' }), 'day', null);
+  const surfaceSensorsSL = logiSL.getFleetSensors(
+    fleetSL([shipSL('gato_ss')], { type: 'SS', subDepth: 'surface' }), 'day', null);
+  check('索敵センサー軽量集計: getFleetSensorsがtotalAswを返し技術ボーナスは戦闘艦のみ',
+    ddSensorsSL.totalAsw === 16 && ddSensorsSL.surfaceRadarNm === 60 && ddSensorsSL.airRadarNm === 70
+    && tpSensorsSL.totalAsw === 0 && tpSensorsSL.surfaceRadarNm === 0 && tpSensorsSL.airRadarNm === 0
+    && deepSensorsSL.totalAsw === 16 && deepSensorsSL.surfaceRadarNm === 0 && deepSensorsSL.sonarNm === 4
+    && surfaceSensorsSL.totalAsw === 0 && surfaceSensorsSL.surfaceRadarNm === 18 && surfaceSensorsSL.airRadarNm === 30,
+    JSON.stringify({ ddSensorsSL, tpSensorsSL, deepSensorsSL, surfaceSensorsSL }));
+  check('索敵センサー軽量集計: 旧APIフォールバックでもgetFleetSensors結果が同じ',
+    (() => {
+      const saved = shipsSL.summarizeFleetSensorStats;
+      try {
+        shipsSL.summarizeFleetSensorStats = undefined;
+        const ddOld = logiSL.getFleetSensors(fleetSL([shipSL('fletcher_dd')]), 'day', techFactionSL);
+        const tpOld = logiSL.getFleetSensors(fleetSL([shipSL('tp_transport')]), 'day', techFactionSL);
+        return JSON.stringify(ddOld) === JSON.stringify(ddSensorsSL)
+          && JSON.stringify(tpOld) === JSON.stringify(tpSensorsSL);
+      } finally { shipsSL.summarizeFleetSensorStats = saved; }
+    })());
+  const reconSrcSL = fs.readFileSync(path.join(root, 'game/recon-combat.js'), 'utf8');
+  check('索敵センサー軽量集計: 深々度判定はキャッシュ済みfleetSensorsのtotalAswを読む',
+    reconSrcSL.includes('fleetSensors(fl).totalAsw')
+    && !reconSrcSL.includes('summarizeFleetShips?.(fl'));
+  // 水上交戦のセンサーキャッシュも id でなく艦隊オブジェクトをキーにする
+  // （id重複した別艦隊が先行艦隊の聴音・電探範囲を共有しない）
+  check('索敵センサー軽量集計: 水上交戦センサーキャッシュは艦隊オブジェクトキー',
+    reconSrcSL.includes('sensorCache.has(f)')
+    && !reconSrcSL.includes('sensorCache.has(f.id)'));
+  shipsSL.setEraYear(1945);
+} catch (e) {
+  globalThis.SolomonShips.setEraYear(1945);
+  check('索敵センサー軽量集計回帰', false, e.stack);
+}
 
 };

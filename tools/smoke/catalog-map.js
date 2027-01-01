@@ -1077,8 +1077,8 @@ try {
       const tanana = smap.INLAND_WATERWAYS.find((w) => w.name === 'タナナ川');
       return yukon.coords.some(([la, lo]) => la === 65.2 && lo === -152.1)
         && JSON.stringify(tanana.coords[tanana.coords.length - 1]) === '[65.2,-152.1]'; })());
-  check('東北拡張監査: 海路ゲート488点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
-    sr._auditGates.length === 488 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
+  check('東北拡張監査: 海路ゲート498点は全て海面上、アンカレッジ海路2辺は陸上連続なし',
+    sr._auditGates.length === 498 && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && ['kodiak', 'sitka'].every((id) => {
       const a = byId.get('anchorage'), b = byId.get(id);
       const pts = [[a.lat, a.lon], ...sr.buildSeaWaypoints([a.lat, a.lon], [b.lat, b.lon])];
@@ -1865,7 +1865,8 @@ try {
       const sunkState = phs.createState();
       sunkState.ships.find((x) => x.id === 'oklahoma').status = 'sunk';
       const torp2 = sunkState.units.find((u) => u.role === 'torpedo');
-      return run() === run() && delayed.alertTurn === 3
+      const runA = run(), runB = run();
+      return runA === runB && delayed.alertTurn === 3
         && delayed.units.filter((u) => u.wave === 1).every((u) => u.attackTurn <= 11)
         && phs.issueOrder(sunkState, torp2.id, { targetId: 'oklahoma' }).ok === false;
     })());
@@ -4009,5 +4010,265 @@ try {
     return typesOk && stageOk && lodOk && formationOk && drawOk;
   })());
 } catch (e) { check('真珠湾マップ回帰', false, e.stack); }
+
+// ラベル衝突判定の空間索引化回帰（2027-01-01）: tryPlaceLabel の格子索引が
+// 従来の線形走査と完全一致することを、線形参照実装との等価性ファズ（seed固定）
+// と境界ケースで固定する。負座標・大矩形（overflow）・gap境界・exempt・
+// 直接push・閾値32件の前後・NaN矩形・切り詰め後の再構築を含む。
+try {
+  const mh = globalThis.SolomonMapHelpers;
+  const labelBounds = { left: -10000, right: -10000, top: -10000, bottom: -10000, cornerRight: -10000, cornerBottom: -10000 };
+  const cloneRect = (e) => ({ x: e.x, y: e.y, w: e.w, h: e.h, ownerTag: e.ownerTag });
+  const sameRect = (a, b) => a === b || (a !== null && b !== null && a !== undefined && b !== undefined
+    && Object.is(a.x, b.x) && Object.is(a.y, b.y) && Object.is(a.w, b.w) && Object.is(a.h, b.h)
+    && Object.is(a.ownerTag, b.ownerTag));
+  const describe = (e) => (e === null ? 'null' : `{x:${e.x},y:${e.y},w:${e.w},h:${e.h},ownerTag:${e.ownerTag}}`);
+  // 従来実装そのままの線形参照（余白・隅判定・衝突述語・exempt・push まで）
+  const refPlace = (cand, occupied) => {
+    const ownerTag = cand.ownerTag;
+    const tag = ownerTag && typeof ownerTag === 'object' ? ownerTag.tag : ownerTag;
+    const exempt = new Set(ownerTag && typeof ownerTag === 'object' ? (ownerTag.exempt || []) : (ownerTag ? [ownerTag] : []));
+    const rect = { x: cand.x, y: cand.y, w: cand.w, h: cand.h };
+    if (rect.x < labelBounds.left || rect.x + rect.w > 100000 - labelBounds.right
+      || rect.y < labelBounds.top || rect.y + rect.h > 100000 - labelBounds.bottom) return null;
+    if (rect.x + rect.w > 100000 - labelBounds.cornerRight && rect.y + rect.h > 100000 - labelBounds.cornerBottom) return null;
+    if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + cand.gapX < e.x || e.x + e.w + cand.gapX < rect.x || rect.y + rect.h + cand.gapY < e.y || e.y + e.h + cand.gapY < rect.y))) return null;
+    if (tag) rect.ownerTag = tag;
+    occupied.push(rect);
+    return rect;
+  };
+  const actualPlace = (cand, occupied) => mh.tryPlaceLabel({}, 'x', cand.x + cand.padX, cand.y + cand.topOff,
+    '9px sans-serif', 100000, 100000, occupied, cand.h, cand.padX, cand.topOff, labelBounds,
+    cand.ownerTag, 0, cand.w - cand.padX * 2, cand.gapX, cand.gapY);
+  // 実装側と参照側へ同じ操作列を流し、戻り値と occupied の全要素を毎回比べる
+  const makeSession = () => {
+    const session = { actual: [], ref: [], mismatch: null, ops: 0,
+      push(e) { this.actual.push(cloneRect(e)); this.ref.push(cloneRect(e)); },
+      truncate(n) { this.actual.length = n; this.ref.length = n; },
+      place(cand) {
+        this.ops++;
+        const a = actualPlace(cand, this.actual), r = refPlace(cand, this.ref);
+        if (!this.mismatch && (!sameRect(a, r) || this.actual.length !== this.ref.length
+          || !this.actual.every((e, i) => sameRect(e, this.ref[i])))) {
+          this.mismatch = `op${this.ops} cand=${describe(cand)} gap=${cand.gapX}/${cand.gapY} ownerTag=${JSON.stringify(cand.ownerTag)}`
+            + ` actual=${describe(a)} ref=${describe(r)} len=${this.actual.length}/${this.ref.length}`;
+        }
+        return a;
+      } };
+    return session;
+  };
+  const candOf = (x, y, w, h, extra = {}) => ({ x, y, w, h, padX: 0, topOff: 0, gapX: 3, gapY: 2, ownerTag: null, ...extra });
+
+  // 境界ケース: 対象1件＋遠方の詰め物で件数を変え、閾値32件の前後（線形/格子）で同じ結果になること
+  const boundaryCases = [
+    ['gapちょうど右', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(153, 100, 40, 12), true],
+    ['gapちょうど左', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(47, 100, 50, 12), true],
+    ['gapちょうど下', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(100, 114, 40, 12), true],
+    ['gapちょうど上', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(100, 86, 40, 12), true],
+    ['gap+0.5右は置ける', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(153.5, 100, 40, 12), false],
+    ['gap-0.5右は衝突', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(152.5, 100, 40, 12), true],
+    ['セル境界64開始', [{ x: 64, y: 0, w: 64, h: 12 }], candOf(131, 0, 40, 12), true],
+    ['セル境界64開始+0.5', [{ x: 64, y: 0, w: 64, h: 12 }], candOf(131.5, 0, 40, 12), false],
+    ['負座標セル境界', [{ x: -128, y: -64, w: 64, h: 12 }], candOf(-61, -64, 40, 12), true],
+    ['負座標セル境界+0.5', [{ x: -128, y: -64, w: 64, h: 12 }], candOf(-60.5, -64, 40, 12), false],
+    ['右端ちょうど64', [{ x: 14, y: 0, w: 50, h: 12 }], candOf(67, 0, 40, 12), true],
+    ['右端64直下ulp', [{ x: 0, y: 0, w: 64 - Number.EPSILON * 32, h: 12 }], candOf(67, 0, 40, 12), true],
+    ['exempt対象は置ける', [{ x: 100, y: 100, w: 50, h: 12, ownerTag: 'baseMarker:1' }],
+      candOf(100, 100, 40, 12, { ownerTag: { tag: 'baseLabel:1', exempt: ['baseMarker:1'] } }), false],
+    ['exempt外は衝突', [{ x: 100, y: 100, w: 50, h: 12, ownerTag: 'baseDetail:1' }],
+      candOf(100, 100, 40, 12, { ownerTag: { tag: 'baseLabel:1', exempt: ['baseMarker:1'] } }), true],
+    ['文字列タグ自免除', [{ x: 100, y: 100, w: 50, h: 12, ownerTag: 'a' }], candOf(100, 100, 40, 12, { ownerTag: 'a' }), false],
+    ['文字列タグ他は衝突', [{ x: 100, y: 100, w: 50, h: 12, ownerTag: 'b' }], candOf(100, 100, 40, 12, { ownerTag: 'a' }), true],
+    ['大矩形overflow遠端', [{ x: -500, y: 0, w: 2000, h: 12 }], candOf(1400, 0, 40, 12), true],
+    ['大矩形overflow gapちょうど', [{ x: -500, y: 0, w: 2000, h: 12 }], candOf(1503, 0, 40, 12), true],
+    ['大矩形overflow gap+0.5', [{ x: -500, y: 0, w: 2000, h: 12 }], candOf(1503.5, 0, 40, 12), false],
+    ['大矩形overflow縦遠端', [{ x: 0, y: -500, w: 50, h: 2000 }], candOf(0, 1400, 40, 12), true],
+    ['ちょうど6セル', [{ x: 0, y: 0, w: 320, h: 12 }], candOf(323, 0, 40, 12), true],
+    ['7セルはoverflow', [{ x: 0, y: 0, w: 384, h: 12 }], candOf(387, 0, 40, 12), true],
+    ['NaN矩形は衝突', [{ x: NaN, y: 0, w: 50, h: 12 }], candOf(5000, 0, 40, 12), true],
+    ['NaN矩形exemptは置ける', [{ x: NaN, y: 0, w: 50, h: 12, ownerTag: 'a' }],
+      candOf(5000, 0, 40, 12, { ownerTag: { tag: 'c', exempt: ['a', 'filler'] } }), false],
+    ['NaN幅・左に離れれば置ける', [{ x: 100, y: 0, w: NaN, h: 12 }], candOf(0, 0, 10, 12), false],
+    ['NaN幅・重なれば衝突', [{ x: 100, y: 0, w: NaN, h: 12 }], candOf(90, 0, 40, 12), true],
+    ['無限遠矩形は置ける', [{ x: Infinity, y: 0, w: 10, h: 12 }], candOf(0, 0, 40, 12), false],
+    ['負無限幅無限は衝突', [{ x: -Infinity, y: 0, w: Infinity, h: 12 }], candOf(0, 0, 40, 12), true],
+    ['NaN候補は衝突', [{ x: 0, y: 0, w: 50, h: 12 }], candOf(NaN, 0, 40, 12), true],
+    ['NaN候補・全exemptは置ける', [{ x: 0, y: 0, w: 50, h: 12, ownerTag: 'a' }],
+      candOf(NaN, 0, 40, 12, { ownerTag: { tag: 'c', exempt: ['a', 'filler'] } }), false],
+    ['NaN gapは衝突', [{ x: 0, y: 0, w: 50, h: 12 }], candOf(5000, 0, 40, 12, { gapX: NaN }), true],
+    ['負gap・離れれば置ける', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(151, 100, 40, 12, { gapX: -2 }), false],
+    ['負gap・重なれば衝突', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(140, 100, 40, 12, { gapX: -2 }), true],
+    ['零サイズ対象', [{ x: 100, y: 100, w: 0, h: 0 }], candOf(103, 102, 40, 12), true],
+    ['負幅対象を跨ぐ候補', [{ x: 150, y: 0, w: -100, h: 12 }], candOf(40, 0, 120, 12), true],
+    ['負幅候補', [{ x: 0, y: 0, w: 200, h: 12 }], candOf(100, 0, -50, 12), true],
+    ['gap0ちょうど接触', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(150, 100, 40, 12, { gapX: 0, gapY: 0 }), true],
+    ['gap0+0.5は置ける', [{ x: 100, y: 100, w: 50, h: 12 }], candOf(150.5, 100, 40, 12, { gapX: 0, gapY: 0 }), false]
+  ];
+  let boundaryMismatch = null;
+  for (const fillerCount of [0, 30, 31, 40]) {
+    for (const [name, targets, cand, blocked] of boundaryCases) {
+      const session = makeSession();
+      for (let i = 0; i < fillerCount; i++) session.push({ x: 10000 + i * 100, y: 10000, w: 10, h: 10, ownerTag: 'filler' });
+      for (const t of targets) session.push(t);
+      const placed = session.place(cand);
+      if (!boundaryMismatch && (session.mismatch || (placed === null) !== blocked)) {
+        boundaryMismatch = `${name} filler=${fillerCount} blocked=${placed === null} expected=${blocked} ${session.mismatch || ''}`;
+      }
+    }
+  }
+  check('ラベル索引: gap境界・セル境界・exempt・大矩形・NaNが閾値前後で線形と一致', !boundaryMismatch, boundaryMismatch || '');
+
+  // 直接push（索引構築後）と切り詰め後の再構築
+  const direct = makeSession();
+  for (let i = 0; i < 40; i++) direct.place(candOf(i * 100, 0, 50, 12));
+  direct.push({ x: 5000, y: 0, w: 50, h: 12 });
+  const directBlocked = direct.place(candOf(5010, 0, 40, 12)) === null;
+  direct.push({ x: NaN, y: 0, w: 50, h: 12, ownerTag: 'nanRect' });
+  const nanBlocked = direct.place(candOf(20000, 0, 40, 12)) === null;
+  const nanExemptPlaced = direct.place(candOf(20000, 0, 40, 12,
+    { ownerTag: { tag: 'c', exempt: ['nanRect'] } })) !== null;
+  const trunc = makeSession();
+  for (let i = 0; i < 50; i++) trunc.push({ x: i * 100, y: 0, w: 50, h: 12 });
+  trunc.place(candOf(20000, 5000, 40, 12)); // 索引を構築させる
+  trunc.truncate(35); // 32件以上だが登録済み件数を下回る → 再構築
+  const removedPlaced = trunc.place(candOf(4910, 0, 40, 12)) !== null;
+  const keptBlocked = trunc.place(candOf(3410, 0, 40, 12)) === null;
+  trunc.truncate(5); // 閾値未満へ切り詰め、配置で観測させてから直接pushで閾値を超え直す
+  trunc.place(candOf(20000, 5000, 40, 12));
+  for (let i = 0; i < 40; i++) trunc.push({ x: i * 100, y: 1000, w: 50, h: 12 });
+  const regrownBlocked = trunc.place(candOf(2010, 1000, 40, 12)) === null;
+  const stalePlaced = trunc.place(candOf(2010, 0, 40, 12)) !== null;
+  // 切り詰めを観測する前に再成長した場合（余白で弾かれる候補を挟んでも）・
+  // 登録済み末尾の差し替え・疎配列の穴（バグチェック2027-01-01）
+  const regrown = makeSession();
+  for (let i = 0; i < 50; i++) regrown.push({ x: i * 100, y: 0, w: 50, h: 12 });
+  regrown.place(candOf(20000, 5000, 40, 12)); // 索引を構築させる
+  regrown.truncate(35);
+  regrown.place(candOf(-20000, 0, 40, 12)); // 余白で弾かれ切り詰めを観測しない
+  for (let i = 0; i < 20; i++) regrown.push({ x: i * 100, y: 1000, w: 50, h: 12 });
+  const regrownStalePlaced = regrown.place(candOf(4910, 0, 40, 12)) !== null;
+  const regrownNewBlocked = regrown.place(candOf(1010, 1000, 40, 12)) === null;
+  const tailSwap = makeSession();
+  for (let i = 0; i < 40; i++) tailSwap.push({ x: i * 100, y: 0, w: 50, h: 12 });
+  tailSwap.place(candOf(20000, 5000, 40, 12));
+  tailSwap.truncate(39);
+  tailSwap.push({ x: 5000, y: 1000, w: 50, h: 12 });
+  const tailNewBlocked = tailSwap.place(candOf(5010, 1000, 40, 12)) === null;
+  const tailOldPlaced = tailSwap.place(candOf(3910, 0, 40, 12)) !== null;
+  const sparse = makeSession();
+  for (let i = 0; i < 40; i++) sparse.push({ x: i * 100, y: 0, w: 50, h: 12 });
+  delete sparse.actual[5];
+  delete sparse.ref[5];
+  const sparsePlaced = sparse.place(candOf(20000, 5000, 40, 12)) !== null;
+  const sparseKeptBlocked = sparse.place(candOf(610, 0, 40, 12)) === null;
+  check('ラベル索引: 直接push・NaN直接push・切り詰め再構築が線形と一致',
+    !direct.mismatch && !trunc.mismatch && directBlocked && nanBlocked && nanExemptPlaced
+    && removedPlaced && keptBlocked && regrownBlocked && stalePlaced
+    && !regrown.mismatch && regrownStalePlaced && regrownNewBlocked
+    && !tailSwap.mismatch && tailNewBlocked && tailOldPlaced
+    && !sparse.mismatch && sparsePlaced && sparseKeptBlocked,
+    direct.mismatch || trunc.mismatch || regrown.mismatch || tailSwap.mismatch || sparse.mismatch || '');
+
+  // 等価性ファズ: seed固定の操作列（配置・直接push・切り詰め・既存矩形へのgap境界候補）
+  const mulberry32 = (seed) => () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let fuzzMismatch = null, fuzzOps = 0;
+  for (const [seed, initial] of [[1, 0], [42, 28], [20260101, 31], [987654321, 60]]) {
+    const rng = mulberry32(seed);
+    const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+    const coord = () => (rng() < 0.45
+      ? pick([-192, -128, -64, 0, 64, 128, 192, 320, 640]) + pick([-8, -3, -0.5, 0, 0.5, 3, 8, 63.5])
+      : Math.floor(rng() * 4400) / 2 - 600);
+    const size = (arr) => pick(arr) + Math.floor(rng() * 20) / 2;
+    const randomRect = () => {
+      const e = { x: coord(), y: coord(), w: size([0, 1, 10, 40, 63, 64, 65, 120, 190, 320, 400, 900]),
+        h: size([0, 1, 11, 12, 13, 40, 64, 130, 400]), ownerTag: pick([null, 'a', 'b', 'baseMarker:1', 'baseLabel:1', undefined]) };
+      const roll = rng();
+      if (roll < 0.03) e.x = pick([NaN, Infinity, -Infinity]);
+      else if (roll < 0.05) e.w = pick([NaN, Infinity, -10]);
+      else if (roll < 0.06) e.h = pick([NaN, -5]);
+      return e;
+    };
+    const randomCand = () => {
+      const e = randomRect();
+      return { ...e, padX: pick([0, 2, 3]), topOff: pick([0, 8, 9, 10]),
+        gapX: pick([0, 0.5, 1, 2, 3, 10]), gapY: pick([0, 0.5, 1, 2, 3]),
+        ownerTag: pick([null, 'a', { tag: 'baseLabel:1', exempt: ['baseMarker:1'] }, { tag: 'c', exempt: ['a', 'b'] }]) };
+    };
+    const session = makeSession();
+    for (let i = 0; i < initial; i++) session.push(randomRect());
+    for (let op = 0; op < 700 && !session.mismatch; op++) {
+      const roll = rng();
+      if (roll < 0.33) {
+        session.push(randomRect());
+      } else if (roll < 0.35 && session.ref.length > 0) {
+        session.truncate(Math.floor(rng() * (session.ref.length + 1)));
+      } else if (roll < 0.45 && session.ref.length > 0) {
+        // 既存矩形へちょうどgap分だけ離した候補（境界包含の取りこぼし検出）
+        const e = pick(session.ref), gapX = pick([0, 1, 3]), gapY = pick([0, 2]);
+        if (Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.w) && Number.isFinite(e.h)) {
+          const side = Math.floor(rng() * 4), w = pick([10, 40, 80]), h = 12;
+          const at = [[e.x + e.w + gapX, e.y], [e.x - w - gapX, e.y], [e.x, e.y + e.h + gapY], [e.x, e.y - h - gapY]][side];
+          session.place(candOf(at[0] + pick([0, 0, 0.5, -0.5]), at[1], w, h, { gapX, gapY }));
+        } else session.place(randomCand());
+      } else {
+        session.place(randomCand());
+      }
+    }
+    fuzzOps += session.ops;
+    if (!fuzzMismatch && session.mismatch) fuzzMismatch = `seed=${seed} initial=${initial} ${session.mismatch}`;
+  }
+  check(`ラベル索引: 線形参照との等価性ファズ（seed固定4列・配置${fuzzOps}件）`, !fuzzMismatch, fuzzMismatch || '');
+} catch (e) { check('ラベル衝突判定の空間索引化回帰', false, e.stack); }
+
+
+// 拠点・地形・横画面の残り（2027-01-01）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const sr = globalThis.SolomonSeaRoute;
+  const seaNm = (a, b) => {
+    const A = byId.get(a), B = byId.get(b);
+    const pts = [[A.lat, A.lon], ...sr._auditComputeSeaWaypoints([A.lat, A.lon], [B.lat, B.lon]), [B.lat, B.lon]];
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const la1 = pts[i - 1][0] * Math.PI / 180, la2 = pts[i][0] * Math.PI / 180;
+      const dl = (pts[i][1] - pts[i - 1][1]) * Math.PI / 180;
+      const h = Math.sin((la2 - la1) / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dl / 2) ** 2;
+      d += 2 * 3440.065 * Math.asin(Math.sqrt(h));
+    }
+    return Math.round(d);
+  };
+  check('残り: シアトル―サンフランシスコ沿岸ゲートで実航路級（973→約800nm）',
+    seaNm('seattle', 'san_francisco') <= 850 && seaNm('portland', 'san_francisco') <= 680
+    && sr._auditGates.length === 498 && sr._auditGates.every((g) => !sr.isLand(g[0], g[1])),
+    `sea-sf=${seaNm('seattle', 'san_francisco')} por-sf=${seaNm('portland', 'san_francisco')} gates=${sr._auditGates.length}`);
+  // 軌間年代変化: 1935年1月は東清広軌・正太メートル軌、到達年月で標準軌へ
+  const hist = globalThis.SolomonHistorical;
+  const railRec = (state, id) => hist.ensureRailways(state)[id];
+  const dongqing = world.STRATEGIC_RAILWAYS.find((r) => r.gaugeEraChange && r.gaugeEraChange.from === 'broad');
+  const zhengtai = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'shijiazhuang|taiyuan');
+  const before = railRec(st, zhengtai.id);
+  const lrBefore = byId.get('shijiazhuang').landRoutes.find((r) => r.railwayId === zhengtai.id);
+  check('残り: 軌間年代変化の切替前（正太メートル軌・容量215（隘路0.6込み）、東清広軌）',
+    before.gauge === 'metre' && lrBefore.capacity === 215
+    && railRec(st, dongqing.id).gauge === 'broad',
+    `gauge=${before.gauge} cap=${lrBefore.capacity} dq=${railRec(st, dongqing.id).gauge}`);
+  st.eraYear = 1939; st.eraMonth = 2;
+  const after = railRec(st, zhengtai.id);
+  const lrAfter = byId.get('shijiazhuang').landRoutes.find((r) => r.railwayId === zhengtai.id);
+  check('残り: 軌間年代変化の切替後（1939年正太標準軌・容量297（隘路0.6込み）、東清も標準軌）',
+    after.gauge === 'standard' && lrAfter.capacity === 297
+    && railRec(st, dongqing.id).gauge === 'standard',
+    `gauge=${after.gauge} cap=${lrAfter.capacity} dq=${railRec(st, dongqing.id).gauge}`);
+  // 戦術マーカー占有: 交戦マーカー・航空機アイコンの事前登録配線
+  const solomonSrc = fs.readFileSync(path.join(root, 'map/solomon-map.js'), 'utf8');
+  check('残り: 戦術交戦マーカー・航空機アイコン占有が事前登録され自ラベル免除がある',
+    solomonSrc.includes("ownerTag: 'combatMarker'") && solomonSrc.includes('flightMarker:${fl.id}'));
+} catch (e) { check('拠点・地形・横画面の残り回帰', false, e.stack); }
 
 };
