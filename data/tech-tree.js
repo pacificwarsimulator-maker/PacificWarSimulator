@@ -128,6 +128,7 @@
       ['jp_ind_basic_4', '基礎工業力維持 IV（地下軍需工場網・疎開造船体制）', 1944, 275, 4, 0, ['jp_ind_basic_3'], [], { buildSpeedMul: 1.14, machineryMul: 1.17 }, '空襲下でも建艦・滑走路復旧・軍需生産を維持する地下疎開工業網'],
       ['jp_ind_civil_4', '民需工業力維持 IV（疎開・代替資源による生産維持）', 1944, 275, 4, 2, ['jp_ind_civil_2'], [], { industryProdMul: 1.18 }, '国内全土の資源回収と代替燃料・食糧増産体制による総力戦生産網'],
       ['jp_12cm_rocket_aa', '12cm噴進砲・三式焼霰弾対空網', 1944, 265, 4, 4, ['jp_radar_mark21'], [], { shipAaMul: 1.14, baseAaMul: 1.12, }, '艦隊防空火力および対地ロケット弾幕の濃密化'],
+      ['jp_sci_balloon_bomb', '風船爆弾（ふ号兵器）開発', 1944, 200, 4, 1, ['jp_sci_base_eng'], [], { balloonBomb: true }, '和紙の気球に焼夷弾と対人爆弾を吊り、偏西風に乗せて北米へ流す。茨城県大津から任意に放球でき、被害は小さくとも米側に迎撃の労力を強いる'],
       ['jp_sci_centimeter_radar', 'センチ波精密射撃電探・電探連動高射砲（if）', 1945, 300, 4, 5, ['jp_radar_mark21'], [], { shipAaMul: 1.20, baseAaMul: 1.17, surfaceRadarBonusNm: 20, airRadarBonusNm: 50 }, 'センチ波電探による夜間・悪天候精密射撃管制'],
 
       // Tier 5 (1947)
@@ -603,7 +604,7 @@
       surfaceRadarBonusNm: 0, airRadarBonusNm: 0, sigintBonus: 0, antiSigintBonus: 0,
       groundAttackMul: 1, groundDefenseMul: 1,
       airRangeMul: 1, airEvasionMul: 1, airSurvivabilityMul: 1, bombHitMul: 1, guidedMunitionMul: 1, clusterBombMul: 1,
-      nukeUnlocked: false, nukeSealed: false
+      nukeUnlocked: false, nukeSealed: false, balloonBomb: false
     };
     let torpKey = baseSide === 'JP' ? 'type91_mod1' : 'mk13_early';
 
@@ -622,6 +623,7 @@
       if (ef.researchSlotsBonus) tb.researchSlotsBonus += ef.researchSlotsBonus;
       if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && !atomicBombSealed()) tb.nukeUnlocked = true;
       if (ef.nukeUnlocked && NUKE_ALLOWED_SIDES.includes(side) && atomicBombSealed()) tb.nukeSealed = true;
+      if (ef.balloonBomb && side === 'JP') tb.balloonBomb = true;
       if (ef.torpedoKey) torpKey = ef.torpedoKey;
     });
 
@@ -946,6 +948,10 @@
         detail: '米潜水艦の魚雷命中時に発生していた48%の不発・早期爆発不具合を完全に解消',
         isUpgrade: true
       });
+    }
+    if (ef.balloonBomb) {
+      badges.push('[風船] 風船爆弾（ふ号兵器）');
+      lines.push({ cat: '特殊兵器', label: '風船爆弾の放球解禁', detail: '1944年11月以降、偏西風の強い11月〜4月に、陣営・外交画面から茨城県大津の放球を任意に発動できます。北米への被害は微小ですが、米側は迎撃に燃料と弾薬を使います', isUpgrade: true });
     }
     if (ef.nukeUnlocked) {
       badges.push(atomicBombSealed() ? '[核] 原子爆弾（封印中）' : '[核] 原子爆弾実戦配備');
@@ -1393,6 +1399,7 @@
     if (ef.surfaceRadarBonusNm || ef.airRadarBonusNm) score += 35;
     if (ef.recon) score += 30;
     if (ef.clusterBombMul) score += 28; // 撒布弾（1943年・対爆撃機編隊）
+    if (ef.balloonBomb) score += 18; // 風船爆弾（象徴的効果のため優先度は低め）
     if (ef.groundAttackMul || ef.groundDefenseMul) score += 34; // 陸軍基礎の飢餓解消
     if (ef.baseAaMul || ef.shipAaMul || ef.shipAaMulVt) score += 34; // 防空基礎
     if (ef.shipAswMul || ef.aswMul) score += 36; // 対潜基礎

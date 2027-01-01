@@ -672,6 +672,7 @@ if(c&&c.h===state.historical&&c.turn===(state.currentTurn||1)&&c.year===(state.e
 const h=c.h; let sane=Boolean(h.diplomacyMigrationDone&&h.manpowerModelV2&&h.requisitionAccountingV1&&h.requisitionAccountingV2&&Array.isArray(h.heldDecisions)&&h.decisionRetryAfter&&h.objectives);
 if(sane){const done=h.decisionsDone||{};const seen=new Set();
 for(const id of [...(h.pendingDecisions||[]),...(h.heldDecisions||[])]){if(!DECISIONS[id]||done[id]||seen.has(id)){sane=false;break;}seen.add(id);}}
+if(sane&&!balloonBombRecordSane(state,h.balloonBomb))sane=false;
 if(sane)for(const f of FACTIONS){
 const sh=h.shipping?.[f],mb=h.mobilization?.[f],rs=h.railStock?.[f];
 if(!sh||!mb||!rs||!Number.isFinite(sh.cargo)||!Number.isFinite(sh.tanker)||!Number.isFinite(rs.coal)
@@ -705,6 +706,10 @@ if (!h.diplomacyPairs[k]) { const initRel=(a==='JP'||b==='JP')?(global.SolomonSt
 if (!h.embargo) h.embargo={};
 ['US','UK','NL','AU','FR'].forEach((p)=>{ if(h.embargo[p]==null)h.embargo[p]=0;});
 if (!h.flags) h.flags={};
+// 風船爆弾（2027-01-01）: 放球記録。旧セーブは未放球として補完し、
+// 改竄値は整合する形へ丸める（間隔判定を壊さない。詳細は
+// normalizeBalloonBombRecord）。
+normalizeBalloonBombRecord(state);
 if (!Array.isArray(h.pendingDecisions)) h.pendingDecisions=[];
 // 判断の保留・再検討（旧セーブに無くても補完する）
 if (!Array.isArray(h.heldDecisions)) h.heldDecisions=[];
@@ -1167,6 +1172,215 @@ if(!r.ok){delete h.decisionsDone[id];h.decisionRetryAfter[id]=(state.currentTurn
 }
 return {ok:true};
 }
+
+// 風船爆弾（ふ号兵器、2027-01-01）。単一ユニット化せず、技術開発後に
+// 茨城県大津からイベントで放球する。史実は1944年11月〜1945年4月に
+// 約9,300個放球・北米到達は数百〜約1,000個・被害僅少。被害より
+// 米側の迎撃労力（航燃・弾薬消費）が大きい構造にし、米工業力から
+// 見れば微々たる規模に留める。日本側へは到達数・被害の真値を出さない。
+// 放球記録の正規化（監査2027-01-01）: 旧セーブ補完と改竄耐性。
+// - 未来の lastTurn は現在ターンへ寄せる（次回まで数万日と出て
+//   実質永久に放球できなくなるのを防ぐ）。
+// - 放球済み（launches>0）なのに lastTurn が無い・壊れている場合は
+//   現在ターン扱いにして間隔回避を許さない。未放球なら lastTurn=0。
+// - 累計は放球回数×1回分で一意に決まるため、食い違う値は回数から
+//   作り直す。未知フィールドは落とす。
+// ensureHistoricalSystems（前方）からも呼ばれるため関数宣言で置く。
+function normalizeBalloonBombRecord(state) {
+  const h = state.historical;
+  const curTurn = Math.max(1, Math.floor(Number(state.currentTurn)) || 1);
+  const raw = (h.balloonBomb && typeof h.balloonBomb === 'object'
+    && !Array.isArray(h.balloonBomb)) ? h.balloonBomb : {};
+  const intOf = (v) => (Number.isFinite(v) ? Math.floor(v)
+    : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))
+      ? Math.floor(Number(v)) : null));
+  // 記録があるのに型が壊れている場合は未放球扱いにせず、安全側
+  // （放球済み・間隔内）へ倒す。記録自体が無い旧セーブだけ未放球。
+  const invalid = (h.balloonBomb != null
+      && (typeof h.balloonBomb !== 'object' || Array.isArray(h.balloonBomb)))
+    || ['lastTurn', 'launches', 'totalLaunched']
+      .some((k) => k in raw && intOf(raw[k]) === null);
+  let launches = clamp(intOf(raw.launches) ?? 0, 0, 1000);
+  if (invalid && launches === 0) launches = 1;
+  let lastTurn = clamp(intOf(raw.lastTurn) ?? 0, 0, curTurn);
+  if (launches === 0) lastTurn = 0;
+  else if (lastTurn <= 0) lastTurn = curTurn;
+  h.balloonBomb = { lastTurn, launches,
+    totalLaunched: launches * BALLOON_BOMB.perLaunch };
+  return h.balloonBomb;
+}
+function balloonBombRecordSane(state, rec) {
+  const curTurn = Math.max(1, Math.floor(Number(state?.currentTurn)) || 1);
+  return Boolean(rec && typeof rec === 'object' && !Array.isArray(rec)
+    && Object.keys(rec).length === 3
+    && Number.isInteger(rec.lastTurn) && Number.isInteger(rec.launches)
+    && Number.isInteger(rec.totalLaunched)
+    && rec.launches >= 0 && rec.launches <= 1000
+    && rec.totalLaunched === rec.launches * BALLOON_BOMB.perLaunch
+    && (rec.launches === 0 ? rec.lastTurn === 0
+      : rec.lastTurn >= 1 && rec.lastTurn <= curTurn));
+}
+const BALLOON_BOMB = {
+  techKey: 'jp_sci_balloon_bomb',
+  startYear: 1944, startMonth: 11, // 史実の放球開始
+  intervalTurns: 10, // 約1か月に1回
+  perLaunch: 1500, // 史実は1944年11月〜1945年4月の6か月で約9,300個（月平均約1,550個）
+  arrivalRate: 0.08, // 北米到達率（数百〜1,000／9,300の中央付近）
+  interceptRate: 0.02, // 迎撃撃墜は史実で総計約20個（到達約1,000個の約2%）。高高度・高速で捕捉困難だった
+  jpCost: { ammo: 30, cement: 20 }, // 東京拠点から消費
+  // 迎撃コスト（西海岸拠点へ分散）。被害物資の数倍になるよう置く
+  interceptCost: { avgas: 240, ammo: 120 },
+  // 被害物資（到達して火災・施設被害を起こすごく一部の合計）
+  damageStock: { cement: 15, food: 12, ammo: 8 }, // 迎撃コスト合計の約1/10に留める
+  runwayDamage: 6, // 数回に一度、滑走路へ小損傷（wave%3で決定的）
+  targetBaseIds: ['seattle', 'portland', 'san_francisco', 'sacramento', 'los_angeles', 'san_diego', 'spokane', 'boise', 'reno', 'las_vegas', 'phoenix', 'salt_lake_city', 'bakersfield']
+};
+function balloonBombStatus(state) {
+  const h = ensureHistoricalSystems(state);
+  const turn = Math.max(1, Math.floor(Number(state?.currentTurn)) || 1);
+  const year = Math.floor(Number(state?.eraYear)) || 1935;
+  const month = clamp(Math.floor(Number(state?.eraMonth)) || 1, 1, 12);
+  const rec = h?.balloonBomb || { lastTurn: 0, launches: 0, totalLaunched: 0 };
+  const tokyo = (state?.bases || []).find((b) => b.id === 'tokyo');
+  const targets = BALLOON_BOMB.targetBaseIds
+    .map((id) => (state?.bases || []).find((b) => b.id === id))
+    .filter((b) => b && b.owner === 'US');
+  // 技術は解禁記録（unlockedTechs）を正本とし、前提技術まで揃って
+  // 初めて認める。派生値 techBonuses だけの改竄では解禁しない
+  // （読込時の ensureFactionProgression でも同じ是正がかかる）。
+  const unlocked = state?.factions?.JP?.unlockedTechs || [];
+  const techNode = (global.SolomonTechTree?.TECH_TREE_DEFS?.JP || [])
+    .find((n) => n.key === BALLOON_BOMB.techKey);
+  const checks = {
+    tech: unlocked.includes(BALLOON_BOMB.techKey)
+      && (techNode?.prereq || []).every((pk) => unlocked.includes(pk)),
+    // 史実の放球期は1944年11月〜1945年4月。偏西風（ジェット気流）が
+    // 強い11月〜4月だけ放球でき、夏季は不可（翌冬に再開可）。
+    era: (year > BALLOON_BOMB.startYear
+      || (year === BALLOON_BOMB.startYear && month >= BALLOON_BOMB.startMonth))
+      && (month >= 11 || month <= 4),
+    war: isWarPair('JP', 'US', state),
+    tokyo: Boolean(tokyo && tokyo.owner === 'JP'),
+    targets: targets.length > 0,
+    interval: rec.lastTurn <= 0 || turn - rec.lastTurn >= BALLOON_BOMB.intervalTurns,
+    stock: Boolean(tokyo && Number.isFinite(tokyo.ammo)
+      && tokyo.ammo >= BALLOON_BOMB.jpCost.ammo
+      && Number.isFinite(tokyo.cement)
+      && tokyo.cement >= BALLOON_BOMB.jpCost.cement)
+  };
+  const reason = !checks.tech ? '風船爆弾の開発が完了していません。'
+    : !checks.era ? '放球は1944年11月以降、偏西風の強い11月〜4月だけです。'
+    : !checks.war ? '日米が交戦していないため放球できません。'
+    : !checks.tokyo ? '関東（東京）が日本保持でないため、茨城県大津から放球できません。'
+    : !checks.targets ? '北米西海岸に米国の拠点が残っていないため放球の意味がありません。'
+    : !checks.interval ? `次の放球まで約${(BALLOON_BOMB.intervalTurns - (turn - rec.lastTurn)) * 3}日かかります（気球の製造と天候待ち）。`
+    : !checks.stock ? `東京の備蓄が不足しています（弾薬${BALLOON_BOMB.jpCost.ammo}・セメント${BALLOON_BOMB.jpCost.cement}が必要）。`
+    : '';
+  return { ok: !reason, reason, checks, launches: rec.launches,
+    totalLaunched: rec.totalLaunched, perLaunch: BALLOON_BOMB.perLaunch,
+    cost: { ...BALLOON_BOMB.jpCost },
+    nextInTurns: checks.interval ? 0
+      : Math.max(0, BALLOON_BOMB.intervalTurns - (turn - rec.lastTurn)) };
+}
+function launchBalloonBombs(state, logs = []) {
+  if (!Array.isArray(logs)) logs = [];
+  const status = balloonBombStatus(state);
+  if (!status.ok) return { ok: false, reason: status.reason };
+  const h = ensureHistoricalSystems(state);
+  const turn = Math.max(1, Math.floor(Number(state.currentTurn)) || 1);
+  const tokyo = (state.bases || []).find((b) => b.id === 'tokyo');
+  const launched = BALLOON_BOMB.perLaunch;
+  // 到達・迎撃・被害は決定的に計算する（乱数で真値が揺れないよう、
+  // 放球回数で小さく振る）。迎撃で一部が撃墜され被害は減るが、
+  // 出撃コストは到達見込みに対してかかる。
+  const wave = h.balloonBomb.launches;
+  // 間隔の記録を消費より先に確定する。途中で例外が起きても
+  // 同じ放球を二重に発動・消費できないようにするため。
+  h.balloonBomb.lastTurn = turn;
+  h.balloonBomb.launches += 1;
+  h.balloonBomb.totalLaunched += launched;
+  tokyo.ammo = Math.max(0, tokyo.ammo - BALLOON_BOMB.jpCost.ammo);
+  tokyo.cement = Math.max(0, tokyo.cement - BALLOON_BOMB.jpCost.cement);
+  const arrivalMul = [0.92, 1.0, 1.08, 0.97][wave % 4];
+  const arrived = Math.round(launched * BALLOON_BOMB.arrivalRate * arrivalMul);
+  const targets = BALLOON_BOMB.targetBaseIds
+    .map((id) => (state.bases || []).find((b) => b.id === id))
+    .filter((b) => b && b.owner === 'US');
+  const drain = (base, key, amount) => {
+    const cur = Number.isFinite(base[key]) ? Math.max(0, base[key]) : 0;
+    const take = Math.min(cur, Math.max(0, amount));
+    base[key] = cur - take;
+    return take;
+  };
+  // 残り拠点数で割って配る。備蓄の無い拠点の負担は残りの拠点へ
+  // 回るため、一部拠点が枯れていても迎撃・被害の総量は崩れない
+  // （監査2027-01-01: 先頭拠点が枯れると総量が1割以下になっていた）。
+  const spread = (total, key) => {
+    let left = Math.max(0, Math.round(total)), spent = 0;
+    targets.forEach((b, i) => {
+      if (left <= 0) return;
+      const share = Math.ceil(left / (targets.length - i));
+      const take = drain(b, key, share);
+      spent += take; left -= take;
+    });
+    return spent;
+  };
+  // 迎撃コストは到達見込みに比例（最低でも哨戒出撃分がかかる）。
+  // 撃墜は実際に消費できた分に比例させる（備蓄ゼロで出撃できない
+  // のに撃墜だけ成立する形にしない）。
+  const effortMul = Math.max(0.6, arrived / (launched * BALLOON_BOMB.arrivalRate));
+  const plannedAvgas = Math.round(BALLOON_BOMB.interceptCost.avgas * effortMul);
+  const plannedAmmo = Math.round(BALLOON_BOMB.interceptCost.ammo * effortMul);
+  const interceptAvgas = spread(plannedAvgas, 'avgas');
+  const interceptAmmo = spread(plannedAmmo, 'ammo');
+  targets.forEach((b) => global.SolomonLogistics?.syncBaseFuelTotal?.(b));
+  const sortieRate = Math.min(
+    plannedAvgas > 0 ? interceptAvgas / plannedAvgas : 1,
+    plannedAmmo > 0 ? interceptAmmo / plannedAmmo : 1);
+  const intercepted = Math.round(arrived * BALLOON_BOMB.interceptRate * sortieRate);
+  const effective = Math.max(0, arrived - intercepted);
+  // 被害は撃墜を免れた分に比例する微小な物資損耗
+  const dmgMul = effective / Math.max(1, launched * BALLOON_BOMB.arrivalRate);
+  const damage = {};
+  Object.entries(BALLOON_BOMB.damageStock).forEach(([key, base]) => {
+    damage[key] = spread(Math.round(base * dmgMul), key);
+  });
+  let runwayHit = null;
+  if (wave % 3 === 2) { // 数回に一度、滑走路へ小損傷（山火事・送電線級の撹乱）
+    const airfields = targets.filter((b) => b.airType === 'airfield' && (b.airbaseLv || 0) > 0);
+    const cand = airfields.length ? airfields[Math.floor(wave / 3) % airfields.length] : null;
+    if (cand) {
+      const curDamage = Number.isFinite(cand.runwayDamage)
+        ? Math.max(0, cand.runwayDamage) : 0;
+      cand.runwayDamage = Math.min(100, curDamage + BALLOON_BOMB.runwayDamage);
+      runwayHit = cand;
+    }
+  }
+  // 日本側は戦果を知り得ない（米側の情報統制）。放球と推定だけを出す。
+  pushScoped(logs, state, { scope: 'internal', owner: 'JP', key: `balloonBomb:${turn}`,
+    text: `【風船爆弾】茨城県大津から風船爆弾約${launched.toLocaleString()}個を放球しました。偏西風に乗って北米方面へ流れた模様ですが、到達数や被害は確認できていません。`,
+    overviewText: '日本が風船爆弾を放球した模様です（到達・被害は不明）。' });
+  const damageTotal = damage.cement + damage.food + damage.ammo;
+  const usEffortText = (interceptAvgas + interceptAmmo > 0)
+    ? `戦闘機の哨戒・迎撃で航燃${interceptAvgas}・弾薬${interceptAmmo}を消費しました。到達約${arrived}個のうち約${intercepted}個を撃墜しました`
+    : `西海岸拠点の備蓄不足で十分な迎撃出撃ができませんでした。到達は約${arrived}個とみられます`;
+  const usDamageText = (damageTotal > 0 || runwayHit)
+    ? `落下した気球の回収・火災警戒でも物資を消耗しています（物資損耗 セメント${damage.cement}・糧食${damage.food}・弾薬${damage.ammo}${runwayHit ? `、${runwayHit.short || runwayHit.name}の滑走路に小損傷` : ''}）`
+    : '目立った被害は確認されていません';
+  pushScoped(logs, state, { scope: 'internal', owner: 'US', key: `balloonBombUs:${turn}`,
+    text: `【風船爆弾】北米西海岸へ風船爆弾が飛来し、${usEffortText}が、${usDamageText}。報道統制のため日本側へは伝わっていません。`,
+    overviewText: '米国本土へ風船爆弾が飛来し、迎撃と被害対応に追われている模様です（詳細不明）。' });
+  return { ok: true, launched, arrived, intercepted, effective,
+    interceptAvgas, interceptAmmo, damage,
+    runwayHitBaseId: runwayHit?.id || null };
+}
+// AI日本側の自動放球（プレイヤーが日本側のときは任意発動に委ねる）
+function processBalloonBombAi(state, logs) {
+  if ((state?.playerSide || 'JP') === 'JP') return;
+  if (!balloonBombStatus(state).ok) return;
+  launchBalloonBombs(state, logs);
+}
+
 function processTimeline(state,date,logs) {
 const h=ensureHistoricalSystems(state), y=date.year,m=date.month; if(!h.timelineDone)h.timelineDone={}; const once=(id,fn)=>{if(!h.timelineDone[id]){h.timelineDone[id]=true;fn();}};
 const at=(yy,mm)=>y>yy||(y===yy&&m>=mm);
@@ -4527,6 +4741,7 @@ processMedicalReturns(state,h,logs);
 processAiSupportFormation(state);
 processAiRegularFormation(state);
 processObjectives(state,date,logs);
+processBalloonBombAi(state,logs);
 return h;
 }
 function summary(state,side) {
@@ -4553,6 +4768,9 @@ shippingMultiplier,
 assignUnitTemplate,
 applyDecision,
 holdDecision,
+balloonBombStatus,
+launchBalloonBombs,
+BALLOON_BOMB,
 reopenDecision,
 decisionStatus,
 decisionRetryTurns,

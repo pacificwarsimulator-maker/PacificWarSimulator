@@ -1671,11 +1671,11 @@ try {
     const groundAll = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
     const added = [...Object.entries(ships.SHIP_CLASSES), ...Object.entries(air), ...Object.entries(groundAll)]
       .filter(([, x]) => x.build?.dev?.[0] >= 146);
-    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が437/414/390（後継拡充6件追加後。真珠湾不足カタログ4件・タイ専用ホークII追加後。インド・海峡植民地沿岸徴用船追加・長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
+    check('日米兵器精査で艦艇120・航空機150・陸上130件を追加し英蘭仏・豪州英印タイ追加後の総数が437/414/391（後継拡充6件追加後。真珠湾不足カタログ4件・タイ専用ホークII追加後。インド・海峡植民地沿岸徴用船追加・長鯨統合・大和型3時期化・扶桑型対空強化・国別徴用輸送船13件・英国輸送船2件・河川艦艇12艦級・特設砲艦分割とソ連哨戒艦・香取型対潜掃討艦・改装第2段階6艦級追加後）',
       added.length === 395
       && Object.keys(ships.SHIP_CLASSES).length === 437
       && Object.keys(air).length === 414
-      && Object.keys(groundAll).length === 390,
+      && Object.keys(groundAll).length === 391,
       `added=${added.length}`);
     // 各国共通枠トラック削除（2026-12-23）: 国別トラックと旧セーブ付け替え
     {
