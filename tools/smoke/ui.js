@@ -1792,8 +1792,8 @@ module.exports = async (ctx) => {
         const wikiAll = wiki.ENTRIES.map((e) => `${e.title} ${e.keywords || ''} ${e.body.join('')}`).join('\n');
         const fairHtml = selectStrat('base', 'fairbanks');
         const anchHtml = selectStrat('base', 'anchorage');
-        check('米本土追加UI: wikiは382拠点・ALSIB保持条件・マガダン/ヤクーツク拠点化を明記し旧文面が残らない',
-          wikiAll.includes('382拠点') && !wikiAll.includes('375拠点')
+        check('米本土追加UI: wikiは392拠点・ALSIB保持条件・マガダン/ヤクーツク拠点化を明記し旧文面が残らない',
+          wikiAll.includes('392拠点') && !wikiAll.includes('382拠点')
           && wikiAll.includes('空輸は引渡し地点とノームを米国が、ヤクーツクと終点のクラスノヤルスクをソ連が保持している間だけ続きます')
           && wikiAll.includes('マガダン（ダリストロイ金鉱）とヤクーツク（ALSIB空路の司令部）は拠点として置かれ')
           && !wikiAll.includes('地図北限の外')
