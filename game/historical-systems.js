@@ -1233,7 +1233,7 @@ const BALLOON_BOMB = {
   // 被害物資（到達して火災・施設被害を起こすごく一部の合計）
   damageStock: { cement: 15, food: 12, ammo: 8 }, // 迎撃コスト合計の約1/10に留める
   runwayDamage: 6, // 数回に一度、滑走路へ小損傷（wave%3で決定的）
-  targetBaseIds: ['seattle', 'portland', 'san_francisco', 'sacramento', 'los_angeles', 'san_diego', 'spokane', 'boise', 'reno', 'las_vegas', 'phoenix', 'salt_lake_city', 'bakersfield']
+  targetBaseIds: ['seattle', 'portland', 'san_francisco', 'sacramento', 'los_angeles', 'san_diego', 'spokane', 'boise', 'reno', 'las_vegas', 'phoenix', 'salt_lake_city', 'bakersfield', 'denver', 'el_paso'] // 風船爆弾は内陸深くまで到達した（テキサス・ミシガン等）ため内陸拠点も迎撃・被害対象（2027-01-01）
 };
 function balloonBombStatus(state) {
   const h = ensureHistoricalSystems(state);
@@ -1368,7 +1368,7 @@ function launchBalloonBombs(state, logs = []) {
     ? `落下した気球の回収・火災警戒でも物資を消耗しています（物資損耗 セメント${damage.cement}・糧食${damage.food}・弾薬${damage.ammo}${runwayHit ? `、${runwayHit.short || runwayHit.name}の滑走路に小損傷` : ''}）`
     : '目立った被害は確認されていません';
   pushScoped(logs, state, { scope: 'internal', owner: 'US', key: `balloonBombUs:${turn}`,
-    text: `【風船爆弾】北米西海岸へ風船爆弾が飛来し、${usEffortText}が、${usDamageText}。報道統制のため日本側へは伝わっていません。`,
+    text: `【風船爆弾】米国本土へ風船爆弾が飛来し、${usEffortText}が、${usDamageText}。報道統制のため日本側へは伝わっていません。`,
     overviewText: '米国本土へ風船爆弾が飛来し、迎撃と被害対応に追われている模様です（詳細不明）。' });
   return { ok: true, launched, arrived, intercepted, effective,
     interceptAvgas, interceptAmmo, damage,
@@ -2474,10 +2474,14 @@ return bal.transitNeutral;};
 const idxOf=new Map(uniq.map((b,i)=>[b.id,i]));
 const distArr=new Float64Array(uniq.length);
 dist.forEach((v,id)=>{distArr[idxOf.get(id)]=v;});
-const heap=[];dist.forEach((v,id)=>heap.push([v,idxOf.get(id)]));
+const heap=[];
 const heapPush=(item)=>{heap.push(item);let i=heap.length-1;
 while(i>0){const par=(i-1)>>1;if(heap[par][0]>=heap[i][0])break;
 [heap[par],heap[i]]=[heap[i],heap[par]];i=par;}};
+// 初期種も heapPush で入れる（素の push ではヒープ性が無く、種の並び次第で
+// 最大通過率でない経路で settled して到達率が過小になる。デンバー・エルパソ
+// 追加2027-01-01で種が増え、アンカレッジ到達率が0.87へ落ちて顕在化）
+dist.forEach((v,id)=>heapPush([v,idxOf.get(id)]));
 const heapPop=()=>{const top=heap[0],last=heap.pop();
 if(heap.length){heap[0]=last;let i=0;for(;;){let l=i*2+1,r=l+1,m=i;
 if(l<heap.length&&heap[l][0]>heap[m][0])m=l;
@@ -3330,6 +3334,7 @@ xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzh
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0,novosibirsk:1.0,omsk:1.0,kemerovo:1.0,magadan:0.8,yakutsk:0.8,anadyr:0.6,nome:0.6, // 後方・辺境拠点（拠点追加第1段階2027-01-01）
 barnaul:1.0,karaganda:1.0,alma_ata:1.0,tashkent:1.0,tahiti:0.8,kalgoorlie:0.8,geraldton:0.9,patna:1.0,christmas_island:0.6,kabul:1.0, // 拠点追加第2段階
+denver:0.95,el_paso:1.0, // デンバー・エルパソ追加2027-01-01（内陸後方・国境駐屯地）
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
