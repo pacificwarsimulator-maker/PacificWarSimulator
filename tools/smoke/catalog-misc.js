@@ -92,7 +92,7 @@ module.exports = async function run(ctx) {
     }).map((b) => b.id);
     const miss441 = missingAt(441, 359);
     const miss392 = missingAt(392, 319);
-    check('横画面: 実地図幅441x359・392x319で全392拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
+    check('横画面: 実地図幅441x359・392x319で全394拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
       miss441.length === 0 && miss392.length === 0, `441=${miss441.join(',')} 392=${miss392.join(',')}`);
     // 初期表示（ホーム）でも主要拠点ラベルが残る
     texts.length = 0;

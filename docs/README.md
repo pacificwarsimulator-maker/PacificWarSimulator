@@ -572,3 +572,7 @@
 - [balloon-bomb-2027-01-01.md](balloon-bomb-2027-01-01.md)
 - [balloon-bomb-audit-2027-01-01.md](balloon-bomb-audit-2027-01-01.md)
 - [push-balloon-bomb-2027-01-01.md](push-balloon-bomb-2027-01-01.md)
+- [us-mainland-base-addition-verification-2027-01-01.md](us-mainland-base-addition-verification-2027-01-01.md)
+- [us-denver-elpaso-addition-2027-01-01.md](us-denver-elpaso-addition-2027-01-01.md)
+- [us-denver-elpaso-audit-2027-01-01.md](us-denver-elpaso-audit-2027-01-01.md)
+- [push-us-denver-elpaso-2027-01-01.md](push-us-denver-elpaso-2027-01-01.md)

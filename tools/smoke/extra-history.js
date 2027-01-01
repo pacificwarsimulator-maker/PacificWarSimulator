@@ -2055,7 +2055,7 @@ try {
       h.ensureHistoricalSystems(stP);
       const a1 = h.seaSupplyArrival(stP, 'JP');
       const a2 = h.seaSupplyArrival(stP, 'JP');
-      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 392) return false;
+      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 394) return false;
       // 拠点数が同じままIDが置換されても古い平時結果を返さない（監査2026-12-29）
       const guamP = stP.bases.find((b) => b.id === 'guam');
       guamP.id = 'guam_renamed';

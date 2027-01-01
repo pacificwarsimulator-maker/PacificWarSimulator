@@ -922,7 +922,9 @@
     sovetskaya_gavan: 'mountain', posyet: 'mountain', iman: 'river', borzya: 'plain',
     alexandrovsk_sakhalinsky: 'mountain', birobidzhan: 'plain',
     // 拠点追加第2段階
-    barnaul: 'river', karaganda: 'plain', alma_ata: 'mountain', tashkent: 'plain', tahiti: 'island', kalgoorlie: 'plain', geraldton: 'plain', patna: 'river', christmas_island: 'island', kabul: 'mountain'
+    barnaul: 'river', karaganda: 'plain', alma_ata: 'mountain', tashkent: 'plain', tahiti: 'island', kalgoorlie: 'plain', geraldton: 'plain', patna: 'river', christmas_island: 'island', kabul: 'mountain',
+    // デンバー・エルパソ追加2027-01-01（デンバーは山麓の平原、エルパソは砂漠の平原）
+    denver: 'plain', el_paso: 'plain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];
