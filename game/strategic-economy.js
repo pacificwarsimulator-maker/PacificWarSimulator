@@ -54,7 +54,13 @@
     const rate = global.SolomonStrategicWorld?.PRIMARY_PRODUCTION_RATES?.[resourceKey];
     if (rate?.perFacilityLv) {
       const total = Object.entries(rate.perFacilityLv).reduce((a, [fk, w]) => a + (ind[fk] || 0) * w, 0);
-      const eff = Object.entries(rate.perFacilityLv).reduce((a, [fk, w]) => a + effectiveIndustryLv(base, fk) * w, 0);
+      // 工業・資源の個性: 軍需・民需工場の集積は屑鉄回収・工作機械産出の
+      // 施設別重みへ1回だけ掛ける（航空機・造船集積の表し方。第5段階）。
+      // 製鉄所の重みには掛けない（製鉄産出側で既に効いており二重計上になる）。
+      const traitOut = getLogi().getBaseIndustryTrait?.(base)?.outputMul || {};
+      const eff = Object.entries(rate.perFacilityLv).reduce(
+        (a, [fk, w]) => a + effectiveIndustryLv(base, fk) * w
+          * ((fk === 'militaryFactory' || fk === 'civilianFactory') ? (traitOut[fk] || 1) : 1), 0);
       return total > 0 ? prod * eff / total : prod;
     }
     if (rate?.facilityKey) {
@@ -62,6 +68,15 @@
       // 工業・資源の個性: 対象施設の産出倍率を1回だけ掛ける（施設連動）
       const traitMul = getLogi().getBaseIndustryTrait?.(base)?.outputMul?.[rate.facilityKey] || 1;
       return lv > 0 ? prod * effectiveIndustryLv(base, rate.facilityKey) / lv * traitMul : prod;
+    }
+    // 食料産地の個性（第7段階）: 糧食の一次産出に1回だけ掛ける。
+    // 工業系の産出倍率は糧食に掛からないため重ならず、貿易の産出推定も
+    // この正本を読むため自動で追随する。
+    if (resourceKey === 'food') {
+      // 漁業／火山性土壌の個性（第9段階）も同じ正本へ1回だけ掛ける
+      // （食料産地系と対象は重ならない）。
+      return prod * (getLogi().getBaseProvisionTrait?.(base)?.foodProdMul || 1)
+        * (getLogi().getBaseCivicTrait?.(base)?.foodProdMul || 1);
     }
     return prod;
   }
@@ -171,9 +186,20 @@
     const cityUse = Math.round(Math.max(0, Number.isFinite(base?.population) ? base.population : 0) * 0.15);
     // 港湾・補給の個性: 現地調達の弱い港は糧食維持が重く、米の産地は軽い
     // （収支表示・実処理・貿易の国内需要推定はこの単一正本を読む）
-    const supplyUseMul = getLogi().getBasePortTrait?.(base)?.supplyUseMul || 1;
+    // 交通結節・軌間系の個性（第2段階）: 倉庫集積の厚さ／結節都市の消費
+    // 食料・医療の個性（第7段階）: 病院・首都の糧食消費。港湾系・交通系
+    // との合成に上限1.10を置き、大連・青島のような重なりでも膨らませない。
+    // 歴史・象徴の個性（第8段階）: 首都・行政都市の消費（合成上限は共通）
+    const supplyUseMul = Math.min(1.10, (getLogi().getBasePortTrait?.(base)?.supplyUseMul || 1)
+      * (getLogi().getBaseTransportTrait?.(base)?.supplyUseMul || 1)
+      * (getLogi().getBaseProvisionTrait?.(base)?.supplyUseMul || 1)
+      * (getLogi().getBaseHistoryTrait?.(base)?.supplyUseMul || 1)
+      * (getLogi().getBaseCivicTrait?.(base)?.supplyUseMul || 1));
     // 気候の個性: 乾燥地は真水維持が重く、多雨地は軽い（月は天候側の現在月）
-    const waterUseMul = getLogi().getBaseClimateTrait?.(base)?.waterUseMul || 1;
+    // 食料産地の個性: 灌漑の真水需要（気候系と対象は重ならない）
+    const waterUseMul = (getLogi().getBaseClimateTrait?.(base)?.waterUseMul || 1)
+      * (getLogi().getBaseProvisionTrait?.(base)?.waterUseMul || 1)
+      * (getLogi().getBaseCivicTrait?.(base)?.waterUseMul || 1);
     return {
       food: Math.round((Math.round(manpower / 500) + cityUse) * supplyUseMul), water: Math.round((Math.round(manpower / 500) + cityUse) * waterUseMul),
       ammo: Math.round(manpower / 2000 + aircraft * 0.4), avgas: Math.round(aircraft * 0.8)
@@ -630,7 +656,15 @@
       // 維持消費の糧食不足は組織率低下として表れる（消費自体はシミュレーション側）
       // 気候の個性: マラリア地帯は組織回復が鈍り、乾燥地は速い。
       // 糧食不足時の低下には掛けない（疾病と飢餓を二重に数えない）。
-      const orgRecoveryMul = getLogi().getBaseClimateTrait?.(b, strategicState.eraMonth)?.orgRecoveryMul || 1;
+      // 医療保養の個性（第7段階）: 療養・病院による回復。気候系との
+      // 合成に上限1.20を置く（対象は重ねていないが将来の重なりでも抑える）。
+      // 歴史・象徴の個性（第8段階）: 首都の行政・補充集積による再編成
+      // （気候・医療との合成上限1.20は共通。対象は重ねていない）
+      const orgRecoveryMul = Math.min(1.20,
+        (getLogi().getBaseClimateTrait?.(b, strategicState.eraMonth)?.orgRecoveryMul || 1)
+        * (getLogi().getBaseProvisionTrait?.(b)?.orgRecoveryMul || 1)
+        * (getLogi().getBaseHistoryTrait?.(b)?.orgRecoveryMul || 1)
+        * (getLogi().getBaseCivicTrait?.(b)?.orgRecoveryMul || 1));
       (b.groundUnits || []).forEach((u) => {
         u.orgPct = Math.max(30, Math.min(100, (u.orgPct ?? 100) + (sim.starved ? -3 : orgRecoveryMul)));
       });
@@ -2620,7 +2654,10 @@
     const traitBuildMul = (indTraitQ?.facilityKeys?.includes(facilityKey) ? (indTraitQ.buildDaysMul || 1) : 1)
       // 気候の個性: 冬季のシベリアは工事が遅く、夏季の長い昼と乾燥地は速い
       // （見積もり時点の月で固定し、着工後の季節変化で工期は伸縮しない）
-      * (getLogi().getBaseClimateTrait?.(base, strategicState.eraMonth)?.buildDaysMul || 1);
+      * (getLogi().getBaseClimateTrait?.(base, strategicState.eraMonth)?.buildDaysMul || 1)
+      // 火山の個性（第9段階）: 火山灰・地盤への備えで施設工事が重い
+      // （気候系と対象は重ならない）。
+      * (getLogi().getBaseCivicTrait?.(base)?.buildDaysMul || 1);
     const days = Math.max(24, Math.round(
       (isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) * traitBuildMul / (Math.sqrt(prodMul) * civSpeedBonus * getMachineToolFactor(base) * civilianAllocMul * occupationWorkRate(base))
     ));

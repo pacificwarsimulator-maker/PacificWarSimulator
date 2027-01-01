@@ -535,7 +535,12 @@
                   (industrialWantOf(src, rule) || producerOf(src, rule)) ? rule.targetStock * 2 : rule.targetStock));
           }
         }
-        const desired = Math.min(rule.batch, Math.floor((src[k] || 0) * 0.45), Math.max(0, (src[k] || 0) - reserve),
+        // 交通結節・軌間系の個性（第2段階）: 結節点の仕分け／積替えの
+        // 滞留を希望量へ小さく反映する（路線容量の上限は従来どおり）。
+        const transportMul = 1
+          + ((logi.getBaseTransportTrait?.(src)?.landThroughputMul || 1) - 1) / 2
+          + ((logi.getBaseTransportTrait?.(dst)?.landThroughputMul || 1) - 1) / 2;
+        const desired = Math.min(Math.round(rule.batch * transportMul), Math.floor((src[k] || 0) * 0.45), Math.max(0, (src[k] || 0) - reserve),
           diffCap, repairCap, Math.max(0, maxDst - (dst[k] || 0)));
         const capacityLeft = remainingOf(rw, src.owner);
         const send = Math.min(desired, capacityLeft);
@@ -630,7 +635,12 @@
     const allRail = edges.every((e) => e.isRail), hasRail = edges.some((e) => e.isRail);
     const allFast = edges.every((e) => e.isRail || e.isWater), hasFast = edges.some((e) => e.isRail || e.isWater);
     const effDistPerTurn = allFast ? 900 : hasFast ? 550 : 240;
-    const transitTurns = Math.max(1, Math.ceil(totalNm / effDistPerTurn));
+    // 交通結節・軌間系の個性（第2段階）: 経路上の積替え・結節の平均偏差で
+    // 所要ターンを小さく調整する（容量上限は路線容量のまま）。
+    const nodeHoursMul = nodeIds.reduce((acc, id) => acc
+      + ((logi.getBaseTransportTrait?.(baseMap.get(id))?.marchHoursMul || 1) - 1), 0)
+      / Math.max(1, nodeIds.length) + 1;
+    const transitTurns = Math.max(1, Math.ceil(totalNm * nodeHoursMul / effDistPerTurn));
     const bottleneck = edges.reduce((m,e)=>Math.min(m,global.SolomonHistorical?.effectiveRailCapacity?.(strategicState,e,ownerSide)??99999),99999);
     const batchCapacity = Math.max(0,Math.min(allFast ? 600 : hasFast ? 380 : 220,bottleneck));
 

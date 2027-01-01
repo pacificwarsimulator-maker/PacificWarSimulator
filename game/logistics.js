@@ -1614,7 +1614,43 @@
     naha: { label: '石灰岩の稜線', defenderMul: 1.00, defenderPerFortLv: 0.021, shellingMul: 1.00, shellingPerFortLv: -0.021, runwayRepairMul: 0.90, fortifyCostMul: 1.20, coastalMul: 1.00,
       text: '南部の石灰岩稜線と洞窟は、要塞化が進むほど縦深陣地として効いてきます。那覇拠点は沖縄本島を代表します。掘削と資材の集積には時間と費用がかかります。' },
     chichijima: { label: '急峻な火山島', defenderMul: 1.02, defenderPerFortLv: 0.008, shellingMul: 0.97, shellingPerFortLv: -0.006, runwayRepairMul: 0.85, fortifyCostMul: 1.25, coastalMul: 1.06,
-      text: '二見港を囲む急峻な地形は防御に適し、要塞化すれば地下陣地も掘れます。平地と水が限られ、建設と復旧は進みにくい島です。' }
+      text: '二見港を囲む急峻な地形は防御に適し、要塞化すれば地下陣地も掘れます。平地と水が限られ、建設と復旧は進みにくい島です。' },
+    // 第6段階（2027-01-02）: 地形系の拡張16拠点。気候系で使用済みの
+    // クェゼリン・幌筵・択捉島・インパールは重ねない。洞窟・窑洞・
+    // コンクリート陣地は要塞Lv連動とし、自然地形分は小さく置く
+    // （地形系監査の扱い）。大都市型（京浜・大阪・中京）は入れない。
+    eniwetok: { label: '狭い環礁', defenderMul: 1.00, defenderPerFortLv: 0.008, shellingMul: 1.10, runwayRepairMul: 0.85, fortifyCostMul: 1.20, coastalMul: 1.00,
+      text: 'マーシャル北西端の細長い環礁は、コンクリート陣地で固められても縦深がなく、砲爆撃の被害が集まります。淡水も薄いレンズに頼る島です。' },
+    ulithi: { label: '広い環礁泊地', defenderMul: 1.00, shellingMul: 0.94, runwayRepairMul: 1.00, fortifyCostMul: 1.15, coastalMul: 1.02,
+      text: '大きな礁湖を持つ環礁で、艦隊の停泊と被害の分散に適しています。島ごとの工事と連絡には手間がかかります。' },
+    tinian: { label: '平坦な石灰岩台地', defenderMul: 1.01, defenderPerFortLv: 0.004, shellingMul: 1.02, runwayRepairMul: 1.05, fortifyCostMul: 1.05, coastalMul: 1.00,
+      text: 'サイパンより平坦な石灰岩台地で、飛行場の造成と復旧に適しています。平坦な分、施設は砲爆撃に晒されやすくなります。' },
+    miyako: { label: '石灰岩の島', defenderMul: 1.00, defenderPerFortLv: 0.012, shellingMul: 1.00, shellingPerFortLv: -0.012, runwayRepairMul: 0.92, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: '宮古島の石灰岩地形は、要塞化して洞窟陣地を結べば防御の骨格になります。掘削と資材の集積には時間と費用がかかります。' },
+    ishigaki: { label: '起伏と入り江', defenderMul: 1.02, shellingMul: 0.97, runwayRepairMul: 0.90, fortifyCostMul: 1.15, coastalMul: 1.03,
+      text: '於茂登岳をはじめ起伏のある島で、入り江と丘陵が防御を助けます。平地が限られ、建設と復旧は進みにくい土地です。' },
+    amami_oshima: { label: '起伏と入り江', defenderMul: 1.03, shellingMul: 0.97, runwayRepairMul: 0.90, fortifyCostMul: 1.15, coastalMul: 1.03,
+      text: '山がちで入り江の多い島は、泊地の防御に適しています。平地が限られ、建設と復旧は進みにくい土地です。' },
+    chongqing: { label: '山と川に囲まれた地形', defenderMul: 1.05, shellingMul: 0.96, runwayRepairMul: 0.88, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: '長江と嘉陵江に挟まれた山地の都市で、攻める側の機動と観測を鈍らせます。坂の多い地形は工事と復旧を重くします。' },
+    yanan: { label: '黄土高原と窑洞', defenderMul: 1.02, defenderPerFortLv: 0.008, shellingMul: 0.98, shellingPerFortLv: -0.008, runwayRepairMul: 0.85, fortifyCostMul: 1.20, coastalMul: 1.00,
+      text: '黄土高原の山地と窑洞（洞窟住居）は、要塞化して連絡路で結べば砲爆撃をしのぐ陣地になります。山地の工事と輸送は重い負担です。' },
+    shanhaiguan: { label: '海と山の関門', defenderMul: 1.06, shellingMul: 0.98, runwayRepairMul: 0.95, fortifyCostMul: 1.10, coastalMul: 1.04,
+      text: '長城の東端で海と山に挟まれた関門は、陸路と沿岸の両方を塞ぐ要衝です。狭い土地に施設が集まり、工事の余地は限られます。' },
+    zhangjiakou: { label: '山地の要衝', defenderMul: 1.05, shellingMul: 0.97, runwayRepairMul: 0.90, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: '山地に囲まれた張家口は、蒙古方面への峠道を押さえる要衝です。山地の輸送と工事は重い負担になります。' },
+    kokoda: { label: '山脈の峠道', defenderMul: 1.07, shellingMul: 0.94, runwayRepairMul: 0.80, fortifyCostMul: 1.30, coastalMul: 1.00,
+      text: 'オーウェン・スタンレー山脈を越える峠道は、攻める側の機動と補給を強く縛ります。山地の建設と復旧は極めて重い負担です。' },
+    baguio: { label: '山岳都市', defenderMul: 1.05, shellingMul: 0.96, runwayRepairMul: 0.85, fortifyCostMul: 1.20, coastalMul: 1.00,
+      text: 'ルソン山地のバギオは高地の都市で、山道が攻める側の機動を鈍らせます。山地の工事と復旧は重い負担です。' },
+    nagano: { label: '山に囲まれた盆地', defenderMul: 1.05, shellingMul: 0.96, runwayRepairMul: 0.88, fortifyCostMul: 1.15, coastalMul: 1.00,
+      text: '長野盆地は山々に囲まれ、峠道が攻める側の機動を鈍らせます。山地の工事と復旧は重い負担です。' },
+    cam_ranh: { label: '入り江の軍港', defenderMul: 1.02, shellingMul: 0.97, runwayRepairMul: 0.95, fortifyCostMul: 1.10, coastalMul: 1.07,
+      text: 'カムラン湾の入り江は天然の軍港で、湾口の地形が沿岸防御を助けます。後背地の基盤は薄く、工事には手間がかかります。' },
+    port_blair: { label: '島嶼の泊地', defenderMul: 1.02, shellingMul: 1.04, runwayRepairMul: 0.88, fortifyCostMul: 1.15, coastalMul: 1.04,
+      text: 'アンダマン諸島の泊地は入り江が沿岸防御を助けますが、施設は狭い土地に集中し、被害と復旧の負担が集まります。' },
+    ponape: { label: '火山島の高地', defenderMul: 1.04, shellingMul: 0.96, runwayRepairMul: 0.85, fortifyCostMul: 1.20, coastalMul: 1.00,
+      text: 'ポナペ島は山の多い火山島で、高地が防御を助けます。平地が限られ、建設と復旧は進みにくい島です。' }
   });
   const BASE_TERRAIN_TRAIT_DEFAULT = Object.freeze({ label: '', text: '', defenderMul: 1, shellingMul: 1,
     runwayRepairMul: 1, fortifyCostMul: 1, coastalMul: 1 });
@@ -1691,7 +1727,59 @@
       text: 'ニューカッスルは石炭の積出港で製鉄所も抱えます。港と工場と集積が海岸に集まり、砲撃と空襲には晒されます。' },
     los_angeles: { label: 'カリフォルニア油田と精油', publicKnown: true,
       outputMul: { oilField: 1.06 }, burnMul: 1.05,
-      text: 'ロサンゼルス盆地は世界有数の油田地帯で、精油所と貯油施設が沿岸に並びます。石油の集積が大きい分、火災の被害も大きくなります。' }
+      text: 'ロサンゼルス盆地は世界有数の油田地帯で、精油所と貯油施設が沿岸に並びます。石油の集積が大きい分、火災の被害も大きくなります。' },
+    // 第5段階（2027-01-02）: 工業系の拡張16拠点。港湾系で使用済みの
+    // 大阪・神戸・武漢・シアトルと、競合する京浜は重ねない。錫・ゴム・金は
+    // 現行物資に無いため扱わず残課題へ。航空機・造船集積は軍需工場の
+    // 屑鉄回収・工作機械産出（一次産出の施設別重み）で表す。
+    nagoya: { label: '航空機と機械の集積', publicKnown: true,
+      outputMul: { militaryFactory: 1.06 }, burnMul: 1.07,
+      text: '中京工業地帯は航空機と機械工業の集積で、部品と工作機械の供給網が厚い土地です。工場と集積が市街に広がる分、空襲では燃え広がりやすくなります。' },
+    nagasaki: { label: '三菱の造船と兵器', publicKnown: true,
+      outputMul: { militaryFactory: 1.05 }, burnMul: 1.06,
+      text: '長崎は三菱の造船所と兵器工場を抱える港町で、艦艇と兵器の部品供給に恵まれます。狭い湾沿いに工場と集積が並ぶ分、攻撃の被害も集まります。' },
+    benxi: { label: '本渓湖の煤鉄', publicKnown: true,
+      outputMul: { steelWorks: 1.06 }, inputMul: { steelWorks: 0.97 }, burnMul: 1.05,
+      text: '本渓湖は鉄鉱山と炭鉱に隣接する製鉄拠点で、原料をすぐ近くから運べます。大きな工場と集積は空襲の的にもなります。' },
+    jixi: { label: '東満の炭田', publicKnown: true,
+      outputMul: { coalMine: 1.06 }, repairMul: 0.90, buildDaysMul: 1.08,
+      text: '鶏西・密山の炭田は東満州の石炭供給を担います。内陸の炭鉱は機材と労働力の輸送が重く、事故の復旧と拡張に時間がかかります。' },
+    tangshan: { label: '開灤炭鉱', publicKnown: true,
+      outputMul: { coalMine: 1.07 }, repairMul: 0.92, burnMul: 1.04,
+      text: '開灤炭鉱は華北最大級の炭鉱で、セメント工場も抱える工業都市です。炭鉱と集積が集中する分、事故と戦火の被害が集まります。' },
+    datong: { label: '大同炭田', publicKnown: true,
+      outputMul: { coalMine: 1.06 }, repairMul: 0.92, buildDaysMul: 1.08,
+      text: '大同は山西北部の炭田で、平綏線で石炭を運び出します。内陸の炭鉱は機材輸送が重く、復旧と拡張に時間がかかります。' },
+    taiyuan: { label: '山西兵工廠', publicKnown: true,
+      outputMul: { ammoFactory: 1.05 }, burnMul: 1.05,
+      text: '太原の山西兵工廠は華北の兵器・弾薬生産の拠点で、鉄と石炭も近くにあります。工場と弾薬集積が集中する分、空襲の被害も集まります。' },
+    yumen: { label: '老君廟油田', publicKnown: false,
+      outputMul: { oilField: 1.07 }, burnMul: 1.06, repairMul: 0.85, buildDaysMul: 1.15,
+      text: '玉門・老君廟の油田は西北の燃料自給を支える油田です。河西回廊の西端で機材輸送が重く、火災や事故の復旧と拡張には時間がかかります。' },
+    karaganda: { label: 'カザフ炭田', publicKnown: true,
+      outputMul: { coalMine: 1.07 }, repairMul: 0.90, buildDaysMul: 1.12,
+      text: 'カラガンダ炭田はカザフスタンの石炭産地です。ステップの内陸のため、機材と労働力を運び込む拡張工事と復旧は重くなります。' },
+    komsomolsk: { label: 'アムールの造船・製鉄', publicKnown: false,
+      outputMul: { steelWorks: 1.05, militaryFactory: 1.04 }, burnMul: 1.04, buildDaysMul: 1.12,
+      text: 'コムソモリスクはアムール川沿いに造船所と製鉄所を建設中の工業都市です。施設が建てば産出は伸びますが、遠隔地の建設工事は重く、工場と集積は攻撃の的になります。' },
+    okha: { label: '北樺太の油田', publicKnown: true,
+      outputMul: { oilField: 1.06 }, burnMul: 1.08,
+      text: 'オハの北樺太油田は日本側の利権で開発された油田です。油井と貯油が集まる分、火災が起きると被害が大きくなります。' },
+    toyohara: { label: '南樺太の炭鉱とパルプ', publicKnown: true,
+      outputMul: { coalMine: 1.05 }, burnMul: 1.05,
+      text: '豊原を中心とする南樺太は炭鉱とパルプ工場の土地で、石炭の積出に恵まれます。工場と集積が港に集まる分、火災と攻撃の被害も集まります。' },
+    kushiro: { label: '太平洋炭礦', publicKnown: true,
+      outputMul: { coalMine: 1.05 }, repairMul: 0.92,
+      text: '釧路の太平洋炭礦は道東の石炭産地で、海に面した坑道から石炭を運び出します。海底炭鉱は事故の復旧に時間がかかります。' },
+    miri: { label: 'サラワクの油田', publicKnown: true,
+      outputMul: { oilField: 1.06 }, burnMul: 1.09,
+      text: 'ミリの油田とルートンの精油所はサラワクの石油拠点です。油井と精油装置と貯油が集中するため、火災が起きると燃え広がります。' },
+    san_diego: { label: '航空機工業の集積', publicKnown: true,
+      outputMul: { militaryFactory: 1.05 }, burnMul: 1.05,
+      text: 'サンディエゴは航空機工業と海軍基地の集積で、部品と工作機械の供給網が厚い土地です。工場と集積が沿岸に並ぶ分、攻撃の被害も集まります。' },
+    pekanbaru: { label: '中部スマトラの油田', publicKnown: false,
+      outputMul: { oilField: 1.05 }, burnMul: 1.06, buildDaysMul: 1.12,
+      text: 'ペカンバル周辺の中部スマトラは、開発が進めば大きな油田地帯になる土地です。河川港からの機材輸送が重く、油井と貯油が集まれば火災の被害も大きくなります。' }
   });
   const BASE_INDUSTRY_TRAIT_DEFAULT = Object.freeze({ label: '', text: '', publicKnown: false,
     outputMul: Object.freeze({}), inputMul: Object.freeze({}), burnMul: 1, repairMul: 1, buildDaysMul: 1 });
@@ -1776,7 +1864,68 @@
       text: 'メアアイランド海軍工廠と乾ドックを持つ西海岸最大級の港湾・修理拠点です。大都市の消費も大きくなります。' },
     bangkok: { label: 'チャオプラヤ川の浅い港', throughputMul: 0.95,
       throughputMaxPortLv: 3, supplyUseMul: 0.93, portExpandDaysMul: 1.10,
-      text: '河口の砂州で大型船は遡れず、艀による積替えが荷役を細らせます。港湾を整備すればこの制約は解消します。米の産地で糧食調達は軽いのですが、浚渫を伴う拡張工事は重くなります。' }
+      text: '河口の砂州で大型船は遡れず、艀による積替えが荷役を細らせます。港湾を整備すればこの制約は解消します。米の産地で糧食調達は軽いのですが、浚渫を伴う拡張工事は重くなります。' },
+    // 第4段階（2027-01-02）: 港湾系の拡張20拠点。前進泊地型は年代連動の
+    // 判断が要るため入れない。既存4系統・交通系とは重ねない。
+    osaka: { label: '阪神の大貿易港', throughputMul: 1.07, supplyUseMul: 1.05,
+      captureKeepMul: 0.90,
+      text: '阪神工業地帯を背負う大貿易港で荷役能力は厚いのですが、大都市の消費も大きく、港湾施設が集中する分だけ戦火の損傷も集まります。' },
+    kobe: { label: '造船の港', throughputMul: 1.05, shipRepairMul: 1.06,
+      supplyUseMul: 1.04,
+      text: '川崎造船所をはじめ造船・修理の基盤が厚い港です。大都市の消費も大きく、糧食の維持負担は重くなります。' },
+    moji: { label: '関門海峡の門戸', throughputMul: 1.05, mineThreatMul: 1.06,
+      supplyUseMul: 1.03,
+      text: '関門海峡に面する北九州の門戸で荷役が集まります。狭い海峡は機雷封鎖の要地でもあり、港湾都市の消費も大きくなります。' },
+    yokosuka: { label: '鎮守府の工廠', throughputMul: 1.03, shipRepairMul: 1.09,
+      supplyUseMul: 1.04,
+      text: '横須賀海軍工廠は艦艇修理の要で、東京湾の守りと一体の軍港です。工廠都市として消費も大きく、糧食の維持負担は重くなります。' },
+    sasebo: { label: '鎮守府の工廠', throughputMul: 1.03, shipRepairMul: 1.07,
+      supplyUseMul: 1.03,
+      text: '佐世保海軍工廠を持つ西海の鎮守府で、艦艇修理の基盤が厚い港です。軍港都市の消費も大きくなります。' },
+    maizuru: { label: '日本海の鎮守府', throughputMul: 1.02, shipRepairMul: 1.05,
+      supplyUseMul: 1.04, portExpandDaysMul: 1.06,
+      text: '舞鶴海軍工廠を持つ日本海側の鎮守府です。狭い湾と後背地の基盤の薄さから、港湾の拡張工事と糧食調達は重くなります。' },
+    dalian: { label: '満州の玄関口', throughputMul: 1.07, shipRepairMul: 1.05,
+      supplyUseMul: 1.04, captureKeepMul: 0.90,
+      text: '冬でも凍らない大連港は満州の玄関口で、荷役と修理の基盤が厚い港です。港湾施設が集中する分、占領の際の破壊や戦火で集積が失われやすくなります。' },
+    busan: { label: '大陸への玄関口', throughputMul: 1.06, supplyUseMul: 1.03,
+      text: '関釜連絡船が結ぶ朝鮮南端の玄関港で、本土と大陸の荷役が集まります。港湾都市の消費も大きくなります。' },
+    incheon: { label: '干満差の大きい港', throughputMul: 0.96, mineThreatMul: 1.08,
+      supplyUseMul: 0.98, portExpandDaysMul: 1.08,
+      text: '京城の外港は干満差が大きく、閘門式ドックで船を出し入れする港です。荷役は潮に縛られ、拡張工事も重くなりますが、京畿の米で糧食調達は軽くなります。' },
+    qingdao: { label: '膠州湾の良港', throughputMul: 1.04, supplyUseMul: 0.98,
+      portExpandDaysMul: 1.04,
+      text: '膠州湾の天然の良港で荷役に恵まれ、山東の農産物で糧食調達も軽くなります。港湾の拡張には湾岸の整備が要ります。' },
+    tianjin: { label: '海河の土砂', throughputMul: 0.97, mineThreatMul: 1.05,
+      supplyUseMul: 1.03, portExpandDaysMul: 1.12,
+      text: '華北最大の海港ですが、海河の土砂堆積で浚渫が欠かせず、大型船は塘沽の外港に頼ります。港湾拡張は重い工事になります。' },
+    guangzhou: { label: '珠江の河川港', throughputMul: 1.04, mineThreatMul: 1.08,
+      supplyUseMul: 0.96, portExpandDaysMul: 1.08,
+      text: '珠江デルタの米と物資が集まる河川港で、糧食の現地調達に恵まれます。水道は狭く機雷封鎖に適しますが、浚渫を伴う拡張工事は重くなります。' },
+    haiphong: { label: '紅河デルタの外港', throughputMul: 1.03, mineThreatMul: 1.08,
+      supplyUseMul: 0.96, portExpandDaysMul: 1.10,
+      text: 'トンキンの外港で紅河デルタの米を積み出し、糧食の現地調達に恵まれます。河口の土砂で浚渫が欠かせず、拡張工事は重くなります。' },
+    wuhan: { label: '長江中流の河川港', throughputMul: 1.04, supplyUseMul: 0.95,
+      portExpandDaysMul: 1.10,
+      text: '長江中流の要で、華中の米と物資が集まる河川港です。糧食の現地調達に恵まれますが、河岸の整備を伴う港湾拡張は重い工事になります。' },
+    penang: { label: 'マラッカ海峡の中継港', throughputMul: 1.04, supplyUseMul: 0.97,
+      captureKeepMul: 0.90,
+      text: 'マラッカ海峡北口の中継港で荷役に恵まれ、マレー半島の産物で糧食調達も軽くなります。港湾施設が集中する分、占領の際の破壊で集積が失われやすくなります。' },
+    colombo: { label: 'インド洋航路の要', throughputMul: 1.06, supplyUseMul: 1.04,
+      portExpandDaysMul: 1.04,
+      text: 'インド洋航路の要衝で中継の荷役が集まります。島は食料を輸入に頼る面があり、糧食の維持と港湾拡張の負担は重くなります。' },
+    bombay: { label: 'インド西岸の軍港', throughputMul: 1.07, shipRepairMul: 1.06,
+      supplyUseMul: 1.05,
+      text: 'インド西岸最大の港で、海軍工廠と造船の基盤も厚い港です。大都市の消費も大きく、糧食の維持負担は重くなります。' },
+    karachi: { label: '砂州の港', throughputMul: 1.04, supplyUseMul: 1.03,
+      portExpandDaysMul: 1.06,
+      text: 'インダス河口に近い北西岸の港で荷役は集まりますが、砂州と波浪のため港湾の拡張工事は重くなります。' },
+    auckland: { label: '食料産地の港', throughputMul: 1.05, supplyUseMul: 0.96,
+      portExpandDaysMul: 1.04,
+      text: 'ニュージーランド最大の港で荷役に恵まれ、酪農と畜産の産地を背負うため糧食の現地調達が軽くなります。遠隔地のため港湾の拡張工事は機材輸送の分だけ重くなります。' },
+    seattle: { label: 'ブレマートン軍港', throughputMul: 1.06, shipRepairMul: 1.07,
+      supplyUseMul: 1.03,
+      text: 'ピュージェット湾のブレマートン軍港とシアトルの港湾施設が、修理と荷役の基盤を支えます。大都市の消費も大きくなります。' }
   });
   const BASE_PORT_TRAIT_DEFAULT = Object.freeze({ label: '', text: '',
     throughputMul: 1, shipRepairMul: 1, supplyUseMul: 1, captureKeepMul: 1,
@@ -1833,6 +1982,17 @@
     Object.freeze({ months: Object.freeze([6, 7, 8]), mul: 0.92 })
   ]);
   const SIBERIA_SORTIE = Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3]), mul: 0.90 });
+  // 第3段階（2027-01-02）横展開用の型: 大陸性気候はシベリア型より弱く、
+  // モンスーン・雨季乾季・サイクロンは季節だけを表す。出撃は天候倍率と
+  // min合成されるため、天候ゾーンの季節性と二重には掛からない。
+  const CONTINENTAL_BUILD = Object.freeze([
+    Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3]), mul: 1.12 }),
+    Object.freeze({ months: Object.freeze([6, 7, 8]), mul: 0.94 })
+  ]);
+  const CONTINENTAL_SORTIE = Object.freeze({ months: Object.freeze([12, 1, 2]), mul: 0.94 });
+  const MONSOON_SORTIE = Object.freeze({ months: Object.freeze([6, 7, 8, 9]), mul: 0.90 });
+  const MONSOON_ORG = Object.freeze({ months: Object.freeze([6, 7, 8, 9]), mul: 0.85 });
+  const CYCLONE_SORTIE = Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3, 4]), mul: 0.94 });
   const BASE_CLIMATE_TRAITS = Object.freeze({
     attu: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
       text: '夏は海霧が島を包み、飛行場からの出撃が細ります。反面、雨と霧で真水には恵まれる島です。' },
@@ -1880,7 +2040,70 @@
     anadyr: { label: 'チュクチの冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
       text: 'チュクチ半島の極寒地で、冬の工事と航空運用は厳しくなります。夏は昼が長く、工事が進む季節です。' },
     petropavlovsk: { label: 'カムチャツカの冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
-      text: 'カムチャツカ半島の冬は降雪と寒さで工事と航空運用を縛ります。夏は昼が長く、工事が進む季節です。' }
+      text: 'カムチャツカ半島の冬は降雪と寒さで工事と航空運用を縛ります。夏は昼が長く、工事が進む季節です。' },
+    // 第3段階（2027-01-02）: 気候系の横展開21拠点。型ごとに代表だけを
+    // 選び、既存4系統・交通系とは重ねない。
+    paramushiro: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
+      text: '千島列島北部の前進基地は夏の海霧に包まれ、飛行場からの出撃が細ります。雨と霧で真水には恵まれる島です。' },
+    etorofu: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
+      text: '単冠湾を抱える択捉島も夏は霧が多く、航空運用は天候に縛られます。真水の調達は軽い島です。' },
+    shemya: { label: '夏の霧', sortieMul: FOG_SUMMER, waterUseMul: 0.92,
+      text: 'アリューシャン西部の小島は夏の霧と雨に悩まされ、出撃が細ります。真水の調達は軽い土地です。' },
+    nome: { label: 'ベーリング海峡の冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
+      text: 'アラスカ西部の冬は厳寒と海氷で工事も航空運用も縛ります。夏は昼が長く、工事が進む季節です。' },
+    provideniya: { label: 'チュクチの冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
+      text: 'チュクチ半島東端の極寒地で、冬の工事と航空運用は厳しくなります。夏は昼が長く、工事が進む季節です。' },
+    okhotsk: { label: 'オホーツク海北岸の冬', sortieMul: SIBERIA_SORTIE, buildDaysMul: SIBERIA_BUILD,
+      text: 'オホーツク海北岸の冬は寒さと流氷で工事と航空運用を縛ります。短い夏は昼が長く、工事が進む季節です。' },
+    khabarovsk: { label: '大陸性の寒暖差', sortieMul: CONTINENTAL_SORTIE,
+      buildDaysMul: CONTINENTAL_BUILD, waterUseMul: 0.96,
+      text: 'アムール川沿いの大陸性気候で、冬は厳しく夏は蒸し暑い土地です。冬季の工事と航空運用は鈍りますが、夏は工事が進み、川の水に恵まれます。' },
+    irkutsk: { label: '大陸性の寒暖差', sortieMul: CONTINENTAL_SORTIE,
+      buildDaysMul: CONTINENTAL_BUILD, waterUseMul: 0.96,
+      text: 'バイカル湖に近いシベリアの大陸性気候で、冬の寒さが工事と航空運用を縛ります。夏は昼が長く工事が進み、水には恵まれます。' },
+    hami: { label: 'オアシスの乾燥', waterUseMul: ARID_WATER_NORTH,
+      orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      text: '新疆東部のオアシスで降水が少なく、真水は天山の雪解け水と灌漑に依存します。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    kashgar: { label: 'オアシスの乾燥', waterUseMul: ARID_WATER_NORTH,
+      orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      text: 'タリム盆地西縁のオアシス都市で、夏は真水の需要が増えます。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    dunhuang: { label: '砂漠の縁のオアシス', waterUseMul: ARID_WATER_NORTH,
+      orgRecoveryMul: 1.12, buildDaysMul: 0.96,
+      text: '河西回廊西端、砂漠の縁のオアシスで真水は川と灌漑に依存します。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    xining: { label: '高原の空気', orgRecoveryMul: 0.92, buildDaysMul: 1.08,
+      sortieMul: 0.97, waterUseMul: 0.96,
+      text: '青海高原の入口で標高が高く、薄い空気が部隊の順応と航空機の性能を縛ります。工事も重くなりますが、湟水の水には恵まれます。' },
+    lhasa: { label: '高原の空気', orgRecoveryMul: 0.88, buildDaysMul: 1.12,
+      sortieMul: 0.94, waterUseMul: 0.94,
+      text: '標高の高いチベット高原の中心で、薄い空気への順応が部隊と航空運用を縛り、工事も重くなります。川の水には恵まれる土地です。' },
+    imphal: { label: 'モンスーンの豪雨', sortieMul: MONSOON_SORTIE,
+      orgRecoveryMul: MONSOON_ORG, waterUseMul: 0.90,
+      text: 'マニプルの盆地はモンスーン期の豪雨と泥に沈み、出撃も部隊の回復も鈍ります。雨量が多く真水の調達は軽い土地です。' },
+    wewak: { label: 'マラリアと雨', orgRecoveryMul: MALARIA_ORG, waterUseMul: 0.90,
+      text: 'ニューギニア北岸のマラリア常在地で、駐留部隊の回復が鈍ります。雨量が多く真水の調達は軽い土地です。' },
+    bougainville: { label: 'マラリアと雨', orgRecoveryMul: MALARIA_ORG, waterUseMul: 0.90,
+      text: '密林と湿地のマラリアが駐留部隊の回復を鈍らせます。雨量が多く真水の調達は軽い島です。' },
+    darwin: { label: '雨季と乾季', sortieMul: CYCLONE_SORTIE,
+      orgRecoveryMul: Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3, 4]), mul: 0.92 }),
+      waterUseMul: Object.freeze([
+        Object.freeze({ months: Object.freeze([11, 12, 1, 2, 3, 4]), mul: 0.90 }),
+        Object.freeze({ months: Object.freeze([5, 6, 7, 8, 9, 10]), mul: 1.15 })
+      ]),
+      text: '豪州北部の熱帯は雨季の豪雨と乾季の水不足が対になります。雨季は出撃と回復が鈍る代わりに真水に恵まれ、乾季は真水の調達が重くなります。' },
+    phoenix: { label: '砂漠の夏', orgRecoveryMul: 1.10, buildDaysMul: 0.96,
+      waterUseMul: Object.freeze([
+        Object.freeze({ months: Object.freeze([6, 7, 8]), mul: 1.30 }),
+        Object.freeze({ months: Object.freeze([1, 2, 3, 4, 5, 9, 10, 11, 12]), mul: 1.10 })
+      ]),
+      text: 'アリゾナの砂漠都市で、夏の高温乾燥は真水の需要を押し上げます。乾燥地は疾病が少なく、回復と工事は進めやすい土地です。' },
+    kwajalein: { label: '薄い淡水レンズ', waterUseMul: 1.18,
+      orgRecoveryMul: 0.96, buildDaysMul: 0.97,
+      text: '環礁の淡水は薄いレンズ状の地下水に限られ、真水の調達が重くなります。平坦な珊瑚島の工事は進めやすい反面、長期駐留の回復は鈍ります。' },
+    nauru: { label: '薄い淡水レンズ', waterUseMul: 1.18,
+      orgRecoveryMul: 0.96, buildDaysMul: 0.97,
+      text: '隆起珊瑚島は真水に乏しく、雨水と地下水の管理が駐留を縛ります。平坦な島の工事は進めやすい土地です。' },
+    suva: { label: 'サイクロンの季節', sortieMul: CYCLONE_SORTIE, waterUseMul: 0.92,
+      text: '南太平洋のサイクロン季節には荒天で出撃が細ります。雨量が多く真水の調達は軽い土地です。' }
   });
   const BASE_CLIMATE_TRAIT_DEFAULT = Object.freeze({ label: '', text: '',
     sortieMul: 1, orgRecoveryMul: 1, waterUseMul: 1, buildDaysMul: 1 });
@@ -1909,6 +2132,336 @@
       waterUseMul: clampMul(seasonal(raw.waterUseMul), 0.85, 1.40),
       buildDaysMul: clampMul(seasonal(raw.buildDaysMul), 0.85, 1.35)
     };
+  }
+
+  // 拠点の個性・交通結節・軌間系試作（推し順第2段階2027-01-01）: 代表13拠点
+  // だけに、結節点での扱い（積替え・仕分け・滞留と倉庫集積）の小さな倍率を
+  // 付ける。軌間そのものは路線容量（RAIL_GAUGE_CAPACITY_MUL）へ既に効いて
+  // いるため、路線容量は増減させない。保存状態は増やさず拠点IDから導く。
+  // 既存4系統とは対象を重ねない。
+  const BASE_TRANSPORT_TRAITS = Object.freeze({
+    manzhouli: { label: '国境の積替え駅', landThroughputMul: 0.94, marchHoursMul: 1.06, supplyUseMul: 0.97,
+      text: '東清鉄道の西端で、満洲側が標準軌へ改軌されても国境の先はソ連の広軌のままです。貨物も車両もここで積替えが要り、輸送は滞ります。反面、国境駅の倉庫と集積が厚く、現地の糧食調達は軽くなります。' },
+    suifenhe: { label: '国境の積替え駅', landThroughputMul: 0.94, marchHoursMul: 1.06, supplyUseMul: 0.97,
+      text: '浜綏線の東端で、対岸はソ連の広軌です。国境を越える貨物は積替えを避けられず、陸路輸送の実効量が細ります。倉庫と集積の厚さが糧食調達を助けます。' },
+    posyet: { label: '豆満江の積替え', landThroughputMul: 0.95, marchHoursMul: 1.05, supplyUseMul: 0.97,
+      text: '沿海州南端の国境港で、ソ連の広軌と朝鮮側の標準軌の境にあたります。積替えと滞留で陸路輸送は細りますが、国境の集積が糧食調達を助けます。' },
+    adelaide: { label: '三つの軌間の街', landThroughputMul: 0.94, marchHoursMul: 1.06, supplyUseMul: 0.97,
+      text: '豪州の軌間不統一の縮図で、広軌・狭軌・標準軌の三つが集まります。方向が変わるたびに積替えが要り、輸送は滞ります。集積の厚さが糧食調達を助けます。' },
+    melbourne: { label: '広軌網の中心', landThroughputMul: 0.96, marchHoursMul: 1.04, supplyUseMul: 0.98,
+      text: 'ヴィクトリア州の広軌網の中心で、シドニー方面の標準軌とはオルベリーで積替えが要ります。州をまたぐ輸送は滞りますが、大きな集積が糧食調達を助けます。' },
+    brisbane: { label: '狭軌と標準軌の境', landThroughputMul: 0.96, marchHoursMul: 1.04, supplyUseMul: 0.98,
+      text: 'クイーンズランドの狭軌網の中心で、シドニーからの標準軌直通後も州内輸送との積替えが残ります。大きな集積が糧食調達を助けます。' },
+    kunming: { label: 'メートル軌の終点', landThroughputMul: 0.95, marchHoursMul: 1.05, supplyUseMul: 0.97,
+      text: '滇越鉄道のメートル軌の終点で、ビルマ公路の終着でもあります。軌間と輸送手段の両方の積替えが要り、輸送は滞ります。集積の厚さが糧食調達を助けます。' },
+    xuzhou: { label: '津浦・隴海の十字路', landThroughputMul: 1.08, marchHoursMul: 0.96, supplyUseMul: 1.03,
+      text: '津浦線と隴海線が交わる十字路で、南北と東西の輸送がここで仕分けられます。陸路輸送と部隊移動は進めやすくなりますが、結節都市の消費も大きくなります。' },
+    zhengzhou: { label: '平漢・隴海の十字路', landThroughputMul: 1.08, marchHoursMul: 0.96, supplyUseMul: 1.03,
+      text: '平漢線と隴海線が交わる十字路で、華北と華中の輸送の要です。陸路輸送と部隊移動は進めやすくなりますが、結節都市の消費も大きくなります。' },
+    shijiazhuang: { label: '平漢・正太の結節', landThroughputMul: 1.04, marchHoursMul: 0.98, supplyUseMul: 1.02,
+      text: '平漢線と正太線の結節です。正太線は長くメートル軌だったため、結節の便利さと軌間差の積替えが同居します。' },
+    harbin: { label: '北満鉄道の中心', landThroughputMul: 1.07, marchHoursMul: 0.97, supplyUseMul: 1.03,
+      text: '東清鉄道の中心で三方向の幹線が集まる北満の結節です。陸路輸送と部隊移動は進めやすくなりますが、大きな都市の消費も重くなります。' },
+    delhi: { label: 'インド広軌網の結節', landThroughputMul: 1.07, marchHoursMul: 0.97, supplyUseMul: 1.03,
+      text: '英領インドの広軌網が集まる結節で、各方面への輸送の仕分けが進みます。首都圏の消費も大きくなります。' },
+    lahore: { label: 'パンジャーブの結節', landThroughputMul: 1.06, marchHoursMul: 0.97, supplyUseMul: 1.03,
+      text: 'パンジャーブの広軌結節で、北西方面への輸送の要です。陸路輸送は進めやすくなりますが、都市の消費も大きくなります。' }
+  });
+  const BASE_TRANSPORT_TRAIT_DEFAULT = Object.freeze({ label: '', text: '',
+    landThroughputMul: 1, marchHoursMul: 1, supplyUseMul: 1 });
+  function getBaseTransportTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_TRANSPORT_TRAITS, base.id)
+      ? BASE_TRANSPORT_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_TRANSPORT_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false };
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    return {
+      id: base.id, hasTrait: true, label: raw.label, text: raw.text,
+      landThroughputMul: clampMul(raw.landThroughputMul, 0.85, 1.15),
+      marchHoursMul: clampMul(raw.marchHoursMul, 0.85, 1.20),
+      supplyUseMul: clampMul(raw.supplyUseMul, 0.85, 1.15)
+    };
+  }
+
+  // 拠点の個性・食料産地／医療保養系（推し順第7段階2027-01-02）: 代表16拠点
+  // だけに、既存チャネル（糧食産出・組織回復・糧食／真水維持・占領時接収）
+  // への相乗りで小さな倍率を付ける。新物資は追加せず保存状態も増やさない。
+  // 食料産地10拠点は既存個性の無い拠点だけを選び、プラスは糧食産出に
+  // 一本化する（同じ米を産出と現地調達の両方で数えない。港湾系で糧食維持
+  // が軽い米積出港には重ねない）。医療保養6拠点は組織回復だけをプラスに
+  // し、傷病兵の還流や後送の効果は付けない。1935年に無い戦時基地病院は
+  // 先取りせず、戦前から保養地・病院・大学医学部があった土地だけを選ぶ。
+  // バギオ（地形系）・大連／青島（港湾系）はチャネルが異なるため重ねるが、
+  // 糧食維持の合成には上限を置く（呼び出し側）。
+  const BASE_PROVISION_TRAITS = Object.freeze({
+    changsha: { kind: 'food', label: '湖南の穀倉', foodProdMul: 1.07, waterUseMul: 1.04,
+      text: '洞庭湖平原は中国の米どころで、「湖広熟すれば天下足る」と言われた穀倉です。糧食の産出に恵まれますが、水田と灌漑が真水の需要も押し上げます。' },
+    chengdu: { kind: 'food', label: '四川の天府', foodProdMul: 1.07, waterUseMul: 1.03,
+      text: '都江堰の灌漑が潤す四川盆地は「天府之国」と呼ばれる米作地帯です。糧食の産出に恵まれますが、灌漑用水の需要も大きくなります。' },
+    taipei: { kind: 'food', label: '台湾米の産地', foodProdMul: 1.06, waterUseMul: 1.03,
+      text: '台湾北部の平野は蓬萊米の産地で、本土への移出も多い米どころです。糧食の産出に恵まれますが、水田の灌漑が真水の需要を押し上げます。' },
+    takao_tw: { kind: 'food', label: '嘉南平原の米と糖', foodProdMul: 1.06, waterUseMul: 1.04,
+      text: '嘉南大圳の灌漑で拓けた嘉南平原は、米と砂糖の産地です。糧食の産出に恵まれますが、大きな灌漑網は真水の需要も押し上げます。' },
+    hanoi: { kind: 'food', label: '紅河デルタの米', foodProdMul: 1.07, waterUseMul: 1.04,
+      text: '紅河デルタはトンキンの米作の中心で、人口も密集しています。糧食の産出に恵まれますが、水田と灌漑が真水の需要も押し上げます。' },
+    mandalay: { kind: 'food', label: 'イラワジ中流の米', foodProdMul: 1.06, waterUseMul: 1.03,
+      text: '上ビルマの灌漑地帯と米の集散地で、糧食の産出に恵まれます。乾燥地帯の灌漑は真水の需要を押し上げます。' },
+    hsinking: { kind: 'food', label: '満州穀物の集散', foodProdMul: 1.05, captureKeepMul: 0.94,
+      text: '大豆・高粱・粟の満州農業の集散地で、糧食の産出と集積に恵まれます。反面、穀物の集積が集中する分、占領の際の接収は目減りします。' },
+    omsk: { kind: 'food', label: 'シベリアの小麦とバター', foodProdMul: 1.06, captureKeepMul: 0.95,
+      text: '西シベリアの小麦地帯と酪農の中心で、バターの輸出でも知られた土地です。糧食の産出に恵まれますが、集積が集中する分、占領の際の接収は目減りします。' },
+    wellington: { kind: 'food', label: '畜産と酪農の港', foodProdMul: 1.06, supplyUseMul: 1.02,
+      text: '羊肉と乳製品の輸出港で、ニュージーランドの畜産・酪農を背負います。糧食の産出に恵まれますが、首都としての消費も大きくなります。' },
+    sacramento: { kind: 'food', label: 'カリフォルニアの農業', foodProdMul: 1.06, waterUseMul: 1.06,
+      text: 'セントラルバレーの灌漑農業が果物と野菜を産み、糧食の産出に恵まれます。反面、灌漑への依存が真水の需要を大きく押し上げます。' },
+    baguio: { kind: 'medical', label: '高原の保養地', orgRecoveryMul: 1.08, supplyUseMul: 1.03,
+      text: 'ルソンの高原にある米国の避暑地・保養地で、キャンプ・ジョン・ヘイが置かれました。涼しい気候での療養が部隊の回復を助けますが、保養と病院の消費もかかります。' },
+    dalian: { kind: 'medical', label: '関東州の保養と病院', orgRecoveryMul: 1.07, supplyUseMul: 1.03,
+      text: '星ヶ浦などの保養地と満鉄病院で知られた土地です。療養と医療の基盤が部隊の回復を助けますが、病院と保養の消費もかかります。' },
+    qingdao: { kind: 'medical', label: '海浜の保養地', orgRecoveryMul: 1.07, supplyUseMul: 1.03,
+      text: 'ドイツ時代から続く海浜リゾートで、病院も整った土地です。療養の基盤が部隊の回復を助けますが、病院と保養の消費もかかります。' },
+    matsuyama: { kind: 'medical', label: '道後温泉', orgRecoveryMul: 1.06, supplyUseMul: 1.02,
+      text: '道後温泉は日本最古級の温泉地で、療養地として知られてきました。温泉での療養が部隊の回復を助けますが、保養の消費もかかります。' },
+    sendai: { kind: 'medical', label: '東北の医療中心', orgRecoveryMul: 1.08, supplyUseMul: 1.03,
+      text: '東北帝国大学医学部と附属病院を持つ東北の医療中心です。医療の基盤が部隊の回復を助けますが、病院の消費もかかります。' },
+    kyoto: { kind: 'medical', label: '大学病院の街', orgRecoveryMul: 1.08, supplyUseMul: 1.03,
+      text: '京都帝国大学医学部と附属病院を持つ医療と学術の中心です。医療の基盤が部隊の回復を助けますが、病院と大都市の消費もかかります。' }
+  });
+  const BASE_PROVISION_TRAIT_DEFAULT = Object.freeze({ kind: '', label: '', text: '',
+    foodProdMul: 1, orgRecoveryMul: 1, supplyUseMul: 1, waterUseMul: 1, captureKeepMul: 1 });
+  function getBaseProvisionTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_PROVISION_TRAITS, base.id)
+      ? BASE_PROVISION_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_PROVISION_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false };
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    return {
+      id: base.id, hasTrait: true, kind: raw.kind, label: raw.label, text: raw.text,
+      foodProdMul: clampMul(raw.foodProdMul, 0.90, 1.10),
+      orgRecoveryMul: clampMul(raw.orgRecoveryMul, 0.90, 1.15),
+      supplyUseMul: clampMul(raw.supplyUseMul, 0.90, 1.10),
+      waterUseMul: clampMul(raw.waterUseMul, 0.90, 1.15),
+      captureKeepMul: clampMul(raw.captureKeepMul, 0.85, 1.05)
+    };
+  }
+
+  // 拠点の個性・歴史・象徴系（推し順第8段階2027-01-02）: 1935年時点で既に
+  // 首都・行政中枢だった土地の「行政・通信・補充の集積」だけを、組織回復と
+  // 糧食維持の既存チャネルへ小さく置く。威信・士気・外交・占領時政治効果は
+  // 付けない（象徴としての価値はAIの象徴拠点リスト側で数えるため二重計上
+  // しない）。援蒋ルートの通過量は遮断要衝・開閉仕様と重なるため扱わない。
+  // 戦役の節目・年代発火・敏感な史実の効果は保存状態と判断が要るため入れず、
+  // 原爆関連効果も入れない（原爆封印）。保存状態は増やさず拠点IDから導く。
+  // 対象は既存6系統の個性が無い首都だけを選ぶ（重なりゼロ）。
+  const BASE_HISTORY_TRAITS = Object.freeze({
+    tokyo: { label: '首都の行政と通信', orgRecoveryMul: 1.06, supplyUseMul: 1.04,
+      text: '帝都として中央官庁と軍の中枢、通信網が集まる土地です。行政と補充の集積が部隊の再編成を助けますが、首都としての消費も大きくなります。' },
+    keijo: { label: '総督府と軍司令部', orgRecoveryMul: 1.05, supplyUseMul: 1.03,
+      text: '朝鮮総督府と朝鮮軍司令部の所在地で、鉄道と通信の結節でもあります。行政と補充の集積が再編成を助けますが、行政都市の消費もかかります。' },
+    ulaanbaatar: { label: 'モンゴルの首都', orgRecoveryMul: 1.04, supplyUseMul: 1.02,
+      text: 'モンゴル人民共和国の首都で、行政と補充の中心です。再編成の基盤はありますが、首都としての消費もかかります。' },
+    kabul: { label: 'アフガニスタンの首都', orgRecoveryMul: 1.04, supplyUseMul: 1.02,
+      text: 'アフガニスタンの首都で、行政と軍の中心です。再編成の基盤はありますが、首都としての消費もかかります。' },
+    canberra: { label: '連邦首都', orgRecoveryMul: 1.03, supplyUseMul: 1.03,
+      text: '議会が移ったばかりの計画首都で、規模はまだ小さい土地です。行政の集積は再編成をわずかに助けますが、象徴としての消費が先に立ちます。' },
+    phnom_penh: { label: 'カンボジアの都', orgRecoveryMul: 1.04, supplyUseMul: 1.02,
+      text: '仏領カンボジアの首府で行政の中心です。再編成の基盤はありますが、首府としての消費もかかります。' },
+    vientiane: { label: 'ラオスの都', orgRecoveryMul: 1.03, supplyUseMul: 1.02,
+      text: '仏領ラオスの首府で行政の中心です。再編成の基盤はありますが、首府としての消費もかかります。' }
+  });
+  const BASE_HISTORY_TRAIT_DEFAULT = Object.freeze({ label: '', text: '',
+    orgRecoveryMul: 1, supplyUseMul: 1 });
+  function getBaseHistoryTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_HISTORY_TRAITS, base.id)
+      ? BASE_HISTORY_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_HISTORY_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false };
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    return {
+      id: base.id, hasTrait: true, label: raw.label, text: raw.text,
+      orgRecoveryMul: clampMul(raw.orgRecoveryMul, 0.90, 1.10),
+      supplyUseMul: clampMul(raw.supplyUseMul, 0.90, 1.10)
+    };
+  }
+
+  // 拠点の個性・通信／都市／火山／学術／漁業系（推し順第9段階2027-01-02）:
+  // 代表22拠点だけに、既存チャネル（組織回復・糧食／真水維持・糧食産出・
+  // 建設工期）への相乗りで小さな倍率を付ける。保存状態は増やさない。
+  // 通信は海底ケーブル陸揚地・無線中継という通信インフラの実務だけを表し、
+  // 傍受・方向探知・解読の能力は諜報戦・監視哨仕様側に任せて重ねない
+  // （真値漏れと二重計上の回避）。都市は行政・交通基盤と都市消費だけを
+  // 表し、治安回復・占領抵抗は既存security仕様に任せる。火山は災害の発生
+  // そのものではなく、温泉療養・火山性土壌と工事の重さだけを決定的に置く。
+  // 学術は研究速度・研究枠（国家単位）へ接続せず、技術者・医療・教育の
+  // 基盤だけを表す。漁業は新物資を追加せず糧食産出へ小口で相乗りする。
+  // 対象は既存7系統の個性が無い拠点だけを選ぶ（重なりゼロ）。
+  const BASE_CIVIC_TRAITS = Object.freeze({
+    dutch_harbor: { kind: 'comms', label: 'アラスカ海底ケーブルの陸揚地', orgRecoveryMul: 1.04, supplyUseMul: 1.03,
+      text: 'アラスカ通信網の海底ケーブルが陸揚げされた中継点で、北太平洋の通信の要です。連絡網の厚さが部隊の再編成を助けますが、局舎と発電、駐在員の維持にも糧食がかかります。' },
+    xiamen: { kind: 'comms', label: '海底ケーブルの陸揚地', orgRecoveryMul: 1.05, supplyUseMul: 1.02,
+      text: '香港や上海方面への海底ケーブルが陸揚げされてきた条約港です。通信の結節が再編成の連絡を助けますが、局舎の維持にも糧食がかかります。' },
+    noumea: { kind: 'comms', label: '太平洋ケーブルの陸揚地', orgRecoveryMul: 1.04, supplyUseMul: 1.02,
+      text: 'ブリスベン方面への海底ケーブルが通じる仏領の通信中継点です。連絡網が再編成を助けますが、局舎の維持にも糧食がかかります。' },
+    apia: { kind: 'comms', label: '無線局の島', orgRecoveryMul: 1.04, supplyUseMul: 1.03,
+      text: '大出力の無線局が置かれた南太平洋の通信中継点です。連絡網が再編成を助けますが、発電と局舎の維持にも糧食がかかります。' },
+    chita: { kind: 'comms', label: '電信と軍管区の通信', orgRecoveryMul: 1.05, supplyUseMul: 1.02,
+      text: 'シベリア鉄道と電信線が集まるザバイカル軍管区の中心です。通信と司令部の集積が再編成を助けますが、軍管区都市の消費もかかります。' },
+    kuala_lumpur: { kind: 'urban', label: '連合州の行政都市', orgRecoveryMul: 1.03, supplyUseMul: 1.06,
+      text: 'マレー連合州の首都で、行政と鉄道と商業の中心です。行政基盤が再編成をわずかに助けますが、大都市の消費と治安維持の負担は重くなります。' },
+    cebu: { kind: 'urban', label: 'ビサヤの中心都市', orgRecoveryMul: 1.03, supplyUseMul: 1.05,
+      text: 'フィリピン中部の行政と商業の中心都市です。行政基盤が再編成をわずかに助けますが、都市の消費と治安維持の負担は重くなります。' },
+    medan: { kind: 'urban', label: '北スマトラの中心都市', orgRecoveryMul: 1.02, supplyUseMul: 1.06,
+      text: '農園地帯を背負う北スマトラ最大の都市です。行政基盤が再編成をわずかに助けますが、都市の消費と治安維持の負担は重くなります。' },
+    makassar: { kind: 'urban', label: '東部諸島の中心都市', orgRecoveryMul: 1.02, supplyUseMul: 1.05,
+      text: 'セレベス南端の行政と商業の中心で、東部諸島への門戸です。行政基盤が再編成をわずかに助けますが、都市の消費と治安維持の負担は重くなります。' },
+    kagoshima: { kind: 'volcanic', label: '桜島の火山灰と温泉', orgRecoveryMul: 1.03, buildDaysMul: 1.05,
+      text: '桜島を望む火山の街で、温泉も多い土地です。温泉での療養が部隊の回復を助けますが、降灰と地盤への備えが建設工事を重くします。' },
+    kumamoto: { kind: 'volcanic', label: '阿蘇の火山と温泉', orgRecoveryMul: 1.03, buildDaysMul: 1.04,
+      text: '阿蘇山麓の温泉地を背負う都市です。温泉での療養が部隊の回復を助けますが、火山地帯の地盤への備えが建設工事を重くします。' },
+    hakodate: { kind: 'volcanic', label: '駒ヶ岳の火山と温泉', orgRecoveryMul: 1.02, buildDaysMul: 1.05,
+      text: '北海道駒ヶ岳の噴火の記憶が新しい港町で、湯の川温泉があります。温泉での療養が回復をわずかに助けますが、地盤への備えが建設工事を重くします。' },
+    bali: { kind: 'volcanic', label: 'アグン山の火山性土壌', foodProdMul: 1.04, buildDaysMul: 1.04,
+      text: '火山性土壌と水利の仕組みが稲作を支える島です。糧食の産出に恵まれますが、山麓の地盤への備えが建設工事を重くします。' },
+    beiping: { kind: 'academic', label: '大学の集まる古都', orgRecoveryMul: 1.05, supplyUseMul: 1.03,
+      text: '大学と研究機関が集まる学術の中心です。技術者と医療と教育の基盤が部隊の再編成を助けますが、大学都市としての消費もかかります。' },
+    sapporo: { kind: 'academic', label: '北海道帝国大学の街', orgRecoveryMul: 1.05, supplyUseMul: 1.02,
+      text: '北海道帝国大学と農学・医学の研究基盤を持つ北の学術中心です。技術者と医療の基盤が再編成を助けますが、大学都市の消費もかかります。' },
+    perth: { kind: 'academic', label: '西オーストラリア大学の街', orgRecoveryMul: 1.04, supplyUseMul: 1.02,
+      text: '州立大学を持つ西オーストラリアの学術と行政の中心です。技術者と教育の基盤が再編成を助けますが、大学都市の消費もかかります。' },
+    christchurch: { kind: 'academic', label: 'カンタベリーの学術都市', orgRecoveryMul: 1.04, supplyUseMul: 1.02,
+      text: 'カンタベリー大学校を持つニュージーランド南島の学術中心です。技術者と教育の基盤が再編成を助けますが、大学都市の消費もかかります。' },
+    abashiri: { kind: 'fishery', label: 'オホーツク海の漁港', foodProdMul: 1.05, waterUseMul: 1.03,
+      text: '流氷の海の漁業と水産加工の港です。漁獲が糧食の産出を助けますが、加工と製氷が真水の需要を押し上げます。' },
+    nemuro: { kind: 'fishery', label: '北方漁業の港', foodProdMul: 1.06, waterUseMul: 1.03,
+      text: '根室海峡と太平洋の漁業と加工の港です。漁獲が糧食の産出を助けますが、加工と製氷が真水の需要を押し上げます。' },
+    aomori: { kind: 'fishery', label: '津軽海峡の漁港', foodProdMul: 1.04, waterUseMul: 1.02,
+      text: '津軽海峡と陸奥湾の漁業の港です。漁獲が糧食の産出を助けますが、加工と製氷が真水の需要を押し上げます。' },
+    thursday_island: { kind: 'fishery', label: '真珠貝の島', foodProdMul: 1.04, waterUseMul: 1.02,
+      text: 'トレス海峡の真珠貝採取の中心地です。海の恵みが糧食の産出をわずかに助けますが、加工と製氷が真水の需要を押し上げます。' },
+    broome: { kind: 'fishery', label: '真珠貝の港', foodProdMul: 1.05, waterUseMul: 1.02,
+      text: '西オーストラリア北西岸の真珠貝採取の中心港です。海の恵みが糧食の産出を助けますが、加工と製氷が真水の需要を押し上げます。' }
+  });
+  const BASE_CIVIC_TRAIT_DEFAULT = Object.freeze({ kind: '', label: '', text: '',
+    orgRecoveryMul: 1, supplyUseMul: 1, foodProdMul: 1, waterUseMul: 1, buildDaysMul: 1 });
+  function getBaseCivicTrait(base) {
+    const raw = base?.id && Object.prototype.hasOwnProperty.call(BASE_CIVIC_TRAITS, base.id)
+      ? BASE_CIVIC_TRAITS[base.id] : null;
+    if (!raw) return { ...BASE_CIVIC_TRAIT_DEFAULT, id: base?.id || null, hasTrait: false };
+    const clampMul = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : 1));
+    return {
+      id: base.id, hasTrait: true, kind: raw.kind, label: raw.label, text: raw.text,
+      orgRecoveryMul: clampMul(raw.orgRecoveryMul, 0.90, 1.10),
+      supplyUseMul: clampMul(raw.supplyUseMul, 0.90, 1.10),
+      foodProdMul: clampMul(raw.foodProdMul, 0.90, 1.10),
+      waterUseMul: clampMul(raw.waterUseMul, 0.90, 1.15),
+      buildDaysMul: clampMul(raw.buildDaysMul, 0.85, 1.20)
+    };
+  }
+
+  // 拠点の個性・AI評価への接続（推し順第1段階2027-01-01）: 各系統の個性を
+  // AI判断用の4係数へ圧縮する。保存状態は増やさない。
+  // 自軍・同盟（friendly）は現在状態（実効要塞Lv・施設・港湾Lv・月）で導く。
+  // 敵・中立は真値漏れを避けるため状態依存要素を落とし、公知の地理・気候・
+  // 戦前から知られた工業地（publicKnown）だけを0.03刻みの帯で返す。
+  // 要塞化の程度・施設の有無・港湾Lvを変えても敵側係数は変わらない。
+  function getBasePersonalityAiFactors(base, opts = {}) {
+    const friendly = Boolean(opts?.friendly);
+    const month = opts?.month ?? null;
+    const id = base?.id || null;
+    const rawOf = (table) => (id && Object.prototype.hasOwnProperty.call(table, id) ? table[id] : null);
+    const terrainRaw = rawOf(BASE_TERRAIN_TRAITS);
+    const industryRaw = rawOf(BASE_INDUSTRY_TRAITS);
+    const portRaw = rawOf(BASE_PORT_TRAITS);
+    const climateRaw = rawOf(BASE_CLIMATE_TRAITS);
+    const transportRaw = rawOf(BASE_TRANSPORT_TRAITS);
+    const provisionRaw = rawOf(BASE_PROVISION_TRAITS);
+    const historyRaw = rawOf(BASE_HISTORY_TRAITS);
+    const civicRaw = rawOf(BASE_CIVIC_TRAITS);
+    const hasTrait = Boolean(terrainRaw || industryRaw || portRaw || climateRaw || transportRaw || provisionRaw || historyRaw || civicRaw);
+    const neutral = { id, hasTrait, friendly,
+      attackDifficulty: 1, captureValue: 1, holdCost: 1, buildEase: 1 };
+    if (!hasTrait) return neutral;
+    const num = (v, dflt = 1) => (Number.isFinite(v) ? v : dflt);
+    let attack = 0, capture = 0, hold = 0, build = 0;
+    if (terrainRaw) {
+      const t = friendly ? getBaseTerrainTrait(base) : {
+        defenderMul: num(terrainRaw.defenderMul), shellingMul: num(terrainRaw.shellingMul),
+        runwayRepairMul: num(terrainRaw.runwayRepairMul),
+        fortifyCostMul: num(terrainRaw.fortifyCostMul), coastalMul: num(terrainRaw.coastalMul)
+      };
+      attack += (t.defenderMul - 1) * 0.8 + (1 - t.shellingMul) * 0.5 + (t.coastalMul - 1) * 0.5;
+      capture += (t.runwayRepairMul - 1) * 0.3;
+      hold += (t.fortifyCostMul - 1) * 0.2 + (1 - t.runwayRepairMul) * 0.2;
+    }
+    if (industryRaw && (friendly || industryRaw.publicKnown)) {
+      const ind = friendly ? getBaseIndustryTrait(base) : null;
+      const outVals = Object.values(friendly ? ind.outputMul : (industryRaw.outputMul || {}));
+      const maxOut = outVals.length ? Math.max(...outVals.map((v) => num(v))) : 1;
+      const burn = friendly ? ind.burnMul : num(industryRaw.burnMul);
+      const buildDays = friendly ? ind.buildDaysMul : num(industryRaw.buildDaysMul);
+      capture += (maxOut - 1) * 0.8 - (burn - 1) * 0.3;
+      build += (maxOut - 1) * 0.8 - (buildDays - 1) * 0.5;
+      hold += (burn - 1) * 0.2;
+    }
+    if (portRaw) {
+      const p = friendly ? getBasePortTrait(base) : {
+        throughputMul: num(portRaw.throughputMul), shipRepairMul: num(portRaw.shipRepairMul),
+        supplyUseMul: num(portRaw.supplyUseMul), captureKeepMul: num(portRaw.captureKeepMul),
+        mineThreatMul: num(portRaw.mineThreatMul), portExpandDaysMul: num(portRaw.portExpandDaysMul)
+      };
+      capture += (p.throughputMul - 1) * 0.7 + (p.shipRepairMul - 1) * 0.5
+        - (p.supplyUseMul - 1) * 0.5 + (p.captureKeepMul - 1) * 0.3;
+      attack += (p.mineThreatMul - 1) * 0.3;
+      hold += (p.supplyUseMul - 1) * 0.8;
+      build -= (p.portExpandDaysMul - 1) * 0.5;
+    }
+    if (climateRaw) {
+      const c = getBaseClimateTrait(base, month);
+      capture += (c.orgRecoveryMul - 1) * 0.2 + (c.sortieMul - 1) * 0.3 - (c.waterUseMul - 1) * 0.3;
+      hold += (1 - c.orgRecoveryMul) * 0.2 + (c.waterUseMul - 1) * 0.4;
+      build -= (c.buildDaysMul - 1) * 0.6;
+    }
+    if (transportRaw) {
+      const tr = getBaseTransportTrait(base);
+      capture += (tr.landThroughputMul - 1) * 0.7 - (tr.supplyUseMul - 1) * 0.3;
+      hold += (tr.marchHoursMul - 1) * 0.4 + (tr.supplyUseMul - 1) * 0.5;
+      attack += (tr.marchHoursMul - 1) * 0.2;
+    }
+    if (provisionRaw) {
+      // 食料・医療の個性（第7段階）: 産地と保養地は戦前から公知の地理・
+      // 施設として、敵側でも同じ値を0.03刻み帯でだけ渡す（状態依存なし）。
+      const pv = getBaseProvisionTrait(base);
+      capture += (pv.foodProdMul - 1) * 0.7 + (pv.orgRecoveryMul - 1) * 0.3
+        - (pv.supplyUseMul - 1) * 0.3 + (pv.captureKeepMul - 1) * 0.3;
+      hold += (pv.supplyUseMul - 1) * 0.6 + (pv.waterUseMul - 1) * 0.4
+        - (pv.orgRecoveryMul - 1) * 0.2 - (pv.foodProdMul - 1) * 0.3;
+    }
+    if (historyRaw) {
+      // 歴史・象徴の個性（第8段階）: 首都は戦前から公知の行政中枢として、
+      // 敵側でも同じ値を0.03刻み帯でだけ渡す（状態依存なし）。象徴としての
+      // 価値はAIの象徴拠点リスト側で数えるため、ここでは組織回復と糧食維持
+      // の実務分だけを接続し、威信を二重に足さない。
+      const ht = getBaseHistoryTrait(base);
+      capture += (ht.orgRecoveryMul - 1) * 0.3 - (ht.supplyUseMul - 1) * 0.3;
+      hold += (ht.supplyUseMul - 1) * 0.6 - (ht.orgRecoveryMul - 1) * 0.2;
+    }
+    if (civicRaw) {
+      // 通信・都市・火山・学術・漁業の個性（第9段階）: ケーブル陸揚地・
+      // 大学・漁港・火山は戦前から公知の地理・施設として、敵側でも同じ値を
+      // 0.03刻み帯でだけ渡す（状態依存なし）。通信の価値として諜報能力は
+      // 足さず、再編成・消費・産出・工期の実務分だけを接続する。
+      const cv = getBaseCivicTrait(base);
+      capture += (cv.orgRecoveryMul - 1) * 0.3 + (cv.foodProdMul - 1) * 0.7
+        - (cv.supplyUseMul - 1) * 0.3 - (cv.buildDaysMul - 1) * 0.3;
+      hold += (cv.supplyUseMul - 1) * 0.6 + (cv.waterUseMul - 1) * 0.4
+        - (cv.orgRecoveryMul - 1) * 0.2 - (cv.foodProdMul - 1) * 0.3;
+      build -= (cv.buildDaysMul - 1) * 0.6;
+    }
+    const finish = (dev) => {
+      const clamped = Math.max(-0.12, Math.min(0.12, dev));
+      // 敵側は0.03刻みの帯へ丸め、正確な倍率を判断へ渡さない
+      return friendly ? 1 + clamped : 1 + Math.round(clamped / 0.03) * 0.03;
+    };
+    return { id, hasTrait, friendly,
+      attackDifficulty: finish(attack), captureValue: finish(capture),
+      holdCost: finish(hold), buildEase: finish(build) };
   }
 
   function summarizeBaseDefense(base, factionState = null) {
@@ -1984,10 +2537,10 @@
       });
 
       // 港湾・補給の個性: 現地調達の弱い港は糧食維持が重く、米の産地は軽い
-      const dailyFood = Math.max(6, Math.round(((b.portLv || 1) * 18 + (b.airbaseLv || 0) * 22 + airCount * 1.2 + groundManpower * 0.008) * provisionMul * getBasePortTrait(b).supplyUseMul));
+      const dailyFood = Math.max(6, Math.round(((b.portLv || 1) * 18 + (b.airbaseLv || 0) * 22 + airCount * 1.2 + groundManpower * 0.008) * provisionMul * Math.min(1.10, getBasePortTrait(b).supplyUseMul * getBaseProvisionTrait(b).supplyUseMul * getBaseHistoryTrait(b).supplyUseMul * getBaseCivicTrait(b).supplyUseMul))); // 食料・医療／歴史・象徴／通信・都市・学術の個性: 病院・首都・大都市の消費（港湾系との合成上限1.10）
       const ws = WATER_SOURCES[b.waterSource] || WATER_SOURCES.river;
       // 気候の個性: 乾燥地は真水消費が増え、多雨地は軽い（戦略側の維持消費と代替の時間尺度）
-      const dailyWater = Math.round((ws.dailyWaterUse + (b.waterSource === 'none' ? (airCount * 0.8 + groundManpower * 0.005) : 0)) * provisionMul * getBaseClimateTrait(b).waterUseMul);
+      const dailyWater = Math.round((ws.dailyWaterUse + (b.waterSource === 'none' ? (airCount * 0.8 + groundManpower * 0.005) : 0)) * provisionMul * getBaseClimateTrait(b).waterUseMul * getBaseProvisionTrait(b).waterUseMul * getBaseCivicTrait(b).waterUseMul); // 食料産地／漁業の個性: 灌漑・加工の真水需要（気候系と対象は重ならない）
 
       b.food = Math.max(0, (b.food || 0) - dailyFood);
       if (dailyWater > 0) b.water = Math.max(0, (b.water || 0) - dailyWater);
@@ -3572,7 +4125,7 @@
       const capturedItems = [];
       const resKeys = is12ResourceBase(base) ? getAllResourceTypes().map((r) => r.key) : SUPPLY_TYPES.map((s) => s.key);
       // 港湾・補給の個性: 破壊工作・施設集中の港は接収できる集積が目減りする
-      const captureKeepRatio = Math.max(0.35, Math.min(0.70, 0.55 * getBasePortTrait(base).captureKeepMul));
+      const captureKeepRatio = Math.max(0.35, Math.min(0.70, 0.55 * getBasePortTrait(base).captureKeepMul * getBaseProvisionTrait(base).captureKeepMul)); // 食料産地の個性: 穀倉集積の集中（港湾系と対象は重ならない）
       resKeys.forEach((key) => { if ((base[key] || 0) > 0) { const kept = Math.round(base[key] * captureKeepRatio); base[key] = kept; capturedItems.push(`${getResourceLabel(key)}${approxQty(kept)}`); } });
       syncBaseFuelTotal(base);
       if (capturedItems.length && winnerFriendly) logs.push(`・拠点内の集積物資を接収した（${capturedItems.join('・')}）。`);
@@ -4371,7 +4924,7 @@
     executeUnitTraining: (...a) => getTreeApi().executeUnitTraining?.(...a),
     advanceFactionResearchAndDoctrine: (...a) => getTreeApi().advanceFactionResearchAndDoctrine?.(...a) || [],
     getEraMaxShips, bases, isBaseKnownTo, getBaseMaxStock, capOf, getBaseById: (id, baseList = bases) => baseList.find((b) => b.id === id),
-    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimedCountBucket, approxCountText, approxDistanceText, maskCombatLogLine, sanitizeBattleReports, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, estimateFleetPositionOffset, applyFleetPositionOffset, sigintBearingEstimate, baseDisclosureForObserver, isOverviewDisclosure, isFriendlyDisclosureBase, fortBandLabel, minefieldBandLabel, INTEL_BANDS, overviewEstimateValue, overviewCountText, INFO_LOG_SCOPES, classifyInfoLogScope, pushScopedInfoLog, ESTIMATE_OVER_BIAS, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, BASE_TERRAIN_TRAITS, getBaseTerrainTrait, BASE_INDUSTRY_TRAITS, getBaseIndustryTrait, BASE_PORT_TRAITS, getBasePortTrait, BASE_CLIMATE_TRAITS, getBaseClimateTrait, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
+    ensureBaseIntel, clearBaseEstimateOnOwnerChange, recordBaseIntelSnapshot, groundBattleViewForObserver, updateStrategicBaseIntel, estimateBaseForObserver, dockyardActivityLabel, approxAirLossText, approxMenText, claimedCountBucket, approxCountText, approxDistanceText, maskCombatLogLine, sanitizeBattleReports, claimBiasRate, claimedLossValue, airThreatLevelOf, runwayDamageBandLabel, SUPPLY_BAND_LABELS, supplyBandOfRate, estimateErrorModel, intelEstimateDraw, intelEstimateNoise, estimateFleetPositionOffset, applyFleetPositionOffset, sigintBearingEstimate, baseDisclosureForObserver, isOverviewDisclosure, isFriendlyDisclosureBase, fortBandLabel, minefieldBandLabel, INTEL_BANDS, overviewEstimateValue, overviewCountText, INFO_LOG_SCOPES, classifyInfoLogScope, pushScopedInfoLog, ESTIMATE_OVER_BIAS, supplyBandWithError, airCountWithError, intelBandWithError, scaleMidWithError, INTEL_FRESHNESS, PUBLIC_DOCKYARD_IDS, intelFreshnessWeight, intelAgeTurns, dockyardIntelStatus, isDockyardKnownTo, getBaseAirSpec, summarizeBaseDefense, BASE_TERRAIN_TRAITS, getBaseTerrainTrait, BASE_INDUSTRY_TRAITS, getBaseIndustryTrait, BASE_PORT_TRAITS, getBasePortTrait, BASE_CLIMATE_TRAITS, getBaseClimateTrait, BASE_TRANSPORT_TRAITS, getBaseTransportTrait, BASE_PROVISION_TRAITS, getBaseProvisionTrait, BASE_HISTORY_TRAITS, getBaseHistoryTrait, BASE_CIVIC_TRAITS, getBaseCivicTrait, getBasePersonalityAiFactors, getBaseAutoGuardRange, getFleetSensors, airWarningRangeNm, hasPatrolAirNear, warningRadarEraMul,
     processDailyBaseLogistics, processHourlyBaseRepairs, processSubmarineHourlyCycle, processHourlyWeatherHazard, syncBaseFuelTotal,
     AIR_REPAIR_BALANCE, AIR_REPAIR_PARTS_TARGET, airRepairWaitingCount, airRepairPartsNeed, normalizeAirRepairQueue, airRepairQueueCount, baseAirHeldCount, airRepairCapacityOf, airRepairNextTurnReturnCount, applyParkedAirDamage, processAirRepairTurn, CARRIER_AIR_REPAIR_BALANCE, splitAirCombatLoss, splitAirCombatLossCount, enqueueAirRepairDamage, normalizeShipAirRepairQueue, shipAirHeldCount, shipAirRepairCapacityOf, shipAirSparePartsCap, replenishShipAirSpareParts, applyCarrierDeckDamage, processShipAirRepairTurn, shipAirRepairNextTurnReturnCount, shipAirRepairQueueMaxTotal, normalizeAirFlightCounts, ensureShipAirSpareParts, takePendingAirScrap, exportPendingAirScrap, importPendingAirScrap, recordAirScrap, baseScrapShares, foreignAirRepairCountByOwner, shipAirRepairCapacityBonus,
     airFacilityLvOf, findNearbyFriendlyBase, findNearbyFriendlyBases, canUnloadAtFriendlyBase, findNearbyFriendlyUnloadBase, findNearbyFriendlyUnloadBases, findNearbyEnemyBase, findNearbyEnemyBases, findNearbyLandingTarget, findNearbyLandingTargets, findNearbyMergeableFleets,

@@ -165,7 +165,10 @@
               || (Array.isArray(b.groundUnits) && b.groundUnits.some((u) => u && !u.marching && u.owner === side && (u.manpower || 0) > 0))
               || Object.values(b.airUnits || {}).some((v) => (Number(v) || 0) > 0)))
           .forEach((b) => {
-            const need = Math.max(aiFrontPortNeed(strategicState, b), 200);
+            // 拠点個性（第1段階）: 工事の進めやすさと奪取後の価値を小さく反映
+            const persAi = personalityAiFactors(strategicState, side, b);
+            const need = Math.max(aiFrontPortNeed(strategicState, b), 200)
+              * (1 + (persAi.buildEase - 1) * 0.5 + (persAi.captureValue - 1) * 0.5);
             if ((b.airbaseLv || 0) === 0 && (b.maxAirbaseLv || 0) >= 1 && b.maxAirType === 'airfield') {
               pairs.push({ b, kind: 'airfield', score: need + 120 });
             }
@@ -230,6 +233,23 @@
         if (allyConstructionMag >= 1) {
           const missing = allyPreferred.filter((fk) => !candidates.includes(fk) && (ind[fk] || 0) > 0);
           candidates.unshift(...missing);
+        }
+      }
+      // 拠点個性（第1段階）: 産出個性のある施設を先に、工期の重い施設を
+      // 後へ安定に寄せる（同盟要請の傾きを覆さない同点調整の範囲）。
+      {
+        const indTrait = getLogi().getBaseIndustryTrait?.(targetBase);
+        if (indTrait?.hasTrait && candidates.length > 1) {
+          const affinity = (fk) => ((indTrait.outputMul?.[fk] || 1) - 1) * 2
+            - (indTrait.buildDaysMul - 1);
+          const indexed = candidates.map((fk, i) => ({ fk, i }));
+          indexed.sort((x, y) => (affinity(y.fk) - affinity(x.fk)) || (x.i - y.i));
+          // 並び替えは個性の効く施設同士だけに留め、先頭の優先施設
+          // （セメント自給等）は動かさない
+          const head = candidates[0];
+          const rest = indexed.map((e) => e.fk).filter((fk) => fk !== head);
+          candidates.length = 0;
+          candidates.push(head, ...rest);
         }
       }
       let started = false;
@@ -1573,6 +1593,16 @@
       industrySum: 0, airCount: Math.round(airScale * 8),
       berthedShips: Math.round(portScale * 2), bunkerObserved: null };
   }
+  // 拠点個性のAI評価（推し順第1段階2027-01-01）: 自軍・同盟拠点は正確に、
+  // 敵・中立拠点は公知の地理・気候だけを帯で見る（真値漏れ禁止）。
+  function personalityAiFactors(strategicState, side, base) {
+    const logi = getLogi();
+    const friendly = Boolean(base && (base.owner === side
+      || logi.isAlliedFaction?.(base.owner, side)));
+    return logi.getBasePersonalityAiFactors?.(base,
+      { friendly, month: strategicState?.eraMonth || null })
+      || { hasTrait: false, attackDifficulty: 1, captureValue: 1, holdCost: 1, buildEase: 1 };
+  }
   // 索敵で発見済みの敵艦隊だけを接触情報として返す（現在接触中、または
   // 鮮度内の最終確認位置×推定隻数）。未発見艦隊の位置・隻数は読まない。
   // 交戦中AIの拠点intelをターンに1回だけ更新する（判断入口の共通保証。
@@ -2115,8 +2145,12 @@
             // 推定偏りと重なるため係数は半分に抑える（三重計上の是正。監査2026-12-27）
             1 + personality.caution * 0.05 - personality.aggression * 0.025
             - personality.overconfidence * 0.02));
+          // 拠点個性（第1段階）: 地形・機雷で攻めにくい目標は少し厚く積む。
+          // 敵側は帯評価のため正確な要塞化の程度は使わない。
+          const persAi = personalityAiFactors(strategicState, side, b);
           const requiredRatio = Math.max(INVASION_BALANCE.requiredRatioFloor[ratioKey],
-            (INVASION_BALANCE.requiredRatio[ratioKey] - supportBonus) * ratioPersonalityMul);
+            (INVASION_BALANCE.requiredRatio[ratioKey] - supportBonus) * ratioPersonalityMul
+            * (1 + (persAi.attackDifficulty - 1) * 0.5));
           // 河川揚陸は受入量（港Lv×150名）が小さいため第一波の必要量も
           // 受入量の範囲で見る（波状揚陸で橋頭堡を太らせる前提）
           const firstWaveNeed = b.riverPort
@@ -2246,11 +2280,16 @@
             + Math.min(0, personality.logisticsCare) * supplyRisk * 70
             + personality.dispersion * 55 * secondaryNess
             - Math.max(0, -personality.coordination) * (enemyNavalNear > 0 ? 60 : 15);
+          // 拠点個性（第1段階）: 奪った後の価値・攻めにくさ・保持の重さを
+          // 上限付きで小さく傾ける（主要拠点の価値差や距離を覆さない）。
+          const persScore = Math.max(-60, Math.min(60, (persAi.captureValue - 1) * 400))
+            - Math.max(-75, Math.min(75, (persAi.attackDifficulty - 1) * 500))
+            - Math.max(-40, Math.min(40, (persAi.holdCost - 1) * 200));
           const score = value * 55 - distHome * 0.15 - Math.min(2000, distStaging) * 0.30
             - Math.min(defMen, 6000) * 0.10 - coastal * 1.2 + (airSupport >= 12 ? 120 : 0) + (carrierSupport ? 60 : 0)
             - (homeland && !sequentialRiver ? 500 : 0) + theaterBonus - wxSeverity * 260
             - Math.min(180, enemyAirThreat * 1.2)
-            + cutInfo.cutScore - bypassPenalty + personalityScore;
+            + cutInfo.cutScore - bypassPenalty + personalityScore + persScore;
           return { b, defMen, distHome, distStaging, coastal, airSupport, carrierSupport, prepTurns, lift, requiredRatio, homeland, feasible, score, riverPlan, wxSeverity, cutInfo, bypass, kind };
         })
         .filter((x) => x.feasible)
@@ -3052,8 +3091,12 @@
         // 一般陣営は推定守備が薄く、港・飛行場の価値が高い目標を優先する
         const score = ({ dst }) => {
           const est = estimatedEnemyBase(strategicState, side, dst);
+          // 拠点個性（第1段階）: 価値・攻めにくさ・保持の重さを小さく傾ける
+          const persAi = personalityAiFactors(strategicState, side, dst);
           return (est.portLv || 0) * 30 + (est.airbaseLv || 0) * 30
-            + (est.industrySum || 0) * 10 - est.defMenPlan / 200;
+            + (est.industrySum || 0) * 10 - est.defMenPlan / 200
+            + (persAi.captureValue - 1) * 60 - (persAi.attackDifficulty - 1) * 80
+            - (persAi.holdCost - 1) * 30;
         };
         return score(y) - score(x);
       });
@@ -3342,6 +3385,9 @@
     }
     // 需要の担い手が大きいほど優先する（小拠点でも守備・航空機があれば埋もれない）
     need *= 1 + Math.min(1.5, men / 2000 + aircraft / 60);
+    // 拠点個性（第1段階）: 糧食・真水の維持が重い自軍拠点へ少し厚く運ぶ
+    const persAi = personalityAiFactors(strategicState, base.owner, base);
+    need *= 1 + (persAi.holdCost - 1) * 0.5;
     return need;
   }
 
