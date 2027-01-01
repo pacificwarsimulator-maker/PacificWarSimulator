@@ -224,7 +224,7 @@ try {
     check('バグチェック: 千歳型軽空母化は2隻保有でも施工でき変換先で汎用改装を吸収',
       qChitose.ok && rChitose.ok && rMaya.ok && rIsuzu.ok
       && chitose.classKey === 'chitose_cvl'
-      && ships.getShipEffectiveStats(chitose).aa === 16
+      && ships.getShipEffectiveStats(chitose).aa === 17
       && !(chitose.mods || []).includes('aa_1944')
       && maya.classKey === 'maya_aa_ca' && ships.getShipEffectiveStats(maya).aa === 30
       && isuzu.classKey === 'isuzu_aa_cl' && ships.getShipEffectiveStats(isuzu).aa === 28

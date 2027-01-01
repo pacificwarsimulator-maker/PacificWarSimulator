@@ -225,7 +225,7 @@
   const deriveShipVariant = (...a) => shipApi.deriveShipVariantFrom(JP_SHIP_CLASSES, ...a); // 正本: data/ships.js
   Object.assign(JP_SHIP_CLASSES, {
     hiyo_cv: deriveShipVariant('soryu_cv',"飛鷹型空母","客船改装の空母（速力25kt級）",{"buildDays":260,"maxKt":26,"aa":16,"buoyancy":94,"airCap":53,"torpedoDefense":1,"airRadarNm":40,"armament":{"main":"なし","aaGun":"12.7cm連装高角砲×6基(12門)","mg":"25mm連装機銃×8基(16挺)（竣工時）","torp":"なし","depthCharge":"なし"}},{"seq":373,"minYear":1942,"designYear":1940,"devDays":420,"tier":5,"col":5,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_hiyo_cv"}),
-    chitose_cvl: deriveShipVariant('zuiho_cvl',"千歳型軽空母（空母改装型）","水上機母艦から改装された軽空母。マリアナやレイテの海戦に参加し、囮艦隊の一翼として米機動部隊を引き付けた。",{"airRadarNm":35,"airCap":30,"maxKt":28,"aa":16,"armament":{"main":"なし","aaGun":"12.7cm連装高角砲×4基(8門)","mg":"25mm三連装機銃×10基(30挺)","torp":"なし","depthCharge":"なし"}},{"seq":374,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":6,"prereq":"jp_wpn_zuiho","noDev":true}),
+    chitose_cvl: deriveShipVariant('zuiho_cvl',"千歳型軽空母（空母改装型）","水上機母艦から改装された軽空母。マリアナやレイテの海戦に参加し、囮艦隊の一翼として米機動部隊を引き付けた。",{"airRadarNm":35,"airCap":30,"maxKt":28,"aa":17,"refitOptions":[],"armament":{"main":"なし","aaGun":"12.7cm連装高角砲×4基(8門)","mg":"25mm三連装機銃×10基(30挺)","torp":"なし","depthCharge":"なし"}},{"seq":374,"minYear":1944,"designYear":1943,"devDays":300,"tier":6,"col":6,"prereq":"jp_wpn_zuiho","noDev":true}),
     ryuho_cvl: deriveShipVariant('zuiho_cvl',"龍鳳型軽空母","潜水母艦大鯨から改装した軽空母",{"airCap":31,"maxKt":26,"buoyancy":60},{"seq":375,"minYear":1942,"designYear":1941,"devDays":360,"tier":5,"col":7,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_ryuho_cvl"}),
     kaiyo_cve: deriveShipVariant('taiyo_cve',"海鷹型護衛空母","貨客船あるぜんちな丸を改装した護衛空母。航空機輸送と対潜哨戒を担い、触雷と空襲で大破したまま終戦を迎えた。",{"airCap":24,"maxKt":23},{"seq":376,"minYear":1943,"designYear":1942,"devDays":240,"tier":6,"col":0,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_kaiyo_cve"}),
     shinyo_cve: deriveShipVariant('taiyo_cve',"神鷹型護衛空母","ドイツ客船シャルンホルスト改装",{"airCap":33,"maxKt":22,"buoyancy":62},{"seq":377,"minYear":1943,"designYear":1942,"devDays":240,"tier":6,"col":1,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_shinyo_cve"}),
@@ -301,8 +301,8 @@
     kaidai7_ss: deriveShipVariant('kaidai_ss',"海大7型潜水艦","作りやすく改めた艦隊型潜水艦が、南方の哨戒や輸送へ次々と向かった。敵の対潜網は日に日に厚くなった。",{"maxKt":23,"torpPower":60,"buoyancy":30,"torpCount":12,"armament":{"main":"12cm単装甲板砲×1門","aaGun":"なし","mg":"25mm連装機銃×1基(2挺)","torp":"53cm艦首魚雷発射管×6門（九五式魚雷12本）","depthCharge":"なし"},"weaponLabels":{"mg1":"12cm単装甲板砲","torp":"53cm艦首魚雷発射管(6門)"}},{"seq":460,"minYear":1942,"designYear":1938,"devDays":300,"tier":1,"col":4,"prereq":"jp_nav_oxygen_torp","reqTech":"jp_wpn_kaidai7_ss"}),
     kaichu3_ss: deriveShipVariant('ro_boat_ss',"海中3型・4型潜水艦","1920年代前半竣工の中型潜水艦。近海哨戒を担ったが1930年代に旧式化し、太平洋戦争の実戦には投入されなかった。",{"maxKt":19,"torpPower":52,"buoyancy":18},{"seq":461,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_kaichu3_ss"}),
     l_type_ss: deriveShipVariant('ro_boat_ss',"L型潜水艦","英国L級を基にライセンス建造された中型潜水艦。最終型の呂六十型は旧式ながら緒戦の哨戒に投入された。",{"maxKt":16,"torpPower":42,"buoyancy":20,"torpCount":12,"armament":{"main":"40口径8cm単装砲×1門","aaGun":"なし","mg":"6.5mm機銃×1挺","torp":"53cm艦首魚雷発射管×6門（魚雷12本）","depthCharge":"なし"},"weaponLabels":{"mg1":"8cm単装甲板砲","torp":"53cm艦首魚雷発射管(6門)"}},{"seq":462,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_l_type_ss"}),
-    shimane_maru_cve: deriveShipVariant('taiyo_cve',"島根丸型護衛空母","飛行甲板の下に格納庫と燃料タンクを併せ持つ、油槽船兼用の護衛空母。竣工しても搭載機も搭乗員も揃わなかった。",{"armament":{"aaGun":"12cm単装高角砲×2門","mg":"25mm機銃"},"airCap":12,"maxKt":18,"cargo":10,"buoyancy":62,"ecoKt":12,"cruiseKt":15},{"seq":463,"minYear":1945,"designYear":1943,"devDays":300,"tier":4,"col":7,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_shimane_maru_cve"}),
-    yamashio_maru_cve: deriveShipVariant('taiyo_cve',"山汐丸型護衛空母","タンカー兼護衛空母として造られた山汐丸。カタパルトは持たず、対潜哨戒機の運用を想定していた。",{"armament":{"aaGun":"12cm単装高角砲×2門","mg":"25mm機銃"},"airCap":8,"maxKt":15,"cargo":12,"buoyancy":66,"ecoKt":11,"cruiseKt":13},{"seq":464,"minYear":1945,"designYear":1944,"devDays":300,"tier":4,"col":0,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_yamashio_maru_cve"}),
+    shimane_maru_cve: deriveShipVariant('taiyo_cve',"島根丸型護衛空母","飛行甲板の下に格納庫と燃料タンクを併せ持つ、油槽船兼用の護衛空母。竣工しても搭載機も搭乗員も揃わなかった。",{"aa":12,"refitOptions":[],"armament":{"main":"なし","aaGun":"12cm単装高角砲×2門","mg":"25mm三連装機銃×9基・単装機銃22挺級（竣工時）","torp":"なし","depthCharge":"なし"},"airCap":12,"maxKt":18,"cargo":10,"buoyancy":62,"ecoKt":12,"cruiseKt":15},{"seq":463,"minYear":1945,"designYear":1943,"devDays":300,"tier":4,"col":7,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_shimane_maru_cve"}),
+    yamashio_maru_cve: deriveShipVariant('taiyo_cve',"山汐丸型護衛空母","タンカー兼護衛空母として造られた山汐丸。カタパルトは持たず、対潜哨戒機の運用を想定していた。",{"aa":10,"refitOptions":[],"armament":{"main":"二式12cm迫撃砲×2門（対潜用）","aaGun":"なし","mg":"25mm連装機銃×8基(16挺)（竣工時）","torp":"なし","depthCharge":"二式12cm迫撃砲×2門"},"airCap":8,"maxKt":15,"cargo":12,"buoyancy":66,"ecoKt":11,"cruiseKt":13},{"seq":464,"minYear":1945,"designYear":1944,"devDays":300,"tier":4,"col":0,"prereq":"jp_wpn_taiyo","reqTech":"jp_wpn_yamashio_maru_cve"}),
     armored_cruiser: deriveShipVariant('aoba_ca',"装甲巡洋艦（出雲型等）","練習・海防・敷設任務の旧式巡洋艦",{"maxKt":21,"gunPower":24,"aa":8,"buoyancy":58,"airCap":0,"ecoKt":14,"cruiseKt":18,"gunPen":12,"torpPower":20,"armament":{"main":"20.3cm連装砲×2基(4門)","aaGun":"15.2cm単装砲×8門","mg":"13mm機銃","torp":"45cm魚雷発射管×4門","depthCharge":"なし"}},{"seq":465,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":1,"prereq":null,"reqTech":"jp_wpn_armored_cruiser"}),
     seta_gunboat: deriveShipVariant('aux_gunboat',"勢多型河川砲艦","勢多・比良・保津・堅田の4隻。約340トン級の揚子江警備用河川砲艦で、分解輸送して上海で組み立てられた",{"riverine":true,"riverDeploy":"kit","coastalMaxNm":150,"role":"PB","ecoKt":11,"cruiseKt":14,"maxKt":16,"gunPower":6,"gunPen":3,"buoyancy":9,"buildCostScale":1.4,"buildDays":55,"aa":4,"asw":0,"cargo":0,"landingCraftCap":0,"refitOptions":[],"weaponLabels":{"sec_m":"8cm単装高角砲・7.7mm機銃","hull_p":"左舷船体","hull_s":"右舷船体"},"armament":{"main":"8cm単装高角砲×2門","aaGun":"主砲兼対空両用","mg":"7.7mm機銃×6挺","torp":"なし","depthCharge":"なし"}},{"seq":466,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":2,"prereq":null,"reqTech":"jp_wpn_seta_gunboat"}),
     type1_torpedo_boat: deriveShipVariant('pb_patrol',"一号型魚雷艇","小型高速艇に魚雷を積み、沿岸や島嶼海域の夜襲を狙った一号型。航続距離と隻数の不足に悩まされた。",{"role":"PB","maxKt":38,"gunPower":4,"torpPower":38,"buoyancy":7,"aa":4,"asw":0,"cargo":0,"buildCostScale":0.25,"buildDays":35,"landingCraftCap":0,"refitOptions":[],"weaponLabels":{"mg1":"45cm魚雷発射管","mg2":"45cm魚雷発射管","sec_m":"25mm連装機銃"},"armament":{"main":"なし","aaGun":"なし","mg":"25mm連装機銃×1基(2挺)","torp":"45cm魚雷発射管×2門","depthCharge":"なし"}},{"seq":467,"minYear":1941,"designYear":1940,"devDays":240,"tier":2,"col":3,"prereq":"jp_nav_torp_reload","reqTech":"jp_wpn_type1_torpedo_boat"}),
@@ -364,13 +364,15 @@
   // 秋月20+aa_1944(6)+対潜改装(1)=27は冬月27以下、松13+aa_1944艦級別(4)=17は橘17以下、
   // 大淀17+aa_1943(6)+対潜改装(1)=24は雲龍24以下、阿賀野13+6+1=20、
   // 瑞鳳10+aa_1944(7)=17、龍鳳12（三連装10基）+aa_1944(7)=19、
-  // 護衛空母は竣工時姿で差別化（大鷹8・雲鷹9・沖鷹/海鷹11・神鷹12、
-  // 後期3型はaa_1944候補なし）、島風11+6+1=18。
+  // 護衛空母は竣工時姿で差別化（大鷹8・雲鷹9・海鷹13・沖鷹/神鷹14、
+  // 後期3型は12.7cm連装4基＋25mm三連装8〜10基の竣工姿を基礎値へ織り込み
+  // aa_1944候補なし。2027-01-01対空序列是正）、千歳型17は瑞鳳到達17と同値、
+  // 島風11+6+1=18。
   // 飛鷹14+aa_1944(10)=24は雲龍24以下で据え置き。
   const JP_COMBAT_ERA_AA = {
     asashio_dd: 7, akizuki_dd: 20, matsu_dd: 13, oyodo_cl: 17, agano_cl: 13,
     zuiho_cvl: 10, ryuho_cvl: 12, shimakaze_dd: 11,
-    taiyo_cve: 8, kaiyo_cve: 11, shinyo_cve: 12, unyo_cve: 9, chuyo_cve: 11
+    taiyo_cve: 8, kaiyo_cve: 13, shinyo_cve: 14, unyo_cve: 9, chuyo_cve: 14
   };
   // aa_defense（1938年〜）の受け皿を付ける13mm姿の艦級。
   // 建造解禁1938年以降の艦級（陽炎型・香取型等）は死んだ候補になるため

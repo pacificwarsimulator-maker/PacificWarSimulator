@@ -437,9 +437,25 @@ try {
       && aaOf('agano_cl', ['aa_1943', 'asw_upgrade']) === 20
       && aaOf('zuiho_cvl', ['aa_1944']) === 17 && aaOf('ryuho_cvl', ['aa_1944']) === 19 && classes.ryuho_cvl.aa === 12
       && aaOf('taiyo_cve', ['aa_1944']) === 15 && classes.unyo_cve.aa === 9
-      && classes.chuyo_cve.aa === 11 && classes.shinyo_cve.aa === 12
+      && classes.chuyo_cve.aa === 14 && classes.shinyo_cve.aa === 14 && classes.kaiyo_cve.aa === 13
+      && classes.chitose_cvl.aa === 17 && aaOf('zuiho_cvl', ['aa_1944']) === classes.chitose_cvl.aa
+      && aaOf('ryuho_cvl', ['aa_1944']) > classes.chitose_cvl.aa
+      && classes.kaiyo_cve.aa < aaOf('taiyo_cve', ['aa_1944'])
+      && classes.shinyo_cve.aa < aaOf('unyo_cve', ['aa_1944'])
+      && !['kaiyo_cve','shinyo_cve','chuyo_cve','chitose_cvl'].some((k) => (classes[k].refitOptions || []).includes('aa_1944'))
       && !(classes.shinyo_cve.refitOptions || []).includes('aa_1944')
       && aaOf('shimakaze_dd', ['aa_1944', 'asw_upgrade']) === 18);
+    // 監査2027-01-01: 島根丸12（12cm単装2門＋25mm三連装9基・単装22挺級）・
+    // 山汐丸10（高角砲なし・25mm連装8基）の明示値と兵装全項目、
+    // 千歳型含め改装候補なしの明示（解禁年フィルタ依存にしない）
+    check('護衛空母対空監査: 島根丸・山汐丸の明示値と兵装、候補なし明示',
+      classes.shimane_maru_cve.aa === 12 && classes.yamashio_maru_cve.aa === 10
+      && ['chitose_cvl','shimane_maru_cve','yamashio_maru_cve']
+        .every((k) => (classes[k].refitOptions || []).length === 0)
+      && ['shimane_maru_cve','yamashio_maru_cve'].every((k) =>
+        ['main','aaGun','mg','torp','depthCharge'].every((f) => classes[k].armament?.[f]))
+      && classes.yamashio_maru_cve.armament.aaGun === 'なし'
+      && classes.shimane_maru_cve.armament.mg.includes('三連装機銃×9基'));
     check('年代粒度: 1935年は日本戦闘艦全艦級で電探なし',
       jpCombat.every(([k]) => !ships.radarActiveInEra(k, [], 1935)));
     // 監査2026-12-24: ソロモン日本戦闘艦61隻の実効対空合計601と、
@@ -725,6 +741,18 @@ try {
         && migOld.fleets[0].ships[0].mods.includes('aa_1943')
         && migOld.fleets[0].ships[0].mods.includes('lexington_aa_refit_1942'),
         JSON.stringify(migOld.fleets[0].ships.map((sh) => sh.mods)));
+      // 監査2027-01-01: バサースト級RIN型の対潜改装は移行で剥がれず、
+      // レキシントン専用改装は他艦級（海鷹）からは剥がれる
+      const migAudit = { eraYear: 1944, bases: [], fleets: [{ id: 'mig_audit_f', owner: 'JP', ships: [
+        { name: 'バサースト検証', classKey: 'rin_bathurst_corvette', mods: ['asw_upgrade'], parts: [] },
+        { name: '海鷹検証', classKey: 'kaiyo_cve', mods: ['lexington_aa_refit_1942'], parts: [] }
+      ] }] };
+      api.migrateRemovedShipClasses(migAudit); api.migrateRemovedShipClasses(migAudit);
+      check('護衛空母対空監査: 移行でバサースト対潜改装保持・専用改装は他艦級から剥離',
+        migAudit.fleets[0].ships[0].mods.includes('asw_upgrade')
+        && !migAudit.fleets[0].ships[1].mods.includes('lexington_aa_refit_1942')
+        && ships.getShipEffectiveStats(migAudit.fleets[0].ships[1]).aa === 13,
+        JSON.stringify(migAudit.fleets[0].ships.map((sh) => sh.mods)));
       // 判断2・4・9（2026-12-25）: 艦級分割・ワイオミング建造不可・
       // 沈没艦の仮想改装。Force Zは1941年解禁のレパルス型と
       // キング・ジョージ5世級（プリンス・オブ・ウェールズ）で再現できる。

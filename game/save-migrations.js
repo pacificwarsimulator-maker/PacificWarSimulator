@@ -415,9 +415,15 @@
       const buildMin = cls.build?.minYear;
       const strip = ['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].filter((rk) => {
         if (!allowed.has(rk)) return true;
+        // バサースト級RIN型は基礎値が改装前値のため対潜改装候補を残す例外
+        // （正規化・見積もり・UIと揃える。2027-01-01護衛空母対空監査）
+        if (sh.classKey === 'rin_bathurst_corvette' && rk === 'asw_upgrade') return false;
         return ['aa_1942', 'aa_1943', 'aa_1944', 'asw_upgrade', 'aa_defense', 'apd_transport'].includes(rk)
           && Number.isFinite(buildMin) && buildMin >= (presets[rk]?.minYear || 0);
       });
+      // レキシントン級専用1942年改装は変換型でないため上の剥離に掛からない。
+      // 他艦級へ施工済み・工事中として残ると対空+4が二重計上になるため剥がす。
+      const dedicatedStrip = sh.classKey === 'lexington_cv' ? [] : ['lexington_aa_refit_1942'];
       // 変換型プリセットは完了時に艦級へ吸収され施工済みとして残らない。
       // 残っていると変換先諸元へdeltaが二重計上される（香取型対潜掃討艦に
       // katori_asw_refit が残ると対潜14+14=28。監査2026-12-23）。
@@ -430,11 +436,11 @@
       const shipMods = global.SolomonConstants.SHIP_MOD_KEYS.flatMap((k) => migModArray(sh[k]));
       if (shipMods.includes('aa_defense') && shipMods.includes('aa_1943')
         && shipMods.includes('aa_1944') && !strip.includes('aa_1943')) strip.push('aa_1943');
-      const allStrip = [...new Set([...strip, ...convertPresets])];
+      const allStrip = [...new Set([...strip, ...convertPresets, ...dedicatedStrip])];
       if (allStrip.length) migStripMods(sh, allStrip);
       const jobKey = migObject(sh.refitJob)?.presetKey;
       const jobPreset = jobKey ? presets[jobKey] : null;
-      if (strip.includes(jobKey)
+      if (strip.includes(jobKey) || dedicatedStrip.includes(jobKey)
         || (jobPreset?.convertMap && !jobPreset.convertMap[sh.classKey])) {
         migCancelRefitJob(st, sh, owner);
       }

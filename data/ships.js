@@ -372,10 +372,10 @@
     // 日本: 両方累積の解消、後期姿の分離艦級、護衛空母・水母・特殊船の基礎是正
     hiyo_cv: { aa: 14 },
     taiyo_cve: { aa: 8, armament: { aaGun: '12cm単装高角砲×4門', mg: '25mm連装機銃×2基・13mm四連装機銃×2基（竣工時）' } },
-    kaiyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×8基（竣工時）' } },
-    shinyo_cve: { aa: 12, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×10基（竣工時）' } },
+    kaiyo_cve: { aa: 13, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×8基（竣工時）' } },
+    shinyo_cve: { aa: 14, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×10基（竣工時）' } },
     unyo_cve: { aa: 9, armament: { aaGun: '12cm単装高角砲×4門', mg: '25mm連装機銃×4基（竣工時）' } },
-    chuyo_cve: { aa: 11, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×10基（竣工時）' } },
+    chuyo_cve: { aa: 14, refitOptions: [], armament: { aaGun: '12.7cm連装高角砲×4基(8門)', mg: '25mm三連装機銃×10基（竣工時）' } },
     tachibana_dd: { aa: 17, armament: { main: '12.7cm連装高角砲×1基・単装高角砲×1基(3門)', aaGun: '主砲兼対空両用(3門)', mg: '25mm三連装機銃×4基・単装×12挺級（竣工時）' } },
     agano_cl: { aa: 13, refitOptions: ['aa_1943', 'asw_upgrade'] },
     oyodo_cl: { aa: 17, refitOptions: ['aa_1943', 'asw_upgrade'] },
