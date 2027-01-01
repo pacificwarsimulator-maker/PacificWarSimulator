@@ -562,3 +562,7 @@
 - [escort-carrier-aa-order-2027-01-01.md](escort-carrier-aa-order-2027-01-01.md)
 - [escort-carrier-aa-order-audit-2027-01-01.md](escort-carrier-aa-order-audit-2027-01-01.md)
 - [push-escort-carrier-aa-2027-01-01.md](push-escort-carrier-aa-2027-01-01.md)
+- [base-addition-candidates-2027-01-01.md](base-addition-candidates-2027-01-01.md)
+- [base-addition-stage1-2027-01-01.md](base-addition-stage1-2027-01-01.md)
+- [base-addition-stage1-audit-2027-01-01.md](base-addition-stage1-audit-2027-01-01.md)
+- [push-base-addition-stage1-2027-01-01.md](push-base-addition-stage1-2027-01-01.md)

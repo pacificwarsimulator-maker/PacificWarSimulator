@@ -1597,8 +1597,8 @@ const before=(state.fleets||[]).length;
 state.fleets=(state.fleets||[]).filter(f=>f.id!=='de_monsun_squadron');
 if((state.fleets||[]).length<before){h.flags.germanMonsunDissolved=true;
 pushScoped(logs,state,{scope:'internal',owner:'DE',key:'monsoonDisband',text:'ドイツ降伏を受け、ペナンのモンスーン戦隊は解散し、残存Uボートは武装解除されました。',overviewText:'同盟国の潜水艦部隊が解散した模様です（概況のみ）。',intelText:'インド洋方面の敵潜水艦活動が弱まった模様です（詳細不明）。'});}}
-// 判断13 マガダン・ヤクーツク: 拠点としては置かずオフマップ節点として集約する
-// （2026-12-25の北拡張で地図範囲内に入ったが、拠点化はしない）。
+// 判断13 マガダン・ヤクーツク: 2027-01-01拠点追加第1段階で拠点化し、
+// 係数は拠点保持を継続条件へ結び直した（新規産出は足さず二重計上しない）。
 // ダリストロイ（コリマ金鉱、1931年設立）の金産出は外貨獲得として、ALSIB空路
 // （アラスカ—シベリア航空路、1942年9月輸送開始）は米ソ共同交戦下の航空機・物資
 // 輸送として、ソ連の補充供給係数へ小幅に反映する（offmapNorthSupplyFactor）。
@@ -1616,9 +1616,14 @@ const fairbanksHeld=(state.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US'
 // 開始条件に加え、発火時に飛行場をLv3化する（既にLv3以上なら維持）。
 // 補充+6%係数は従来どおり1回分のみ（二重加算しない）。
 const krasnoyarsk=(state.bases||[]).find(b=>b.id==='krasnoyarsk');
-if(!usSuOk||!fairbanksHeld||!krasnoyarsk||krasnoyarsk.owner!=='SU')return false;
+// 拠点追加第1段階（2027-01-01）: ヤクーツク（ALSIB司令部）のソ連保持と
+// ノーム（最終給油地）の米国保持も開始条件に加える。係数は従来の+6%1回分のみ。
+const yakutsk=(state.bases||[]).find(b=>b.id==='yakutsk');
+const nomeHeld=(state.bases||[]).some(b=>b.id==='nome'&&b.owner==='US');
+if(!usSuOk||!fairbanksHeld||!nomeHeld||!krasnoyarsk||krasnoyarsk.owner!=='SU'||!yakutsk||yakutsk.owner!=='SU')return false;
 h.flags.alsibRoute=true;
 krasnoyarsk.airbaseLv=Math.max(krasnoyarsk.airbaseLv||0,3);
+yakutsk.airbaseLv=Math.max(yakutsk.airbaseLv||0,2);
 pushScoped(logs,state,{scope:'internal',owner:'SU',key:'alsib',text:'ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡され、クラスノヤルスクが終点となります。',overviewText:'同盟国への航空輸送路が動き始めた模様です（概況のみ）。',intelText:'アラスカ—シベリア方面で敵の輸送活動が増えている模様です（詳細不明）。'});
 return true;});
 // クラスノヤルスク疎開工場（2027-01-01）: 1941年11月シブチャジマシュ稼働、
@@ -1635,6 +1640,43 @@ b.industry.ammoFactory=(b.industry.ammoFactory||0)+1;
 b.industry.militaryFactory=(b.industry.militaryFactory||0)+1;
 global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(b);
 pushScoped(logs,state,{scope:'internal',owner:'SU',key:'krasnoyarskEvacuation',text:'クラスノヤルスクで疎開工場（シブチャジマシュ・クラスマシュ）が本格稼働し、弾薬・対空砲・爆弾の生産が始まりました。',overviewText:'同盟国の後方で軍需生産が拡大している模様です（概況のみ）。',intelText:'シベリア後方で敵の軍需生産が拡大している模様です（詳細不明）。'});
+return true;});
+// 拠点追加第1段階（2027-01-01）疎開工場: ノボシビルスク（軍需+1・民需+1）と
+// オムスク（疎開企業約200社、軍需+2）。独ソ戦前提・ソ連保持条件・期限1946年1月。
+histSpawn('novosibirsk_evacuation1942',ym(1942,1),ym(1946,1),()=>{
+if(y>=1946)return true;
+const b=(state.bases||[]).find(x=>x.id==='novosibirsk');
+if(!b||b.owner!=='SU'||!isWarPair('SU','DE',state))return false;
+b.industry=b.industry||{};
+b.industry.militaryFactory=(b.industry.militaryFactory||0)+2; // 監査2027-01-01: 疎開50工場超・航空機/砲弾生産の中核でオムスクと同格以上
+b.industry.civilianFactory=(b.industry.civilianFactory||0)+1;
+global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(b);
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'novosibirskEvacuation',text:'ノボシビルスクで疎開工場が本格稼働し、軍需・民需生産が拡大しました。',overviewText:'同盟国の後方で軍需生産が拡大している模様です（概況のみ）。',intelText:'シベリア後方で敵の軍需生産が拡大している模様です（詳細不明）。'});
+return true;});
+histSpawn('omsk_evacuation1942',ym(1942,1),ym(1946,1),()=>{
+if(y>=1946)return true;
+const b=(state.bases||[]).find(x=>x.id==='omsk');
+if(!b||b.owner!=='SU'||!isWarPair('SU','DE',state))return false;
+b.industry=b.industry||{};
+b.industry.militaryFactory=(b.industry.militaryFactory||0)+2;
+global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(b);
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'omskEvacuation',text:'オムスクへ疎開した約200社の企業が本格稼働し、軍需生産が拡大しました。',overviewText:'同盟国の後方で軍需生産が拡大している模様です（概況のみ）。',intelText:'シベリア後方で敵の軍需生産が拡大している模様です（詳細不明）。'});
+return true;});
+// ノーム飛行場（1941年ALSIB準備でLv1）とアナディリ予備飛行場（1943年供用でLv1）。
+// 占領中は期限まで保留する。係数の二重計上はしない（飛行場のみ）。
+histSpawn('nome_airfield1941',ym(1941,6),ym(1946,1),()=>{
+if(y>=1946)return true;
+const b=(state.bases||[]).find(x=>x.id==='nome');
+if(!b||b.owner!=='US')return false;
+b.airbaseLv=Math.max(b.airbaseLv||0,1);
+pushScoped(logs,state,{scope:'internal',owner:'US',key:'nomeAirfield',text:'ノームのマークス飛行場が供用を開始し、アラスカ西部の航空拠点が整いました。',overviewText:'同盟国の北方輸送路が整備されている模様です（概況のみ）。',intelText:'アラスカ西部で敵の輸送路整備が進んでいる模様です（詳細不明）。'});
+return true;});
+histSpawn('anadyr_airfield1943',ym(1943,1),ym(1946,1),()=>{
+if(y>=1946)return true;
+const b=(state.bases||[]).find(x=>x.id==='anadyr');
+if(!b||b.owner!=='SU')return false;
+b.airbaseLv=Math.max(b.airbaseLv||0,1);
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'anadyrAirfield',text:'アナディリの予備飛行場が供用を開始し、ALSIB空路の予備経路が整いました。',overviewText:'同盟国の北方輸送路が整備されている模様です（概況のみ）。',intelText:'チュクチ方面で敵の輸送路整備が進んでいる模様です（詳細不明）。'});
 return true;});
 // アメリカ本土追加（2026-12-25）アラスカ防衛強化: エルメンドルフ飛行場・
 // フォート・リチャードソン（1940年）とラッド飛行場（1940年）の開設を、
@@ -2931,7 +2973,7 @@ ensureHistoricalSystems(state);
 if (!base || !['port','airfield'].includes(kind)) return {ok:false,reason:'拡張対象がありません。',blockers:['拡張対象がありません。']};
 const cur=kind==='port'?(base.portLv||0):(base.airbaseLv||0);
 const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5;
-const max=kind==='port'?(base.riverPort?Math.max(cur,3):Math.max(cur,Math.min(base.maxPortLv||terrainCap,terrainCap))):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
+const max=kind==='port'?(base.riverPort?Math.max(cur,Math.min(3,base.maxPortLv||3)):Math.max(cur,Math.min(base.maxPortLv||terrainCap,terrainCap))):Math.max(cur,Math.min(base.maxAirbaseLv||terrainCap,terrainCap));
 const engineers=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching&&(isEngineerUnit(u)||u.templateKey==='garrison')).reduce((a,u)=>a+(u.manpower||0),0);
 const heavy=(base.groundUnits||[]).filter(u=>u.owner===base.owner&&!u.marching).reduce((a,u)=>a+(u.equipment?.bulldozer||0)+(u.equipment?.grader||0),0);
 // 小規模拡張（Lv0→1の応急設営・Lv1→2）は費用・工期を抑える（2026-12-20）。
@@ -2983,7 +3025,7 @@ state.facilityQueue.push(job);
 return {ok:true,job,quote};
 }
 function completeBaseExpansion(state,job,base,logs,playerSide) {
-if (job.expansionKind==='port') { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,3):Math.max(base.portLv||0,Math.min(base.maxPortLv||terrainCap,terrainCap)),(base.portLv||0)+1,Number.isFinite(job.targetLv)?Math.max(base.portLv||0,job.targetLv):Infinity); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
+if (job.expansionKind==='port') { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; base.portLv=Math.min(base.riverPort?Math.max(base.portLv||0,Math.min(3,base.maxPortLv||3)):Math.max(base.portLv||0,Math.min(base.maxPortLv||terrainCap,terrainCap)),(base.portLv||0)+1,Number.isFinite(job.targetLv)?Math.max(base.portLv||0,job.targetLv):Infinity); base.beachThroughput=base.riverPort?0:Math.round(650+base.portLv*260);}
 else { const terrainCap={atoll:1,small_island:2,medium_island:4,major_island:5}[base.terrainSize]||5; if(base.airType!=='airfield'){base.airType='airfield';base.airbaseLv=Math.max(1,base.airbaseLv||0);}else base.airbaseLv=Math.min(Math.max(base.airbaseLv||0,Math.min(base.maxAirbaseLv||terrainCap,terrainCap)),(base.airbaseLv||0)+1,Number.isFinite(job.targetLv)?Math.max(base.airbaseLv||0,job.targetLv):Infinity); base.runwayLength=(base.airbaseLv||0)*450;}
 // 備蓄上限を新しい港/飛行場Lvへ即時追随させる
 global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(base);
@@ -3072,7 +3114,7 @@ sanya:1.1,haikou:1.1,taipei:0.9,tianjin:1.1,okha:1.2,bandung:1.1,bintan:1.2,alor
 xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzhong:1.1,miyako:1.0,ishigaki:1.0,mokpo:1.0,
 // 満州国軍の国境警備・ソ連極東軍の正面集団へ配分を寄せる
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
-vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0, // クラスノヤルスクは後方拠点のため等倍（2027-01-01）
+vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0,novosibirsk:1.0,omsk:1.0,kemerovo:1.0,magadan:0.8,yakutsk:0.8,anadyr:0.6,nome:0.6, // 後方・辺境拠点（拠点追加第1段階2027-01-01）
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
@@ -3230,13 +3272,18 @@ return computeEquipmentFill(unit);}
 function offmapNorthSupplyFactor(state,owner){
 if(owner!=='SU')return 1;
 const h=state?.historical||{}; let f=1;
-if(h.flags?.dalstroyGold)f*=1.03;
+// 拠点追加第1段階（2027-01-01）: ダリストロイ金はマガダンのソ連保持が継続条件
+const magadanHeld=(state?.bases||[]).some(b=>b.id==='magadan'&&b.owner==='SU');
+if(h.flags?.dalstroyGold&&magadanHeld&&(state?.eraYear||1935)>=1936)f*=1.03; // 1936年開始より前は効かせない（改竄フラグ対策・監査2027-01-01）
 // ALSIBはフェアバンクス（引渡し地点）の米国保持が継続条件で、1946年以降は失効する
 // （ダリストロイ分は維持。2026-12-25に沿岸4拠点判定から結び直し）
 const fairbanksHeld=(state?.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
 // 継続条件には終点クラスノヤルスクのソ連保持も加える（2027-01-01）
 const krasnoyarskHeld=(state?.bases||[]).some(b=>b.id==='krasnoyarsk'&&b.owner==='SU');
-if(h.flags?.alsibRoute&&fairbanksHeld&&krasnoyarskHeld&&((state?.eraYear||1935)>1942||((state?.eraYear||1935)===1942&&(state?.eraMonth||1)>=9))&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06; // 1942年9月開始より前は効かせない（改竄フラグ対策・再監査2027-01-01）
+// ヤクーツク（司令部）・ノーム（最終給油地）の保持も継続条件（2027-01-01）
+const yakutskHeld=(state?.bases||[]).some(b=>b.id==='yakutsk'&&b.owner==='SU');
+const nomeHeld=(state?.bases||[]).some(b=>b.id==='nome'&&b.owner==='US');
+if(h.flags?.alsibRoute&&fairbanksHeld&&krasnoyarskHeld&&yakutskHeld&&nomeHeld&&(pair(state,'US','SU').alignment==='co_belligerent'||pair(state,'US','SU').alignment==='ally'||isWarPair('SU','DE',state))&&((state?.eraYear||1935)>1942||((state?.eraYear||1935)===1942&&(state?.eraMonth||1)>=9))&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06; // 1942年9月開始より前は効かせない（改竄フラグ対策・再監査2027-01-01）
 return Math.min(1.10,f);}
 function replenishmentSupplyFactor(state,base,unit,arrivalRateOverride=null){
 const owner=unit?.owner||base?.owner;
