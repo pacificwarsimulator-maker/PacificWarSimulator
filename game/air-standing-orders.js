@@ -144,7 +144,7 @@ function scramblePoolFor(type, unit, ready, fighterKeys) {
 const total = fighterKeys.reduce((a, k) => a + Math.max(0, ready[k] || 0), 0);
 const capRatioRaw = air().ensureUnitOrdnance(type, unit).capRatio;
 const capRatio = Number.isFinite(capRatioRaw) ? Math.max(0, Math.min(1, capRatioRaw)) : 0.5;
-const sortieMul = Math.max(0.1, Math.min(1, global.SolomonWeather?.getWeatherAt?.(unit.lat, unit.lon)?.sortieMul ?? 1));
+const sortieMul = Math.max(0.1, Math.min(1, global.SolomonWeather?.getWeatherAt?.(unit.lat, unit.lon)?.sortieMul ?? 1, global.SolomonLogistics?.getBaseClimateTrait?.(unit)?.sortieMul ?? 1)); // 気候の個性は天候とmin合成（二重計上回避）
 const raw = Math.max(0, total - Math.round(total * capRatio));
 return raw > 0 ? Math.max(1, Math.floor(raw * sortieMul)) : 0;
 }

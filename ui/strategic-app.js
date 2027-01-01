@@ -720,6 +720,21 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       const terrainTrait = api.getBaseTerrainTrait?.(b);
       const terrainTraitHtml = terrainTrait?.hasTrait
         ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(69,26,3,0.35);border:1px solid #b45309;font-size:9.5px;color:#fde68a;"><b>[地形の個性] ${terrainTrait.label}</b><br>${terrainTrait.text}</div>` : '';
+      // 工業・資源の個性: 正確な倍率は出さない。敵拠点では戦前から公知の
+      // 工業地だけ一般説明を出し、将来施設（興南・宇部・パラオ）は漏らさない。
+      const industryTrait = api.getBaseIndustryTrait?.(b);
+      const industryTraitHtml = industryTrait?.hasTrait && (disclosure !== 'other' || industryTrait.publicKnown)
+        ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(30,41,59,0.45);border:1px solid #64748b;font-size:9.5px;color:#e2e8f0;"><b>[工業・資源の個性] ${industryTrait.label}</b><br>${industryTrait.text}</div>` : '';
+      // 港湾・補給の個性: 港の性質は戦前から公知の地理・施設として
+      // 敵拠点でも一般説明だけを出す。正確な倍率はどこにも出さない。
+      const portTrait = api.getBasePortTrait?.(b);
+      const portTraitHtml = portTrait?.hasTrait
+        ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(8,47,73,0.45);border:1px solid #0369a1;font-size:9.5px;color:#e0f2fe;"><b>[港湾・補給の個性] ${portTrait.label}</b><br>${portTrait.text}</div>` : '';
+      // 気候の個性: 気候は公知の地理として敵拠点でも一般説明だけを出す。
+      // 正確な倍率はどこにも出さない。月は表示中の年月で季節を合わせる。
+      const climateTrait = api.getBaseClimateTrait?.(b, dInfo.month);
+      const climateTraitHtml = climateTrait?.hasTrait
+        ? `<div style="margin-top:4px;padding:4px 6px;border-radius:4px;background:rgba(20,83,45,0.40);border:1px solid #15803d;font-size:9.5px;color:#dcfce7;"><b>[気候の個性] ${climateTrait.label}</b><br>${climateTrait.text}</div>` : '';
       if (disclosure === 'other') {
         const relLabel = `${api.ownerLabel(b.owner)}・${b.owner === 'NEUTRAL' ? '中立' : (api.areFactionsAtWar?.(b.owner, playerSide, dInfo.year, dInfo.month) ? '交戦国（敵）' : '非交戦国')}`; // 所有国は公知情報として出す
          const contestedHere = (b.groundUnits || []).some((u) => u.owner === playerSide &&!u.marching && (u.manpower || 0) > 0);
@@ -814,6 +829,9 @@ const ownMarchingHtml = ownMarching.length? `<div style="margin-top:4px;">自軍
                 ? `<div style="margin-top:2px;font-size:9.5px;color:#9bc5e8;">${snap.claimCorrectionText}</div>` : '';
               return claim + corr; })()
           + terrainTraitHtml
+          + industryTraitHtml
+          + portTraitHtml
+          + climateTraitHtml
           + landingGuideHtml
           + `<div class="base-fog-note">備蓄・産業施設・駐留部隊・在泊艦艇・未判明の造船工廠は、偵察しないと分かりません。</div>`
           + `${contestedHere? '<div class="chip-row"><button type="button" class="chip" id="btn-operation-orders" style="background:#7f1d1d;">⚔ 作戦命令</button></div><div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">敵拠点では部隊の合併・解散はできません。</div>': ''}${ownMarchingHtml}</div>`;
@@ -1099,7 +1117,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         + (() => { const gb = api.groundBattleViewForObserver?.(b, playerSide, curTurn);
             return gb?.visible ? `<div class="base-fact wide"><span>戦況</span><b>${gb.involved ? `${gb.phaseLabel}` : `交戦中と推定（${gb.phaseLabel}・${gb.ageTurns}ターン前の偵察）`}</b></div>` : ''; })()
         + `</div>`;
-      det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}${terrainTraitHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${arrivalHtml}${facQueueHtml}${depositHintHtml}${railHtml}${seaHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${overviewBase ? (() => { const ownMap = {}; let allyTotal = 0; Object.entries(b.airUnits || {}).forEach(([k, c]) => { if (!(c > 0)) return; if (airApi?.AIRCRAFT_TYPES?.[k]?.owner === playerSide) ownMap[k] = c; else allyTotal += c; }); const ownText = Object.keys(ownMap).length && airApi?.formatAirSummary ? `自軍機 ${airApi.formatAirSummary(ownMap)}` : ''; const allyText = allyTotal > 0 ? `同盟機 ${api.overviewCountText ? api.overviewCountText(allyTotal, { key: b.id, observer: playerSide, turn: curTurn, kind: 'allyAirUnits' }, '機') : '数機'}規模（概況）` : ''; return [ownText, allyText].filter(Boolean).join('／') || 'なし'; })() : (airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし')}</div>${airRepairHtml}${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站拠点情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
+      det.innerHTML = `<div class="box"><div class="base-detail-title"><b style="color:${col};">${b.name}</b><span class="base-owner-tag">[${api.ownerLabel(b.owner)}]</span>${isHomeland ? '<span class="base-owner-tag homeland">[本土]</span>' : ''}</div>${baseFactsHtml}${terrainTraitHtml}${industryTraitHtml}${portTraitHtml}${climateTraitHtml}<div class="ind-badge-row">${indBadges}${supportShipBadges}</div>${primaryActionsHtml}${prodSummaryHtml}${shortageBannerHtml}${arrivalHtml}${facQueueHtml}${depositHintHtml}${railHtml}${seaHtml}${resTabsHtml}${resGridHtml}<div style="margin-top:4px;">航空隊: ${overviewBase ? (() => { const ownMap = {}; let allyTotal = 0; Object.entries(b.airUnits || {}).forEach(([k, c]) => { if (!(c > 0)) return; if (airApi?.AIRCRAFT_TYPES?.[k]?.owner === playerSide) ownMap[k] = c; else allyTotal += c; }); const ownText = Object.keys(ownMap).length && airApi?.formatAirSummary ? `自軍機 ${airApi.formatAirSummary(ownMap)}` : ''; const allyText = allyTotal > 0 ? `同盟機 ${api.overviewCountText ? api.overviewCountText(allyTotal, { key: b.id, observer: playerSide, turn: curTurn, kind: 'allyAirUnits' }, '機') : '数機'}規模（概況）` : ''; return [ownText, allyText].filter(Boolean).join('／') || 'なし'; })() : (airApi?.formatAirSummary ? airApi.formatAirSummary(b.airUnits) : 'なし')}</div>${airRepairHtml}${b.owner===playerSide&&(b.airbaseLv||0)>0?buildAirPanelHtml('base',b):''}${garrisonHtml}${baseActionsHtml}</div><div class="box"><b>${isRiverPort ? '河川港・内陸兵站情報' : isInland ? '内陸兵站拠点情報' : `在泊艦隊・停泊船団（${dockedFleets.length}部隊）`}:</b>${dockedHtml}</div>`;
 
       bindAll(det, 'data-res-tab', (t) => { activeResTab = t; renderDetailPanel(); });
       if (b.owner === playerSide && (b.airbaseLv || 0) > 0) bindAirPanel(det, 'base', b);

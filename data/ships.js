@@ -2680,7 +2680,9 @@
       logs.push(defFriendly ? `【水際陣地制圧砲撃】${base.short}の自軍水際陣地が集中制圧砲撃を受けた。` : `【水際陣地制圧砲撃】${base.short}の水際防御・沿岸砲火力を制圧したと推定（強襲上陸の好機）！`);
     }
 
-    const supMul = mode === 'airfield' ? 1.0 : Number((0.45 + rngRandom() * 0.25).toFixed(2));
+    // 工業・資源の個性: 海岸の製鉄所・精油所・油田の集積は燃え広がりやすい
+    const supMul = (mode === 'airfield' ? 1.0 : Number((0.45 + rngRandom() * 0.25).toFixed(2)))
+      * (logistics?.getBaseIndustryTrait?.(base)?.burnMul || 1);
     let burnFuel = 0;
     if (typeof base.avgas === 'number') {
       global.SolomonConstants.FUEL_KEYS.forEach((fk) => {
