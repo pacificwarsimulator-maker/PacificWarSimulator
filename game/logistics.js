@@ -2133,7 +2133,7 @@
   // 仏印の入口を確保条件にしている。
   const RIVER_DOWNSTREAM_PORT = {
     nanjing: null, jiujiang: 'nanjing', wuhan: 'jiujiang', yueyang: 'wuhan', yichang: 'yueyang', bengbu: 'nanjing',
-    chongqing: 'yichang', xiangyang: 'wuhan',
+    chongqing: 'wanxian', wanxian: 'yichang', xiangyang: 'wuhan', // 万県は三峡西端（中国本土推し8件2027-01-01）
     saigon: null, phnom_penh: 'saigon', savannakhet: 'phnom_penh',
     yenangyaung: null, mandalay: 'yenangyaung', kalewa: 'yenangyaung',
     komsomolsk: null, khabarovsk: 'komsomolsk',
@@ -2149,7 +2149,9 @@
     // 拠点追加第1段階: オビ川・イルティシュ川・レナ川とも下流拠点なしの単独河川港
     novosibirsk: null, omsk: null, yakutsk: null,
     // 拠点追加第2段階: バルナウルはオビ川下流ノボシビルスク、パトナはガンジス川下流カルカッタ
-    barnaul: 'novosibirsk', patna: 'calcutta', sibu: null // シブはラジャン川河口が下流端（第1候補群2027-01-01）
+    barnaul: 'novosibirsk', patna: 'calcutta', sibu: null, // シブはラジャン川河口が下流端（第1候補群2027-01-01）
+    wuzhou: null, baise: 'nanning', nanning: 'wuzhou', yibin: 'chongqing',
+    ust_kut: 'yakutsk', pavlodar: 'omsk' // レナ川・イルティシュ川の下流連鎖（追加拠点残り18件2027-01-01） // 右江→邕江→鬱江→潯江→西江。梧州の下流は広州（海港）のため連鎖なし（中国本土推し8件2027-01-01）
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
@@ -2161,10 +2163,10 @@
   // 停泊維持は止めない（逐次性と同じく揚陸・荷役だけに効かせる）。
   const RIVER_FROZEN_PORT_IDS = new Set(['heihe', 'blagoveshchensk',
     'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks', 'krasnoyarsk',
-    'novosibirsk', 'omsk', 'yakutsk', 'barnaul']);
+    'novosibirsk', 'omsk', 'yakutsk', 'barnaul', 'ust_kut', 'pavlodar']);
   // 結氷月は水系別: アムール・松花江は11〜4月、タナナ川（フェアバンクス）は
   // 航行期が概ね5月中旬〜10月初めのため10〜4月（外輪船ネナナ号の運航期）。
-  const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4], yakutsk: [10, 11, 12, 1, 2, 3, 4, 5] }; // レナ川は航行6〜10月級（監査2027-01-01）
+  const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4], yakutsk: [10, 11, 12, 1, 2, 3, 4, 5], ust_kut: [10, 11, 12, 1, 2, 3, 4, 5] }; // レナ川は航行6〜10月級（監査2027-01-01）
   function riverPortFrozen(state, base) {
     if (!base?.riverPort || !RIVER_FROZEN_PORT_IDS.has(base.id)) return false;
     const month = Number(state?.eraMonth);

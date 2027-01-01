@@ -929,7 +929,10 @@
     // 日本本土7拠点追加2027-01-01
     hamamatsu: 'plain', matsuyama: 'plain', miyazaki: 'plain', kushiro: 'plain', obihiro: 'plain', wakkanai: 'mountain', rumoi: 'mountain',
     // 第1候補群8件2027-01-01（哈密・喀什はオアシス平原、江陵は太白山脈東麓、シブはラジャン川）
-    hami: 'plain', kashgar: 'plain', tongliao: 'plain', gangneung: 'mountain', sibu: 'river', visakhapatnam: 'plain', mount_isa: 'plain', albuquerque: 'plain'
+    hami: 'plain', kashgar: 'plain', tongliao: 'plain', gangneung: 'mountain', sibu: 'river', visakhapatnam: 'plain', mount_isa: 'plain', albuquerque: 'plain',
+    // 中国本土推し8件2027-01-01（伊寧・阿克蘇はオアシス平原、西寧・個旧は山地、梧州・百色・万県は河川）
+    yining: 'plain', aksu: 'plain', xining: 'mountain', yantai: 'plain', wuzhou: 'river', baise: 'river', wanxian: 'river', gejiu: 'mountain',
+    kuqa: 'plain', hotan: 'plain', tacheng: 'plain', altay: 'mountain', dunhuang: 'plain', wuwei: 'plain', duolun: 'plain', beihai: 'plain', yibin: 'river', simao: 'mountain', xingyi: 'mountain', linfen: 'plain', xinyang: 'plain', shangrao: 'mountain', zhijiang: 'mountain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];

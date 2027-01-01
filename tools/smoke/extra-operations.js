@@ -3496,21 +3496,21 @@ try {
   const resKeysC = globalThis.SolomonConstants.RESOURCE_KEYS;
   const totResC = (st, side, k) => st.bases.filter((b) => b.owner === side)
     .reduce((a, b) => a + (b[k] || 0), 0);
-  // 難易度: NORMALは従来どおり（初期スコア654）、EASYは初期資源+50%
+  // 難易度: NORMALは従来どおり（初期スコア660）、EASYは初期資源+50%
   const stN = world.createStrategicScenarioState('long_1935_01_01', 'JP', 'NORMAL');
   const stE = world.createStrategicScenarioState('long_1935_01_01', 'JP', 'EASY');
   const stBad = world.createStrategicScenarioState('long_1935_01_01', 'JP', 'HARD');
-  check('難易度: NORMALは従来どおりで初期スコア654・不正値はNORMAL',
+  check('難易度: NORMALは従来どおりで初期スコア660・不正値はNORMAL',
     stN.difficulty === 'NORMAL' && stBad.difficulty === 'NORMAL'
-    && globalThis.SolomonHistorical.strategicScore(stN, 'JP').total === 654,
+    && globalThis.SolomonHistorical.strategicScore(stN, 'JP').total === 660 /* 追加拠点残り18件でJP拠点+6・南鳥島で+7 */,
     JSON.stringify({ n: stN.difficulty, bad: stBad.difficulty }));
   check('難易度: EASYは自軍初期資源が約+50%で他陣営は不変・保管上限の超過は増えない',
     stE.difficulty === 'EASY'
     && resKeysC.every((k) => totResC(stE, 'JP', k) >= totResC(stN, 'JP', k) * 1.49)
     && resKeysC.every((k) => totResC(stE, 'US', k) === totResC(stN, 'US', k)),
     JSON.stringify(resKeysC.map((k) => [k, totResC(stN, 'JP', k), totResC(stE, 'JP', k)])));
-  check('難易度: EASY初期スコアは備蓄分だけ上がる（672）',
-    globalThis.SolomonHistorical.strategicScore(stE, 'JP').total === 672,
+  check('難易度: EASY初期スコアは備蓄分だけ上がる（678）',
+    globalThis.SolomonHistorical.strategicScore(stE, 'JP').total === 678,
     JSON.stringify(globalThis.SolomonHistorical.strategicScore(stE, 'JP')));
   // 疲労: 作戦継続で上がり、帰投・休養で回復する
   const stC = world.createStrategicScenarioState('long_1935_01_01', 'JP');
