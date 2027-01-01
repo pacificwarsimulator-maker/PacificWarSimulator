@@ -319,7 +319,7 @@ try {
   const NEW_HKM = [...NEW_HOME, ...NEW_KOR, ...NEW_MAN];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（374拠点）',
+  check('本土朝鮮満州拡充: 本土12・朝鮮9・満州9が実在し所有者が正しい（375拠点）',
     NEW_HOME.every((id) => byId.get(id)?.owner === 'JP') && NEW_KOR.every((id) => byId.get(id)?.owner === 'JP')
     && NEW_MAN.every((id) => byId.get(id)?.owner === 'MAN') && st.bases.length === EXPECTED_BASE_COUNT,
     `bases=${st.bases.length}`);
@@ -479,7 +479,7 @@ try {
   const NEW_IA = [...NEW_IND, ...NEW_AU2, ...NEW_NZ];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（374拠点）',
+  check('インド豪州拡充: インド11・豪州10・NZ2が実在し所有者が正しい（375拠点）',
     NEW_IND.every((id) => byId.get(id)?.owner === 'UK')
     && [...NEW_AU2, ...NEW_NZ].every((id) => byId.get(id)?.owner === 'AU')
     && st.bases.length === EXPECTED_BASE_COUNT, `bases=${st.bases.length}`);
@@ -566,7 +566,7 @@ try {
   const NEW20 = [...Object.keys(NEW_PAC), ...Object.keys(NEW_SEA)];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('拠点拡充1: 太平洋10・東南アジア10が実在し1935年所有者が正しい（374拠点）',
+  check('拠点拡充1: 太平洋10・東南アジア10が実在し1935年所有者が正しい（375拠点）',
     Object.entries({ ...NEW_PAC, ...NEW_SEA }).every(([id, o]) => byId.get(id)?.owner === o)
     && st.bases.length === EXPECTED_BASE_COUNT, `bases=${st.bases.length}`);
   check('拠点拡充1: 全新拠点tier3・工業ゼロ・地形明示・接続先実在・海路双方向',
@@ -629,7 +629,7 @@ try {
   savedOld.bases.find((b) => b.id === 'bangkok').industry.civilianFactory = 4; // プレイヤー投資は再同期で削らない
   const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（374拠点）',
+  check('拠点拡充1: 旧セーブへ新20拠点が補完され集約側が再同期される（375拠点）',
     NEW20.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === EXPECTED_BASE_COUNT
     && rById.get('hat_yai').portLv === 0 && rById.get('saigon').population === 25
     && (rById.get('saigon').airUnits.potez_25 || 0) + (rById.get('phnom_penh').airUnits.potez_25 || 0) === 6
@@ -1477,7 +1477,7 @@ try {
   const NEW20B = [...Object.keys(NEW_PAC2), ...Object.keys(NEW_SEA2)];
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + u.manpower, 0);
-  check('拠点拡充2: 太平洋10・東南アジア10が実在し1935年所有者が正しい（374拠点）',
+  check('拠点拡充2: 太平洋10・東南アジア10が実在し1935年所有者が正しい（375拠点）',
     Object.entries({ ...NEW_PAC2, ...NEW_SEA2 }).every(([id, o]) => byId.get(id)?.owner === o)
     && st.bases.length === EXPECTED_BASE_COUNT, `bases=${st.bases.length}`);
   check('拠点拡充2: 全新拠点tier3・地形明示・接続先実在・海路双方向（工業はイェナンジャウン油田のみ）',
@@ -1572,7 +1572,7 @@ try {
   savedOld.bases.find((b) => b.id === 'jakarta').industry.civilianFactory = 5; // プレイヤー投資は再同期で削らない
   const restored = api.importStrategicSaveData(JSON.stringify(savedOld));
   const rById = new Map(restored.bases.map((b) => [b.id, b]));
-  check('拠点拡充2: 旧セーブへ新20拠点が補完され集約側が再同期される（374拠点）',
+  check('拠点拡充2: 旧セーブへ新20拠点が補完され集約側が再同期される（375拠点）',
     NEW20B.every((id) => rById.has(id)) && restored.saveFormatVersion === 3 && restored.bases.length === EXPECTED_BASE_COUNT
     && rById.get('jakarta').population === 44 && rById.get('jakarta').industry.civilianFactory === 5 && rById.get('bandung').industry.civilianFactory === 1
     && rById.get('yenangyaung').riverPort === true && rById.get('kalewa').canLand === false,
@@ -1718,7 +1718,7 @@ try {
     bintan: 'NL', alor_setar: 'UK', sabang: 'NL', jolo: 'US', chittagong: 'UK', dimapur: 'UK' };
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
-  check('拠点拡充S1: 12件が実在し1935年所有・tier3・港/飛行場が設計どおり（374拠点）',
+  check('拠点拡充S1: 12件が実在し1935年所有・tier3・港/飛行場が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW12).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === (id === 'taipei' ? 2 : id === 'tianjin' ? 1 : 3))
     && byId.get('sanya').portLv === 1 && byId.get('sanya').airbaseLv === 0
     && byId.get('haikou').portLv === 2 && byId.get('haikou').airbaseLv === 0
@@ -1851,7 +1851,7 @@ try {
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const sumOwner = (owner, fn) => st.bases.filter((b) => b.owner === owner).reduce((a, b) => a + fn(b), 0);
-  check('拠点拡充S2: 10件が実在し1935年所有・tier3・港/飛行場が史実整合（374拠点）',
+  check('拠点拡充S2: 10件が実在し1935年所有・tier3・港/飛行場が史実整合（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW10).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3)
     && byId.get('xiamen').portLv === 3 && byId.get('xiamen').airbaseLv === 1 && byId.get('xiamen').canLand
     && byId.get('jiujiang').portLv === 2 && byId.get('jiujiang').airbaseLv === 0 && byId.get('jiujiang').riverPort && !byId.get('jiujiang').canLand && byId.get('jiujiang').routes.length === 2 && byId.get('jiujiang').routes.every((r) => r.kind === 'river')
@@ -2047,7 +2047,7 @@ try {
   const mp = (id) => (byId.get(id).groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const sumOwner = (owner, fn) => st.bases.filter((b) => b.owner === owner).reduce((a, b) => a + fn(b), 0);
   const ownerCount = (owner) => st.bases.filter((b) => b.owner === owner).length;
-  check('拠点拡充S3: 8件が実在し1935年所有・tier3・港/飛行場が史実整合（374拠点）',
+  check('拠点拡充S3: 8件が実在し1935年所有・tier3・港/飛行場が史実整合（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW8).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3
       && !Object.values(byId.get(id).industry).some((v) => v > 0))
     && ownerCount('US') === 46 && ownerCount('AU') === 40 /* 第4段階Cで米+4 */ && ownerCount('NL') === 28 && ownerCount('FR') === 13
@@ -2669,7 +2669,7 @@ try {
     && pairLen('cebu', 'davao') < 480 && pairLen('wenzhou', 'fuzhou') < 220);
   check('地図整理監査: 大阪―舞鶴が本州横断直行にならない',
     pairLen('osaka', 'maizuru') > 400, `len=${Math.round(pairLen('osaka', 'maizuru'))}`);
-  check('地図整理: 拠点374・海路476ペアで旧セーブ往復がv3のまま成立する',
+  check('地図整理: 拠点375・海路476ペアで旧セーブ往復がv3のまま成立する',
     st.bases.length === EXPECTED_BASE_COUNT && pairSet.size === 476 /* 第4段階Cで海路+7（佐伯1・ナコン/カガヤン分割各+1・シェミヤ分割±0・ヒロ1・ハウランド2） */
     && restored.bases.length === EXPECTED_BASE_COUNT && restored.saveFormatVersion === 3,
     `bases=${st.bases.length} pairs=${pairSet.size}`);
@@ -2693,10 +2693,10 @@ try {
     ['jesselton', 'UK', 2, 0, 100, 1, 3, 2], ['santa_isabel', 'UK', 1, 0, 0, 0, 1, 1],
     ['port_blair', 'UK', 2, 0, 100, 1, 2, 2], ['kokoda', 'AU', 0, 1, 0, 0, 0, 1],
   ];
-  check('拠点拡充S4A: 14件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（374拠点）',
+  check('拠点拡充S4A: 14件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
-    && st.bases.filter((b) => b.tier === 2).length === 77 /* アメリカ本土追加でサクラメントtier2 */
+    && st.bases.filter((b) => b.tier === 2).length === 78 /* アメリカ本土追加でサクラメントtier2 */
     && st.bases.filter((b) => b.tier === 3).length === 267 /* 第4段階Cでtier3 7件 */
     && ownerCount('JP') === 76 && ownerCount('CN') === 57 && ownerCount('FR') === 13
     && ownerCount('UK') === 54 && ownerCount('NL') === 28 && ownerCount('AU') === 40
@@ -2893,12 +2893,12 @@ try {
     ['iman', 'SU', 0, 1, 2000, 1, 0, 2], ['borzya', 'SU', 0, 1, 2500, 1, 0, 2],
     ['alexandrovsk_sakhalinsky', 'SU', 2, 0, 400, 1, 3, 2], ['birobidzhan', 'SU', 0, 1, 2500, 1, 0, 2],
   ];
-  check('拠点拡充S4B: 10件が実在し1935年所有・tier（LAのみtier2）・港/飛行場/守備/人口/上限が設計どおり（374拠点）',
+  check('拠点拡充S4B: 10件が実在し1935年所有・tier（LAのみtier2）・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
-    && st.bases.filter((b) => b.tier === 2).length === 77 /* アメリカ本土追加でサクラメントtier2 */
+    && st.bases.filter((b) => b.tier === 2).length === 78 /* アメリカ本土追加でサクラメントtier2 */
     && st.bases.filter((b) => b.tier === 3).length === 267 /* 第4段階Cでtier3 7件 */
-    && ownerCount('US') === 46 && ownerCount('SU') === 18 && ownerCount('JP') === 76
+    && ownerCount('US') === 46 && ownerCount('SU') === 19 && ownerCount('JP') === 76
     && NEW10.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
       return b && b.owner === owner && b.tier === (id === 'los_angeles' ? 2 : 3) && b.portLv === port && b.airbaseLv === air
@@ -2907,16 +2907,16 @@ try {
     })
     && byId.get('sitka').maxAirType === 'seaplane'
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
-  check('拠点拡充S4B: SU総量は345拠点時点と不変、USはLA tier2化の純増分を明示固定（人口+50万・糧食+232・真水+212・セメント+47・軍需+4）',
-    sumOwner('US', (b) => b.population) === 357 && sumOwner('SU', (b) => b.population) === 100
+  check('拠点拡充S4B: SU総量はクラスノヤルスク純増分（人口+16万・守備+2500・軍需+1・炭鉱+1）込み、USはLA tier2化の純増分を明示固定（人口+50万・糧食+232・真水+212・セメント+47・軍需+4）',
+    sumOwner('US', (b) => b.population) === 357 && sumOwner('SU', (b) => b.population) === 116 /* クラスノヤルスク+16万（2027-01-01） */
     && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 17950
-    && sumOwner('SU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 121200
+    && sumOwner('SU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 123700
     && sumOwner('US', (b) => b.prodPerTurn.food) === 2475 && sumOwner('US', (b) => b.prodPerTurn.water) === 2270 /* 第4段階Cハウランド環礁自給+3/+2 */
-    && sumOwner('SU', (b) => b.prodPerTurn.food) === 867 && sumOwner('SU', (b) => b.prodPerTurn.water) === 797
-    && sumOwner('US', (b) => b.prodPerTurn.cement) === 362 && sumOwner('SU', (b) => b.prodPerTurn.cement) === 51 /* 判断3 */
+    && sumOwner('SU', (b) => b.prodPerTurn.food) === 1077 && sumOwner('SU', (b) => b.prodPerTurn.water) === 982
+    && sumOwner('US', (b) => b.prodPerTurn.cement) === 362 && sumOwner('SU', (b) => b.prodPerTurn.cement) === 54 /* 判断3＋クラスノヤルスク固有分 */
     && sumOwner('US', (b) => b.industry.militaryFactory) === 24 /* サクラメント軍需1 */
-    && sumOwner('SU', (b) => b.industry.militaryFactory) === 7
-    && sumOwner('SU', (b) => b.industry.coalMine) === 5 /* 判断2 */
+    && sumOwner('SU', (b) => b.industry.militaryFactory) === 8
+    && sumOwner('SU', (b) => b.industry.coalMine) === 6 /* 判断2＋クラスノヤルスク1 */
     && byId.get('los_angeles').industry.oilField === 2 && byId.get('los_angeles').industry.refinery === 2
     && byId.get('los_angeles').industry.militaryFactory === 4 && byId.get('los_angeles').industry.civilianFactory === 4
     && byId.get('los_angeles').population > byId.get('san_francisco').population
@@ -3088,8 +3088,8 @@ try {
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const indTotal = (b) => Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
-  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で374拠点、スコア641',
-    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 374
+  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で375拠点、スコア641',
+    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 375
     && ['ulaanbaatar', 'lhasa'].every((id) => { const b = byId.get(id);
       return b && b.owner === 'NEUTRAL' && b.tier === 3 && indTotal(b) === 0
         && b.portLv === 0 && b.maxPortLv === 0 && b.airbaseLv === 0; })
@@ -3289,7 +3289,7 @@ try {
     ['boise', 3, 0, 1, 50, 2, 0, 2], ['spokane', 3, 0, 1, 100, 11, 0, 3], // ボイシ1935年Lv1はブース市営飛行場（1926年開設。現空港用地取得1936年と混同しない。監査2026-12-25担当2）
     ['reno', 3, 0, 1, 50, 2, 0, 2], ['las_vegas', 3, 0, 1, 50, 1, 0, 2],
   ];
-  check('米本土追加: 10件が実在し1935年所有・tier・港/飛行場/守備/人口/上限が設計どおり（374拠点）',
+  check('米本土追加: 10件が実在し1935年所有・tier・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && NEW10US.every(([id, tier, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
@@ -3402,10 +3402,10 @@ try {
     ['shemya', 'US', 1, 0, 0, 0, 2, 3], ['hilo', 'US', 2, 1, 200, 2, 3, 2],
     ['howland_baker', 'US', 1, 0, 0, 0, 1, 2],
   ];
-  check('拠点拡充S4C: 7件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（374拠点）',
+  check('拠点拡充S4C: 7件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
-    && st.bases.filter((b) => b.tier === 2).length === 77
+    && st.bases.filter((b) => b.tier === 2).length === 78
     && st.bases.filter((b) => b.tier === 3).length === 267
     && NEW7.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
@@ -3574,5 +3574,262 @@ try {
   }
 } catch (e) { check('拠点拡充S4C回帰', false, e.stack); }
 
+
+
+// クラスノヤルスク追加（374→375、2027-01-01）回帰
+try {
+  const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byId = new Map(st.bases.map((b) => [b.id, b]));
+  const k = byId.get('krasnoyarsk');
+  const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+  check('クラスノヤルスク: 実在・SU所有・tier2・飛行場Lv2/上限3・河川港Lv1/上限2・人口16万・守備プリセット2500名・初期航空隊なし（375拠点）',
+    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 375
+    && k && k.owner === 'SU' && k.tier === 2 && k.short === 'クラスノヤルスク'
+    && k.name === 'クラスノヤルスク（エニセイ川・シベリア鉄道結節）'
+    && k.lat === 56.02 && k.lon === 92.87 && k.zoneId === 'zone_manchuria'
+    && k.airbaseLv === 2 && k.maxAirbaseLv === 3 && k.portLv === 1 && k.maxPortLv === 2
+    && k.population === 16 && menOf(k) === 2500
+    && Object.keys(k.airUnits || {}).length === 0
+    && k.industry.militaryFactory === 1 && k.industry.civilianFactory === 2
+    && k.industry.coalMine === 1 && !k.industry.ammoFactory,
+    k ? `tier=${k.tier} air=${k.airbaseLv}/${k.maxAirbaseLv} port=${k.portLv}/${k.maxPortLv} pop=${k.population} men=${menOf(k)}` : 'missing');
+  check('クラスノヤルスク: 鉄道はイルクーツク1辺のみ（実経路via付き）で西側辺・海路・河川辺なし',
+    k.landRoutes.length === 1 && k.landRoutes[0].to === 'irkutsk'
+    && k.landRoutes[0].kind === 'railway'
+    && byId.get('irkutsk').landRoutes.some((r) => r.to === 'krasnoyarsk')
+    && (k.routes || []).length === 0
+    && world.STRATEGIC_RAILWAYS.filter((rw) => rw.from === 'krasnoyarsk' || rw.to === 'krasnoyarsk').length === 1
+    && (world.STRATEGIC_RAILWAYS.find((rw) => rw.id === 'irkutsk|krasnoyarsk' || rw.id === 'krasnoyarsk|irkutsk')?.via || []).length === 6,
+    `land=${k.landRoutes.map((r) => r.to)} routes=${(k.routes || []).length}`);
+  check('クラスノヤルスク: 河川港・上流区分・上陸不可・下流連鎖なし・結氷11〜4月（エニセイ川文面）',
+    k.riverPort === true && k.riverClass === 'upper' && k.canLand === false
+    && api.RIVER_DOWNSTREAM_PORT.krasnoyarsk === null
+    && api.riverDownstreamChain(k, st.bases).length === 0
+    && api.riverPortFrozen({ eraMonth: 1 }, k) === true
+    && api.riverPortFrozen({ eraMonth: 11 }, k) === true
+    && api.riverPortFrozen({ eraMonth: 4 }, k) === true
+    && api.riverPortFrozen({ eraMonth: 5 }, k) === false
+    && api.riverPortFrozen({ eraMonth: 10 }, k) === false
+    && api.riverFrozenReason(k).includes('エニセイ川の結氷期（11〜4月）')
+    && st.bases.filter((b) => b.riverPort).length === 23);
+  // ソ連総量（相殺なし純増。追加前: 人口100万・prodArr[885,1290,1976,1846,1170]・軍需7・民需12・炭鉱5）
+  const su = st.bases.filter((b) => b.owner === 'SU');
+  const suRows = world.STRATEGIC_BASE_ROWS.filter((r) => r[3] === 'SU');
+  const prodSums = [0, 1, 2, 3, 4].map((i) => suRows.reduce((a, r) => a + r[13][i], 0));
+  const indSum = (key) => su.reduce((a, b) => a + (b.industry?.[key] || 0), 0);
+  check('クラスノヤルスク: ソ連総量は人口100→116万・prodArr係数+85/+130/+210/+185/+140・軍需7→8・民需12→14・炭鉱5→6（SU19拠点・tier2全78）',
+    su.length === 19 && su.reduce((a, b) => a + (b.population || 0), 0) === 116
+    && JSON.stringify(prodSums) === JSON.stringify([970, 1420, 2186, 2031, 1310])
+    && indSum('militaryFactory') === 8 && indSum('civilianFactory') === 14
+    && indSum('coalMine') === 6 && indSum('ammoFactory') === 3
+    && st.bases.filter((b) => b.tier === 2).length === 78,
+    `pop=${su.reduce((a, b) => a + (b.population || 0), 0)} prod=${prodSums}`);
+  // ALSIB: クラスノヤルスク喪失中は開始保留、保持で開始し飛行場Lv3化、係数は+6%のまま。
+  // 継続条件もクラスノヤルスク保持を含む。疎開工場は1942年に弾薬+1・軍需+1（一度だけ）。
+  {
+    const hist = globalThis.SolomonHistorical;
+    const mk = (yy, mm) => {
+      const s2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      s2.eraYear = yy; s2.eraMonth = mm;
+      hist.setPair(s2, 'SU', 'DE', { alignment: 'hostile', war: true });
+      hist.setPair(s2, 'US', 'SU', { alignment: 'co_belligerent' });
+      return s2;
+    };
+    const stA = mk(1942, 9);
+    stA.bases.find((b) => b.id === 'krasnoyarsk').owner = 'JP';
+    hist.processHistoricalSystems(stA, { year: 1942, month: 9 }, []);
+    const heldOff = !stA.historical.flags.alsibRoute;
+    const kA = stA.bases.find((b) => b.id === 'krasnoyarsk');
+    kA.owner = 'SU';
+    hist.processHistoricalSystems(stA, { year: 1942, month: 10 }, []);
+    const started = !!stA.historical.flags.alsibRoute && kA.airbaseLv === 3
+      && Math.abs(hist.offmapNorthSupplyFactor(stA, 'SU')
+        - (stA.historical.flags.dalstroyGold ? 1.03 * 1.06 : 1.06)) < 1e-9;
+    kA.owner = 'JP';
+    const stopped = Math.abs(hist.offmapNorthSupplyFactor(stA, 'SU')
+      - (stA.historical.flags.dalstroyGold ? 1.03 : 1)) < 1e-9;
+    check('クラスノヤルスク: ALSIBは終点喪失中は開始保留・保持で開始し飛行場Lv3化、継続も終点保持が条件（+6%二重加算なし）',
+      heldOff && started && stopped,
+      `held=${heldOff} started=${started} air=${kA.airbaseLv} stopped=${stopped}`);
+    const stE = mk(1942, 1);
+    const kE = stE.bases.find((b) => b.id === 'krasnoyarsk');
+    const ammo0 = kE.industry.ammoFactory || 0; const mil0 = kE.industry.militaryFactory || 0;
+    hist.processHistoricalSystems(stE, { year: 1942, month: 1 }, []);
+    const onceOk = kE.industry.ammoFactory === ammo0 + 1 && kE.industry.militaryFactory === mil0 + 1;
+    hist.processHistoricalSystems(stE, { year: 1942, month: 2 }, []);
+    const noDouble = kE.industry.ammoFactory === ammo0 + 1 && kE.industry.militaryFactory === mil0 + 1;
+    const stE2 = mk(1942, 1);
+    stE2.bases.find((b) => b.id === 'krasnoyarsk').owner = 'JP';
+    hist.processHistoricalSystems(stE2, { year: 1942, month: 1 }, []);
+    const occupiedOff = !(stE2.bases.find((b) => b.id === 'krasnoyarsk').industry.ammoFactory);
+    check('クラスノヤルスク: 疎開イベントで1942年に弾薬工場+1・軍需工場+1（一度だけ、占領中は保留）',
+      onceOk && noDouble && occupiedOff,
+      `ammo=${kE.industry.ammoFactory} mil=${kE.industry.militaryFactory}`);
+  }
+  // オフマップ鉄鋼流入: イルクーツク／クラスノヤルスクのどちらか保持で流入継続
+  {
+    const factorOf = (mutate) => {
+      const s2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      mutate(s2);
+      const rec = api.processOffmapResourceInflow(s2);
+      return rec?.byFaction?.SU?.[0]?.factor;
+    };
+    const both = factorOf(() => {});
+    const onlyK = factorOf((s2) => { s2.bases.find((b) => b.id === 'irkutsk').owner = 'JP'; });
+    const onlyI = factorOf((s2) => { s2.bases.find((b) => b.id === 'krasnoyarsk').owner = 'JP'; });
+    const neither = factorOf((s2) => {
+      s2.bases.find((b) => b.id === 'irkutsk').owner = 'JP';
+      s2.bases.find((b) => b.id === 'krasnoyarsk').owner = 'JP';
+    });
+    check('クラスノヤルスク: オフマップ鉄鋼流入はイルクーツク／クラスノヤルスクどちらか保持で継続し両方喪失で細る',
+      both === 1 && onlyK === 1 && onlyI === 1 && neither === 0.15,
+      `both=${both} onlyK=${onlyK} onlyI=${onlyI} neither=${neither}`);
+  }
+  // 旧セーブ補完: クラスノヤルスク無し旧セーブへ補完され、工業は二重化せず
+  // イルクーツク工業も差し引かれない。イルクーツク占領済みでは所有追随し守備復活なし
+  {
+    const raw = JSON.parse(api.exportStrategicSaveData(st));
+    raw.bases = raw.bases.filter((b) => b.id !== 'krasnoyarsk');
+    const restored = api.importStrategicSaveData(JSON.stringify(raw));
+    const rById = new Map(restored.bases.map((b) => [b.id, b]));
+    const rk = rById.get('krasnoyarsk'); const ri = rById.get('irkutsk');
+    const occ = JSON.parse(api.exportStrategicSaveData(st));
+    occ.eraYear = 1943; occ.eraMonth = 8;
+    occ.bases = occ.bases.filter((b) => b.id !== 'krasnoyarsk');
+    occ.bases.find((b) => b.id === 'irkutsk').owner = 'JP';
+    const restoredOcc = api.importStrategicSaveData(JSON.stringify(occ));
+    const ok2 = new Map(restoredOcc.bases.map((b) => [b.id, b])).get('krasnoyarsk');
+    const okSuMen = (ok2.groundUnits || []).filter((u) => u.owner === 'SU')
+      .reduce((a, u) => a + (u.manpower || 0), 0);
+    check('クラスノヤルスク: 旧セーブへ補完され工業二重化なし、イルクーツク占領済みでは所有追随しソ連守備が復活しない（375拠点）',
+      restored.bases.length === EXPECTED_BASE_COUNT && rk && rk.owner === 'SU'
+      && rk.industry.militaryFactory === 1 && rk.industry.civilianFactory === 2
+      && rk.industry.coalMine === 1
+      && ri.industry.ammoFactory === 1 && ri.industry.militaryFactory === 1
+      && ri.industry.civilianFactory === 2 && ri.industry.coalMine === 1
+      && ok2.owner === 'JP' && okSuMen === 0,
+      `rk=${rk?.owner}/${rk?.industry?.militaryFactory} occ=${ok2.owner}/${okSuMen}`);
+  }
+  // 監査（2027-01-01）: 鉄道via全区間が陸上を通ること（線分サンプリング）
+  {
+    const sr = globalThis.SolomonSeaRoute;
+    const rw = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'krasnoyarsk|irkutsk');
+    const pts = [[k.lat, k.lon], ...(rw?.via || []),
+      [byId.get('irkutsk').lat, byId.get('irkutsk').lon]];
+    let seaPts = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let t = 0; t <= 1; t += 0.01) {
+        if (!sr.isLand(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t,
+          pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t)) seaPts++;
+      }
+    }
+    check('クラスノヤルスク監査: 鉄道via全区間が陸上を通り海上区間ゼロ、1935年セメント工場なし',
+      seaPts === 0 && !k.industry.cementPlant, `seaPts=${seaPts}`);
+  }
+  // 監査（2027-01-01）: 河川港拡張上限Lv3（cap表maxPortLvより優先）が
+  // セーブ往復で戻らないこと。同種の蚌埠・サワンナケート・フェアバンクス・
+  // サクラメントも同じ。改竄Lv5はLv3へクランプされる
+  {
+    const s2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    const ids = ['krasnoyarsk', 'fairbanks', 'sacramento', 'bengbu', 'savannakhet'];
+    ids.forEach((id) => { s2.bases.find((b) => b.id === id).portLv = 3; });
+    const back = api.importStrategicSaveData(api.exportStrategicSaveData(s2));
+    const kept = ids.every((id) => back.bases.find((b) => b.id === id).portLv === 3);
+    const raw = JSON.parse(api.exportStrategicSaveData(s2));
+    raw.bases.find((b) => b.id === 'krasnoyarsk').portLv = 5;
+    const clamped = api.importStrategicSaveData(JSON.stringify(raw))
+      .bases.find((b) => b.id === 'krasnoyarsk').portLv;
+    check('クラスノヤルスク監査: 河川港Lv3拡張がセーブ往復で維持され改竄Lv5はLv3へクランプ（同種5港）',
+      kept && clamped === 3, `kept=${kept} clamped=${clamped}`);
+  }
+  // 監査（2027-01-01）: ALSIB開始済み旧セーブ（374拠点）でも補完時に
+  // 飛行場Lv3が反映されること。イベントログはscope区分どおり
+  // （日本プレイヤーへ正確文面が出ず、ソ連プレイヤーへ出る）
+  {
+    const hist = globalThis.SolomonHistorical;
+    const raw = JSON.parse(api.exportStrategicSaveData(st));
+    raw.bases = raw.bases.filter((b) => b.id !== 'krasnoyarsk');
+    raw.eraYear = 1943; raw.eraMonth = 8;
+    raw.historical.flags.alsibRoute = true;
+    raw.historical.timelineDone = raw.historical.timelineDone || {};
+    raw.historical.timelineDone.alsib_route1942 = true;
+    const restored = api.importStrategicSaveData(JSON.stringify(raw));
+    const rk = restored.bases.find((b) => b.id === 'krasnoyarsk');
+    const logsOf = (ps) => {
+      const s3 = world.createStrategicScenarioState('long_1935_01_01', ps);
+      s3.eraYear = 1942; s3.eraMonth = 9;
+      hist.setPair(s3, 'SU', 'DE', { alignment: 'hostile', war: true });
+      hist.setPair(s3, 'US', 'SU', { alignment: 'co_belligerent' });
+      const logs = [];
+      hist.processHistoricalSystems(s3, { year: 1942, month: 9 }, logs);
+      return logs;
+    };
+    const jpLogs = logsOf('JP'), suLogs = logsOf('SU');
+    check('クラスノヤルスク監査: ALSIB開始済み旧セーブ補完で飛行場Lv3、ログscopeは日本へ概況・ソ連へ正確文面',
+      rk.airbaseLv === 3
+      && !jpLogs.some((l) => l.includes('シブチャジマシュ') || l.includes('クラスノヤルスクが終点'))
+      && suLogs.some((l) => l.includes('クラスノヤルスクが終点'))
+      && suLogs.some((l) => l.includes('シブチャジマシュ')),
+      `air=${rk.airbaseLv} jp=${jpLogs.length} su=${suLogs.length}`);
+  }
+  // 再監査（2027-01-01）: 疎開期限・独ソ戦前提、ALSIB改竄フラグ年代下限、
+  // 同盟所有イルクーツク旧セーブの追随例外、流入使用権、河川港改竄クランプ
+  // 同種、単独河川港の配備候補除外、鉄道via実座標
+  {
+    const hist = globalThis.SolomonHistorical;
+    const mk = (yy, mm, war = true) => {
+      const s2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+      s2.eraYear = yy; s2.eraMonth = mm;
+      if (war) hist.setPair(s2, 'SU', 'DE', { alignment: 'hostile', war: true });
+      hist.setPair(s2, 'US', 'SU', { alignment: 'co_belligerent' });
+      return s2;
+    };
+    const ammoOf = (s2) => s2.bases.find((b) => b.id === 'krasnoyarsk').industry.ammoFactory || 0;
+    const late = mk(1946, 1); hist.processHistoricalSystems(late, { year: 1946, month: 1 }, []);
+    const noWar = mk(1942, 1, false); hist.processHistoricalSystems(noWar, { year: 1942, month: 1 }, []);
+    const inTime = mk(1944, 12); hist.processHistoricalSystems(inTime, { year: 1944, month: 12 }, []);
+    check('クラスノヤルスク再監査: 疎開は1946年1月以降発火せず、独ソ戦が前提（1944年12月は発火）',
+      ammoOf(late) === 0 && ammoOf(noWar) === 0 && ammoOf(inTime) === 1,
+      `late=${ammoOf(late)} noWar=${ammoOf(noWar)} inTime=${ammoOf(inTime)}`);
+    const rawF = JSON.parse(api.exportStrategicSaveData(st));
+    rawF.historical.flags.alsibRoute = true;
+    const restoredF = api.importStrategicSaveData(JSON.stringify(rawF));
+    const s35 = mk(1935, 1); s35.historical.flags.alsibRoute = true;
+    check('クラスノヤルスク再監査: ALSIB改竄フラグは1935年では飛行場Lv3化も補充係数も効かない',
+      restoredF.bases.find((b) => b.id === 'krasnoyarsk').airbaseLv === 2
+      && Math.abs(hist.offmapNorthSupplyFactor(s35, 'SU') - 1) < 1e-9,
+      `air=${restoredF.bases.find((b) => b.id === 'krasnoyarsk').airbaseLv}`);
+    const ally = JSON.parse(api.exportStrategicSaveData(st));
+    ally.eraYear = 1943; ally.eraMonth = 8;
+    ally.bases = ally.bases.filter((b) => b.id !== 'krasnoyarsk');
+    ally.bases.find((b) => b.id === 'irkutsk').owner = 'US';
+    const restoredAlly = api.importStrategicSaveData(JSON.stringify(ally));
+    const ak = restoredAlly.bases.find((b) => b.id === 'krasnoyarsk');
+    check('クラスノヤルスク再監査: イルクーツク同盟所有の旧セーブでは追随せずソ連所有・守備ありで補完',
+      ak.owner === 'SU' && menOf(ak) > 0, `owner=${ak.owner} men=${menOf(ak)}`);
+    const access = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+    ['irkutsk', 'krasnoyarsk'].forEach((id) => {
+      const b = access.bases.find((x) => x.id === id); b.owner = 'JP'; b.accessOwner = 'SU';
+    });
+    const accessFactor = api.processOffmapResourceInflow(access)?.byFaction?.SU?.[0]?.factor;
+    const rawP = JSON.parse(api.exportStrategicSaveData(st));
+    rawP.bases.find((b) => b.id === 'wuhan').portLv = 99;
+    rawP.bases.find((b) => b.id === 'saigon').portLv = 99;
+    const restoredP = api.importStrategicSaveData(JSON.stringify(rawP));
+    check('クラスノヤルスク再監査: 流入は使用権でも継続し、河川港改竄Lvは上限Lv3（初期Lv4のサイゴンは保持）',
+      accessFactor === 1
+      && restoredP.bases.find((b) => b.id === 'wuhan').portLv === 3
+      && restoredP.bases.find((b) => b.id === 'saigon').portLv === 4,
+      `factor=${accessFactor}`);
+    const cands = api.riverDeployCandidates(st, 'SU', 'shkval_monitor', byId.get('vladivostok')) || [];
+    const candsRail = api.riverDeployCandidates(st, 'SU', 'bka1124_gunboat', byId.get('vladivostok')) || [];
+    const rw2 = world.STRATEGIC_RAILWAYS.find((r) => r.id === 'krasnoyarsk|irkutsk');
+    check('クラスノヤルスク再監査: 単独河川港は河川艦艇配備候補に入らず、鉄道via後半は実座標',
+      !cands.some((c) => c.baseId === 'krasnoyarsk')
+      && !candsRail.some((c) => c.baseId === 'krasnoyarsk')
+      && JSON.stringify(rw2.via.slice(3)) === JSON.stringify([[54.57, 100.57], [53.92, 102.04], [53.16, 103.07]]),
+      `cands=${cands.map((c) => c.baseId)} via=${JSON.stringify(rw2.via)}`);
+  }
+} catch (e) { check('クラスノヤルスク回帰', false, e.stack); }
 
 };

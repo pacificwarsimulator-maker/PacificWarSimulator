@@ -3991,7 +3991,7 @@ try {
   const baseIdsW = new Set(stW.bases.map((b) => b.id));
   check('監視哨配置: 全哨のアンカー拠点が実在し拠点数は増えない',
     intelW.WATCH_POST_DEFS.every((d) => baseIdsW.has(d.anchorBaseId))
-    && stW.bases.length === 374,
+    && stW.bases.length === EXPECTED_BASE_COUNT,
     JSON.stringify(intelW.WATCH_POST_DEFS.filter((d) => !baseIdsW.has(d.anchorBaseId)).map((d) => d.id)));
   const viewJp35 = intelW.watchMapViewFor(stW, 'JP');
   const viewAu35 = intelW.watchMapViewFor(stW, 'AU');

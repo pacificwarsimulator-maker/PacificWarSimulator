@@ -1612,9 +1612,29 @@ const usSuOk=!isWarPair('US','SU',state)&&(pair(state,'US','SU').alignment==='co
 // 米国保持を開始・継続条件に結び直す。沿岸拠点（シトカ等）の保持だけでは空路は
 // 成立しないため、従来の沿岸4拠点判定は使わない（二重表現の回避）。
 const fairbanksHeld=(state.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
-if(!usSuOk||!fairbanksHeld)return false;
+// クラスノヤルスク追加（2027-01-01）: ALSIB終点クラスノヤルスクのソ連保持も
+// 開始条件に加え、発火時に飛行場をLv3化する（既にLv3以上なら維持）。
+// 補充+6%係数は従来どおり1回分のみ（二重加算しない）。
+const krasnoyarsk=(state.bases||[]).find(b=>b.id==='krasnoyarsk');
+if(!usSuOk||!fairbanksHeld||!krasnoyarsk||krasnoyarsk.owner!=='SU')return false;
 h.flags.alsibRoute=true;
-pushScoped(logs,state,{scope:'internal',owner:'SU',key:'alsib',text:'ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡されます。',overviewText:'同盟国への航空輸送路が動き始めた模様です（概況のみ）。',intelText:'アラスカ—シベリア方面で敵の輸送活動が増えている模様です（詳細不明）。'});
+krasnoyarsk.airbaseLv=Math.max(krasnoyarsk.airbaseLv||0,3);
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'alsib',text:'ALSIB空路（アラスカ—シベリア航空路）の輸送が始まりました。フェアバンクス（ラッド飛行場）でソ連側へ航空機・物資が引き渡され、クラスノヤルスクが終点となります。',overviewText:'同盟国への航空輸送路が動き始めた模様です（概況のみ）。',intelText:'アラスカ—シベリア方面で敵の輸送活動が増えている模様です（詳細不明）。'});
+return true;});
+// クラスノヤルスク疎開工場（2027-01-01）: 1941年11月シブチャジマシュ稼働、
+// クラスマシュの対空砲・爆弾生産を、1942年の弾薬工場+1・軍需工場+1で表す。
+// ソ連保持が条件で、占領中は期限（1946年1月）まで保留する。文面は既存の
+// scope区分（internal=ソ連のみ詳細、他は概況・詳細不明）を守る。
+histSpawn('krasnoyarsk_evacuation1942',ym(1942,1),ym(1946,1),()=>{
+if(y>=1946)return true; // 期限後は発火しない（再監査2027-01-01。histSpawnは期限判定より先にfnを呼ぶため明示ガード）
+const b=(state.bases||[]).find(x=>x.id==='krasnoyarsk');
+// 疎開は独ソ戦が前提。侵攻が回避された代替史では工場を増やさない
+if(!b||b.owner!=='SU'||!isWarPair('SU','DE',state))return false;
+b.industry=b.industry||{};
+b.industry.ammoFactory=(b.industry.ammoFactory||0)+1;
+b.industry.militaryFactory=(b.industry.militaryFactory||0)+1;
+global.SolomonStrategicEconomy?.recalculateBaseIndustrialCapacity?.(b);
+pushScoped(logs,state,{scope:'internal',owner:'SU',key:'krasnoyarskEvacuation',text:'クラスノヤルスクで疎開工場（シブチャジマシュ・クラスマシュ）が本格稼働し、弾薬・対空砲・爆弾の生産が始まりました。',overviewText:'同盟国の後方で軍需生産が拡大している模様です（概況のみ）。',intelText:'シベリア後方で敵の軍需生産が拡大している模様です（詳細不明）。'});
 return true;});
 // アメリカ本土追加（2026-12-25）アラスカ防衛強化: エルメンドルフ飛行場・
 // フォート・リチャードソン（1940年）とラッド飛行場（1940年）の開設を、
@@ -3052,7 +3072,7 @@ sanya:1.1,haikou:1.1,taipei:0.9,tianjin:1.1,okha:1.2,bandung:1.1,bintan:1.2,alor
 xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzhong:1.1,miyako:1.0,ishigaki:1.0,mokpo:1.0,
 // 満州国軍の国境警備・ソ連極東軍の正面集団へ配分を寄せる
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
-vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,
+vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0, // クラスノヤルスクは後方拠点のため等倍（2027-01-01）
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）
@@ -3214,7 +3234,9 @@ if(h.flags?.dalstroyGold)f*=1.03;
 // ALSIBはフェアバンクス（引渡し地点）の米国保持が継続条件で、1946年以降は失効する
 // （ダリストロイ分は維持。2026-12-25に沿岸4拠点判定から結び直し）
 const fairbanksHeld=(state?.bases||[]).some(b=>b.id==='fairbanks'&&b.owner==='US');
-if(h.flags?.alsibRoute&&fairbanksHeld&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06;
+// 継続条件には終点クラスノヤルスクのソ連保持も加える（2027-01-01）
+const krasnoyarskHeld=(state?.bases||[]).some(b=>b.id==='krasnoyarsk'&&b.owner==='SU');
+if(h.flags?.alsibRoute&&fairbanksHeld&&krasnoyarskHeld&&((state?.eraYear||1935)>1942||((state?.eraYear||1935)===1942&&(state?.eraMonth||1)>=9))&&(state?.eraYear||1935)<1946&&!isWarPair('US','SU',state))f*=1.06; // 1942年9月開始より前は効かせない（改竄フラグ対策・再監査2027-01-01）
 return Math.min(1.10,f);}
 function replenishmentSupplyFactor(state,base,unit,arrivalRateOverride=null){
 const owner=unit?.owner||base?.owner;
