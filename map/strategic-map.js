@@ -560,12 +560,12 @@
   // ラベル配置の外周は画面端近くまで使い、上部ボタン・凡例・ズーム等の実在する重なりだけを
   // occupied へ登録して避ける（上端44pxを全幅で空けると画面端拠点のラベルが脱落する）。
   const LABEL_BOUNDS = { left: 3, right: 3, top: 5, bottom: 5, cornerRight: 56, cornerBottom: 126 };
-  // 最終フォールバック走査オフセット（半径80px・4px刻み・近い順）は定数のため一度だけ構築
+  // 最終フォールバック走査オフセット（半径112px・4px刻み・近い順。日本本土7件追加で宮崎救済）は定数のため一度だけ構築
   const FB_OFFSETS = (() => {
     const arr = [];
-    for (let dx = -80; dx <= 80; dx += 4) for (let dy = -80; dy <= 80; dy += 4) {
+    for (let dx = -112; dx <= 112; dx += 4) for (let dy = -112; dy <= 112; dy += 4) {
       const d2 = dx * dx + dy * dy;
-      if (d2 <= 80 * 80) arr.push([d2, dx, dy]);
+      if (d2 <= 112 * 112) arr.push([d2, dx, dy]);
     }
     return arr.sort((a, b) => a[0] - b[0]);
   })();
@@ -3990,13 +3990,13 @@
             // 最終フォールバック（横画面残り2026-12-26）: 離散候補格子が空き矩形を拾えない
             // 過密地（満州・北海道）の脱落救済。全候補失敗時のみ発動し既存配置は変えない。
             // 8px文字（tier3は通常8.5pxで再試行が小さくなっていなかった）＋隙間1px＋
-            // 自小装飾（刻み・地形点）免除で、マーカー中心から半径80px以内を4px刻みで
+            // 自小装飾（刻み・地形点）免除で、マーカー中心から半径112px以内を4px刻みで
             // 近い順に走査する。占有は検索範囲で事前絞り込みし早期終了する。
             const fbFont = (isSel || bTier === 1) ? 'bold 9px sans-serif' : '8px sans-serif';
             const fbSpacing = bTier === 1 ? 0.8 : 0;
             const ftw = spacedTextWidth(ctx, bLabel, fbFont, fbSpacing);
-            const nearOcc = occupied.filter((e) => e.x < pos.x + 88 + ftw * 0.5 && e.x + e.w > pos.x - 88 - ftw
-              && e.y < pos.y + 88 && e.y + e.h > pos.y - 88);
+            const nearOcc = occupied.filter((e) => e.x < pos.x + 120 + ftw * 0.5 && e.x + e.w > pos.x - 120 - ftw
+              && e.y < pos.y + 120 && e.y + e.h > pos.y - 120);
             const fbExempt = new Set([`baseMarker:${b.id}`, `baseDecorMinor:${b.id}`]);
             for (const [, dx, dy] of FB_OFFSETS) {
               const lx = pos.x + dx - ftw * 0.5, ly = pos.y + dy + 3.5;
