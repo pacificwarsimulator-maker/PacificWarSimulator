@@ -576,3 +576,7 @@
 - [us-denver-elpaso-addition-2027-01-01.md](us-denver-elpaso-addition-2027-01-01.md)
 - [us-denver-elpaso-audit-2027-01-01.md](us-denver-elpaso-audit-2027-01-01.md)
 - [push-us-denver-elpaso-2027-01-01.md](push-us-denver-elpaso-2027-01-01.md)
+- [japan-mainland-base-addition-verification-2027-01-01.md](japan-mainland-base-addition-verification-2027-01-01.md)
+- [japan-mainland-base-addition-2027-01-01.md](japan-mainland-base-addition-2027-01-01.md)
+- [japan-mainland-base-addition-audit-2027-01-01.md](japan-mainland-base-addition-audit-2027-01-01.md)
+- [push-japan-mainland-base-addition-2027-01-01.md](push-japan-mainland-base-addition-2027-01-01.md)

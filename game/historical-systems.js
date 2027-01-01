@@ -3841,7 +3841,7 @@ const shipScore=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(
 const ships=(state.fleets||[]).filter((f)=>f.owner===side).reduce((a,f)=>a+(f.ships||[]).filter((sh)=>!sh.sunk).length,0);
 const aircraft=countAircraft(state,side);
 // 損傷・修理中機は健全機と同点にせず半分評価（項目4。初期は修理キュー0件で
-// NORMAL641/EASY660不変。保有・搭乗員照合の countAircraft 自体は変えない）
+// NORMAL652/EASY671（日本本土7件追加後）。保有・搭乗員照合の countAircraft 自体は変えない）
 let repairingAircraft=0;
 const repairCountOf=(e)=>{const n=Math.floor(Number(e?.count));return Number.isFinite(n)?Math.min(2000,Math.max(0,n)):0;};
 // 帰還待ちは修理完了済みのため半分評価にしない。同盟艦上の他所有機も

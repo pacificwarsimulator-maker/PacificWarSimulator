@@ -580,7 +580,13 @@
       // 地図外流入相殺で総量不変のため保持。守備・在庫の分割差引は隣接する
       // ソルトレイクシティ／フェニックスから（集約側SF・サンディエゴの沿岸
       // 守備を空にしない）。集約側占領済みの旧セーブでは所有追随する。
-      ['denver', 'salt_lake_city', true], ['el_paso', 'phoenix', true]].forEach(([newId, aggId, keepIndustry]) => {
+      ['denver', 'salt_lake_city', true], ['el_paso', 'phoenix', true],
+      // 日本本土7拠点追加（394→401、2027-01-01）: 相殺なし純増のため工業は保持。
+      // 集約側占領済みの旧セーブでは所有追随し守備を復活させない。
+      ['hamamatsu', 'nagoya', true], ['matsuyama', 'takamatsu', true],
+      ['miyazaki', 'kagoshima', true], ['kushiro', 'muroran', true],
+      ['obihiro', 'sapporo', true], ['wakkanai', 'toyohara', true],
+      ['rumoi', 'sapporo', true]].forEach(([newId, aggId, keepIndustry]) => {
       if (existingIds.has(newId)) return;
       const ref = freshMap.get(aggId);
       // 連鎖補完: 集約側も欠落している場合は補完予定のfresh拠点が集約側になる
@@ -609,7 +615,7 @@
           const krasAllyFollow = ['krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo',
             'magadan', 'yakutsk', 'anadyr', 'nome', 'barnaul', 'karaganda',
             'alma_ata', 'tashkent', 'tahiti', 'kalgoorlie', 'geraldton',
-            'patna', 'christmas_island', 'kabul', 'denver', 'el_paso'].includes(newId)
+            'patna', 'christmas_island', 'kabul', 'denver', 'el_paso', 'hamamatsu', 'matsuyama', 'miyazaki', 'kushiro', 'obihiro', 'wakkanai', 'rumoi'].includes(newId)
             && !global.SolomonHistorical?.isHostilePair?.(freshNew.owner, agg.owner, st)
             && !['JP', 'DE', 'IT', 'MAN'].includes(agg.owner); // 枢軸占領時は外交状態によらず追随
           if (!['howland_baker', 'tahiti', 'christmas_island', 'kabul'].includes(newId) && !krasAllyFollow && agg.owner !== freshOwnerById.get(aggId) && agg.owner !== freshNew.owner) { // タヒチ・クリスマス島は遠方、カブールは守備あり中立首都のため集約側占領で無血追随させない（拠点追加第2段階。連鎖補完では集約側の初期所有者と比較する）
@@ -623,7 +629,7 @@
             if (u.garrisonBaseEst) u.garrisonBaseEst = Math.round(u.garrisonBaseEst * gScale);
           });
           let deduct = Math.ceil((freshNew.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0) * gScale);
-          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso'].includes(newId); // 拠点追加第1・第2段階とデンバー／エルパソは集約側最低守備を残し補完側を圧縮しない
+          const stage1New = ['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso','hamamatsu','matsuyama','miyazaki','kushiro','obihiro','wakkanai','rumoi'].includes(newId); // 拠点追加第1・第2段階とデンバー／エルパソ・日本本土7件は集約側最低守備を残し補完側を圧縮しない
           if (stage1New) { const aggInitMen = (agg.groundUnits || []).filter((u) => u.initialGarrison !== false).reduce((a, u) => a + (u.manpower || 0), 0); deduct = Math.min(deduct, Math.max(0, aggInitMen - 100)); } // 集約側を空にしない（監査2027-01-01）
           // 差引は新拠点守備と同国の初期守備のみ（天津の支那駐屯軍のように所有国と守備国が異なる分割にも対応）
           const deductOwners = new Set((freshNew.groundUnits || []).map((u) => u.owner));
@@ -703,7 +709,7 @@
         progressed = false;
         for (const fb of missingBases) {
           if (fb.id === 'dili') continue; // ディリはクパン追随を正とし、周辺多数派の汎用反転で上書きしない
-          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso'].includes(fb.id)) continue; // 拠点追加第1・第2段階とデンバー／エルパソは集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
+          if (['novosibirsk','omsk','kemerovo','magadan','yakutsk','anadyr','nome','barnaul','karaganda','alma_ata','tashkent','tahiti','kalgoorlie','geraldton','patna','christmas_island','kabul','denver','el_paso','hamamatsu','matsuyama','miyazaki','kushiro','obihiro','wakkanai','rumoi'].includes(fb.id)) continue; // 拠点追加第1・第2段階とデンバー／エルパソ・日本本土7件は集約側追随のみ（単独隣接・連鎖の無血反転防止、監査2027-01-01）
           if (!pending.has(fb.id)) continue;
           const neighborWeights = new Map(); // 陸路隣接を海路より重く見る（仁川—京城・羅津—清津等）
           (fb.routes || []).forEach((lr) => neighborWeights.set(lr.to, Math.max(neighborWeights.get(lr.to) || 0, 1)));

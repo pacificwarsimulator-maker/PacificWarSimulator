@@ -924,7 +924,9 @@
     // 拠点追加第2段階
     barnaul: 'river', karaganda: 'plain', alma_ata: 'mountain', tashkent: 'plain', tahiti: 'island', kalgoorlie: 'plain', geraldton: 'plain', patna: 'river', christmas_island: 'island', kabul: 'mountain',
     // デンバー・エルパソ追加2027-01-01（デンバーは山麓の平原、エルパソは砂漠の平原）
-    denver: 'plain', el_paso: 'plain'
+    denver: 'plain', el_paso: 'plain',
+    // 日本本土7拠点追加2027-01-01
+    hamamatsu: 'plain', matsuyama: 'plain', miyazaki: 'plain', kushiro: 'plain', obihiro: 'plain', wakkanai: 'mountain', rumoi: 'mountain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];
