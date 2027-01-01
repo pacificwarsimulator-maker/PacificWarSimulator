@@ -71,7 +71,10 @@
       let out = econ?.getEffectivePrimaryProd ? econ.getEffectivePrimaryProd(b, resourceKey) : (b.prodPerTurn?.[resourceKey] || 0);
       Object.values(recipes).forEach((rec) => {
         const perLv = rec.outputsPerLv?.[resourceKey];
-        if (perLv) out += perLv * (econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, rec.facilityKey)
+        // 工業・資源の個性の産出倍率も名目産出へ1回だけ含める
+        // （一次産出は getEffectivePrimaryProd 側で反映済み）
+        const traitMul = global.SolomonLogistics?.getBaseIndustryTrait?.(b)?.outputMul?.[rec.facilityKey] || 1;
+        if (perLv) out += perLv * traitMul * (econ?.effectiveIndustryLv ? econ.effectiveIndustryLv(b, rec.facilityKey)
           : Math.max(0, (b.industry?.[rec.facilityKey] || 0) - (b.industryDamage?.[rec.facilityKey] || 0)));
       });
       // 要請負担による産出低下を輸出余力推定にも反映する（係数は再導出済みの値）
@@ -104,12 +107,12 @@
     UK: { crudeOil: 270, ironOre: 120, bauxite: 0, food: 256, scrapIron: 100, machineTools: 81, coal: 182 }, // 糧食は拠点追加第2段階（パトナ・クリスマス島）で252→256。石炭=施設150+商船地図内分32
     AU: { ironOre: 120, bauxite: 0, food: 121, scrapIron: 100 },
     FR: { ironOre: 0, food: 62, machineTools: 14 },
-    MAN: { ironOre: 300, food: 265, /* 満州国軍7万人編成で国内糧食需要163→265（2026-12-26） */ iron: 280, coal: 500, scrapIron: 250, machineTools: 61 }, // 石炭=施設480+商船地図内分20
-    TH: { food: 44 }, // 初期実測44へ再校正（拠点追加第2段階監査2027-01-01。同種の校正ずれ）
-    CN: { ironOre: 60, food: 763, coal: 131, scrapIron: 50 }, // 石炭=施設90+商船地図内分41
+    MAN: { ironOre: 293, /* 鞍山個性の原料消費減（2027-01-01工業個性）で300→293 */ food: 265, /* 満州国軍7万人編成で国内糧食需要163→265（2026-12-26） */ iron: 280, coal: 500, scrapIron: 250, machineTools: 61 }, // 石炭=施設480+商船地図内分20
+    TH: { food: 42 }, // バンコク個性の糧食調達減（2027-01-01港湾個性）で44→42へ再校正し初期補充量を保つ
+    CN: { ironOre: 60, food: 766, /* 上海個性の糧食消費増（2027-01-01港湾個性）で763→766 */ coal: 131, scrapIron: 50 }, // 石炭=施設90+商船地図内分41
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 324, scrapIron: 0, machineTools: 86 } // 石炭=施設10+商船地図内分6。糧食・工作機械は拠点追加第2段階（2027-01-01）で294→324・75→86（初期実測へ再校正）
+    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 328, scrapIron: 0, machineTools: 86 } // 石炭=施設10+商船地図内分6。糧食は拠点追加第2段階で294→324、ウラジオストク個性の糧食消費増（2027-01-01港湾個性）で324→328へ再校正
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
@@ -117,13 +120,13 @@
   // （初期比そのものを1.2まで数えると初期補充が一斉に増えてしまうため）。
   const INITIAL_OUTPUT_RATIO = {
     US: { ironOre: 1.2, iron: 2.016 }, // ボーキサイトは地図内産出ゼロ（地図外流入・輸出枠側）。鉄鋼はデンバー製鉄1Lv追加（2027-01-01）で初期産出432→504/T、比1.728→2.016へ再校正
-    NL: { crudeOil: 2.889, scrapIron: 1.2 },
-    UK: { crudeOil: 2.6, bauxite: 1.05, food: 19.98, scrapIron: 1.488, machineTools: 2.75, coal: 4.0 }, // 糧食は拠点追加第2段階で19.8→19.98
+    NL: { crudeOil: 2.924, /* タラカン個性で2.889→2.924（2027-01-01） */ scrapIron: 1.2 },
+    UK: { crudeOil: 2.652, /* イェナンジャウン個性で2.6→2.652（2027-01-01） */ bauxite: 1.05, food: 19.98, scrapIron: 1.488, machineTools: 2.75, coal: 4.0 }, // 糧食は拠点追加第2段階で19.8→19.98
     AU: { food: 11.125, scrapIron: 3.08 }, // 糧食は拠点追加第2段階（カルグーリー・ジェラルトン）で11.04→11.125
     FR: { food: 2.54 }, // 糧食は拠点追加第2段階（タヒチ）で2.495→2.54
-    MAN: { food: 5.171, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
+    MAN: { food: 5.171, iron: 2.501, coal: 1.952, /* 鞍山・撫順個性で鉄2.4→2.501・石炭1.867→1.952（2027-01-01） */ scrapIron: 2.22, machineTools: 2.35 },
     CN: { ironOre: 2.4, food: 20.24, coal: 7.467, scrapIron: 3.86 },
-    SU: { crudeOil: 1.3, coal: 8.8, food: 12.135, scrapIron: 2.56, machineTools: 1.933 } // 拠点追加第2段階（2027-01-01）で初期実測へ再校正（カラガンダ炭鉱2で石炭産出720→880/T）
+    SU: { crudeOil: 1.3, coal: 8.968, /* ケメロヴォ個性で8.8→8.968（2027-01-01） */ food: 12.135, scrapIron: 2.56, machineTools: 1.933 } // 拠点追加第2段階（2027-01-01）で初期実測へ再校正（カラガンダ炭鉱2で石炭産出720→880/T）
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に
@@ -157,7 +160,9 @@
       else {
         d = Object.values(recs).reduce((x, r) => {
           if (r.inputKey === resourceKey) {
-            const perLv = r.inputPerLv - (r.scrapSubstitutePerLv || 0);
+            // 工業・資源の個性の主原料消費倍率も需要推定へ含める
+            const traitMul = global.SolomonLogistics?.getBaseIndustryTrait?.(b)?.inputMul?.[r.facilityKey] || 1;
+            const perLv = (r.inputPerLv - (r.scrapSubstitutePerLv || 0)) * traitMul;
             return x + effLv(b, r.facilityKey) * perLv;
           }
           if (resourceKey === 'scrapIron' && r.scrapPerLv) return x + effLv(b, r.facilityKey) * r.scrapPerLv;

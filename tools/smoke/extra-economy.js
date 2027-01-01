@@ -1790,7 +1790,7 @@ try {
   // 輸出プール: 1935年基準では国内消費が基準量と一致する。補充はLA tier2化の純増分だけ増える（米国原油721→794・屑鉄442→450、2026-12-25）
   const detail35 = trade.getTradeSupplyDetail(st, 'US', 'crudeOil');
   check('輸出国内消費: 1935年基準では補充量が従来値と一致する',
-    detail35.supplyPerTurn === 794 && detail35.domesticDemand === detail35.referenceDemand
+    detail35.supplyPerTurn === 798 /* ロサンゼルス油田個性の純増分（2027-01-01） */ && detail35.domesticDemand === detail35.referenceDemand
     && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 452 /* サクラメント屑鉄産出の純増分 */,
     JSON.stringify(detail35));
   // 動員で国内消費が膨らむと輸出余力が細る（米国鉄鋼・屑鉄は緊急造船と競合しても下限以上）

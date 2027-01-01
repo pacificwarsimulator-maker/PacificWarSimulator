@@ -839,8 +839,11 @@
 
   // 天候第2段階: 発進元（基地・艦隊）の荒天で出撃効率が落ちる。
   // 索敵線数は減らさない（航空索敵幅の低下と二重計上しない）。
+  // 気候の個性（夏季の霧・冬季の極寒）は天候の出撃倍率と掛け算せず
+  // 小さい方だけを取る（二重計上回避）。艦隊IDは個性表に無いため無効。
   const sortieMulAt = (unit) => Math.max(0.1, Math.min(1,
-    global.SolomonWeather?.getWeatherAt?.(unit?.lat, unit?.lon)?.sortieMul ?? 1));
+    global.SolomonWeather?.getWeatherAt?.(unit?.lat, unit?.lon)?.sortieMul ?? 1,
+    global.SolomonLogistics?.getBaseClimateTrait?.(unit)?.sortieMul ?? 1));
   const scaleSortieCap = (cap, mul) => cap > 0 ? Math.max(1, Math.floor(cap * mul)) : cap;
 
   // 航続距離を意識した攻撃配分（AI戦力発揮第3段階2026-12-29）:
@@ -1595,6 +1598,8 @@
   }
 
   function burnBaseSupplies(base, totalPower, bunkerMit, supScale, logs) {
+    // 工業・資源の個性: 製鉄所・精油所・油田の集積は燃え広がりやすい
+    totalPower *= global.SolomonLogistics?.getBaseIndustryTrait?.(base)?.burnMul || 1;
     if (hasAvgasField(base)) {
       let burnFuelTotal = 0;
       global.SolomonConstants.FUEL_KEYS.forEach((fk) => {

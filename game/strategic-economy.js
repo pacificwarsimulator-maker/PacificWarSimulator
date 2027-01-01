@@ -59,7 +59,9 @@
     }
     if (rate?.facilityKey) {
       const lv = ind[rate.facilityKey] || 0;
-      return lv > 0 ? prod * effectiveIndustryLv(base, rate.facilityKey) / lv : prod;
+      // 工業・資源の個性: 対象施設の産出倍率を1回だけ掛ける（施設連動）
+      const traitMul = getLogi().getBaseIndustryTrait?.(base)?.outputMul?.[rate.facilityKey] || 1;
+      return lv > 0 ? prod * effectiveIndustryLv(base, rate.facilityKey) / lv * traitMul : prod;
     }
     return prod;
   }
@@ -167,8 +169,13 @@
       .reduce((a, u) => a + Math.max(0, Number.isFinite(u.manpower) ? u.manpower : 0), 0);
     const aircraft = Object.values(base?.airUnits || {}).reduce((a, c) => a + Math.max(0, Number.isFinite(c) ? c : 0), 0);
     const cityUse = Math.round(Math.max(0, Number.isFinite(base?.population) ? base.population : 0) * 0.15);
+    // 港湾・補給の個性: 現地調達の弱い港は糧食維持が重く、米の産地は軽い
+    // （収支表示・実処理・貿易の国内需要推定はこの単一正本を読む）
+    const supplyUseMul = getLogi().getBasePortTrait?.(base)?.supplyUseMul || 1;
+    // 気候の個性: 乾燥地は真水維持が重く、多雨地は軽い（月は天候側の現在月）
+    const waterUseMul = getLogi().getBaseClimateTrait?.(base)?.waterUseMul || 1;
     return {
-      food: Math.round(manpower / 500) + cityUse, water: Math.round(manpower / 500) + cityUse,
+      food: Math.round((Math.round(manpower / 500) + cityUse) * supplyUseMul), water: Math.round((Math.round(manpower / 500) + cityUse) * waterUseMul),
       ammo: Math.round(manpower / 2000 + aircraft * 0.4), avgas: Math.round(aircraft * 0.8)
     };
   }
@@ -294,9 +301,14 @@
       const coalNeedPerLv = rec.coalPerLv || 0;
       const coalRatio = coalNeedPerLv > 0
         ? Math.min(1, Math.max(0, coalBudget) / Math.max(1, coalNeedPerLv * effLv)) : 1;
+      // 工業・資源の個性: 主原料消費（inputMul）と産出（outputMul）。
+      // 石炭・屑鉄の別勘定には掛けない。
+      const indTrait = getLogi().getBaseIndustryTrait?.(base);
+      const traitInputMul = indTrait?.inputMul?.[rec.facilityKey] || 1;
+      const traitOutputMul = indTrait?.outputMul?.[rec.facilityKey] || 1;
       let inputRatio = 1.0;
       if (rec.inputKey && rec.inputPerLv > 0) {
-        const perLvNeed = isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv;
+        const perLvNeed = (isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv) * traitInputMul;
         // 稼働率（占領・戦闘・技術）で産出が減る分、主原料の所要も比例して減らす
         const needInput = Math.max(1, Math.round(perLvNeed * effLv * prodMul)), availInput = projected[rec.inputKey] || 0;
         if (availInput <= 0) { // 原料切れ停止: 消費も生産もなし
@@ -318,7 +330,7 @@
       if (coalRatio < 0.99 && coalRatio <= worst + 1e-9) { shortageKey = 'coal'; shortageLabel = '石炭不足'; }
       else if (machineMul < 0.99 && machineMul <= worst + 1e-9) { shortageKey = 'machineTools'; shortageLabel = '工作機械不足'; }
       // 出力が備蓄上限で格納できない分は原料・石炭も消費しない（廃棄生産の防止）
-      let scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul;
+      let scale = effLv * inputRatio * coalRatio * prodMul * scrapEff * machineMul * traitOutputMul;
       let capRatio = 1;
       Object.entries(rec.outputsPerLv || {}).forEach(([outKey, perLv]) => {
         const gain = perLv * scale;
@@ -328,7 +340,7 @@
       });
       capRatio = Math.min(1, capRatio);
       if (rec.inputKey && rec.inputPerLv > 0) {
-        const perLvNeed = isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv;
+        const perLvNeed = (isSteel ? rec.inputPerLv - (rec.scrapSubstitutePerLv || 0) * scrapRatio : rec.inputPerLv) * traitInputMul;
         addConsumedActual(rec.inputKey, Math.round(perLvNeed * effLv * prodMul * inputRatio * coalRatio * capRatio));
         if (isSteel && scrapPerLv > 0) addConsumedActual('scrapIron', Math.round(scrapPerLv * effLv * prodMul * scrapRatio * inputRatio * coalRatio * capRatio));
       }
@@ -609,14 +621,18 @@
       const civLv = effectiveIndustryLv(b, 'civilianFactory');
       if (civLv > 0 && (b.cement || 0) >= AUTO_REPAIR_CEMENT_COST) {
         const damagedKey = Object.keys(dmg).filter((fk) => (dmg[fk] || 0) > 0).sort((a, b2) => (dmg[b2] || 0) - (dmg[a] || 0))[0];
-        if (damagedKey && rngRandom() < Math.min(0.85, 0.25 * civLv)) {
+        // 工業・資源の個性: 火災・事故で止まると復旧が長引く拠点は確率を下げる
+        if (damagedKey && rngRandom() < Math.min(0.85, 0.25 * civLv * (getLogi().getBaseIndustryTrait?.(b)?.repairMul || 1))) {
           dmg[damagedKey] = Math.max(0, dmg[damagedKey] - 1);
           b.cement = Math.max(0, b.cement - AUTO_REPAIR_CEMENT_COST);
         }
       }
       // 維持消費の糧食不足は組織率低下として表れる（消費自体はシミュレーション側）
+      // 気候の個性: マラリア地帯は組織回復が鈍り、乾燥地は速い。
+      // 糧食不足時の低下には掛けない（疾病と飢餓を二重に数えない）。
+      const orgRecoveryMul = getLogi().getBaseClimateTrait?.(b, strategicState.eraMonth)?.orgRecoveryMul || 1;
       (b.groundUnits || []).forEach((u) => {
-        u.orgPct = Math.max(30, Math.min(100, (u.orgPct ?? 100) + (sim.starved ? -3 : 1)));
+        u.orgPct = Math.max(30, Math.min(100, (u.orgPct ?? 100) + (sim.starved ? -3 : orgRecoveryMul)));
       });
       syncBaseFuelTotal(b);
     });
@@ -699,6 +715,9 @@
     const rawDays = preset.days || scaled(isMajor ? 180 : isFieldMod ? 6 : 18);
     // deltaFactor は scaled 経由で工期・費用の両方へ効く
     // 工廠必須の大改装は工作艦の工期短縮を受けない（②③等は既存仕様どおり短縮）
+    // 改装工期は史実工期・艦種係数が正本のため、港湾・補給の個性
+    // （shipRepairMul）は掛けない。個性は損傷修理の工期だけに効く
+    // （監査2027-01-01: 伊勢256日・鳳翔31日等の史実工期を歪めない）。
     const days = Math.max(3, Math.round(rawDays / (preset.requiresDockyard ? 1 : arBonus.repairBonus)));
     const assistedByRepairShip = Boolean(arBonus.hasRepairShip && !preset.requiresDockyard);
     const reqTechs = preset.reqTech ? (Array.isArray(preset.reqTech) ? preset.reqTech : [preset.reqTech]) : [];
@@ -890,7 +909,8 @@
     }
     if (hasIron) base.iron -= ironCost;
     base.cement -= cementCost;
-    const days = Math.max(2, Math.round(Math.max(3, st.severity * 6) / arBonus.repairBonus));
+    // 港湾・補給の個性: 工廠の修理能力が高い港では損傷修理も速い
+    const days = Math.max(2, Math.round(Math.max(3, st.severity * 6) / (arBonus.repairBonus * (getLogi().getBasePortTrait?.(base)?.shipRepairMul || 1))));
     ship.repairJob = { daysLeft: days, totalDays: days, baseId: base.id, paidBy: ownerSide,
       paidCost: { ...(hasIron ? { iron: ironCost } : {}), cement: cementCost },
       paidSkilled: Math.max(40, Math.round(st.severity * 90)) };
@@ -2595,8 +2615,14 @@
     const prodMul = global.SolomonTechTree?.industryProdMulOf?.(strategicState.factions, base.owner) || 1.0;
     const civSpeedBonus = 1 + Math.min(0.45, civLv * 0.08);
     const civilianAllocMul = global.SolomonHistorical?.allocationFactor?.(strategicState, base.owner, 'civilian') ?? 1;
+    // 工業・資源の個性: 対象施設の増築工期だけに掛ける（遠隔炭田・島嶼鉱山等）
+    const indTraitQ = getLogi().getBaseIndustryTrait?.(base);
+    const traitBuildMul = (indTraitQ?.facilityKeys?.includes(facilityKey) ? (indTraitQ.buildDaysMul || 1) : 1)
+      // 気候の個性: 冬季のシベリアは工事が遅く、夏季の長い昼と乾燥地は速い
+      // （見積もり時点の月で固定し、着工後の季節変化で工期は伸縮しない）
+      * (getLogi().getBaseClimateTrait?.(base, strategicState.eraMonth)?.buildDaysMul || 1);
     const days = Math.max(24, Math.round(
-      (isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) / (Math.sqrt(prodMul) * civSpeedBonus * getMachineToolFactor(base) * civilianAllocMul * occupationWorkRate(base))
+      (isExpand ? (def.expandDays || 90) : (def.buildDays || 150)) * traitBuildMul / (Math.sqrt(prodMul) * civSpeedBonus * getMachineToolFactor(base) * civilianAllocMul * occupationWorkRate(base))
     ));
     const queue = (strategicState.facilityQueue || []).filter((q) => q.baseId === base.id);
     const maxSlots = getFacilityConstructionSlots(base);

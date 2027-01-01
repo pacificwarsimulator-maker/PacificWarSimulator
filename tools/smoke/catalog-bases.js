@@ -4146,9 +4146,9 @@ try {
   // 炭鉱較正・貿易校正表・初期拠点数
   const stCal = freshA();
   const tradeA = globalThis.SolomonStrategicTrade;
-  check('第2段階監査: ソ連石炭880/T・校正比8.8と初期拠点数表が初期実測に一致する',
-    tradeA.partnerOutputEstimate(stCal, 'SU', 'coal') === 880
-    && tradeA.INITIAL_OUTPUT_RATIO.SU.coal === 8.8
+  check('第2段階監査: ソ連石炭896.8/T・校正比8.968と初期拠点数表が初期実測に一致する',
+    tradeA.partnerOutputEstimate(stCal, 'SU', 'coal') === 896.8
+    && tradeA.INITIAL_OUTPUT_RATIO.SU.coal === 8.968
     && Object.entries(tradeA.INITIAL_BASE_COUNT)
       .every(([side, n]) => stCal.bases.filter((b) => b.owner === side).length === n)
     && Math.abs(tradeA.partnerDomesticDemand(stCal, 'TH', 'food')
