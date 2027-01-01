@@ -423,9 +423,14 @@
     const logi = global.SolomonLogistics;
     const aliveN = (f.ships || []).filter((sh) => !sh.sunk).length;
     const friendly = f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide);
-    if (friendly || rq <= 0) {
+    if (f.owner === playerSide) {
       return `${f.type === 'TP' ? (f.tacticalCommand ? '[指揮]' : '[船団]') : f.type === 'SS' ? '[潜]' : ''}${f.short}(${aliveN})`;
     }
+    if (friendly) {
+      // 同盟艦隊ラベルに正確な隻数を出さない（概況のみ。監査2027-01-01）
+      return `${f.type === 'TP' ? '[船団]' : f.type === 'SS' ? '[潜]' : ''}${f.short}（概況）`;
+    }
+    if (rq <= 0) return '未確認艦隊';
     const est = fleetDisplayEstimate(f, rq, playerSide, eraYear, curTurn, state);
     if (!est) return '未確認艦隊';
     const isWar = Boolean(logi?.areFactionsAtWar?.(f.owner, playerSide, eraYear, eraMonth));
@@ -438,6 +443,43 @@
     // 近接目視なしでは艦隊名を出さない（詳細パネルと同基準。全体点検2026-12-29）
     return est.closeVisual ? `${prefix}${f.short}(${est.count})`
       : `${prefix}${isWar ? '敵艦隊' : '艦隊'}（約${est.count}隻?）`;
+  }
+
+  // 敵艦隊の表示位置（真値漏れ是正第1段階2027-01-01）: 可視時も真位置で
+  // 描かず、接触記録の誤差ベクトル（無ければ決定的誤差）を真位置へ加えた
+  // 推定位置で描く。接触判定そのものは従来どおり真値の幾何で決まる。
+  function fleetDisplayPosition(f, bases, fleets, playerSide, eraYear, eraMonth, curTurn, state, latOverride, lonOverride) {
+    const lat = Number.isFinite(latOverride) ? latOverride : f?.lat;
+    const lon = Number.isFinite(lonOverride) ? lonOverride : f?.lon;
+    const logi = global.SolomonLogistics;
+    if (!f || !Number.isFinite(lat) || !Number.isFinite(lon)) return { lat, lon };
+    if (f.owner === playerSide || logi?.isAlliedFaction?.(f.owner, playerSide)) {
+      return { lat, lon };
+    }
+    const rqRaw = reconQuality(f, bases, fleets, playerSide, eraYear, eraMonth);
+    if (!logi?.estimateFleetPositionOffset
+      || !logi?.applyFleetPositionOffset) return { lat, lon };
+    // 索敵圏外（rq=0）でも真位置を返さない。呼び出し側の可視ゲートが
+    // 漏れても推定位置しか出ないよう精度1相当の誤差で描く（監査2027-01-01）
+    const rq = Math.max(1, rqRaw);
+    const intel = f.intel?.[playerSide];
+    let offset = null;
+    if (intel?.posEstimated && (intel.detailLevel || 0) === rq
+      && Number.isFinite(intel.posErrBearingDeg)
+      && Number.isFinite(intel.posErrNm)) {
+      offset = { bearingDeg: intel.posErrBearingDeg, distNm: intel.posErrNm };
+    } else {
+      const seedTurn = intel?.everSpotted && intel.lastTurn > 0
+        ? (global.SolomonConstants?.strategicTurnFromHourTurn?.(intel.lastTurn)
+          || curTurn || 1)
+        : (curTurn || 1);
+      offset = logi.estimateFleetPositionOffset(f.id || f.short || 'fleet',
+        playerSide, seedTurn, rq, { eraYear,
+          reconDoctrine: state?.factions?.[playerSide]?.reconDoctrine || null,
+          sigintBonus: state?.factions?.[playerSide]?.techBonuses?.sigintBonus || 0 });
+    }
+    const [estLat, estLon] = logi.applyFleetPositionOffset(lat, lon, offset);
+    return { lat: estLat, lon: estLon };
   }
 
   // 艦隊の進路表示判定（船体向き・航跡・アニメーション線・占有登録で共用。監査2026-12-21）。
@@ -956,14 +998,20 @@
     return onLand;
   }
   // 戦況アニメーション位置（描画と当たり判定で共用し、タップずれを構造的に防ぐ）
-  function makeAnimPos(anim) {
+  function makeAnimPos(anim, posTransform = null) {
     const animT = anim ? Math.max(0, Math.min(1, (Date.now() - anim.t0) / (anim.duration || 900))) : 1;
     const animEase = 1 - Math.pow(1 - animT, 3);
     const pos = (f) => {
       const from = anim?.from?.[f.id];
-      if (!from || animT >= 1) return { lat: f.lat, lon: f.lon };
-      let dLon = f.lon - from[1]; if (dLon > 180) dLon -= 360; if (dLon < -180) dLon += 360;
-      return { lat: from[0] + (f.lat - from[0]) * animEase, lon: from[1] + dLon * animEase };
+      let base;
+      if (!from || animT >= 1) base = { lat: f.lat, lon: f.lon };
+      else {
+        let dLon = f.lon - from[1]; if (dLon > 180) dLon -= 360; if (dLon < -180) dLon += 360;
+        base = { lat: from[0] + (f.lat - from[0]) * animEase, lon: from[1] + dLon * animEase };
+      }
+      // 敵艦隊は推定表示位置へ寄せる（アニメーション開始点の真座標も
+      // 同じ誤差でずらす。真値漏れ是正第1段階2027-01-01）
+      return posTransform ? posTransform(f, base.lat, base.lon) : base;
     };
     return { animT, animPos: pos };
   }
@@ -3363,7 +3411,7 @@
             { x: Math.max(...pxPts.map((q) => q.x)), y: Math.max(...pxPts.map((q) => q.y)) }, w, h, 30)) return;
         // 情報公開範囲: 状態・混雑・改軌/複線化は両端が自軍・同盟の区間か、
         // 索敵・偵察で確認した区間（鮮度付き区分）だけ描く。未確認区間は通常色（不明）。
-        const friendlyEnd = (bb) => bb && (bb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(bb.owner, playerSide)));
+        const friendlyEnd = (bb) => bb && (logi?.isFriendlyDisclosureBase ? logi.isFriendlyDisclosureBase(bb, playerSide) : (bb.owner === playerSide || Boolean(logi?.isAlliedFaction?.(bb.owner, playerSide))));
         const friendlyRoute = friendlyEnd(b1) && friendlyEnd(b2);
         const railIntel = friendlyRoute ? null : global.SolomonHistorical?.railIntelFor?.(state, playerSide, rw.id);
         const bandCond = { '良好': 100, '一部損傷': 75, '大破': 25, '不通': 0 };
@@ -3673,7 +3721,9 @@
       if (friendly && isolatedBaseIds?.has(b.id)) decor(node.x + radius + 1.5, node.y + radius - 2.5, 9.2, 9.2); // 「孤」バッジ（右下）
       if (friendly && (dockedCountByBase.get(b.id) || 0) > 0) decor(node.x + radius - 2.5, node.y - radius - 7.5, 10, 10);
       if (friendly && shortageOf(b).length) decor(node.x - radius - 7.5, node.y - radius - 7.5, 10, 10);
-      if (friendly && lodAlpha(s, DETAIL_SCALE) > 0.01 && (b.fortLevel || 0) > 0) decor(node.x - 11, node.y - radius - 8, 22, 4.5);
+      const fortBandDecor = b.owner === playerSide ? (b.fortLevel || 0)
+        : logi?.estimateBaseForObserver?.(b, playerSide, curTurn)?.estFortBand;
+      if (lodAlpha(s, DETAIL_SCALE) > 0.01 && Number.isFinite(fortBandDecor) && fortBandDecor > 0) decor(node.x - 11, node.y - radius - 8, 22, 4.5);
       if (lodAlpha(s, DETAIL_SCALE) > 0.01 && TERRAIN_DOT[b.battleTerrain]) decorMinor(node.x - radius - 8.5, node.y + radius - 2.5, 7, 7);
     });
     // 艦隊マーカー・航跡も拠点ラベル配置前に占有登録する（艦隊は後段描画のため、
@@ -3698,7 +3748,8 @@
       const col = resolveDiplomaticColor(b.owner, playerSide, eraYear, eraMonth);
       const isInland = b.isPort === false || (b.portLv || 0) <= 0 || Boolean(b.riverPort); // 河川港は内陸拠点の六角形で描く
       const isFriendlyBase = b.owner === playerSide || Boolean(logi?.isAlliedFaction?.(b.owner, playerSide)); // 使用権だけでは不足・停泊を開示しない
-      const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない
+      const isOwnBase = b.owner === playerSide;
+      const dockedCnt = isFriendlyBase ? (dockedCountByBase.get(b.id) || 0) : 0; // 敵の停泊艦隊数は漏らさない。同盟は有無のみ（件数は出さない）
       const shortageStates = isFriendlyBase ? shortageOf(b) : [];
       const hasShortage = shortageStates.length > 0;
 
@@ -3794,7 +3845,7 @@
       }
 
       if (dockedCnt > 0) {
-        drawBadgeDot(ctx, pos.x + radius + 2.5, pos.y - radius - 2.5, 2.8 + 1.8 * detailAlpha, '#ffffff', detailAlpha > 0.5 ? String(dockedCnt) : '', '#0b2239');
+        drawBadgeDot(ctx, pos.x + radius + 2.5, pos.y - radius - 2.5, 2.8 + 1.8 * detailAlpha, '#ffffff', detailAlpha > 0.5 && isOwnBase ? String(dockedCnt) : '', '#0b2239');
       }
       if (detailAlpha > 0.01 && TERRAIN_DOT[b.battleTerrain]) {
         ctx.save(); ctx.globalAlpha *= detailAlpha;
@@ -3820,10 +3871,14 @@
         }
         drawBadgeDot(ctx, pos.x + radius + 6, pos.y, 4.3, '#7f1d1d', '⚔'); // 空刻みと重ねない（右中）
       }
-      if (detailAlpha > 0.01 && isFriendlyBase && (b.fortLevel || 0) > 0) { // 敵要塞Lvの正確値は地図に出さない（詳細パネルの概算表示と整合）
+      const fortEstBand = isOwnBase ? (b.fortLevel || 0)
+        : logi?.estimateBaseForObserver?.(b, playerSide, curTurn)?.estFortBand;
+      if (detailAlpha > 0.01 && Number.isFinite(fortEstBand) && fortEstBand > 0) { // 要塞は推定帯だけを地図に出す（真Lvは自軍のみ）
         ctx.save(); ctx.globalAlpha *= detailAlpha;
         ctx.fillStyle = '#fbbf24';
-        for (let i = 0; i < Math.min(5, b.fortLevel); i++) ctx.fillRect(pos.x - 10 + i * 4.5, pos.y - radius - 7, 3, 3);
+        const fortTicks = isOwnBase ? Math.min(5, b.fortLevel)
+          : (fortEstBand >= 4 ? 3 : fortEstBand >= 2 ? 2 : 1); // 同盟・使用権・敵は推定帯のみ
+        for (let i = 0; i < fortTicks; i++) ctx.fillRect(pos.x - 10 + i * 4.5, pos.y - radius - 7, 3, 3);
         ctx.restore();
       }
 
@@ -3974,10 +4029,13 @@
       if (detailTextAlpha > 0.01) {
         ctx.globalAlpha *= detailTextAlpha;
         const parts = [];
-        if (isFriendlyBase) {
-          if ((b.portLv || 0) > 0) parts.push(b.riverPort ? `河川港${b.portLv}` : `港${b.portLv}`);
-          if ((b.airbaseLv || 0) > 0) parts.push(`空${b.airbaseLv}`);
-          if (detailFull && (b.fortLevel || 0) > 0) parts.push(`要塞${b.fortLevel}`);
+        const friendlyDisclosure = logi?.isFriendlyDisclosureBase
+          ? logi.isFriendlyDisclosureBase(b, playerSide) : isFriendlyBase;
+        if (friendlyDisclosure) {
+          const scaleWord = (lv) => lv >= 4 ? '大' : lv >= 2 ? '中' : '小';
+          if ((b.portLv || 0) > 0) parts.push(isOwnBase ? (b.riverPort ? `河川港${b.portLv}` : `港${b.portLv}`) : `${b.riverPort ? '河川港' : '港'}${scaleWord(b.portLv)}規模`);
+          if ((b.airbaseLv || 0) > 0) parts.push(isOwnBase ? `空${b.airbaseLv}` : `空${scaleWord(b.airbaseLv)}規模`);
+          if (detailFull && Number.isFinite(fortEstBand) && fortEstBand > 0) parts.push(isOwnBase ? `要塞${b.fortLevel}` : `要塞${scaleWord(fortEstBand)}規模と推定`);
         } else if (detailFull) {
           const estScale = logi?.estimateBaseForObserver?.(b, playerSide, curTurn);
           if (estScale?.inspected && estScale.ageTurns <= 5) {
@@ -3989,9 +4047,13 @@
           }
         }
         const friendlyUnits = (b.groundUnits || []).filter((u) => !u.marching && (u.manpower || 0) > 0 && (u.owner === playerSide || logi?.isAlliedFaction?.(u.owner, playerSide))); // 行軍中・0名は守備に数えない
-        if (detailFull && isFriendlyBase && friendlyUnits.length) {
+        if (detailFull && friendlyDisclosure && friendlyUnits.length) {
           const men = friendlyUnits.reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
-          if (men > 0) parts.push(`守備${men >= 10000 ? `約${(men / 10000).toFixed(1)}万` : `${men}名`}`);
+          const ownMen = friendlyUnits.filter((u) => u.owner === playerSide)
+            .reduce((a, u) => a + Math.max(0, u.manpower || 0), 0);
+          if (men > 0) parts.push(isOwnBase && ownMen === men
+            ? `守備${men >= 10000 ? `約${(men / 10000).toFixed(1)}万` : `${men}名`}`
+            : `守備${logi?.overviewCountText ? logi.overviewCountText(men, { key: b.id, observer: playerSide, turn: curTurn, kind: 'allyMapGarrison' }, '名') : '規模不明'}規模`);
         }
         if (parts.length) {
           const dText = parts.join('・');
@@ -4250,7 +4312,9 @@
         // 移動線も船体向き・航跡と同じ接触精度ゲートを通す（精度1・2で進路を漏らさない。監査2026-12-21）
         const cur0 = animPos(f), truePos = geoToPixel(f.lat, f.lon, w, h);
         if (!fleetCourse(f, truePos.x, truePos.y, w, h, playerSide, eraYear, eraMonth, bases, allFleets, { curTurn: state?.currentTurn || 1, state }).courseKnown) return;
-        const a = geoToPixel(from[0], from[1], w, h), cur = cur0, b = geoToPixel(cur.lat, cur.lon, w, h);
+        const fromDisp = fleetDisplayPosition(f, bases, allFleets, playerSide,
+          eraYear, eraMonth, state?.currentTurn || 1, state, from[0], from[1]);
+        const a = geoToPixel(fromDisp.lat, fromDisp.lon, w, h), cur = cur0, b = geoToPixel(cur.lat, cur.lon, w, h);
         if (Math.hypot(b.x - a.x, b.y - a.y) < 4) return;
         const dc = DIPLOMATIC_PALETTE[resolveDiplomaticClass(f.owner, playerSide, eraYear, eraMonth)]; ctx.strokeStyle = `rgba(${dc[0]},${dc[1]},${dc[2]},0.55)`;
         ctx.lineWidth = 1.6; ctx.setLineDash([2, 4]);
@@ -4518,7 +4582,8 @@
       if (f.owner !== playerSide && !logi?.isAlliedFaction?.(f.owner, playerSide) && !f.dockedBaseId) {
         const rqC = reconQuality(f, bases, allFleets, playerSide, eraYear, eraMonth);
         const estC = fleetDisplayEstimate(f, rqC, playerSide, eraYear, curTurn, state);
-        lastContacts.set(f.id, { lat: f.lat, lon: f.lon, turn: curTurn, short: f.short, owner: f.owner,
+        const dispPos = fleetDisplayPosition(f, bases, allFleets, playerSide, eraYear, eraMonth, curTurn, state);
+        lastContacts.set(f.id, { lat: dispPos.lat, lon: dispPos.lon, turn: curTurn, short: f.short, owner: f.owner,
           label: fleetIntelLabel(f, rqC, playerSide, eraYear, eraMonth, curTurn, state),
           sizeBand: estC?.sizeBand || '' });
       }
@@ -4528,7 +4593,9 @@
 
     const maxVisibleTier = getMaxVisibleTier(s), occupied = [], deferredLabels = []; registerMapOverlayOccupied(occupied, w, h, s, state?.mapLayers); // 天候・援蒋・海域名は拠点/艦隊ラベルの後に配置し、選択中拠点を塞がない
     const anim = state?.anim || null;
-    const { animT, animPos } = makeAnimPos(anim);
+    const { animT, animPos } = makeAnimPos(anim,
+      (f, lat, lon) => fleetDisplayPosition(f, bases, allFleets, playerSide,
+        eraYear, eraMonth, curTurn, state, lat, lon));
     lastHitRects = [];
     ctx.clearRect(0, 0, w, h);
 
@@ -4567,7 +4634,9 @@
     const s = view.scale, maxVisibleTier = getMaxVisibleTier(s);
     const selType = opts.selectedType || 'base', selId = opts.selectedId || null;
     const selectedDockedBaseId = selType === 'fleet' ? ((allFleets || []).find((x) => x.id === selId)?.dockedBaseId || null) : null;
-    const { animPos } = makeAnimPos(opts.anim || null);
+    const { animPos } = makeAnimPos(opts.anim || null,
+      (f, lat, lon) => fleetDisplayPosition(f, bases, allFleets, playerSide,
+        eraYear, eraMonth, opts.curTurn || 1, opts.state || null, lat, lon));
     const seaFleets = (allFleets || []).filter((f) => !f.dockedBaseId && isStrategicFleetVisible(f, bases, allFleets, playerSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
     let best = null, bestScore = Infinity;
     const consider = (score, hit) => { if (score < bestScore) { bestScore = score; best = hit; } };
@@ -4608,7 +4677,7 @@
     return { nm, widthPx: nm * pxPerNm, pxPerNm, centerLat };
   }
 
-  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, computeFleetScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, fleetDisplayEstimate, fleetIntelLabel, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
+  global.SolomonStrategicMap = { drawStrategicMap, findHitUnit, setView, resetView, getView, focusGeo, geoToPixel, pixelToGeo, resolveDiplomaticColor, computeBaseScreenNodes, computeFleetScreenNodes, clearLastContacts, GEO_LABELS, TERRAIN_REGIONS, INLAND_WATERWAYS, effectiveWaterwayMinScale, scaleBarSpec, strategicReconRatio, isStrategicFleetVisible, reconQuality, fleetDisplayEstimate, fleetIntelLabel, fleetDisplayPosition, getShortageBadgeCacheStats: () => ({ ...shortageCacheStats }), getBackgroundCacheStats: () => ({ ...bgCacheStats }), getFieldCacheStats: () => ({ ...fieldCacheStats }), DIPLOMATIC_PALETTE, resolveDiplomaticClass, MIN_SCALE, MAX_SCALE, DETAIL_SCALE, HOME_SCALE: HOME_FOCUS.scale,
     lodAlpha, lodBandAlpha, lodStage, LOD_BOUNDARIES, tier3Alpha, buildSmoothPathCommands, offsetPolylinePoints,
     // 投影範囲（2026-12-25 東252°E・北65°Nへ拡張。拠点座標の範囲検証用）
     MAP_BOUNDS: { minLat: MIN_LAT, maxLat: MAX_LAT, minLon: MIN_LON, maxLon: MAX_LON },

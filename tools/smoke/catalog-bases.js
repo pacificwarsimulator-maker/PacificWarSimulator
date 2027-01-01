@@ -3397,7 +3397,7 @@ try {
   const sumOwner = (owner, fn) => st.bases.filter((b) => b.owner === owner).reduce((a, b) => a + fn(b), 0);
   // [id, owner, portLv1935, airLv1935, manpower, population, maxPort, maxAir]
   const NEW7 = [
-    ['saiki', 'JP', 1, 2, 300, 2, 2, 3], ['zhangye', 'CN', 0, 0, 500, 2, 0, 2],
+    ['saiki', 'JP', 1, 2, 300, 2, 2, 3], ['zhangye', 'CN', 0, 0, 500, 2, 0, 1],
     ['nakhon_si_thammarat', 'TH', 1, 0, 300, 2, 2, 2], ['cagayan_de_oro', 'US', 2, 0, 300, 4, 3, 2],
     ['shemya', 'US', 1, 0, 0, 0, 2, 3], ['hilo', 'US', 2, 1, 200, 2, 3, 2],
     ['howland_baker', 'US', 1, 0, 0, 0, 1, 2],
@@ -3483,7 +3483,7 @@ try {
       b41.get('shemya').airbaseLv === 0 && mp41('shemya') === 0
       && b41.get('howland_baker').airbaseLv === 0 && mp41('howland_baker') === 0
       && b41.get('nakhon_si_thammarat').airbaseLv === 0 && mp41('nakhon_si_thammarat') === 300
-      && b41.get('zhangye').airbaseLv === 1 && mp41('zhangye') === 500
+      && b41.get('zhangye').airbaseLv === 0 /* 張掖は1941年も常設飛行場なし（2027-01-01是正） */ && b41.get('zhangye').maxAirbaseLv === 1 && mp41('zhangye') === 500
       && b41.get('cagayan_de_oro').airbaseLv === 1 && mp41('cagayan_de_oro') === 300
       && b41.get('saiki').airbaseLv === 2 && b41.get('hilo').airbaseLv === 2 && mp41('hilo') === 200);
   }

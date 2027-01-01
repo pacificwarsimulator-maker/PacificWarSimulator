@@ -195,8 +195,9 @@ try {
   const oldSnapBase = { ...sing3, intel: { JP: { everInspected: true, lastTurn: st3.currentTurn || 1, estSupplyBand: 2, estAirCount: 45 } } };
   api.ensureBaseIntel(oldSnapBase);
   check('推定誤差: 決定的で年代・段階・詳細度で縮み、帯ずれが起こり旧記録も読める',
-    api.intelEstimateNoise('singapore', 'JP', 10, 'supply') === api.intelEstimateNoise('singapore', 'JP', 10, 'supply')
-    && api.intelEstimateNoise('singapore', 'JP', 10, 'supply') !== api.intelEstimateNoise('singapore', 'JP', 11, 'supply')
+    (() => { const n10 = api.intelEstimateNoise('singapore', 'JP', 10, 'supply');
+      return n10 === api.intelEstimateNoise('singapore', 'JP', 10, 'supply')
+        && n10 !== api.intelEstimateNoise('singapore', 'JP', 11, 'supply'); })()
     && err1935.supplyAmp > err1944.supplyAmp && err1935.supplyAmp > errStage4.supplyAmp
     && err1935.supplyAmp > errDetail2.supplyAmp && err1935.airRate > err1944.airRate
     && errShifted > 100 && errMatched > errShifted
@@ -2566,7 +2567,9 @@ try {
   // --- 2026-12-20監査の回帰 ---
   // 読込が途中で例外になっても現行ゲームの乱数列が壊れない
   const corruptSave = JSON.parse(exportedRng);
-  corruptSave.fleets[0].intel = 'x';
+  // intel='x' 等の部分破損は改竄耐性で修復して読めるようになったため
+  // （監査2027-01-01）、読込失敗の再現には拠点データ欠落を使う
+  corruptSave.bases = [];
   corruptSave.rngState = 424242;
   rng.setState(777);
   let importThrew = false;
@@ -3075,17 +3078,20 @@ try {
     const r3 = ai1226.runAiShipRefits(st, 'JP', []);
     const largeAll = fleet.ships.filter((s) => s.refitJob
       && s.refitJob.totalDays > 120 && s.refitJob.totalDays <= 360);
-    check('大改装レーン: 121〜360日変換改装は同時1隻・通常改装は内数で可',
+    // 2027-01-01: 戦前近代化レーン（最上型20.3cm換装）も同時1隻で、
+    // 大改装レーンと合わせて全体同時2隻が上限
+    check('大改装レーン: 121〜360日変換改装は同時1隻・戦前近代化レーンも同時1隻で全体2隻まで',
       r1 === 1 && large1.length === 1 && r2 === 1 && r3 === 0
-      && largeAll.length === 1
+      && largeAll.length === 2
       && fleet.ships.filter((s) => s.refitJob).length === 2,
       JSON.stringify(fleet.ships.map((s) => [s.name,
         s.refitJob?.presetKey, s.refitJob?.totalDays])));
     check('大改装レーン: 大和型空母化900日はAI自発対象外',
       yamatoQuote.ok && yamatoQuote.days === 900 && !fleet.ships[3].refitJob,
       JSON.stringify({ ok: yamatoQuote.ok, days: yamatoQuote.days }));
-    check('大改装レーン: ca_20cm_refitは実工期180日で判定され対象外',
-      caQuote.ok && caQuote.days === 180 && !fleet.ships[4].refitJob,
+    check('戦前近代化レーン: ca_20cm_refitは実工期180日で判定されAI着工対象',
+      caQuote.ok && caQuote.days === 180
+      && fleet.ships[4].refitJob?.presetKey === 'ca_20cm_refit',
       JSON.stringify({ ok: caQuote.ok, days: caQuote.days,
         presetDays: ships1226.REFIT_PRESETS.ca_20cm_refit.days }));
   }
@@ -3594,6 +3600,62 @@ try {
 } catch (e) { check('AI人間らしさ第3段階回帰', false, e.stack); }
 
 try {
+  // 1941〜44年配置AI検証回帰（2027-01-01）: 英豪テンポと防御側拠点喪失学習
+  const aiE = globalThis.SolomonStrategicAI;
+  const stE2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const uk41 = aiE.aiPersonality(stE2, 'UK', { eraYear: 1941, scale: 1 });
+  const uk44 = aiE.aiPersonality(stE2, 'UK', { eraYear: 1944, scale: 1 });
+  const us44b = aiE.aiPersonality(stE2, 'US', { eraYear: 1944, scale: 1 });
+  const au41 = aiE.aiPersonality(stE2, 'AU', { eraYear: 1941, scale: 1 });
+  const au44 = aiE.aiPersonality(stE2, 'AU', { eraYear: 1944, scale: 1 });
+  check('AI年代: 英国は1941年防勢・遅延から1944年攻勢・連携へ移るが米国並みにはならない',
+    uk41.aggression < 0 && uk41.reactionDelay === 2.0 && uk44.aggression > 0.25
+    && uk44.reactionDelay === 1.0 && uk44.coordination > uk41.coordination
+    && uk44.logisticsCare > uk41.logisticsCare && uk44.aggression < us44b.aggression,
+    JSON.stringify({ uk41, uk44 }));
+  check('AI年代: 豪州も1944年に攻勢・連携が上がる',
+    au44.aggression > au41.aggression && au44.coordination > au41.coordination
+    && au44.reactionDelay < au41.reactionDelay, JSON.stringify({ au41, au44 }));
+  // 防御側拠点喪失: 初回は基準のみ、敵への移転で1回だけ失敗学習、同盟移転は無視
+  const stB = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  stB.eraYear = 1942;
+  globalThis.SolomonHistorical.setPair(stB, 'UK', 'JP', { war: true, alignment: 'hostile', relation: -100 });
+  aiE.observeAiLearning(stB);
+  const ukLoss0 = stB.aiLearning.UK.losses;
+  const sing = stB.bases.find((b) => b.id === 'singapore');
+  sing.owner = 'JP';
+  aiE.observeAiLearning(stB);
+  const ukLoss1 = stB.aiLearning.UK.losses;
+  aiE.observeAiLearning(stB); // 二重記録しない
+  check('AI学習: 防御側拠点喪失を1回だけ失敗として学ぶ',
+    ukLoss1 === ukLoss0 + 1 && stB.aiLearning.UK.losses === ukLoss1
+    && stB.aiLearning.UK.caution > 0,
+    JSON.stringify(stB.aiLearning.UK));
+  const auBase = stB.bases.find((b) => b.owner === 'AU');
+  const auLoss0 = stB.aiLearning.AU.losses;
+  auBase.owner = 'UK'; // 同盟内移転は喪失に数えない
+  aiE.observeAiLearning(stB);
+  check('AI学習: 同盟内移転は拠点喪失に数えない',
+    stB.aiLearning.AU.losses === auLoss0, JSON.stringify(stB.aiLearning.AU));
+  // 手順習熟（鼠輸送・撤収・封鎖成功の受け皿）は勢いを上げない
+  const stD2 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  aiE.recordAiLearning(stD2, 'UK', 'doctrine', 0.4);
+  check('AI学習: 手順習熟は連携・補給配慮だけを小さく上げ勢いを上げない',
+    stD2.aiLearning.UK.coordination > 0 && stD2.aiLearning.UK.logistics > 0
+    && stD2.aiLearning.UK.momentum === 0 && stD2.aiLearning.UK.wins === 0,
+    JSON.stringify(stD2.aiLearning.UK));
+  // 非交戦相手への移転は防御敗北に数えず、スナップショットは自軍分のみ
+  const ukBase2 = stB.bases.find((b) => b.owner === 'UK');
+  const ukLoss2 = stB.aiLearning.UK.losses;
+  ukBase2.owner = 'SU';
+  aiE.observeAiLearning(stB);
+  check('AI学習: 非交戦相手への移転は拠点喪失に数えず保持は自軍分のみ',
+    stB.aiLearning.UK.losses === ukLoss2
+    && Object.values(stB.aiLearning.UK.seenBaseOwners).every((v) => v === 'UK'),
+    JSON.stringify({ losses: stB.aiLearning.UK.losses, held: Object.keys(stB.aiLearning.UK.seenBaseOwners).length }));
+} catch (e) { check('1941〜44年配置AI検証回帰', false, e.stack); }
+
+try {
   // 米英AI侵攻停止欠陥 案A・案B回帰（2026-12-27）
   const aiF = globalThis.SolomonStrategicAI;
   const shipApiF = globalThis.SolomonShips;
@@ -4076,9 +4138,16 @@ try {
     logiW.checkWatchFleetDetections([fleetFixed], stW.bases, [sensorD],
       'day', 1942, Math.ceil(pendFixed.deliverHour));
     const intelFixed = fleetFixed.intel.JP;
+    // 推定位置は探知時点の真位置から決定的誤差の範囲内（精度1・1942年で
+    // 最大約29nm）で、真座標そのものではなく、配信時点の現在位置でもない
     fixedOk = intelFixed.visible && intelFixed.detailLevel === 1
-      && Math.abs(intelFixed.lastLat - 34) < 0.01
-      && Math.abs(intelFixed.lastLon - 150) < 0.01;
+      && intelFixed.posEstimated === true
+      && logiW.calcNauticalMiles(34.4, 150.4,
+        intelFixed.lastLat, intelFixed.lastLon) >= 1.4
+      && logiW.calcNauticalMiles(34.4, 150.4,
+        intelFixed.lastLat, intelFixed.lastLon) <= 30
+      && logiW.calcNauticalMiles(35.28, 139.67,
+        intelFixed.lastLat, intelFixed.lastLon) > 100;
     // 精度1通報で高精度接触を格下げしない
     intelFixed.detailLevel = 3;
     const sensorE = intelW.watchSensorsFor(stW, 'day')
@@ -4140,6 +4209,58 @@ try {
   const htmlW = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   check('監視哨配置: wikiと監視レイヤーボタンがある',
     wikiW.includes('東経147〜153度の主線') && htmlW.includes('id="layer-watch"'));
+  // 最終較正2027-01-01: 維持費・艇単位損耗・充足率の効き・残留網の昼夜差
+  const up8 = intelW.picketUpkeep(8);
+  const up12 = intelW.picketUpkeep(12);
+  const up0 = intelW.picketUpkeep(0);
+  check('較正: 維持費は区画8隻で軽油1・糧食1・熟練工2、12隻で各2、0隻で0',
+    up8.diesel === 1 && up8.food === 1 && up8.skilled === 2
+    && up12.diesel === 2 && up12.food === 2 && up12.skilled === 2
+    && up0.diesel === 0 && up0.food === 0 && up0.skilled === 0,
+    JSON.stringify({ up8, up12 }));
+  const qAmb42 = intelW.picketPerBoatLossChance(1942, {});
+  const qAmb44 = intelW.picketPerBoatLossChance(1944, {});
+  const qSub = intelW.picketPerBoatLossChance(1944, { submarines: 1 });
+  const qFleet = intelW.picketPerBoatLossChance(1944,
+    { surfaceFleets: 1, maxSurfaceShips: 12 });
+  const qCap = intelW.picketPerBoatLossChance(1945,
+    { submarines: 9, surfaceFleets: 9, maxSurfaceShips: 30, airThreat: true });
+  check('較正: 損耗は艇単位で1944年以降に増え、脅威で上がり上限で止まる',
+    qAmb42 > 0 && qAmb44 > qAmb42 && qSub > qAmb44 && qFleet > qSub
+    && qCap <= 0.06 && qCap > qFleet,
+    JSON.stringify({ qAmb42, qAmb44, qSub, qFleet, qCap }));
+  check('較正: 充足50%の昼間探知は約36%（充足率の効きを線形寄りに）',
+    Math.abs(intelW.picketDetectionChance(0.5, 'day') - 0.356) < 0.01
+    && Math.abs(intelW.picketFleetDetectionChance(0.5, 'day') - 0.345) < 0.01,
+    JSON.stringify(intelW.picketDetectionChance(0.5, 'day')));
+  bougW.owner = 'JP';
+  stW.intelligence.watchPostState.cw_bougainville.discovered = false;
+  const resDay = intelW.watchSensorsFor(stW, 'day')
+    .find((x) => x.id === 'cw_bougainville');
+  const resNight = intelW.watchSensorsFor(stW, 'night')
+    .find((x) => x.id === 'cw_bougainville');
+  bougW.owner = bougOwner;
+  check('較正: 残留網の航空探知は昼75%・夜22%で夜間に強くならない',
+    resDay.residual && resDay.detectionChance === 0.75
+    && resNight.detectionChance === 0.22,
+    JSON.stringify({ day: resDay.detectionChance, night: resNight.detectionChance }));
+  const sumJpCal = intelW.summaryFor(stW, 'JP');
+  check('較正: 要約に維持費合計が出て、敵陣営には出ない',
+    sumJpCal.picket && sumJpCal.picket.upkeep
+    && Number.isFinite(sumJpCal.picket.upkeep.diesel)
+    && intelW.summaryFor(stW, 'US').picket === null,
+    JSON.stringify(sumJpCal.picket?.upkeep));
+  // 改竄耐性: 累計徴用・喪失数の過大値と enabled 文字列
+  stW.intelligence.picketState.totalRequisitioned = 99999;
+  stW.intelligence.picketState.jp_picket_main_1.losses = 99999;
+  stW.intelligence.picketState.enabled = 'false';
+  intelW.ensureIntelligence(stW);
+  check('較正: 改竄セーブの累計徴用・喪失数が上限へ丸められ文字列enabledは解散扱い',
+    stW.intelligence.picketState.totalRequisitioned <= 400
+    && stW.intelligence.picketState.jp_picket_main_1.losses <= 999
+    && stW.intelligence.picketState.enabled === false,
+    JSON.stringify(stW.intelligence.picketState.totalRequisitioned));
+  intelW.setPicketEnabled(stW, 'JP', true);
 } catch (e) { check('特設監視艇・監視哨回帰', false, e.stack); }
 
 console.log('[諜報戦の残り2026-12-29] 回帰');
@@ -4531,5 +4652,153 @@ try {
     && !exportedTac.aiGroundAdvance.US.history,
     JSON.stringify(exportedTac.aiGroundAdvance));
 } catch (e) { check('地上進撃AI回帰', false, e.stack); }
+
+
+try {
+  // 戦果申告と推定誤差の残り（2027-01-01）回帰
+  const rngBeforeCE = globalThis.SolomonRng.getState();
+  const ceBase = { id: 'ce_base', short: 'CE', owner: 'US', lat: 0, lon: 0,
+    airType: 'airfield', airbaseLv: 3, portLv: 2, runwayDamage: 10,
+    fortLevel: 5, minefields: 9, airUnits: { f4f_wildcat: 40 },
+    groundUnits: [{ owner: 'US', manpower: 5000, marching: false }],
+    facilities: {}, industry: {}, intel: {} };
+  // 詳細1では要塞帯だけ記録し地雷原は未確認、詳細2で地雷原帯も記録
+  api.recordBaseIntelSnapshot(ceBase, 'JP', { turn: 10, detailLevel: 1, eraYear: 1942 });
+  const ceLv1 = { ...ceBase.intel.JP };
+  api.recordBaseIntelSnapshot(ceBase, 'JP', { turn: 11, detailLevel: 2, eraYear: 1942,
+    isCombatReport: true, combatReportText: '地上駐機約30機撃破と報告' });
+  const ceSnap = ceBase.intel.JP;
+  check('残り: 要塞・地雷原は推定帯だけ記録し正確値を残さない',
+    [0, 1, 2.5, 4.5].includes(ceLv1.estFortBand) && ceLv1.estMinefieldBand == null
+    && [0, 1, 2.5, 4.5].includes(ceSnap.estFortBand)
+    && [0, 1.5, 4, 8].includes(ceSnap.estMinefieldBand)
+    && ceSnap.combatReportTurn === 11 && !ceSnap.claimCorrectionText,
+    JSON.stringify({ ceLv1, ceSnap }));
+  // 後日偵察で訂正文が付き、推定ビューは帯だけを返す
+  ceBase.airUnits = { f4f_wildcat: 5 };
+  api.recordBaseIntelSnapshot(ceBase, 'JP', { turn: 13, detailLevel: 2, eraYear: 1942 });
+  const ceEst = api.estimateBaseForObserver(ceBase, 'JP', 13);
+  check('残り: 後日偵察で戦果申告の訂正が付き推定ビューは帯のみ',
+    ceBase.intel.JP.claimCorrectionText.includes('後日偵察による訂正')
+    && ceBase.intel.JP.claimCorrectionText.includes('未確認の申告')
+    && ceBase.intel.JP.claimCorrectionTurn === 13
+    && [0, 1, 2.5, 4.5].includes(ceEst.estFortBand)
+    && [0, 1.5, 4, 8].includes(ceEst.estMinefieldBand)
+    && api.fortBandLabel(null).includes('不明')
+    && api.minefieldBandLabel(0).includes('確認できず'),
+    JSON.stringify({ corr: ceBase.intel.JP.claimCorrectionText, ceEst }));
+  // 使用権のみ友好分類の共通化
+  const ceAccess = { ...ceBase, id: 'ce_access', owner: 'FR', accessOwner: 'JP',
+    groundUnits: [{ owner: 'JP', manpower: 3000, marching: false },
+      { owner: 'FR', manpower: 1000, marching: false }], intel: {} };
+  const ceAccessEst = api.estimateBaseForObserver(ceAccess, 'JP', 13);
+  check('残り: 使用権のみは友好側・概況で使用権駐留も守備推定に入る',
+    api.baseDisclosureForObserver(ceAccess, 'JP') === 'access'
+    && api.isFriendlyDisclosureBase(ceAccess, 'JP') === true
+    && api.isFriendlyDisclosureBase(ceBase, 'JP') === false
+    && ceAccessEst.disclosure === 'access' && ceAccessEst.defMen > 2000
+    && [0, 1, 2.5, 4.5].includes(ceAccessEst.estFortBand),
+    JSON.stringify(ceAccessEst));
+  // 艦隊intel隻数過大寄せは実測悪化で不採用: 平均は真値近傍に留まる
+  const reconCE = globalThis.SolomonReconCombat;
+  const byRoleCE = {};
+  Object.entries(globalThis.SolomonShips.SHIP_CLASSES)
+    .forEach(([k, v]) => { if (!byRoleCE[v.role]) byRoleCE[v.role] = k; });
+  let fleetSumCE = 0; const fleetNCE = 2000;
+  for (let i = 0; i < fleetNCE; i++) {
+    const f = { id: `ce_f${i}`, short: 'ce', owner: 'US', type: 'CV',
+      ships: [['CV', 2], ['CA', 2], ['DD', 8]].flatMap(([role, n]) =>
+        Array.from({ length: n }, () => ({ classKey: byRoleCE[role], sunk: false }))) };
+    fleetSumCE += reconCE.generateEstimatedReport(f, 3,
+      { observer: 'JP', turn: 1000 + i, eraYear: 1935 }).count;
+  }
+  check('残り: 艦隊推定隻数の過大寄せは不採用で平均は真値近傍',
+    fleetSumCE / fleetNCE > 11.5 && fleetSumCE / fleetNCE < 12.5,
+    `mean=${fleetSumCE / fleetNCE}`);
+  // 鉄道intel過大寄せ: 索敵由来は良好側へ寄り、戦果報告由来は寄せない
+  const histCE = globalThis.SolomonHistorical;
+  const stCE = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  histCE.ensureHistoricalSystems(stCE); histCE.ensureRailways(stCE);
+  const railDefsCE = histCE.allRailwayDefs(stCE).slice(0, 300);
+  const bandIdxCE = { '不通': 0, '大破': 1, '一部損傷': 2, '良好': 3 };
+  const railMeanCE = (source) => {
+    let sum = 0, n = 0;
+    railDefsCE.forEach((rw, i) => {
+      histCE.ensureRailways(stCE)[rw.id].condition = 60; // 真帯=一部損傷(2)
+      stCE.currentTurn = 500 + i;
+      if (stCE.historical.railIntel?.JP) delete stCE.historical.railIntel.JP[rw.id];
+      const snap = histCE.recordRailIntel(stCE, 'JP', rw.id, source, { detailLevel: 1, force: true });
+      if (snap) { sum += bandIdxCE[snap.conditionBand]; n++; }
+    });
+    return sum / Math.max(1, n);
+  };
+  const railReconCE = railMeanCE('索敵・偵察');
+  const railClaimCE = railMeanCE('戦果報告');
+  check('残り: 鉄道intelは索敵由来だけ良好側へ寄る',
+    railReconCE > railClaimCE + 0.02 && railReconCE > 2,
+    `recon=${railReconCE} claim=${railClaimCE}`);
+  // 甲板格納火災: 敵側は集約先へ積み個別行を出さない
+  const deckShipCE = { name: 'CE空母', classKey: 'akagi_cv',
+    airUnits: { zero_52: 20 }, parts: [] };
+  globalThis.SolomonShips.ensureShipState(deckShipCE);
+  const hangarCE = deckShipCE.parts.find((pt) => pt.type === 'hangar');
+  hangarCE.armor = 0; deckShipCE.parts = [hangarCE];
+  const sinkCE = { destroyed: 0, damaged: 0 };
+  const rngStateCE = globalThis.SolomonRng.getState();
+  globalThis.SolomonRng.setSeed(20270101);
+  for (let i = 0; i < 80 && sinkCE.destroyed + sinkCE.damaged === 0; i++) {
+    hangarCE.hp = 100; hangarCE.fire = 0; hangarCE.flood = 0;
+    deckShipCE.sunk = false; deckShipCE.airUnits = { zero_52: 20 };
+    delete deckShipCE.airDeckFireStageApplied; delete deckShipCE.airRepairQueue;
+    const logsCE = globalThis.SolomonShips.applyHitToShip(deckShipCE,
+      { kind: 'bomb', penetration: 30, power: 20, reportFriendly: false, claimSink: sinkCE });
+    if (logsCE.length) throw new Error(`敵個別行が出た: ${logsCE.join('/')}`);
+  }
+  globalThis.SolomonRng.setState(rngStateCE);
+  check('残り: 甲板火災は敵個別行なしで集約先へ積まれる',
+    sinkCE.destroyed + sinkCE.damaged > 0, JSON.stringify(sinkCE));
+  // 監査2027-01-01: 同盟・使用権概況帯は10ターン単位で安定し揺れない
+  const ceAllyBand = (t) => api.estimateBaseForObserver(
+    { ...ceAccess, fortLevel: 0, minefields: 0 }, 'JP', t).estFortBand;
+  check('残り監査: 概況の要塞帯は10ターン単位で安定する',
+    ceAllyBand(11) === ceAllyBand(19) && ceAllyBand(21) === ceAllyBand(29),
+    `${ceAllyBand(11)}/${ceAllyBand(19)}/${ceAllyBand(21)}/${ceAllyBand(29)}`);
+  // 監査2027-01-01: 訂正は戦果申告を含む報告だけに付き、断定文面にしない
+  const ceLanding = { ...ceBase, id: 'ce_landing', intel: {} };
+  api.recordBaseIntelSnapshot(ceLanding, 'JP', { turn: 10, detailLevel: 2,
+    eraYear: 1942, isCombatReport: true,
+    combatReportText: '強襲上陸実施（歩兵／橋頭堡確保）' });
+  api.recordBaseIntelSnapshot(ceLanding, 'JP', { turn: 12, detailLevel: 2, eraYear: 1942 });
+  check('残り監査: 上陸実施報告に撃破訂正を付けず訂正文は断定しない',
+    !ceLanding.intel.JP.claimCorrectionText
+    && !ceBase.intel.JP.claimCorrectionText.includes('確認できていません'),
+    JSON.stringify({ landing: ceLanding.intel.JP.claimCorrectionText,
+      corr: ceBase.intel.JP.claimCorrectionText }));
+  // 監査2027-01-01: 使用権拠点が索敵源になり、未来ターン記録は推定に出ない
+  const ceAccessSrc = { id: 'ce_acc_src', owner: 'FR', accessOwner: 'JP',
+    lat: 0, lon: 0, airType: 'airfield', airbaseLv: 3, portLv: 2,
+    groundUnits: [], airUnits: {}, facilities: {}, industry: {}, intel: {} };
+  const ceEnemyNear = { ...ceBase, id: 'ce_enemy_near', lat: 0, lon: 1, intel: {} };
+  api.updateStrategicBaseIntel(
+    { bases: [ceAccessSrc, ceEnemyNear], fleets: [], factions: {} },
+    'JP', 10, 1942, 1);
+  const ceFuture = { ...ceBase, id: 'ce_future',
+    intel: { JP: { ...ceBase.intel.JP, estFortTurn: 99, estMinefieldTurn: 99 } } };
+  const ceFutureEst = api.estimateBaseForObserver(ceFuture, 'JP', 13);
+  check('残り監査: 使用権拠点が索敵源になり未来記録は推定に出ない',
+    ceEnemyNear.intel.JP.everInspected === true
+    && ceFutureEst.estFortBand == null && ceFutureEst.estMinefieldBand == null,
+    JSON.stringify({ near: ceEnemyNear.intel.JP.everInspected, ceFutureEst }));
+  // 監査2027-01-01: 戦果メモは記録時点で浄化される
+  const ceClean = { ...ceBase, id: 'ce_clean', intel: {} };
+  api.recordBaseIntelSnapshot(ceClean, 'JP', { turn: 10, detailLevel: 2,
+    eraYear: 1942, isCombatReport: true,
+    combatReportText: '<b>地上駐機約30機撃破と報告</b>' });
+  check('残り監査: 戦果メモは記録時点で浄化される',
+    !/[<>]/.test(ceClean.intel.JP.combatReportText),
+    ceClean.intel.JP.combatReportText);
+  check('残り: 推定・訂正・分類で乱数列を消費しない',
+    globalThis.SolomonRng.getState() === rngBeforeCE);
+} catch (e) { check('戦果申告と推定誤差の残り回帰', false, e.stack); }
 
 };
