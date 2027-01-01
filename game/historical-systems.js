@@ -3083,7 +3083,7 @@ unitCapBySide:{UK:26000,SU:28000}, // 軍・地区集約部隊（英印軍地区
 dispatchBaseCap:18000, // 前進派遣を含む拠点集中上限
 dispatchBaseCapByBase:{delhi:40000,calcutta:40000,bombay:40000,madras:40000,karachi:40000,lahore:40000,
 khabarovsk:90000,vladivostok:90000,chita:90000,irkutsk:60000,ussuriysk:60000}, // 後方軍管区・極東軍主力拠点
-indiaBases:['delhi','calcutta','bombay','madras','karachi','lahore','ahmedabad','nagpur','hyderabad','bangalore','dibrugarh','imphal','chittagong','dimapur'],
+indiaBases:['delhi','calcutta','bombay','madras','karachi','lahore','patna','ahmedabad','nagpur','hyderabad','bangalore','dibrugarh','imphal','chittagong','dimapur'],
 // 英印軍本体（インド後方）の拡大倍率。マレー・ビルマ正面はUK一般倍率で抑え、
 // 南方上陸が成立不能にならないよう前線集中を避ける（大半はインド・中東方面）。
 indiaGrowth:[[1939,9,1.3],[1940,6,1.9],[1941,6,2.7],[1941,12,3.5],[1942,6,4.3],[1943,6,5.3],[1944,6,6.3],[1945,1,7.0]],
@@ -3115,6 +3115,7 @@ xiamen:1.1,jiujiang:1.1,lianyungang:1.1,tangshan:1.1,yumen:1.2,baoshan:1.1,hanzh
 // 満州国軍の国境警備・ソ連極東軍の正面集団へ配分を寄せる
 hailar:1.25,heihe:1.2,suifenhe:1.2,yanji:1.15,jiamusi:1.15,manzhouli:1.2,botanko:1.15,
 vladivostok:1.15,khabarovsk:1.15,ussuriysk:1.2,chita:1.1,krasnoyarsk:1.0,novosibirsk:1.0,omsk:1.0,kemerovo:1.0,magadan:0.8,yakutsk:0.8,anadyr:0.6,nome:0.6, // 後方・辺境拠点（拠点追加第1段階2027-01-01）
+barnaul:1.0,karaganda:1.0,alma_ata:1.0,tashkent:1.0,tahiti:0.8,kalgoorlie:0.8,geraldton:0.9,patna:1.0,christmas_island:0.6,kabul:1.0, // 拠点追加第2段階
 // 拠点拡充第3段階（集約側と同係数で定員総量を保存。無守備件は将来用）
 thursday_island:1.2,manokwari:1.0,ternate:1.15,qui_nhon:1.2,alice_springs:0.8,adak:1.0,kiska:1.0,kodiak:1.0,dili:1.1,kolombangara:1.0,
 // 拠点拡充第4段階A（集約側と同係数で定員総量を保存。諒山はハノイ同等0.8、無守備件は将来用）

@@ -917,7 +917,9 @@
     // 拠点拡充第4段階B
     los_angeles: 'urban', portland: 'river', sitka: 'island', cold_bay: 'plain',
     sovetskaya_gavan: 'mountain', posyet: 'mountain', iman: 'river', borzya: 'plain',
-    alexandrovsk_sakhalinsky: 'mountain', birobidzhan: 'plain'
+    alexandrovsk_sakhalinsky: 'mountain', birobidzhan: 'plain',
+    // 拠点追加第2段階
+    barnaul: 'river', karaganda: 'plain', alma_ata: 'mountain', tashkent: 'plain', tahiti: 'island', kalgoorlie: 'plain', geraldton: 'plain', patna: 'river', christmas_island: 'island', kabul: 'mountain'
   };
   function getBattleTerrain(base) {
     if (base?.battleTerrain && BATTLE_TERRAINS[base.battleTerrain]) return BATTLE_TERRAINS[base.battleTerrain];

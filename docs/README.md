@@ -566,3 +566,6 @@
 - [base-addition-stage1-2027-01-01.md](base-addition-stage1-2027-01-01.md)
 - [base-addition-stage1-audit-2027-01-01.md](base-addition-stage1-audit-2027-01-01.md)
 - [push-base-addition-stage1-2027-01-01.md](push-base-addition-stage1-2027-01-01.md)
+- [base-addition-stage2-2027-01-01.md](base-addition-stage2-2027-01-01.md)
+- [base-addition-stage2-audit-2027-01-01.md](base-addition-stage2-audit-2027-01-01.md)
+- [push-base-addition-stage2-2027-01-01.md](push-base-addition-stage2-2027-01-01.md)
