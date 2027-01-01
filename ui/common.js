@@ -576,11 +576,15 @@
   }
 
   // 遅延読込（2026-12-24スリム化）: 図鑑・wiki束と艦影・識別図譜束は
-  // 起動時JSから外し、初回オープン時に読み込む。入口は全てここを通すこと
-  // （直接 SolomonWiki 等を呼ぶと未読込のまま無言で何も起きない）。
+  // 起動時JSから外し、初回オープン時に読み込む。真珠湾束も2027-01-01に
+  // 同じ扱いとし、戦略画面の開始ボタン初回押下時に読み込む（戦術画面
+  // index.html には入口が無いため起動時読込自体を外した）。
+  // 入口は全てここを通すこと（直接 SolomonWiki 等を呼ぶと未読込のまま
+  // 無言で何も起きない）。
   // 束内の順序が意味を持つ: episodes→encyclopedia（collectEntriesの
   // キャッシュがエピソード無しで固まらないため）、
-  // ship-parametric-art→tactical-modals（assessShipDamageの捕捉のため）。
+  // ship-parametric-art→tactical-modals（assessShipDamageの捕捉のため）、
+  // 真珠湾束は従来の起動時script相対順（map→scenario→判定イラスト→ui）。
   const LAZY_BUNDLES = {
     wiki: [['ui/wiki.js', 'SolomonWiki']],
     encyclopedia: [
@@ -593,6 +597,12 @@
     catalog: [
       ['ui/ship-parametric-art.js', 'SolomonShipParametricArt'],
       ['ui/tactical-modals.js', 'SolomonTacticalUI']
+    ],
+    pearlHarbor: [
+      ['map/pearl-harbor-map.js', 'SolomonPearlHarborMap'],
+      ['game/pearl-harbor-scenario.js', 'SolomonPearlHarborScenario'],
+      ['ui/pearl-harbor-judgment-art.js', 'SolomonPearlHarborJudgmentArt'],
+      ['ui/pearl-harbor-ui.js', 'SolomonPearlHarborUI']
     ]
   };
   const lazyEscapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
@@ -618,7 +628,7 @@
       el.onload = () => {
         clearTimeout(timer);
         if (global[globalName]) resolve();
-        else reject(new Error('読み込みに失敗しました'));
+        else { el.remove(); reject(new Error('読み込みに失敗しました')); }
       };
       el.onerror = () => {
         clearTimeout(timer);
@@ -632,9 +642,12 @@
     promise.catch(() => { if (lazyScriptPromises.get(src) === promise) lazyScriptPromises.delete(src); });
     return promise;
   }
-  // 束を順序どおり逐次読み込む（並行にすると順序依存が壊れる）
+  // 束を順序どおり逐次読み込む（並行にすると順序依存が壊れる）。
+  // 未知の束名は無言で成功扱いにせず失敗させる（束名の打ち間違い検出）。
   async function loadLazyBundle(name) {
-    for (const [src, globalName] of LAZY_BUNDLES[name] || []) {
+    const bundle = LAZY_BUNDLES[name];
+    if (!bundle) throw new Error(`未知の遅延読込束です: ${name}`);
+    for (const [src, globalName] of bundle) {
       await loadLazyScript(src, globalName);
     }
   }
@@ -642,8 +655,8 @@
   function openLazyModal(bundleName, modalId, bodyId, label, open) {
     const seq = (lazyOpenSeq.get(modalId) || 0) + 1;
     lazyOpenSeq.set(modalId, seq);
-    const bundle = LAZY_BUNDLES[bundleName] || [];
-    if (bundle.every(([, globalName]) => global[globalName])) { open(); return; }
+    const bundle = LAZY_BUNDLES[bundleName];
+    if (bundle && bundle.every(([, globalName]) => global[globalName])) { open(); return; }
     const modal = $(modalId), body = $(bodyId);
     if (modal) modal.classList.add('open');
     if (body) {

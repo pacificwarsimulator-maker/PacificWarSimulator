@@ -226,6 +226,17 @@
         add('機銃', s.armament.mg && s.armament.mg !== 'なし' ? s.armament.mg : '');
         add('魚雷', s.armament.torp == null ? 'なし（未装備）' : s.armament.torp !== 'なし' ? s.armament.torp : '');
         add('爆雷', s.armament.depthCharge && s.armament.depthCharge !== 'なし' ? s.armament.depthCharge : '');
+        // 門数・挺数が書かれていない兵装は、艦や時期で増減して固定できないもの
+        // （戦時増備の機銃・ポンポン砲等）。数があるものと読み違えないよう明記する
+        // （2027-01-01 兵装文面監査。354要素・241艦級が該当）。
+        const armAmbiguous = ['main', 'aaGun', 'mg', 'torp', 'depthCharge'].some((f) => {
+          const v = s.armament[f];
+          if (!v || v.startsWith('なし') || v.startsWith('主砲兼')) return false;
+          return v.replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').split(/[・／、]/)
+            .some((seg) => /(砲|機銃|機関砲|魚雷|ポンポン|爆雷|機雷)/.test(seg)
+              && !/(門|基|挺|×|個|級|多数|程度|混在|のみ|条)/.test(seg));
+        });
+        if (armAmbiguous) add('兵装の読み方', '門数・挺数が書かれていない兵装は、艦や時期によって増減します');
       }
       // 1942年中間増備は後段へ吸収されるため、到達値は吸収込みの
       // 合計ヘルパーで出す（2026-12-25 判断1）。
@@ -304,7 +315,7 @@
         if (s.requisition.lifetimeCap) add('生涯上限', `${s.requisition.lifetimeCap}隻`);
         if (s.requisition.namePool?.length) add('史実艦名', s.requisition.namePool.join('、'));
         add('艤装費用', `鉄鋼${s.requisition.cost.iron}・セメント${s.requisition.cost.cement}・弾薬${s.requisition.cost.ammo}・熟練工${s.requisition.skilled}`);
-        add('徴用条件', `${s.requisition.allowedBaseIds?.length ? 'インド・セイロン・シンガポール方面の指定港（ボンベイ・カラチ・カルカッタ・マドラス・チッタゴン・コロンボ・トリンコマリー・ペナン・シンガポール）の港湾Lv2以上' : '港湾Lv2以上の自軍港'}（同一港で同時2隻まで）。徴用で初期船腹の25%を下回ることはできません。艤装取消で船腹は全額返還、就役後は徴用解除（商船へ返還）で船腹へ戻ります（屑鉄は戻らず、艦名台帳・生涯枠も回復しません）`);
+        add('徴用条件', `${s.requisition.allowedBaseIds?.length ? 'インド・セイロン・シンガポール方面の指定港（ボンベイ・カラチ・カルカッタ・マドラス・チッタゴン・コロンボ・トリンコマリー・ペナン・シンガポール）の港湾Lv2以上' : '港湾Lv2以上の自軍港'}（同一港で同時2隻まで）。徴用で初期船腹の25%を下回ることはできません。艤装取消で船腹は全額返還、就役後は徴用解除（商船へ返還）で船腹へ戻ります（損傷したままでは返還量が損傷度で割り引かれ、修理後なら満額。屑鉄は戻らず、艦名台帳・生涯枠も回復しません）`);
       }
     } else if (e.kind === 'air') {
       add('機種区分', e.categoryLabel + (s.isSeaplane ? '（水上機）' : ''));
@@ -399,7 +410,7 @@
           ? (e.kind === 'ship' ? window.SolomonShips?.SHIP_CLASSES?.[s.build.successorKey]?.name
             : e.kind === 'air' ? window.SolomonAircraft?.AIRCRAFT_TYPES?.[s.build.successorKey]?.name
             : window.SolomonGround?.GROUND_WEAPON_TYPES?.[s.build.successorKey]?.name) : null;
-        add('調達・配備の区切り', `${s.build.maxYear ? `${s.build.maxYear}年まで` : ''}${succName ? `${s.build.maxYear ? '／' : ''}次期型（開発系譜）：${succName}` : ''}`);
+        add('調達・配備の区切り', `${s.build.maxYear ? (s.build.maxYear < 1949 ? `${s.build.maxYear}年まで` : '終了予定なし') : ''}${succName ? `${s.build.maxYear ? '／' : ''}次期型（開発系譜）：${succName}` : ''}`);
       }
     }
     // 生産・建造終了年と次期型。既存装備の使用・修理・改装は終了後も可能。

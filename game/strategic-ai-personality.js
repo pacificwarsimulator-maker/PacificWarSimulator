@@ -42,7 +42,10 @@
       shipPriority: ['CV', 'BB', 'CA', 'CL', 'DD', 'DE', 'SS', 'TP'],
       desiredFleetCount: 4,
       mobilizationYear: 1939,
-      personality: [[1942, pers13(-.05,.25,.10,.40,.20,.50,1.7,.25,.65,.75,.35,.40,.45)]]
+      // 英国テンポ（2027-01-01検証）: 1941年は欧州優先・連携未整備で遅く、
+      // 1944年はSEAC・第14軍の指揮と空輸補給が整い攻勢へ転じるが、資源制約で
+      // 米国1944年より一段抑える。テンポ4項目以外は1942年値を維持する。
+      personality: [[1941, pers13(-.10,.25,.10,.35,.20,.50,2.0,.05,.65,.75,.35,.40,.45)], [1942, pers13(-.05,.25,.10,.40,.20,.50,1.7,.25,.65,.75,.35,.40,.45)], [1944, pers13(.30,.25,.10,.70,.20,.50,1.0,.60,.65,.75,.35,.40,.45)]]
     },
     NL: {
       priorityZones: ['zone_java_sea', 'zone_malacca', 'zone_timor_sea'],
@@ -56,7 +59,8 @@
       shipPriority: ['CA', 'CL', 'DD', 'TP'],
       desiredFleetCount: 3,
       mobilizationYear: 1939,
-      personality: [[1942, pers13(.25,.15,.25,.35,.10,.25,.9,.55,.65,.25,.10,.85,.25)]]
+      // 豪州テンポ: 1942年本土危機の後は攻勢参加が進む（テンポ項目のみ）。
+      personality: [[1941, pers13(.05,.15,.25,.30,.10,.35,1.2,.40,.65,.25,.10,.85,.25)], [1942, pers13(.25,.15,.25,.35,.10,.25,.9,.55,.65,.25,.10,.85,.25)], [1944, pers13(.35,.15,.25,.55,.10,.20,.7,.70,.65,.25,.10,.85,.25)]]
     },
     CN: {
       priorityZones: ['zone_east_china_sea', 'zone_yellow_sea', 'zone_china_inland'],
@@ -148,7 +152,10 @@
       seenSunk: Number.isFinite(e.seenSunk) ? Math.max(0, Math.round(e.seenSunk)) : null,
       seenDoctrines: Number.isFinite(e.seenDoctrines) ? Math.max(0, Math.round(e.seenDoctrines)) : null,
       seenDoctrineKeys: Array.isArray(e.seenDoctrineKeys)
-        ? [...new Set(e.seenDoctrineKeys.filter((k) => typeof k === 'string'))].slice(0, 200) : null
+        ? [...new Set(e.seenDoctrineKeys.filter((k) => typeof k === 'string'))].slice(0, 200) : null,
+      seenBaseOwners: (e.seenBaseOwners && typeof e.seenBaseOwners === 'object' && !Array.isArray(e.seenBaseOwners))
+        ? Object.fromEntries(Object.entries(e.seenBaseOwners)
+          .filter(([k, v]) => typeof k === 'string' && typeof v === 'string').slice(0, 500)) : null
     };
   }
   function aiLearningEntry(state, side, create = false) {
@@ -291,6 +298,30 @@
         if (supplyMag > 0) recordAiLearning(state, side, 'supplyFailure', Math.min(2, supplyMag));
       } else if (sunk.length < entry.seenSunk) {
         entry.seenSunk = sunk.length; // 記録整理で減った場合は基準だけ追随
+      }
+      // 防御側敗北・拠点喪失（2027-01-01）: 自軍拠点が同盟でない相手へ
+      // 移った事実だけを学ぶ。自軍の所有変化は自軍が知り得る情報で、敵の
+      // 真値は読まない。占領側の侵攻成功とは別陣営の記録。複数喪失は
+      // ターン集約して上限1.0に抑え、初回・旧セーブ・無効化中は基準のみ。
+      const owners = {};
+      // 自軍所有分だけ保持する（セーブ肥大と改竄キーの押し出し防止。監査2027-01-01）
+      (state.bases || []).forEach((b) => { if (b?.id && b.owner === side) owners[b.id] = side; });
+      if (disabled || !entry.seenBaseOwners) {
+        entry.seenBaseOwners = owners;
+      } else {
+        let lossMag = 0;
+        (state.bases || []).forEach((b) => {
+          if (!b?.id || entry.seenBaseOwners[b.id] !== side || b.owner === side) return;
+          if (b.owner === 'NEUTRAL' || getLogi().isAlliedFaction?.(b.owner, side)) return;
+          // 平和的・脚本的移転は防御敗北に数えず、交戦相手への喪失だけ学ぶ
+          const atWar = global.SolomonHistorical?.isWarPair
+            ? global.SolomonHistorical.isWarPair(side, b.owner, state)
+            : getLogi().areFactionsAtWar?.(side, b.owner, state.eraYear || 1935, state.eraMonth || 1);
+          if (!atWar) return;
+          lossMag += (b.tier || 3) <= 1 ? 0.7 : (b.tier || 3) === 2 ? 0.55 : 0.35;
+        });
+        entry.seenBaseOwners = owners;
+        if (lossMag > 0) recordAiLearning(state, side, 'failure', Math.min(1, lossMag));
       }
       // 戦訓は件数でなくキー集合の差分で見る（減って再取得しても二重に学ばない）
       const docKeys = [...new Set((state.factions?.[side]?.unlockedDoctrines || [])

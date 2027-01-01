@@ -181,9 +181,9 @@ try {
   const stock = globalThis.SolomonStrategicStockpile;
   const econ = globalThis.SolomonStrategicEconomy;
   const win = (kind, key, owner) => world.getProductionWindow(kind, key, owner);
-  check('陳腐化: 九〇艦戦は1937年まで・後継は九六艦戦、BT-5は1940年まで・後継なし、若竹型は1937年まで・後継は吹雪型',
+  check('陳腐化: 九〇艦戦は1937年まで・後継は九六艦戦、BT-5は1940年まで・後継はT-34/76、若竹型は1937年まで・後継は吹雪型',
     win('aircraft', 'a2n_90', 'JP').maxYear === 1937 && win('aircraft', 'a2n_90', 'JP').successorKey === 'a5m_96'
-    && win('ground', 'su_bt5', 'SU').maxYear === 1940 && !win('ground', 'su_bt5', 'SU').successorKey
+    && win('ground', 'su_bt5', 'SU').maxYear === 1940 && win('ground', 'su_bt5', 'SU').successorKey === 'su_t34_76'
     && win('ship', 'wakatake_dd', 'JP').maxYear === 1937 && win('ship', 'wakatake_dd', 'JP').successorKey === 'fubuki_dd');
   check('機動九〇式野砲: 1942年生産開始・火力は通常型と同値で牽引負担半分、通常型は1943年までで後継は機動型', (() => {
     const g = globalThis.SolomonGround.GROUND_WEAPON_TYPES;
@@ -358,7 +358,7 @@ try {
   const ships = globalThis.SolomonShips;
   const pairs = [['chitose_cs', 'chitose_carrier_refit', 'chitose_cvl'],
     ['mogami_ca', 'mogami_aviation_refit', 'mogami_aviation_ca'],
-    ['takao_ca', 'maya_aa_refit', 'maya_aa_ca'],
+    ['takao_early_ca', 'maya_aa_refit', 'maya_aa_ca'],
     ['nagara_cl', 'isuzu_aa_refit', 'isuzu_aa_cl']];
   check('全体チェック: 千歳/最上航空/摩耶/五十鈴は改装でのみ到達し新造不可',
     pairs.every(([from, preset, to]) => (ships.SHIP_CLASSES[from].refitOptions || []).includes(preset)

@@ -24,11 +24,7 @@ const solomonGlobals = Object.fromEntries([
   'SolomonShipParametricArt', 'SolomonWeaponEncyclopedia', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest', 'SolomonPearlHarborJudgmentArt',
   'SolomonSeaRouteNm', 'SolomonSeaRouteWaypoints', 'SolomonCoastlineHoles'
 ].map((k) => [k, 'readonly']));
-module.exports = [
-  {
-    files: ['data/**/*.js', 'game/**/*.js', 'map/**/*.js', 'ui/**/*.js'],
-    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...browserGlobals, ...solomonGlobals } },
-    rules: {
+const commonRules = {
       'no-undef': 'error',
       'no-dupe-keys': 'error',
       'no-dupe-args': 'error',
@@ -58,12 +54,28 @@ module.exports = [
       'no-useless-return': 'error', 'no-unreachable-loop': 'error', 'array-callback-return': 'error',
       'no-return-await': 'error', 'prefer-promise-reject-errors': 'error',
       'eqeqeq': ['error', 'always', { null: 'ignore' }],
-      'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipComments: true }]
-    }
+      'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipComments: true }],
+      'no-misleading-character-class': 'error', 'no-async-promise-executor': 'error',
+      'no-invalid-regexp': 'error', 'no-empty-character-class': 'error', 'no-extend-native': 'error',
+      'no-global-assign': 'error', 'no-implicit-globals': 'error', 'no-iterator': 'error',
+      'no-new-func': 'error', 'no-proto': 'error', 'no-script-url': 'error', 'no-unused-labels': 'error',
+      'no-with': 'error', 'no-caller': 'error', 'no-empty': 'error', 'no-shadow-restricted-names': 'error',
+      'prefer-rest-params': 'error', 'prefer-spread': 'error', 'symbol-description': 'error',
+      'no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: true }],
+      'no-labels': ['error', { allowLoop: true, allowSwitch: true }]
+};
+// tools側は未使用変数・shadowの既存件数が多いため、その2件だけ除いて共有する
+// （no-shadow は共通ルールへ追加した場合も tools 側へは広げない）
+const { 'no-unused-vars': _unusedVarsRule, 'no-shadow': _shadowRule, ...toolsRules } = commonRules;
+module.exports = [
+  {
+    files: ['data/**/*.js', 'game/**/*.js', 'map/**/*.js', 'ui/**/*.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...browserGlobals, ...solomonGlobals } },
+    rules: commonRules
   },
   {
     files: ['tools/**/*.js', 'eslint.config.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { console: 'readonly', process: 'readonly', __dirname: 'readonly', require: 'readonly', module: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', clearTimeout: 'readonly', window: 'readonly', document: 'readonly', localStorage: 'readonly', sessionStorage: 'readonly', setImmediate: 'readonly', addEventListener: 'readonly', requestAnimationFrame: 'readonly', cancelAnimationFrame: 'readonly' } },
-    rules: { 'no-undef': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'use-isnan': 'error', 'valid-typeof': 'error', 'no-sequences': 'error', 'no-constant-condition': 'error', 'no-redeclare': 'error' }
+    rules: toolsRules
   }
 ];

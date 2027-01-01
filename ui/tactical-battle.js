@@ -92,12 +92,21 @@
               ? (strategicState.currentTurn || 1) - snapDef.observedTurn : Infinity;
             const observed = obsAge >= 0 && obsAge <= 5
               ? (snapDef.observedDefenses || []) : [];
+            // 要塞・地雷原推定帯（2027-01-01）: 同居でなければ偵察記録の帯だけ
+            const fortAge = snapDef?.estFortTurn
+              ? (strategicState.currentTurn || 1) - snapDef.estFortTurn : Infinity;
+            const mineAge = snapDef?.estMinefieldTurn
+              ? (strategicState.currentTurn || 1) - snapDef.estMinefieldTurn : Infinity;
             const fort = directObs
               ? ((base.fortLevel || 0) > 0 ? '陣地ありと推定' : '要塞確認できず')
-              : observed.includes('掩体壕・トーチカ群') ? '陣地ありと推定' : '要塞確認できず';
+              : fortAge >= 0 && fortAge <= 5 && Number.isFinite(snapDef?.estFortBand)
+                ? (window.SolomonLogistics?.fortBandLabel?.(snapDef.estFortBand) || '要塞確認できず')
+                : observed.includes('掩体壕・トーチカ群') ? '陣地ありと推定' : '要塞確認できず';
             const mineF = directObs
               ? ((base.minefields || 0) > 0 ? '地雷原警戒が必要' : '地雷原確認できず')
-              : observed.includes('泊地機雷原警戒') ? '泊地機雷原警戒と推定' : '地雷原確認できず';
+              : mineAge >= 0 && mineAge <= 5 && Number.isFinite(snapDef?.estMinefieldBand)
+                ? (window.SolomonLogistics?.minefieldBandLabel?.(snapDef.estMinefieldBand) || '地雷原確認できず')
+                : observed.includes('泊地機雷原警戒') ? '泊地機雷原警戒と推定' : '地雷原確認できず';
             return `${fort}／${mineF}`;
           })()}（詳細は偵察で判明）<br>
           地形：${esc(terrain.label)}（${esc(terrain.desc)}）<br>

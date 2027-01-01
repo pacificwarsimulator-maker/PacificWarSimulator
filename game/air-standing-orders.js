@@ -259,6 +259,24 @@ if ((order.cooldownUntilHour || 0) > ctx.hourTurn) return;
 const shadowedIds = new Set((state.airFlights || [])
 .filter((fl) => fl.owner === unit.owner && fl.status === 'shadowing' && fl.targetFleetId)
 .map((fl) => fl.targetFleetId));
+// 目標位置は接触記録の推定位置だけを使う（真座標で候補距離・保持位置・
+// 発進目標を決めない。真値漏れ是正第1段階2027-01-01）
+const contactPosOf = (fleet) => {
+const intel = fleet?.intel?.[unit.owner];
+if (intel && Number.isFinite(intel.lastLat) && Number.isFinite(intel.lastLon)) {
+return { lat: intel.lastLat, lon: intel.lastLon };
+}
+// 接触中なのに推定位置記録が無い旧セーブ等は、決定的誤差で推定位置を
+// 作って使う（真座標をそのまま目標にしない）
+if (fleet && (intel?.visible || shadowedIds.has(fleet.id))
+&& logi()?.estimateFleetPositionOffset && logi()?.applyFleetPositionOffset) {
+const offset = logi().estimateFleetPositionOffset(fleet.id || 'fleet',
+unit.owner, 0, intel?.detailLevel || 2, { eraYear: ctx.year });
+const [lat, lon] = logi().applyFleetPositionOffset(fleet.lat, fleet.lon, offset);
+return { lat, lon };
+}
+return null;
+};
 // 候補距離は転換先の兵装で測る（雷装は航続が短く、爆装の半径で拾うと
 // 転換完了後に届かず見送りになる。監査2026-12-29）
 const cap = air().getStrikeCapability(type, unit,
@@ -276,7 +294,8 @@ const committed = (state.airFlights || [])
 && logi().getAllianceKey(fl.owner) === logi().getAllianceKey(unit.owner)))
 && (fl.targetFleetId ? fl.targetFleetId === fleet.id
 : Number.isFinite(fl.targetLat) && Number.isFinite(fl.targetLon)
-&& logi().calcNauticalMiles(fl.targetLat, fl.targetLon, fleet.lat, fleet.lon) <= 30))
+&& (() => { const cp = contactPosOf(fleet); return cp
+&& logi().calcNauticalMiles(fl.targetLat, fl.targetLon, cp.lat, cp.lon) <= 30; })()))
 .reduce((a, fl) => a + Object.entries(fl.squadrons || {}).reduce((x, [k, c]) => x
 + (Number.isFinite(c) ? Math.max(0, Math.min(300, c)) : 0)
 * (air().AIRCRAFT_TYPES?.[k]?.category === 'fighter' ? 0.35 : 1), 0)
@@ -291,8 +310,9 @@ const candidates = (state.fleets || [])
 .filter((f) => atWar(unit.owner, f.owner, ctx) &&!(f.type === 'SS' && f.subDepth!== 'surface')
 && (f.ships || []).some((s) =>!s.sunk)
 && (f.intel?.[unit.owner]?.visible || shadowedIds.has(f.id)))
-.map((f) => ({ f, d: logi().calcNauticalMiles(unit.lat, unit.lon, f.lat, f.lon)}))
-.filter((x) => x.d <= (cap.longRangeNm || cap.maxRangeNm) && !strikeSaturated(x.f))
+.map((f) => { const cp = contactPosOf(f);
+return { f, cp, d: cp ? logi().calcNauticalMiles(unit.lat, unit.lon, cp.lat, cp.lon) : Infinity }; })
+.filter((x) => x.cp && x.d <= (cap.longRangeNm || cap.maxRangeNm) && !strikeSaturated(x.f))
 .sort((a, b) => a.d - b.d);
 const target = candidates[0]?.f || null;
 
@@ -310,7 +330,8 @@ prepHours = 2;
 order.pendingTargetFleetId = target.id;
 order.pendingReadyHour = ctx.hourTurn + prepHours;
 // 準備中に接触を失っても最終確認位置へ発進できるよう接触情報を保持する
-order.pendingLat = target.lat; order.pendingLon = target.lon;
+const targetPos = contactPosOf(target);
+order.pendingLat = targetPos?.lat ?? null; order.pendingLon = targetPos?.lon ?? null;
 order.pendingContactHour = ctx.hourTurn;
 return;
 }
@@ -318,7 +339,8 @@ if (ctx.hourTurn < (order.pendingReadyHour || 0)) {
 // 準備中も接触が続いていれば最終確認位置を更新する
 const cur = (state.fleets || []).find((f) => f.id === order.pendingTargetFleetId);
 if (cur && (cur.intel?.[unit.owner]?.visible || shadowedIds.has(cur.id))) {
-order.pendingLat = cur.lat; order.pendingLon = cur.lon; order.pendingContactHour = ctx.hourTurn;
+const curPos = contactPosOf(cur);
+if (curPos) { order.pendingLat = curPos.lat; order.pendingLon = curPos.lon; order.pendingContactHour = ctx.hourTurn; }
 }
 return;
 }
@@ -326,18 +348,22 @@ const pending = (state.fleets || []).find((f) => f.id === order.pendingTargetFle
 const pendingLat = order.pendingLat, pendingLon = order.pendingLon, contactAge = ctx.hourTurn - (order.pendingContactHour ?? ctx.hourTurn);
 order.pendingTargetFleetId = null; order.pendingLat = null; order.pendingLon = null; order.pendingContactHour = null;
 const contactVisible = Boolean(pending && (pending.intel?.[unit.owner]?.visible || shadowedIds.has(pending.id)));
+const pendingContactPos = pending ? contactPosOf(pending) : null;
+const launchPos = pendingContactPos
+|| (typeof pendingLat === 'number' && typeof pendingLon === 'number'
+? { lat: pendingLat, lon: pendingLon } : null);
 // 接触喪失直後（準備期間＋猶予3時間以内）は最終確認位置への発進を中止しない。
 // 従来は索敵判定で visible が落ちた瞬間に中止となり、1機も発進しなかった。
-const useLastKnown = Boolean(pending && !contactVisible && typeof pendingLat === 'number' && contactAge <= 4
-&& logi().calcNauticalMiles(unit.lat, unit.lon, pendingLat, pendingLon) <= (cap.longRangeNm || cap.maxRangeNm));
+const useLastKnown = Boolean(pending && !contactVisible && launchPos && contactAge <= 4
+&& logi().calcNauticalMiles(unit.lat, unit.lon, launchPos.lat, launchPos.lon) <= (cap.longRangeNm || cap.maxRangeNm));
 if (!pending || (!contactVisible && !useLastKnown)) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}: 敵艦隊との接触を失ったため発進を中止しました。`);
 order.cooldownUntilHour = ctx.hourTurn + 2;
 return;
 }
 // 準備中に目標が航続圏外へ出たら発進を試みず中止する（監査2026-12-29）
-const launchDistNm = logi().calcNauticalMiles(unit.lat, unit.lon,
-contactVisible ? pending.lat : pendingLat, contactVisible ? pending.lon : pendingLon);
+const launchDistNm = launchPos
+? logi().calcNauticalMiles(unit.lat, unit.lon, launchPos.lat, launchPos.lon) : Infinity;
 if (launchDistNm > (cap.absoluteRangeNm || cap.longRangeNm || cap.maxRangeNm)) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃中止】${unit.short}: 目標が航続圏外へ移動したため発進を中止しました。`);
 order.cooldownUntilHour = ctx.hourTurn + 2;
@@ -355,9 +381,9 @@ if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃待機】${unit.short}
 order.cooldownUntilHour = ctx.hourTurn + 2;
 return;
 }
-const res = air().launchAirMission(type, unit, 'strike', contactVisible ? pending.lat : pendingLat, contactVisible ? pending.lon : pendingLon, pending.id, ctx.phase, null,
+const res = air().launchAirMission(type, unit, 'strike', launchPos.lat, launchPos.lon, pending.id, ctx.phase, null,
 { bombType: order.bombType, baseTargetMode: 'airfield', nowHour: ctx.hourTurn,
-airborneEscortCount: air().countAirborneEscort?.(state.airFlights, type, unit.id) || 0 }, state.factions, pending.short, null);
+airborneEscortCount: air().countAirborneEscort?.(state.airFlights, type, unit.id) || 0 }, state.factions, ((pending.intel?.[unit.owner]?.detailLevel || 1) >= 3 || shadowedIds.has(pending.id)) ? pending.short : '敵艦隊', null);
 if (!res.ok) {
 if (isPlayer) logs.push(`【常設命令・敵艦隊攻撃見送り】${unit.short}: ${res.reason}`);
 order.cooldownUntilHour = ctx.hourTurn + 3;

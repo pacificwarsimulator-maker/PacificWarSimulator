@@ -3,7 +3,7 @@
 // 両軍AI 10ラン（シード1〜10）・無操作（日本無操作・米AI）5ランを
 // 同一シードで再現し、判定差・艦艇損失点・任務点・拠点所有変化を測る。
 // 毎時処理順は委任解決（game/tactical-transition.js resolveDelegated）に揃える:
-// AI判断→移動→潜水艦周期・基地修理・日次補給・兵装転換→常設命令→航空隊→
+// AI判断（先手は時間ごとに交替）→移動→潜水艦周期・基地修理・日次補給・兵装転換→常設命令→航空隊→
 // 水上戦→地上戦→艦損傷経過→増援→秘密拠点探知→索敵判定
 // スモークには含めない（バランス較正用の検証手段）。
 'use strict';
@@ -39,6 +39,27 @@ function runOnce(seed, bothAi, trace = false) {
   const initialOwners = new Map((tac.bases || []).map((b) => [b.id, b.owner]));
   const bombardSeen = new Map(); let bombardEvents = 0; let maxRunwayDamage = 0;
   const longRangeSeen = new Set(); const longRangeByOrigin = {};
+  // 空母航空戦ファネル（2027-01-01）: 発進波・航空/水上フェーズ別艦損傷・最終内訳
+  const funnelFlights = new Map(); const funnelDamage = { air: {}, surface: {} };
+  const shipHpMap = () => {
+    const m = new Map();
+    [...(tac.fleets || []), ...(tac.withdrawnFleets || [])].forEach((f) => (f.ships || []).forEach((sh) => {
+      const hp = (sh.parts || []).reduce((a, p) => a + Math.max(0, p.hp || 0), 0);
+      m.set(`${f.owner}|${f.id}|${sh.name}`, { owner: f.owner, fleetId: f.id, name: sh.name, classKey: sh.classKey, hp, sunk: Boolean(sh.sunk) });
+    }));
+    return m;
+  };
+  const diffDamage = (bucket, before) => {
+    const after = shipHpMap();
+    after.forEach((v, k) => {
+      const b = before.get(k); if (!b) return;
+      const dmg = Math.max(0, b.hp - v.hp) + (!b.sunk && v.sunk ? 100 : 0);
+      if (dmg <= 0) return;
+      const key = `${v.owner}:${v.fleetId}`;
+      funnelDamage[bucket][key] = (funnelDamage[bucket][key] || 0) + Math.round(dmg);
+    });
+  };
+  const countSquadrons = (fl) => Object.values(fl.squadrons || {}).reduce((a, c) => a + (Number(c) || 0), 0);
   // 地上進撃ファネル（2026-12-31）: 橋頭堡の最大兵力と行軍の発生を数える
   let bridgeheadMaxMen = 0; let hendersonMaxMen = 0;
   const menAt = (baseId, owner) => ((tac.bases || []).find((b) => b.id === baseId)?.groundUnits || [])
@@ -49,13 +70,14 @@ function runOnce(seed, bothAi, trace = false) {
     tac.currentTurn = h;
     const info = logi.getTurnInfo(h, MAX_TURN, tac);
     globalThis.SolomonWeather?.setDatePlusDays?.(tac.eraYear || 1942, tac.eraMonth || 8, tac.eraDay || 24, info.dayOffset, tac.weatherSeed);
-    logi.runEnemyAI?.(tac, info);
-    if (bothAi) {
+    const runJpAi = () => {
       const savedSide = tac.playerSide;
       tac.playerSide = 'US';
       logi.runEnemyAI?.(tac, info, { delegatedOwners: ['JP'], delegatedPlayerSide: savedSide });
       tac.playerSide = savedSide;
-    }
+    };
+    if (bothAi && h % 2 === 1) { runJpAi(); logi.runEnemyAI?.(tac, info); }
+    else { logi.runEnemyAI?.(tac, info); if (bothAi) runJpAi(); }
     (tac.fleets || []).forEach((f) => {
       if (!f.waypoints?.length) return;
       const spec = logi.getFleetMovementSpec?.(f, tac.factions?.[f.owner]) || { speedKt: 16, fuelPerHour: 10 };
@@ -86,13 +108,26 @@ function runOnce(seed, bothAi, trace = false) {
     globalThis.SolomonAircraft?.advanceOrdnanceConversionTurn?.(tac.fleets, tac.bases, tac.playerSide);
     const soCtx = { hour: info.hour, phase: info.phase, hourTurn: h, playerSide: tac.playerSide, year: tac.eraYear, month: tac.eraMonth, firstHour: h === 2, delegatedOwners: bothAi ? ['JP'] : [] };
     if (globalThis.SolomonAirStandingOrders) globalThis.SolomonAirStandingOrders.processStandingOrdersHour(tac, soCtx);
+    (tac.airFlights || []).forEach((fl) => {
+      if (!fl.id || funnelFlights.has(fl.id)) return;
+      funnelFlights.set(fl.id, {
+        turn: h, owner: fl.owner, originId: fl.originId || fl.sourceId || '?',
+        mission: fl.mission || fl.kind || fl.type || '?',
+        target: fl.targetFleetId || fl.targetBaseId || '?', count: countSquadrons(fl),
+        squadrons: { ...(fl.squadrons || {}) }
+      });
+    });
     if (globalThis.SolomonAircraft?.processAirFlightsTurn && tac.airFlights.length) {
       const beforeFlights = [...tac.airFlights];
+      const beforeHp = shipHpMap();
       const airRes = globalThis.SolomonAircraft.processAirFlightsTurn(tac.airFlights, tac.fleets, tac.bases, info.phase, tac.playerSide, tac.factions, tac.intelCatalog, h, tac.eraYear, globalThis.SolomonConstants.strategicTurnFromHourBase(tac.timeBaseHour, h));
       tac.airFlights = airRes.flights;
+      diffDamage('air', beforeHp);
       if (globalThis.SolomonAirStandingOrders) globalThis.SolomonAirStandingOrders.reconcileStandingFlights(tac, beforeFlights, soCtx);
     }
+    const beforeSurfaceHp = shipHpMap();
     logi.evaluateSurfaceEngagements?.(tac.fleets, info.phase, h, tac.playerSide, tac.factions, tac.intelCatalog, tac.eraYear, tac.eraMonth);
+    diffDamage('surface', beforeSurfaceHp);
     logi.processHourlyGroundOperations?.(tac, info);
     if (globalThis.SolomonShips?.processShipTurnDamage) {
       tac.fleets.forEach((f) => {
@@ -181,7 +216,14 @@ function runOnce(seed, bothAi, trace = false) {
       .filter((u) => u.marching)
       .map((u) => `${u.owner}:${b.id}>${u.marching.toBaseId}:${u.manpower}名`)),
     groundBattleAtEnd: (tac.bases || []).filter((b) => b.groundBattle?.active)
-      .map((b) => b.id)
+      .map((b) => b.id),
+    // 空母航空戦ファネル（2027-01-01）
+    jpSunk: outcome.stats.AXIS.sunk, usSunk: outcome.stats.ALLIES.sunk,
+    jpHeavy: outcome.stats.AXIS.heavyDamaged, usHeavy: outcome.stats.ALLIES.heavyDamaged,
+    jpAirLost: outcome.stats.AXIS.airLostCount, usAirLost: outcome.stats.ALLIES.airLostCount,
+    jpAirLossPts: outcome.stats.AXIS.airLossPts, usAirLossPts: outcome.stats.ALLIES.airLossPts,
+    funnelFlights: [...funnelFlights.values()],
+    funnelDamage
   };
 }
 

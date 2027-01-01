@@ -44,7 +44,12 @@
     if (fleet.owner === playerSide || global.SolomonLogistics?.isAlliedFaction?.(fleet.owner, playerSide)) return { mode: 'friendly', lat: fleet.lat, lon: fleet.lon, detailLevel: 3, intel: fleet.intel?.[playerSide] || null };
     const intel = fleet.intel?.[playerSide];
     if (!intel) return null;
-    if (intel.visible) return { mode: 'visible', lat: fleet.lat, lon: fleet.lon, detailLevel: intel.detailLevel || 1, intel };
+    // 可視時も接触記録の推定位置で描く（真位置で描かない。
+    // 真値漏れ是正第1段階2027-01-01）。推定位置が無い記録は描かない。
+    if (intel.visible && typeof intel.lastLat === 'number'
+      && typeof intel.lastLon === 'number') {
+      return { mode: 'visible', lat: intel.lastLat, lon: intel.lastLon, detailLevel: intel.detailLevel || 1, intel };
+    }
     if (intel.everSpotted && typeof intel.lastLat === 'number') return { mode: 'ghost', lat: intel.lastLat, lon: intel.lastLon, detailLevel: intel.detailLevel || 1, intel };
     return null;
   }
@@ -668,9 +673,11 @@
             runwayDamage: 0 }) : null);
       if (airSpec?.rangeNm > 0) {
         ctx.save();
-        const ringNm = selFriendly ? airSpec.rangeNm
+        // 正確な行動半径は自軍拠点だけ。同盟拠点は概数に丸める（監査2027-01-01）
+        const ringOwn = selBaseObj.owner === playerSide;
+        const ringNm = ringOwn ? airSpec.rangeNm
           : Math.max(10, Math.round(airSpec.rangeNm / 10) * 10);
-        drawRangeRing(ctx, geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h), ringNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash, selFriendly ? `${airSpec.ringLabel}(${airSpec.rangeNm}nm)` : `航空施設の行動半径（推定・約${ringNm}nm）`, airSpec.ringText, ringLabels);
+        drawRangeRing(ctx, geoToPixel(selBaseObj.lat, selBaseObj.lon, w, h), ringNm * pxPerNm, airSpec.ringStroke, airSpec.ringFill, airSpec.ringDash, ringOwn ? `${airSpec.ringLabel}(${airSpec.rangeNm}nm)` : `航空施設の行動半径（${selFriendly ? '概況' : '推定'}・約${ringNm}nm）`, airSpec.ringText, ringLabels);
         ctx.restore();
       }
     }
@@ -714,6 +721,18 @@
         if (airSpec?.lv > 0) occupied.push({ x: pos.x - 23, y: pos.y - 19, w: ctx.measureText(`${airSpec.shortIcon}${airSpec.lv}`).width + 2, h: 11, ownerTag: `baseDecor:${b.id}` });
         if (b.portLv > 0) occupied.push({ x: pos.x + 5, y: pos.y + 6, w: ctx.measureText(`[泊${b.portLv}]`).width + 2, h: 11, ownerTag: `baseDecor:${b.id}` });
       }
+    });
+    // 交戦マーカー円・航空機アイコンも占有登録（2027-01-01、横画面残り）。
+    // 自ラベルは ownerTag 免除で自アイコンを避けなくてよい。
+    combatMarkers.forEach((cm) => {
+      const pos = geoToPixel(cm.lat, cm.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 36)) return;
+      occupied.push({ x: pos.x - 18, y: pos.y - 18, w: 36, h: 36, ownerTag: 'combatMarker' });
+    });
+    airFlights.forEach((fl) => {
+      const pos = geoToPixel(fl.lat, fl.lon, w, h);
+      if (!isInsideView(pos.x, pos.y, w, h, 24)) return;
+      occupied.push({ x: pos.x - 8, y: pos.y - 8, w: 16, h: 16, ownerTag: `flightMarker:${fl.id}` });
     });
     friendlyFleets.forEach((f) => {
       if (!f.waypoints?.length || f.id !== selFleetId) return;
@@ -910,7 +929,7 @@
         if (drawPillBadge(ctx, cmLabel, lx, ly, 'bold 9.5px sans-serif',
           isAsw ? 'rgba(10, 34, 58, 0.94)' : isGround ? 'rgba(58, 28, 10, 0.94)' : 'rgba(68, 12, 16, 0.94)',
           isAsw ? '#bae7ff' : isGround ? '#ffd591' : '#ffd6d6',
-          isAsw ? '#40a9ff' : isGround ? '#ff9f43' : '#ff4d4f', w, h, occupied, 13)) break;
+          isAsw ? '#40a9ff' : isGround ? '#ff9f43' : '#ff4d4f', w, h, occupied, 13, 'combatMarker')) break;
       }
       ctx.restore();
     });
@@ -939,7 +958,7 @@
       ctx.font = 'bold 9px sans-serif';
       const flTw = ctx.measureText(flLabel).width;
       for (const [lx, ly] of [[pos.x + 8, pos.y + 3], [pos.x + 8, pos.y + 17], [pos.x - flTw - 8, pos.y + 3], [pos.x - flTw * 0.5, pos.y + 20], [pos.x - flTw * 0.5, pos.y - 12]]) {
-        if (drawPillBadge(ctx, flLabel, lx, ly, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12)) break;
+        if (drawPillBadge(ctx, flLabel, lx, ly, 'bold 9px sans-serif', 'rgba(10, 22, 36, 0.88)', '#fff3c4', col, w, h, occupied, 12, `flightMarker:${fl.id}`)) break;
       }
       ctx.restore();
     });

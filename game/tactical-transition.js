@@ -209,7 +209,7 @@ const order = unit.airStandingOrder;
 if (order) ['cooldownUntilHour', 'pendingReadyHour', 'pendingContactHour'].forEach((k) => {
 if (typeof order[k] === 'number') order[k] += delta;
 });
-['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn', 'aiLastDetachTurn', 'lastBaseRepairHour'].forEach((k) => {
+['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn', 'aiLastLongBaseStrikeTurn', 'aiLastCarrierBaseStrikeTurn', 'aiLastDetachTurn', 'lastBaseRepairHour'].forEach((k) => {
 if (typeof unit[k] === 'number' && Number.isFinite(unit[k])) unit[k] += delta;
 });
 (unit.pendingWatchReports || []).forEach((r) => {
@@ -419,6 +419,9 @@ Object.values(before?.ships || {}).forEach((b) => {
 if (b.owner !== playerSide0 && !logi.isAlliedFaction?.(b.owner, playerSide0)) {
 if (b.name) enemyNames.push([b.name, '不明艦']);
 if (b.fleetShort) enemyNames.push([b.fleetShort, '敵艦隊']);
+} else if (b.owner !== playerSide0) {
+if (b.name) enemyNames.push([b.name, '同盟艦']);
+if (b.fleetShort) enemyNames.push([b.fleetShort, '同盟艦隊']);
 }
 });
 (tac.fleets || []).concat(tac.withdrawnFleets || []).forEach((f) => {
@@ -426,6 +429,21 @@ if (f.owner !== playerSide0 && !logi.isAlliedFaction?.(f.owner, playerSide0)) {
 if (f.name) enemyNames.push([f.name, '敵艦隊']);
 if (f.short) enemyNames.push([f.short, '敵艦隊']);
 (f.ships || []).forEach((sh) => { if (sh.name) enemyNames.push([sh.name, '不明艦']); });
+} else if (f.owner !== playerSide0) {
+// 同盟艦名・艦隊名も概況化する（自軍のみ正確。監査2027-01-01）
+if (f.name) enemyNames.push([f.name, '同盟艦隊']);
+if (f.short) enemyNames.push([f.short, '同盟艦隊']);
+(f.ships || []).forEach((sh) => { if (sh.name) enemyNames.push([sh.name, '同盟艦']); });
+}
+});
+// 敵飛行隊名も伏せる（第2段階。maskPhaseLineの網羅漏れ是正）
+(tac.airFlights || []).forEach((fl) => {
+if (fl.owner !== playerSide0 && !logi.isAlliedFaction?.(fl.owner, playerSide0)) {
+if (fl.name) enemyNames.push([fl.name, '敵航空隊']);
+if (fl.shortName) enemyNames.push([fl.shortName, '敵航空隊']);
+} else if (fl.owner !== playerSide0) {
+if (fl.name) enemyNames.push([fl.name, '同盟航空隊']);
+if (fl.shortName) enemyNames.push([fl.shortName, '同盟航空隊']);
 }
 });
 const maskPhaseLine = (line) => {
@@ -435,14 +453,7 @@ enemyNames.sort((a, b) => b[0].length - a[0].length)
 // 敵艦内部の状態（発電機水没・区画健全度・弾薬枯渇・潜航深度・積載内訳）は
 // 観測できないため、フェーズ文へ残さない（2026-12-28 戦況報告精査）
 if (/発電機|健全度\d|応急修理|浸水伝播/.test(out) && out.includes('不明艦')) return '';
-return out.replace(/命中\d+発/g, '命中数発').replace(/\d+発命中/g, '数発命中')
-.replace(/魚雷\d+本/g, '魚雷数本').replace(/沈没理由[:：][^）)]*/g, '沈没推定')
-.replace(/砲雷撃弾薬が尽きており[^！。]*/g, '砲火が途絶えた模様')
-.replace(/潜望鏡深度へ潜航[^。]*/g, '潜航した模様')
-.replace(/深々度(?:潜航)?へ(?:退避|潜航)[^。]*/g, '潜航した模様')
-.replace(/積載物資が海没喪失（[^）]*）/g, '積載損害は不明')
-.replace(/便乗中の揚陸部隊にも海没損害発生（[^）]*）/g, '揚陸部隊の損害は不明')
-.replace(/（[^）]*陣）/g, '');
+return logi.maskCombatLogLine ? logi.maskCombatLogLine(out) : out;
 };
 (logs || []).forEach((line) => { const masked = maskPhaseLine(line); if (!masked) return; const p = classifyPhase(String(line)); if (phases[p].length < 14) phases[p].push(masked);});
 const rows = [];
@@ -483,23 +494,25 @@ const parts = a?.sh?.parts || [];
 const worst = parts.filter((p) => (p.hp ?? 100) < 70).sort((x, y) => (x.hp ?? 100) - (y.hp ?? 100)).slice(0, 2)
 .map((p) => shipApi?.PART_TYPES?.[p.type]?.label || p.type);
 const playerSide = tac.playerSide || 'JP';
-const friendlyRow = b.owner === playerSide || logi.isAlliedFaction?.(b.owner, playerSide);
-const approxHitBucket = (n) => n <= 0 ? 0 : n <= 2 ? n : n <= 5 ? 5 : n <= 12 ? 12 : 20;
+// 自軍のみ正確。同盟行は概況（艦名・正確損傷を保存しない。監査2027-01-01）
+const friendlyRow = b.owner === playerSide;
+const allyRow = !friendlyRow && Boolean(logi.isAlliedFaction?.(b.owner, playerSide));
+const approxHitBucket = (n) => n <= 0 ? 0 : n <= 3 ? 3 : n <= 6 ? 5 : n <= 12 ? 10 : 20; // 1〜2発の正確値も残さない
 rows.push({
 // 敵艦名・艦隊名は伏せ、沈没は推定として記録する（2026-12-28）
-name: friendlyRow ? b.name : '不明艦（推定）',
-fleetShort: friendlyRow ? b.fleetShort : '敵艦隊（推定）',
-owner: b.owner, friendly: Boolean(friendlyRow),
+name: friendlyRow ? b.name : allyRow ? '同盟艦（概況）' : '不明艦（推定）',
+fleetShort: friendlyRow ? b.fleetShort : allyRow ? '同盟艦隊（概況）' : '敵艦隊（推定）',
+owner: b.owner, friendly: Boolean(friendlyRow), ally: allyRow,
 // 敵損傷は%でなく区分で報告し、正確値は保存データにも残さない（監査2026-12-26）
 // 潜在記録（report等）の保持方針: 敵側は区分・概数のみを保持し、正確値は
 // 記録しない方針を維持する（保持期間・集計範囲の再設計は残課題。監査2026-12-26）
-dmgBand: sunk ? (friendlyRow ? '沈没' : '沈没推定') : dmgAfter >= 55 ? '大破級' : dmgAfter >= 30 ? '中破級' : dmgAfter > 0 ? '小破級' : '無傷',
+dmgBand: sunk ? (friendlyRow || allyRow ? '沈没' : '沈没推定') : dmgAfter >= 55 ? '大破級' : dmgAfter >= 30 ? '中破級' : dmgAfter > 0 ? '小破級' : '無傷',
 dmgBefore: friendlyRow ? b.dmg : null, dmgAfter: friendlyRow ? dmgAfter : null,
 hits: friendlyRow ? hits : Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, approxHitBucket(v)])),
 damageBy: friendlyRow ? damageBy : {}, sunkReason: friendlyRow && sunk ? (a?.sh?.sunkReason || null) : null,
 flood: friendlyRow && parts.some((p) => (p.flood || 0) > 0), fire: friendlyRow && parts.some((p) => (p.fire || 0) > 0),
 worstParts: friendlyRow ? worst : [],
-verdict: sunk ? (friendlyRow ? '沈没' : '沈没推定') : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
+verdict: sunk ? (friendlyRow ? '沈没' : allyRow ? '沈没（概況）' : '沈没推定') : dmgAfter >= 55 ? '大破' : dmgAfter >= 30 ? '中破' : '小破'
 });
 });
 const bandRank = (r) => ({ '沈没': 4, '沈没推定': 4, '大破級': 3, '中破級': 2, '小破級': 1, '無傷': 0 }[r.dmgBand] || 0);
@@ -527,16 +540,19 @@ airAfter += airCount(fl.squadrons) + airCount(fl.damagedSquadrons);
 airAfter = Math.min(airAfter, airBefore);
 const sideA = enc.sideAOwners?.length ? enc.sideAOwners : null, sideB = enc.sideBOwners?.length ? enc.sideBOwners : null;
 const inSide = (r, owners, alliance) => owners ? owners.includes(r.owner) : logi.getAllianceKey(r.owner) === alliance;
-const sunkBy = (owners, alliance) => rows.filter((r) => (r.verdict === '沈没' || r.verdict === '沈没推定') && inSide(r, owners, alliance)).length;
+const sunkBy = (owners, alliance) => rows.filter((r) => ['沈没', '沈没推定', '沈没（概況）'].includes(r.verdict) && inSide(r, owners, alliance)).length;
 const heavyBy = (owners, alliance) => rows.filter((r) => r.verdict === '大破' && inSide(r, owners, alliance)).length;
 // 集計・航空機喪失も敵側は概数バケットだけを保存する（2026-12-28）
 const playerSideR = tac.playerSide || 'JP';
-const sideFriendly = (owners) => (owners || []).some((o) =>
-o === playerSideR || logi.isAlliedFaction?.(o, playerSideR));
-const bucketCount = (n) => n <= 0 ? 0 : n === 1 ? 1 : n <= 3 ? 3 : n <= 6 ? 5 : 10;
+const sideFriendly = (owners) => (owners || []).includes(playerSideR);
+const bucketCount = (n) => n <= 0 ? 0 : n <= 3 ? 3 : n <= 6 ? 5 : 10; // 1隻の正確値も残さない
 const tallyVal = (owners, n) => sideFriendly(owners) ? n : bucketCount(n);
 return {
 battleName: enc.battleName || `${enc.zoneName}沖海戦`, zoneName: enc.zoneName,
+// 一覧表示用の識別子（第2段階。旧セーブ報告は欠落許容）
+turn: Number.isFinite(enc.detectedTurn) ? enc.detectedTurn
+: (global.SolomonConstants?.strategicTurnFromHourBase?.(tac.timeBaseHour, null) ?? null),
+encounterId: typeof enc.id === 'string' ? enc.id : null,
 verdict: outcome?.verdict || '戦闘終了', phases, shipRows: rows,
 airLoss: bucketCount(Math.max(0, airBefore - airAfter)) === 0 ? 0
 : Math.max(1, Math.round(Math.max(0, airBefore - airAfter) / 5) * 5),
@@ -604,7 +620,7 @@ if (originBase && originBase.owner === fl.owner && tryLand('base', originBase)) 
 // 母艦喪失・基地陥落時は最寄りの味方航空基地へ退避帰還
 const logi = getLogi();
 const rescue = (tac.bases || [])
-.filter((b) => (b.owner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (logi.airFacilityLvOf ? logi.airFacilityLvOf(b) > 0 : (b.airbaseLv || 0) > 0))
+.filter((b) => (b.owner === fl.owner || b.accessOwner === fl.owner || logi.isAlliedFaction?.(b.owner, fl.owner)) && (logi.airFacilityLvOf ? logi.airFacilityLvOf(b) > 0 : (b.airbaseLv || 0) > 0))
 .sort((a, b) => logi.calcNauticalMiles(fl.lat, fl.lon, a.lat, a.lon) - logi.calcNauticalMiles(fl.lat, fl.lon, b.lat, b.lon))[0];
 if (rescue && tryLand('base', rescue)) { finishRecovery(); return; }
 finishRecovery(); // 部分着陸分も帰還として数える（引き継ぎ分は残機のみ）
@@ -655,7 +671,7 @@ stance: c.stance, mission: c.mission, strategicMission: c.strategicMission,
 speedMode: c.speedMode, zigzag: c.zigzag, aswSweepMode: c.aswSweepMode,
 subDepth: c.subDepth, suppressedTurns: c.suppressedTurns, subStrikeCooldown: c.subStrikeCooldown,
 intel: c.intel, knownBy: c.knownBy, amphibPrep: c.amphibPrep,
-aiLastReconTurn: c.aiLastReconTurn, aiLastBaseStrikeTurn: c.aiLastBaseStrikeTurn, aiLastStrikeTurn: c.aiLastStrikeTurn,
+aiLastReconTurn: c.aiLastReconTurn, aiLastBaseStrikeTurn: c.aiLastBaseStrikeTurn, aiLastStrikeTurn: c.aiLastStrikeTurn, aiLastCarrierBaseStrikeTurn: c.aiLastCarrierBaseStrikeTurn,
 portOpDoneTurn: c.portOpDoneTurn, tacticalCommand: c.tacticalCommand,
 baseFuelPerHour: c.baseFuelPerHour, ecoFuelMultiplier: c.ecoFuelMultiplier,
 dockedBaseId: null, waypoints: [], collisionIsland: null, withdrawDest: null
@@ -825,20 +841,30 @@ for (let h = 2; h <= TACTICAL_MAX_TURN; h++) {
 tac.currentTurn = h;
 const info = logi.getTurnInfo(h, TACTICAL_MAX_TURN, tac);
 global.SolomonWeather?.setDatePlusDays?.(tac.eraYear || 1942, tac.eraMonth || 8, tac.eraDay || 24, info.dayOffset, tac.weatherSeed);
-const aiRes = logi.runEnemyAI?.(tac, info);
-if (aiRes?.logs?.length) logs.push(...aiRes.logs);
-// 自軍側もAIに委任する（playerSideを一時的に反転して敵AI経路を流用）
+// 自軍側もAIに委任する（playerSideを一時的に反転して敵AI経路を流用）。
+// 判断の先手は時間ごとに交替する（2027-01-01）: 従来は敵AIが毎時
+// 先に発進判断を行い、委任側は同時間内で常に後手だった。どちらか
+// 一方が常に先手になる理由はないため、奇数ターンは委任側を先にする。
 const savedSide = tac.playerSide;
 const ownSideOwners = (enc.sideAOwners || []).includes(savedSide) ? enc.sideAOwners : (enc.sideBOwners || []).includes(savedSide) ? enc.sideBOwners : null;
 const enemyOwners = ownSideOwners === enc.sideAOwners ? enc.sideBOwners : ownSideOwners === enc.sideBOwners ? enc.sideAOwners : null;
 const enemyRep = (enemyOwners?.length ? enemyOwners.find((o) => (tac.fleets || []).some((f) => f.owner === o)) : null)
   || (tac.fleets || []).find((f) => f.owner !== savedSide && logi.areFactionsAtWar?.(f.owner, savedSide, tac.eraYear, tac.eraMonth))?.owner;
-if (enemyRep) {
+const runEnemyAi = () => {
+const aiRes = logi.runEnemyAI?.(tac, info);
+if (aiRes?.logs?.length) logs.push(...aiRes.logs);
+};
+const runOwnAi = () => {
+if (!enemyRep) return;
 tac.playerSide = enemyRep;
+try {
 const ownRes = logi.runEnemyAI?.(tac, info, { delegatedOwners: ownSideOwners || [savedSide], delegatedPlayerSide: savedSide }); // 委任側は個性のミス幅を半分、同盟国は0.6倍に抑える
 if (ownRes?.logs?.length) logs.push(...ownRes.logs);
+} finally {
 tac.playerSide = savedSide;
 }
+};
+if (h % 2 === 1) { runOwnAi(); runEnemyAi(); } else { runEnemyAi(); runOwnAi(); }
 // 艦隊移動（委任時はAIが付けた針路を進める）
 (tac.fleets || []).forEach((f) => {
 if (!f.waypoints?.length) return;
@@ -894,7 +920,7 @@ f.ships = (f.ships || []).filter((sh) => !sh.sunk);
 tac.fleets = tac.fleets.filter((f) => f.ships.length > 0);
 }
 logs.push(...spawnDueReinforcements(tac));
-logs.push(...(logi.evaluateHiddenBaseDiscovery?.(tac.fleets, tac.airFlights, tac.bases, tac.playerSide, info.phase) || []));
+logs.push(...(logi.evaluateHiddenBaseDiscovery?.(tac.fleets, tac.airFlights, tac.bases, tac.playerSide, info.phase, { eraYear: tac.eraYear, turn: h, sigintBonus: tac.factions?.[tac.playerSide]?.techBonuses?.sigintBonus || 0 }) || []));
 const reconEvents = logi.evaluateReconVisibility?.(tac.fleets, tac.bases, info.phase, h, tac.airFlights, tac.intelCatalog, tac.factions, { eraYear: tac.eraYear }) || [];
 reconEvents.forEach((ev) => {
 if (ev.observer !== tac.playerSide) return;

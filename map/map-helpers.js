@@ -77,6 +77,15 @@
 
   // ownerTag は文字列、または { tag, exempt: [衝突判定を免除するタグ] }。
   // 拠点ラベルは自マーカーだけ免除し、詳細文・兵科アイコンとは衝突させるために使う。
+  // 衝突判定の空間索引（tryPlaceLabel 専用）: occupied は素の配列のまま変えず、
+  // 配列そのものをキーに WeakMap で格子索引を持つ。呼び出し側の直接 push は
+  // append-only 前提で差分登録し、length が登録済み件数を下回ったら索引を
+  // 作り直す。切り詰めを観測する前に再成長した場合も、登録済み末尾要素の
+  // 同一性が変わっていれば作り直す（バグチェック2027-01-01）。末尾以外の
+  // 要素の差し替え・書き換えは前提外（描画1回分の occupied は追記だけで
+  // 育つ）。判定結果は線形走査と完全一致させる:
+  // 候補の絞り込みだけを格子で行い、衝突述語と exempt 判定は従来式そのまま。
+  const labelIndexCache = new WeakMap();
   function tryPlaceLabel(ctx, text, x, y, font, w, h, occupied, boxH = 12, padX = 2, topOff = 9, bounds, ownerTag = null, spacing = 0, preWidth = null, gapX = 3, gapY = 2) {
     const tag = ownerTag && typeof ownerTag === 'object' ? ownerTag.tag : ownerTag;
     const exempt = new Set(ownerTag && typeof ownerTag === 'object' ? (ownerTag.exempt || []) : (ownerTag ? [ownerTag] : []));
@@ -84,7 +93,75 @@
     if (rect.x < bounds.left || rect.x + rect.w > w - bounds.right || rect.y < bounds.top || rect.y + rect.h > h - bounds.bottom) return null;
     if (rect.x + rect.w > w - bounds.cornerRight && rect.y + rect.h > h - bounds.cornerBottom) return null;
     // 隙間は既定で横3px・縦2px。最終フォールバックだけ1pxへ緩める（横画面残り2026-12-26）
-    if (occupied.some((e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + gapX < e.x || e.x + e.w + gapX < rect.x || rect.y + rect.h + gapY < e.y || e.y + e.h + gapY < rect.y))) return null;
+    const collides = (e) => !exempt.has(e.ownerTag) && !(rect.x + rect.w + gapX < e.x || e.x + e.w + gapX < rect.x || rect.y + rect.h + gapY < e.y || e.y + e.h + gapY < rect.y);
+    let index = labelIndexCache.get(occupied);
+    if (index && (occupied.length < index.indexedCount
+      || (index.indexedCount > 0 && occupied[index.indexedCount - 1] !== index.lastIndexed))) {
+      index = { grid: new Map(), overflow: [], indexedCount: 0, lastIndexed: null };
+      labelIndexCache.set(occupied, index);
+    }
+    // 非有限・負の大きさ・負の隙間では格子の候補絞り込みが述語と一致する保証が
+    // ないため線形へ落とす（NaN 矩形は述語上「衝突」になる従来挙動をそのまま保つ）。
+    // 32件未満も索引構築が割に合わないため線形のまま。
+    const queryLeft = rect.x - gapX, queryTop = rect.y - gapY;
+    const queryRight = rect.x + rect.w + gapX, queryBottom = rect.y + rect.h + gapY;
+    const gridUsable = occupied.length >= 32 && rect.w >= 0 && rect.h >= 0 && gapX >= 0 && gapY >= 0
+      && Number.isFinite(queryLeft) && Number.isFinite(queryTop)
+      && Number.isFinite(queryRight) && Number.isFinite(queryBottom);
+    let blocked;
+    if (!gridUsable) {
+      blocked = occupied.some(collides);
+    } else {
+      if (!index) {
+        index = { grid: new Map(), overflow: [], indexedCount: 0, lastIndexed: null };
+        labelIndexCache.set(occupied, index);
+      }
+      // 直接 push 分（と前回配置分）を差分登録する。矩形は重なる全セルへ入れる。
+      // 非有限・負の大きさ・6セル超の大矩形は overflow へ回し常時照合する。
+      for (let i = index.indexedCount; i < occupied.length; i++) {
+        if (!(i in occupied)) continue; // 疎配列の穴は線形走査（some）と同じく飛ばす
+        const e = occupied[i];
+        const indexable = e && e.w >= 0 && e.h >= 0 && Number.isFinite(e.x) && Number.isFinite(e.y)
+          && Number.isFinite(e.x + e.w) && Number.isFinite(e.y + e.h);
+        const cellX0 = indexable ? Math.floor(e.x / 64) : 0, cellX1 = indexable ? Math.floor((e.x + e.w) / 64) : 0;
+        const cellY0 = indexable ? Math.floor(e.y / 64) : 0, cellY1 = indexable ? Math.floor((e.y + e.h) / 64) : 0;
+        if (!indexable || (cellX1 - cellX0 + 1) * (cellY1 - cellY0 + 1) > 6) {
+          index.overflow.push(e);
+        } else {
+          for (let cx = cellX0; cx <= cellX1; cx++) {
+            for (let cy = cellY0; cy <= cellY1; cy++) {
+              const key = cx + ',' + cy;
+              const cell = index.grid.get(key);
+              if (cell) cell.push(e); else index.grid.set(key, [e]);
+            }
+          }
+        }
+      }
+      index.indexedCount = occupied.length;
+      index.lastIndexed = occupied[index.indexedCount - 1];
+      // 照会は隙間分だけ広げた矩形と重なるセルを引く（境界包含: ちょうど隙間分の
+      // 距離は述語上「衝突」なので、広げた矩形の端に触れるセルも含める）。
+      // 左・上端は述語の e.x+e.w+gapX < rect.x と引き算側で丸めがずれ得るため、
+      // 数 ulp だけ外へ広げてセル境界上の取りこぼしを防ぐ（候補が増えるだけで
+      // 判定は述語が決める）。右・下端は述語と同じ式なのでそのまま。
+      const cellX0 = Math.floor((queryLeft - (Math.abs(queryLeft) + Math.abs(rect.x)) * Number.EPSILON * 2 - Number.MIN_VALUE) / 64);
+      const cellX1 = Math.floor(queryRight / 64);
+      const cellY0 = Math.floor((queryTop - (Math.abs(queryTop) + Math.abs(rect.y)) * Number.EPSILON * 2 - Number.MIN_VALUE) / 64);
+      const cellY1 = Math.floor(queryBottom / 64);
+      if ((cellX1 - cellX0 + 1) * (cellY1 - cellY0 + 1) > occupied.length) {
+        // 照会範囲が広すぎてセル走査が線形走査より高い場合は線形へ落とす
+        blocked = occupied.some(collides);
+      } else {
+        blocked = index.overflow.some(collides);
+        for (let cx = cellX0; !blocked && cx <= cellX1; cx++) {
+          for (let cy = cellY0; cy <= cellY1; cy++) {
+            const cell = index.grid.get(cx + ',' + cy);
+            if (cell && cell.some(collides)) { blocked = true; break; }
+          }
+        }
+      }
+    }
+    if (blocked) return null;
     if (tag) rect.ownerTag = tag;
     occupied.push(rect);
     return rect;

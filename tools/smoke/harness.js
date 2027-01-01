@@ -106,6 +106,28 @@ for (const [page, appEntry] of Object.entries(pageApps)) {
   const eslintGlobals = [...eslintSrc.matchAll(/'(Solomon[A-Za-z]+)'/g)].map((m) => m[1]);
   const staleGlobals = [...new Set(eslintGlobals)].filter((g) => !defined.has(g) && g !== 'SolomonMap');
   check('登録整合: eslint globalsに古いSolomon*が残っていない', staleGlobals.length === 0, staleGlobals.join(','));
+  // ESLint強化（2027-01-01）: tools側は共通ルールから未使用変数・shadowだけを
+  // 除いて共有する。共有のつもりで正確性ルールがtools側から落ちる／逆に
+  // 除外が広がる退行を、設定を実際に評価して固定する。
+  {
+    let eslintOk = false, eslintDetail = '';
+    try {
+      const eslintModule = { exports: {} };
+      vm.runInNewContext(eslintSrc, { module: eslintModule, exports: eslintModule.exports, console },
+        { filename: 'eslint.config.js' });
+      const [mainCfg, toolsCfg] = eslintModule.exports;
+      const mainRules = Object.keys(mainCfg.rules), toolsRules = Object.keys(toolsCfg.rules);
+      eslintOk = toolsRules.every((r) => mainRules.includes(r)
+        && JSON.stringify(toolsCfg.rules[r]) === JSON.stringify(mainCfg.rules[r]))
+        && !toolsRules.includes('no-unused-vars') && !toolsRules.includes('no-shadow')
+        && mainRules.filter((r) => !toolsRules.includes(r))
+          .every((r) => ['no-unused-vars', 'no-shadow'].includes(r))
+        && ['no-self-compare', 'array-callback-return', 'eqeqeq', 'no-unsafe-optional-chaining',
+          'no-dupe-else-if', 'getter-return'].every((r) => mainRules.includes(r) && toolsRules.includes(r));
+      eslintDetail = `main=${mainRules.length} tools=${toolsRules.length}`;
+    } catch (e) { eslintDetail = e.message; }
+    check('ESLint: tools側は共通ルールから未使用変数・shadowだけを除いて共有する', eslintOk, eslintDetail);
+  }
   // docs索引と実ファイルの一致（全体点検2026-12-29）: 記録追加時の索引漏れ・
   // リンク切れを検出する。
   const docsIndex = fs.readFileSync(path.join(root, 'docs/README.md'), 'utf8');
@@ -120,11 +142,17 @@ for (const [page, appEntry] of Object.entries(pageApps)) {
 const unionPageModules = new Set(Object.values(pageScripts).flat());
 // 遅延読込束（2026-12-24スリム化）: 図鑑・wiki束は両ページとも起動時に読まず、
 // 艦影・識別図譜束は戦略画面だけ遅延する（戦術画面は艦艇詳細で即要るため読込済み）。
+// 真珠湾束（2027-01-01遅延化）は戦略画面の開始ボタン初回押下時に読み、
+// 戦術画面には入口が無いため両ページとも起動時に読まない。
 // harnessは機能検証のため全て読み込むが、実ページの読込形態はここで固定する。
+// ここの一覧は ui/common.js LAZY_BUNDLES から導出した集合と後段で照合し、
+// 片方だけ更新した漏れ（逆向き含む）を検出する。
 const lazyEverywhere = ['ui/wiki.js', 'ui/weapon-episodes.js', 'ui/weapon-encyclopedia.js'];
 const lazyStrategicOnly = ['ui/ship-parametric-art.js', 'ui/tactical-modals.js'];
+const lazyPearlHarbor = ['map/pearl-harbor-map.js', 'game/pearl-harbor-scenario.js',
+  'ui/pearl-harbor-judgment-art.js', 'ui/pearl-harbor-ui.js'];
 const harnessOnly = loadOrder.filter((s) => !unionPageModules.has(s)
-  && !lazyEverywhere.includes(s) && !lazyStrategicOnly.includes(s));
+  && !lazyEverywhere.includes(s) && !lazyStrategicOnly.includes(s) && !lazyPearlHarbor.includes(s));
 check('HTML一致: harnessだけが読むモジュールがない（実ページ未読込への依存検出）',
   harnessOnly.length === 0, harnessOnly.join(','));
 check('遅延読込: 図鑑・wiki束は両ページの起動時scriptに無い',
@@ -147,9 +175,17 @@ check('HTML一致: 旧セーブ移行群は両ページとも logistics の直�
 check('遅延読込: 艦影・識別図譜束は戦略画面の起動時に無く戦術画面にはある',
   lazyStrategicOnly.every((f) => !pageScripts['strategic.html'].includes(f) && pageScripts['index.html'].includes(f)),
   lazyStrategicOnly.join(','));
+check('遅延読込: 真珠湾束は両ページの起動時scriptに無い',
+  lazyPearlHarbor.every((f) => !pageScripts['strategic.html'].includes(f) && !pageScripts['index.html'].includes(f)),
+  lazyPearlHarbor.join(','));
+// 再追加防止（2027-01-01）: 戦術画面には真珠湾の入口が無いため、
+// map・scenario・判定イラストの3ファイルを index.html へ戻さない
+check('遅延読込: index.htmlに真珠湾3ファイル（入口なし）を再追加していない',
+  ['map/pearl-harbor-map.js', 'game/pearl-harbor-scenario.js', 'ui/pearl-harbor-judgment-art.js']
+    .every((f) => !pageScripts['index.html'].includes(f)));
 {
   const commonSrc = fs.readFileSync(path.join(root, 'ui/common.js'), 'utf8');
-  const lazyAll = [...lazyEverywhere, ...lazyStrategicOnly];
+  const lazyAll = [...lazyEverywhere, ...lazyStrategicOnly, ...lazyPearlHarbor];
   check('遅延読込: ローダ（ui/common.js）が遅延束の全パスと ?v= 引継ぎを持つ',
     lazyAll.every((f) => commonSrc.includes(`'${f}'`)) && commonSrc.includes('lazyVersionQuery'),
     lazyAll.filter((f) => !commonSrc.includes(`'${f}'`)).join(','));
@@ -160,6 +196,12 @@ check('遅延読込: 艦影・識別図譜束は戦略画面の起動時に無�
     !entrySrc.includes('SolomonWiki?.openWiki') && !entrySrc.includes('SolomonWeaponEncyclopedia?.openEncyclopedia')
     && entrySrc.includes('openWikiLazy') && entrySrc.includes('openEncyclopediaLazy')
     && entrySrc.includes('openCatalogLazy'));
+  // 真珠湾の入口は戦略画面の開始ボタン1か所で、束読込を経てから開く
+  const stratAppSrc = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+  check('遅延読込: 真珠湾の入口は開始ボタンからローダ経由で開く',
+    stratAppSrc.includes("loadLazyBundle('pearlHarbor')")
+    && stratAppSrc.indexOf("loadLazyBundle('pearlHarbor')") < stratAppSrc.indexOf('SolomonPearlHarborUI?.open')
+    && !stratAppSrc.includes('!window.SolomonPearlHarborUI'));
 }
 // 同名上書き検出: 各モジュール読み込み前後で Solomon* グローバルのキーを比較し、
 // 既存キーが別の値へ差し替わったら記録する（Object.assign 統合での静かな上書き防止）。
@@ -186,6 +228,71 @@ for (const g of ['SolomonWeather', 'SolomonRng', 'SolomonConstants', 'SolomonShi
   'SolomonStrategicAIPersonality', 'SolomonStrategicAIImport', 'SolomonStrategicAIRiverine', 'SolomonStrategicAI', 'SolomonSeaRouteNm', 'SolomonSeaRouteWaypoints', 'SolomonStrategicWorld', 'SolomonStrategicMap', 'SolomonMap', 'SolomonCoastline', 'SolomonSeaRoute',
   'SolomonMapHelpers', 'SolomonGeoData', 'SolomonPearlHarborMap', 'SolomonPearlHarborScenario', 'SolomonWeaponEncyclopedia', 'SolomonAirPanel', 'SolomonCommonUI', 'SolomonWiki', 'SolomonTacticalBattle', 'SolomonShipParametricArt', 'SolomonTacticalUI', 'SolomonStrategicStaffTodo', 'SolomonStrategicUI', 'SolomonWeaponEpisodes', 'SolomonWeaponArtManifest', 'SolomonPearlHarborJudgmentArt', 'SolomonPearlHarborUI']) {
   check(`global ${g}`, typeof globalThis[g] === 'object');
+}
+
+// 遅延束リスト分散対策（2027-01-01）: ui/common.js LAZY_BUNDLES を正本として
+// ファイル・グローバル対を導出し、harness側一覧・strategic.html ブートガード
+// （lazyChecks / LAZY_FILES）・両HTML起動時script・loadOrder と照合する。
+// 束へ足して他リストを更新し忘れた場合も、他リストだけ残った場合も検出する。
+{
+  const bundles = globalThis.SolomonCommonUI?.LAZY_BUNDLES || {};
+  const derivedPairs = Object.values(bundles).flat();
+  const derivedByFile = new Map();
+  const conflicting = [];
+  for (const [file, globalName] of derivedPairs) {
+    if (derivedByFile.has(file) && derivedByFile.get(file) !== globalName) conflicting.push(file);
+    derivedByFile.set(file, globalName);
+  }
+  const derivedFiles = [...derivedByFile.keys()];
+  // 重複で欠落を隠せないよう、両側とも一意であることも含めて照合する
+  const sameSet = (a, b) => a.length === b.length && new Set(a).size === a.length
+    && new Set(b).size === b.length && a.every((x) => b.includes(x));
+  check('遅延束導出: 束名が wiki・encyclopedia・catalog・pearlHarbor の4束である',
+    sameSet(Object.keys(bundles), ['wiki', 'encyclopedia', 'catalog', 'pearlHarbor']),
+    Object.keys(bundles).join(','));
+  // 束内の順序は全束で意味を持つ（episodes→encyclopedia のキャッシュ、
+  // ship-parametric-art→tactical-modals の捕捉、真珠湾の起動時相対順）ため、
+  // 集合だけでなく順序まで固定する（バグチェック2027-01-01）
+  const expectedBundleOrder = {
+    wiki: ['ui/wiki.js'],
+    encyclopedia: ['ui/weapon-episodes.js', 'ui/weapon-encyclopedia.js',
+      'ui/ship-parametric-art.js', 'ui/tactical-modals.js'],
+    catalog: ['ui/ship-parametric-art.js', 'ui/tactical-modals.js'],
+    pearlHarbor: lazyPearlHarbor
+  };
+  check('遅延束導出: 全束の読込順序が固定どおりである',
+    Object.entries(expectedBundleOrder).every(([name, files]) =>
+      JSON.stringify((bundles[name] || []).map(([f]) => f)) === JSON.stringify(files)),
+    Object.entries(bundles).map(([name, pairs]) => `${name}:${pairs.map(([f]) => f).join('>')}`).join(' | '));
+  check('遅延束導出: LAZY_BUNDLESの全ファイルがharness遅延一覧と一致する',
+    conflicting.length === 0
+    && sameSet(derivedFiles, [...lazyEverywhere, ...lazyStrategicOnly, ...lazyPearlHarbor]),
+    `derived=${derivedFiles.join(',')} conflicting=${conflicting.join(',')}`);
+  const stratHtml = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+  const lazyChecksSrc = stratHtml.slice(stratHtml.indexOf('const lazyChecks = ['));
+  const lazyCheckPairs = [...lazyChecksSrc.slice(0, lazyChecksSrc.indexOf('];'))
+    .matchAll(/\['([^']+\.js)',\s*'(Solomon[A-Za-z]+)'\]/g)].map((m) => [m[1], m[2]]);
+  check('遅延束導出: strategic.html lazyChecksがLAZY_BUNDLESの対と一致する',
+    lazyCheckPairs.length === derivedFiles.length
+    && new Set(lazyCheckPairs.map(([f]) => f)).size === lazyCheckPairs.length
+    && lazyCheckPairs.every(([f, g]) => derivedByFile.get(f) === g),
+    lazyCheckPairs.map(([f, g]) => `${f}:${g}`).join(','));
+  const lazyFilesMatch = stratHtml.match(/const LAZY_FILES = \[([^\]]*)\]/);
+  const lazyFileNames = lazyFilesMatch ? [...lazyFilesMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  check('遅延束導出: strategic.html LAZY_FILESがLAZY_BUNDLESのファイル名と一致する',
+    sameSet(lazyFileNames, derivedFiles.map((f) => f.split('/').pop())),
+    lazyFileNames.join(','));
+  check('遅延束導出: 遅延ファイルは戦略画面の起動時に無く戦術画面は艦影束のみ読む',
+    derivedFiles.every((f) => !pageScripts['strategic.html'].includes(f))
+    && sameSet(derivedFiles.filter((f) => pageScripts['index.html'].includes(f)), lazyStrategicOnly),
+    derivedFiles.filter((f) => pageScripts['strategic.html'].includes(f)
+      || (pageScripts['index.html'].includes(f) && !lazyStrategicOnly.includes(f))).join(','));
+  const undefinedGlobals = derivedPairs.filter(([file, globalName]) => !loadOrder.includes(file)
+    || typeof globalThis[globalName] !== 'object'
+    || !new RegExp(`(?:global|window)\\.${globalName}\\s*=`).test(fs.readFileSync(path.join(root, file), 'utf8')));
+  check('遅延束導出: 全遅延ファイルがloadOrderにあり宣言グローバルを定義する',
+    undefinedGlobals.length === 0,
+    undefinedGlobals.map(([f, g]) => `${f}:${g}`).join(','));
 }
 
 // 拠点数の期待値（正本）。拠点拡充時はここだけ更新する（各所の直書き禁止）。
