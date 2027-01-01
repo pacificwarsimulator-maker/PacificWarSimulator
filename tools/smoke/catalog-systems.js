@@ -990,6 +990,490 @@ try {
       lbl1.includes('規模：') && /^(敵)?艦隊（/.test(lbl2) && !lbl2.includes('fi_lbl'),
       `${lbl1} / ${lbl2}`);
   }
+  // 真値漏れ是正第1段階（2027-01-01）: 接触位置・触接・終末捜索・帰投追尾
+  {
+    const byRole2 = {};
+    Object.entries(ships.SHIP_CLASSES).forEach(([k, v]) => { if (!byRole2[v.role]) byRole2[v.role] = k; });
+    const mkF2 = (id, owner, lat, lon, comp = { CV: 2, CA: 2, DD: 8 }) => ({
+      id, short: id, name: id, owner, type: 'CV', lat, lon,
+      waypoints: [[lat + 1, lon + 1]], radioSilence: true, speedMode: 'cruise',
+      ships: Object.entries(comp).flatMap(([role, n]) =>
+        Array.from({ length: n }, (_, i) => ({ name: `${role}${i}`, classKey: byRole2[role], sunk: false, airUnits: {} }))),
+      intel: {}, knownBy: {}
+    });
+    // 推定位置は決定的で真位置からずれ得て、ゲーム乱数を消費しない
+    const rngBeforePos = globalThis.SolomonRng.getState();
+    const off1 = api.estimateFleetPositionOffset('tv_fleet', 'JP', 10, 3, { eraYear: 1935 });
+    const off2 = api.estimateFleetPositionOffset('tv_fleet', 'JP', 10, 3, { eraYear: 1935 });
+    const [estLat1, estLon1] = api.applyFleetPositionOffset(10, 140, off1);
+    let maxOffLv1 = 0, maxOffLv3 = 0;
+    for (let i = 0; i < 200; i++) {
+      maxOffLv1 = Math.max(maxOffLv1,
+        api.estimateFleetPositionOffset(`tv_m${i}`, 'JP', i, 1, { eraYear: 1935 }).distNm);
+      maxOffLv3 = Math.max(maxOffLv3,
+        api.estimateFleetPositionOffset(`tv_m${i}`, 'JP', i, 3, { eraYear: 1935 }).distNm);
+    }
+    check('真値漏れ是正1: 推定位置誤差は決定的で真位置からずれ、精度で上限が変わり乱数を消費しない',
+      JSON.stringify(off1) === JSON.stringify(off2)
+      && api.calcNauticalMiles(10, 140, estLat1, estLon1) >= 1.4
+      && maxOffLv1 > maxOffLv3 && maxOffLv1 <= 45 && maxOffLv3 <= 12
+      && globalThis.SolomonRng.getState() === rngBeforePos,
+      JSON.stringify({ off1, maxOffLv1, maxOffLv3 }));
+    // 触接中は推定（正確な隻数・針路・速力・真座標を記録しない）
+    const shadowFleet = mkF2('tv_shadow', 'US', 10, 140);
+    api.ensureFleetIntel(shadowFleet);
+    recon.registerFleetSighting('JP', shadowFleet, '触接機', 0, 32, 'flight',
+      10, 'day', false, false, true, null, null, { eraYear: 1935 });
+    const shIntel = shadowFleet.intel.JP;
+    const shDist1 = api.calcNauticalMiles(10, 140, shIntel.lastLat, shIntel.lastLon);
+    const shErr = [shIntel.posErrBearingDeg, shIntel.posErrNm];
+    shadowFleet.lat = 11; shadowFleet.lon = 141;
+    recon.registerFleetSighting('JP', shadowFleet, '触接機', 0, 32, 'flight',
+      11, 'day', false, false, true, null, null, { eraYear: 1935 });
+    check('真値漏れ是正1: 触接中は推定位置・概数・8方位針路・速力帯で、継続接触で誤差を保持する',
+      shIntel.posEstimated === true && shIntel.closeVisual === false
+      && shDist1 >= 1.4 && shDist1 <= 12
+      && (shIntel.headingDeg === null || shIntel.headingDeg % 45 === 0)
+      && [10, 18, 26].includes(shIntel.estSpeedKt)
+      && shIntel.posErrBearingDeg === shErr[0] && shIntel.posErrNm === shErr[1]
+      && Math.abs(api.calcNauticalMiles(11, 141, shIntel.lastLat, shIntel.lastLon) - shDist1) < 0.6,
+      JSON.stringify(shIntel));
+    // AIは推定位置を追う（戦略AIの推定接触）
+    const aiContacts = globalThis.SolomonStrategicAI.estimatedEnemyFleetContacts(
+      { fleets: [shadowFleet], currentTurn: 1, factions: st.factions }, 'JP', 'US');
+    check('真値漏れ是正1: AIの推定接触は真位置でなく接触記録の推定位置を使う',
+      aiContacts.length === 1 && aiContacts[0].lat === shIntel.lastLat
+      && aiContacts[0].lon === shIntel.lastLon
+      && api.calcNauticalMiles(shadowFleet.lat, shadowFleet.lon,
+        aiContacts[0].lat, aiContacts[0].lon) >= 1.4,
+      JSON.stringify(aiContacts));
+    // 旧セーブの真座標記録は無害化され、二重変換されない
+    const oldPosFleet = mkF2('tv_oldpos', 'US', 5, 135, { DD: 4 });
+    oldPosFleet.intel = { JP: { visible: true, everSpotted: true, detailLevel: 3,
+      lastLat: 5, lastLon: 135, lastTurn: 3, estimatedCount: 7,
+      estimatedRoles: '駆逐艦7', estimatedSizeBand: '中' } };
+    api.ensureFleetIntel(oldPosFleet);
+    const oldEst = [oldPosFleet.intel.JP.lastLat, oldPosFleet.intel.JP.lastLon];
+    api.ensureFleetIntel(oldPosFleet);
+    check('真値漏れ是正1: 旧セーブの真座標記録は推定位置へ変換され二重変換されない',
+      oldPosFleet.intel.JP.posEstimated === true
+      && api.calcNauticalMiles(5, 135, oldEst[0], oldEst[1]) >= 1.4
+      && oldPosFleet.intel.JP.lastLat === oldEst[0]
+      && oldPosFleet.intel.JP.lastLon === oldEst[1],
+      JSON.stringify(oldPosFleet.intel.JP));
+    // 飛行隊: 攻撃隊は推定位置を追い、終末捜索は無条件発見しない。
+    // 帰投は会合予定海域で母艦を見つけられない場合がある。
+    const airApi2 = globalThis.SolomonAircraft;
+    const diveKey = Object.entries(airApi2.AIRCRAFT_TYPES)
+      .find(([, v]) => v.category === 'diveBomber')?.[0];
+    globalThis.SolomonHistorical.setPair(st, 'JP', 'US',
+      { war: true, alignment: 'hostile', relation: -100 });
+    try {
+      const enemyF = mkF2('tv_target', 'US', 0, 140, { DD: 2 });
+      api.ensureFleetIntel(enemyF);
+      enemyF.intel.JP = { ...enemyF.intel.JP, visible: true, everSpotted: true,
+        detailLevel: 3, lastLat: 0.2, lastLon: 140.2, lastTurn: 10,
+        estimatedCount: 2, estimatedSizeBand: '小', posEstimated: true };
+      const strikeFl = { id: 'tv_strike', name: '検証攻撃隊', shortName: '検証攻撃',
+        owner: 'JP', mission: 'strike', status: 'outbound', originType: 'base',
+        originId: 'tv_base', lat: -2, lon: 140, prevLat: -2, prevLon: 140,
+        targetLat: 0, targetLon: 140, targetFleetId: 'tv_target',
+        speedKt: 100, maxRangeNm: 500, flownNm: 0,
+        squadrons: { [diveKey]: 4 }, returnLat: -3, returnLon: 140,
+        returnCourseDeg: null, returnSpeedKt: 0, ageHours: 0 };
+      const tvBase = { id: 'tv_base', short: '検証基地', owner: 'JP', lat: -3,
+        lon: 140, airType: 'airfield', airbaseLv: 3, airUnits: {} };
+      airApi2.processAirFlightsTurn([strikeFl], [enemyF], [tvBase], 'day', 'JP',
+        st.factions, null, 10, 1942);
+      check('真値漏れ是正1: 攻撃隊は真位置でなく接触記録の推定位置を追う',
+        strikeFl.targetLat === 0.2 && strikeFl.targetLon === 140.2,
+        JSON.stringify({ targetLat: strikeFl.targetLat, targetLon: strikeFl.targetLon }));
+      // 終末捜索: 到着点29nm先の小艦隊は発見できない場合がある
+      let foundN = 0, missedN = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        globalThis.SolomonRng.setSeed(seed * 7919);
+        const candF = mkF2('tv_term', 'US', 29 / 60, 140, { DD: 1 });
+        const termFl = { id: `tv_term_fl${seed}`, name: '検証攻撃隊',
+          shortName: '検証攻撃', owner: 'JP', mission: 'strike',
+          status: 'outbound', originType: 'base', originId: 'tv_base',
+          lat: 0, lon: 140, prevLat: 0, prevLon: 140, targetLat: 0,
+          targetLon: 140, targetFleetId: null, speedKt: 200,
+          maxRangeNm: 500, flownNm: 0, squadrons: { [diveKey]: 4 },
+          returnLat: -3, returnLon: 140, returnCourseDeg: null,
+          returnSpeedKt: 0, ageHours: 0 };
+        const res = airApi2.processAirFlightsTurn([termFl], [candF], [tvBase],
+          'day', 'JP', st.factions, null, 10, 1942);
+        if (res.logs.some((l) => l.includes('確認できず'))) missedN++;
+        else foundN++;
+      }
+      check('真値漏れ是正1: 終末30nm捜索は無条件発見せず、発見できない場合がある',
+        missedN > 0 && foundN > 0, `found=${foundN} missed=${missedN}`);
+      // 帰投: 無線封止中の母艦が会合予定と違う位置にいると見つけられない
+      const carrier = mkF2('tv_carrier', 'JP', 2, 140 + 100 / 60, { CV: 1 });
+      carrier.radioSilence = true;
+      const retFl = { id: 'tv_ret', name: '検証帰投隊', shortName: '検証帰投',
+        owner: 'JP', mission: 'strike', status: 'returning', originType: 'fleet',
+        originId: 'tv_carrier', lat: 0, lon: 140 + 100 / 60,
+        prevLat: 0, prevLon: 140 + 100 / 60, targetLat: 0, targetLon: 140,
+        speedKt: 200, maxRangeNm: 500, flownNm: 100,
+        squadrons: { [diveKey]: 2 }, returnLat: 0, returnLon: 140,
+        returnCourseDeg: 90, returnSpeedKt: 20, ageHours: 4 };
+      const retRes = airApi2.processAirFlightsTurn([retFl], [carrier], [],
+        'day', 'JP', st.factions, null, 10, 1942);
+      const carrier2 = mkF2('tv_carrier2', 'JP', 0, 140 + 100 / 60, { CV: 1 });
+      carrier2.radioSilence = true;
+      const retFl2 = { ...retFl, id: 'tv_ret2', originId: 'tv_carrier2',
+        squadrons: { [diveKey]: 2 }, returnSearchHours: 0 };
+      const retRes2 = airApi2.processAirFlightsTurn([retFl2], [carrier2], [],
+        'day', 'JP', st.factions, null, 10, 1942);
+      check('真値漏れ是正1: 帰投は会合予定海域へ向かい、母艦がずれていれば見つけられず、予定どおりなら帰還する',
+        retRes.flights.length === 1
+        && retRes.logs.some((l) => l.includes('見つけられず'))
+        && retRes2.flights.length === 0
+        && retRes2.logs.some((l) => l.includes('帰還しました')),
+        JSON.stringify({ logs: retRes.logs, logs2: retRes2.logs }));
+    } finally {
+      globalThis.SolomonStrategicTrade.makePeace(st, 'JP', 'US', []);
+    }
+  }
+  // 真値漏れ是正第2段階（2027-01-01）: battleReports閲覧UI・戦闘中生ログ推定化
+  {
+    const byRole3 = {};
+    Object.entries(ships.SHIP_CLASSES).forEach(([k, v]) => { if (!byRole3[v.role]) byRole3[v.role] = k; });
+    const mkF3 = (id, owner, comp, type = 'CV') => ({
+      id, short: `${id}短縮`, name: `${id}艦隊`, owner, type, lat: 10, lon: 140,
+      formation: 'double_column', ammoPct: 100, subDepth: 'periscope',
+      ships: Object.entries(comp).flatMap(([role, n]) =>
+        Array.from({ length: n }, (_, i) => ({ name: `${id}${role}艦${i}`, classKey: byRole3[role],
+          sunk: false, airUnits: {}, torpCount: role === 'SS' ? 12 : undefined }))),
+      intel: {}, knownBy: {}
+    });
+    // 概数ヘルパーは決定的で乱数を消費しない
+    const rngBeforeApprox = globalThis.SolomonRng.getState();
+    const approxTexts = [api.approxCountText(7, { observer: 'JP', key: 'x', kind: 'claimTorpHit' }, '本'),
+      api.approxDistanceText(12, { observer: 'JP', key: 'y' }),
+      api.maskCombatLogLine('うち3本が不発、5機が有効掃射、敵零戦飛行隊が距離12nmから接近、魚雷4本命中')];
+    check('真値漏れ是正2: 概数・マスクは決定的誤差で乱数を消費せず網羅漏れを塞ぐ',
+      globalThis.SolomonRng.getState() === rngBeforeApprox
+      && !/魚雷\d+本|うち\d+本|\d+機が有効掃射|零戦飛行隊|距離12nm/.test(approxTexts.join(' '))
+      && /約\d+nm/.test(approxTexts[1]) && Number(approxTexts[1].match(/約(\d+)nm/)[1]) % 5 === 0,
+      approxTexts.join(' / '));
+    // 敵への個別命中行は無く、自軍詳細は維持される
+    const enemyShip = { name: '敵秘密艦', classKey: byRole3.CA, sunk: false, airUnits: {} };
+    const enemyHitLogs = ships.applyHitToShip(enemyShip,
+      { kind: 'torpedo', penetration: 20, power: 60, reportFriendly: false });
+    const ownShip = { name: '自軍艦', classKey: byRole3.CA, sunk: false, airUnits: {} };
+    const ownHitLogs = ships.applyHitToShip(ownShip,
+      { kind: 'torpedo', penetration: 20, power: 60, reportFriendly: true });
+    check('真値漏れ是正2: 敵への個別命中行を出さず自軍艦名の詳細は維持する',
+      enemyHitLogs.length === 0 && ownHitLogs.join(' ').includes('自軍艦'),
+      JSON.stringify({ enemyHitLogs, ownHitLogs }));
+    // 水上戦: 敵艦隊名・艦名・正確な命中数/距離が出ず、集約行に留まる
+    let surfaceLogs = [], surfaceAgg = 0;
+    for (let seed = 1; seed <= 30 && !surfaceAgg; seed++) {
+      globalThis.SolomonRng.setSeed(seed * 104729);
+      surfaceLogs = ships.resolveSurfaceBattle(
+        mkF3('味方水上', 'JP', { CA: 3, DD: 4 }), mkF3('敵水上秘密', 'US', { CA: 3, DD: 4 }),
+        12, 'night', st.factions, null, { playerSide: 'JP' });
+      surfaceAgg = surfaceLogs.filter((l) => /命中した模様/.test(l)).length;
+    }
+    const surfaceText = surfaceLogs.join('\n');
+    check('真値漏れ是正2: 水上戦ログに敵艦隊名・艦名・正確数が無く命中は集約行のみ',
+      surfaceAgg >= 1 && surfaceAgg <= 2
+      && !surfaceText.includes('敵水上秘密') && !/魚雷\d+本|砲弾\d+発|距離約?12nm/.test(surfaceText)
+      && surfaceText.includes('味方水上'),
+      surfaceText.slice(0, 400));
+    // 潜水艦・対潜: 敵艦隊名を出さず魚雷命中は概数
+    let subLogs = [];
+    for (let seed = 1; seed <= 30 && !subLogs.some((l) => l.includes('命中した模様')); seed++) {
+      globalThis.SolomonRng.setSeed(seed * 15485863);
+      subLogs = ships.resolveSubmarineAttack(
+        mkF3('味方潜', 'JP', { SS: 3 }, 'SS'), mkF3('敵輸送秘密', 'US', { TP: 4, DD: 2 }),
+        4, 'night', st.factions, null, { playerSide: 'JP' });
+    }
+    const aswLogs = ships.resolveAswCounterAttack(
+      mkF3('味方護衛', 'JP', { DD: 4 }), mkF3('敵潜秘密', 'US', { SS: 2 }, 'SS'),
+      4, 'day', st.factions, null, false, { playerSide: 'JP', eraYear: 1942 });
+    check('真値漏れ是正2: 潜水艦・対潜ログに敵艦隊名・正確な魚雷数が無い',
+      subLogs.some((l) => l.includes('命中した模様'))
+      && !subLogs.join(' ').includes('敵輸送秘密') && !/魚雷\d+本|距離約?4nm/.test(subLogs.join(' '))
+      && !aswLogs.join(' ').includes('敵潜秘密'),
+      JSON.stringify({ subLogs, aswLogs }).slice(0, 400));
+    // 空襲: 敵艦隊名・艦名が出ず、掃射機数は概数
+    const airApi3 = globalThis.SolomonAircraft;
+    const diveKey3 = Object.entries(airApi3.AIRCRAFT_TYPES)
+      .find(([, v]) => v.category === 'diveBomber')?.[0];
+    const fighterKey3 = Object.entries(airApi3.AIRCRAFT_TYPES)
+      .find(([, v]) => v.category === 'fighter')?.[0];
+    let airLogs = [];
+    for (let seed = 1; seed <= 30 && !airLogs.some((l) => l.includes('命中した模様')); seed++) {
+      globalThis.SolomonRng.setSeed(seed * 32452843);
+      airLogs = airApi3.resolveAirStrike(
+        { name: '味方攻撃隊', owner: 'JP', lat: 10, lon: 139, torpedoMode: 'bomb',
+          squadrons: { [diveKey3]: 24, [fighterKey3]: 12 } },
+        mkF3('敵空母秘密', 'US', { CV: 2, DD: 4 }),
+        { lat: 10, lon: 138 }, 'day', st.factions, null, 10, 'JP', 1942);
+    }
+    check('真値漏れ是正2: 空襲ログに敵艦隊名・艦名・正確な掃射機数が無い',
+      airLogs.some((l) => l.includes('命中した模様'))
+      && !airLogs.join(' ').includes('敵空母秘密')
+      && !/\d+機が有効掃射/.test(airLogs.join(' ')),
+      airLogs.join(' / ').slice(0, 400));
+    // 作戦報告: turn/encounterId付きで、敵名・正確数がJSONに残らない
+    const tt3 = globalThis.SolomonTacticalTransition;
+    const enemyFleet3 = mkF3('敵報告秘密', 'US', { CA: 2 });
+    enemyFleet3.ships.forEach((sh) => { sh.damageLedger = { gun: { hits: 7, dmg: 300 } }; });
+    const report3 = tt3.buildBattleReport(
+      { id: 'enc_tv2', detectedTurn: 42, zoneName: '試験海域', battleName: '試験海域沖海戦',
+        sideAOwners: ['JP'], sideBOwners: ['US'], fleetIds: [], baseIds: [] },
+      { ships: Object.fromEntries(enemyFleet3.ships.map((sh, i) =>
+          [`US|${sh.name}|${sh.classKey}|${i}`, { name: sh.name, fleetShort: enemyFleet3.short,
+            owner: 'US', dmg: 0, sunk: false, ledger: {} }])),
+        air: {}, fleetIds: [], baseIds: [] },
+      { playerSide: 'JP', fleets: [enemyFleet3], withdrawnFleets: [], bases: [],
+        airFlights: [{ name: '敵秘密飛行隊', shortName: '敵秘密隊', owner: 'US' }] },
+      ['敵報告秘密艦隊へ魚雷4本命中、うち2本が不発、6機が有効掃射、敵秘密飛行隊が接近'],
+      { verdict: '勝利' });
+    const report3Json = JSON.stringify(report3);
+    check('真値漏れ是正2: 作戦報告JSONに敵艦名・艦隊名・飛行隊名・正確数が無くturn/encounterIdを持つ',
+      report3.turn === 42 && report3.encounterId === 'enc_tv2'
+      && !report3Json.includes('敵報告秘密') && !report3Json.includes('敵秘密')
+      && !/魚雷\d+本|うち\d+本|\d+機が有効掃射/.test(report3Json)
+      && report3.shipRows.every((r) => r.friendly || (r.name === '不明艦（推定）' && r.dmgAfter === null)),
+      report3Json.slice(0, 400));
+    // 旧セーブ報告の無害化と描画エスケープ
+    const oldReport = { battleName: '<b>旧海戦</b>', verdict: '勝利', phases: { surface: ['敵旧秘密艦へ命中9発 <img src=x>'] },
+      shipRows: [{ name: '敵旧秘密艦', fleetShort: '敵旧秘密艦隊', owner: 'US', dmgBand: '沈没',
+        dmgBefore: 0, dmgAfter: 100, hits: { gun: 9 }, damageBy: { gun: 80 }, verdict: '沈没' },
+        { name: '<自軍艦>', fleetShort: '味方隊', owner: 'JP', friendly: true, dmgBand: '小破級',
+          dmgBefore: 0, dmgAfter: 10, hits: { gun: 1 }, damageBy: {}, verdict: '小破' }],
+      airLoss: 13, summary: { axisSunk: 0, alliesSunk: 1, axisHeavy: 0, alliesHeavy: 2,
+        sideAOwners: ['JP'], sideBOwners: ['US'] }, secretExact: 12345 };
+    const sanitized3 = api.sanitizeBattleReports([oldReport], 'JP');
+    const reportHtml3 = globalThis.SolomonStrategicUI.renderBattleReportHtml(oldReport, 'JP');
+    check('真値漏れ是正2: 旧セーブ報告は無害化され描画はエスケープ・敵行集約のみ',
+      sanitized3.length === 1 && !JSON.stringify(sanitized3).includes('敵旧秘密')
+      && !('secretExact' in sanitized3[0])
+      && sanitized3[0].summary.alliesSunk === 3
+      && !reportHtml3.includes('敵旧秘密') && !reportHtml3.includes('<img')
+      && !reportHtml3.includes('<自軍艦>') && reportHtml3.includes('不明艦（推定）'),
+      JSON.stringify(sanitized3).slice(0, 300));
+    // UI入口経路（右パネル→一覧→詳細→戻る、0件表示）
+    const stratHtml3 = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
+    const stratApp3 = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    const stratModals3 = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const wiki3 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+    check('真値漏れ是正2: 作戦報告の入口・一覧・詳細・戻る・0件表示とwikiが配線されている',
+      stratHtml3.includes('id="btn-battle-reports"')
+      && stratApp3.includes('openBattleReportsModal')
+      && stratModals3.includes('一覧へ戻る') && stratModals3.includes('作戦報告はまだありません')
+      && stratModals3.includes('data-battle-report-idx')
+      && wiki3.includes('「作戦報告」ボタンから後で読み返せます'));
+  }
+  // 真値漏れ是正第3段階（2027-01-01）: SIGINT方位誤差・精度3図鑑限定・
+  // 公知／内部／諜報分離・同盟開示統一
+  {
+    const rngBefore3 = globalThis.SolomonRng.getState();
+    const sigBase = { observer: 'JP', fleetKey: 'tv3_sig', stationKey: 'df1',
+      turn: 240, eraYear: 1942, trueBearingDeg: 90, trueDistNm: 200 };
+    const sig1 = api.sigintBearingEstimate(sigBase);
+    const sig2 = api.sigintBearingEstimate({ ...sigBase, turn: 245 });
+    const sigDf = api.sigintBearingEstimate({ ...sigBase, dfLv: 3 });
+    const sigBonus = api.sigintBearingEstimate({ ...sigBase, sigintBonus: 0.2 });
+    const sigCross = api.sigintBearingEstimate({ ...sigBase, crossFixed: true });
+    const sigOld = api.sigintBearingEstimate({ ...sigBase, eraYear: 1935 });
+    const sigNew = api.sigintBearingEstimate({ ...sigBase, eraYear: 1945 });
+    check('真値漏れ是正3: SIGINT方位は決定的推定で真方位と異なり局Lv・ボーナス・交会・年代で誤差幅が縮み乱数を消費しない',
+      sig1.bearingDeg !== 90 && Math.abs(sig1.bearingErrDeg) <= sig1.maxBearingErrDeg
+      && sig1.bearingDeg === sig2.bearingDeg && sig1.distNm === null
+      && sigDf.maxBearingErrDeg < sig1.maxBearingErrDeg
+      && sigBonus.maxBearingErrDeg < sig1.maxBearingErrDeg
+      && sigCross.maxBearingErrDeg < sig1.maxBearingErrDeg
+      && sigCross.distNm !== null && sigCross.distNm !== 200
+      && Math.abs(sigCross.distErrNm) <= sigCross.maxDistErrNm
+      && sigNew.maxBearingErrDeg < sigOld.maxBearingErrDeg
+      && globalThis.SolomonRng.getState() === rngBefore3,
+      JSON.stringify({ sig1, sigDf, sigCross }));
+    // 精度3索敵は推定艦級Lv1のみ、交戦時近接目視だけ真艦級Lv2
+    const byRole3 = {};
+    Object.entries(ships.SHIP_CLASSES).forEach(([k, v]) => {
+      if (v.owner === 'US' && !byRole3[v.role]) byRole3[v.role] = k;
+    });
+    const mkF3 = (id) => ({ id, short: id, name: id, owner: 'US', type: 'CV',
+      lat: 10, lon: 140, waypoints: [[11, 141]], radioSilence: false,
+      ships: ['CV', 'CA', 'DD'].filter((r) => byRole3[r]).map((r, i) => ({
+        name: `${r}${i}`, classKey: byRole3[r], sunk: false, airUnits: {} })),
+      intel: {}, knownBy: {} });
+    const cat3 = api.ensureIntelCatalog(null);
+    const fleet3 = mkF3('tv3_cat');
+    recon.registerFleetSighting('JP', fleet3, '索敵隊', 0, 32, 'flight',
+      10, 'day', false, false, false, cat3, 3, { eraYear: 1942 });
+    const trueKeys3 = fleet3.ships.map((sh) => sh.classKey);
+    const lvOf3 = (k) => cat3.JP?.ships?.[k]?.lv || 0;
+    const estNotes3 = Object.values(cat3.JP?.ships || {})
+      .flatMap((e) => e.notes || []).join(' ');
+    check('真値漏れ是正3: 通常精度3索敵は真艦級をLv2記録せず推定艦級Lv1のみ',
+      trueKeys3.every((k) => lvOf3(k) <= 1)
+      && Object.values(cat3.JP?.ships || {}).some((e) => e.lv === 1)
+      && estNotes3.includes('推定艦級'),
+      JSON.stringify(cat3.JP?.ships).slice(0, 300));
+    const fleet3b = mkF3('tv3_cat_close');
+    recon.registerFleetSighting('JP', fleet3b, '交戦部隊', 0, 32, 'flight',
+      10, 'day', false, false, false, cat3, 3,
+      { eraYear: 1942, closeVisual: true });
+    check('真値漏れ是正3: 交戦時近接目視では真艦級をLv2記録する',
+      trueKeys3.every((k) => lvOf3(k) === 2));
+    const oldCat3 = api.ensureIntelCatalog({ JP: { ships: {
+      old_lv2: { lv: 2, notes: ['索敵隊による肉薄精密視認で確認'] },
+      old_lv3: { lv: 3, notes: ['肉薄精密視認'] } } } });
+    check('真値漏れ是正3: 旧セーブの精度3由来Lv2はLv1へ落としLv3は保持する',
+      oldCat3.JP.ships.old_lv2.lv === 1
+      && oldCat3.JP.ships.old_lv3.lv === 3
+      && oldCat3.JP.ships.old_lv2.notes.join(' ').includes('推定艦級'));
+    // 公知／内部／諜報分離
+    const allyBase3 = (st.bases || []).find((b) => b.owner !== 'JP'
+      && api.isAlliedFaction(b.owner, 'JP'));
+    const logs3 = [];
+    const st3 = { playerSide: 'JP', currentTurn: 10, factions: {} };
+    api.pushScopedInfoLog(logs3, st3, { scope: 'public', owner: 'US',
+      text: '公知の出来事' });
+    api.pushScopedInfoLog(logs3, st3, { scope: 'internal', owner: 'JP',
+      text: '自軍内部の正確値123' });
+    if (allyBase3) api.pushScopedInfoLog(logs3, st3, { scope: 'internal',
+      owner: allyBase3.owner, text: '同盟内部の正確値456',
+      overviewText: '同盟の概況のみ' });
+    let intelShown3 = 0;
+    for (let t = 0; t < 40; t++) {
+      const l = [];
+      api.pushScopedInfoLog(l, { ...st3, currentTurn: t },
+        { scope: 'internal', owner: 'US', key: `tv3_intel_${t}`,
+          text: '他国内部の正確値789', intelText: '他国の動きの断片' });
+      if (l.length) { intelShown3++; if (!l[0].startsWith('【諜報】')) intelShown3 = -99; }
+      if (JSON.stringify(l).includes('789')) intelShown3 = -99;
+    }
+    const unknownLogs3 = [];
+    api.pushScopedInfoLog(unknownLogs3, st3, { owner: 'US',
+      text: '区分不明の正確値000' });
+    check('真値漏れ是正3: 公知は表示・自軍内部は正確・同盟は概況・他国は諜報推定のみで区分不明は内部扱い',
+      logs3.includes('公知の出来事') && logs3.includes('自軍内部の正確値123')
+      && (!allyBase3 || (logs3.includes('同盟の概況のみ')
+        && !JSON.stringify(logs3).includes('456')))
+      && intelShown3 > 0 && intelShown3 < 40
+      && unknownLogs3.length === 0
+      && globalThis.SolomonRng.getState() === rngBefore3,
+      JSON.stringify({ logs3, intelShown3 }));
+    // 同盟・使用権開示統一
+    const ownBase3 = (st.bases || []).find((b) => b.owner === 'JP');
+    const accessBase3 = { ...(ownBase3 || {}), id: 'tv3_access', owner: 'FR',
+      accessOwner: 'JP', portLv: 5, airbaseLv: 5 };
+    const estOwn3 = ownBase3 ? api.estimateBaseForObserver(ownBase3, 'JP', 10) : null;
+    const estAlly3 = allyBase3 ? api.estimateBaseForObserver(allyBase3, 'JP', 10) : null;
+    const estAccess3 = api.estimateBaseForObserver(accessBase3, 'JP', 10);
+    check('真値漏れ是正3: 開示区分は自軍/同盟/使用権/他国に統一され同盟・使用権は推定概況',
+      api.baseDisclosureForObserver(ownBase3, 'JP') === 'own'
+      && (!allyBase3 || api.baseDisclosureForObserver(allyBase3, 'JP') === 'allied')
+      && api.baseDisclosureForObserver(accessBase3, 'JP') === 'access'
+      && api.baseDisclosureForObserver({ owner: 'US' }, 'JP') === 'other'
+      && estOwn3?.estimated === false
+      && (!estAlly3 || (estAlly3.estimated === true && estAlly3.uncertainty > 0))
+      && estAccess3.estimated === true && estAccess3.portLv <= 5
+      && api.recordBaseIntelSnapshot(accessBase3, 'JP', 10) === null,
+      JSON.stringify({ estAlly3, estAccess3 }).slice(0, 300));
+    const app3 = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    const wikiSrc3 = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
+    const hist3 = fs.readFileSync(path.join(root, 'game/historical-systems.js'), 'utf8');
+    check('真値漏れ是正3: 同盟拠点・艦隊概況UIとwiki・史実ログ分離が配線されている',
+      app3.includes('同盟艦隊のため、艦名一覧・燃料・弾薬・積載・航路予定は表示しません')
+      && app3.includes('overviewBase')
+      && wikiSrc3.includes('得られる方位は推定方位で、必ず誤差を含みます')
+      && wikiSrc3.includes('推定艦級だけが記録され')
+      && wikiSrc3.includes('公知の出来事はそのまま届きます')
+      && hist3.includes('pushScoped'));
+  }
+  // 真値漏れ是正第1〜3段階の最終監査（2027-01-01）: 同種欠陥の残り
+  {
+    const rngBeforeAudit = globalThis.SolomonRng.getState();
+    // 索敵イベントの発見距離は正確値でなく概数（5nm刻み）
+    const reconTextAudit = recon.formatReconEventText({ type: 'discovered',
+      detailLevel: 2, spotterName: '索敵隊', distanceNm: 137, observer: 'JP',
+      turn: 12, targetFleet: { id: 'tv_audit_fleet', name: '秘密艦隊' },
+      estimate: { count: 7, headingText: '北進（推定）', speedBand: '巡航' } });
+    check('真値漏れ監査: 索敵発見ログの距離は概数で正確距離・艦隊名を出さない',
+      !reconTextAudit.includes('137nm') && !reconTextAudit.includes('秘密艦隊')
+      && /約\d+nm/.test(reconTextAudit)
+      && Number(reconTextAudit.match(/約(\d+)nm/)[1]) % 5 === 0
+      && globalThis.SolomonRng.getState() === rngBeforeAudit,
+      reconTextAudit);
+    // SIGINT交会距離は上下限張り付きでも真距離と一致しない
+    const sigEdgeAudit = [60, 340].map((d) => api.sigintBearingEstimate({
+      observer: 'JP', fleetKey: 'tv_audit_sig', stationKey: 'df1', turn: 240,
+      eraYear: 1942, crossFixed: true, trueBearingDeg: 90, trueDistNm: d }));
+    check('真値漏れ監査: SIGINT推定距離は端でも真距離と一致しない',
+      sigEdgeAudit.every((e, i) => e.distNm !== [60, 340][i]),
+      JSON.stringify(sigEdgeAudit));
+    // 作戦報告: 同盟行は概況、friendly改竄の敵行は自軍扱いにならない
+    const allyOwnerAudit = Object.keys(st.factions || {})
+      .find((o) => o !== 'JP' && api.isAlliedFaction(o, 'JP')) || 'IT';
+    const reportAudit = { battleName: '監査海戦', verdict: '勝利',
+      phases: { surface: ['同盟秘密艦と敵秘密艦が交戦'] },
+      shipRows: [
+        { name: '同盟秘密艦', fleetShort: '同盟秘密隊', owner: allyOwnerAudit,
+          friendly: true, dmgBand: '大破級', dmgBefore: 0, dmgAfter: 70,
+          hits: { gun: 9 }, damageBy: { gun: 70 }, verdict: '大破' },
+        { name: '敵秘密艦', fleetShort: '敵秘密隊', owner: 'US',
+          friendly: true, dmgBand: '沈没', dmgBefore: 0, dmgAfter: 100,
+          hits: { gun: 9 }, damageBy: { gun: 100 }, verdict: '沈没' },
+        { name: '自軍艦', fleetShort: '自軍隊', owner: 'JP', friendly: true,
+          dmgBand: '小破級', dmgBefore: 0, dmgAfter: 10,
+          hits: { gun: 1 }, damageBy: {}, verdict: '小破' }],
+      airLoss: 0,
+      summary: { axisSunk: 2, alliesSunk: 3, axisHeavy: 1, alliesHeavy: 4,
+        sideAOwners: [allyOwnerAudit], sideBOwners: ['US'] } };
+    const sanitizedAudit = api.sanitizeBattleReports([reportAudit], 'JP')[0];
+    const reportHtmlAudit = globalThis.SolomonStrategicUI
+      .renderBattleReportHtml(reportAudit, 'JP');
+    check('真値漏れ監査: 作戦報告の同盟行は概況・改竄friendly敵行は伏せ・自軍詳細は維持',
+      !JSON.stringify(sanitizedAudit).includes('同盟秘密')
+      && !JSON.stringify(sanitizedAudit).includes('敵秘密')
+      && sanitizedAudit.shipRows.some((r) => r.ally && r.dmgAfter === null)
+      && sanitizedAudit.shipRows.some((r) => r.name === '自軍艦' && r.dmgAfter === 10)
+      && sanitizedAudit.summary.axisSunk !== 2
+      && reportHtmlAudit.includes('同盟艦（概況）')
+      && !reportHtmlAudit.includes('同盟秘密'),
+      JSON.stringify(sanitizedAudit).slice(0, 400));
+    // 接触記録の改竄値正規化
+    const tamperedFleetAudit = { id: 'tv_audit_tamper', short: '改竄隊',
+      owner: 'US', type: 'CV', lat: 10, lon: 140, ships: [],
+      intel: { JP: { visible: 'yes', everSpotted: true, detailLevel: 99,
+        lastLat: 10, lastLon: 140, lastTurn: 'x', headingDeg: 'east',
+        headingText: 42, estSpeedKt: 9999, estimatedCount: 100000,
+        estimatedRoles: { bad: true }, posEstimated: true } },
+      knownBy: {} };
+    api.ensureFleetIntel(tamperedFleetAudit);
+    const intelAudit = tamperedFleetAudit.intel.JP;
+    check('真値漏れ監査: 改竄接触記録は型・範囲で正規化される',
+      intelAudit.visible === false && intelAudit.detailLevel === 3
+      && intelAudit.lastTurn === 0 && intelAudit.headingDeg === null
+      && intelAudit.estSpeedKt === null && intelAudit.estimatedCount === 0
+      && intelAudit.estimatedRoles === '',
+      JSON.stringify(intelAudit));
+    // 同盟正確表示の残り経路（戦術詳細・戦略ラベル・海戦モーダル・最終判定）
+    const tacAppAudit = fs.readFileSync(path.join(root, 'ui/tactical-app.js'), 'utf8');
+    const stratMapAudit = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
+    const stratModalsAudit = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+    const tacModalsAudit = fs.readFileSync(path.join(root, 'ui/tactical-modals.js'), 'utf8');
+    const allyLabelAudit = globalThis.SolomonStrategicMap.fleetIntelLabel(
+      { id: 'tv_audit_ally', short: '同盟隊', owner: allyOwnerAudit, type: 'CV',
+        ships: [{ sunk: false }, { sunk: false }, { sunk: false }] },
+      3, 'JP', 1942, 8, 10, st);
+    check('真値漏れ監査: 同盟艦隊の戦術詳細・ラベル・海戦・判定は概況のみ',
+      tacAppAudit.includes('同盟艦隊（概況）')
+      && allyLabelAudit.includes('（概況）') && !allyLabelAudit.includes('(3)')
+      && stratModalsAudit.includes('allyEncounterShips')
+      && tacModalsAudit.includes('同盟のみの損害は概況')
+      && stratMapAudit.includes('索敵圏外（rq=0）でも真位置を返さない'),
+      allyLabelAudit);
+  }
   check('監査: 発見ログ整形でlv1は艦隊名を伏せる',
     recon.formatReconEventText({ type: 'discovered', detailLevel: 1, spotterName: '索敵隊', distanceNm: 100, targetFleet: { name: '秘密艦隊' } }).includes('正体不明'));
   const outcome = globalThis.SolomonTacticalAI.evaluateScenarioOutcome({

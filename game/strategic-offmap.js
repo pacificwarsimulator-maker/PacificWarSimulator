@@ -646,14 +646,14 @@
     const yearNow = st?.eraYear || 1935;
     const replaceAge = global.SolomonHistorical?.CONDITION_LINKAGE?.uk?.replacementAgeYears ?? 5;
     const isObsoleteUkKey = (k) => ((global.SolomonAircraft?.AIRCRAFT_TYPES?.[k]?.build?.minYear || 1935) <= yearNow - replaceAge);
-    const obsoleteAircraft = (st?.bases || []).filter((b) => b.owner === 'UK')
-      .reduce((a, b) => a + Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
-        x + (isObsoleteUkKey(k) ? Math.max(0, n || 0) : 0), 0)
-        + (b.airRepairQueue || []).reduce((x, e) => x + (isObsoleteUkKey(e.key) ? Math.max(0, e.count || 0) : 0), 0), 0)
-      + (st?.fleets || []).filter((f) => f.owner === 'UK')
+    const obsoleteAircraft = (st?.bases || [])
+      .reduce((a, b) => a + (b.owner === 'UK' ? Object.entries(b.airUnits || {}).reduce((x, [k, n]) =>
+        x + (isObsoleteUkKey(k) ? Math.max(0, n || 0) : 0), 0) : 0)
+        + (b.airRepairQueue || []).reduce((x, e) => x + ((e.owner || b.owner) === 'UK' && isObsoleteUkKey(e.key) ? Math.max(0, e.count || 0) : 0), 0), 0)
+      + (st?.fleets || [])
         .reduce((a, f) => a + (f.ships || []).filter((sh) => !sh.sunk).reduce((x, sh) =>
-          x + Object.entries(sh.airUnits || {}).reduce((y, [k, n]) => y + (isObsoleteUkKey(k) ? Math.max(0, n || 0) : 0), 0)
-          + (sh.airRepairQueue || []).reduce((y, e) => y + (isObsoleteUkKey(e.key) ? Math.max(0, e.count || 0) : 0), 0), 0), 0); // 基地・艦上とも修理中の旧式機を置換需要に数える
+          x + (f.owner === 'UK' ? Object.entries(sh.airUnits || {}).reduce((y, [k, n]) => y + (isObsoleteUkKey(k) ? Math.max(0, n || 0) : 0), 0) : 0)
+          + (sh.airRepairQueue || []).reduce((y, e) => y + ((e.owner || f.owner) === 'UK' && isObsoleteUkKey(e.key) ? Math.max(0, e.count || 0) : 0), 0), 0), 0); // 基地・艦上とも修理中の旧式機を置換需要に数える（他所有機は所有者へ）
     return {
       eraLabel: era.label, alloc: era.alloc, emergencyAirSlot: Boolean(era.emergencyAirSlot),
       obsoleteAircraft,

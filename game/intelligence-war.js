@@ -509,7 +509,39 @@
     { id: 'jp_picket_northeast', owner: 'JP', line: 'sub', name: '北東哨戒線・千島東区画', latMin: 44, latMax: 48, lonMin: 153, lonMax: 159 }
   ];
   const PICKET_BOAT_TONNAGE = 110; // 徴用漁船1隻あたりの船腹換算（トン。艇は32〜269総トン・多くは100トン前後）
-  const PICKET_TOTAL_REQUISITION_CAP = 400; // 累計徴用の上限（史実の全戦域徴用規模）
+  const PICKET_TOTAL_REQUISITION_CAP = 400; // 累計徴用の上限（史実の全戦域徴用404隻規模）
+  // 維持費（区画ごと・1ターン=3日。最終較正2027-01-01）: 線上・帰投・
+  // 休養修理の交代運用を含む。軽油は横須賀製油所Lv1生産22/ターンの約45%を
+  // Lv1維持だけで食っていたため半減し、糧食も漁業の代償込みで軽く、
+  // 代わりに無線・整備・交代要員の熟練工を厚くした（乗員14〜20名・
+  // 軍人と軍属半々が骨格）。Lv1充足40隻で軽油5・糧食5・熟練工10/ターン、
+  // Lv2充足72隻で各12/ターン。
+  function picketUpkeep(boats) {
+    const n = Math.max(0, Math.floor(Number(boats)) || 0);
+    if (n <= 0) return { diesel: 0, food: 0, skilled: 0 };
+    return { diesel: Math.ceil(n / 8), food: Math.ceil(n / 8),
+      skilled: Math.ceil(n / 6) };
+  }
+  // 損耗は艇単位の確率（最終較正2027-01-01）。区画単位の抽選では
+  // 残り1隻の区画も12隻の区画も同じ確率で1隻失い、穴あきが加速していた。
+  // 日常損耗は荒天・故障・哨戒機/潜水艦との遭遇で、1944年以降に増える
+  // （史実の喪失は少なくとも179隻＋非戦闘約21隻で、後半に集中する）。
+  // 敵艦隊通過・近傍の敵航空基地は艇単位の上乗せとして加える。
+  function picketPerBoatLossChance(year, threat = {}) {
+    const y = Number(year) || 1942;
+    let q = y >= 1945 ? 0.0032 : y >= 1944 ? 0.0019 : y >= 1943 ? 0.0009
+      : y >= 1942 ? 0.0004 : 0.0002;
+    const subs = Math.max(0, Math.floor(Number(threat.submarines)) || 0);
+    const surface = Math.max(0, Math.floor(Number(threat.surfaceFleets)) || 0);
+    const maxShips = Math.max(0, Math.floor(Number(threat.maxSurfaceShips)) || 0);
+    if (subs > 0) q += 0.012 + Math.min(0.012, (subs - 1) * 0.004);
+    if (surface > 0) {
+      q += (maxShips >= 8 ? 0.028 : maxShips >= 3 ? 0.018 : 0.010)
+        + Math.min(0.012, (surface - 1) * 0.004);
+    }
+    if (threat.airThreat) q += y >= 1944 ? 0.0032 : 0.0016;
+    return Math.min(0.06, q);
+  }
   function picketMaxBoats(def, netLevel) {
     if (def.line === 'main') return netLevel >= 2 ? 12 : netLevel >= 1 ? 8 : 0;
     return netLevel >= 2 ? 6 : 0;
@@ -522,14 +554,16 @@
     const fill = clamp(Number(fillRate) || 0, 0, 1);
     if (fill <= 0) return 0;
     const base = phase === 'night' ? 0.11 : phase === 'twilight' ? 0.32 : 0.62;
-    return clamp(base * Math.pow(fill, 0.7) * clamp(Number(weatherMul) || 1, 0.2, 1), 0, 0.95);
+    // 充足率の効きは線形に近く（艇間隔が広がるほど視認の隙がそのまま増える。
+    // 最終較正2027-01-01で指数0.7→0.8。充足50%の昼は約36%）
+    return clamp(base * Math.pow(fill, 0.8) * clamp(Number(weatherMul) || 1, 0.2, 1), 0, 0.95);
   }
   // 艦隊探知は煙視認で航空より昼に強いが、85%級ではない（昼60%・薄明35%・夜15%）
   function picketFleetDetectionChance(fillRate, phase, weatherMul = 1) {
     const fill = clamp(Number(fillRate) || 0, 0, 1);
     if (fill <= 0) return 0;
     const base = phase === 'night' ? 0.15 : phase === 'twilight' ? 0.35 : 0.60;
-    return clamp(base * Math.pow(fill, 0.7) * clamp(Number(weatherMul) || 1, 0.2, 1), 0, 0.95);
+    return clamp(base * Math.pow(fill, 0.8) * clamp(Number(weatherMul) || 1, 0.2, 1), 0, 0.95);
   }
   // 哨戒線の年代ゲート: 東方哨戒線の本格編成は1941年12月徴用〜1942年2月。
   // 対米英開戦が早まればその時点で徴用が始まる。
@@ -638,7 +672,10 @@
       }
       sensors.push({ ...def, airType: 'watchtower', airbaseLv: residual ? 1 : 2,
         active, residual, sensorNmOverride: residual ? 36 : 50,
-        detectionChance: residual ? 0.75 : null,
+        // 残留網の航空探知も昼夜で割り引く（夜間に無傷の哨より強くしない。
+        // 最終較正2027-01-01。従来は昼夜とも75%固定だった）
+        detectionChance: residual
+          ? (phase === 'night' ? 0.22 : phase === 'twilight' ? 0.48 : 0.75) : null,
         // 残留網の艦隊探知も昼夜で割り引く（夜間に無傷の哨より強くしない）
         fleetDetectionChance: null, fleetChanceMul: residual ? 0.65 : 1,
         // 残留の不利は探知・補給・発見リスクに置く。通報自体は平文＋中継で
@@ -782,10 +819,11 @@
       if (st.boats <= 0) return;
       // 維持: 軽油・糧食は横須賀（無ければ東京）の在庫から、熟練工はプールから。
       // 糧食には徴用漁船の漁業の代償を含む。払えない区画はそのターン休止扱い。
-      const dieselNeed = Math.ceil(st.boats / 4);
-      const foodNeed = Math.ceil(st.boats / 6);
-      // 維持の熟練工は無線・整備の交代要員分だけ（乗員が毎ターン消えない）
-      const skilledNeed = Math.ceil(st.boats / 12);
+      const upkeep = picketUpkeep(st.boats);
+      const dieselNeed = upkeep.diesel;
+      const foodNeed = upkeep.food;
+      // 維持の熟練工は無線・整備・交代要員分（乗員が毎ターン消えない）
+      const skilledNeed = upkeep.skilled;
       const home = homeCandidates.find((b) => (b.diesel || 0) >= dieselNeed
         && (b.food || 0) >= foodNeed);
       if (home && pool && (pool.skilled || 0) >= skilledNeed) {
@@ -802,45 +840,60 @@
       // 艦隊移動はターン単位のため、前位置→現位置の線分が区画近傍を
       // 通ったかで見る（通過して外へ出た艦隊も損耗判定を受ける）
       const segNear = (f) => {
-        const pts = [[f.lat, f.lon],
-          [Number.isFinite(f.prevLat) ? f.prevLat : f.lat,
-            Number.isFinite(f.prevLon) ? f.prevLon : f.lon]];
-        const inBox = ([la, lo]) => la >= def.latMin - 1 && la <= def.latMax + 1
+        const prevLat = Number.isFinite(f.prevLat) ? f.prevLat : f.lat;
+        const prevLon = Number.isFinite(f.prevLon) ? f.prevLon : f.lon;
+        // 線分×区画の交差で見る（端点・中点だけでは区画の角をかすめる
+        // 通過を取りこぼす。探知側 segmentCrossesBox と同種の是正）
+        const crosses = global.SolomonLogistics?.segmentCrossesBox;
+        if (crosses) return crosses(def, prevLat, prevLon, f.lat, f.lon, 1);
+        const inBox = (la, lo) => la >= def.latMin - 1 && la <= def.latMax + 1
           && lo >= def.lonMin - 1 && lo <= def.lonMax + 1;
-        if (pts.some(inBox)) return true;
-        const mid = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
-        return inBox(mid);
+        return inBox(f.lat, f.lon) || inBox(prevLat, prevLon);
       };
       const threats = (state.fleets || []).filter((f) => f.owner !== 'JP'
         && !allied(f.owner, 'JP') && atWar(state, 'JP', f.owner)
         && !f.dockedBaseId && (f.ships || []).some((sh) => !sh.sunk)
         && !(f.type === 'SS' && f.subDepth !== 'surface') && segNear(f));
-      // 荒天・故障・哨戒機による日常損耗（1943年以降、月1〜2%程度）
-      let lossP = year >= 1944 ? 0.007 : year >= 1943 ? 0.004 : 0;
-      threats.forEach((f) => {
-        const alive = (f.ships || []).filter((sh) => !sh.sunk).length;
-        lossP += f.type === 'SS' ? 0.10 : alive >= 8 ? 0.22 : alive >= 3 ? 0.15 : 0.08;
+      // 前線航空基地（航空機がいる場合）が哨戒機の届く距離（区画中心から
+      // 約700海里）にあれば空からの損耗が増える。緯度経度の箱判定では
+      // 高緯度で距離が歪むため海里換算で見る
+      const cLat = (def.latMin + def.latMax) / 2;
+      const cLon = (def.lonMin + def.lonMax) / 2;
+      const airThreat = (state.bases || []).some((b) => {
+        if (b.owner === 'JP' || allied(b.owner, 'JP')
+          || !atWar(state, 'JP', b.owner)
+          || !['airfield', 'seaplane'].includes(b.airType)
+          || (b.airbaseLv || 0) < 2
+          || !Object.values(b.airUnits || {}).some((c) => (Number(c) || 0) > 0)) {
+          return false;
+        }
+        const dLatNm = (b.lat - cLat) * 60;
+        const dLonNm = (b.lon - cLon) * 60
+          * Math.max(0.2, Math.cos(cLat * Math.PI / 180));
+        return Math.hypot(dLatNm, dLonNm) <= 700;
       });
-      // 前線航空基地（航空機がいる場合）が近いほど空からの損耗が増える
-      const airThreat = (state.bases || []).some((b) => b.owner !== 'JP'
-        && !allied(b.owner, 'JP') && atWar(state, 'JP', b.owner)
-        && ['airfield', 'seaplane'].includes(b.airType) && (b.airbaseLv || 0) >= 2
-        && Object.values(b.airUnits || {}).some((c) => (Number(c) || 0) > 0)
-        && Math.abs(b.lat - (def.latMin + def.latMax) / 2) <= 7
-        && Math.abs(b.lon - (def.lonMin + def.lonMax) / 2) <= 9);
-      if (airThreat) lossP += year >= 1944 ? 0.05 : 0.025;
+      const surfaceFleets = threats.filter((f) => f.type !== 'SS');
+      const perBoatQ = picketPerBoatLossChance(year, {
+        submarines: threats.length - surfaceFleets.length,
+        surfaceFleets: surfaceFleets.length,
+        maxSurfaceShips: surfaceFleets.reduce((a, f) => Math.max(a,
+          (f.ships || []).filter((sh) => !sh.sunk).length), 0),
+        airThreat });
+      // 艇ごとに抽選し、1区画1ターンの喪失は2隻まで（掃討でも全滅しない）
       let lostNow = 0;
-      if (lossP > 0 && rng() < Math.min(0.6, lossP)) lostNow = 1;
-      // 大部隊の掃討では2隻失うこともある（補充が常に先行して穴が
-      // 開かない形を避ける）
-      if (lostNow && lossP > 0.35 && st.boats >= 2 && rng() < lossP - 0.35) lostNow = 2;
+      for (let i = 0; i < st.boats && lostNow < 2; i++) {
+        if (rng() < perBoatQ) lostNow += 1;
+      }
       if (lostNow > 0) {
         st.boats = Math.max(0, st.boats - lostNow);
         st.accountedBoats = Math.max(0, Math.min(st.accountedBoats, st.boats));
         st.losses += lostNow;
         totalBoats -= lostNow;
         if (playerSide === 'JP' || allied('JP', playerSide)) {
-          out.push(`【監視艇】${def.name}で特設監視艇${lostNow}隻が敵の攻撃を受けて失われました（残り${st.boats}隻）。区画の探知に穴があきます。`);
+          // 日常損耗まで「敵の攻撃」と断定しない（原因不明の行方不明として出す）
+          const cause = threats.length || airThreat
+            ? '敵の攻撃を受けて失われました' : '行方不明になりました（荒天・故障・敵哨戒機の可能性があります）';
+          out.push(`【監視艇】${def.name}で特設監視艇${lostNow}隻が${cause}（残り${st.boats}隻）。区画の探知に穴があきます。`);
         }
       }
     });
@@ -2732,10 +2785,15 @@
       picket: (side === 'JP' || allied('JP', side)) ? (() => {
         const view = watchMapViewFor(state, side);
         const sectors = view.sectors;
+        const upkeep = sectors.reduce((a, x) => {
+          const u = picketUpkeep(x.boats);
+          return { diesel: a.diesel + u.diesel, food: a.food + u.food,
+            skilled: a.skilled + u.skilled };
+        }, { diesel: 0, food: 0, skilled: 0 });
         return { enabled: intel.picketState.enabled !== false,
           totalBoats: sectors.reduce((a, x) => a + x.boats, 0),
           totalMax: sectors.reduce((a, x) => a + x.maxBoats, 0),
-          sectors };
+          upkeep, sectors };
       })() : null,
       powReports: [...(intel.powReports[side] || [])].reverse(),
       dfStations: (state.bases || []).filter((b) => b.owner === side && (b.facilities?.df?.lv || 0) > 0)
@@ -2766,6 +2824,7 @@
     MISSION_TYPES, MISSION_KEYS, missionOdds, startMission, cancelMission, missionSummaryFor,
     buildWatchNetwork, startDfStation, watchNetworkLevelOf, watchReportDelayHours, watchAlertGeometry, powOrgFactor,
     WATCH_POST_DEFS, PICKET_SECTOR_DEFS, picketMaxBoats, picketDetectionChance, picketFleetDetectionChance,
+    picketUpkeep, picketPerBoatLossChance,
     watchSensorsFor, watchMapViewFor, setPicketEnabled, processWatchAssetsTurn
   };
 })(window);

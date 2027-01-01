@@ -829,9 +829,9 @@
     const api = global.SolomonLogistics, shipApi = global.SolomonShips, airApi = global.SolomonAircraft;
     const playerSide = battleState.playerSide || 'JP';
     const isOwn = fleet?.owner === playerSide;
-    // 同盟艦は詳細表示のみ可（ダメコン操作部は出さない）。敵艦・中立艦は開けない。
-    const isAlly = !isOwn && Boolean(api?.isAlliedFaction?.(fleet?.owner, playerSide));
-    if (!shipApi || !ship || (!isOwn && !isAlly)) return;
+    // 艦詳細（区画・予備浮力・魚雷残数等）は自軍艦だけ。同盟艦も概況のみで
+    // 開けない（戦略画面の同盟艦隊詳細と同基準。監査2027-01-01）
+    if (!shipApi || !ship || !isOwn) return;
     const st = shipApi.getShipEffectiveStats(ship, battleState.factions?.[fleet.owner] || null);
     $('modal-ship-title').textContent = `${st.name}（${st.className} / ${api.ownerLabel(fleet.owner)}）`;
     const renderPart = (p) => {
@@ -854,7 +854,7 @@
       `<div><b>対空:</b> ${st.aa} / <b>対潜:</b> ${st.asw} / <b>輸送:</b> ${st.cargo}</div><div class="spec-full"><b>搭載機:</b> ${airBd.cap > 0 ? `稼働 ${airBd.readyTotal}/${airBd.loadedTotal}機（上限${airBd.cap}）` : 'なし'}</div></div>` +
       (isOwn
         ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度${(battleState.currentTurn || 1) >= (battleState.maxTurn || 72) ? '（作戦終了後は変更不可）' : ''}:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => { const over = (battleState.currentTurn || 1) >= (battleState.maxTurn || 72); return `<button class="dc-btn" data-dc="${k}"${over ? ' disabled' : ''} style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:${over ? 'not-allowed' : 'pointer'};opacity:${over ? '0.5' : '1'};">${label}</button>`; }).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。</div></div>`
-        : `<div style="margin-top:6px;font-size:10px;color:#8fb7d9;">同盟艦のため、損害管制（ダメコン）は同盟国が運用します。</div>`);
+        : '');
     if (isOwn) document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN)) return; ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
     $('ship-modal').classList.add('open');
   }
@@ -1058,21 +1058,30 @@
     const sideName = (owners, fb) => owners?.length ? owners.map((o) => api.ownerLabel?.(o) || '他国').join('・') : fb;
     const netA = res.sideAOwners?.length ? res.sideANet : res.axisNet, netB = res.sideBOwners?.length ? res.sideBNet : res.alliesNet;
     const fmt = (arr) => arr.length ? arr.join('・') : 'なし';
+    // 最終判定の切り分け（真値漏れ是正第2段階2027-01-01）: 短編の最終
+    // 画面だけ敵側の正確表示を可とし、戦略画面へ帰還する海戦では最終
+    // 画面でも敵側を集約・概数にする（帰還後の作戦へ真値を持ち込まない）。
+    const enemyExactFinal = isFinal && !isStrategicCampaignBattle;
+    const approxShipsText = (n) => !(n > 0) ? 'なし（推定）' : n <= 3 ? '数隻（推定）' : n <= 6 ? '5隻前後（推定）' : '多数（推定）';
+    const approxNetText = (v) => `約${Math.round((v || 0) / 50) * 50}pt（推定）`;
     $('outcome-modal-title').textContent = isFinal ? '【作戦終了】戦果・勝敗判定' : `現時点の戦果・損耗状況（T${battleState.currentTurn}/${battleState.maxTurn}）`;
     $('outcome-modal-body').innerHTML =
       `<div class="cat-entry" style="border-color:#ffd166;background:rgba(32,24,6,0.88);text-align:center;"><div style="font-size:10.5px;color:#ffd599;">${isFinal ? '最終総合評価' : '現況評価（72時間経過で最終判定）'}</div><div style="font-size:15px;font-weight:bold;color:#fff3c4;margin:4px 0;">${isFinal ? res.verdict : '作戦中（最終判定は作戦期間終了後）'}</div>` +
-      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: ${isFinal ? `<b class="owner-jp">${sideName(res.sideAOwners, '枢軸陣営')} ${netA}pt</b> ／ <b class="owner-us">${sideName(res.sideBOwners, '連合陣営')} ${netB}pt</b>` : '作戦中は推定のみ（正確な指数は作戦終了後に判明）'}${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
+      `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: ${isFinal ? (() => { const ps0 = battleState.playerSide || 'JP'; const ownIsA = !res.sideAOwners?.length ? api.getAllianceKey?.(ps0) === 'AXIS' : res.sideAOwners.includes(ps0); const netText = (net, isOwn) => enemyExactFinal || isOwn ? `${net}pt` : approxNetText(net); return `<b class="owner-jp">${sideName(res.sideAOwners, '枢軸陣営')} ${netText(netA, ownIsA)}</b> ／ <b class="owner-us">${sideName(res.sideBOwners, '連合陣営')} ${netText(netB, !ownIsA)}</b>`; })() : '作戦中は推定のみ（正確な指数は作戦終了後に判明）'}${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${api.ownerLabel(res.hendersonOwner)}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
+      (enemyExactFinal ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">短編シナリオの講評として、作戦終了後に限り両軍の正確な損耗内訳を表示します。</div>` : '') +
       (res.hasTheaterBases ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">指数＝拠点点−艦艇・航空機・地上部隊の損失点＋任務点（増援揚陸・滑走路被害）。指数差±55で戦術的勝敗、±140で決定的勝敗。</div>` : '') +
       `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}</div>` +
       [[sideName(res.sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis, res.sideAOwners], [sideName(res.sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies, res.sideBOwners]].map(([lbl, cls, net, st, owners]) => {
         const ps = battleState.playerSide || 'JP';
-        const isOwnSide = !owners?.length ? (api.getAllianceKey?.(ps) === 'AXIS') === (cls === 'owner-jp') : owners.includes(ps) || owners.some((o) => api.isAlliedFaction?.(o, ps));
+        // 正確表示は自軍参加側だけ。同盟のみの側は概況・概数（監査2027-01-01）
+        const isOwnSide = !owners?.length ? (api.getAllianceKey?.(ps) === 'AXIS') === (cls === 'owner-jp') : owners.includes(ps);
         if (!isFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl}</b><span>作戦中は推定のみ</span></div><div class="spec-grid"><div class="spec-full">敵の正確な損耗・稼働隻数は作戦終了後に判明します。</div></div></div>`;
+        if (isFinal && !enemyExactFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳（推定）</b><span>戦果指数 ${approxNetText(net)}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${approxShipsText(st.sunk.length)}</div><div><b>大破・航行困難:</b> ${approxShipsText(st.heavyDamaged.length)}</div><div class="spec-full">戦略画面へ帰還するため、自軍以外の艦名・正確な損耗は表示しません（同盟のみの損害は概況）。詳細は作戦報告の推定集計を参照してください。</div></div></div>`;
         const pt1 = (v) => Math.round((v || 0) * 10) / 10;
         // 作戦中は任務点合計・滑走路被害点を伏せる（敵飛行場の被害率が正確に逆算できる真値漏れ防止）。
         // 増援揚陸点は自軍実績のため表示可。最終判定でのみ全内訳を表示する。
         const breakdown = res.hasTheaterBases
-          ? (isFinal
+          ? (isFinal && (enemyExactFinal || isOwnSide)
             ? `<div class="spec-full"><b>指数内訳:</b> 拠点 ${pt1(st.basePts)}pt − 艦艇損失 ${pt1(st.shipLossPts)}pt（大破は45%評価） − 航空機損失 ${pt1(st.airLossPts)}pt（約${st.airLostCount || 0}機、修理中・損傷機は半分評価） − 地上損失 ${pt1(st.groundLossPts)}pt（約${(st.groundLostMen || 0).toLocaleString()}名） ＋ 任務 ${pt1(st.missionPts)}pt（増援揚陸 ${pt1(st.reinforcementPts)}pt・滑走路被害 ${pt1(st.runwayPts)}pt）</div>`
             : `<div class="spec-full"><b>自軍内訳:</b> 拠点 ${pt1(st.basePts)}pt − 艦艇損失 ${pt1(st.shipLossPts)}pt（大破は45%評価） − 航空機損失 ${pt1(st.airLossPts)}pt（約${st.airLostCount || 0}機、修理中・損傷機は半分評価） − 地上損失 ${pt1(st.groundLossPts)}pt（約${(st.groundLostMen || 0).toLocaleString()}名） ＋ 増援揚陸 ${pt1(st.reinforcementPts)}pt（滑走路被害の任務点は作戦終了後に判明）</div>`)
           : '';
@@ -1090,11 +1099,13 @@
     $('split-modal-title').textContent = `${fleet.short} - 艦隊分離（分遣隊編制）`;
     $('split-modal-body').innerHTML = `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>` +
       alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); const sc = shipApi.SHIP_CLASSES?.[sh.classKey]; const riverine = sc?.riverine ? ` <span style="color:#7dd3fc;font-size:9.5px;">[河川艦艇・沿岸${window.SolomonLogistics.shipCoastalMaxNm(sc)}nm]</span>` : ''; return `<label class="split-check-row"><span><input type="checkbox" class="split-ship-cb" value="${idx}"> <b>${st.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${st.className} / ${st.maxKt}kt)</span>${riverine}</span><span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}" style="font-size:10px;">${st.condition}</span></label>`; }).join('') +
+      ((fleet.troopLoad || []).length ? `<div style="margin:8px 0 4px;color:#b7d2eb;font-size:10.5px;">分遣隊へ移す積載部隊（貨物・機材は隻数比で按分）:</div>` + fleet.troopLoad.map((u) => `<label class="split-check-row"><span><input type="checkbox" class="split-troop-cb" value="${u.id}"> <b>${u.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${u.manpower}名)</span></span></label>`).join('') : '') +
       `<div class="recon-row" style="margin-top:8px;"><button type="button" class="recon-launch-btn" id="exec-fleet-split"${(battleState.currentTurn || 1) >= (battleState.maxTurn || 72) || fleet.withdrawDest ? ' disabled' : ''}>選択した艦艇を分遣隊として分離${fleet.withdrawDest ? '（帰投中不可）' : (battleState.currentTurn || 1) >= (battleState.maxTurn || 72) ? '（作戦終了）' : ''}</button></div>`;
     $('exec-fleet-split').onclick = () => {
       if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN) || fleet.withdrawDest) return;
       const checked = Array.from($('split-modal-body').querySelectorAll('.split-ship-cb:checked')).map((el) => Number(el.value));
-      const res = shipApi.splitFleet(fleet, checked, battleState);
+      const troopIds = Array.from($('split-modal-body').querySelectorAll('.split-troop-cb:checked')).map((el) => el.value);
+      const res = shipApi.splitFleet(fleet, checked, battleState, (fleet.troopLoad || []).length ? { troopIds } : null);
       if (!res.ok) return addLog(`【警告】艦隊分離不可: ${res.reason}`);
       $('split-modal').classList.remove('open');
       addLog(`【艦隊分離】${fleet.short}から「${res.newFleet.name}」（${res.detachedNames.join('・')}）を分派しました。`);

@@ -8,10 +8,23 @@
     jp_sub_i19: [-10.85, 162.85], jp_sub_i26: [-11.45, 163.55], jp_sub_i33: [-9.35, 163.58]
   };
 
+  // 直掩配分率（capBaseRatio／capAlertRatio）の定義（再監査2027-01-01）:
+  // 常時滞空している直掩機の割合ではなく、直掩任務への割当
+  // （滞空＋甲板待機＋交代予備）の割合。分母は用途ごとに違う:
+  // 護衛配分は「稼働戦闘機＋飛行中護衛機」に対する留保割合、
+  // 到達時迎撃はその時点で残る稼働戦闘機×配分率（最大24機）、
+  // 防空常設命令の緊急発進は配分率を除いた残りがプールになる
+  // （配分率を上げるほど護衛と緊急発進は減り、到達時迎撃は増える）。
+  // 1942年8月の史実水準は割当で米約0.44（16/36）・日約0.33（9/27）、
+  // 滞空のみでは米約0.22・日約0.11。FDO・輪型陣が増やすのは機数では
+  // なく迎撃の位置取りと対空火力の集中のため、配分率への加算は
+  // 付けず、質の補正（capMul）側だけに効かせる。
   function getEraDoctrineProfile(aiSide, eraYear = 1942, factionState = null) {
     const isAllies = getLogi().getAllianceKey?.(aiSide) === 'ALLIES';
-    const unlockedTechs = factionState?.unlockedTechs || [];
-    const unlockedDocs = factionState?.unlockedDoctrines || [];
+    const unlockedTechs = Array.isArray(factionState?.unlockedTechs)
+      ? factionState.unlockedTechs : [];
+    const unlockedDocs = Array.isArray(factionState?.unlockedDoctrines)
+      ? factionState.unlockedDoctrines : [];
 
     if (eraYear <= 1938) {
       return isAllies
@@ -24,17 +37,18 @@
         : { eraStage: 'kidobutai_peak', capBaseRatio: 0.35, capAlertRatio: 0.48, cvStandOffMinNm: 150, cvStandOffMaxNm: 245, nightAggression: true, seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.30, preferBigGunSurface: false };
     }
 
-    const hasFdoRing = unlockedDocs.includes('us_doc_fdo_ring') || unlockedDocs.includes('us_doc_taskforce_multi');
-    const hasJpRing = unlockedDocs.includes('jp_doc_ring_aa');
     const hasRadarDoctrine = unlockedDocs.includes('us_doc_radar_gunnery') || unlockedTechs.includes('us_cxam_sg_radar');
 
     return isAllies
-      ? { eraStage: eraYear >= 1944 ? 'late_fast_carrier' : 'solomon_attrition', capBaseRatio: hasFdoRing ? 0.64 : 0.56, capAlertRatio: eraYear >= 1944 ? 0.78 : (hasFdoRing ? 0.74 : 0.66), cvStandOffMinNm: 170, cvStandOffMaxNm: 255, nightAggression: false, nightRadarEngage: hasRadarDoctrine, seekSurfaceDay: true, strictRadioSilence: false, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.36, preferBigGunSurface: false }
-      : { eraStage: eraYear >= 1944 ? 'late_defensive' : 'solomon_night_attrition', capBaseRatio: hasJpRing ? 0.46 : 0.38, capAlertRatio: hasJpRing ? 0.60 : 0.50, cvStandOffMinNm: 155, cvStandOffMaxNm: 245, nightAggression: true, nightRadarEngage: unlockedTechs.includes('jp_radar_mark21'), seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.32, preferBigGunSurface: false };
+      ? { eraStage: eraYear >= 1944 ? 'late_fast_carrier' : 'solomon_attrition', capBaseRatio: 0.56, capAlertRatio: eraYear >= 1944 ? 0.78 : 0.66, cvStandOffMinNm: 170, cvStandOffMaxNm: 255, nightAggression: false, nightRadarEngage: hasRadarDoctrine, seekSurfaceDay: true, strictRadioSilence: false, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.36, preferBigGunSurface: false }
+      : { eraStage: eraYear >= 1944 ? 'late_defensive' : 'solomon_night_attrition', capBaseRatio: 0.38, capAlertRatio: 0.50, cvStandOffMinNm: 155, cvStandOffMaxNm: 245, nightAggression: true, nightRadarEngage: unlockedTechs.includes('jp_radar_mark21'), seekSurfaceDay: false, strictRadioSilence: true, strikeConfidenceMinLv: 1, retreatFuelThreshold: 0.32, preferBigGunSurface: false };
   }
 
-  // runEnemyAI の通信傍受（SIGINT）判定。乱数消費順序は従来通り。
-  function collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn) {
+  // runEnemyAI の通信傍受（SIGINT）判定。探知可否の抽選は従来どおり
+  // 乱数を使うが、方位・距離誤差は決定的誤差（年代・局Lv・
+  // sigintBonus連動）で引き、ゲーム乱数を消費しない
+  // （真値漏れ是正第3段階2027-01-01）。AI判断は推定方位・推定位置のみ。
+  function collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn, eraYear = 1942) {
   const sigintBases = aiBases.filter((b) => (b.facilities?.radar?.lv || 0) >= 1 || (b.facilities?.df?.lv || 0) >= 1);
   const sigintFixes = [];
   const aiSigintProb = Math.min(0.88, 0.55 + (aiFact?.techBonuses?.sigintBonus || 0));
@@ -46,9 +60,27 @@
       .sort((a, b) => a.d - b.d).slice(0, 2)
       .filter((x) => rngRandom() < Math.min(0.8, aiSigintProb + (x.b.facilities?.df?.lv || 0) * 0.07));
     if (hits.length) {
-      const origin = hits[0].b, brg = logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon) + (rngRandom() - 0.5) * (hits.length >= 2 ? 12 : 30);
-      const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg, hits.length >= 2 ? Math.min(340, Math.max(90, hits[0].d + (rngRandom() - 0.5) * 45)) : 240);
-      sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1], crossFixed: hits.length >= 2 });
+      const origin = hits[0].b;
+      const crossFixed = hits.length >= 2;
+      const dfLv = Math.max(...hits.map((x) => x.b.facilities?.df?.lv || 0));
+      const est = logi.sigintBearingEstimate
+        ? logi.sigintBearingEstimate({
+          fleetKey: ef.id || ef.short || 'fleet', observer: aiSide,
+          stationKey: origin.id || origin.short || 'df', turn, eraYear,
+          dfLv, sigintBonus: aiFact?.techBonuses?.sigintBonus || 0,
+          reconDoctrine: aiFact?.reconDoctrine, crossFixed,
+          trueBearingDeg: logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon),
+          trueDistNm: hits[0].d })
+        : { bearingDeg: logi.calcBearingDeg(origin.lat, origin.lon, ef.lat, ef.lon),
+            distNm: crossFixed ? hits[0].d : null };
+      const brg = est.bearingDeg;
+      // 単局は距離不明のため索敵の目安として240nm先を推定海面とする
+      // （真距離は使わない）。交会は推定距離を使う。
+      const estPt = logi.calcDestinationPoint(origin.lat, origin.lon, brg,
+        crossFixed && Number.isFinite(est.distNm) ? est.distNm : 240);
+      sigintFixes.push({ origin, bearingDeg: brg, estLat: estPt[0], estLon: estPt[1],
+        crossFixed, estDistNm: crossFixed ? est.distNm : null,
+        maxBearingErrDeg: est.maxBearingErrDeg ?? null });
       Object.assign(mem, { lastSigintBearing: brg, lastSigintOrigin: { lat: origin.lat, lon: origin.lon }, lastSigintTurn: turn });
     }
   });
@@ -59,11 +91,24 @@
   function buildPerceivedContacts(logi, allEnemyFleets, aiSide, turn) {
     return allEnemyFleets.map((ef) => {
     const intel = ef.intel?.[aiSide];
-    if (!intel || (!intel.visible && !intel.everSpotted)) return null;
-    const lv = intel.detailLevel || 1, rolesStr = intel.estimatedRoles || '', ageTurns = Math.max(0, turn - (intel.lastTurn || turn));
+    if (!intel || typeof intel !== 'object'
+      || (!intel.visible && !intel.everSpotted)) return null;
+    // 改竄・破損セーブの接触データで例外死しない（監査2027-01-01）:
+    // 艦種推定は文字列だけ、座標・時刻・速力は有限値だけを有効とする。
+    // 座標が読めない接触は方位・距離の判断材料にできないため落とす。
+    const lv = Number.isFinite(intel.detailLevel)
+      ? Math.max(1, Math.min(3, intel.detailLevel)) : 1;
+    const rolesStr = typeof intel.estimatedRoles === 'string'
+      ? intel.estimatedRoles : '';
+    const ageTurns = Number.isFinite(intel.lastTurn)
+      ? Math.max(0, turn - intel.lastTurn) : 0;
     let estLat = intel.lastLat, estLon = intel.lastLon;
-    if (!intel.visible && ageTurns > 0 && typeof intel.headingDeg === 'number') {
-      [estLat, estLon] = logi.calcDestinationPoint(intel.lastLat, intel.lastLon, intel.headingDeg, Math.min(180, ageTurns * (intel.estSpeedKt || 18)));
+    if (!Number.isFinite(estLat) || !Number.isFinite(estLon)
+      || Math.abs(estLat) > 90) return null;
+    if (!intel.visible && ageTurns > 0 && Number.isFinite(intel.headingDeg)) {
+      const estSpeedKt = Number.isFinite(intel.estSpeedKt)
+        ? Math.max(0, Math.min(60, intel.estSpeedKt)) : 18;
+      [estLat, estLon] = logi.calcDestinationPoint(intel.lastLat, intel.lastLon, intel.headingDeg, Math.min(180, ageTurns * estSpeedKt));
     }
     const perceivesCv = lv >= 2 && rolesStr.includes('空母');
     const perceivesBb = lv >= 2 && rolesStr.includes('戦艦');
@@ -71,9 +116,12 @@
     const perceivesCa = lv >= 2 && ['重巡', '軽巡', '巡洋艦', '特設巡', '水母'].some((s) => rolesStr.includes(s));
     const perceivesTp = lv >= 2 && ['輸送', '油槽船', '補助', '工作艦', '給糧艦', '特殊船', '特水母', '潜母'].some((s) => rolesStr.includes(s));
     // 精度1は規模帯の代表値だけ（艦種は読まない）
-    const estCount = intel.estimatedCount > 0 ? intel.estimatedCount : 3;
+    const estCount = Number.isFinite(intel.estimatedCount)
+      && intel.estimatedCount > 0
+      ? Math.min(200, intel.estimatedCount) : 3;
     return {
-      fleetRef: ef, visible: Boolean(intel.visible), ageTurns, lv, estLat, estLon, headingDeg: intel.headingDeg,
+      fleetRef: ef, visible: Boolean(intel.visible), ageTurns, lv, estLat, estLon,
+      headingDeg: Number.isFinite(intel.headingDeg) ? intel.headingDeg : null,
       perceivesCv, perceivesBb, perceivesCa, perceivesTp,
       // 潜水艦と分かるのは艦種概算が取れるlv2以上だけ（lv1の艦影・聴音反応で
       // 真値の艦隊種別を読まない。2026-12-26）
@@ -308,33 +356,106 @@
     // 自軍ログへ入る。監査2026-12-29）
     const viewerSide = options?.viewerSide || options?.delegatedPlayerSide
       || playerSide;
-    const turn = options?.turnOverride || battleState.currentTurn || 1;
-    const eraYear = battleState.eraYear || 1942;
-    const eraMonth = battleState.eraMonth || 8;
+    // 改竄・破損セーブの年・月・時刻で交戦判定やドクトリンが
+    // 全て不成立にならないよう、読込側（createBattleState）と
+    // 同じ範囲へ丸める（監査2027-01-01）。戦略経路のhourTurnは
+    // 大きい値が正しいため時刻の上限は付けない。
+    const clampInt = (v, lo, hi, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n)
+        ? Math.max(lo, Math.min(hi, Math.round(n))) : fallback;
+    };
+    const rawTurn = Number(options?.turnOverride ?? battleState.currentTurn);
+    const turn = Number.isFinite(rawTurn) && rawTurn > 0
+      ? Math.floor(rawTurn) : 1;
+    const eraYear = clampInt(battleState.eraYear, 1935, 1949, 1942);
+    const eraMonth = clampInt(battleState.eraMonth, 1, 12, 8);
+    const asArray = (v) => (Array.isArray(v) ? v : []);
+    // 拠点・艦隊・飛行隊リスト自体の型改竄でも例外死しない。
+    // 正常な状態では配列を差し替えない。
+    ['bases', 'fleets', 'airFlights'].forEach((k) => {
+      if (!Array.isArray(battleState[k])
+        || battleState[k].some((x) => !x || typeof x !== 'object')) {
+        battleState[k] = asArray(battleState[k])
+          .filter((x) => x && typeof x === 'object');
+      }
+    });
     const phase = info?.phase || logi.getTurnInfo?.(turn, battleState.maxTurn)?.phase || 'day';
     const isDayOrTwilight = phase !== 'night';
     // 研究進行は戦略ターン本体のみ（航空時間刻みでの二重進行を廃止）
 
     const allFactions = logi.ALL_FACTIONS || global.SolomonConstants.ALL_FACTIONS;
-    const defaultExitZones = logi.DEFAULT_WITHDRAWAL_ZONES || [];
+    // 既定の離脱海域はソロモン短シナリオ用。戦略海戦で海域定義が
+    // 欠けてもソロモンの固定座標を代用しない（監査2027-01-01）。
+    const defaultExitZones = (!battleState.encounter
+      && ['short_1942_08_24', 'solomon_1942_08']
+        .includes(battleState.scenarioId || 'solomon_1942_08'))
+      ? (logi.DEFAULT_WITHDRAWAL_ZONES || []) : [];
     const getBaseAvailAvgas = (b) => (typeof b?.avgas === 'number' ? b.avgas : (b?.fuel || 0));
 
     allFactions.filter((s) => airOnly
       ? (s !== playerSide && (logi.isAlliedFaction?.(s, playerSide)
         || allFactions.some((o) => o !== s && logi.areFactionsAtWar?.(s, o, eraYear, eraMonth))))
       : logi.isEnemyFaction?.(s, playerSide)).forEach((aiSide) => { // AI対AI戦争も発進判断する（真値漏れ4〜6）
-      const aiBases = (battleState.bases || []).filter((b) => b.owner === aiSide);
-      const aiFleets = (battleState.fleets || []).filter((f) => f.owner === aiSide && (f.ships || []).some((sh) => !sh.sunk));
+      const aiBases = asArray(battleState.bases)
+        .filter((b) => b && b.owner === aiSide);
+      const aiFleets = asArray(battleState.fleets)
+        .filter((f) => f && f.owner === aiSide
+          && asArray(f.ships).some((sh) => sh && !sh.sunk));
       if (!aiBases.length && !aiFleets.length) return;
 
       const aiFact = battleState.factions?.[aiSide] || null;
       const isAllies = logi.getAllianceKey?.(aiSide) === 'ALLIES';
       if (aiFact) treeApi?.ensureFactionProgression?.(aiFact, aiSide, eraYear);
-      if (!battleState.aiMemory) battleState.aiMemory = {};
-      if (!battleState.aiMemory[aiSide]) {
+      if (!battleState.aiMemory || typeof battleState.aiMemory !== 'object'
+        || Array.isArray(battleState.aiMemory)) battleState.aiMemory = {};
+      if (!battleState.aiMemory[aiSide]
+        || typeof battleState.aiMemory[aiSide] !== 'object'
+        || Array.isArray(battleState.aiMemory[aiSide])) {
         battleState.aiMemory[aiSide] = { lastSigintBearing: null, lastSigintOrigin: null, lastSigintTurn: -99, strikeCooldownUntil: 0, alertLevel: 0 };
       }
       const mem = battleState.aiMemory[aiSide];
+      // 改竄・破損セーブの警戒水準で警戒が永久化／二度と立たない
+      // 状態にしない（再監査2027-01-01）。
+      if (!Number.isFinite(mem.alertLevel)) mem.alertLevel = 0;
+      mem.alertLevel = Math.max(0, Math.min(3, mem.alertLevel));
+      // 来襲方向からの発進元海面推定（2027-01-01）も型改竄で
+      // 索敵方位がNaNにならないよう正規化する。
+      if (!mem.raidOriginEst || typeof mem.raidOriginEst !== 'object'
+        || Array.isArray(mem.raidOriginEst)
+        || !Number.isFinite(mem.raidOriginEst.lat)
+        || Math.abs(mem.raidOriginEst.lat) > 90
+        || !Number.isFinite(mem.raidOriginEst.lon)
+        || !Number.isFinite(mem.raidOriginEst.turn)) {
+        mem.raidOriginEst = null;
+      } else {
+        mem.raidOriginEst.lon = (((mem.raidOriginEst.lon + 540) % 360) - 180);
+        mem.raidOriginEst.estCount = Math.max(0, Math.min(600,
+          Number(mem.raidOriginEst.estCount) || 0));
+      }
+      // 発進クールダウン・SIGINT記憶も型改竄・欠落で攻撃発進が
+      // 永久に止まらないよう正規化する（監査2027-01-01:
+      // strikeCooldownUntil欠落で turn>=undefined が常に偽だった）。
+      // クールダウンは発進時に turn+2 までしか立たないため、
+      // それを超える未来値は改竄として上限へ寄せる。
+      mem.strikeCooldownUntil = Number.isFinite(mem.strikeCooldownUntil)
+        ? Math.max(0, Math.min(turn + 2, mem.strikeCooldownUntil)) : 0;
+      if (!Number.isFinite(mem.lastSigintTurn)
+        || mem.lastSigintTurn > turn) mem.lastSigintTurn = -99;
+      if (!Number.isFinite(mem.lastSigintBearing)) {
+        mem.lastSigintBearing = null;
+      }
+      if (!mem.lastSigintOrigin
+        || typeof mem.lastSigintOrigin !== 'object'
+        || Array.isArray(mem.lastSigintOrigin)
+        || !Number.isFinite(mem.lastSigintOrigin.lat)
+        || Math.abs(mem.lastSigintOrigin.lat) > 90
+        || !Number.isFinite(mem.lastSigintOrigin.lon)) {
+        mem.lastSigintOrigin = null;
+      } else {
+        mem.lastSigintOrigin.lon = (((mem.lastSigintOrigin.lon + 540)
+          % 360) - 180);
+      }
       const doctrine = getEraDoctrineProfile(aiSide, eraYear, aiFact);
       // AI人間らしさ第1段階: 国家個性（戦略AI側が正本。戦術単独ページでは
       // 中立フォールバック）。委任側（自軍）は偏差半分、同盟国は0.6倍に抑える。
@@ -356,20 +477,93 @@
       // 拠点intelは戦略ターン単位。戦略経路のturnは時間刻み（hourTurn）のため
       // currentTurnを使う（鮮度が5時間で切れる単位不整合の修正。監査2026-12-26）
       const strategicTurn = global.SolomonConstants.strategicTurnFromHourBase(battleState.timeBaseHour, battleState.currentTurn || turn);
-      const enemyAirBases = (battleState.bases || [])
-        .filter((b) => logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth) && logi.isBaseKnownTo?.(b, aiSide))
+      // 使用権（accessOwner）が自軍・同盟にある拠点は、所有者が
+      // 交戦国でも自軍が使える飛行場であり、敵飛行場として
+      // 索敵方位・危険圏・攻撃目標に入れない（監査2027-01-01。
+      // 例: 仏印進駐後の仏領拠点）。所有者が自軍・同盟・中立に
+      // 変わった拠点は交戦判定で外れる。
+      const knownEnemyAirBases = asArray(battleState.bases)
+        .filter((b) => b && Number.isFinite(b.lat) && Number.isFinite(b.lon)
+          && Math.abs(b.lat) <= 90
+          && !(b.accessOwner && (b.accessOwner === aiSide
+            || logi.isAlliedFaction?.(b.accessOwner, aiSide)))
+          && logi.areFactionsAtWar?.(b.owner, aiSide, eraYear, eraMonth)
+          && logi.isBaseKnownTo?.(b, aiSide))
         .map((b) => ({ base: b, est: logi.estimateBaseForObserver?.(b, aiSide, strategicTurn) || null }))
-        .filter(({ est }) => est && est.airbaseLv > 0
-          && (est.runwayDamageEst == null || est.runwayDamageEst < 85));
-      const allEnemyFleets = (battleState.fleets || []).filter((f) => logi.areFactionsAtWar?.(f.owner, aiSide, eraYear, eraMonth) && (f.ships || []).some((sh) => !sh.sunk));
-      const activeAiFlights = (battleState.airFlights || []).filter((fl) => fl.owner === aiSide);
-      const keyBase = aiBases.find((b) => b.id === (isAllies ? 'guadalcanal' : 'buin_shortland')) || aiBases[0] || null;
+        .filter(({ est }) => est && Number.isFinite(est.airbaseLv)
+          && est.airbaseLv > 0);
+      // 攻撃目標・推定航空圏は滑走路被害推定85以上を外す従来どおり。
+      // 索敵の既定方位と警戒哨戒の脅威方向は、被害が大きい飛行場でも
+      // 敵方向の手がかりとして knownEnemyAirBases を使う（全候補が
+      // 被害で外れると陣営別の固定方位へ戻り後方索敵が再発するため）。
+      const enemyAirBases = knownEnemyAirBases
+        .filter(({ est }) => est.runwayDamageEst == null
+          || est.runwayDamageEst < 85);
+      const allEnemyFleets = asArray(battleState.fleets)
+        .filter((f) => f
+          && logi.areFactionsAtWar?.(f.owner, aiSide, eraYear, eraMonth)
+          && asArray(f.ships).some((sh) => sh && !sh.sunk));
+      const activeAiFlights = asArray(battleState.airFlights)
+        .filter((fl) => fl && fl.owner === aiSide);
+      // ソロモン短シナリオ用の待機位置は、ソロモン圏外の戦略海戦では
+      // 使わない（圏外の艦隊がソロモンへ向かう欠陥防止）。中心座標が
+      // 無い場合はソロモン短シナリオのときだけ圏内とみなす（中心が
+      // 欠けた戦略海戦をソロモン扱いすると固定座標へ向かう）。
+      // 圏の範囲はソロモン諸島周辺に絞る（トラック・ラバウル・
+      // エファテの海戦まで含めると待機位置が数百nm先になる）。
+      const tacCenter = battleState.tacticalCenter;
+      const isSolomonShort = !battleState.encounter
+        && ['short_1942_08_24', 'solomon_1942_08']
+          .includes(battleState.scenarioId || 'solomon_1942_08');
+      const inSolomonTheater = isSolomonShort
+        || (Number.isFinite(tacCenter?.lat) && Number.isFinite(tacCenter?.lon)
+          && tacCenter.lat >= -14.5 && tacCenter.lat <= -3.5
+          && tacCenter.lon >= 153.5 && tacCenter.lon <= 167.5);
 
       const perceivedContacts = buildPerceivedContacts(logi, allEnemyFleets, aiSide, turn);
+      // 来襲方向からの発進元推定が既知の敵飛行場から離れた海面を指し、
+      // 編隊規模も大きい場合は、敵空母がその海面にいる推定接触として
+      // 扱う（2027-01-01）。攻撃隊の存在そのものが敵空母の存在を
+      // 伝える情報経路であり、警戒・直掩・推定航空圏・索敵に効く。
+      // 可視接触ではないため直接の攻撃目標にはならない。既に知覚した
+      // 敵空母接触の近傍なら重ねない。
+      const raidEstAge = mem.raidOriginEst
+        ? turn - mem.raidOriginEst.turn : Infinity;
+      if (mem.raidOriginEst && raidEstAge >= 0 && raidEstAge <= 6
+        && (mem.raidOriginEst.estCount || 0) >= 15
+        && knownEnemyAirBases.every(({ base: eb }) =>
+          logi.calcNauticalMiles(mem.raidOriginEst.lat,
+            mem.raidOriginEst.lon, eb.lat, eb.lon) > 100)
+        && !perceivedContacts.some((c) => c.perceivesCv
+          && logi.calcNauticalMiles(mem.raidOriginEst.lat,
+            mem.raidOriginEst.lon, c.estLat, c.estLon) <= 120)) {
+        perceivedContacts.push({
+          fleetRef: { id: 'raid-origin-est' }, visible: false,
+          ageTurns: raidEstAge, lv: 1,
+          estLat: mem.raidOriginEst.lat, estLon: mem.raidOriginEst.lon,
+          headingDeg: null, perceivesCv: true, perceivesBb: false,
+          perceivesCa: false, perceivesTp: false, perceivesSub: false,
+          hasHeavyArmor: false, estCount: 6, threatScore: 172,
+          raidOriginEstimate: true
+        });
+      }
 
       const visibleContacts = perceivedContacts.filter((c) => c.visible);
       const recentGhostContacts = perceivedContacts.filter((c) => !c.visible && c.ageTurns <= 5);
       const enemyCvPerceived = perceivedContacts.some((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4));
+      // 敵空母脅威を最後に知覚した時刻（2027-01-01）: 正規空母の
+      // 飛行場制圧は、敵空母を24時間知覚していない場合に限る材料。
+      // 初期値は初回観測時刻とし、開始直後に「脅威なし」とみなさない。
+      if (!Number.isFinite(mem.lastEnemyCvThreatTurn)
+        || mem.lastEnemyCvThreatTurn > turn) {
+        mem.lastEnemyCvThreatTurn = turn;
+      }
+      // 脅威時刻は「知覚している間」更新する。知覚の定義は可視接触と
+      // 4時間以内のゴースト接触（来襲推定ゴースト含む）であり、
+      // 24時間の起点は最後に知覚した時刻になる（監査2027-01-01で
+      // 探知時刻起点も試したが、正規空母の制圧が早まって増え、
+      // 知覚定義ともずれるため採用しない）。
+      if (enemyCvPerceived) mem.lastEnemyCvThreatTurn = turn;
       const enemySubPerceived = perceivedContacts.some((c) => c.perceivesSub && (c.visible || c.ageTurns <= 3));
 
       // 推定航空圏と時刻（輸送・水上任務で共有。AI戦力発揮第2段階
@@ -408,7 +602,7 @@
         };
       });
       perceivedContacts
-        .filter((c) => c.perceivesCv && (c.visible || c.ageTurns <= 4))
+        .filter((c) => c.perceivesCv && !c.raidOriginEstimate && (c.visible || c.ageTurns <= 4))
         // 空母の標準攻撃半径（艦爆・艦攻級）まで見る。320nm固定では
         // 長距離編隊どころか標準編隊の圏内でも安全扱いだった（監査2026-12-29）
         .forEach((c) => dangerZones.push({ lat: c.estLat, lon: c.estLon, baseId: null,
@@ -573,7 +767,7 @@
           personality, viewerSide, strategicTurn, logs });
       }
 
-      const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn);
+      const sigintFixes = collectSigintFixes(logi, aiBases, allEnemyFleets, aiSide, aiFact, mem, turn, eraYear);
 
       const watchtowerAlerts = (logi.checkWatchtowerDetections?.(battleState.airFlights, battleState.bases, phase, eraYear, turn, `ai:${aiSide}`) || []).filter((rep) => rep.reporterOwner === aiSide || logi.isAlliedFaction?.(rep.reporterOwner, aiSide));
       // 警戒は任務種別・真の目標を読まず、接近する大編隊の推定だけで決める
@@ -581,16 +775,78 @@
       // 分離する（2026-12-28。1935年目視網は狭く、電探・CIC後は広い）
       const warnOpts = (unit) => ({ eraYear, phase, factionState: aiFact,
         patrolAir: logi.hasPatrolAirNear?.(battleState.airFlights, aiSide, unit) });
-      const detectedIncomingAir = (battleState.airFlights || []).some((fl) =>
-        logi.areFactionsAtWar?.(fl.owner, aiSide, eraYear, eraMonth)
-        && (aiBases.some((b) => (b.airbaseLv || 0) > 0 && (b.airType === 'airfield' || b.airType === 'seaplane')
-            && logi.perceivedAirThreat?.(fl, aiSide, b, { phase, eraYear,
-              reconDoctrine: aiFact?.reconDoctrine,
-              sensorNm: logi.airWarningRangeNm?.('base', b, warnOpts(b)) || 60 })?.likelyStrike)
-          || aiFleets.some((f) => logi.perceivedAirThreat?.(fl, aiSide, f,
-            { phase, eraYear, reconDoctrine: aiFact?.reconDoctrine,
-              sensorNm: logi.airWarningRangeNm?.('fleet', f, warnOpts(f)) || 45 })?.likelyStrike))
-      );
+      // 攻撃隊の存在が敵へ伝わる情報経路（2027-01-01）: 警戒圏で
+      // 探知した接近編隊については、観測した位置と進路（前位置→現位置）
+      // だけから発進元海面を推定し、索敵方位の材料として記憶する。
+      // 真の発進元・真の目標・任務種別は読まない。方位と距離には
+      // 推定誤差を入れるため、ミスは推定の誤りとして起こる。
+      // 直接の攻撃目標にはせず、索敵を寄せる材料に限る。
+      const raidDetections = new Map();
+      // センサーは自軍・同盟の基地・艦隊（監視哨通報と同範囲。
+      // 監査2027-01-01: 自軍だけでは同盟の警戒圏探知が伝わらなかった）。
+      // 編隊ごとに作り直さず一度だけ作る。
+      const raidSensors = [
+        ...asArray(battleState.bases)
+          .filter((b) => b && (b.owner === aiSide
+            || logi.isAlliedFaction?.(b.owner, aiSide))
+            && (b.airbaseLv || 0) > 0
+            && (b.airType === 'airfield' || b.airType === 'seaplane'))
+          .map((b) => ({ unit: b, sensorNm: logi.airWarningRangeNm?.('base', b, warnOpts(b)) || 60 })),
+        ...asArray(battleState.fleets)
+          .filter((f) => f && (f.owner === aiSide
+            || logi.isAlliedFaction?.(f.owner, aiSide))
+            && asArray(f.ships).some((sh) => sh && !sh.sunk))
+          .map((f) => ({ unit: f,
+            sensorNm: logi.airWarningRangeNm?.('fleet', f, warnOpts(f)) || 45 }))
+      ];
+      (battleState.airFlights || []).forEach((fl) => {
+        if (!logi.areFactionsAtWar?.(fl.owner, aiSide, eraYear, eraMonth)) return;
+        const sensors = raidSensors;
+        sensors.forEach(({ unit, sensorNm }) => {
+          const threat = logi.perceivedAirThreat?.(fl, aiSide, unit,
+            { phase, eraYear, reconDoctrine: aiFact?.reconDoctrine, sensorNm });
+          if (!threat?.likelyStrike) return;
+          const key = fl.id || `${fl.owner}:${Math.round(fl.lat * 10)}:${Math.round(fl.lon * 10)}`;
+          const prev = raidDetections.get(key);
+          if (!prev || (threat.estCount || 0) > prev.estCount) {
+            raidDetections.set(key, { fl, estCount: threat.estCount || 0 });
+          }
+        });
+      });
+      const detectedIncomingAir = raidDetections.size > 0;
+      if (detectedIncomingAir) {
+        const biggest = [...raidDetections.values()]
+          .sort((a, b) => b.estCount - a.estCount)[0];
+        const fl = biggest.fl;
+        const prevLat = Number.isFinite(fl.prevLat) ? fl.prevLat : fl.lat;
+        const prevLon = Number.isFinite(fl.prevLon) ? fl.prevLon : fl.lon;
+        if (Number.isFinite(fl.lat) && Number.isFinite(fl.lon)
+          && logi.calcNauticalMiles(prevLat, prevLon, fl.lat, fl.lon) > 1) {
+          const heading = logi.calcBearingDeg(prevLat, prevLon, fl.lat, fl.lon);
+          const noise = (kind) => logi.intelEstimateNoise
+            ? logi.intelEstimateNoise(fl.id || 'flight', aiSide, 0, kind) : 0;
+          // 来襲方向の逆へ、空母・基地の標準攻撃半径の帯（160〜300nm）
+          // だけ戻した海面を発進元と推定する。探知が早いほど行き過ぎ、
+          // 遅いほど手前になる誤差は推定として残す。
+          const originBearing = heading + 180 + noise('raidOriginBearing') * 18;
+          const originDist = 230 + noise('raidOriginDist') * 70;
+          const [estLat, estLon] = logi.calcDestinationPoint(
+            fl.lat, fl.lon, originBearing, originDist);
+          // 空母ゴースト化する大編隊（推定15機以上）の鮮度の残る
+          // 推定を、後の小さい編隊（15機未満）の探知で上書きして
+          // ゴーストを消さない（監査2027-01-01）。大編隊同士・
+          // 失効後の探知では従来どおり更新する（追跡中の大編隊の
+          // 推定規模が損耗で下がっても鮮度は更新される）。
+          const existingAge = mem.raidOriginEst
+            ? turn - mem.raidOriginEst.turn : Infinity;
+          if (!(existingAge >= 0 && existingAge <= 6
+            && (mem.raidOriginEst.estCount || 0) >= 15
+            && biggest.estCount < 15)) {
+            mem.raidOriginEst = { lat: estLat, lon: estLon, turn,
+              estCount: biggest.estCount };
+          }
+        }
+      }
       // 監視哨警報は質で段階化する（幾何学化2026-12-28）: 余裕十分・
       // 迎撃可能=3、直掩のみ=2、警報不成立=1。自軍警戒圏の探知は従来どおり3。
       // 質×推定規模で段階化（索敵1機で警戒最大・不成立で警戒1にしない。
@@ -606,12 +862,32 @@
         Math.max(0, (mem.alertLevel || 0) - 1));
 
       const trySetRouteTo = (fleet, lat, lon) => {
+        // 異常座標（文字列・NaN・null）で例外死せず、経路を引けない
+        // ものとして扱う（監査2027-01-01）。
+        if (!Number.isFinite(fleet?.lat) || !Number.isFinite(fleet?.lon)
+          || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
         const center = battleState.tacticalCenter;
-        const bounds = center
+        const hasCenter = Number.isFinite(center?.lat)
+          && Number.isFinite(center?.lon);
+        // 中心が無い圏外の海戦ではソロモンの範囲へ丸めない
+        // （現位置待機のつもりがソロモン端への進路になる）。
+        // 中心が無い場合は艦隊現在位置の周囲を範囲とする。
+        const bounds = hasCenter
           ? { latMin: center.lat - 11, latMax: center.lat + 11, lonMin: center.lon - 13, lonMax: center.lon + 13 }
-          : { latMin: -16.65, latMax: -2.80, lonMin: 149.0, lonMax: 168.5 };
-        const cLat = Math.max(bounds.latMin, Math.min(bounds.latMax, Number(lat.toFixed(3))));
-        const cLon = Math.max(bounds.lonMin, Math.min(bounds.lonMax, Number(lon.toFixed(3))));
+          : inSolomonTheater
+            ? { latMin: -16.65, latMax: -2.80, lonMin: 149.0, lonMax: 168.5 }
+            : { latMin: fleet.lat - 11, latMax: fleet.lat + 11, lonMin: fleet.lon - 13, lonMax: fleet.lon + 13 };
+        const cLat = Math.max(-85, Math.min(85,
+          Math.max(bounds.latMin, Math.min(bounds.latMax,
+            Number(lat.toFixed(3))))));
+        // 経度は範囲中心基準で折り返してから丸め、結果を
+        // [-180, 180) へ正規化する（日付変更線付近の海戦対策）。
+        const lonCenter = (bounds.lonMin + bounds.lonMax) / 2;
+        const relLon = lonCenter
+          + ((((lon - lonCenter) + 540) % 360) - 180);
+        const clampedLon = Math.max(bounds.lonMin,
+          Math.min(bounds.lonMax, Number(relLon.toFixed(3))));
+        const cLon = Number(((((clampedLon + 540) % 360) - 180)).toFixed(3));
         if (logi.calcNauticalMiles(fleet.lat, fleet.lon, cLat, cLon) < 8) { fleet.waypoints = []; fleet.collisionIsland = null; return true; }
         if (mapApi?.buildAvoidanceWaypoints) {
           const res = mapApi.buildAvoidanceWaypoints([fleet.lat, fleet.lon], [cLat, cLon], battleState.bases);
@@ -839,20 +1115,94 @@
         return null;
       };
 
+      // 索敵の既定方位は、既知の敵飛行場のうち最寄りの方向へ向ける
+      // （2027-01-01）。従来は自軍の要衝（日本はブイン、連合は
+      // ガダルカナル）への方位を使っており、要衝より敵側へ進出した
+      // 艦隊が後方を索敵していた。判断材料は既知拠点の位置だけ。
+      const defaultSearchBearing = (unit) => {
+        const fallback = isAllies ? 315 : 135;
+        if (!Number.isFinite(unit?.lat) || !Number.isFinite(unit?.lon)) {
+          return fallback;
+        }
+        let best = null;
+        let bestClose = null;
+        knownEnemyAirBases.forEach(({ base: eb }) => {
+          const d = logi.calcNauticalMiles(unit.lat, unit.lon, eb.lat, eb.lon);
+          if (!Number.isFinite(d)) return;
+          if (d > 25 && d <= 700 && (!best || d < best.d)) best = { eb, d };
+          // 25nm以内（境界ちょうど含む）の敵飛行場しか無い場合は、
+          // 陣営別の固定方位へ戻さずその方向を敵方向として使う。
+          // 1nm未満は方位が定まらないため除く。
+          if (d > 1 && d <= 25 && (!bestClose || d < bestClose.d)) {
+            bestClose = { eb, d };
+          }
+        });
+        const pick = best || bestClose;
+        return pick
+          ? logi.calcBearingDeg(unit.lat, unit.lon, pick.eb.lat, pick.eb.lon)
+          : fallback;
+      };
       const chooseSearchBearing = (oLat, oLon, defBrg) => {
-        if (recentGhostContacts.length) return logi.calcBearingDeg(oLat, oLon, recentGhostContacts[0].estLat, recentGhostContacts[0].estLon);
-        if (sigintFixes.length) return logi.calcBearingDeg(oLat, oLon, sigintFixes[0].estLat, sigintFixes[0].estLon);
-        if (mem.lastSigintOrigin && (turn - mem.lastSigintTurn) <= 4 && typeof mem.lastSigintBearing === 'number') {
+        const fallback = Number.isFinite(defBrg) ? defBrg
+          : (isAllies ? 315 : 135);
+        if (!Number.isFinite(oLat) || !Number.isFinite(oLon)) return fallback;
+        // ゴースト接触はSIGINT・既定方位より優先する。複数ある場合の
+        // 選択順は従来どおり（新しい接触優先へ変えると、索敵発進元の
+        // 多い側が同じ接触へ集中してソロモン20ラン中央値が
+        // -223.3ptから-298.8ptへ悪化したため採用しない。
+        // 監査2027-01-01の実測）。座標が読めない接触だけ除く。
+        const ghost = recentGhostContacts
+          .filter((c) => Number.isFinite(c.estLat)
+            && Number.isFinite(c.estLon))
+          .map((c) => ({ c }))[0];
+        if (ghost) {
+          return logi.calcBearingDeg(oLat, oLon, ghost.c.estLat, ghost.c.estLon);
+        }
+        // 来襲方向からの発進元海面推定（2027-01-01）: 攻撃隊を探知
+        // したら、その発進元がいる海面へ索敵を寄せる。6時間で失効し、
+        // 直接の攻撃目標にはしない（推定誤差込みのため）。
+        const raidAge = mem.raidOriginEst ? turn - mem.raidOriginEst.turn : Infinity;
+        if (mem.raidOriginEst && raidAge >= 0 && raidAge <= 6) {
+          return logi.calcBearingDeg(oLat, oLon,
+            mem.raidOriginEst.lat, mem.raidOriginEst.lon);
+        }
+        // SIGINTは交会方位（2局以上）を優先し、次に推定位置の近さで選ぶ。
+        const sigint = sigintFixes
+          .filter((s) => Number.isFinite(s.estLat)
+            && Number.isFinite(s.estLon))
+          .map((s) => ({ s, d: logi.calcNauticalMiles(oLat, oLon, s.estLat, s.estLon) }))
+          .sort((a, b) => ((b.s.crossFixed ? 1 : 0)
+            - (a.s.crossFixed ? 1 : 0)) || (a.d - b.d))[0];
+        if (sigint) {
+          return logi.calcBearingDeg(oLat, oLon, sigint.s.estLat, sigint.s.estLon);
+        }
+        const sigintAge = turn - mem.lastSigintTurn;
+        if (Number.isFinite(mem.lastSigintOrigin?.lat)
+          && Number.isFinite(mem.lastSigintOrigin?.lon)
+          && Number.isFinite(mem.lastSigintBearing)
+          && sigintAge >= 0 && sigintAge <= 4) {
           const proj = logi.calcDestinationPoint(mem.lastSigintOrigin.lat, mem.lastSigintOrigin.lon, mem.lastSigintBearing, 220);
           return logi.calcBearingDeg(oLat, oLon, proj[0], proj[1]);
         }
-        return (defBrg + (((turn * 29 + Math.round(Math.abs(oLat * 10))) % 50) - 25) + 360) % 360;
+        return (fallback + (((turn * 29 + Math.round(Math.abs(oLat * 10))) % 50) - 25) + 360) % 360;
       };
 
       // 発進間隔の時刻刻印は改竄・破損値で永久に止まらないよう検証する
-      // （文字列・NaN・未来値。監査2026-12-29）
+      // （文字列・NaN・未来値。監査2026-12-29）。ただし未来値・型改竄を
+      // 「間隔経過済み」として制限解禁には使わない（監査2027-01-01:
+      // 制圧48時間刻印の未来値・文字列で解禁されていた）。正規の刻印は
+      // 過去の数値か未設定だけのため、異常値は現在時刻へ寄せて
+      // 間隔を現在から数え直す（永久停止にもならない）。
       const hoursSinceStamp = (raw) => (Number.isFinite(raw) && raw <= turn
         ? turn - raw : Infinity);
+      [...aiBases, ...aiFleets].forEach((unit) => {
+        ['aiLastReconTurn', 'aiLastBaseStrikeTurn', 'aiLastStrikeTurn',
+          'aiLastLongBaseStrikeTurn', 'aiLastCarrierBaseStrikeTurn',
+          'aiLastDetachTurn'].forEach((k) => {
+          if (unit[k] == null) return;
+          if (!Number.isFinite(unit[k]) || unit[k] > turn) unit[k] = turn;
+        });
+      });
 
       aiBases.forEach((b) => {
         if (!isDayOrTwilight) return;
@@ -942,7 +1292,7 @@
 
         const reconCap = airApi.getReconCapability('base', b, 3, battleState.factions);
         if (reconCap.useDedicated && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'base' && fl.originId === b.id && fl.mission === 'recon') && hoursSinceStamp(b.aiLastReconTurn) >= 4 && availAvgas >= 40) {
-          const bearing = chooseSearchBearing(b.lat, b.lon, keyBase && logi.calcNauticalMiles(b.lat, b.lon, keyBase.lat, keyBase.lon) > 25 ? logi.calcBearingDeg(b.lat, b.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
+          const bearing = chooseSearchBearing(b.lat, b.lon, defaultSearchBearing(b));
           const lines = Math.min(reconCap.maxLines, b.airType === 'seaplane' ? 3 : 2);
           const recRes = airApi.launchReconSector('base', b, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, Math.max(200, Math.round(reconCap.maxRangeNm * 0.74))), spreadDeg: lines > 1 ? 65 : 0, lineCount: lines, twoStage: Boolean(reconCap.twoStageSearch) }, phase, battleState.factions);
           if (recRes.ok && recRes.flights?.length) {
@@ -1163,7 +1513,11 @@
         });
       }
 
-      const aiExitZones = (battleState.withdrawalZones || defaultExitZones).filter((z) => z.owner === aiSide || logi.isAlliedFaction?.(z.owner, aiSide));
+      const aiExitZones = (Array.isArray(battleState.withdrawalZones)
+        ? battleState.withdrawalZones : defaultExitZones)
+        .filter((z) => z && Number.isFinite(z.lat) && Number.isFinite(z.lon)
+          && (z.owner === aiSide
+            || logi.isAlliedFaction?.(z.owner, aiSide)));
       aiFleets.forEach((f) => {
         if (f.withdrawDest) return;
         logi.ensureFleetIntel?.(f);
@@ -1232,7 +1586,9 @@
             f.speedMode = 'cruise';
             assignSeaRoute(f, nearEnemy.c.estLat, nearEnemy.c.estLon);
           } else if (!f.waypoints?.length) {
-            const ambushPt = SUB_PATROL_ANCHORS[f.id] || (isAllies ? [-7.25, 156.25] : [-10.50, 162.60]);
+            const ambushPt = inSolomonTheater
+              ? (SUB_PATROL_ANCHORS[f.id] || (isAllies ? [-7.25, 156.25] : [-10.50, 162.60]))
+              : [f.lat, f.lon];
             assignSeaRoute(f, ambushPt[0] + Math.sin(turn * 0.4) * 0.25, ambushPt[1] + Math.cos(turn * 0.4) * 0.25);
           }
           return;
@@ -1474,9 +1830,71 @@
             && Number.isFinite(f.aiLastStrikeTurn)
             && hoursSinceStamp(f.aiLastStrikeTurn) >= 1;
           if (stCap.canStrike && (ownStrikeFlights === 0 || secondWaveOk) && turn >= mem.strikeCooldownUntil && (f.ammoPct ?? 100) >= 25) {
+            // 空母AIの飛行場攻撃「制圧任務」（2027-01-01再設計）:
+            // 龍驤分派隊の史実任務（ヘンダーソン攻撃）のように、空母が
+            // 敵飛行場を制圧する任務を両陣営共通の規則として解禁する。
+            // 条件は推定と自軍状態だけ:
+            // - 艦隊目標を絶対優先する。射程内に知覚した敵艦隊接触が
+            //   ある間は飛行場攻撃へ回らない（制圧ボーナスで艦隊決戦を
+            //   潰さない）。
+            // - 対象は陸上飛行場のみ（推定施設種別）。小規模水上機基地へ
+            //   空母の攻撃隊を繰り返し送る形は入れない。
+            // - 同一空母艦隊では48時間に1回まで（作戦単位の制圧任務）。
+            //   第2波では飛行場攻撃をしない。
+            // - 軽空母級分派隊の制圧は、自軍船団の突入・待機に連動する
+            //   制圧対象（suppressionBonus）に限る。
+            // 攻撃隊の存在は、守備側の警戒圏探知から発進元海面推定と
+            // して敵の索敵・警戒へ伝わる（raidOriginEst）。発進で
+            // 無線封止も解けるため、敵SIGINTの対象にもなる。
+            const fleetTargetInRange = visibleContacts.some((c) =>
+              !c.perceivesSub && c.lv >= doctrine.strikeConfidenceMinLv
+              && logi.calcNauticalMiles(f.lat, f.lon, c.estLat, c.estLon)
+                <= (stCap.longRangeNm || stCap.maxRangeNm));
+            // 制圧任務を担うのは軽空母級の分派隊（搭載容量合計45機以下。
+            // 龍驤36・インディペンデンス36・瑞鳳32等）が基本で、正規空母
+            // 本隊は未発見の敵空母への対艦攻撃を温存する。正規空母が
+            // 飛行場制圧へ回るのは、敵空母を24時間知覚しておらず脅威が
+            // 低いと評価できる場合に限る（1944年以降の高速空母部隊の
+            // 制圧任務のような形）。自軍編成と推定だけが材料。
+            const carrierAirCapTotal = (f.ships || [])
+              .filter((sh) => sh && !sh.sunk
+                && global.SolomonConstants.CARRIER_ROLES
+                  .includes(shipApi.SHIP_CLASSES[sh.classKey]?.role))
+              .reduce((a, sh) => a
+                + (shipApi.SHIP_CLASSES[sh.classKey]?.airCap || 0), 0);
+            const isMinorCarrierDetachment = carrierAirCapTotal > 0
+              && carrierAirCapTotal <= 45;
+            const enemyCvThreatLow = turn - mem.lastEnemyCvThreatTurn >= 24;
+            const carrierAirfieldStrikeAllowed = (picked) =>
+              ownStrikeFlights === 0
+              && !fleetTargetInRange
+              // 軽空母級分派隊は船団連動の制圧対象に限り、正規空母
+              // 本隊は敵空母を24時間知覚していない場合に限る
+              // （監査2027-01-01: 従来は軽空母も脅威低だけで
+              // 船団と無関係に制圧へ回り、設計・wikiより広かった）
+              && (isMinorCarrierDetachment
+                ? suppressionBonusFor(picked.base.id, 0.4) > 0
+                : enemyCvThreatLow)
+              && hoursSinceStamp(f.aiLastCarrierBaseStrikeTurn) >= 48
+              && picked.est?.estAirFacilityKind === 'airfield'
+              && (picked.est?.airbaseLv || 0) >= 1.5;
             const targetPick = pickAllowedStrikeTarget('fleet', f, stCap,
-              (picked) => picked.kind === 'base', true);
-            if (targetPick?.kind === 'fleet') {
+              (picked) => picked.kind === 'base'
+                && !carrierAirfieldStrikeAllowed(picked), true);
+            if (targetPick?.kind === 'base') {
+              if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'bomb' && ord.rearmTurnsLeft === 0) {
+                airApi.startOrdnanceConversion('fleet', f);
+              } else {
+                const prevSilence = f.radioSilence; f.radioSilence = false;
+                const launchRes = airApi.launchAirMission('fleet', f, 'strike', targetPick.base.lat, targetPick.base.lon, null, phase, null, { bombType: 'gp', baseTargetMode: 'airfield', nowHour: turn, airborneEscortCount: fleetAirborneEscort }, battleState.factions, targetPick.base.short, targetPick.base.id);
+                if (launchRes.ok && launchRes.flight) {
+                  battleState.airFlights.push(launchRes.flight); activeAiFlights.push(launchRes.flight); launchedAirThisTurn = true; f.aiLastStrikeTurn = turn; f.aiLastCarrierBaseStrikeTurn = turn;
+                  if (stCap.strikeCount <= 8) mem.strikeCooldownUntil = turn + 2;
+                } else {
+                  f.radioSilence = prevSilence;
+                }
+              }
+            } else if (targetPick?.kind === 'fleet') {
               const c = targetPick.contact;
               if (airApi.hasTorpedoCapableAircraft('fleet', f) && ord.mode !== 'torpedo' && ord.rearmTurnsLeft === 0 && (c.hasHeavyArmor || c.perceivesCv)) {
                 airApi.startOrdnanceConversion('fleet', f);
@@ -1495,7 +1913,7 @@
           const reconCap = airApi.getReconCapability('fleet', f, 3, battleState.factions);
           if (!launchedAirThisTurn && reconCap.maxLines > 0 && !activeAiFlights.some((fl) => fl.originType === 'fleet' && fl.originId === f.id && fl.mission === 'recon') && !visibleContacts.length && hoursSinceStamp(f.aiLastReconTurn) >= 3) {
             const prevSilence = f.radioSilence; f.radioSilence = false;
-            const bearing = chooseSearchBearing(f.lat, f.lon, keyBase && logi.calcNauticalMiles(f.lat, f.lon, keyBase.lat, keyBase.lon) > 30 ? logi.calcBearingDeg(f.lat, f.lon, keyBase.lat, keyBase.lon) : (isAllies ? 315 : 135));
+            const bearing = chooseSearchBearing(f.lat, f.lon, defaultSearchBearing(f));
             const lines = Math.min(reconCap.maxLines, 3);
             const recRes = airApi.launchReconSector('fleet', f, { bearingDeg: bearing, rangeNm: Math.min(reconCap.maxRangeNm, 290), spreadDeg: lines > 1 ? 60 : 0, lineCount: lines, twoStage: Boolean(reconCap.twoStageSearch) }, phase, battleState.factions);
             if (recRes.ok && recRes.flights?.length) {
@@ -1575,7 +1993,7 @@
           } else {
             f.speedMode = 'cruise';
             if (!f.waypoints?.length) {
-              const anchor = isAllies ? (f.id === 'us_tf11' ? [-9.20, 162.40] : [-10.10, 163.00]) : [-5.40, 158.80];
+              const anchor = inSolomonTheater ? (isAllies ? (f.id === 'us_tf11' ? [-9.20, 162.40] : [-10.10, 163.00]) : [-5.40, 158.80]) : [f.lat, f.lon];
               assignSeaRoute(f, anchor[0] + Math.sin(turn * 0.45) * 0.55, anchor[1] + Math.cos(turn * 0.45) * 0.55);
             }
           }
@@ -2224,9 +2642,10 @@
           } else if (mission?.kind === 'patrol' && missionBase) {
             // 警戒哨戒: 自軍飛行場から敵方向へ、夜間32nm・昼間16nmの
             // 哨戒点に就く（接近路で迎撃できる位置）。
-            const threat = enemyAirBases
+            const threat = knownEnemyAirBases
               .map(({ base: eb }) => ({ eb,
                 d: logi.calcNauticalMiles(missionBase.lat, missionBase.lon, eb.lat, eb.lon) }))
+              .filter((x) => Number.isFinite(x.d))
               .sort((a, b) => a.d - b.d)[0]?.eb || null;
             const brg = threat
               ? logi.calcBearingDeg(missionBase.lat, missionBase.lon, threat.lat, threat.lon)
@@ -2254,7 +2673,7 @@
             f.speedMode = 'cruise';
             f.formation = (mem.alertLevel > 0 || enemyCvPerceived) && eraYear >= 1939 ? 'ring' : 'double_column';
             if (!f.waypoints?.length) {
-              const c = isAllies ? [-9.20, 160.02] : [-7.18, 155.98];
+              const c = inSolomonTheater ? (isAllies ? [-9.20, 160.02] : [-7.18, 155.98]) : [f.lat, f.lon];
               assignSeaRoute(f, c[0] + Math.sin(turn * 0.6) * 0.14, c[1] + Math.cos(turn * 0.6) * 0.14);
             }
           }
@@ -2266,8 +2685,17 @@
       if (!f.withdrawDest || !(f.ships || []).some((sh) => !sh.sunk)) return;
       logi.ensureFleetIntel?.(f);
       Object.assign(f, { speedMode: 'cruise', formation: 'ring', radioSilence: true, zigzag: false, aswSweepMode: false });
-      const ownZones = (battleState.withdrawalZones || defaultExitZones).filter((z) => z.owner === f.owner || logi.isAlliedFaction?.(z.owner, f.owner));
-      const targetZone = ownZones.sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || { lat: -16.55, lon: 168.00, radiusNm: 35, short: f.withdrawDest };
+      const ownZones = (Array.isArray(battleState.withdrawalZones)
+        ? battleState.withdrawalZones : defaultExitZones)
+        .filter((z) => z && Number.isFinite(z.lat) && Number.isFinite(z.lon)
+          && (z.owner === f.owner
+            || logi.isAlliedFaction?.(z.owner, f.owner)));
+      // 自軍の離脱海域が無い場合にソロモンの固定座標を代用しない
+      // （圏外の艦隊がエファテ方面へ向かう欠陥。監査2027-01-01）。
+      // 既存の進路があれば保ち、無ければその場で待機する。
+      const targetZone = ownZones
+        .sort((a, b) => logi.calcNauticalMiles(f.lat, f.lon, a.lat, a.lon) - logi.calcNauticalMiles(f.lat, f.lon, b.lat, b.lon))[0] || null;
+      if (!targetZone) return;
       if (!f.waypoints?.length && logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) > (targetZone.radiusNm || 32) && mapApi?.buildAvoidanceWaypoints) {
         const res = mapApi.buildAvoidanceWaypoints([f.lat, f.lon], [targetZone.lat, targetZone.lon], battleState.bases);
         if (!res.blockedByLand && res.waypoints.length) f.waypoints = res.waypoints;
@@ -2405,31 +2833,38 @@
         return cat ? a + clampCount(c) * (airCatPts[cat] ?? 0.3) * mul : a;
       }, 0);
       const airCountOf = (map) => Object.entries(map || {}).reduce((a, [k, c]) => (airTypes[k] ? a + clampCount(c) : a), 0);
-      const repairValueOf = (queue) => (Array.isArray(queue) ? queue : []).reduce((a, e) => {
+      // 帰還待ち（修理完了済み）は満額、修理中は半分。他所有機は所有者側だけに数える
+      const repairValueOf = (queue, holderOwner, side) => (Array.isArray(queue) ? queue : []).reduce((a, e) => {
+        if ((e?.owner || holderOwner) !== side) return a;
         const cat = airTypes[e?.key]?.category;
-        return cat ? a + clampCount(e.count) * (airCatPts[cat] ?? 0.3) * 0.5 : a;
+        return cat ? a + clampCount(e.count) * (airCatPts[cat] ?? 0.3) * (e.awaitingReturn ? 1 : 0.5) : a;
       }, 0);
-      const repairCountOf = (queue) => (Array.isArray(queue) ? queue : [])
-        .reduce((a, e) => (airTypes[e?.key] ? a + clampCount(e.count) * 0.5 : a), 0); // 機数も点数と同じく半分保有
+      const repairCountOf = (queue, holderOwner, side) => (Array.isArray(queue) ? queue : [])
+        .reduce((a, e) => ((e?.owner || holderOwner) === side && airTypes[e?.key]
+          ? a + clampCount(e.count) * (e.awaitingReturn ? 1 : 0.5) : a), 0); // 機数も点数と同じ評価
       const menOf = (units) => (units || []).reduce((a, u) => a + (Number.isFinite(u?.manpower) ? Math.min(30000, Math.max(0, u.manpower)) : 0), 0);
+      // 基準値は2027-01-01初期配置同時是正後の実測（ショートランド水上機
+      // 24→8機・レカタ10→0機、サラトガ80→72機、B-17 18→6機、TF11護衛艦
+      // 追加分の艦載水偵+2機を反映）。
       const baseline = {
-        JP: { airPts: 122.3, airCount: 382, groundMen: 5890 },
-        US: { airPts: 105.5, airCount: 333, groundMen: 16600 }
+        JP: { airPts: 105.5, airCount: 332, groundMen: 5890 },
+        US: { airPts: 96.9, airCount: 313, groundMen: 16600 }
       };
       ['JP', 'US'].forEach((side) => {
         let airPts = 0, airCount = 0, groundMen = 0;
         [...(battleState.fleets || []), ...(battleState.withdrawnFleets || [])]
-          .filter((f) => f.owner === side)
           .forEach((f) => {
             (f.ships || []).filter((sh) => !sh.sunk).forEach((sh) => {
-              airPts += airValueOf(sh.airUnits) + repairValueOf(sh.airRepairQueue);
-              airCount += airCountOf(sh.airUnits) + repairCountOf(sh.airRepairQueue);
+              if (f.owner === side) { airPts += airValueOf(sh.airUnits); airCount += airCountOf(sh.airUnits); }
+              airPts += repairValueOf(sh.airRepairQueue, f.owner, side);
+              airCount += repairCountOf(sh.airRepairQueue, f.owner, side);
             });
-            groundMen += menOf((f.troopLoad || []).filter((u) => (u.owner || side) === side));
+            if (f.owner === side) groundMen += menOf((f.troopLoad || []).filter((u) => (u.owner || side) === side));
           });
-        (battleState.bases || []).filter((b) => b.owner === side).forEach((b) => {
-          airPts += airValueOf(b.airUnits) + repairValueOf(b.airRepairQueue);
-          airCount += airCountOf(b.airUnits) + repairCountOf(b.airRepairQueue);
+        (battleState.bases || []).forEach((b) => {
+          if (b.owner === side) { airPts += airValueOf(b.airUnits); airCount += airCountOf(b.airUnits); }
+          airPts += repairValueOf(b.airRepairQueue, b.owner, side);
+          airCount += repairCountOf(b.airRepairQueue, b.owner, side);
         });
         (battleState.bases || []).forEach((b) => {
           groundMen += menOf((b.groundUnits || []).filter((u) => (u.owner || b.owner) === side));
@@ -2533,6 +2968,7 @@
 
 
     runEnemyAI,
+    collectSigintFixes,
     runAiGroundAdvance,
     evaluateScenarioOutcome
   };

@@ -549,7 +549,7 @@
     delete factionState.researchOverflowDays;
     if (!Array.isArray(factionState.researchPrevActiveKeys)) factionState.researchPrevActiveKeys = [...(factionState.activeResearchKeys || [])];
     factionState.researchPrevActiveKeys = factionState.researchPrevActiveKeys.filter((k) => typeof k === 'string');
-    recalculateFactionModifiers(factionState, side);
+    recalculateFactionModifiers(factionState, side, eraYear);
     // 凍結・無効な研究指定は枠を占有しないよう除去する。
     const maxSlots = getMaxResearchSlots(factionState, side);
     const activeKept = [];
@@ -591,7 +591,10 @@
   function industryProdMulOf(factions, side) {
     return factions?.[side]?.techBonuses?.industryProdMul || 1.0;
   }
-  function recalculateFactionModifiers(factionState, side = 'JP') {
+  function recalculateFactionModifiers(factionState, side = 'JP', eraYear = null) {
+    // 設計開始年未到達の解禁（改竄・後年セーブ）は保持するが、効果は
+    // その年が来るまで効かせない（再監査2027-01-01。VT信管は1943年
+    // 導入で1942年8月の艦隊には無く、1935年でも×1.26が効いていた）。
     if (!factionState) return;
     const baseSide = getTreeBaseSide(side);
     const tb = {
@@ -606,6 +609,7 @@
 
     (TECH_TREE_DEFS[baseSide] || []).forEach((node) => {
       if (!(factionState.unlockedTechs || []).includes(node.key)) return;
+      if (Number.isFinite(eraYear) && (node.minYear || 0) > eraYear) return;
       const ef = node.effect || {};
       [
         'shipAaMul', 'shipAaMulVt', 'shipAswMul', 'baseAaMul', 'machineryMul', 'amphibPrepEffMul',

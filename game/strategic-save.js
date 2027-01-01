@@ -976,6 +976,11 @@
     delete slimBySide[strategicState.playerSide || 'JP']; // プレイヤー分は stockpile 本体と重複保存しない
     // saveFormatVersion 3: 外交は diplomacyPairs のみ保存し、旧ミラーは保存しない
     const outState = { ...strategicState };
+    // 作戦報告は保存時にも無害化し、敵艦名・正確値をセーブへ残さない（第2段階）
+    if (global.SolomonLogistics?.sanitizeBattleReports) {
+      outState.battleReports = global.SolomonLogistics.sanitizeBattleReports(
+        strategicState.battleReports, strategicState.playerSide || 'JP');
+    }
     outState.difficulty = strategicState.difficulty === 'EASY' ? 'EASY' : 'NORMAL';
     delete outState.aiPersonalityDisabled; // 比較・検証専用フラグはセーブへ残さない（監査2026-12-27）
     delete outState.diplomacy;
@@ -1081,6 +1086,9 @@
     }
     // 担当陣営・艦隊・遭遇の異常値で読込やターン処理が例外死しないよう先に寄せる
     if (!(getLogi().ALL_FACTIONS || []).includes(parsed.playerSide)) parsed.playerSide = 'JP';
+    // 旧セーブの作戦報告を無害化（敵艦名・正確値・未知項目を落とす。第2段階）
+    parsed.battleReports = getLogi().sanitizeBattleReports
+      ? getLogi().sanitizeBattleReports(parsed.battleReports, parsed.playerSide) : [];
     parsed.fleets = parsed.fleets.filter((x) => x && typeof x === 'object' && !Array.isArray(x));
     parsed.fleets.forEach((x) => { x.ships = (Array.isArray(x.ships) ? x.ships : []).filter((sh) => sh && typeof sh === 'object' && !Array.isArray(sh)); });
     // セーブ正規化: 配列null・年月/ターン異常値・艦隊数値を有限・範囲内へ寄せる（v2維持）
@@ -1295,6 +1303,7 @@
           if (!['eco', 'cruise', 'max'].includes(op.prevSpeedMode)) op.prevSpeedMode = 'cruise';
           if (!['aggressive', 'cautious', 'avoid'].includes(op.prevStance)) op.prevStance = 'cautious';
           op.cargo = { ammo: Math.max(0, numOr(op.cargo?.ammo, 0)), food: Math.max(0, numOr(op.cargo?.food, 0)) };
+          op.delivered = op.delivered === true;
         }
       }
       // 輸送任務・高速艦輸送優先権の正規化（監査2026-12-31 L2）
