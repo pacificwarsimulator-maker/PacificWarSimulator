@@ -1567,7 +1567,7 @@
     return { friendly: false, inspected: false, freshness: 0, uncertainty: 1, defMen, biasMul,
       defMenPlan: Math.round((defMen * 1.25 + 150) * biasMul), coastal: Math.round(portScale * 10 + airScale * 4),
       portLv: portScale, airbaseLv: airScale,
-      estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
+      estPortCap: scaleMid(base.riverPort ? Math.max(3, base.portLv || 0) : (base.maxPortLv || base.portLv || 0)), // 河川港の拡張上限はLv3（再監査2027-01-01）
       estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane')
         ? scaleMid(base.maxAirbaseLv || 0) : 0,
       industrySum: 0, airCount: Math.round(airScale * 8),
@@ -3001,7 +3001,7 @@
     const personality = aiPersonality(strategicState, side, { eraYear });
     const maxAxes = isSu ? 3 : 1;
     let launched = 0;
-    const frontOf = (b) => ['chita','ulan_ude','irkutsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye';
+    const frontOf = (b) => ['chita','ulan_ude','irkutsk','krasnoyarsk','manzhouli','hailar','ulanhot','chifeng','borzya'].includes(b.id) ? 'zabaikal' : ['blagoveshchensk','khabarovsk','svobodny','komsomolsk','heihe','tsitsihar','jiamusi','nikolaevsk','birobidzhan'].includes(b.id) ? 'amur' : 'primorye';
     const usedFronts = new Set();
     const borderTargets = new Set(['suifenhe', 'manzhouli', 'heihe', 'rajin', 'jixi', 'jiamusi', 'hailar']);
     const borderScore = (b) => (b.landRoutes || []).some((lr) => borderTargets.has(lr.to)) ? 1 : 0;

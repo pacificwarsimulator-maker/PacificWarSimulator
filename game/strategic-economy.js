@@ -469,10 +469,14 @@
     const atWar = (a, b) => Boolean(global.SolomonStrategicTrade?.isAtWar?.(strategicState, a, b)
       ?? getLogi().areFactionsAtWar?.(a, b, strategicState.eraYear || 1935, strategicState.eraMonth || 1));
     if (side === 'SU') {
-      // シベリア鉄道の西側入口（イルクーツク）を失うと流入はほぼ止まる。
-      // 海上封鎖・対日開戦では止まらない（鉄道輸送のため）。
-      const entry = byId('irkutsk');
-      return entry && isFriendly(entry.owner, 'SU') ? 1 : 0.15;
+      // シベリア鉄道の西側入口（イルクーツク／クラスノヤルスク）を両方失うと
+      // 流入はほぼ止まる。どちらか保持していれば鉄道は西方と繋がる
+      // （2027-01-01クラスノヤルスク追加。海上封鎖・対日開戦では止まらない）。
+      const entryHeld = ['irkutsk', 'krasnoyarsk'].some((id) => {
+        const entry = byId(id);
+        return entry && (isFriendly(entry.owner, 'SU') || entry.accessOwner === 'SU'); // 使用権でも鉄道は使える（再監査2027-01-01）
+      });
+      return entryHeld ? 1 : 0.15;
     }
     if (side === 'CN') {
       if (!atWar('CN', 'JP')) return 1; // 平時は沿岸輸入

@@ -902,7 +902,7 @@
     townsville: 'plain', sydney: 'urban', perth: 'plain', auckland: 'plain', pearl_harbor: 'island', midway: 'island', wake: 'island', kwajalein: 'island', truk: 'island', saipan: 'island', palau: 'island', iwo_jima: 'island', chichijima: 'island', paramushiro: 'island', attu: 'island', dutch_harbor: 'island',
     hefei: 'plain', xiangyang: 'river', yichang: 'mountain', hengyang: 'plain', shaoguan: 'mountain', ganzhou: 'mountain', wenzhou: 'mountain', baoji: 'plain', yinchuan: 'plain', urumqi: 'mountain', dali: 'mountain', zhanjiang: 'plain',
     jilin: 'plain', jiamusi: 'plain', yanji: 'mountain', tonghua: 'mountain', chifeng: 'plain', hailar: 'plain', andong: 'river', yingkou: 'plain',
-    ussuriysk: 'plain', blagoveshchensk: 'river', svobodny: 'plain', ulan_ude: 'mountain', irkutsk: 'mountain', komsomolsk: 'plain', nikolaevsk: 'river', toyohara: 'mountain',
+    ussuriysk: 'plain', blagoveshchensk: 'river', svobodny: 'plain', ulan_ude: 'mountain', irkutsk: 'mountain', krasnoyarsk: 'river', komsomolsk: 'plain', nikolaevsk: 'river', toyohara: 'mountain',
     botanko: 'mountain', tsitsihar: 'plain', fushun: 'mountain', anzan: 'plain', konan: 'mountain', seishin: 'mountain', pyongyang: 'river', busan: 'plain', dalian: 'plain', takao_tw: 'plain', naha: 'island',
     hakodate: 'mountain', asahikawa: 'plain', aomori: 'plain', akita: 'plain', kanazawa: 'plain', kyoto: 'urban', kobe: 'urban', okayama: 'plain', takamatsu: 'plain', moji: 'plain', nagasaki: 'urban', kumamoto: 'plain',
     incheon: 'plain', daejeon: 'plain', daegu: 'plain', jeonju: 'plain', gwangju: 'plain', wonsan: 'mountain', hamhung: 'plain', rajin: 'mountain', sinuiju: 'river',

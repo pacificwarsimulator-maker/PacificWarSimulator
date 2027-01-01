@@ -950,7 +950,7 @@
         coastal: ov(summarizeBaseDefense(base).coastalDefense || 0, 'allyCoastal'),
         portLv: scaleMid(base.portLv || 0), airbaseLv: scaleMid(airFacilityLvOf(base)),
         estAirFacilityKind: airFacilityLvOf(base) > 0 ? base.airType : null,
-        estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
+        estPortCap: scaleMid(base.riverPort ? Math.max(3, base.portLv || 0) : (base.maxPortLv || base.portLv || 0)), // 河川港の拡張上限はLv3（再監査2027-01-01）
         estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane'
           || airFacilityLvOf(base) > 0) ? scaleMid(base.maxAirbaseLv || airFacilityLvOf(base)) : 0,
         industrySum: ov(industryTrue, 'allyIndustry'),
@@ -986,7 +986,7 @@
         defMen, coastal: summarizeBaseDefense(base).coastalDefense || 0,
         portLv: base.portLv || 0, airbaseLv: airFacilityLvOf(base),
         estAirFacilityKind: airFacilityLvOf(base) > 0 ? base.airType : null,
-        estPortCap: base.maxPortLv || base.portLv || 0,
+        estPortCap: base.riverPort ? Math.max(3, base.portLv || 0) : (base.maxPortLv || base.portLv || 0), // 河川港の拡張上限はLv3（再監査2027-01-01）
         estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane'
           || airFacilityLvOf(base) > 0) ? (base.maxAirbaseLv || airFacilityLvOf(base)) : 0,
         industrySum: Object.values(base.industry || {}).reduce((a, v) => a + Math.max(0, v || 0), 0),
@@ -1046,7 +1046,7 @@
         ? base.airType : null,
       // 潜在上限も正確値でなく規模帯だけ（真値漏れ残課題2026-12-28）。
       // 水上機専用か否かは推定では持たず、飛行場化の余地あり得る側に倒す
-      estPortCap: scaleMid(base.maxPortLv || base.portLv || 0),
+      estPortCap: scaleMid(base.riverPort ? Math.max(3, base.portLv || 0) : (base.maxPortLv || base.portLv || 0)), // 河川港の拡張上限はLv3（再監査2027-01-01）
       estAirCap: (base.maxAirType === 'airfield' || base.maxAirType === 'seaplane'
         || airFacilityLvOf(base) > 0) ? scaleMid(base.maxAirbaseLv || airFacilityLvOf(base)) : 0,
       industrySum: blendAt(snap?.estIndustryLv, prior.industrySum, fieldFresh(snap?.estIndustryTurn)),
@@ -1802,7 +1802,10 @@
     // フェアバンクス（タナナ川）: 下流はネナナ（鉄道接続）→ユーコン川→ベーリング海
     // だが下流側に拠点が無いため連鎖なし（null）。河川辺も張らない（アンカレッジ
     // とは水系が違い、直結すると地理錯誤になる）。下流拠点を足す場合はここへ繋ぐ。
-    fairbanks: null, sacramento: null
+    fairbanks: null, sacramento: null,
+    // クラスノヤルスク（エニセイ川）: 下流はエニセイスク→ドゥジンカ→カラ海だが
+    // 下流側に拠点が無いため連鎖なし（null）。河川辺も張らない単独河川港。
+    krasnoyarsk: null
   };
   const riverLandingCapMen = (base) => (base?.riverPort
     ? Math.max(0, Math.floor(Number(base.portLv) || 0)) * 150 : 0);
@@ -1813,7 +1816,7 @@
   // 封鎖側 RIVER_FROZEN_EDGE_IDS と同じ水系の河川港。遡航・艦砲射撃・
   // 停泊維持は止めない（逐次性と同じく揚陸・荷役だけに効かせる）。
   const RIVER_FROZEN_PORT_IDS = new Set(['heihe', 'blagoveshchensk',
-    'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks']);
+    'khabarovsk', 'jiamusi', 'komsomolsk', 'fairbanks', 'krasnoyarsk']);
   // 結氷月は水系別: アムール・松花江は11〜4月、タナナ川（フェアバンクス）は
   // 航行期が概ね5月中旬〜10月初めのため10〜4月（外輪船ネナナ号の運航期）。
   const RIVER_FROZEN_MONTHS = { fairbanks: [10, 11, 12, 1, 2, 3, 4] };
@@ -1824,7 +1827,9 @@
   }
   const riverFrozenReason = (base) => (base.id === 'fairbanks'
     ? `${base.short}はタナナ川の結氷期（10〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
-    : `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`);
+    : base.id === 'krasnoyarsk'
+      ? `${base.short}はエニセイ川の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`
+      : `${base.short}はアムール・松花江水系の結氷期（11〜4月）のため河川が凍結しており、揚陸・荷下ろしはできません。解氷後に再試行してください。`);
   function riverDownstreamChain(base, baseList) {
     if (!base?.riverPort) return [];
     const byId = new Map((baseList || []).map((b) => [b.id, b]));
@@ -1934,6 +1939,9 @@
     const mode = sc.riverDeploy || 'kit';
     (state.bases || []).forEach((b) => {
       if (b.isPort === false || (b.portLv || 0) < 1) return;
+      // 単独河川港（クラスノヤルスク・フェアバンクス）は河川・海路の辺が
+      // 無く配備しても他水系へ出られないため候補から外す（再監査2027-01-01）
+      if (b.riverPort && !(b.routes || []).length) return;
       // 地上戦闘中・敵部隊同居の拠点では組立・就役できない（監査2026-12-23）
       if (b.groundBattle?.active
         || global.SolomonHistorical?.hostilePresentAt?.(state, b, owner)) return;
