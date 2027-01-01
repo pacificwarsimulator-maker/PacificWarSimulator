@@ -2007,9 +2007,9 @@ try {
   // アメリカ本土追加（2026-12-25）で辺469（sea439・river20）。統合で海路nm表を
   // 再生成済み（新規3辺 anchorage|kodiak=258・anchorage|sitka=721・
   // sacramento|san_francisco=69、既存466辺のnm変化0件を実測）。全辺の完全一致を固定する。
-  check('海路是正: 辺476（sea446・river20・ferry10）で全辺の保存nmが焼き込み表と完全一致',
-    edges.size === 476 && kindCount.sea === 446 && kindCount.river === 20 && kindCount.ferry === 10
-    && Object.keys(globalThis.SolomonSeaRouteNm).length === 476
+  check('海路是正: 辺481（sea451・river20・ferry10）で全辺の保存nmが焼き込み表と完全一致',
+    edges.size === 481 && kindCount.sea === 451 && kindCount.river === 20 && kindCount.ferry === 10
+    && Object.keys(globalThis.SolomonSeaRouteNm).length === 481
     && [...edges.entries()].every(([k, r]) => globalThis.SolomonSeaRouteNm[k] === r.nm && r.nm > 0),
     JSON.stringify(kindCount));
   // ウェイポイント焼き込み（軽量化2026-12-29）: sea/ferry456辺の辞書順方向＋
@@ -2017,11 +2017,11 @@ try {
   // 完全一致する。表を読んだ状態の buildSeaWaypoints は表そのものを返すため、
   // 鮮度検証は焼き込み・キャッシュを使わない再計算口と比べる（監査2026-12-29。
   // ゲート・海岸線変更後の再生成忘れをスモークでも検出する）
-  check('海路是正: ウェイポイント焼き込み462件が両方向とも再計算と完全一致する',
+  check('海路是正: ウェイポイント焼き込み467件が両方向とも再計算と完全一致する',
     (() => {
       const table = globalThis.SolomonSeaRouteWaypoints || {};
       const keys = Object.keys(table);
-      if (keys.length !== 462) return false;
+      if (keys.length !== 467) return false;
       const revKeys = keys.filter((k) => { const [x, y] = k.split('|'); return x > y; });
       if (revKeys.length !== 6) return false;
       const wp = (x, y) => globalThis.SolomonSeaRoute._auditComputeSeaWaypoints(
@@ -2055,7 +2055,7 @@ try {
       h.ensureHistoricalSystems(stP);
       const a1 = h.seaSupplyArrival(stP, 'JP');
       const a2 = h.seaSupplyArrival(stP, 'JP');
-      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 375) return false;
+      if (a1 !== a2 || a1.byBase.tokyo.rate !== 1 || Object.keys(a1.byBase).length !== 382) return false;
       // 拠点数が同じままIDが置換されても古い平時結果を返さない（監査2026-12-29）
       const guamP = stP.bases.find((b) => b.id === 'guam');
       guamP.id = 'guam_renamed';
@@ -2116,7 +2116,7 @@ try {
       return h.seaSupplyArrival(stC, 'JP') !== c1;
     })());
   check('海路是正: 海路辺ゼロの港がなく、旧9河川港は河川辺で接続する',
-    st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0 || ['fairbanks', 'krasnoyarsk'].includes(b.id)) /* フェアバンクス・クラスノヤルスクは下流拠点なしの単独河川港 */
+    st.bases.every((b) => (b.portLv || 0) <= 0 || (b.routes || []).length > 0 || ['fairbanks', 'krasnoyarsk', 'novosibirsk', 'omsk', 'yakutsk'].includes(b.id)) /* 単独河川港（下流拠点なし） */
     && ['jiujiang', 'xiangyang', 'jiamusi', 'blagoveshchensk', 'heihe', 'mandalay', 'phnom_penh', 'yenangyaung', 'kalewa']
       .every((id) => byId.get(id).routes.some((r) => r.kind === 'river')));
   check('海路是正: 回航辺（大阪—舞鶴）と直行置換辺（武漢—重慶・メダン—ペカンバル）が削除され陸路/河川連鎖で接続',
@@ -2271,7 +2271,7 @@ try {
   // 海岸線監査: ゲート498点は全て海面上（地形・地理残り2026-12-26でフアン・デ・フカ・紀伊南岸・玄界灘17点追加。陸上ゲートは実行時に黙って除外されるため
   // データ側で固定する）。再生成ツールは未知の引数で生成物を上書きしない
   check('海岸線監査: ゲート全点が海面上で再生成ツールが未知の引数を拒否する',
-    (sr._auditGates || []).length === 498
+    (sr._auditGates || []).length === 511
     && sr._auditGates.every(([la, lo]) => !sr.isLand(la, lo))
     && fs.readFileSync(path.join(root, 'tools/build-coastline.js'), 'utf8').includes('未知の引数'));
   // 切り出し境界の是正（2026-12-22夜）: 全球化で旧境界（緯度61°/-49°・経度63°/249°）の

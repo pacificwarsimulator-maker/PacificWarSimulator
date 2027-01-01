@@ -2251,13 +2251,13 @@ try {
     && trade.getTradeSupplyPerTurn(st, 'US', 'coal') === 188
     && trade.getTradeSupplyPerTurn(st, 'US', 'scrapIron') === 452 /* サクラメント屑鉄産出の純増分 */);
   // 判断2: 中国・ソ連の段階削減（実在兵工廠8拠点は残す）
-  check('判断2: 中国炭鉱14Lv・弾薬10Lv（漢陽・太原・南京・鞏県・済南・西安・成都・広州を残置）、ソ連炭鉱6Lv・弾薬3Lv・民需14Lv（クラスノヤルスク分込み）',
+  check('判断2: 中国炭鉱14Lv・弾薬10Lv（漢陽・太原・南京・鞏県・済南・西安・成都・広州を残置）、ソ連炭鉱9Lv・弾薬3Lv・民需19Lv（拠点追加第1段階分込み）',
     sumInd('CN', 'coalMine') === 14 && sumInd('CN', 'ammoFactory') === 10
     && ['wuhan', 'taiyuan', 'nanjing', 'zhengzhou', 'jinan', 'xian', 'chengdu', 'guangzhou']
       .every((id) => (B(id).industry.ammoFactory || 0) >= 1)
-    && sumInd('SU', 'coalMine') === 6 && sumInd('SU', 'ammoFactory') === 3
-    && sumInd('SU', 'civilianFactory') === 14
-    && sumProd('CN', 'coal') === 1120 && sumProd('SU', 'coal') === 480);
+    && sumInd('SU', 'coalMine') === 9 && sumInd('SU', 'ammoFactory') === 3
+    && sumInd('SU', 'civilianFactory') === 19
+    && sumProd('CN', 'coal') === 1120 && sumProd('SU', 'coal') === 720);
   // 判断3: 日本セメント800級（固有87＋工場720）
   check('判断3: 日本セメント807/T（固有87＋工場720）で固有係数は0.02',
     sumProd('JP', 'cement') === 807
@@ -2298,11 +2298,12 @@ try {
   const cnNorthwest = econ.processOffmapResourceInflow(stNorthwest).byFaction.CN[0];
   const stBlock = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   hist.ensureHistoricalSystems(stBlock);
-  stBlock.bases.find((b) => b.id === 'irkutsk').owner = 'JP';
-  stBlock.bases.find((b) => b.id === 'krasnoyarsk').owner = 'JP'; // 入口2拠点とも喪失（2027-01-01）
+  ['irkutsk', 'krasnoyarsk', 'novosibirsk', 'omsk', 'kemerovo'].forEach((id) => {
+    stBlock.bases.find((b) => b.id === id).owner = 'JP';
+  }); // 入口5拠点とも喪失（拠点追加第1段階2027-01-01）
   hist.setPair(stBlock, 'JP', 'CN', { alignment: 'hostile', war: true });
   const blocked = econ.processOffmapResourceInflow(stBlock).byFaction;
-  check('判断4: 援蒋鉄鋼100/Tを差し引き、開始ターンから差引が効き、西北のみでは係数0.8が付かず、イルクーツク・クラスノヤルスク両喪失でソ連流入が細る',
+  check('判断4: 援蒋鉄鋼100/Tを差し引き、開始ターンから差引が効き、西北のみでは係数0.8が付かず、シベリア鉄道入口5拠点喪失でソ連流入が細る',
     cnAid.aidOffset === 100 && cnAid.inflow === 151
     && cnAidStart.aidOffset === 55 && cnAidStart.inflow === 196
     && cnNorthwest.aidOffset === 0 && cnNorthwest.factor === 0.7
