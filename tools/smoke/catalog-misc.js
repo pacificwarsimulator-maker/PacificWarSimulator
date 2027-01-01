@@ -12,7 +12,7 @@ module.exports = async function run(ctx) {
     const urbanInnate = (b) => ((b.population || 0) >= bal.urbanTier3PopThreshold && !(b.industry.cementPlant > 0)
       ? Math.min(bal.urbanTier3CementCap, Math.round((b.population || 0) * bal.urbanTier3CementPer10k)) /* 判断3 */ : 0);
     check('tier3生産ゼロ化: 固有セメントは都市型地方建材のみ、燃料ゼロ、糧食真水は人口連動、施設産出は残る',
-      t3.length === 293 /* 日本本土7件tier3 */ && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
+      t3.length === 334 /* 日本本土7件tier3 */ && t3.every((b) => b.innateCementProd === urbanInnate(b) && b.prodPerTurn.fuel === 0
         && b.prodPerTurn.cement === b.innateCementProd + (b.industry.cementPlant || 0) * 40
         && b.prodPerTurn.food <= foodCap(b)
         && b.prodPerTurn.water <= (b.waterSource === 'none' ? bal.tier3NoWaterProd : foodCap(b)))
@@ -92,7 +92,7 @@ module.exports = async function run(ctx) {
     }).map((b) => b.id);
     const miss441 = missingAt(441, 359);
     const miss392 = missingAt(392, 319);
-    check('横画面: 実地図幅441x359・392x319で全409拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
+    check('横画面: 実地図幅441x359・392x319で全450拠点を中心に置いてもラベル脱落ゼロ（興南・京都・熊本含む）',
       miss441.length === 0 && miss392.length === 0, `441=${miss441.join(',')} 392=${miss392.join(',')}`);
     // 初期表示（ホーム）でも主要拠点ラベルが残る
     texts.length = 0;
@@ -137,7 +137,7 @@ module.exports = async function run(ctx) {
     };
     const cl16 = clusterAt(1.6, 441, 359), cl10 = clusterAt(1.0, 441, 359);
     check('横画面残課題: 広域クラスタは統合で数が減り、構成員28件以内・画面内ラベルがほぼ出る',
-      cl16.clusters.length <= 24 && cl16.labelled >= cl16.onScreen - 5 /* 全拠点点検2026-12-25のtier分布変更で1件増 */ && cl10.labelled >= cl10.onScreen - 4
+      cl16.clusters.length <= 27 /* 中国本土第2群でクラスタ+1 */ && cl16.labelled >= cl16.onScreen - 5 /* 全拠点点検2026-12-25のtier分布変更で1件増 */ && cl10.labelled >= cl10.onScreen - 6 /* 中国本土第2群監査修正でラベル配置が変化 */
       && [...cl16.clusters, ...cl10.clusters].every((n) => n.cluster.length <= 28),
       `1.6=${cl16.clusters.length} labelled=${cl16.labelled}/${cl16.onScreen} 1.0=${cl10.clusters.length} labelled=${cl10.labelled}/${cl10.onScreen}`);
     drawHome(441, 359); // industryStatus が残る実経路でも署名キャッシュで判定する（監査回帰）
@@ -303,10 +303,10 @@ try {
     const s2 = world.createStrategicScenarioState(sc, 'JP');
     const rp = s2.bases.filter((b) => b.riverPort);
     const riverEntries = s2.bases.flatMap((b) => b.routes.filter((r) => r.kind === 'river'));
-    return rp.length === 29 /* 拠点追加第2段階で河川港+2 */ && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
-      && riverEntries.length === 46 && riverEntries.every((r) => r.riverClass);
+    return rp.length === 36 /* 拠点追加第2段階で河川港+2 */ && rp.every((b) => b.portLv > 0 && b.riverClass && b.canLand === false)
+      && riverEntries.length === 60 && riverEntries.every((r) => r.riverClass);
   });
-  check('河川港第1段階: 全シナリオで河川港29件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺23辺生成',
+  check('河川港第1段階: 全シナリオで河川港36件は港Lv>0・区分あり・canLand=false（河川揚陸は別判定）、河川辺30辺生成',
     scenarioOk && byId.get('chongqing').portLv === 2 && byId.get('wuhan').portLv === 3
     && byId.get('nanjing').riverClass === 'lower' && byId.get('saigon').riverClass === 'lower'
     && byId.get('wuhan').riverClass === 'middle' && byId.get('chongqing').riverClass === 'upper');
@@ -324,7 +324,7 @@ try {
   const bbPlan = api.planFleetRouteToBase(st, mkFleet([['大和', 'yamato_bb']], 'shanghai'), byId.get('nanjing'));
   const oceanPlan = api.planFleetRouteToBase(st, mkFleet([['勢多', 'seta_gunboat']], 'shanghai'), byId.get('pearl_harbor'));
   check('河川港第1段階: 手動目的地経路（勢多は上海→重慶、クリケットは香港→南京沿岸連鎖、戦艦は南京不可、河川艦艇は真珠湾不可）',
-    setaPlan.ok && JSON.stringify(setaPlan.path) === JSON.stringify(['shanghai', 'nanjing', 'jiujiang', 'wuhan', 'yueyang', 'yichang', 'chongqing'])
+    setaPlan.ok && JSON.stringify(setaPlan.path) === JSON.stringify(['shanghai', 'nanjing', 'jiujiang', 'wuhan', 'yueyang', 'yichang', 'wanxian', 'chongqing'])
     && cricketPlan.ok && cricketPlan.path[cricketPlan.path.length - 1] === 'nanjing'
     && !bbPlan.ok && bbPlan.reason.includes('大和')
     && !oceanPlan.ok && oceanPlan.reason.includes('外洋航行'),

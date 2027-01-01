@@ -421,7 +421,7 @@ try {
     const leg = tp.planConvoyLeg(st, cn, byIdOf(st).get('shanghai'), byIdOf(st).get('chongqing'));
     check('河川港2c: 遡航区分超過船団は拒否され小型輸送船は上流へ入れる',
       bad.ok === false && /遡航できません/.test(bad.reason || '')
-      && good.ok && leg.ok && leg.nm === 984,
+      && good.ok && leg.ok && leg.nm === 984 /* 宜賓追加で実経路長を再計算 */,
       JSON.stringify({ bad: bad.reason, good: good.reason, nm: leg.nm }));
   }
   // 通過率減衰: 航路辺通過率の積で到達量が減り、護衛加算は全区間に効く
@@ -1569,9 +1569,9 @@ try {
       && !resWuhan.ok && resWuhan.reason.includes('下流河川港')
       && !chkChongqing.ok && chkChongqing.reason.includes('宜昌'),
       `${chkWuhan.reason} / ${chkChongqing.reason}`);
-    check('河川港3c: 下流連鎖は南京→九江→武漢→宜昌→重慶の順で定義される',
+    check('河川港3c: 下流連鎖は南京→九江→武漢→宜昌→万県→重慶の順で定義される',
       api.riverDownstreamChain(chongqing, st.bases).map((b) => b.id).join(',')
-        === 'yichang,yueyang,wuhan,jiujiang,nanjing'
+        === 'wanxian,yichang,yueyang,wuhan,jiujiang,nanjing'
       && api.riverDownstreamChain(byId.get('nanjing'), st.bases).length === 0
       && api.riverDownstreamChain(byId.get('kalewa'), st.bases).map((b) => b.id).join(',')
         === 'yenangyaung'
@@ -1608,7 +1608,7 @@ try {
   {
     const st = mkState('JP');
     const byId = byIdOf(st);
-    ['nanjing', 'jiujiang', 'wuhan', 'yueyang', 'yichang'].forEach((id) => { byId.get(id).owner = 'JP'; });
+    ['nanjing', 'jiujiang', 'wuhan', 'yueyang', 'yichang', 'wanxian'].forEach((id) => { byId.get(id).owner = 'JP'; });
     const chongqing = byId.get('chongqing');
     const ddFleet = mkFleet('river_dd', 'JP', ['mutsuki_dd', 'cn_requisitioned_tp'], chongqing, 500);
     const pbFleet = mkFleet('river_pb', 'JP', ['seta_gunboat', 'cn_requisitioned_tp'], chongqing, 500);

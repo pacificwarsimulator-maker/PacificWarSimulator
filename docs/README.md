@@ -599,3 +599,11 @@
 - [base-addition-first-group-audit-2027-01-01.md](base-addition-first-group-audit-2027-01-01.md)
 - [base-addition-first-group-history-audit-2027-01-01.md](base-addition-first-group-history-audit-2027-01-01.md)
 - [push-base-addition-first-group-2027-01-01.md](push-base-addition-first-group-2027-01-01.md)
+- [china-mainland-base-candidates-2027-01-01.md](china-mainland-base-candidates-2027-01-01.md)
+- [china-mainland-base-addition-2027-01-01.md](china-mainland-base-addition-2027-01-01.md)
+- [china-mainland-base-addition-audit-2027-01-01.md](china-mainland-base-addition-audit-2027-01-01.md) — 中国本土推し8件のバグチェック・歴史考証（中4・低〜中2・低）
+- [china-mainland-base-addition-stage2-2027-01-01.md](china-mainland-base-addition-stage2-2027-01-01.md) — 中国本土第2群15件（庫車・和田・塔城・阿勒泰・敦煌・武威・多倫・北海・宜賓・思茅・興義・臨汾・信陽・上饒・芷江）実装記録
+- [china-mainland-base-addition-stage2-audit-2027-01-01.md](china-mainland-base-addition-stage2-audit-2027-01-01.md) — 中国本土第2群15件のバグチェック・歴史考証（中2・低〜中2・低）
+- [base-addition-remaining-audit-2027-01-01.md](base-addition-remaining-audit-2027-01-01.md) — 追加拠点残り18件＋セーブ圧縮のバグチェック・歴史考証
+- [base-addition-remaining-2027-01-01.md](base-addition-remaining-2027-01-01.md) — 追加拠点候補の残り18件（高知・松江・長野・網走・根室・南鳥島・ヌクヒバ・クリスマス島（インド洋）・プロヴィデニヤ・ウスチクート・アルダン・オホーツク・セミパラチンスク・パヴロダル・フルンゼ・サマルカンド・チョイバルサン・ジュノー）実装記録
+- [push-china-and-remaining-bases-2027-01-01.md](push-china-and-remaining-bases-2027-01-01.md)
