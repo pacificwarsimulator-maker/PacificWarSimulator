@@ -1123,8 +1123,8 @@ try {
 // 河川・湖描写と陸海整合回帰（2026-12-15）
 try {
   const iw = globalThis.SolomonStrategicMap.INLAND_WATERWAYS;
-  check('内陸水系: 河川148・湖36件で座標が全て有限（地図東・北拡張2026-12-25）',
-    iw.filter((w) => w.type === 'river').length === 148 && iw.filter((w) => w.type === 'lake').length === 36
+  check('内陸水系: 河川149・湖36件で座標が全て有限（地図東・北拡張2026-12-25＋リオグランデ川2027-01-01）',
+    iw.filter((w) => w.type === 'river').length === 149 && iw.filter((w) => w.type === 'lake').length === 36
     && iw.every((w) => w.coords.length >= 2 && w.coords.every(([la, lo]) => Number.isFinite(la) && Number.isFinite(lo))),
     `river=${iw.filter((w) => w.type === 'river').length} lake=${iw.filter((w) => w.type === 'lake').length}`);
   // 鉄道・公路が海を横切らない（連絡船・渡船・水運は例外、最大海上区間0.35度以下）
@@ -2050,7 +2050,7 @@ try {
   check('拠点拡充S3: 8件が実在し1935年所有・tier3・港/飛行場が史実整合（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT && Object.entries(NEW8).every(([id, o]) => byId.get(id)?.owner === o && byId.get(id).tier === 3
       && !Object.values(byId.get(id).industry).some((v) => v > 0))
-    && ownerCount('US') === 47 && ownerCount('AU') === 42 && ownerCount('NL') === 28 && ownerCount('FR') === 14 /* 拠点追加第2段階 */
+    && ownerCount('US') === 49 && ownerCount('AU') === 42 /* デンバー・エルパソ追加2027-01-01 */ && ownerCount('NL') === 28 && ownerCount('FR') === 14 /* 拠点追加第2段階 */
     && byId.get('adak').portLv === 1 && byId.get('adak').airbaseLv === 0 && mp('adak') === 0
     && byId.get('kiska').portLv === 1 && byId.get('kiska').airbaseLv === 0 && mp('kiska') === 0
     && byId.get('kodiak').portLv === 1 && byId.get('kodiak').airbaseLv === 0 && mp('kodiak') === 0 && byId.get('kodiak').lat < 58
@@ -2065,15 +2065,15 @@ try {
   check('拠点拡充S3: 守備・人口・工業の総量相殺と糧食真水の自給純増',
     mp('cairns') + mp('thursday_island') === 300 && mp('sorong') + mp('manokwari') === 150
     && mp('da_nang') + mp('qui_nhon') === 3500 && mp('ambon') + mp('ternate') === 1000
-    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 18050
+    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* デンバー800・エルパソ2,000 */
     && sumOwner('AU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 33150
     && sumOwner('NL', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 26400
     && sumOwner('FR', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 25700
-    && sumOwner('US', (b) => b.population) === 357 && sumOwner('AU', (b) => b.population) === 384
+    && sumOwner('US', (b) => b.population) === 397 && sumOwner('AU', (b) => b.population) === 384 /* デンバー30万・エルパソ10万 */
     && sumOwner('NL', (b) => b.population) === 175 && sumOwner('FR', (b) => b.population) === 80
     && byId.get('da_nang').population + byId.get('qui_nhon').population === 4
     && byId.get('ambon').population + byId.get('ternate').population === 3
-    && sumOwner('US', (b) => b.prodPerTurn.food) === 2483 && sumOwner('US', (b) => b.prodPerTurn.water) === 2278 /* 第4段階Cハウランド環礁自給+3/+2、拠点追加第1段階ノーム+8/+8 */
+    && sumOwner('US', (b) => b.prodPerTurn.food) === 2683 && sumOwner('US', (b) => b.prodPerTurn.water) === 2448 /* 第4段階Cハウランド環礁自給+3/+2、拠点追加第1段階ノーム+8/+8、デンバー・エルパソ糧食+200・真水+170 */
     && sumOwner('AU', (b) => b.prodPerTurn.food) === 2225 && sumOwner('AU', (b) => b.prodPerTurn.water) === 1981
     && sumOwner('NL', (b) => b.prodPerTurn.food) === 878 && sumOwner('NL', (b) => b.prodPerTurn.water) === 823
     && sumOwner('FR', (b) => b.prodPerTurn.food) === 508 && sumOwner('FR', (b) => b.prodPerTurn.water) === 468
@@ -2669,7 +2669,7 @@ try {
     && pairLen('cebu', 'davao') < 480 && pairLen('wenzhou', 'fuzhou') < 220);
   check('地図整理監査: 大阪―舞鶴が本州横断直行にならない',
     pairLen('osaka', 'maizuru') > 400, `len=${Math.round(pairLen('osaka', 'maizuru'))}`);
-  check('地図整理: 拠点392・海路488ペアで旧セーブ往復がv3のまま成立する',
+  check('地図整理: 拠点394・海路488ペアで旧セーブ往復がv3のまま成立する',
     st.bases.length === EXPECTED_BASE_COUNT && pairSet.size === 488 /* 拠点追加第2段階で海路+7 */
     && restored.bases.length === EXPECTED_BASE_COUNT && restored.saveFormatVersion === 3,
     `bases=${st.bases.length} pairs=${pairSet.size}`);
@@ -2696,7 +2696,7 @@ try {
   check('拠点拡充S4A: 14件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
-    && st.bases.filter((b) => b.tier === 2).length === 84 /* 拠点追加第2段階でtier2 3件 */
+    && st.bases.filter((b) => b.tier === 2).length === 86 /* 拠点追加第2段階でtier2 3件、デンバー・エルパソで+2 */
     && st.bases.filter((b) => b.tier === 3).length === 278 /* 拠点追加第2段階でtier3 7件 */
     && ownerCount('JP') === 76 && ownerCount('CN') === 57 && ownerCount('FR') === 14
     && ownerCount('UK') === 56 && ownerCount('NL') === 28 && ownerCount('AU') === 42
@@ -2896,9 +2896,9 @@ try {
   check('拠点拡充S4B: 10件が実在し1935年所有・tier（LAのみtier2）・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
-    && st.bases.filter((b) => b.tier === 2).length === 84
+    && st.bases.filter((b) => b.tier === 2).length === 86 /* デンバー・エルパソ追加2027-01-01 */
     && st.bases.filter((b) => b.tier === 3).length === 278
-    && ownerCount('US') === 47 && ownerCount('SU') === 29 && ownerCount('JP') === 76
+    && ownerCount('US') === 49 && ownerCount('SU') === 29 /* デンバー・エルパソ追加2027-01-01 */ && ownerCount('JP') === 76
     && NEW10.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
       return b && b.owner === owner && b.tier === (id === 'los_angeles' ? 2 : 3) && b.portLv === port && b.airbaseLv === air
@@ -2908,12 +2908,12 @@ try {
     && byId.get('sitka').maxAirType === 'seaplane'
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
   check('拠点拡充S4B: SU総量はクラスノヤルスク純増分（人口+16万・守備+2500・軍需+1・炭鉱+1）込み、USはLA tier2化の純増分を明示固定（人口+50万・糧食+232・真水+212・セメント+47・軍需+4）',
-    sumOwner('US', (b) => b.population) === 357 && sumOwner('SU', (b) => b.population) === 280 /* 拠点追加第2段階中央アジア+90万（2027-01-01） */
-    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 18050
+    sumOwner('US', (b) => b.population) === 397 /* デンバー・エルパソ追加2027-01-01 */ && sumOwner('SU', (b) => b.population) === 280 /* 拠点追加第2段階中央アジア+90万（2027-01-01） */
+    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* デンバー・エルパソ守備+2,800 */
     && sumOwner('SU', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 140600
-    && sumOwner('US', (b) => b.prodPerTurn.food) === 2483 && sumOwner('US', (b) => b.prodPerTurn.water) === 2278
+    && sumOwner('US', (b) => b.prodPerTurn.food) === 2683 && sumOwner('US', (b) => b.prodPerTurn.water) === 2448 /* デンバー・エルパソ分 */
     && sumOwner('SU', (b) => b.prodPerTurn.food) === 2427 && sumOwner('SU', (b) => b.prodPerTurn.water) === 2182
-    && sumOwner('US', (b) => b.prodPerTurn.cement) === 362 && sumOwner('SU', (b) => b.prodPerTurn.cement) === 70
+    && sumOwner('US', (b) => b.prodPerTurn.cement) === 404 /* デンバーセメント工場+固有 */ && sumOwner('SU', (b) => b.prodPerTurn.cement) === 70
     && sumOwner('US', (b) => b.industry.militaryFactory) === 24 /* サクラメント軍需1 */
     && sumOwner('SU', (b) => b.industry.militaryFactory) === 12
     && sumOwner('SU', (b) => b.industry.coalMine) === 11 /* 判断2＋クラスノヤルスク1＋ケメロヴォ3＋カラガンダ2 */
@@ -3088,8 +3088,8 @@ try {
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const indTotal = (b) => Object.values(b.industry || {}).reduce((a, v) => a + (v || 0), 0);
-  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で392拠点、スコア641',
-    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 392
+  check('判断5: ウランバートル・ラサがNEUTRAL・tier3・工業ゼロ・港0で394拠点、スコア641',
+    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 394
     && ['ulaanbaatar', 'lhasa'].every((id) => { const b = byId.get(id);
       return b && b.owner === 'NEUTRAL' && b.tier === 3 && indTotal(b) === 0
         && b.portLv === 0 && b.maxPortLv === 0 && b.airbaseLv === 0; })
@@ -3306,12 +3306,12 @@ try {
     && byId.get('bakersfield').industry.oilField === 1 && byId.get('san_francisco').industry.oilField === 2
     && NEW10US.filter(([id]) => id !== 'sacramento' && id !== 'bakersfield')
       .every(([id]) => !Object.values(byId.get(id).industry).some((v) => v > 0))
-    && sumUS((b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 103
+    && sumUS((b) => Object.values(b.industry).reduce((a, v) => a + v, 0)) === 106 /* デンバー・エルパソ工業9Lv−集約移転6Lv */
     && sumUS((b) => b.prodPerTurn.crudeOil) === 650
-    && sumUS((b) => b.population) === 357
-    && sumUS((b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 18050 /* ノーム守備100 */
-    && sumUS((b) => b.prodPerTurn.food) === 2483 && sumUS((b) => b.prodPerTurn.water) === 2278
-    && sumUS((b) => b.prodPerTurn.cement) === 362);
+    && sumUS((b) => b.population) === 397 /* デンバー・エルパソ追加2027-01-01 */
+    && sumUS((b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* ノーム守備100＋デンバー800・エルパソ2,000 */
+    && sumUS((b) => b.prodPerTurn.food) === 2683 && sumUS((b) => b.prodPerTurn.water) === 2448 /* デンバー・エルパソ分 */
+    && sumUS((b) => b.prodPerTurn.cement) === 404 /* デンバーセメント工場+固有 */);
   const landTo = (a, b) => byId.get(a).landRoutes.some((r) => r.to === b);
   const seaTo = (a, b) => byId.get(a).routes.some((r) => r.to === b);
   check('米本土追加: 陸路網（幹線・公路・アラスカ鉄道）と海路・河川辺の接続、旧直通の分割',
@@ -3405,7 +3405,7 @@ try {
   check('拠点拡充S4C: 7件が実在し1935年所有・tier3・港/飛行場/守備/人口/上限が設計どおり（375拠点）',
     st.bases.length === EXPECTED_BASE_COUNT
     && st.bases.filter((b) => b.tier === 1).length === 30
-    && st.bases.filter((b) => b.tier === 2).length === 84
+    && st.bases.filter((b) => b.tier === 2).length === 86 /* デンバー・エルパソ追加2027-01-01 */
     && st.bases.filter((b) => b.tier === 3).length === 278
     && NEW7.every(([id, owner, port, air, men, pop, maxPort, maxAir]) => {
       const b = byId.get(id);
@@ -3419,17 +3419,17 @@ try {
     && globalThis.SolomonHistorical.strategicScore(st, 'JP').total === 641);
   check('拠点拡充S4C: 人口・守備・工業・糧食真水セメントの陣営総量は367拠点時点と不変（米糧食+3・真水+2の環礁自給のみ）',
     sumOwner('JP', (b) => b.population) === 1940 && sumOwner('CN', (b) => b.population) === 1765
-    && sumOwner('TH', (b) => b.population) === 85 && sumOwner('US', (b) => b.population) === 357
+    && sumOwner('TH', (b) => b.population) === 85 && sumOwner('US', (b) => b.population) === 397 /* デンバー・エルパソ追加2027-01-01 */
     && sumOwner('JP', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 149650
     && sumOwner('CN', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 249600
     && sumOwner('TH', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 16900
-    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 18050
+    && sumOwner('US', (b) => (b.groundUnits || []).reduce((a, u) => a + u.manpower, 0)) === 20850 /* デンバー・エルパソ守備+2,800 */
     && sumOwner('JP', (b) => b.prodPerTurn.food) === 5400 && sumOwner('JP', (b) => b.prodPerTurn.water) === 5234
     && sumOwner('CN', (b) => b.prodPerTurn.food) === 4048 && sumOwner('CN', (b) => b.prodPerTurn.water) === 3658
     && sumOwner('TH', (b) => b.prodPerTurn.food) === 224 && sumOwner('TH', (b) => b.prodPerTurn.water) === 194
-    && sumOwner('US', (b) => b.prodPerTurn.food) === 2483 && sumOwner('US', (b) => b.prodPerTurn.water) === 2278
+    && sumOwner('US', (b) => b.prodPerTurn.food) === 2683 && sumOwner('US', (b) => b.prodPerTurn.water) === 2448 /* デンバー・エルパソ分 */
     && sumOwner('JP', (b) => b.prodPerTurn.cement) === 807 && sumOwner('CN', (b) => b.prodPerTurn.cement) === 125
-    && sumOwner('TH', (b) => b.prodPerTurn.cement) === 40 && sumOwner('US', (b) => b.prodPerTurn.cement) === 362
+    && sumOwner('TH', (b) => b.prodPerTurn.cement) === 40 && sumOwner('US', (b) => b.prodPerTurn.cement) === 404 /* デンバーセメント工場+固有 */
     && mp('sasebo') + mp('saiki') === 2400 && mp('lanzhou') + mp('zhangye') === 6800
     && mp('bangkok') + mp('nakhon_si_thammarat') === 8400 && mp('manila') + mp('cagayan_de_oro') === 3000
     && mp('pearl_harbor') + mp('hilo') === 3000);
@@ -3583,7 +3583,7 @@ try {
   const k = byId.get('krasnoyarsk');
   const menOf = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   check('クラスノヤルスク: 実在・SU所有・tier2・飛行場Lv2/上限3・河川港Lv1/上限2・人口16万・守備プリセット2500名・初期航空隊なし（375拠点）',
-    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 392
+    st.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 394
     && k && k.owner === 'SU' && k.tier === 2 && k.short === 'クラスノヤルスク'
     && k.name === 'クラスノヤルスク（エニセイ川・シベリア鉄道結節）'
     && k.lat === 56.02 && k.lon === 92.87 && k.zoneId === 'zone_manchuria'
@@ -3622,7 +3622,7 @@ try {
     && JSON.stringify(prodSums) === JSON.stringify([1590, 2335, 3761, 3441, 2300])
     && indSum('militaryFactory') === 12 && indSum('civilianFactory') === 23
     && indSum('coalMine') === 11 && indSum('ammoFactory') === 3
-    && st.bases.filter((b) => b.tier === 2).length === 84,
+    && st.bases.filter((b) => b.tier === 2).length === 86, /* デンバー・エルパソ追加2027-01-01 */
     `pop=${su.reduce((a, b) => a + (b.population || 0), 0)} prod=${prodSums}`);
   // ALSIB: クラスノヤルスク喪失中は開始保留、保持で開始し飛行場Lv3化、係数は+6%のまま。
   // 継続条件もクラスノヤルスク保持を含む。疎開工場は1942年に弾薬+1・軍需+1（一度だけ）。
@@ -3840,7 +3840,7 @@ try {
   const st1 = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const byId1 = new Map(st1.bases.map((b) => [b.id, b]));
   const hist1 = globalThis.SolomonHistorical;
-  check('第1段階: 392拠点で7件の所有・tier・飛行場/港・人口が設計どおり',
+  check('第1段階: 394拠点で7件の所有・tier・飛行場/港・人口が設計どおり',
     st1.bases.length === EXPECTED_BASE_COUNT
     && byId1.get('novosibirsk').owner === 'SU' && byId1.get('novosibirsk').tier === 2
     && byId1.get('novosibirsk').population === 32 && byId1.get('novosibirsk').riverPort
@@ -3922,7 +3922,7 @@ try {
   ally1.bases.find((b) => b.id === 'irkutsk').owner = 'US';
   const restoredAlly1 = api.importStrategicSaveData(JSON.stringify(ally1));
   const men1 = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
-  check('第1段階: 旧セーブ補完で392拠点へ戻り、占領追随・同盟非追随が働く',
+  check('第1段階: 旧セーブ補完で394拠点へ戻り、占領追随・同盟非追随が働く',
     restored1.bases.length === EXPECTED_BASE_COUNT
     && restoredOcc1.bases.find((b) => b.id === 'novosibirsk').owner === 'JP'
     && men1(restoredOcc1.bases.find((b) => b.id === 'novosibirsk')) === 0
@@ -3962,7 +3962,7 @@ try {
   const men2 = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
   const stage2Ids = ['barnaul', 'karaganda', 'alma_ata', 'tashkent', 'tahiti',
     'kalgoorlie', 'geraldton', 'patna', 'christmas_island', 'kabul'];
-  check('第2段階: 392拠点で10件の所有・tier・人口（1935年概数）が設計どおり',
+  check('第2段階: 394拠点で10件の所有・tier・人口（1935年概数）が設計どおり',
     st2.bases.length === EXPECTED_BASE_COUNT
     && byId2.get('barnaul').owner === 'SU' && byId2.get('barnaul').tier === 3
     && byId2.get('barnaul').population === 12 && byId2.get('barnaul').riverPort
@@ -4024,7 +4024,7 @@ try {
   occ2.bases.find((b) => b.id === 'novosibirsk').owner = 'JP';
   const restoredOcc2 = api.importStrategicSaveData(JSON.stringify(occ2));
   const rById2 = new Map(restored2.bases.map((b) => [b.id, b]));
-  check('第2段階: 旧セーブ補完で392拠点へ戻り、集約側最低守備と無血追随防止が働く',
+  check('第2段階: 旧セーブ補完で394拠点へ戻り、集約側最低守備と無血追随防止が働く',
     restored2.bases.length === EXPECTED_BASE_COUNT
     && men2(rById2.get('kabul')) === 4000 && men2(rById2.get('karaganda')) >= 2500
     && men2(rById2.get('omsk')) >= 100 && men2(rById2.get('novosibirsk')) >= 100
@@ -4209,5 +4209,119 @@ try {
     && barnaulJun.ok === true && barnaulJan.ok === false && barnaulJan.frozen === true,
     `patna=${patnaUnsecured.ok}/${patnaSecured.ok} barnaul=${barnaulJun.ok}/${barnaulJan.ok}`);
 } catch (e) { check('拠点追加第2段階監査回帰', false, e.stack); }
+
+
+// デンバー・エルパソ追加（392→394、2027-01-01）: 史実忠実・集約/流入相殺・旧セーブ補完
+console.log('[デンバー・エルパソ追加] 米国本土内陸・相殺・旧セーブ補完');
+try {
+  const stD = world.createStrategicScenarioState('long_1935_01_01', 'JP');
+  const byD = new Map(stD.bases.map((b) => [b.id, b]));
+  const menD = (b) => (b.groundUnits || []).reduce((a, u) => a + (u.manpower || 0), 0);
+  const usD = stD.bases.filter((b) => b.owner === 'US');
+  const facD = (k) => usD.reduce((a, b) => a + (b.industry?.[k] || 0), 0);
+  const den = byD.get('denver'), elp = byD.get('el_paso');
+  check('デンバー・エルパソ: 394拠点で所有・tier・人口・飛行場/港・守備が設計どおり',
+    stD.bases.length === EXPECTED_BASE_COUNT && EXPECTED_BASE_COUNT === 394
+    && den.owner === 'US' && den.tier === 2 && den.population === 30
+    && den.airbaseLv === 1 && den.maxAirbaseLv === 3 && den.portLv === 0 && den.maxPortLv === 0
+    && menD(den) === 800
+    && elp.owner === 'US' && elp.tier === 2 && elp.population === 10
+    && elp.airbaseLv === 1 && elp.maxAirbaseLv === 3 && elp.portLv === 0 && elp.maxPortLv === 0
+    && menD(elp) === 2000
+    && den.lat === 39.74 && den.lon === -104.99 && elp.lat === 31.76 && elp.lon === -106.49,
+    `den=${den.population}/${menD(den)} elp=${elp.population}/${menD(elp)}`);
+  check('デンバー・エルパソ: 米国総量は軍需24・民需29で不変、製鉄7・炭鉱2・セメント9・鉄鉱3（集約移転＋流入相殺）',
+    facD('militaryFactory') === 24 && facD('civilianFactory') === 29
+    && facD('steelWorks') === 7 && facD('coalMine') === 2
+    && facD('cementPlant') === 9 && facD('ironMine') === 3
+    && byD.get('san_francisco').industry.militaryFactory === 5
+    && byD.get('san_francisco').industry.civilianFactory === 4
+    && !(byD.get('san_francisco').industry.ironMine > 0)
+    && byD.get('san_diego').industry.militaryFactory === 5
+    && byD.get('san_diego').industry.civilianFactory === 4
+    && den.industry.steelWorks === 1 && den.industry.coalMine === 1
+    && den.industry.cementPlant === 1 && den.industry.ironMine === 1
+    && usD.reduce((a, b) => a + (b.population || 0), 0) === 397,
+    `mil=${facD('militaryFactory')} civ=${facD('civilianFactory')} steel=${facD('steelWorks')}`);
+  check('デンバー・エルパソ: 鉄道3辺（UP・ATSFラトン峠・SP）が接続し孤立ゼロ、東方へ辺なし',
+    den.landRoutes.map((r) => r.to).sort().join(',') === 'el_paso,salt_lake_city'
+    && elp.landRoutes.map((r) => r.to).sort().join(',') === 'denver,phoenix'
+    && den.landRoutes.find((r) => r.to === 'el_paso').chokepoint === 'pass'
+    && stD.bases.every((b) => (b.routes || []).length + (b.landRoutes || []).length > 0));
+  // 旧セーブ補完: 2件欠落＋旧集約工業（SF軍需6・民需6・鉄鉱1、SD軍需6・民需5）でも
+  // 394へ戻り、移転で総量が膨らまない。集約側占領時は所有追随し、同盟所有時は追随しない
+  const rawOldD = JSON.parse(api.exportStrategicSaveData(stD));
+  rawOldD.bases = rawOldD.bases.filter((b) => !['denver', 'el_paso'].includes(b.id));
+  const sfOld = rawOldD.bases.find((b) => b.id === 'san_francisco');
+  sfOld.industry.militaryFactory = 6; sfOld.industry.civilianFactory = 6; sfOld.industry.ironMine = 1;
+  const sdOld = rawOldD.bases.find((b) => b.id === 'san_diego');
+  sdOld.industry.militaryFactory = 6; sdOld.industry.civilianFactory = 5;
+  const restoredD = api.importStrategicSaveData(JSON.stringify(rawOldD));
+  const rByD = new Map(restoredD.bases.map((b) => [b.id, b]));
+  const rUsD = restoredD.bases.filter((b) => b.owner === 'US');
+  const rFacD = (k) => rUsD.reduce((a, b) => a + (b.industry?.[k] || 0), 0);
+  const occD = JSON.parse(JSON.stringify(rawOldD));
+  occD.eraYear = 1942;
+  occD.bases.find((b) => b.id === 'salt_lake_city').owner = 'JP';
+  occD.bases.find((b) => b.id === 'phoenix').owner = 'UK';
+  const restoredOccD = api.importStrategicSaveData(JSON.stringify(occD));
+  check('デンバー・エルパソ: 旧セーブ補完で394拠点・工業総量不変、占領追随と同盟非追随が働く',
+    restoredD.bases.length === EXPECTED_BASE_COUNT
+    && rFacD('militaryFactory') === 24 && rFacD('civilianFactory') === 29
+    && rFacD('ironMine') === 3
+    && rByD.get('san_francisco').industry.militaryFactory === 5
+    && menD(rByD.get('denver')) === 800 && menD(rByD.get('el_paso')) === 2000
+    && menD(rByD.get('salt_lake_city')) >= 100 && menD(rByD.get('phoenix')) >= 100
+    && restoredOccD.bases.find((b) => b.id === 'denver').owner === 'JP'
+    && restoredOccD.bases.find((b) => b.id === 'el_paso').owner === 'US',
+    `mil=${rFacD('militaryFactory')} civ=${rFacD('civilianFactory')} slc=${menD(rByD.get('salt_lake_city'))} phx=${menD(rByD.get('phoenix'))}`);
+  // 監査2027-01-01: 現行セーブで解体したデンバー・エルパソの施設は読込で
+  // 復活せず、集約側SF・サンディエゴの工場も減らない（移転は旧セーブ補完時のみ）。
+  // 工事キューも現行セーブでは移らず、旧セーブでは実地へ付け替わる
+  const rawDemD = JSON.parse(api.exportStrategicSaveData(stD));
+  const demD = (id) => rawDemD.bases.find((b) => b.id === id);
+  delete demD('denver').industry.militaryFactory;
+  delete demD('denver').industry.civilianFactory;
+  delete demD('denver').industry.cementPlant;
+  delete demD('el_paso').industry.militaryFactory;
+  delete demD('el_paso').industry.civilianFactory;
+  rawDemD.facilityQueue = [
+    { id: 'audit_q_sf', kind: 'facility', facilityKey: 'civilianFactory', baseId: 'san_francisco', baseShort: 'サンフランシスコ', targetLv: 5, label: '民需工場 Lv.5' },
+    { id: 'audit_q_sd', kind: 'facility', facilityKey: 'militaryFactory', baseId: 'san_diego', baseShort: 'サンディエゴ', targetLv: 6, label: '軍需工場 Lv.6' }];
+  const restoredDemD = api.importStrategicSaveData(JSON.stringify(rawDemD));
+  const demByD = new Map(restoredDemD.bases.map((b) => [b.id, b]));
+  const oldQueueD = JSON.parse(JSON.stringify(rawOldD));
+  oldQueueD.facilityQueue = [
+    { id: 'audit_q_sf', kind: 'facility', facilityKey: 'civilianFactory', baseId: 'san_francisco', baseShort: 'サンフランシスコ', targetLv: 7, label: '民需工場 Lv.7' },
+    { id: 'audit_q_sd', kind: 'facility', facilityKey: 'militaryFactory', baseId: 'san_diego', baseShort: 'サンディエゴ', targetLv: 7, label: '軍需工場 Lv.7' }];
+  const restoredOldQueueD = api.importStrategicSaveData(JSON.stringify(oldQueueD));
+  const queueAtD = (stQ, id) => (stQ.facilityQueue || []).find((q) => q.id === id)?.baseId;
+  check('デンバー・エルパソ監査: 解体施設が読込で復活せず集約側も減らず、工事は旧セーブでのみ付け替わる',
+    !(demByD.get('denver').industry.militaryFactory > 0)
+    && !(demByD.get('denver').industry.civilianFactory > 0)
+    && !(demByD.get('denver').industry.cementPlant > 0)
+    && !(demByD.get('el_paso').industry.militaryFactory > 0)
+    && !(demByD.get('el_paso').industry.civilianFactory > 0)
+    && demByD.get('san_francisco').industry.militaryFactory === 5
+    && demByD.get('san_francisco').industry.civilianFactory === 4
+    && demByD.get('san_diego').industry.militaryFactory === 5
+    && demByD.get('san_diego').industry.civilianFactory === 4
+    && queueAtD(restoredDemD, 'audit_q_sf') === 'san_francisco'
+    && queueAtD(restoredDemD, 'audit_q_sd') === 'san_diego'
+    && queueAtD(restoredOldQueueD, 'audit_q_sf') === 'denver'
+    && queueAtD(restoredOldQueueD, 'audit_q_sd') === 'el_paso');
+  // 1941年シナリオ: ローリー／ビッグス飛行場で両拠点とも飛行場Lv2、総量不変
+  const by41D = new Map(world.createStrategicBases('long_1941_12_07').map((b) => [b.id, b]));
+  check('デンバー・エルパソ監査: 1941年は飛行場Lv2・港0で米国軍需24・民需29',
+    by41D.get('denver').airbaseLv === 2 && by41D.get('el_paso').airbaseLv === 2
+    && by41D.get('denver').portLv === 0 && by41D.get('el_paso').portLv === 0
+    && [...by41D.values()].filter((b) => b.owner === 'US')
+      .reduce((a, b) => a + (b.industry?.militaryFactory || 0), 0) === 24
+    && [...by41D.values()].filter((b) => b.owner === 'US')
+      .reduce((a, b) => a + (b.industry?.civilianFactory || 0), 0) === 29);
+  const rawD = api.exportStrategicSaveData(stD);
+  check('デンバー・エルパソ: 初期セーブが760,000文字ガード内に余裕を持って収まる',
+    rawD.length < 760000, `chars=${rawD.length} margin=${760000 - rawD.length}`);
+} catch (e) { check('デンバー・エルパソ追加回帰', false, e.stack); }
 
 };

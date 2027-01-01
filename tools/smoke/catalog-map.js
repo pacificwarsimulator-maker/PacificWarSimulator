@@ -46,6 +46,26 @@ try {
   check('マップ: 京浜・横須賀マーカーが分離し当たり判定も一致する',
     tk && yk && Math.hypot(tk.x - yk.x, tk.y - yk.y) >= 18
     && smap.findHitUnit(yk.x, yk.y, 900, 400, st.bases, st.fleets, 'JP', 1935, 1)?.item?.id === 'yokosuka');
+  // デンバー・エルパソ監査2027-01-01: 東端257°E拡張で105°W経線ラベルが出て、
+  // 横画面844x390でも両拠点ラベルが脱落しない（広域はクラスタ代表、詳細は単独）
+  check('マップ: 105°W経緯線ラベルが出て横画面でデンバー・エルパソが脱落しない', (() => {
+    const gridTexts = drawAt(10, 1, 39.74, -104.99);
+    const represented = (scale) => {
+      smap.focusGeo(35.75, -105.74, scale, 844, 390);
+      const ns = smap.computeBaseScreenNodes(st.bases, 844, 390, { playerSide: 'US' });
+      return ['denver', 'el_paso'].every((id) => ns.some((n) => n.base.id === id
+        || (n.cluster || []).some((b) => b.id === id)));
+    };
+    const solo = (scale) => {
+      smap.focusGeo(35.75, -105.74, scale, 844, 390);
+      const ns = smap.computeBaseScreenNodes(st.bases, 844, 390, { playerSide: 'US' });
+      return ['denver', 'el_paso'].every((id) => ns.some((n) => n.base.id === id && !n.cluster));
+    };
+    return gridTexts.includes('105°W')
+      && [1, 1.6, 2, 3.2, 5, 10.5].every(represented)
+      && [3.2, 5, 10.5].every(solo)
+      && smap.MAP_BOUNDS.maxLon === 257;
+  })());
   check('マップ: 地形質感リージョンと地理ラベルが拡充されている',
     smap.TERRAIN_REGIONS.length >= 35 && smap.GEO_LABELS.length >= 75
     && smap.GEO_LABELS.some((g) => g.label === 'マラッカ海峡') && smap.GEO_LABELS.some((g) => g.label === 'レイテ湾'));
@@ -782,7 +802,7 @@ try {
 try {
   const smap = globalThis.SolomonStrategicMap;
   check('マップ監査: 地形リージョン全件が妥当（カンマ欠落の静かな破壊検出）',
-    smap.TERRAIN_REGIONS.length === 125 // 地形・地理残り2026-12-26: ケープヨークsavanna付け替え＋東岸jungle小リージョン追加
+    smap.TERRAIN_REGIONS.length === 129 // 地形・地理残り2026-12-26: ケープヨークsavanna付け替え＋東岸jungle小リージョン追加。デンバー・エルパソ追加2027-01-01で+4
     && smap.TERRAIN_REGIONS.every((r) => ['mountain', 'jungle', 'desert', 'plain', 'plateau', 'forest', 'steppe', 'savanna', 'tundra'].includes(r.kind)
       && [r.lat, r.lon, r.rLat, r.rLon, r.rot].every(Number.isFinite))
     && smap.TERRAIN_REGIONS.some((r) => r.kind === 'desert' && r.lat === 35.0)
@@ -794,7 +814,7 @@ try {
       const count = (k) => R.filter((r) => r.kind === k).length;
       return gd.BATHYMETRY.filter((f) => f.type === 'trench').length === 14
         && gd.BATHYMETRY.every((f) => f.coords.length >= 4 && f.coords.flat().every(Number.isFinite))
-        && count('plateau') === 4 && count('forest') === 14 && count('mountain') === 50 // 地図東・北拡張2026-12-25: コロラド高原・アラスカ/シベリアタイガ・アラスカ山脈等
+        && count('plateau') === 4 && count('forest') === 14 && count('mountain') === 52 // 地図東・北拡張2026-12-25＋デンバー周辺2027-01-01（コロラド・ロッキー／サングレ・デ・クリスト）
         && R.some((r) => r.kind === 'plateau' && r.lat === 33.0 && r.lon === 86.0) // チベット高原
         && !R.some((r) => r.kind === 'mountain' && r.lat === 32.5 && r.lon === 88.0) // 旧チベット山地楕円は残らない
         && R.some((r) => r.kind === 'mountain' && r.lat === 36.5 && r.lon === 85.0) // 崑崙
@@ -841,7 +861,7 @@ try {
       const bordersAt = (y) => gd.POLITICAL_BORDERS
         .filter((b) => (b.fromYear == null || y >= b.fromYear) && (b.toYear == null || y <= b.toYear)).length;
       return atollLand && bathyFree
-        && count('steppe') === 5 && count('savanna') === 6 && count('tundra') === 4 && count('plain') === 17 // 地図東・北拡張2026-12-25: ユーコンdeltaツンドラ・スネーク川平原
+        && count('steppe') === 5 && count('savanna') === 6 && count('tundra') === 4 && count('plain') === 18 // 地図東・北拡張2026-12-25＋グレートプレーンズ西縁2027-01-01
         && gd.POLITICAL_BORDERS.length === 31 // 地形・地理残り2026-12-26: シャン州併合線の複合線分割（27→31）
         && bordersAt(1935) === 18 && bordersAt(1941) === 21 && bordersAt(1943) === 21 && bordersAt(1945) === 22
         && bordersAt(1946) === 19 && bordersAt(1947) === 22; })());
@@ -1017,13 +1037,13 @@ try {
   const st = world.createStrategicScenarioState('long_1935_01_01', 'JP');
   const byId = new Map(st.bases.map((b) => [b.id, b]));
   const norm = (lon) => (lon < -30 ? lon + 360 : lon);
-  check('東北拡張監査: 投影範囲は東252°E・北65°Nで海路グリッドと一致（83,179セル）',
-    smap.MAP_BOUNDS.minLon === 66 && smap.MAP_BOUNDS.maxLon === 252
+  check('東北拡張監査: 投影範囲は東257°E・北65°Nで海路グリッドと一致（85,409セル。デンバー・エルパソ追加2027-01-01）',
+    smap.MAP_BOUNDS.minLon === 66 && smap.MAP_BOUNDS.maxLon === 257
     && smap.MAP_BOUNDS.minLat === -46 && smap.MAP_BOUNDS.maxLat === 65
-    && sr._auditGridBounds.minLon === 66 && sr._auditGridBounds.maxLon === 252
+    && sr._auditGridBounds.minLon === 66 && sr._auditGridBounds.maxLon === 257
     && sr._auditGridBounds.minLat === -46 && sr._auditGridBounds.maxLat === 65
     && (Math.floor((65 + 46) / sr._auditGridBounds.step) + 1)
-      * (Math.floor((252 - 66) / sr._auditGridBounds.step) + 1) === 83179);
+      * (Math.floor((257 - 66) / sr._auditGridBounds.step) + 1) === 85409);
   smap.resetView(441, 359);
   const home = smap.getView();
   check('東北拡張監査: 初期表示（ホーム倍率10.5・offset）が拡張前と一致',
@@ -1048,28 +1068,29 @@ try {
     && smap.findHitUnit(fbPx.x, fbPx.y, 441, 359, st.bases, st.fleets, 'JP', 1935, 1,
       { selectedType: 'base', selectedId: 'fairbanks' })?.item?.id === 'fairbanks',
     `fb=${fbPx.x},${fbPx.y}`);
-  // 最小倍率でも東端252°E・北端65°Nへパンで到達できる（端が画面内に入る）
+  // 最小倍率でも東端257°E・北端65°Nへパンで到達できる（端が画面内に入る）
   smap.setView(1, -1e9, 1e9, 441, 359);
-  const eastPx = smap.geoToPixel(40, -108, 441, 359);
+  const eastPx = smap.geoToPixel(40, -103, 441, 359);
   const northPx = smap.geoToPixel(65, 180, 441, 359);
-  check('東北拡張監査: 最小倍率1で東端252°E・北端65°Nがパン範囲内（画面内へ入る）',
+  check('東北拡張監査: 最小倍率1で東端257°E・北端65°Nがパン範囲内（画面内へ入る）',
     eastPx.x > 0 && eastPx.x < 441 && northPx.y > 0 && northPx.y < 359,
     `eastX=${eastPx.x} northY=${northPx.y}`);
-  check('東北拡張監査: 地理ラベル109件に投影外の死にラベルがなく、新6件の陸海が正しい',
-    smap.GEO_LABELS.length === 109
-    && smap.GEO_LABELS.every((g) => g.lat >= -46 && g.lat <= 65 && norm(g.lon) >= 66 && norm(g.lon) <= 252)
+  check('東北拡張監査: 地理ラベル110件に投影外の死にラベルがなく、新7件の陸海が正しい',
+    smap.GEO_LABELS.length === 110
+    && smap.GEO_LABELS.every((g) => g.lat >= -46 && g.lat <= 65 && norm(g.lon) >= 66 && norm(g.lon) <= 257)
     && [['アラスカ', true], ['チュクチ', true], ['ロッキー山脈', true], ['グレートベースン', true],
-      ['クック湾', false], ['プリンス・ウィリアム湾', false]]
+      ['クック湾', false], ['プリンス・ウィリアム湾', false], ['グレートプレーンズ', true]]
       .every(([name, land]) => { const g = smap.GEO_LABELS.find((x) => x.label === name);
         return g && sr.isLand(g.lat, g.lon) === land; }));
-  check('東北拡張監査: 地形125件の東北拡張12件は全中心が陸上、国境31件は東108°W・北65°Nまで届く',
-    smap.TERRAIN_REGIONS.length === 125
-    && smap.TERRAIN_REGIONS.slice(-13, -1).every((r) => sr.isLand(r.lat, r.lon))
+  check('東北拡張監査: 地形129件の東北拡張12件＋デンバー周辺4件は全中心が陸上、国境31件は東103°W・北65°Nまで届く',
+    smap.TERRAIN_REGIONS.length === 129
+    && smap.TERRAIN_REGIONS.slice(-17, -5).every((r) => sr.isLand(r.lat, r.lon))
+    && smap.TERRAIN_REGIONS.slice(-4).every((r) => sr.isLand(r.lat, r.lon))
     && gd.POLITICAL_BORDERS.length === 31
-    && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 49 && lo === -108))
+    && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 49 && lo === -103))
     && gd.POLITICAL_BORDERS.some((b) => b.coords.some(([la, lo]) => la === 65 && lo === -141)));
-  check('東北拡張監査: 河川148・湖36件、新規河川が北端・東端側へ届き合流点が一致する',
-    smap.INLAND_WATERWAYS.filter((w) => w.type === 'river').length === 148
+  check('東北拡張監査: 河川149・湖36件、新規河川が北端・東端側へ届き合流点が一致する',
+    smap.INLAND_WATERWAYS.filter((w) => w.type === 'river').length === 149
     && smap.INLAND_WATERWAYS.filter((w) => w.type === 'lake').length === 36
     && ['ユーコン川', 'タナナ川', 'カスコクウィム川', 'マッケンジー川', 'レナ川下流']
       .every((name) => smap.INLAND_WATERWAYS.some((w) => w.name === name))
@@ -1092,8 +1113,8 @@ try {
     saved.saveFormatVersion === 3 && !('view' in saved)
     && !JSON.stringify(saved).includes('offsetX'));
   const mapSrc = fs.readFileSync(path.join(root, 'map/strategic-map.js'), 'utf8');
-  check('東北拡張監査: 経緯線は64°N・110°W（250°E）まで、雪線は夏に北へ寄せ直し済み',
-    mapSrc.includes('lat <= 64') && mapSrc.includes('nLon <= 250')
+  check('東北拡張監査: 経緯線は64°N・東端257°E（MAX_LON追随、105°W線あり）まで、雪線は夏に北へ寄せ直し済み',
+    mapSrc.includes('lat <= 64') && mapSrc.includes('nLon <= MAX_LON') && !mapSrc.includes('nLon <= 250')
     && mapSrc.includes('const SNOW_LAT = [38.5, 39, 42, 46, 54, 60, 66, 62, 56, 48, 42, 39.5]'));
 } catch (e) { check('地図東・北拡張監査回帰', false, e.stack); }
 

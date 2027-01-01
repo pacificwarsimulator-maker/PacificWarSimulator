@@ -15,9 +15,10 @@
   const lastContacts = new Map(); // fleetId -> {lat,lon,turn,short,owner}
   const clearLastContacts = () => lastContacts.clear(); // 新規開始・ロード時に前ゲームの残像を持ち越さない
 
-  // 投影範囲: 西66°E(インド) 〜 東252°E(108°W・米本土東寄り), 南46°S(タスマニア・NZ南島) 〜 北65°N
-  // （2026-12-25 東・北拡張。旧範囲は東246°E・北58°N）
-  const MIN_LON = 66.0, MAX_LON = 252.0, MIN_LAT = -46.0, MAX_LAT = 65.0;
+  // 投影範囲: 西66°E(インド) 〜 東257°E(103°W・米本土内陸), 南46°S(タスマニア・NZ南島) 〜 北65°N
+  // （2026-12-25 東・北拡張で東252°E・北65°N、2027-01-01 デンバー・エルパソ追加で東257°Eへ。
+  //  旧範囲は東246°E・北58°N）
+  const MIN_LON = 66.0, MAX_LON = 257.0, MIN_LAT = -46.0, MAX_LAT = 65.0;
   // ppd（1度あたりpx）の基準スパンは旧範囲（経度180度・緯度104度）に固定する。
   // 拡張範囲で割ると初期表示（HOME_FOCUS・倍率10.5）が約6%縮小して従来の見え方が
   // 変わるため。パン可能範囲（bounds）だけを拡張し、既存拠点の画面座標・初期表示・
@@ -1416,7 +1417,7 @@
         const pL = geoToPixel(lat, MIN_LON, w, h), pR = geoToPixel(lat, MAX_LON - 360, w, h);
         ctx.beginPath(); ctx.moveTo(pL.x, pL.y); ctx.lineTo(pR.x, pR.y); ctx.stroke();
       }
-      for (let nLon = 70; nLon <= 250; nLon += lonStep) {
+      for (let nLon = 70; nLon <= MAX_LON; nLon += lonStep) { // 東端257°E追随（105°W線。監査2027-01-01）
         const disp = nLon > 180 ? nLon - 360 : nLon, pT = geoToPixel(MAX_LAT, disp, w, h), pB = geoToPixel(-38, disp, w, h);
         ctx.beginPath(); ctx.moveTo(pT.x, pT.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
       }
@@ -1454,7 +1455,7 @@
         const text = lat === 0 ? '0°' : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`;
         if (pL.y > 16 && pL.y < h - 18 && !blocked(5, pL.y - 2, ctx.measureText(text).width)) ctx.fillText(text, 5, pL.y - 2);
       }
-      for (let nLon = 70; nLon <= 250; nLon += lonStep) {
+      for (let nLon = 70; nLon <= MAX_LON; nLon += lonStep) { // 東端257°E追随（105°W線。監査2027-01-01）
         const disp = nLon > 180 ? nLon - 360 : nLon, pB = geoToPixel(-38, disp, w, h);
         const text = disp === 180 ? '180°' : disp > 0 ? `${disp}°E` : `${Math.abs(disp)}°W`;
         if (pB.x > 24 && pB.x < w - 55 && !blocked(pB.x - 14, h - 8, ctx.measureText(text).width)) ctx.fillText(text, pB.x - 14, h - 8);
