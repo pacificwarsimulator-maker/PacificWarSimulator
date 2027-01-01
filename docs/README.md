@@ -555,3 +555,7 @@
 - [claim-estimate-remaining-2027-01-01.md](claim-estimate-remaining-2027-01-01.md)
 - [claim-estimate-remaining-audit-2027-01-01.md](claim-estimate-remaining-audit-2027-01-01.md)
 - [push-18units-2027-01-01.md](push-18units-2027-01-01.md)
+- [krasnoyarsk-base-addition-2027-01-01.md](krasnoyarsk-base-addition-2027-01-01.md)
+- [krasnoyarsk-base-audit-2027-01-01.md](krasnoyarsk-base-audit-2027-01-01.md)
+- [krasnoyarsk-base-reaudit-2027-01-01.md](krasnoyarsk-base-reaudit-2027-01-01.md)
+- [push-krasnoyarsk-2027-01-01.md](push-krasnoyarsk-2027-01-01.md)

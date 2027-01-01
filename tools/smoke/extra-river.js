@@ -868,7 +868,7 @@ try {
       appSrc.includes('条約港停泊中') && appSrc.includes('canFleetTreatyDock')
       && modalSrc.includes('条約港停泊中でも造船・修理の対象にはしない')
       && modalSrc.includes('非友好港の備蓄正確値も表示しない')
-      && wikiSrc.includes('条約港停泊') && wikiSrc.includes('松花江は結氷期'));
+      && wikiSrc.includes('条約港停泊') && wikiSrc.includes('エニセイ川のクラスノヤルスクは結氷期'));
   }
 } catch (e) { check('条約港・松花江回帰', false, e.stack); }
 

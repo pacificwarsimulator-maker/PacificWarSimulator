@@ -109,7 +109,7 @@
     CN: { ironOre: 60, food: 763, coal: 131, scrapIron: 50 }, // 石炭=施設90+商船地図内分41
     DE: { iron: 300, scrapIron: 60, machineTools: 160 },
     IT: { iron: 180, machineTools: 70 },
-    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 257, scrapIron: 0, machineTools: 49 } // 石炭=施設10+商船地図内分6
+    SU: { crudeOil: 0, ironOre: 0, iron: 210, coal: 16, food: 264, scrapIron: 0, machineTools: 56 } // 石炭=施設10+商船地図内分6。糧食・工作機械はクラスノヤルスク追加（2027-01-01）で257→264・49→56
   };
   // 1935年初期の産出比（partnerOutputEstimate / 輸出枠）が1を超える品目。
   // 総供給の頭打ち緩和は「初期産出を上回る増産分」だけを1.2まで数える形にし、
@@ -123,7 +123,7 @@
     FR: { food: 2.495 },
     MAN: { food: 5.171, iron: 2.4, coal: 1.867, scrapIron: 2.22, machineTools: 2.35 },
     CN: { ironOre: 2.4, food: 20.24, coal: 7.467, scrapIron: 3.86 },
-    SU: { crudeOil: 1.3, coal: 4.0, food: 4.335, scrapIron: 1.38, machineTools: 1.033 }
+    SU: { crudeOil: 1.3, coal: 4.8, food: 5.385, scrapIron: 1.6, machineTools: 1.2 } // クラスノヤルスク追加（2027-01-01）で初期実測へ再校正
   };
   // 1935年初期の保有拠点数。地図外比率の低い国（満州・タイ・中国・蘭印・豪州）は
   // 本土が地図内にあるため、残存拠点割合で地図外供給分も絞る（全土占領後に
