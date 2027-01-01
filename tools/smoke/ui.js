@@ -2757,6 +2757,190 @@ module.exports = async (ctx) => {
         && missionOutcome.playerDiff === 58
         && missionOutcome.verdict.includes('戦術的勝利'),
         `diff=${missionOutcome.playerDiff} ${JSON.stringify(missionOutcome.stats.JP)}`);
+      // 揚陸失敗減点（2027-01-01）: 終了時にのみ、揚陸できなかった割合で
+      // 最大10pt。途中は0、全量揚陸は終了時も0、半量は5pt。米側は揚陸
+      // 任務を持たないため0。最終モーダル内訳に出て、作戦中は額を伏せる。
+      const bsPenalty = freshBattle();
+      const penaltyMid = api.evaluateScenarioOutcome(bsPenalty);
+      bsPenalty.currentTurn = bsPenalty.maxTurn;
+      const penaltyFinal = api.evaluateScenarioOutcome(bsPenalty);
+      globalThis.SolomonTacticalUI.openOutcomeModal(bsPenalty, true, false, null);
+      const penaltyFinalBody = collect($('outcome-modal-body').innerHTML);
+      globalThis.SolomonTacticalUI.openOutcomeModal(bsPenalty, false, false, null);
+      const penaltyMidBody = collect($('outcome-modal-body').innerHTML);
+      $('outcome-modal').classList.remove('open');
+      const bsHalf = freshBattle();
+      const halfFleet = bsHalf.fleets.find((f) => f.id === 'jp_reinforce');
+      const halfTroops = halfFleet.troopLoad || [];
+      halfTroops[0].manpower = 415; // 415＋650＝1,065名（全2,130名の半量）
+      bsHalf.bases.find((b) => b.id === 'tassafaronga').groundUnits.push(...halfTroops);
+      halfFleet.troopLoad = null;
+      bsHalf.currentTurn = bsHalf.maxTurn;
+      const halfOutcome = api.evaluateScenarioOutcome(bsHalf);
+      const bsFull = freshBattle();
+      const fullFleet = bsFull.fleets.find((f) => f.id === 'jp_reinforce');
+      bsFull.bases.find((b) => b.id === 'taivu_point').groundUnits.push(...(fullFleet.troopLoad || []));
+      fullFleet.troopLoad = null;
+      bsFull.currentTurn = bsFull.maxTurn;
+      const missionFinalOutcome = api.evaluateScenarioOutcome(bsFull);
+      check('UIショート判定: 揚陸失敗減点は終了時にのみ未揚陸割合で付く',
+        penaltyMid.stats.JP.landingPenaltyPts === 0 && penaltyMid.playerDiff === 0
+        && penaltyFinal.stats.JP.landingPenaltyPts === 10 && penaltyFinal.playerDiff === -10
+        && penaltyFinal.stats.US.landingPenaltyPts === 0
+        && penaltyFinal.stats.AXIS.landingPenaltyPts === 10
+        && halfOutcome.stats.JP.reinforcementPts === 15
+        && halfOutcome.stats.JP.landingPenaltyPts === 5
+        && missionFinalOutcome.stats.JP.landingPenaltyPts === 0
+        && missionFinalOutcome.playerDiff === 30
+        && penaltyFinalBody.includes('揚陸失敗減点 10pt')
+        && !/揚陸失敗減点 -?\d+(\.\d+)?pt/.test(penaltyMidBody),
+        `mid=${penaltyMid.playerDiff} final=${penaltyFinal.playerDiff} half=${halfOutcome.stats.JP.landingPenaltyPts} missionFinal=${missionFinalOutcome.playerDiff}`);
+      // 揚陸失敗減点監査（2027-01-01）: 改竄ターン・拠点/部隊重複・兵員数
+      // 巨大化・所有者不一致で減点を回避できず、型異常でも判定が落ちない。
+      // 荒天分割乗船の _wxpart_ 先遣波も揚陸生存に数え、境界（1割/9割）も固定。
+      const landPenaltyTroops = (bs, mutate) => {
+        const fleet = bs.fleets.find((f) => f.id === 'jp_reinforce');
+        const troops = fleet.troopLoad || [];
+        if (mutate) mutate(troops, bs);
+        bs.bases.find((b) => b.id === 'tassafaronga').groundUnits.push(...troops);
+        fleet.troopLoad = null;
+        bs.currentTurn = bs.maxTurn;
+        return api.evaluateScenarioOutcome(bs);
+      };
+      const bsTurnTamper = freshBattle();
+      bsTurnTamper.currentTurn = 72; bsTurnTamper.maxTurn = 9999;
+      const turnTamperOutcome = api.evaluateScenarioOutcome(bsTurnTamper);
+      const bsTurnType = freshBattle();
+      bsTurnType.currentTurn = '72';
+      const turnTypeOutcome = api.evaluateScenarioOutcome(bsTurnType);
+      const dupBaseOutcome = landPenaltyTroops(freshBattle(), (troops, bs) => {
+        troops[0].manpower = 415; // 半量1,065名
+        const tassa = bs.bases.find((b) => b.id === 'tassafaronga');
+        bs.bases.push(JSON.parse(JSON.stringify({ ...tassa, groundUnits: troops })));
+      });
+      const hugeMenOutcome = landPenaltyTroops(freshBattle(), (troops) => {
+        troops[0].manpower = 30000; troops[1].manpower = 0;
+      });
+      const wrongOwnerOutcome = landPenaltyTroops(freshBattle(), (troops) => {
+        troops.forEach((u) => { u.owner = 'US'; });
+      });
+      const wxPartOutcome = landPenaltyTroops(freshBattle(), (troops) => {
+        troops[0].id = 'jp_ichiki_2nd_wxpart_2027-01-01|tassafaronga';
+      });
+      const tenthOutcome = landPenaltyTroops(freshBattle(), (troops) => {
+        troops[0].manpower = 213; troops[1].manpower = 0; // 全量の1割
+      });
+      const nineTenthOutcome = landPenaltyTroops(freshBattle(), (troops) => {
+        troops[0].manpower = 1267; // 1,267＋650＝1,917名（全量の9割）
+      });
+      const bsBroken = freshBattle();
+      bsBroken.currentTurn = bsBroken.maxTurn;
+      bsBroken.bases.push(null);
+      bsBroken.bases.find((b) => b.id === 'tassafaronga').groundUnits.push(null);
+      bsBroken.bases.find((b) => b.id === 'taivu_point').groundUnits = 'broken';
+      const brokenOutcome = api.evaluateScenarioOutcome(bsBroken);
+      const bsEncLeak = freshBattle();
+      bsEncLeak.currentTurn = bsEncLeak.maxTurn;
+      bsEncLeak.scenarioId = 'encounter_zone_x'; bsEncLeak.encounter = null;
+      const encLeakOutcome = api.evaluateScenarioOutcome(bsEncLeak, { isFinal: true });
+      check('UIショート判定監査: 揚陸失敗減点は改竄・型異常・戦略海戦漏れに耐える',
+        turnTamperOutcome.stats.JP.landingPenaltyPts === 10
+        && turnTypeOutcome.stats.JP.landingPenaltyPts === 0
+        && dupBaseOutcome.stats.JP.landingPenaltyPts === 5
+        && hugeMenOutcome.stats.JP.landingPenaltyPts === 3.1
+        && hugeMenOutcome.stats.JP.reinforcementPts === 20.8
+        && wrongOwnerOutcome.stats.JP.landingPenaltyPts === 10
+        && wrongOwnerOutcome.stats.JP.reinforcementPts === 0
+        && wxPartOutcome.stats.JP.landingPenaltyPts === 0
+        && wxPartOutcome.stats.JP.reinforcementPts === 30
+        && tenthOutcome.stats.JP.landingPenaltyPts === 9
+        && nineTenthOutcome.stats.JP.landingPenaltyPts === 1
+        && brokenOutcome.stats.JP.landingPenaltyPts === 10
+        && encLeakOutcome.hasTheaterBases === false
+        && encLeakOutcome.stats.JP.landingPenaltyPts === 0,
+        `turnTamper=${turnTamperOutcome.stats.JP.landingPenaltyPts} dup=${dupBaseOutcome.stats.JP.landingPenaltyPts} huge=${hugeMenOutcome.stats.JP.landingPenaltyPts} wx=${wxPartOutcome.stats.JP.landingPenaltyPts} broken=${brokenOutcome.stats.JP.landingPenaltyPts} enc=${encLeakOutcome.stats.JP.landingPenaltyPts}`);
+      // 揚陸失敗減点UI監査（2027-01-01）: 米側・同盟のみ・中立・未知の
+      // 視点、戦略帰還、参加陣営の重複/集計キー混入、改竄艦名・異常値で
+      // 減点額や正確な内訳が漏れず、表示も壊れないこと。
+      const outcomeBodyOf = (bs, isFinal, strat) => {
+        globalThis.SolomonTacticalUI.openOutcomeModal(bs, isFinal, strat, null);
+        const body = collect($('outcome-modal-body').innerHTML);
+        $('outcome-modal').classList.remove('open');
+        return body;
+      };
+      const bsUsView = freshBattle(); bsUsView.playerSide = 'US';
+      const usMidBody = outcomeBodyOf(bsUsView, false, false);
+      bsUsView.currentTurn = bsUsView.maxTurn;
+      const usFinalBody = outcomeBodyOf(bsUsView, true, false);
+      const usStratBody = outcomeBodyOf(bsUsView, true, true);
+      const allyViewBodies = ['UK', 'MAN', 'SU', 'XX'].map((ps) => {
+        const bs = freshBattle(); bs.playerSide = ps;
+        const mid = outcomeBodyOf(bs, false, false);
+        bs.currentTurn = bs.maxTurn;
+        return { ps, mid, strat: outcomeBodyOf(bs, true, true) };
+      });
+      const bsNeither = freshBattle();
+      bsNeither.playerSide = 'DE'; bsNeither.currentTurn = bsNeither.maxTurn;
+      bsNeither.encounter = { sideAOwners: ['JP', 'IT'], sideBOwners: ['US', 'UK'] };
+      const neitherBody = outcomeBodyOf(bsNeither, true, true);
+      const bsDupOwners = freshBattle();
+      bsDupOwners.currentTurn = bsDupOwners.maxTurn;
+      bsDupOwners.encounter = { sideAOwners: ['JP', 'JP', 'AXIS', 'XX'], sideBOwners: ['US', 'US'] };
+      const dupShip = bsDupOwners.fleets.find((f) => f.owner === 'JP').ships[0];
+      dupShip.sunk = true; dupShip.name = '<img src=x onerror=alert(1)>';
+      const dupOwnersBody = outcomeBodyOf(bsDupOwners, true, true);
+      const bsBadValues = freshBattle();
+      bsBadValues.bases.find((b) => b.id === 'tassafaronga').groundUnits.push(
+        { id: 'jp_ichiki_2nd', owner: 'JP', manpower: NaN },
+        { id: 'jp_yokosuka_5th', owner: 'JP', manpower: Infinity });
+      bsBadValues.currentTurn = NaN; bsBadValues.maxTurn = NaN;
+      const badMidBody = outcomeBodyOf(bsBadValues, false, false);
+      const badMidTitle = $('outcome-modal-title').textContent;
+      const badFinalBody = outcomeBodyOf(bsBadValues, true, false);
+      const bsHalfView = freshBattle();
+      const halfViewFleet = bsHalfView.fleets.find((f) => f.id === 'jp_reinforce');
+      const halfViewTroops = halfViewFleet.troopLoad || [];
+      halfViewTroops[0].manpower = 415; // 415＋650＝1,065名（全2,130名の半量）
+      bsHalfView.bases.find((b) => b.id === 'tassafaronga').groundUnits.push(...halfViewTroops);
+      halfViewFleet.troopLoad = null;
+      bsHalfView.currentTurn = bsHalfView.maxTurn;
+      const halfFinalBody = outcomeBodyOf(bsHalfView, true, false);
+      $('outcome-modal').classList.remove('open');
+      // 核心操作の実経路: ヘッダー「戦果」ボタンで開き、閉じるボタンで閉じる
+      $('outcome-btn').click();
+      const outcomeBtnOpened = $('outcome-modal').classList.contains('open');
+      const outcomeBtnBody = collect($('outcome-modal-body').innerHTML);
+      $('close-outcome-modal').click();
+      const outcomeBtnClosed = !$('outcome-modal').classList.contains('open');
+      const solomonWiki = (globalThis.SolomonWiki?.ENTRIES || [])
+        .find((e) => e.id === 'solomonVictory')?.body.join('') || '';
+      check('UI戦果モーダル監査: 減点表示は視点・戦略帰還・改竄セーブで漏れない',
+        usMidBody.includes('米側に揚陸失敗減点はありません')
+        && !/揚陸失敗減点 -?\d+(\.\d+)?pt/.test(usMidBody)
+        && usFinalBody.includes('揚陸失敗減点 10pt') && usFinalBody.includes('揚陸失敗減点 0pt')
+        && usFinalBody.includes('本シナリオでは日本側のみで、米側に揚陸任務はありません')
+        && !usStratBody.includes('揚陸失敗減点 10pt') && usStratBody.includes('揚陸失敗減点 0pt')
+        && allyViewBodies.every(({ mid, strat }) => !mid.includes('自軍内訳')
+          && (mid.match(/作戦中は推定のみ/g) || []).length >= 2
+          && !/揚陸失敗減点 -?\d+(\.\d+)?pt/.test(mid)
+          && (strat.match(/損耗内訳（推定）/g) || []).length === 2
+          && !strat.includes('揚陸失敗減点 10pt') && !strat.includes('125pt') && !strat.includes('135pt'))
+        && (neitherBody.match(/損耗内訳（推定）/g) || []).length === 2
+        && !/戦果指数 -?\d+(\.\d+)?pt/.test(neitherBody)
+        && dupOwnersBody.includes('撃沈喪失:</b> 1隻')
+        && dupOwnersBody.includes('&lt;img src=x onerror=alert(1)&gt;')
+        && !dupOwnersBody.includes('<img src=x onerror')
+        && badMidTitle.includes('T1/72')
+        && !/NaN|Infinity/.test(badMidBody + badFinalBody)
+        && badFinalBody.includes('揚陸失敗減点 10pt')
+        && halfFinalBody.includes('増援揚陸 15pt') && halfFinalBody.includes('揚陸失敗減点 5pt')
+        && outcomeBtnOpened && outcomeBtnClosed
+        && outcomeBtnBody.includes('揚陸失敗減点')
+        && (outcomeBtnBody.includes('指数内訳') || outcomeBtnBody.includes('自軍内訳'))
+        && solomonWiki.includes('最大10ptの揚陸失敗減点')
+        && solomonWiki.includes('米側は開始時点で上陸済みのため減点はありません')
+        && solomonWiki.includes('自軍分を含めて伏せられて'),
+        `usMid=${usMidBody.slice(0, 160)} ally=${allyViewBodies.map((x) => x.ps).join(',')} badTitle=${badMidTitle} btn=${outcomeBtnOpened}/${outcomeBtnClosed} btnBody=${outcomeBtnBody.slice(0, 200)}`);
       // AI戦力発揮第1段階（2026-12-29）: 輸送任務AIの目的地・夜間突入・中止。
       const runDelegatedJp = (bs, turn) => {
         bs.currentTurn = turn;

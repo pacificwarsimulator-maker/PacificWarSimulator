@@ -171,7 +171,7 @@ function runOnce(seed, bothAi, trace = false) {
       }
     }
   }
-  const outcome = logi.evaluateScenarioOutcome(tac);
+  const outcome = logi.evaluateScenarioOutcome(tac, { isFinal: true }); // 72ターン走行後の最終判定
   const ownerChanges = (tac.bases || []).filter((b) => initialOwners.get(b.id) !== b.owner)
     .map((b) => `${b.id}:${initialOwners.get(b.id)}->${b.owner}`);
   const convoy = (tac.fleets || []).find((f) => f.id === 'jp_reinforce');
@@ -192,6 +192,7 @@ function runOnce(seed, bothAi, trace = false) {
     jpMissionPts: outcome.stats.AXIS.missionPts,
     reinforcementPts: outcome.stats.AXIS.reinforcementPts,
     runwayPts: outcome.stats.AXIS.runwayPts,
+    landingPenaltyPts: outcome.stats.AXIS.landingPenaltyPts,
     groundLostMen: outcome.stats.AXIS.groundLostMen,
     ownerChanges,
     convoyTpAlive,
@@ -238,6 +239,10 @@ const summarize = (runs) => ({
   diffMax: Math.max(...runs.map((r) => r.playerDiff)),
   jpShipLossMedian: median(runs.map((r) => r.jpShipLossPts)),
   usShipLossMedian: median(runs.map((r) => r.usShipLossPts)),
+  // 揚陸失敗減点は任務点へ混ぜない独立内訳のため、要約でも別に集計する
+  landingPenaltyMedian: Math.round(median(runs.map((r) => r.landingPenaltyPts ?? 0)) * 10) / 10,
+  landingPenaltyMin: Math.min(...runs.map((r) => r.landingPenaltyPts ?? 0)),
+  landingPenaltyMax: Math.max(...runs.map((r) => r.landingPenaltyPts ?? 0)),
   landingRuns: runs.filter((r) => r.reinforcementPts > 0).length,
   ownerChangeRuns: runs.filter((r) => r.ownerChanges.length > 0).length,
   groundAdvanceRuns: runs.filter((r) => (r.groundAdvanceLaunched || [])
@@ -296,7 +301,7 @@ if (process.argv.includes('--json')) {
     .flatMap(([side, hist]) => (hist || []).map((h) =>
       `${side} T${h.turn} ${h.kind}${h.decision ? `:${h.decision}` : ''} ${h.key || ''}`))
     .join(' ; ');
-  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}) 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage} 分離帰投${r.detachedRetreatFleets} 橋頭堡最大${r.bridgeheadMaxMen}名 地上進撃[${funnel(r)}] 遷移[${transitions(r)}]`;
+  const line = (r) => `seed${r.seed} 差${r.playerDiff} 艦艇損失 日${r.jpShipLossPts}/米${r.usShipLossPts} 任務${r.jpMissionPts}(揚陸${r.reinforcementPts}・滑走路${r.runwayPts ?? 0}) 揚陸失敗減点${r.landingPenaltyPts ?? 0} 地上損失${r.groundLostMen}名 船団輸送船生存${r.convoyTpAlive} 乗船中${r.troopsAboard}名 拠点変化[${r.ownerChanges.join(',')}] 砲撃${r.bombardEvents}回 長距離発進${r.longRangeLaunches}回${JSON.stringify(r.longRangeByOrigin)} 滑走路被害最大${r.maxRunwayDamage} 分離帰投${r.detachedRetreatFleets} 橋頭堡最大${r.bridgeheadMaxMen}名 地上進撃[${funnel(r)}] 遷移[${transitions(r)}]`;
   console.log(`[両軍AI ${bothAi.length}ラン]`);
   bothAi.forEach((r) => console.log(' ', line(r)));
   console.log('  要約', JSON.stringify(summarize(bothAi)));

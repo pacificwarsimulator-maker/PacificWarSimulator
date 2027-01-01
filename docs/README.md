@@ -580,3 +580,6 @@
 - [japan-mainland-base-addition-2027-01-01.md](japan-mainland-base-addition-2027-01-01.md)
 - [japan-mainland-base-addition-audit-2027-01-01.md](japan-mainland-base-addition-audit-2027-01-01.md)
 - [push-japan-mainland-base-addition-2027-01-01.md](push-japan-mainland-base-addition-2027-01-01.md)
+- [solomon-landing-failure-penalty-2027-01-01.md](solomon-landing-failure-penalty-2027-01-01.md)
+- [solomon-landing-failure-penalty-audit-2027-01-01.md](solomon-landing-failure-penalty-audit-2027-01-01.md)
+- [push-solomon-landing-failure-penalty-2027-01-01.md](push-solomon-landing-failure-penalty-2027-01-01.md)
