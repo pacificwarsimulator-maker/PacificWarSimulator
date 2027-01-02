@@ -3064,6 +3064,107 @@ try {
       const thirdOk = !third.events.neosho_fire;
       return apOk && bothOk && preEatOk && thirdOk;
     })());
+  // オグララ重油大火災（2027-01-02）: 史実では直接命中・火災なし。
+  // プレイヤーが直接狙って魚雷・爆弾を命中させた場合だけ発火し、
+  // 既定・振り替え・機銃掃射では発火しない
+  check('真珠湾オグララ: 直接指定命中で大火災、振り替え・掃射では発火しない', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const queueRng = (unit, tail) => {
+      const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+      let i = 0;
+      return () => rolls[i++] ?? 0.99;
+    };
+    // 全中隊（第1・第2波45中隊）がオグララを目標指定でき、甲標的は不可
+    const orderSt = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    const orderOk = orderSt.units.every((u) => {
+      const s2 = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      return phs.issueOrder(s2, u.id, { targetId: 'oglala' }).ok === true;
+    }) && phs.issueMidgetOrder(
+      phs.createState({ seed: 1, warningBranch: 'historical' }),
+      'jp_midget_1', { targetId: 'oglala' }).ok === false;
+    // 雷撃隊を直接指定: 1本目命中→発火ロール成功
+    const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    st.turn = 3; st.clock = phs.clockForTurn(3); st.alertTurn = 3;
+    const torp = st.units.find((u) => u.id === 'jp_w1_3');
+    torp.status = 'approaching'; torp.attackTurn = 3; torp.targetId = 'oglala';
+    phs.resolveAttack(st, torp, queueRng(torp, [0.01, 0.01]));
+    const og = ship(st, 'oglala'); const he = ship(st, 'helena');
+    const coarse = ph.coarseShipState(og);
+    const fireOk = og.status === 'sunk' && og.fire >= 85
+      && he.damage >= phs.OGLALA_OIL_FIRE_HELENA_IMMEDIATE
+      && st.log.filter((e) => e.eventId === 'oglala_oil_fire').length === 1
+      && phs.eventTimeline(st).some((e) => e.eventId === 'oglala_oil_fire')
+      && phs.oilFireActive(st, og) && phs.oilFireActive(st, he)
+      && coarse.flame === 3 && coarse.smoke === 3 && coarse.oil >= 2
+      && phs.OGLALA_OIL_FIRE_P.torpedo === 0.28
+      && phs.OGLALA_OIL_FIRE_P.level_ap === 0.32
+      && phs.OGLALA_OIL_FIRE_P.dive_bomb === 0.22
+      && phs.OGLALA_OIL_FIRE_P.level_bomb === 0.18;
+    // 継続被害は累計上限で止まり、海面火災だけでヘレナは沈まない
+    st.units.forEach((u) => { u.status = 'returned'; u.ordnanceUsed = true; });
+    for (let i = 0; i < 20 && st.turn < 24; i++) phs.advanceTurn(st, () => 0.99);
+    const capOk = he.oglalaOilFireDamage === phs.OGLALA_OIL_FIRE_HELENA_CAP
+      && he.damage <= phs.OGLALA_OIL_FIRE_HELENA_IMMEDIATE
+        + phs.OGLALA_OIL_FIRE_HELENA_CAP + 0.001
+      && st.log.filter((e) => e.eventId === 'oglala_oil_fire').length === 1;
+    // 振り替え命中では発火しない（既定経路の史実骨格を壊さない）
+    const rt = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    rt.turn = 3; rt.alertTurn = 3;
+    rt.ships.forEach((x) => { if (x.id !== 'oglala') x.status = 'sunk'; });
+    const rtTorp = rt.units.find((u) => u.id === 'jp_w1_3');
+    rtTorp.status = 'approaching'; rtTorp.attackTurn = 3; rtTorp.targetId = 'oklahoma';
+    // 振り替え選択ロール→対空ロール→命中ロール→（発火判定があれば成功する値）
+    const rtRolls = [0, ...Array(rtTorp.aircraft).fill(0.99), 0.01, 0.01];
+    let ri = 0;
+    const rtRes = phs.resolveAttack(rt, rtTorp, () => rtRolls[ri++] ?? 0.99);
+    const retargetOk = rtRes.targetId === 'oglala'
+      && ship(rt, 'oglala').status === 'sunk'
+      && !rt.events.oglala_oil_fire && ship(rt, 'oglala').fire === 0;
+    // 機銃掃射の直接指定では発火しない
+    const sf = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    sf.turn = 3; sf.alertTurn = 3;
+    const fighter = sf.units.find((u) => u.id === 'jp_w1_5');
+    fighter.status = 'approaching'; fighter.attackTurn = 3; fighter.targetId = 'oglala';
+    phs.resolveAttack(sf, fighter, () => 0.01);
+    const strafeOk = !sf.events.oglala_oil_fire
+      && ship(sf, 'oglala').damage > 0 && ship(sf, 'oglala').status === 'moored';
+    // セーブ: 発火済みは証拠とともに残り、累計の先食いは落とす。
+    // 記録本文も往復で残る（文面パターン欠落の回帰。監査2027-01-03）
+    const saved = JSON.parse(JSON.stringify(st));
+    const savedOk = phs.validateState(saved) && Boolean(saved.events.oglala_oil_fire)
+      && saved.log.some((e) => e.eventId === 'oglala_oil_fire')
+      && phs.eventTimeline(saved)
+        .find((e) => e.eventId === 'oglala_oil_fire')?.message.includes('オグララ');
+    const preEat = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    ship(preEat, 'helena').oglalaOilFireDamage = 2.4;
+    const preEatOk = phs.validateState(preEat)
+      && ship(preEat, 'helena').oglalaOilFireDamage === 0
+      && !preEat.events.oglala_oil_fire;
+    // ヘレナ事前火災があっても即時上昇は49までで、汎用火災継続損傷との
+    // 二重発生で設計上限（即時4＋継続2.4）を超えない（監査2027-01-03）
+    const preFire = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    preFire.turn = 3; preFire.clock = phs.clockForTurn(3); preFire.alertTurn = 3;
+    ship(preFire, 'helena').fire = 25;
+    const pfTorp = preFire.units.find((u) => u.id === 'jp_w1_3');
+    pfTorp.status = 'approaching'; pfTorp.attackTurn = 3; pfTorp.targetId = 'oglala';
+    phs.resolveAttack(preFire, pfTorp, queueRng(pfTorp, [0.01, 0.01]));
+    const preFireImmediateOk = ship(preFire, 'helena').fire <= 49;
+    preFire.units.forEach((u) => { u.status = 'returned'; u.ordnanceUsed = true; });
+    for (let i = 0; i < 20 && preFire.turn < 24; i++) phs.advanceTurn(preFire, () => 0.99);
+    const preFireOk = preFireImmediateOk
+      && ship(preFire, 'helena').damage
+        <= phs.OGLALA_OIL_FIRE_HELENA_IMMEDIATE
+          + phs.OGLALA_OIL_FIRE_HELENA_CAP + 0.001;
+    // ヘレナ累計だけの偽造イベントは残らず、累計も落とす（監査2027-01-03）
+    const forged = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+    ship(forged, 'helena').oglalaOilFireDamage = 0.1;
+    forged.events.oglala_oil_fire = { clock: '07:55', title: 'オグララ重油大火災' };
+    const forgedOk = phs.validateState(forged)
+      && !forged.events.oglala_oil_fire
+      && ship(forged, 'helena').oglalaOilFireDamage === 0;
+    return orderOk && fireOk && capOk && retargetOk && strafeOk && savedOk
+      && preEatOk && preFireOk && forgedOk;
+  })());
   // 独自イベント15・16（第3波判断の参謀報告・終了時の作戦の記録。2026-12-30）
   check('真珠湾15・16: 第3波判断文面は粗い段階語で、時系列は発火分のみ時刻順',
     (() => {
@@ -3149,6 +3250,52 @@ try {
         { events: { constructor: { clock: '08:00', title: 'X' } }, log: [] }
       ).length === 0;
       return fakeOk && outsideOk && insideOk && decidedOk && wordingOk && protoOk;
+    })());
+  // 作戦の記録拡充（2027-01-02）: ネバダ出港・座礁・離脱と甲標的個別事象は
+  // 実際に起きた分だけ重複なく入り、改竄文面は入らない。所属はUSAAF
+  check('真珠湾記録拡充: ネバダ・甲標的個別事象が実績分だけ入りUSAAF表記',
+    (() => {
+      const st = phs.createState({ seed: 19411207, warningBranch: 'historical' });
+      for (let i = 0; i < 80 && !st.finished; i++) phs.advanceTurn(st);
+      const tl = phs.eventTimeline(st);
+      const ids = tl.map((e) => e.eventId);
+      const logTypes = st.log.map((e) => e.type);
+      const individual = ['nevada_sortie', 'nevada_grounded', 'nevada_escaped',
+        'midget_entered', 'midget_detected', 'midget_torpedo',
+        'midget_stranded', 'midget_sunk'];
+      // ログにある種別は記録にもあり、無い種別は記録にも無い
+      const presenceOk = individual.every((type) =>
+        ids.includes(type) === logTypes.includes(type));
+      const keys = tl.map((e) => `${e.eventId}|${e.clock}|${e.message}`);
+      const noDupOk = new Set(keys).size === keys.length;
+      const noTrueValueOk = !tl.some((e) => /損傷\d|HP|hp/.test(e.message));
+      // 改竄文面・重複ログは寄せて落とす
+      const fake = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      fake.log.push({ type: 'nevada_escaped', clock: '09:00', shipId: 'nevada',
+        message: 'ネバダが真珠湾口を抜けて離脱した' });
+      fake.log.push({ type: 'nevada_escaped', clock: '09:00', shipId: 'nevada',
+        message: 'ネバダが真珠湾口を抜けて離脱した' });
+      fake.log.push({ type: 'midget_sunk', clock: '09:05', midgetId: 'midget1',
+        message: 'FAKE 甲標的の喪失' });
+      // 時刻違いの座礁重複と離脱との矛盾も1件へ寄せる（監査2027-01-03）
+      for (const clock of ['08:40', '08:45']) {
+        fake.log.push({ type: 'nevada_grounded', clock, shipId: 'nevada',
+          message: 'ネバダが損傷のため航路脇へ座礁した' });
+      }
+      const fakeTl = phs.eventTimeline(fake);
+      const fakeOk = fakeTl.filter((e) => e.eventId.startsWith('nevada_')).length === 1
+        && !fakeTl.some((e) => e.message.includes('FAKE'));
+      // セーブ往復でネバダ離脱ログが保たれる
+      const saved = JSON.parse(JSON.stringify(fake));
+      const savedOk = phs.validateState(saved)
+        && saved.log.some((e) => e.type === 'nevada_escaped');
+      // 所属表記: 1941年12月時点は陸軍航空軍（USAAF）
+      const map = globalThis.SolomonPearlHarborMap;
+      const fields = [...(map.AIRFIELDS || []), ...(map.OFF_MAP_AIRFIELDS || [])];
+      const serviceOk = fields.length > 0
+        && !fields.some((a) => a.service === 'USAAC')
+        && fields.filter((a) => a.service === 'USAAF').length === 4;
+      return presenceOk && noDupOk && noTrueValueOk && fakeOk && savedOk && serviceOk;
     })());
   // 攻撃開始07:55寄せ・08:00前対空不可・到着イベント11/12・10/13/14（2026-12-30）
   check('真珠湾攻撃時刻: 第1波攻撃開始は07:55で変更期限は第2ターン、08:00前は警戒なしで対空不可',

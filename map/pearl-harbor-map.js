@@ -206,8 +206,8 @@
     // 両端が陸側に収まるよう北東へ0.13nm寄せた）。
     { id: 'ewa', name: 'エワ海兵隊航空基地', service: 'USMC', lat: 21.322, lon: -158.049, runwayHeadingDeg: 55, runwayNm: 0.82, labelPriority: 1 },
     { id: 'ford_island_nas', name: 'フォード島海軍航空基地', service: 'USN', lat: 21.366, lon: -157.962, runwayHeadingDeg: 40, runwayNm: 0.89, labelPriority: 1 },
-    { id: 'hickam', name: 'ヒッカム陸軍飛行場', service: 'USAAC', lat: 21.319, lon: -157.920, runwayHeadingDeg: 60, runwayNm: 1.16, labelPriority: 1 },
-    { id: 'wheeler', name: 'ホイーラー陸軍飛行場', chipName: 'ホイーラー', service: 'USAAC', lat: 21.483, lon: -158.039, runwayHeadingDeg: 68, runwayNm: 0.95, labelPriority: 1 }
+    { id: 'hickam', name: 'ヒッカム陸軍飛行場', service: 'USAAF', lat: 21.319, lon: -157.920, runwayHeadingDeg: 60, runwayNm: 1.16, labelPriority: 1 },
+    { id: 'wheeler', name: 'ホイーラー陸軍飛行場', chipName: 'ホイーラー', service: 'USAAF', lat: 21.483, lon: -158.039, runwayHeadingDeg: 68, runwayNm: 0.95, labelPriority: 1 }
   ].map((a) => Object.freeze(a)));
 
   // 係留アンカー。torpedoReachable は二重係留の外側・単独係留だけ true。
@@ -499,8 +499,8 @@
   // カネオヘはPBY 36機、ベローズ・ハレイワはホイーラーからの派遣分。
   const OFF_MAP_AIRFIELDS = Object.freeze([
     { id: 'kaneohe', name: 'カネオヘ湾海軍航空基地（マップ外）', chipName: 'カネオヘ湾', service: 'USN', lat: 21.451, lon: -157.768, edge: 'east' },
-    { id: 'bellows', name: 'ベローズ陸軍補助飛行場（マップ外）', chipName: 'ベローズ（補助）', service: 'USAAC', lat: 21.358, lon: -157.712, edge: 'east' },
-    { id: 'haleiwa', name: 'ハレイワ陸軍補助飛行場（マップ外）', chipName: 'ハレイワ（補助）', service: 'USAAC', lat: 21.592, lon: -158.103, edge: 'northwest' }
+    { id: 'bellows', name: 'ベローズ陸軍補助飛行場（マップ外）', chipName: 'ベローズ（補助）', service: 'USAAF', lat: 21.358, lon: -157.712, edge: 'east' },
+    { id: 'haleiwa', name: 'ハレイワ陸軍補助飛行場（マップ外）', chipName: 'ハレイワ（補助）', service: 'USAAF', lat: 21.592, lon: -158.103, edge: 'northwest' }
   ].map((a) => Object.freeze(a)));
 
   const FEATURES = Object.freeze([
@@ -2574,7 +2574,8 @@
   const EXPLOSION_EVENTS = Object.freeze({
     arizona_magazine: Object.freeze({ shipId: 'arizona', level: 3 }),
     shaw_explosion: Object.freeze({ shipId: 'shaw', level: 2 }),
-    neosho_fire: Object.freeze({ shipId: 'neosho', level: 2 })
+    neosho_fire: Object.freeze({ shipId: 'neosho', level: 2 }),
+    oglala_oil_fire: Object.freeze({ shipId: 'oglala', level: 2 })
   });
   function coarseExplosionStates(events, minute) {
     const out = {};
@@ -2849,11 +2850,14 @@
     if (opts.shipStates) {
       const seenPairs = new Set();
       for (const m of MOORINGS) {
-        if (!m.pairId || m.berth === 'drydock') continue;
-        const key = [m.id, m.pairId].sort().join(':');
+        // オグララ・ヘレナはpairId無しだが、大火災イベント発火時だけ
+        // 両艦間の海面火災を描く（oilFireフラグが無い既定経路では出ない）
+        const mateId = m.pairId || (m.id === 'oglala' ? 'helena' : null);
+        if (!mateId || m.berth === 'drydock') continue;
+        const key = [m.id, mateId].sort().join(':');
         if (seenPairs.has(key)) continue;
         seenPairs.add(key);
-        const mate = MOORINGS.find((x) => x.id === m.pairId);
+        const mate = MOORINGS.find((x) => x.id === mateId);
         if (!mate || mate.berth === 'drydock') continue;
         const a = opts.shipStates[m.id];
         const b = opts.shipStates[mate.id];

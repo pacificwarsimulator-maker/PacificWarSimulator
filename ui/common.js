@@ -86,16 +86,23 @@
   function syncManagedModals() {
     if (!document.querySelectorAll) return;
     const open = [...document.querySelectorAll('.modal-backdrop.open[data-focus-managed]')];
+    // 閉じたモーダルのフォーカス復帰は inert 更新後に行う（復帰先が
+    // 残ったモーダルの中だと、inertのままではfocusが効かないため）
+    const closedEntries = [];
     for (let i = managedModalStack.length - 1; i >= 0; i--) {
       if (open.includes(managedModalStack[i].modal)) continue;
-      const entry = managedModalStack.splice(i, 1)[0];
-      const active = document.activeElement;
-      if (entry.prevFocus?.focus && (!active || active === document.body
-        || entry.modal.contains?.(active))) {
-        try { entry.prevFocus.focus({ preventScroll: true }); } catch { entry.prevFocus.focus(); }
-      }
+      closedEntries.push(managedModalStack.splice(i, 1)[0]);
     }
-    const top = open[open.length - 1] || null;
+    // 最前面はDOM順ではなく開いた順（スタック末尾）で決める。後から
+    // 開いたモーダルがDOM前方にあると、フォーカス・inert・Escapeの
+    // 対象が古いモーダルへずれるため（監査2027-01-03）
+    const newlyOpened = [];
+    for (const modal of open) {
+      if (managedModalStack.some((e) => e.modal === modal)) continue;
+      managedModalStack.push({ modal, prevFocus: document.activeElement });
+      newlyOpened.push(modal);
+    }
+    const top = managedModalStack[managedModalStack.length - 1]?.modal || null;
     // モーダルがbody直下でない場合も、祖先の兄弟（背後の画面）を inert にする
     const shouldInertSet = new Set();
     let node = top;
@@ -114,13 +121,23 @@
         el.inert = false; managedInerted.delete(el);
       }
     });
-    for (const modal of open) {
-      if (managedModalStack.some((e) => e.modal === modal)) continue;
-      managedModalStack.push({ modal, prevFocus: document.activeElement });
-      if (modal === top) {
-        const closeBtn = modal.querySelector?.('.close-modal-btn, [data-close-modal]');
-        const target = closeBtn || modalFocusable(modal)[0];
-        try { target?.focus?.({ preventScroll: true }); } catch { target?.focus?.(); }
+    const focusInto = (modal) => {
+      const closeBtn = modal.querySelector?.('.close-modal-btn, [data-close-modal]');
+      const target = closeBtn || modalFocusable(modal)[0];
+      try { target?.focus?.({ preventScroll: true }); } catch { target?.focus?.(); }
+    };
+    if (top && newlyOpened.includes(top)) {
+      focusInto(top);
+    } else if (closedEntries.length) {
+      const entry = closedEntries[0];
+      const active = document.activeElement;
+      if (entry.prevFocus?.focus && (!active || active === document.body
+        || entry.modal.contains?.(active))) {
+        try { entry.prevFocus.focus({ preventScroll: true }); } catch { entry.prevFocus.focus(); }
+      }
+      // 復帰先が使えず残ったモーダルがある場合は、その中へ戻す
+      if (top && (!document.activeElement || document.activeElement === document.body)) {
+        focusInto(top);
       }
     }
   }
@@ -515,6 +532,11 @@
         return;
       }
       if (e.key !== 'Escape') return;
+      // 管理対象は開いた順の最前面から閉じ、それ以外はDOM末尾から閉じる
+      const managedTop = managedModalStack[managedModalStack.length - 1]?.modal;
+      if (managedTop?.classList?.contains('open')) {
+        managedTop.classList.remove('open'); syncManagedModals(); return;
+      }
       const open = document.querySelectorAll('.modal-backdrop.open');
       if (open.length) { open[open.length - 1].classList.remove('open'); syncManagedModals(); }
     });

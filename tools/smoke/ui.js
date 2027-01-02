@@ -131,6 +131,15 @@ module.exports = async (ctx) => {
       .map((id) => stratHtml.indexOf(`id="${id}"`));
     check('上部メニュー: 戦略ナビは技術戦訓・外交を先頭側、参照系を末尾に置く',
       navOrder.every((v, i) => v >= 0 && (i === 0 || v > navOrder[i - 1])), navOrder.join(','));
+    // モーダルのフォーカス管理（2027-01-02）: 全モーダルが管理対象で
+    // 開時フォーカス移動・Tab循環・閉時復帰・背後inertの対象になる
+    const modalTags = [...(stratHtml + tacHtml)
+      .matchAll(/<div id="[a-z-]+" class="modal-backdrop"[^>]*>/g)].map((m) => m[0]);
+    check('モーダル: 全モーダルがフォーカス管理対象（data-focus-managed・aria-modal）',
+      modalTags.length >= 20 && modalTags.every((tag) =>
+        tag.includes('data-focus-managed="1"') && tag.includes('role="dialog"')
+        && tag.includes('aria-modal="true"')),
+      modalTags.filter((tag) => !tag.includes('data-focus-managed')).join(' '));
     const tacNavEnd = tacHtml.indexOf('</nav>');
     const tacNext = tacHtml.indexOf('id="next-turn-btn"');
     check('上部メニュー: 戦術「1時間進める」はナビ外の右固定領域にある',

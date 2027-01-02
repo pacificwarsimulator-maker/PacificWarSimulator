@@ -699,3 +699,15 @@
 - [solomon-fleet-formation-ui-fix-2027-01-02.md](solomon-fleet-formation-ui-fix-2027-01-02.md) — ソロモンショート艦隊陣形変更の修正（陣形UI欠落、戦術・戦略画面へ選択ボタン追加）
 
 - [push-solomon-fleet-formation-ui-fix-2027-01-02.md](push-solomon-fleet-formation-ui-fix-2027-01-02.md)
+
+- [pearl-harbor-remaining-2027-01-02.md](pearl-harbor-remaining-2027-01-02.md) — 真珠湾残りの実装（作戦の記録拡充・USAAF表記・モーダルフォーカス・掃射損失実測・艦首方位確認）
+
+- [oglala-damage-verification-2027-01-02.md](oglala-damage-verification-2027-01-02.md) — 真珠湾敷設艦オグララ被弾時の被害検証（コード・実測）
+
+- [oglala-player-targeted-attack-verification-2027-01-02.md](oglala-player-targeted-attack-verification-2027-01-02.md) — 真珠湾プレイヤーがオグララを意図的に攻撃した場合の被害検証
+
+- [unpushed-history-audit-2027-01-03.md](unpushed-history-audit-2027-01-03.md) — 未push分（真珠湾残り・オグララ被害検証・オグララ大火災）歴史考証
+
+- [unpushed-code-audit-2027-01-03.md](unpushed-code-audit-2027-01-03.md) — 未push分（真珠湾残り・オグララ大火災）コード監査
+
+- [push-pearl-harbor-remaining-oglala-2027-01-03.md](push-pearl-harbor-remaining-oglala-2027-01-03.md)

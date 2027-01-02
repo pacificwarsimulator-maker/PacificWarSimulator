@@ -142,7 +142,10 @@
     // ネオショー大火災と離岸（記録:
     // docs/pearl-harbor-neosho-fire-implementation-2026-12-30.md）
     neosho_fire: Object.freeze({ title: '給油艦ネオショー大火災' }),
-    neosho_departure: Object.freeze({ title: 'ネオショー、係留索を切って離岸' })
+    neosho_departure: Object.freeze({ title: 'ネオショー、係留索を切って離岸' }),
+    // オグララ重油大火災（2027-01-02）。史実では直接命中・火災なし。
+    // プレイヤーが直接狙って命中させた場合だけの分岐として置く
+    oglala_oil_fire: Object.freeze({ title: 'オグララ重油大火災' })
   });
   // 2026-12-31調整（非現実的にしない範囲）。アリゾナは徹甲弾が前部弾薬庫へ
   // 達した場合だけの誘爆であり、命中すれば必ず起きる事象ではないため
@@ -186,6 +189,17 @@
   const NEOSHO_FIRE_ACCURACY_FACTOR = 0.90; // 煙による照準悪化（カリフォルニア・ネオショー）
   const NEOSHO_DEPARTURE_TURN = 12; // 08:40〜08:45（史実08:42に係留索を切って離岸）
   const NEOSHO_DEPARTURE_DAMAGE_LIMIT = 35; // これ未満の損傷なら離岸できる（ネバダ出港と同水準）
+  // オグララ重油大火災（2027-01-02）。2日前に給油し自艦用燃料タンクは
+  // ほぼ満載だった（BuShips被害報告書）。貨物重油ではなく、機雷搭載数も
+  // 未確認のため誘爆は根拠にしない。重油は引火しにくく史実では近傍爆発でも
+  // 燃えなかったため、直接命中時のみ・確実ではない確率に留める。
+  // 記録: docs/oglala-player-targeted-attack-verification-2027-01-02.md
+  const OGLALA_OIL_FIRE_P = Object.freeze({
+    torpedo: 0.28, level_ap: 0.32, dive_bomb: 0.22, level_bomb: 0.18
+  }); // 命中ごとの発火確率（機銃掃射は対象外）
+  const OGLALA_OIL_FIRE_HELENA_IMMEDIATE = 4;
+  const OGLALA_OIL_FIRE_HELENA_PER_TURN = 0.3;
+  const OGLALA_OIL_FIRE_HELENA_CAP = 2.4; // 継続被害の累計上限
 
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
   const clockForTurn = (turn) => {
@@ -517,7 +531,8 @@
         scoreOverride: Array.isArray(m.scoreOverride) ? [...m.scoreOverride] : null,
         sinkThreshold: profile.sinkThreshold,
         damage: 0, fire: 0, flooding: 0, torpedoHits: 0, bombHits: 0,
-        oilFireDamage: 0, drydockFireDamage: 0, neoshoFireDamage: 0, // 継続被害の累計（上限管理用）
+        oilFireDamage: 0, drydockFireDamage: 0, neoshoFireDamage: 0,
+        oglalaOilFireDamage: 0, // 継続被害の累計（上限管理用）
         status: m.berth === 'drydock' ? 'drydock' : 'moored', // moored/drydock/sortieing/sunk/capsized/grounded
         sortieOrdered: false, speedKt: 0, routeIndex: 0
       };
@@ -1064,6 +1079,37 @@
       '給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、'
       + '命令を待たず係留索を切って離岸し、メリーポイントへ向かった');
   }
+  // オグララ重油大火災。プレイヤーが目標指定した攻撃（振り替えではない）が
+  // 魚雷・爆弾で命中した場合だけ判定する。既定配分と振り替えでは判定せず
+  // 乱数も消費しないため、既定経路と較正基準は動かない。
+  function checkOglalaOilFire(state, ship, rng, wasDead, loadout, intentional) {
+    if (!state || state.phase !== 'air' || !ship || ship.id !== 'oglala'
+      || wasDead || !intentional || state.events?.oglala_oil_fire) return null;
+    const p = OGLALA_OIL_FIRE_P[loadout] || 0;
+    if (p <= 0 || rng() >= p) return null;
+    ship.fire = Math.max(ship.fire, 85);
+    ship.flooding = clamp(ship.flooding + 10, 0, 100);
+    // 発火の証拠兼・再発火防止の印（セーブ検証で使う）
+    ship.oglalaOilFireDamage = Math.max(ship.oglalaOilFireDamage || 0, 1);
+    const helena = findShip(state, 'helena');
+    const helenaHit = Boolean(helena && !shipDead(helena));
+    if (helenaHit) {
+      // 海面火災だけでヘレナが沈没判定へ跨がないよう閾値手前で止める
+      // （得点の段差でオグララ狙いが宝くじ化しない較正。ネオショーと同方針）
+      applyShipDamage(helena, Math.min(OGLALA_OIL_FIRE_HELENA_IMMEDIATE,
+        Math.max(0, helena.sinkThreshold - 1 - helena.damage)), 'fire');
+      // 汎用火災継続損傷（火災50以上）を別途発生させないよう、即時の
+      // 火災上昇も継続側と同じ上限49までに抑える（監査2027-01-03。
+      // 上限69だと事前火災20以上で上限超過の二重被害になっていた）
+      if (helena.fire < 49) helena.fire = Math.min(49, helena.fire + 30);
+    }
+    return fireDamageEvent(state, 'oglala_oil_fire',
+      '直接命中を受けたオグララは、ほぼ満載だった自艦用燃料に引火して'
+      + '重油が海面へ広がり、大火災となった。'
+      + (helenaHit
+        ? '炎と煙が横付けのヘレナへ迫り、火災が移りつつある'
+        : '炎と煙が1010埠頭を覆っている'));
+  }
   // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破した場合、
   // 重損傷（損傷55以上）で燃料が漏れた場合、または損傷35以上と火災50以上が
   // 重なった場合）。重損傷なら火災がなくても発生源になり、軽損傷だけでは
@@ -1088,6 +1134,10 @@
       const mate = findShip(state, ship.pairId);
       if (oilFireSource(state, ship) || oilFireSource(state, mate)) return true;
     }
+    // オグララ大火災の海面火災は、pairIdを付けずに両艦だけへ効かせる
+    // （pairId登録だと既定経路でも汎用延焼が起き史実と食い違うため）
+    if (state.events && state.events.oglala_oil_fire
+      && ['oglala', 'helena'].includes(ship.id)) return true;
     // 二次延焼の対象（カリフォルニア・ネバダ等）も、隣接係留が
     // 本格的に燃えている間は煙に覆われる（監査2026-12-31）
     return (state.ships || []).some((source) => source
@@ -1171,6 +1221,23 @@
         ship.neoshoFireDamage = (ship.neoshoFireDamage || 0) + amount;
         applyShipDamage(ship, amount, 'fire');
         raiseEventFire(ship);
+      }
+    }
+    // オグララ大火災の継続被害: 海面火災がヘレナへ及ぶ。
+    // 第3波（時間跳躍後）は燃え尽きた扱いで止める
+    if (state.turn <= FULL_TURNS && state.events && state.events.oglala_oil_fire) {
+      const helena = findShip(state, 'helena');
+      if (helena && !shipDead(helena)) {
+        const amount = Math.min(OGLALA_OIL_FIRE_HELENA_PER_TURN,
+          OGLALA_OIL_FIRE_HELENA_CAP - (helena.oglalaOilFireDamage || 0),
+          Math.max(0, helena.sinkThreshold - 1 - helena.damage));
+        if (amount > 0) {
+          helena.oglalaOilFireDamage = (helena.oglalaOilFireDamage || 0) + amount;
+          applyShipDamage(helena, amount, 'fire');
+          // 汎用火災継続損傷（火災50以上）を別途発生させず、イベント起因の
+          // ヘレナ損傷を即時＋継続の上限内へ収める
+          raiseEventFire(helena, 4, 49);
+        }
       }
     }
     // 乾ドック延焼: カシン・ダウンズの火災がペンシルベニアともう一方を脅かす。
@@ -1673,6 +1740,7 @@
             applyShipDamage(ship, 24 / ship.armor, 'torpedo');
             checkCapsize(state, ship);
             checkNeoshoFire(state, ship, rng, wasDead, 'torpedo');
+            checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'level_ap') {
           // 800kg徹甲弾は低命中・命中時特大（アリゾナ誘爆型の非対称性）。
@@ -1685,6 +1753,7 @@
             checkArizonaMagazine(state, ship, rng, wasDead);
             checkShawExplosion(state, ship, rng, wasDead);
             checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
+            checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'dive_bomb') {
           if (roll < 0.24 * congestion * navFactor * smokeFactor) {
@@ -1693,6 +1762,7 @@
             applyShipDamage(ship, 7 / ship.armor, 'bomb');
             checkShawExplosion(state, ship, rng, wasDead);
             checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
+            checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'level_bomb') {
           if (roll < 0.14 * congestion * navFactor * smokeFactor) {
@@ -1701,6 +1771,7 @@
             applyShipDamage(ship, 6 / ship.armor, 'bomb');
             checkShawExplosion(state, ship, rng, wasDead);
             checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
+            checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'strafe') {
           if (roll < 0.3 * congestion * navFactor * smokeFactor) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
@@ -2082,6 +2153,13 @@
     // 火災・浸水の進行を抑えるだけ（5分ターン換算の帰結）。
     for (const ship of state.ships) {
       if (ship.nonTarget) continue;
+      // 攻撃解決で座礁へ落ちたネバダ（applyShipDamage 経由）はログが
+      // 無いため、ここで一度だけ補う（作戦の記録へ実績として残す）
+      if (ship.id === 'nevada' && ship.status === 'grounded'
+        && !state.log.some((e) => e && e.type === 'nevada_grounded')) {
+        state.log.push({ type: 'nevada_grounded', clock: state.clock, shipId: ship.id,
+          message: `${ship.name}が損傷のため航路脇へ座礁した` });
+      }
       if (['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) continue;
       const control = readiness(state).aaFactor;
       ship.fire = clamp(ship.fire - control * 4, 0, 100);
@@ -2122,7 +2200,11 @@
           const arrived = moveToward(holder, route[ship.routeIndex].lat,
             route[ship.routeIndex].lon, ship.speedKt);
           ship.lat = holder.lat; ship.lon = holder.lon;
-          if (arrived && ship.routeIndex >= route.length - 1) ship.status = 'escaped';
+          if (arrived && ship.routeIndex >= route.length - 1) {
+            ship.status = 'escaped';
+            state.log.push({ type: 'nevada_escaped', clock: state.clock, shipId: ship.id,
+              message: `${ship.name}が真珠湾口を抜けて離脱した` });
+          }
           else if (arrived) ship.routeIndex++;
         }
       }
@@ -2159,6 +2241,14 @@
           if (['sunk', 'capsized', 'disabled', 'escaped'].includes(ship.status)) return;
           if (ship.status === 'sortieing') {
             ship.status = ship.damage >= 15 ? 'grounded' : 'escaped';
+            // 時間跳躍中の座礁・離脱も作戦の記録へ残す（時刻は跳躍後の代表時刻）
+            if (ship.id === 'nevada') {
+              state.log.push(ship.status === 'grounded'
+                ? { type: 'nevada_grounded', clock: state.clock, shipId: ship.id,
+                  message: `${ship.name}が損傷のため航路脇へ座礁した` }
+                : { type: 'nevada_escaped', clock: state.clock, shipId: ship.id,
+                  message: `${ship.name}が真珠湾口を抜けて離脱した` });
+            }
           }
           ship.fire = clamp(ship.fire - 60, 0, 100);
           ship.flooding = clamp(ship.flooding - 35, 0, 100);
@@ -2317,6 +2407,53 @@
       entries.push({
         eventId: 'crash_attack', clock: validClock(e.clock) ? e.clock : '',
         title: '被弾機の墜落', message: e.message,
+        logIndex: log.indexOf(e)
+      });
+    }
+    // ネバダの出港試行・座礁・離脱と甲標的の個別事象（侵入・発覚・
+    // 雷撃・航行不能・喪失）も、実際にログへ残った分だけ収録する
+    // （2027-01-02）。モナハン体当たり・酒巻少尉は信号イベントとして
+    // 既に収録されるため二重に入れない。文面は正規の定型だけを受け付け、
+    // 正確な損傷値・敵真値は出さない。同一事象の重複ログは1件へ寄せる
+    const individualTitles = {
+      nevada_sortie: 'ネバダ、出港を試みる',
+      nevada_grounded: 'ネバダ座礁',
+      nevada_escaped: 'ネバダ離脱',
+      midget_entered: '甲標的、湾内へ侵入',
+      midget_detected: '甲標的の発覚',
+      midget_torpedo: '甲標的の雷撃',
+      midget_stranded: '甲標的、航行不能',
+      midget_sunk: '甲標的の喪失'
+    };
+    const individualPatterns = {
+      nevada_sortie: /^ネバダが機関を始動し、真珠湾口へ向けて出港を試みている$/,
+      nevada_grounded: /^ネバダが損傷のため航路脇へ座礁した$/,
+      nevada_escaped: /^ネバダが真珠湾口を抜けて離脱した$/,
+      midget_entered: /^甲標的[1-5]が真珠湾内へ侵入した$/,
+      midget_detected: /^甲標的[1-5]が発見されたが潜航回避した（報告は確認待ち）$/,
+      midget_torpedo: /^甲標的[1-5]が.{1,20}へ魚雷2本を発射し、命中[0-2]本$/,
+      midget_stranded: /^甲標的[1-5](は電池切れで行動不能になった|が防潜網・浅瀬で航行不能になった)$/,
+      midget_sunk: /^甲標的[1-5]が米哨戒艦艇に発見され撃沈された$/
+    };
+    const seenIndividual = new Set();
+    for (const e of log) {
+      if (!e || !Object.hasOwn(individualTitles, e.type)
+        || typeof e.message !== 'string' || e.message.length > 240
+        || !individualPatterns[e.type].test(e.message)
+        || !validClock(e.clock)) continue;
+      // ネバダの各事象と座礁/離脱は一度だけ（矛盾する両方は先着のみ）。
+      // 甲標的の単発事象（侵入・雷撃・航行不能・喪失）は艦ごとに一度
+      // だけとし、発覚だけは繰り返しを残す（監査2027-01-03）
+      const key = e.type.startsWith('nevada_')
+        ? (e.type === 'nevada_sortie' ? 'nevada_sortie' : 'nevada_terminal')
+        : e.type === 'midget_detected'
+          ? `${e.type}|${e.clock}|${e.message}`
+          : `${e.type}|${e.midgetId || e.message}`;
+      if (seenIndividual.has(key)) continue;
+      seenIndividual.add(key);
+      entries.push({
+        eventId: e.type, clock: e.clock,
+        title: individualTitles[e.type], message: e.message,
         logIndex: log.indexOf(e)
       });
     }
@@ -2686,6 +2823,13 @@
             ['california', 'maryland', 'oklahoma'], 'neoshoFireDamage')
             || (Number.isFinite(shipById.get('neosho')?.fire)
               && shipById.get('neosho').fire >= 80)),
+          // 発火時にオグララ側へ必ず印（累計1）が付くため、証拠はその印
+          // だけに限る。ヘレナ側の継続累計や火災値だけでは、オグララ無傷
+          // でも偽造イベントが残って継続被害・照準悪化・再発火抑制が
+          // 付いてしまう（監査2027-01-03）
+          oglala_oil_fire: Number.isFinite(
+            shipById.get('oglala')?.oglalaOilFireDamage)
+            && shipById.get('oglala').oglalaOilFireDamage >= 1,
           neosho_departure: Boolean(shipById.get('neosho'))
             && shipById.get('neosho').status === 'escaped'
             && state.turn >= NEOSHO_DEPARTURE_TURN
@@ -2952,7 +3096,10 @@
           oil_fire_spread: /^.+から流出した重油が海面で燃え、.+へ火災が移りつつある。煙で照準も悪くなっている$/,
           drydock_fire_spread: /^乾ドック内の(カシン|ダウンズ|カシン・ダウンズ|ダウンズ・カシン)から、同ドックの艦艇へ火災が移りつつある$/,
           neosho_fire: /^給油艦ネオショーは航空機ガソリンを荷揚げした直後でほぼ空だったが、空タンク内のガソリン蒸気と配管に引火して大火災となり、大破・炎上した。(炎と煙が隣のカリフォルニアへ迫り、火災が移りつつある|炎と煙がバトルシップ・ロウを覆っている)$/,
-          neosho_departure: /^給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、命令を待たず係留索を切って離岸し、メリーポイントへ向かった$/
+          neosho_departure: /^給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、命令を待たず係留索を切って離岸し、メリーポイントへ向かった$/,
+          // オグララ大火災の定型文（欠落しているとセーブ往復で記録本文が
+          // 消える。監査2027-01-03）
+          oglala_oil_fire: /^直接命中を受けたオグララは、ほぼ満載だった自艦用燃料に引火して重油が海面へ広がり、大火災となった。(炎と煙が横付けのヘレナへ迫り、火災が移りつつある|炎と煙が1010埠頭を覆っている)$/
         };
         const oilPairNames = new Set();
         for (const ship of template.ships) {
@@ -3061,6 +3208,9 @@
         const midgetNameById = new Map(template.midgets.map((x) => [x.id, x.name]));
         const intIn = (v, lo, hi) => clamp(Math.floor(v) || 0, lo, hi);
         const rebuilt = [];
+        // ネバダ事象・甲標的単発事象の重複と矛盾（座礁と離脱の併存等）を
+        // 落とす。発覚だけは繰り返しを残す（監査2027-01-03）
+        const seenIndividualLogs = new Set();
         for (const e of state.log) {
           if (['signal_event', 'damage_event', 'crash_attack',
             'target_already_disabled', 'strafe_ended', 'strafe_aborted'].includes(e.type)
@@ -3146,23 +3296,39 @@
                 && e.message === `${name}が${shipName}へ魚雷2本を発射し、命中${hits}本`
                 ? e.message : null;
               if (message) {
-                rebuilt.push({ type: e.type, clock: e.clock, midgetId: e.midgetId,
-                  targetId: e.targetId, hits, message });
+                const key = `${e.type}|${e.midgetId}`;
+                if (!seenIndividualLogs.has(key)) {
+                  seenIndividualLogs.add(key);
+                  rebuilt.push({ type: e.type, clock: e.clock, midgetId: e.midgetId,
+                    targetId: e.targetId, hits, message });
+                }
                 continue;
               }
             }
             if (message) {
-              rebuilt.push({ type: e.type, clock: e.clock,
-                midgetId: e.midgetId, message });
+              const key = e.type === 'midget_detected'
+                ? `${e.type}|${e.midgetId}|${e.clock}` : `${e.type}|${e.midgetId}`;
+              if (!seenIndividualLogs.has(key)) {
+                seenIndividualLogs.add(key);
+                rebuilt.push({ type: e.type, clock: e.clock,
+                  midgetId: e.midgetId, message });
+              }
             }
             continue;
           }
-          if (e.type === 'nevada_sortie' || e.type === 'nevada_grounded') {
+          if (e.type === 'nevada_sortie' || e.type === 'nevada_grounded'
+            || e.type === 'nevada_escaped') {
             if (e.shipId !== 'nevada' || !validClock(e.clock)) continue;
             const expected = e.type === 'nevada_sortie'
               ? 'ネバダが機関を始動し、真珠湾口へ向けて出港を試みている'
-              : 'ネバダが損傷のため航路脇へ座礁した';
+              : e.type === 'nevada_grounded'
+                ? 'ネバダが損傷のため航路脇へ座礁した'
+                : 'ネバダが真珠湾口を抜けて離脱した';
             if (e.message !== expected) continue;
+            const key = e.type === 'nevada_sortie'
+              ? 'nevada_sortie' : 'nevada_terminal';
+            if (seenIndividualLogs.has(key)) continue;
+            seenIndividualLogs.add(key);
             rebuilt.push({ type: e.type, clock: e.clock,
               shipId: 'nevada', message: expected });
             continue;
@@ -3263,7 +3429,8 @@
           ship.status = 'moored'; ship.damage = 0; ship.fire = 0;
           ship.flooding = 0; ship.torpedoHits = 0; ship.bombHits = 0;
           ship.oilFireDamage = 0; ship.drydockFireDamage = 0;
-          ship.neoshoFireDamage = 0; ship.sortieOrdered = false;
+          ship.neoshoFireDamage = 0; ship.oglalaOilFireDamage = 0;
+          ship.sortieOrdered = false;
           ship.speedKt = 0;
         }
         if (ship.onMarineRailway) {
@@ -3295,6 +3462,9 @@
           ? clamp(ship.neoshoFireDamage, 0, neoshoTarget.cap) : 0;
         // 大火災イベントが確定していない艦の累計は先食い防止のため落とす
         if (!state.events.neosho_fire) ship.neoshoFireDamage = 0;
+        ship.oglalaOilFireDamage = ['oglala', 'helena'].includes(ship.id)
+          ? clamp(ship.oglalaOilFireDamage, 0, OGLALA_OIL_FIRE_HELENA_CAP) : 0;
+        if (!state.events.oglala_oil_fire) ship.oglalaOilFireDamage = 0;
         // 離岸と両立しない「離脱済み」は局面不整合として戻す
         // （離岸時刻前・損傷35以上・大火災発生時）
         if (ship.id === 'neosho' && ship.status === 'escaped') {
@@ -3464,6 +3634,8 @@
     DAMAGE_EVENTS, ARIZONA_MAGAZINE_P, SHAW_EXPLOSION_P, OIL_FIRE_ACCURACY_FACTOR,
     NEOSHO_FIRE_BOMB_P, NEOSHO_FIRE_TORPEDO_P, NEOSHO_FIRE_ACCURACY_FACTOR,
     NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive, oilFireActive,
+    OGLALA_OIL_FIRE_P, OGLALA_OIL_FIRE_HELENA_IMMEDIATE,
+    OGLALA_OIL_FIRE_HELENA_PER_TURN, OGLALA_OIL_FIRE_HELENA_CAP, checkOglalaOilFire,
     OIL_FIRE_DAMAGE_CAP, OIL_FIRE_DAMAGE_PER_TURN, OIL_FIRE_SECONDARY_PER_TURN,
     OIL_FIRE_NEIGHBORS, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,
