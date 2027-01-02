@@ -628,3 +628,9 @@
 - [monthly-council-fiscal-10pct-2027-01-02.md](monthly-council-fiscal-10pct-2027-01-02.md) — 月次会議1935年1月 財政目標5%→10%変更（実測・検証）
 
 - [push-monthly-council-goals-2027-01-02.md](push-monthly-council-goals-2027-01-02.md)
+- [monthly-council-scenes-2027-01-02.md](monthly-council-scenes-2027-01-02.md) — 月次会議 2月以降（節目専用文章＋戦況別汎用文章）
+- [monthly-council-scenes-audit-2027-01-02.md](monthly-council-scenes-audit-2027-01-02.md) — 月次会議 2月以降 実装のコード監査・バグチェック
+- [monthly-council-scenes-history-audit-2027-01-02.md](monthly-council-scenes-history-audit-2027-01-02.md) — 月次会議 2月以降 歴史考証（節目11件・戦況別汎用5場面、中4・中〜低2・低5）
+- [monthly-council-scenes-history-fix-2027-01-02.md](monthly-council-scenes-history-fix-2027-01-02.md) — 月次会議 2月以降 歴史考証指摘の修正（中4・中〜低2・低5、条件追加・文面弱化・回帰テスト）
+
+- [push-monthly-council-scenes-2027-01-02.md](push-monthly-council-scenes-2027-01-02.md)

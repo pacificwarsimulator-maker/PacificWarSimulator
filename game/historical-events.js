@@ -58,6 +58,253 @@
     ]
   };
 
+  // ---- 2月以降の月次会議: 節目の専用文章＋戦況別汎用文章 ----
+  // 目標の種類・目標値・ボーナス量は既存の平時／戦時水準を維持し、
+  // 会議名・発言・選択肢ラベルだけを節目と戦況で変える。発言は
+  // 実在の議事録ではなく当時の情勢を凝縮した抽象。会議名は年代に
+  // 合わせる（大本営は1937年11月設置、それ以前は五相会議・閣議）。
+  const COUNCIL_MILESTONES = {
+    '1936-3': {
+      id: 'm1936_3', condition: 'no_pacific_war',
+      title: '1936年3月 五相会議',
+      lines: [
+        '首相「二月末の事件は収拾した。軍の統制と国策の立て直しについて、各省の意見を聞く」',
+        '陸軍大臣「事件の責任は厳正に処します。あわせて、軍の統制の確立と軍備の充実が急務です。ソ連の極東増強は続いています」',
+        '海軍大臣「条約失効まで一年を切りました。自主的軍備の整備には、陸軍と歩調を合わせた予算配分が必要です」',
+        '外務大臣「列国は日本の政局を注視しています。華北工作は摩擦を避けながら進めるべきです」',
+        '大蔵大臣「軍事費の膨張は財政の限界に近づいています。統制の回復と財政の両立を図らねばなりません」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '軍の統制と軍備を固める', operations: '華北の情勢を見極める',
+        diplomacy: '列国との摩擦を和らげる', economy: '財政の立て直しを図る' }
+    },
+    '1936-8': {
+      id: 'm1936_8', condition: 'no_pacific_war',
+      title: '1936年8月 五相会議',
+      lines: [
+        '首相「国策の基準を定めるにあたり、南進と北進の扱いについて各省の意見を聞く」',
+        '陸軍大臣「満洲の防衛と対ソ備えが本筋です。華北を緩衝地帯とし、機械化を急ぐべきです」',
+        '海軍大臣「南方への発展は漸進的・平和的手段を旨とし、国策に明記すべきです。条約失効後の建艦と、南方資源への目配りが必要です」',
+        '外務大臣「南北いずれも列国との摩擦を伴います。外交の余地を残しながら進めるべきです」',
+        '大蔵大臣「南北両面の軍備は財政を圧迫します。優先順位を明確にしていただきたい」',
+        '首相「南北両面への目配りが大勢だ。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '南北両面の軍備を進める', operations: '南北の情勢を掴む',
+        diplomacy: '列国との調整を図る', economy: '軍備と財政の均衡を図る' }
+    },
+    '1937-8': {
+      id: 'm1937_8', condition: 'china_war',
+      title: '1937年8月 臨時閣議',
+      lines: [
+        '首相「華北の戦火が上海にも広がった。事変の収拾と国力の配分について各省の意見を聞く」',
+        '陸軍大臣「華北の安定と上海の居留民保護のため、兵力を増派すべきです。決着を急ぐことが肝要です」',
+        '海軍大臣「沿岸の封鎖と海上輸送の護衛に当たります。艦艇の消耗に備えた補充が必要です」',
+        '外務大臣「列国は事変の拡大を警戒しています。外交の窓口は閉ざさないでいただきたい」',
+        '大蔵大臣「戦費の膨張が見込まれます。物資の統制と財政の手当てが急務です」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '戦線への補充を急ぐ', operations: '敵情を掴んで作戦を立てる',
+        diplomacy: '列国との窓口を保つ', economy: '戦時財政の基盤を固める' }
+    },
+    '1938-4': {
+      id: 'm1938_4', condition: 'china_war',
+      title: '1938年4月 閣議',
+      lines: [
+        '首相「国家総動員法が公布された。長期戦に耐える国力の組織について各省の意見を聞く」',
+        '陸軍大臣「大陸の戦線は広がっています。兵站と補充の持続が勝敗を分けます」',
+        '海軍大臣「海上輸送の確保と艦艇の補充が急務です。南方資源への目配りも欠かせません」',
+        '企画院総裁「物資動員計画のもと、鉄鋼・石炭・工作機械の配分を一元化します。生産力の拡充には時間がかかります」',
+        '外務大臣「援蒋ルートへの圧力は列国との摩擦を伴います。外交の余地を見極めるべきです」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '長期戦の軍備を整える', operations: '大陸の敵情を掴む',
+        diplomacy: '援蒋ルートをめぐる外交を進める', economy: '物資動員の基盤を固める' }
+    },
+    '1939-9': {
+      id: 'm1939_9', condition: 'no_pacific_war',
+      title: '1939年9月 閣議',
+      lines: [
+        '首相「欧州で戦争が始まった。国際情勢の激変にどう処するか、各省の意見を聞く」',
+        '外務大臣「独ソの接近で欧州の構図が変わりました。列国との関係を組み直す必要があります」',
+        '陸軍大臣「満蒙国境の紛争は停戦の機運も見えますが、北方の備えは緩められません」',
+        '海軍大臣「欧州戦争で英仏の海軍は欧州に釘付けです。南方への目配りと建艦の継続が必要です」',
+        '大蔵大臣「輸入物資の確保が難しくなります。備蓄と生産の計画を見直すべきです」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '激変に備えて軍備を固める', operations: '列国の動向を掴む',
+        diplomacy: '列国との関係を組み直す', economy: '輸入と備蓄を見直す' }
+    },
+    '1940-7': {
+      id: 'm1940_7', condition: 'southern_policy_1940',
+      title: '1940年7月 大本営政府連絡会議',
+      lines: [
+        '首相「時局処理要綱を定めた。南方への進出と国内体制の整備について各省の意見を聞く」',
+        '陸軍大臣「仏印・蘭印方面の資源確保が急務です。大陸の戦線を維持しつつ南方へ備えるべきです」',
+        '海軍大臣「南方作戦には艦艇と航空戦力の充実が欠かせません。米英の出方も見極める必要があります」',
+        '外務大臣「仏印進駐や同盟の判断は列国との摩擦を伴います。外交の手順を誤らないでいただきたい」',
+        '企画院総裁「石油・ゴム・鉄鉱石の確保が生産計画の前提です。備蓄の積み増しを急ぐべきです」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '南方に備えて軍備を充実させる', operations: '南方の情勢を掴む',
+        diplomacy: '列国との手順を整える', economy: '南方資源と備蓄を確保する' }
+    },
+    '1941-4': {
+      id: 'm1941_4', condition: 'negotiation_1941_4',
+      title: '1941年4月 大本営政府連絡懇談会',
+      lines: [
+        '首相「日ソ中立条約が結ばれ、対米交渉も始まった。交渉と備えの両立について各省の意見を聞く」',
+        '外務大臣「三国同盟、中国からの撤兵、仏印進出、通商と石油が争点です。妥協の余地を探っています」',
+        '陸軍大臣「大陸の戦線を維持しつつ、南方への備えも進めるべきです。交渉が決裂した場合に備えねばなりません」',
+        '海軍大臣「石油の備蓄には限りがあります。艦隊の練成と補充を急ぐべきです」',
+        '企画院総裁「物資動員は石油の輸入量に左右されます。備蓄の節約と代替の確保が必要です」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '交渉の裏で備えを固める', operations: '米英の動向を掴む',
+        diplomacy: '対米交渉の妥協点を探る', economy: '石油と物資の備蓄を守る' }
+    },
+    '1941-9': {
+      id: 'm1941_9', condition: 'imperial_conference_1941_9',
+      title: '1941年9月 御前会議',
+      lines: [
+        '首相「帝国国策遂行要領を定めた。外交交渉と戦争準備の両立について各省の意見を聞く」',
+        '外務大臣「交渉の期限が迫っています。妥協の道が閉ざされれば、残る道は限られます」',
+        '陸軍大臣「南方作戦の準備は進んでいます。大陸の戦線との両立が課題です」',
+        '海軍大臣「石油備蓄の減少が進んでいます。時機を逸すれば艦隊の行動は制約されます」',
+        '企画院総裁「物資の配分は軍需に傾いています。民需と生産の維持にも目配りが必要です」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '戦争準備を仕上げる', operations: '米英の配備を掴む',
+        diplomacy: '交渉の最後の余地を探る', economy: '物資配分の均衡を図る' }
+    },
+    '1942-8': {
+      id: 'm1942_8', condition: 'solomon_1942_8',
+      title: '1942年8月 大本営政府連絡会議',
+      lines: [
+        '首相「ソロモン方面に米軍が上陸した。南方の防衛と反撃について各省の意見を聞く」',
+        '陸軍大臣「島嶼の守備と増援の輸送が急務です。大陸・南方との兵力配分を見直すべきです」',
+        '海軍大臣「艦隊決戦と輸送護衛の両立が課題です。艦艇と航空機の補充を急ぐべきです」',
+        '企画院総裁「南方資源の輸送が生産を支えています。船舶の確保が急務です」',
+        '外務大臣「同盟国との連携と、中立国への働きかけを続けます」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '艦隊と航空戦力を補充する', operations: '米軍の進出を掴む',
+        diplomacy: '同盟国との連携を固める', economy: '南方輸送と生産を守る' }
+    },
+    '1943-9': {
+      id: 'm1943_9', condition: 'pacific_war_allied',
+      title: '1943年9月 御前会議',
+      lines: [
+        '首相「絶対国防圏の構想を固めた。防衛線の維持と国力の配分について各省の意見を聞く」',
+        '陸軍大臣「圏内の要地に兵力を集中し、増援の輸送路を守るべきです」',
+        '海軍大臣「航空戦力の再建と艦艇の補充が急務です。敵の進攻方向を見極める必要があります」',
+        '企画院総裁「船舶の損耗が生産を圧迫しています。鉄鋼と工作機械の配分を見直すべきです」',
+        '外務大臣「同盟国との連携と、南方諸地域との関係維持に努めます」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '国防圏の軍備を再建する', operations: '敵の進攻方向を掴む',
+        diplomacy: '同盟と南方の関係を保つ', economy: '生産と輸送の基盤を守る' }
+    },
+    '1944-7': {
+      id: 'm1944_7', condition: 'saipan_1944_7',
+      title: '1944年7月 大本営政府連絡会議',
+      lines: [
+        '首相「サイパンを失い、本土への空襲も始まった。国力の総動員について各省の意見を聞く」',
+        '陸軍大臣「本土防衛に備えた配備と、南方の残存兵力の活用が課題です」',
+        '海軍大臣「残存艦隊と航空戦力の再建に全力を挙げます。敵艦隊の動向を掴むことが先決です」',
+        '軍需大臣「航空機生産への重点配分を進めています。原材料と工作機械の確保が急務です」',
+        '外務大臣「同盟国との連携を保ちつつ、外交の余地を探ります」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '本土防衛の軍備を急ぐ', operations: '敵艦隊の動向を掴む',
+        diplomacy: '外交の余地を探る', economy: '軍需生産の基盤を守る' }
+    }
+  };
+
+  // 戦況別汎用場面（日本担当）。交戦相手で議題が変わる。
+  const COUNCIL_GENERIC_SCENES = {
+    peace: {
+      id: 'peace', title: '月次会議',
+      lines: [
+        '首相「今月の国策について、各省の意見を聞く」',
+        '外務大臣「列国との関係は概ね落ち着いています。摩擦の芽を摘みながら国力を養うべきです」',
+        '陸軍大臣「国土と在外拠点の防衛、機械化・航空戦力の充実を続けるべきです」',
+        '海軍大臣「建艦と練成を進め、将来の情勢変化に備えるべきです」',
+        '大蔵大臣「軍備と財政の両立を図り、備蓄と生産の基盤を固めるべきです」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '軍備の充実を図る', operations: '列国の情勢を掴む',
+        diplomacy: '列国との関係を整える', economy: '国力の基盤を固める' }
+    },
+    china: {
+      id: 'china', title: '月次会議',
+      lines: [
+        '首相「大陸の戦況と国力の配分について、各省の意見を聞く」',
+        '陸軍大臣「占領地の治安維持と兵站の持続が課題です。補充を絶やさないでいただきたい」',
+        '海軍大臣「沿岸の封鎖と海上輸送の護衛に当たります。艦艇の補充が必要です」',
+        '外務大臣「中国への補給路をめぐる列国との摩擦に目配りが必要です」',
+        '物資担当「物資配分を見直し、生産と備蓄の均衡を図るべきです」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '大陸戦線への補充を急ぐ', operations: '大陸の敵情を掴む',
+        diplomacy: '中国への補給路をめぐる外交を進める', economy: '長期戦の物資基盤を固める' }
+    },
+    south: {
+      id: 'south', title: '月次会議',
+      lines: [
+        '首相「南方の戦況と資源確保について、各省の意見を聞く」',
+        '陸軍大臣「南方の要地の守備と増援輸送が急務です」',
+        '海軍大臣「海上輸送の護衛と艦隊の維持が課題です。艦艇と航空機の補充を急ぐべきです」',
+        '物資担当「石油・ゴムなど南方資源の輸送が生産を支えています。船舶の確保が急務です」',
+        '外務大臣「南方諸地域との関係維持と、関係国との連携に努めます」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '南方の軍備を充実させる', operations: '南方の敵情を掴む',
+        diplomacy: '南方と関係国の関係を保つ', economy: '南方資源の輸送を守る' }
+    },
+    pacific: {
+      id: 'pacific', title: '月次会議',
+      lines: [
+        '首相「太平洋の戦況と国力の配分について、各省の意見を聞く」',
+        '海軍大臣「艦隊決戦と島嶼防衛の両立が課題です。艦艇と航空機の補充を急ぐべきです」',
+        '陸軍大臣「島嶼守備への増援と輸送路の確保が急務です」',
+        '物資担当「航空機と艦艇の生産に原材料を重点配分しています。工作機械の確保が必要です」',
+        '外務大臣「関係国との連携を保ちつつ、外交の余地を探ります」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '艦隊と航空戦力を補充する', operations: '敵艦隊の動向を掴む',
+        diplomacy: '関係国と外交の余地を探る', economy: '軍需生産の基盤を守る' }
+    },
+    north: {
+      id: 'north', title: '月次会議',
+      lines: [
+        '首相「北方の戦況と北方の防衛について、各省の意見を聞く」',
+        '陸軍大臣「国境の防衛と機械化部隊の充実が急務です。補充を絶やさないでいただきたい」',
+        '海軍大臣「沿岸の警戒と海上輸送の護衛に当たります」',
+        '外務大臣「第三国との摩擦を避けながら、北方の情勢を見極めるべきです」',
+        '物資担当「北方の産業と物資輸送の基盤を固めるべきです」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '北方の軍備を固める', operations: '北方の敵情を掴む',
+        diplomacy: '第三国との摩擦を避ける', economy: '北方の産業基盤を固める' }
+    },
+    generic: {
+      id: 'generic', title: '月次会議',
+      lines: [
+        '議長「今月の重点について、各担当の意見を聞く」',
+        '軍備担当「艦艇と装備の補充を進めるべきです」',
+        '作戦担当「他国の情勢を掴み、備えを整えるべきです」',
+        '外交担当「主要国との関係を整え、摩擦を避けるべきです」',
+        '経済担当「備蓄と生産の基盤を固めるべきです」',
+        '議長「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '軍備', operations: '作戦', diplomacy: '外交', economy: '経済' }
+    }
+  };
+  const COUNCIL_SCENE_BY_ID = Object.create(null);
+  Object.values(COUNCIL_MILESTONES).forEach((s) => { COUNCIL_SCENE_BY_ID[s.id] = s; });
+  Object.values(COUNCIL_GENERIC_SCENES).forEach((s) => { COUNCIL_SCENE_BY_ID[s.id] = s; });
+
+
   // 代表イベント（試作）。choices の stance は AI選択の重みに使う
   // （aggressive=強硬・拡大、balanced=中間、cautious=慎重・限定）。
   // effects: relation は日本と相手国の関係値の増減、guerrilla は
@@ -248,12 +495,19 @@
     const monthIdxOf = (v) => { const [y, m] = String(v).split('-').map(Number); return y * 12 + m; };
     const validPastMonth = (v) => validMonthKey(v) && monthIdxOf(v) <= eraIdx;
     he.council.lastMonth = validPastMonth(rc.lastMonth) ? rc.lastMonth : null;
-    he.council.focus = ALL_COUNCIL_KEYS.includes(rc.focus) ? rc.focus : null;
+    // 1935年1月専用キー（manchuria等）は日本担当の1935年1月だけ。
+    // 非日本担当や他月へ改竄で入れても五相会議のラベルを漏らさない
+    // （2027-01-02月次会議監査）。
+    const JAN_ONLY_KEYS = ['manchuria', 'north_china', 'fiscal'];
+    const validFocus = (focus, month) => ALL_COUNCIL_KEYS.includes(focus)
+      && (!JAN_ONLY_KEYS.includes(focus)
+        || ((state.playerSide || 'JP') === 'JP' && month === '1935-1'));
+    he.council.focus = validFocus(rc.focus, he.council.lastMonth) ? rc.focus : null;
     he.council.history = (Array.isArray(rc.history) ? rc.history : [])
       .filter((r) => r && validPastMonth(r.month)
         && (r.focus === null || ALL_COUNCIL_KEYS.includes(r.focus)))
       .slice(-RECORD_CAP)
-      .map((r) => ({ month: r.month, focus: r.focus }));
+      .map((r) => ({ month: r.month, focus: validFocus(r.focus, r.month) ? r.focus : null }));
     // 会議目標の正規化: 既知の種類・月・数値範囲だけを残す。ボーナスは
     // 保存値でなく種類とキーから決まるため、改竄で量は増やせない。
     const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, max) : '');
@@ -347,22 +601,28 @@
       // 表示文は保存値でなく正規の内容から組み直す（表示と実付与の一致）
       const janChoice = jan1935 ? JAN_1935_COUNCIL.choices.find((c) => c.key === g.key) : null;
       const [gy, gm] = g.month.split('-').map(Number);
-      const homeName = homeBase(state, side)?.short || '本土';
-      const genericText = {
-        armament: [`目標: ${gy}年${gm}月中に艦艇${target}隻を起工する（完成でなく起工でよい）`,
-          `達成ボーナス: 弾薬+${bonusAmount}（受け取り先: ${homeName}）`],
-        operations: [`目標: ${gy}年${gm}月中に他国拠点${target}か所の情報レベルを上げる`,
-          `達成ボーナス: 糧食+${bonusAmount}（受け取り先: ${homeName}）`],
-        diplomacy: [`目標: ${gy}年${gm}月中に交戦していない主要国との関係を2以上改善する`,
-          `達成ボーナス: 工作機械+${bonusAmount}（受け取り先: ${homeName}）`],
-        economy: [`目標: ${gy}年${gm}月中に備蓄合計を現在より5%増やす`,
-          `達成ボーナス: 鉄鋼+${bonusAmount}（受け取り先: ${homeName}）`]
-      }[g.key] || ['', ''];
+      const homeName = homeBase(state, side)?.short || (side === 'JP' ? '本土' : '本国');
+      // 場面ID: 節目はその月だけ、汎用は選択時点の戦況を保持する。
+      // 未知・月違いの節目は汎用表示へ落とす（量は場面で増えない）。
+      let sceneId = null;
+      if (!jan1935 && typeof g.sceneId === 'string') {
+        const sc = COUNCIL_SCENE_BY_ID[g.sceneId];
+        // 場面は担当陣営と一致するものだけ（日本専用場面を非日本担当へ、
+        // 非日本用genericを日本担当へ改竄で持ち込めない。2027-01-02監査）
+        const sceneSideOk = side === 'JP'
+          ? g.sceneId !== 'generic'
+          : g.sceneId === 'generic';
+        if (sc && sceneSideOk && (COUNCIL_GENERIC_SCENES[g.sceneId]
+          || COUNCIL_MILESTONES[g.month]?.id === g.sceneId)) sceneId = g.sceneId;
+      }
+      const scene = sceneId ? COUNCIL_SCENE_BY_ID[sceneId] : null;
+      const genericText = goalTextsFor(g.key, gy, gm, target, bonusAmount, homeName);
       return {
+        sceneId,
         id: `${g.month}:${g.key}`,
         month: g.month, deadlineMonth: spec.deadlineMonth, key: g.key, kind: spec.kind,
         side,
-        label: janChoice?.label || COUNCIL_FOCUSES[g.key]?.label || g.key,
+        label: janChoice?.label || scene?.labels?.[g.key] || COUNCIL_FOCUSES[g.key]?.label || g.key,
         goalText: janChoice?.goalText || genericText[0],
         bonusText: janChoice?.bonusText || genericText[1],
         target, progress, baselineValue,
@@ -387,7 +647,11 @@
     he.council.goals = dedupeGoals((Array.isArray(rc.goals) ? rc.goals : [])
       .map((g) => cleanGoal(g, false)))
       .filter((g) => !finishedIds.has(g.id)).slice(-4);
-    he.councilPending = validPastMonth(raw.councilPending) ? raw.councilPending : null;
+    // 会議の未決は当月だけ（正規経路では月替わりで置換される）。
+    // 過去月のpendingを改竄で残して昔の会議（1935年1月五相会議含む）
+    // を再び開かせない（2027-01-02月次会議監査）。
+    he.councilPending = (validPastMonth(raw.councilPending)
+      && monthIdxOf(raw.councilPending) === eraIdx) ? raw.councilPending : null;
     he.councilBias = COUNCIL_FOCUS_KEYS.includes(raw.councilBias) ? raw.councilBias : null;
     if (raw.aiFocus && typeof raw.aiFocus === 'object') {
       Object.entries(raw.aiFocus).forEach(([side, focus]) => {
@@ -540,36 +804,130 @@
       && global.SolomonHistorical?.isWarPair?.(side, other, state));
   const DIPLOMACY_PARTNERS = ['JP', 'US', 'UK', 'CN', 'SU', 'DE', 'FR', 'IT', 'NL'];
 
-  // 会議の選択肢（1935年1月・日本担当だけ五相会議の4択、それ以外は汎用4択）
+  // 汎用目標の表示文（場面ラベルと組み合わせて使う正規の文面）
+  function goalTextsFor(key, gy, gm, target, bonusAmount, homeName) {
+    return {
+      armament: [`目標: ${gy}年${gm}月中に艦艇${target}隻を起工する（完成でなく起工でよい）`,
+        `達成ボーナス: 弾薬+${bonusAmount}（受け取り先: ${homeName}）`],
+      operations: [`目標: ${gy}年${gm}月中に他国拠点${target}か所の情報レベルを上げる`,
+        `達成ボーナス: 糧食+${bonusAmount}（受け取り先: ${homeName}）`],
+      diplomacy: [`目標: ${gy}年${gm}月中に交戦していない主要国との関係を2以上改善する`,
+        `達成ボーナス: 工作機械+${bonusAmount}（受け取り先: ${homeName}）`],
+      economy: [`目標: ${gy}年${gm}月中に備蓄合計を現在より5%増やす`,
+        `達成ボーナス: 鉄鋼+${bonusAmount}（受け取り先: ${homeName}）`]
+    }[key] || ['', ''];
+  }
+
+  // 会議の場面判定: 節目の月は専用文章（条件を満たす場合のみ）、
+  // それ以外は戦況別の汎用文章。敵の真値は使わず、自国の交戦相手と
+  // 所有拠点数だけで決める。
+  function councilSceneFor(state, monthStr) {
+    const side = state.playerSide || 'JP';
+    const [y, mo] = String(monthStr).split('-').map(Number);
+    const title = `${y}年${mo}月 月次会議`;
+    if (side !== 'JP') {
+      const g = COUNCIL_GENERIC_SCENES.generic;
+      return { id: g.id, title, lines: g.lines.slice(), labels: g.labels };
+    }
+    const wp = (other) => Boolean(global.SolomonHistorical?.isWarPair?.('JP', other, state));
+    const milestone = COUNCIL_MILESTONES[monthStr];
+    // 節目文章の史実前提を条件で守る（2027-01-02歴史考証修正）。
+    // 判断事項の結果（日ソ中立条約・三国同盟・北部仏印進駐）や拠点所有と
+    // 矛盾する世界では専用文章を出さず、戦況別汎用へ落とす。
+    const histFlags = state.historical?.flags || {};
+    const decisionsDone = state.historical?.decisionsDone || {};
+    const chinaWar = wp('CN') || wp('CCP');
+    const tripartiteDone = (histFlags.tripartite === true
+      || decisionsDone.tripartite === 'accepted') && !wp('DE') && !wp('IT');
+    const baseOwner = (id) => (state.bases || []).find((b) => b.id === id)?.owner;
+    const conditionMet = milestone && {
+      any: true,
+      china_war: chinaWar,
+      pacific_war: wp('US'),
+      no_pacific_war: !wp('US') && !wp('UK'),
+      no_southern_war: !wp('US') && !wp('UK') && !wp('NL'),
+      // 1940-7: 大陸戦線の維持を前提にするため日中交戦が要る
+      southern_policy_1940: !wp('US') && !wp('UK') && !wp('NL') && chinaWar,
+      // 1941-4: 日ソ中立条約・三国同盟・仏印進出・大陸戦線が前提。
+      // 条約判断と同月のため、成立を確認できない月は汎用へ落とす
+      negotiation_1941_4: !wp('US') && !wp('UK') && !wp('SU') && chinaWar
+        && (histFlags.sovietNeutrality === true
+          || decisionsDone.soviet_neutrality === 'accepted')
+        && tripartiteDone
+        && (histFlags.northernIndochina === true
+          || decisionsDone.northern_indochina === 'accepted'),
+      // 1941-9: 大陸戦線との両立が前提
+      imperial_conference_1941_9: !wp('US') && !wp('UK') && chinaWar,
+      // 1942-8: ソロモン上陸（ガダルカナル非日本所有）・大陸配分・同盟連携が前提
+      solomon_1942_8: wp('US') && chinaWar && tripartiteDone
+        && baseOwner('guadalcanal') !== 'JP',
+      // 1943-9: 同盟国との連携が前提
+      pacific_war_allied: wp('US') && tripartiteDone,
+      // 1944-7: サイパン失陥（非日本所有）・同盟連携が前提
+      saipan_1944_7: wp('US') && tripartiteDone && baseOwner('saipan') !== 'JP'
+    }[milestone.condition];
+    let scene;
+    if (milestone && conditionMet) {
+      scene = { id: milestone.id, title: milestone.title,
+        lines: milestone.lines.slice(), labels: milestone.labels };
+    } else {
+      // 全陣営との交戦を網羅する（独・伊・泰のみとの交戦で平時文章に
+      // ならないように。2027-01-02月次会議監査）
+      const id = wp('US') ? 'pacific'
+        : (wp('UK') || wp('NL') || wp('FR') || wp('AU')
+          || wp('DE') || wp('IT') || wp('TH')) ? 'south'
+          : (wp('CN') || wp('CCP')) ? 'china'
+            : (wp('SU') || wp('MAN')) ? 'north' : 'peace';
+      const g = COUNCIL_GENERIC_SCENES[id];
+      scene = { id: g.id, title, lines: g.lines.slice(), labels: g.labels };
+    }
+    // 優勢・劣勢の一言（自国の所有拠点数だけを見る。発言は基本6行で、
+    // この一言が付くと7行になる）。統帥部が出席しない閣議・五相会議・
+    // 臨時閣議では出さず、連絡会議・連絡懇談会・御前会議と汎用の
+    // 月次会議では参謀総長の一言とする（2027-01-02歴史考証修正）。
+    // 閾値は静的な所有数のため、推移を断定しない表現にする。
+    const staffAttends = !/閣議|五相会議/.test(scene.title);
+    if (staffAttends && isAtWar(state, 'JP')) {
+      const owned = (state.bases || []).filter((b) => b.owner === 'JP').length;
+      if (owned >= 125) {
+        scene.lines.splice(scene.lines.length - 1, 0,
+          '参謀総長「占領地は広く、その維持と補給の持続が次の課題です」');
+      } else if (owned <= 75) {
+        scene.lines.splice(scene.lines.length - 1, 0,
+          '参謀総長「占領地の維持は重く、国力の配分を誤れば防衛線の維持も難しくなります」');
+      }
+    }
+    return scene;
+  }
+
+  // 会議の選択肢（1935年1月・日本担当だけ五相会議の4択、それ以外は
+  // 節目の専用文章または戦況別汎用文章の4択）
   function councilChoices(state) {
     const he = ensureHistoryEvents(state);
     const side = state.playerSide || 'JP';
     if (he.councilPending === '1935-1' && side === 'JP') {
       return { title: JAN_1935_COUNCIL.title, lines: JAN_1935_COUNCIL.lines.slice(),
-        choices: JAN_1935_COUNCIL.choices.map((c) => ({ ...c })) };
+        sceneId: null, choices: JAN_1935_COUNCIL.choices.map((c) => ({ ...c })) };
     }
-    const [y, mo] = (he.councilPending || `${state.eraYear || 1935}-${state.eraMonth || 1}`)
-      .split('-').map(Number);
+    const monthStr = he.councilPending || `${state.eraYear || 1935}-${state.eraMonth || 1}`;
+    const [y, mo] = monthStr.split('-').map(Number);
     const war = isAtWar(state, side);
     const home = homeBase(state, side);
-    const homeName = home?.short || '本土';
+    const homeName = home?.short || (side === 'JP' ? '本土' : '本国');
     const bias = side === 'JP' ? ensureHistoryEvents(state).councilBias : null;
     const amt = (key, base) => Math.round(base * (bias === key ? 1.5 : 1));
+    const scene = councilSceneFor(state, monthStr);
+    const mk = (key, target, bonus) => {
+      const [goalText, bonusText] = goalTextsFor(key, y, mo, target, bonus, homeName);
+      return { key, label: scene.labels[key] || COUNCIL_FOCUSES[key].label, goalText, bonusText };
+    };
     const choices = [
-      { key: 'armament', label: '軍備',
-        goalText: `目標: ${y}年${mo}月中に艦艇${war ? 2 : 1}隻を起工する（完成でなく起工でよい）`,
-        bonusText: `達成ボーナス: 弾薬+${amt('armament', war ? 120 : 60)}（受け取り先: ${homeName}）` },
-      { key: 'operations', label: '作戦',
-        goalText: `目標: ${y}年${mo}月中に他国拠点${war ? 2 : 1}か所の情報レベルを上げる`,
-        bonusText: `達成ボーナス: 糧食+${amt('operations', war ? 120 : 60)}（受け取り先: ${homeName}）` },
-      { key: 'diplomacy', label: '外交',
-        goalText: `目標: ${y}年${mo}月中に交戦していない主要国との関係を2以上改善する`,
-        bonusText: `達成ボーナス: 工作機械+${amt('diplomacy', 20)}（受け取り先: ${homeName}）` },
-      { key: 'economy', label: '経済',
-        goalText: `目標: ${y}年${mo}月中に備蓄合計を現在より5%増やす`,
-        bonusText: `達成ボーナス: 鉄鋼+${amt('economy', 60)}（受け取り先: ${homeName}）` }
+      mk('armament', war ? 2 : 1, amt('armament', war ? 120 : 60)),
+      mk('operations', war ? 2 : 1, amt('operations', war ? 120 : 60)),
+      mk('diplomacy', 2, amt('diplomacy', 20)),
+      mk('economy', 0, amt('economy', 60))
     ];
-    return { title: `月次会議（${y}年${mo}月）`, lines: [], choices };
+    return { title: scene.title, lines: scene.lines, sceneId: scene.id, choices };
   }
 
   function makeCouncilGoal(state, month, key) {
@@ -578,9 +936,11 @@
     const war = isAtWar(state, side);
     const bias = side === 'JP' ? ensureHistoryEvents(state).councilBias : null;
     const amt = (base) => Math.round(base * (!jan1935 && bias === key ? 1.5 : 1));
-    const choice = councilChoices(state).choices.find((c) => c.key === key);
+    const council = councilChoices(state);
+    const choice = council.choices.find((c) => c.key === key);
     const goal = {
       id: `${month}:${key}`, month, key, side, kind: null,
+      sceneId: jan1935 ? null : council.sceneId,
       deadlineMonth: month, label: choice?.label || key,
       goalText: choice?.goalText || '', bonusText: choice?.bonusText || '',
       target: 1, progress: 0, baselineValue: 0, baselineLevels: {},
@@ -930,8 +1290,11 @@
 
   function councilStatus(state) {
     const he = ensureHistoryEvents(state);
+    const focusGoal = [...he.council.goals, ...he.council.goalHistory]
+      .find((g) => g.month === he.council.lastMonth && g.key === he.council.focus);
     const focusLabel = he.council.focus
-      ? (JAN_1935_COUNCIL.choices.find((c) => c.key === he.council.focus)?.label
+      ? (focusGoal?.label
+        || JAN_1935_COUNCIL.choices.find((c) => c.key === he.council.focus)?.label
         || COUNCIL_FOCUSES[he.council.focus]?.label || he.council.focus)
       : null;
     const goalView = (g) => ({ ...g, progressText: goalProgressText(g) });
@@ -949,7 +1312,8 @@
 
   global.SolomonHistoryEvents = {
     EVENTS, EVENT_BY_ID, COUNCIL_FOCUSES, COUNCIL_FOCUS_KEYS,
-    JAN_1935_COUNCIL, NORTH_CHINA_BASE_IDS,
+    JAN_1935_COUNCIL, NORTH_CHINA_BASE_IDS, COUNCIL_MILESTONES,
+    COUNCIL_GENERIC_SCENES, councilSceneFor,
     ensureHistoryEvents, processHistoryEvents, chooseEvent, chooseCouncilFocus,
     councilChoices, evaluateCouncilGoals, goalProgressText,
     pendingEvents, historyRecord, councilStatus, councilBriefing, upcomingEvent

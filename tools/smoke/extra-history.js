@@ -3109,6 +3109,244 @@ try {
     heBadMonth.councilPending === null && heBadMonth.council.lastMonth === null
     && heBadMonth.council.history.length === 0
     && !/[<>]/.test(heBadMonth.record[0].title + heBadMonth.record[0].text));
+  // 2月以降の月次会議: 節目専用文章・戦況別汎用・条件落とし・場面保持
+  const stScene = mk();
+  hev.processHistoryEvents(stScene, { year: 1936, month: 3 }, []);
+  const mar1936 = hev.councilStatus(stScene).choices;
+  const stNoChina = mk();
+  hev.processHistoryEvents(stNoChina, { year: 1937, month: 8 }, []);
+  const aug1937Peace = hev.councilStatus(stNoChina).choices;
+  const stChina = mk();
+  hist.setPair(stChina, 'JP', 'CN', { alignment: 'hostile', war: true });
+  hev.processHistoryEvents(stChina, { year: 1937, month: 8 }, []);
+  const aug1937War = hev.councilStatus(stChina).choices;
+  hev.chooseCouncilFocus(stChina, 'armament', []);
+  const chinaGoal = hev.councilStatus(stChina).goals[0];
+  const stSouth = mk();
+  hist.setPair(stSouth, 'JP', 'UK', { alignment: 'hostile', war: true });
+  hev.processHistoryEvents(stSouth, { year: 1935, month: 5 }, []);
+  const southScene = hev.councilStatus(stSouth).choices;
+  const stPac = mk();
+  hist.setPair(stPac, 'JP', 'US', { alignment: 'hostile', war: true });
+  hist.setPair(stPac, 'JP', 'CN', { alignment: 'hostile', war: true });
+  stPac.historical.flags.tripartite = true;
+  hev.processHistoryEvents(stPac, { year: 1942, month: 8 }, []);
+  const aug1942 = hev.councilStatus(stPac).choices;
+  const stFeb = mk();
+  hev.processHistoryEvents(stFeb, { year: 1935, month: 2 }, []);
+  const feb1935 = hev.councilStatus(stFeb).choices;
+  check('月次会議: 節目専用文章と戦況別汎用文章が出る',
+    mar1936.title === '1936年3月 五相会議' && mar1936.lines.length === 6
+    && mar1936.choices[0].label === '軍の統制と軍備を固める'
+    && mar1936.choices.every((c) => c.goalText.includes('目標:') && c.bonusText.includes('達成ボーナス:'))
+    && aug1937Peace.sceneId === 'peace' && !aug1937Peace.title.includes('臨時閣議')
+    && aug1937War.title === '1937年8月 臨時閣議' && aug1937War.sceneId === 'm1937_8'
+    && chinaGoal?.sceneId === 'm1937_8' && chinaGoal?.label === '戦線への補充を急ぐ'
+    && southScene.sceneId === 'south' && southScene.lines.join('').includes('南方')
+    && aug1942.title === '1942年8月 大本営政府連絡会議'
+    && feb1935.sceneId === 'peace' && feb1935.lines.length === 6
+    && feb1935.choices.map((c) => c.key).join(',') === 'armament,operations,diplomacy,economy',
+    JSON.stringify({ mar1936, aug1937Peace, aug1937War, southScene, aug1942, feb1935 }));
+  // 場面IDのセーブ往復と改竄（月違い節目・未知IDは汎用表示へ、量は増えない）
+  stChina.eraYear = 1937; stChina.eraMonth = 8;
+  const restoredScene = saveApi.importStrategicSaveData(
+    JSON.parse(saveApi.exportStrategicSaveData(stChina)));
+  const sceneKept = hev.councilStatus(restoredScene).goals
+    .some((g) => g.sceneId === 'm1937_8' && g.label === '戦線への補充を急ぐ');
+  const stSceneTamper = mk();
+  stSceneTamper.eraYear = 1935; stSceneTamper.eraMonth = 3;
+  stSceneTamper.historyEvents = { migrated: true, council: { goals: [
+    { month: '1935-2', key: 'armament', kind: 'ship_keel', deadlineMonth: '1935-2',
+      target: 1, bonusAmount: 60, sceneId: 'm1944_7', side: 'JP' },
+    { month: '1935-3', key: 'economy', kind: 'stock_growth', deadlineMonth: '1935-3',
+      baselineValue: 1000, target: 1050, bonusAmount: 60, sceneId: '__proto__', side: 'JP' }
+  ] } };
+  const tamperGoals = hev.councilStatus(stSceneTamper).goals;
+  check('月次会議: 場面IDがセーブ往復し改竄場面は汎用表示へ落ちる',
+    sceneKept
+    && tamperGoals.length === 2
+    && tamperGoals.every((g) => g.sceneId === null && g.bonusAmount === 60)
+    && tamperGoals[0].label === '軍備',
+    JSON.stringify({ sceneKept, restored: hev.councilStatus(restoredScene).goals, tamperGoals }));
+  // 月次会議監査2027-01-02: 場面IDは担当陣営と一致するものだけ残る
+  // （非日本担当へ日本専用場面、日本担当へ非日本用genericを持ち込めない）
+  const sceneSideCases = [['US', 'pacific'], ['US', 'm1937_8'], ['US', 'peace'],
+    ['US', 'generic'], ['JP', 'generic'], ['JP', 'pacific']].map(([side, sceneId]) => {
+    const st = mk(side);
+    st.eraYear = 1937; st.eraMonth = 9;
+    st.historyEvents = { migrated: true, council: { goals: [
+      { month: '1937-8', key: 'armament', kind: 'ship_keel', deadlineMonth: '1937-8',
+        target: 1, bonusAmount: 60, sceneId, side }] } };
+    const g = hev.councilStatus(st).goals[0];
+    return { side, sceneId, kept: g?.sceneId ?? null, label: g?.label };
+  });
+  check('月次会議監査: 場面IDは担当陣営と一致するものだけ残る',
+    sceneSideCases[0].kept === null && sceneSideCases[1].kept === null
+    && sceneSideCases[2].kept === null && sceneSideCases[3].kept === 'generic'
+    && sceneSideCases[4].kept === null && sceneSideCases[5].kept === 'pacific'
+    && sceneSideCases[0].label === '軍備' && sceneSideCases[1].label === '軍備',
+    JSON.stringify(sceneSideCases));
+  // 月次会議監査: 過去月のpendingで昔の会議を再び開けない（当月だけ有効）
+  const stStale = mk();
+  stStale.eraYear = 1940; stStale.eraMonth = 5;
+  stStale.historyEvents = { migrated: true, councilPending: '1935-1',
+    council: { lastMonth: '1940-4', history: [], goals: [], goalHistory: [] } };
+  const staleStatus = hev.councilStatus(stStale);
+  const stCurrent = mk();
+  stCurrent.eraYear = 1940; stCurrent.eraMonth = 5;
+  stCurrent.historyEvents = { migrated: true, councilPending: '1940-5',
+    council: { lastMonth: '1940-4', history: [], goals: [], goalHistory: [] } };
+  check('月次会議監査: 過去月のpendingは無効で当月だけ会議が開く',
+    staleStatus.pendingMonth === null && staleStatus.choices === null
+    && !hev.chooseCouncilFocus(stStale, 'fiscal', []).ok
+    && hev.councilStatus(stCurrent).pendingMonth === '1940-5',
+    JSON.stringify({ stale: staleStatus.pendingMonth }));
+  // 月次会議監査: 1935年1月専用キーは非日本担当・他月へ漏れない
+  const stFocusLeak = mk('US');
+  stFocusLeak.eraYear = 1935; stFocusLeak.eraMonth = 2;
+  stFocusLeak.historyEvents = { migrated: true, council: {
+    lastMonth: '1935-1', focus: 'manchuria',
+    history: [{ month: '1935-1', focus: 'manchuria' }], goals: [], goalHistory: [] } };
+  const stFocusJan = mk();
+  stFocusJan.eraYear = 1935; stFocusJan.eraMonth = 2;
+  stFocusJan.historyEvents = { migrated: true, council: {
+    lastMonth: '1935-1', focus: 'manchuria',
+    history: [{ month: '1935-1', focus: 'manchuria' }], goals: [], goalHistory: [] } };
+  check('月次会議監査: 1935年1月専用キーは日本担当のその月だけ残る',
+    hev.councilStatus(stFocusLeak).focusLabel === null
+    && hev.councilStatus(stFocusLeak).history[0].focus === null
+    && hev.councilStatus(stFocusJan).focusLabel === '満洲の育成を急ぐ',
+    JSON.stringify({ leak: hev.councilStatus(stFocusLeak).focusLabel }));
+  // 月次会議監査: 全陣営との交戦で平時文章にならず、優勢・劣勢は
+  // 自国所有拠点数の閾値（125以上／75以下）だけで決まる
+  const warSceneIds = ['US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU']
+    .map((other) => {
+      const st = mk();
+      hist.setPair(st, 'JP', other, { alignment: 'hostile', war: true });
+      hev.processHistoryEvents(st, { year: 1935, month: 5 }, []);
+      return [other, hev.councilStatus(st).choices.sceneId];
+    });
+  const staffLineOf = (owned) => {
+    const st = mk();
+    hist.setPair(st, 'JP', 'US', { alignment: 'hostile', war: true });
+    const own = st.bases.filter((b) => b.owner === 'JP');
+    if (own.length > owned) own.slice(owned).forEach((b) => { b.owner = 'NEUTRAL'; });
+    else st.bases.filter((b) => b.owner !== 'JP')
+      .slice(0, owned - own.length).forEach((b) => { b.owner = 'JP'; });
+    hev.processHistoryEvents(st, { year: 1935, month: 5 }, []);
+    return hev.councilStatus(st).choices.lines.find((l) => l.startsWith('参謀')) || null;
+  };
+  check('月次会議監査: 交戦相手を網羅し優勢・劣勢は所有拠点数だけで決まる',
+    warSceneIds.every(([, id]) => id !== 'peace')
+    && (staffLineOf(125) || '').startsWith('参謀総長') && (staffLineOf(125) || '').includes('占領地は広く')
+    && staffLineOf(124) === null && staffLineOf(76) === null
+    && (staffLineOf(75) || '').includes('占領地の維持は重く'),
+    JSON.stringify(warSceneIds));
+  // 節目一覧の年代整合: 大本営は1937年11月以降、御前会議は1941年以降のみ
+  const milestoneTitles = Object.entries(hev.COUNCIL_MILESTONES)
+    .map(([month, sc]) => [month, sc.title]);
+  check('月次会議: 節目の会議名が年代に合う',
+    milestoneTitles.every(([month, title]) => {
+      const [y, m] = month.split('-').map(Number);
+      if (title.includes('大本営')) return y > 1937 || (y === 1937 && m >= 11);
+      if (title.includes('御前会議')) return y >= 1941;
+      return true;
+    }) && milestoneTitles.length === 11,
+    JSON.stringify(milestoneTitles));
+
+  // 月次会議 歴史考証修正2027-01-02: 節目文章の史実前提を条件で守る
+  // （中1〜中4・中〜低1・低1〜低5）。前提が無い月は戦況別汎用へ落ちる。
+  const sceneOf = (setup, year, month) => {
+    const st = mk();
+    setup(st);
+    hev.processHistoryEvents(st, { year, month }, []);
+    return hev.councilStatus(st).choices;
+  };
+  const warWith = (...others) => (st) => others.forEach((o) =>
+    hist.setPair(st, 'JP', o, { alignment: 'hostile', war: true }));
+  const apr1941Full = sceneOf((st) => {
+    warWith('CN')(st);
+    st.historical.flags.sovietNeutrality = true;
+    st.historical.flags.tripartite = true;
+    st.historical.flags.northernIndochina = true;
+  }, 1941, 4);
+  const apr1941SovietWar = sceneOf((st) => {
+    warWith('CN', 'SU')(st);
+    st.historical.flags.sovietNeutrality = true;
+    st.historical.flags.tripartite = true;
+    st.historical.flags.northernIndochina = true;
+  }, 1941, 4);
+  const apr1941NoTreaty = sceneOf(warWith('CN'), 1941, 4);
+  const jul1940NoChina = sceneOf(() => {}, 1940, 7);
+  const jul1940China = sceneOf(warWith('CN'), 1940, 7);
+  const sep1941NoChina = sceneOf(() => {}, 1941, 9);
+  const apr1938 = sceneOf(warWith('CN'), 1938, 4);
+  const aug1942Held = sceneOf((st) => {
+    warWith('US', 'CN')(st);
+    st.historical.flags.tripartite = true;
+    st.bases.find((b) => b.id === 'guadalcanal').owner = 'JP';
+  }, 1942, 8);
+  const jul1944Held = sceneOf((st) => {
+    warWith('US')(st);
+    st.historical.flags.tripartite = true;
+  }, 1944, 7);
+  const jul1944Lost = sceneOf((st) => {
+    warWith('US')(st);
+    st.historical.flags.tripartite = true;
+    st.bases.find((b) => b.id === 'saipan').owner = 'US';
+  }, 1944, 7);
+  const sep1943NoPact = sceneOf(warWith('US'), 1943, 9);
+  check('月次会議歴史考証: 条約・同盟・仏印・日中交戦が前提の1941-4は成立時のみ節目になる',
+    apr1941Full.sceneId === 'm1941_4'
+    && apr1941Full.title === '1941年4月 大本営政府連絡懇談会'
+    && apr1941SovietWar.sceneId !== 'm1941_4'
+    && !apr1941SovietWar.lines.join('').includes('日ソ中立条約が結ばれ')
+    && apr1941NoTreaty.sceneId === 'china'
+    && !apr1941NoTreaty.lines.join('').includes('三国同盟'),
+    JSON.stringify({ apr1941Full, apr1941SovietWar, apr1941NoTreaty }));
+  check('月次会議歴史考証: 大陸戦線前提の節目は日中非交戦で汎用へ落ちる',
+    jul1940NoChina.sceneId === 'peace' && jul1940China.sceneId === 'm1940_7'
+    && jul1940China.lines[0].includes('時局処理要綱を定めた')
+    && sep1941NoChina.sceneId === 'peace',
+    JSON.stringify({ jul1940NoChina, jul1940China, sep1941NoChina }));
+  check('月次会議歴史考証: 1938-4は連絡会議休止期のため閣議',
+    apr1938.sceneId === 'm1938_4' && apr1938.title === '1938年4月 閣議',
+    JSON.stringify(apr1938));
+  check('月次会議歴史考証: ガダルカナル・サイパン保持時は失陥・上陸を断定しない',
+    aug1942Held.sceneId === 'pacific'
+    && !aug1942Held.lines.join('').includes('米軍が上陸した')
+    && jul1944Held.sceneId === 'pacific'
+    && !jul1944Held.lines.join('').includes('サイパンを失い')
+    && jul1944Lost.sceneId === 'm1944_7'
+    && jul1944Lost.lines[0].includes('サイパンを失い、本土への空襲も始まった')
+    && sep1943NoPact.sceneId === 'pacific'
+    && !sep1943NoPact.lines.join('').includes('同盟国'),
+    JSON.stringify({ aug1942Held, jul1944Held, jul1944Lost, sep1943NoPact }));
+  // 汎用場面の年代・状態跨ぎと参謀総長の一言（閣議系では出さない）
+  const genericChina1935 = sceneOf(warWith('CN'), 1935, 5);
+  const genericSouth1935 = sceneOf(warWith('UK'), 1935, 5);
+  const genericPeace = sceneOf(() => {}, 1935, 5);
+  const genericNorth = sceneOf(warWith('SU'), 1935, 5);
+  const cabinetStaff = sceneOf((st) => {
+    warWith('CN')(st);
+    st.bases.filter((b) => b.owner !== 'JP').slice(0, 60)
+      .forEach((b) => { b.owner = 'JP'; });
+  }, 1938, 4);
+  check('月次会議歴史考証: 汎用場面は年代・所有を跨ぐ断定を避け閣議に参謀総長は出ない',
+    !genericChina1935.lines.join('').includes('援蒋ルート')
+    && !genericChina1935.lines.join('').includes('物資動員')
+    && genericChina1935.choices.every((c) => !c.label.includes('援蒋ルート'))
+    && !genericSouth1935.lines.join('').includes('同盟国')
+    && !genericPeace.lines.join('').includes('大陸の防衛')
+    && !genericNorth.lines.join('').includes('満洲')
+    && cabinetStaff.title === '1938年4月 閣議'
+    && !cabinetStaff.lines.some((l) => l.startsWith('参謀')),
+    JSON.stringify({ genericChina1935, genericSouth1935, cabinetStaff }));
+  // 会議モーダルに議事録でない旨の注記がある
+  const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
+  check('月次会議歴史考証: モーダルに実在の議事録ではない旨の注記がある',
+    modalSrc.includes('発言は当時の情勢を凝縮した抽象で、実在の議事録ではありません'));
+
   // 原爆・敏感な史実へ触れない（文面の固定）
   const hevSrc = fs.readFileSync(path.join(root, 'game/historical-events.js'), 'utf8');
   check('歴史イベント: 原爆の生産・配備・使用や敏感な史実の効果化がない',
