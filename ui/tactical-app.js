@@ -179,7 +179,7 @@
   const isBattleOver = () => (battleState.currentTurn || 1) >= (battleState.maxTurn || window.SolomonConstants.TACTICAL_MAX_TURN);
   const lockDetailActionsIfOver = (meta) => {
     if (!isBattleOver() || !meta) return;
-    meta.querySelectorAll('#btn-manual-withdraw,#btn-split-fleet,#btn-port-resupply,#btn-unload-cargo,#btn-bombard-base,#btn-amphib-landing,#btn-radio-toggle,#unit-rearm-btn,#unit-recon-btn,#unit-strike-btn,[data-merge-id],[data-sub-depth],[data-land-march],[data-cap-ratio],[data-rendezvous-refuel],[data-so-mission],[data-so-target],[data-so-set],[data-so-clear],[id^="spd-"]')
+    meta.querySelectorAll('#btn-manual-withdraw,#btn-split-fleet,#btn-port-resupply,#btn-unload-cargo,#btn-bombard-base,#btn-amphib-landing,#btn-radio-toggle,#unit-rearm-btn,#unit-recon-btn,#unit-strike-btn,[data-merge-id],[data-sub-depth],[data-land-march],[data-cap-ratio],[data-rendezvous-refuel],[data-so-mission],[data-so-target],[data-so-set],[data-so-clear],[data-fleet-formation],[id^="spd-"]')
       .forEach((b) => { b.disabled = true; });
   };
   const ownerClass = (o) => api.isPlayableFaction?.(o) ? `owner-${o.toLowerCase()}` : 'owner-neutral';
@@ -679,7 +679,7 @@
     const cargoFuelHtml = (oilerInfoTac.cargoTotal > 0 || oilerInfoTac.hasOiler)
       ? `<span style="color:#5eead4;">積載燃料: <b>${Math.round(oilerInfoTac.cargoTotal)}</b>${oilerInfoTac.hasOiler ? '（随伴油槽船あり・移動で自動使用）' : '（移動で自動使用）'}</span>` : '';
     meta.innerHTML = `<span>編成: <b>${sum ? `${sum.count}/${sum.maxShips}隻` : '-'}</b></span><span>速力: <b>${spec.speedKt}kt</b></span><span>燃料: <b>${Math.round(f.fuel)}/${f.maxFuel}</b></span>` + cargoFuelHtml +
-      (returning ? `<div class="ship-list-box" style="border-color:#fca5a5;"><span style="color:#fca5a5;">帰投指令中（${escHtml(f.withdrawDest)}）: 進路・速度・無線・合流・給油・分離・艦砲射撃・上陸・泊地補給・揚陸・航空発進・常設命令はできません。</span></div>` : '') +
+      (returning ? `<div class="ship-list-box" style="border-color:#fca5a5;"><span style="color:#fca5a5;">帰投指令中（${escHtml(f.withdrawDest)}）: 進路・速度・陣形・無線・合流・給油・分離・艦砲射撃・上陸・泊地補給・揚陸・航空発進・常設命令はできません。</span></div>` : '') +
       (portOpDone && !returning ? `<div style="color:#fde68a;font-size:10px;">今ターンは泊地・砲撃作戦を実施済みです（泊地補給・揚陸・艦砲射撃・上陸は次ターン再実行可）。</div>` : '') +
       (inWz ? `<div class="ship-list-box" style="border-color:#ffd166;"><div class="route-chip-list"><button type="button" class="route-chip withdraw-op" id="btn-manual-withdraw">戦域離脱（${escHtml(inWz.zone.short)}）</button></div></div>` : '') +
       ((nearPorts.length || (nearUnloads.length && hasAnyLoad)) ? `<div class="route-chip-list">${nearPorts.map((x, i) => `<button type="button" class="route-chip port-op" ${i === 0 ? 'id="btn-port-resupply" ' : ''}data-port-resupply="${escHtml(x.base.id)}"${portOpDis}>${escHtml(x.base.short)}で泊地補給${portOpSuffix}</button>`).join('')}${hasAnyLoad ? nearUnloads.map((x, i) => `<button type="button" class="route-chip port-op" ${i === 0 ? 'id="btn-unload-cargo" ' : ''}data-unload-cargo="${escHtml(x.base.id)}"${portOpDis}>${escHtml(x.base.short)}へ揚陸${portOpSuffix}</button>`).join('') : ''}</div>` : '') +
@@ -689,6 +689,7 @@
       (landingCands.some((x) => hasTroops || (x.beachhead && hasCargo)) ? `<div class="route-chip-list">${landingCands.filter((x) => hasTroops || (x.beachhead && hasCargo)).map((x, i) => `<button type="button" class="route-chip amphib-op" ${i === 0 ? 'id="btn-amphib-landing" ' : ''}data-amphib-landing="${escHtml(x.base.id)}"${portOpDis}>${escHtml(x.base.short)}へ${x.base.owner === 'NEUTRAL' ? '無血上陸' : !hasTroops ? '橋頭堡補給揚陸' : x.base.riverPort ? '河川揚陸（受入量は小さい）' : '強襲上陸'}${portOpSuffix}</button>`).join('')}</div>` : '') +
       (blockedRiverB ? `<div style="color:#fca5a5;font-size:10px;">[河川揚陸不可] ${api.riverLandingCheck(battleState, f, blockedRiverB).reason}</div>` : '') +
       (isOwn && !f.withdrawDest ? `<div class="route-chip-list"><button type="button" class="route-chip ${spec.mode === 'eco' ? 'active' : ''}" id="spd-eco">経済(${spec.ecoKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'cruise' ? 'active' : ''}" id="spd-cruise">通常(${spec.cruiseKt}kt)</button><button type="button" class="route-chip ${spec.mode === 'max' ? 'active' : ''}" id="spd-max">最大(${spec.maxKt}kt)</button><button type="button" class="route-chip ${isSilent ? 'radio-silent' : 'radio-open'}" id="btn-radio-toggle">${isSilent ? '無線封止中（緊急発進のみ可）／解除する' : '無線封止解除中／封止する'}</button></div>` : '') +
+      (isOwn && !f.withdrawDest ? (() => { const forms = shipApi.FLEET_FORMATIONS || {}; const cur = shipApi.getFormationSpec ? shipApi.getFormationSpec(f.formation, fState?.doctrine) : forms.double_column; return `<div style="width:100%;"><span>艦隊陣形: <b>${escHtml(cur?.name || '複縦陣')}</b> <span style="color:#9bc5e8;">${escHtml(cur?.desc || '')}</span></span><div class="route-chip-list">${Object.values(forms).map((fm) => `<button type="button" class="route-chip form-chip ${cur?.key === fm.key ? 'active' : ''}" data-fleet-formation="${fm.key}" title="${escHtml(fm.desc)}">${escHtml(fm.name)}</button>`).join('')}</div></div>`; })() : '') +
       (isOwn && isSub ? `<div class="route-chip-list">${[['surface', '水上'], ['periscope', '潜望鏡'], ['deep', '深々度']].map(([dk, dl]) => `<button type="button" class="route-chip form-chip ${f.subDepth === dk ? 'active' : ''}" data-sub-depth="${dk}">${dl}</button>`).join('')}</div>` : '') +
       (isOwn ? buildOrdnanceBoxHtml('fleet', f, canAttack, { returning }) : '') +
       `<div class="ship-list-box"><b>所属艦</b><div class="ship-chip-wrap" id="fleet-ship-chips"></div></div>` +
@@ -778,6 +779,7 @@
     if (isOwn) {
       bindOrdnanceBoxEvents('fleet', f, () => selectFleet(f));
       bindAll(meta, 'data-sub-depth', (dk) => { if (isBattleOver()) return; const r = shipApi.setSubmarineDepth(f, dk); if (r.ok) selectFleet(f); });
+      bindAll(meta, 'data-fleet-formation', (fk) => { if (isBattleOver() || f.withdrawDest || !shipApi.FLEET_FORMATIONS?.[fk]) return; f.formation = fk; addLog(`${f.short}: 陣形を「${shipApi.FLEET_FORMATIONS[fk].name}」に変更しました。`); selectFleet(f); });
       if (!f.withdrawDest) {
         ['eco', 'cruise', 'max'].forEach((m) => { if ($(`spd-${m}`)) $(`spd-${m}`).onclick = () => { if (isBattleOver()) return; f.speedMode = m; selectFleet(f); }; });
         if ($('btn-radio-toggle')) $('btn-radio-toggle').onclick = () => { if (isBattleOver()) return; f.radioSilence = !isSilent; selectFleet(f); };

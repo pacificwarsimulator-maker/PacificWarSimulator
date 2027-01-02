@@ -2389,6 +2389,21 @@ module.exports = async (ctx) => {
     check('UI戦術航空: 封止解除で索敵・攻撃モードが開く', modesEnabled && reconPanel && strikePanel,
       `modes=${modesEnabled} recon=${reconPanel} strike=${strikePanel}`);
 
+    // 艦隊陣形変更（2027-01-02）: ソロモン自軍艦隊詳細に5陣形ボタンが出て、
+    // 押すと選択中表示が移る。戦略画面（ロング）にも同じ入口がある。
+    selectTac('fleet', cv.id);
+    const formBtns = document.querySelectorAll('[data-fleet-formation]');
+    const ringBtn = formBtns.find((el) => el.dataset.fleetFormation === 'ring');
+    if (ringBtn) ringBtn.click();
+    const formHtml = tacDetail();
+    const stratSrcForm = fs.readFileSync(path.join(root, 'ui/strategic-app.js'), 'utf8');
+    check('UI艦隊陣形: ソロモンで陣形5種を変更でき、ロングにも入口がある',
+      formBtns.length === 5 && Boolean(ringBtn)
+      && formHtml.includes('艦隊陣形: <b>輪型陣</b>')
+      && /data-fleet-formation="ring"[^>]*class="[^"]*active|class="[^"]*active[^"]*"[^>]*data-fleet-formation="ring"/.test(formHtml)
+      && stratSrcForm.includes('data-fleet-formation') && stratSrcForm.includes('艦隊陣形:'),
+      `btns=${formBtns.length} html=${formHtml.slice(formHtml.indexOf('艦隊陣形'), formHtml.indexOf('艦隊陣形') + 200)}`);
+
     // 敵拠点近傍・部隊積載 → 艦砲射撃・強襲上陸。友好港近傍・貨物 → 泊地補給・揚陸
     bs = newBattle();
     const enemyBase = bs.bases.find((b) => b.id === 'tulagi'); // 既知・上陸可の敵拠点

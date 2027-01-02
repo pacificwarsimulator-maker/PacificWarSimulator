@@ -695,3 +695,7 @@
 - [hatsuharu-1944-refit-art-history-audit-2027-01-02.md](hatsuharu-1944-refit-art-history-audit-2027-01-02.md) — 初春型駆逐艦 1944年改装後イラスト登録 歴史考証（低〜中1・低4、うち文面1件修正）
 
 - [push-hatsuharu-1944-refit-art-2027-01-02.md](push-hatsuharu-1944-refit-art-2027-01-02.md)
+
+- [solomon-fleet-formation-ui-fix-2027-01-02.md](solomon-fleet-formation-ui-fix-2027-01-02.md) — ソロモンショート艦隊陣形変更の修正（陣形UI欠落、戦術・戦略画面へ選択ボタン追加）
+
+- [push-solomon-fleet-formation-ui-fix-2027-01-02.md](push-solomon-fleet-formation-ui-fix-2027-01-02.md)
