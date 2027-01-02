@@ -421,7 +421,7 @@
     guam_gunboat: { len: 0.84, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // グアム級河川砲艦
     uk_falcon_gunboat: { len: 0.841, freeboard: 14, bridge: 'tower', bridgeH: 34, funnels: 1, masts: 2, turrets: [1, 1], barrels: 1, calibre: 9.4, heights: [[0], [0]] }, // ファルコン級河川砲艦
     doudart_gunboat: { len: 0.836, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 20, masts: 2, turrets: [1, 0], barrels: 1, calibre: 7.5, heights: [[0], []] }, // ドゥダール・ド・ラグレ級河川砲艦
-    yongsui_gunboat: { len: 0.847, freeboard: 15, bridge: 'merchant', funnels: 1, funnelW: 22, masts: 2, turrets: [1, 1], barrels: 1, calibre: 15, heights: [[0], [0]] }, // 永綏級河川砲艦
+    yongsui_gunboat: { len: 0.847, freeboard: 15, bridge: 'merchant', funnels: 2, funnelW: 18, masts: 2, turrets: [1, 1], barrels: 1, calibre: 15, heights: [[0], [0]] }, // 永綏級河川砲艦（煙突2本・マスト2本、登録イラストに一致）
     minsheng_gunboat: { len: 0.844, freeboard: 14, bridge: 'merchant', funnels: 1, funnelW: 21, masts: 2, turrets: [1, 1], barrels: 1, calibre: 12, heights: [[0], [0]] }, // 民生級河川砲艦
     shkval_monitor: { len: 0.852, freeboard: 13, bridge: 'tower', bridgeH: 32, funnels: 1, masts: 2, turrets: [2, 2], barrels: 1, calibre: 13, heights: [[0, 1], [1, 0]] }, // シュクヴァル級河川モニター
     bka1124_gunboat: { len: 0.824, freeboard: 12, bridge: 'merchant', funnels: 0, masts: 1, turrets: [1, 1], barrels: 1, calibre: 7.6, heights: [[0], [0]] }, // 1124型装甲砲艇
@@ -449,7 +449,7 @@
     haichi_cl: { len: 0.919, freeboard: 18, bridge: 'box', bridgeH: 52, funnels: 2, turrets: [2, 2], barrels: 1, calibre: 20.3, masts: 2, casemates: [2, 2], heights: [[0, 1], [1, 0]] }, // 海圻級防護巡洋艦
     chuyou_pb: { len: 0.852, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 楚泰級河川砲艦
     jiangyuan_pb: { len: 0.846, freeboard: 16, bridge: 'merchant', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 江元級河川砲艦
-    yongjian_pb: { len: 0.853, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 永建級砲艦
+    yongjian_pb: { len: 0.853, freeboard: 16, bridge: 'tower', funnels: 2, funnelW: 18, masts: 1, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 永建級砲艦（煙突2本・マスト1本、登録イラストに一致）
     zhongshan_pb: { len: 0.856, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 1], barrels: 1, heights: [[0], [0]] }, // 中山級砲艦
     hupeng_tb: { len: 0.835, freeboard: 16, bridge: 'tower', funnels: 1, funnelW: 23, masts: 2, turrets: [1, 0], barrels: 1, torp: true, heights: [[0], []] }, // 湖鵬級魚雷艇
     sargo_ss: { len: 0.854, freeboard: 18, bridge: 'sail', turrets: [0, 0], barrels: 0, heights: [[], []] }, // サルゴ級潜水艦

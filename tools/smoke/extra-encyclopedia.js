@@ -1392,6 +1392,72 @@ try {
       && yongjianIdentHidden.includes('<svg')
       && !yongjianCatalog.includes('<img') && yongjianCatalog.includes('<svg'));
 
+    // 永綏級河川砲艦登録（2027-01-02）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、隣接中華民国砲艦へ漏れない
+    const yongsuiEntry = all.find((e) => e.kind === 'ship' && e.key === 'yongsui_gunboat');
+    const yongsuiHtml = enc.detailHtml(yongsuiEntry);
+    const minshengHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'minsheng_gunboat'));
+    const mkYongsui = (hp, fire = 0) => ({ classKey: 'yongsui_gunboat',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const yongsuiLayout = yongsuiEntry.spec.layout || 'aux';
+    const yongsuiCalm = ryujoUi.buildShipDetailArt(
+      yongsuiLayout, mkYongsui(100), '永綏級河川砲艦');
+    const yongsuiHit = ryujoUi.buildShipDetailArt(
+      yongsuiLayout, mkYongsui(85), '永綏級河川砲艦');
+    const yongsuiBurning = ryujoUi.buildShipDetailArt(
+      yongsuiLayout, mkYongsui(100, 1), '永綏級河川砲艦');
+    const yongsuiHeavy = ryujoUi.buildShipDetailArt(
+      yongsuiLayout, mkYongsui(40), '永綏級河川砲艦');
+    const yongsuiCatalog = ryujoUi.buildShipCatalogArt(
+      yongsuiLayout, 'yongsui_gunboat', '永綏級河川砲艦');
+    const yongsuiIdent = ryujoUi.buildCatalogEntryArt(
+      'ship', 'yongsui_gunboat', '永綏級河川砲艦',
+      { allowArt: true, fallbackHtml: yongsuiCatalog });
+    const yongsuiIdentHidden = ryujoUi.buildCatalogEntryArt(
+      'ship', 'yongsui_gunboat', '永綏級河川砲艦',
+      { allowArt: false, fallbackHtml: yongsuiCatalog });
+    check('兵器イラスト: 永綏級河川砲艦は図鑑で通常絵のみ・隣接砲艦へ漏れない',
+      all.filter((e) => e.key === 'yongsui_gunboat').length === 1
+      && enc.filterEntries({ query: '永綏' })
+        .some((e) => e.key === 'yongsui_gunboat')
+      && yongsuiHtml.includes('src="assets/weapon-art/ship/yongsui_gunboat.svg?v=')
+      && !yongsuiHtml.includes('yongsui_gunboat_fire.svg')
+      && yongsuiHtml.includes('永綏級河川砲艦')
+      && yongsuiHtml.includes('15cm単装砲×1門')
+      && yongsuiHtml.includes('12cm単装砲×1門')
+      && yongsuiHtml.includes('width="1280" height="480"')
+      && yongsuiHtml.includes('alt="永綏級河川砲艦のイラスト"')
+      && yongsuiHtml.includes('onerror=')
+      && yongsuiHtml.includes('enc-art-fallback')
+      && (yongsuiHtml.match(/<img/g) || []).length === 1
+      && !minshengHtml.includes('<img')
+      && manifest.path('ship', 'yongsui_gunboat', false)
+        === `assets/weapon-art/ship/yongsui_gunboat.svg?v=${manifest.ship.yongsui_gunboat[2]}`
+      && manifest.path('ship', 'yongsui_gunboat', true)
+        === `assets/weapon-art/ship/yongsui_gunboat_fire.svg?v=${manifest.shipFire.yongsui_gunboat[2]}`
+      && manifest.path('ship', 'minsheng_gunboat', false) === null
+      && manifest.path('ship', 'minsheng_gunboat', true) === null
+      /* 長江版差し替え（2027-01-02）の退行固定: 旧絵へ戻ると落ちる */
+      && manifest.ship.yongsui_gunboat[2] === 'aaf0d6a6'
+      && manifest.shipFire.yongsui_gunboat[2] === '90a69d12'
+      && JSON.stringify(manifest.size('ship', 'yongsui_gunboat', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'yongsui_gunboat', true)) === '[1280,480]'
+      && manifest.ship.yongsui_gunboat[2] !== manifest.shipFire.yongsui_gunboat[2]
+      && yongsuiCalm.includes('src="assets/weapon-art/ship/yongsui_gunboat.svg?v=')
+      && yongsuiHit.includes('src="assets/weapon-art/ship/yongsui_gunboat.svg?v=')
+      && yongsuiBurning.includes('src="assets/weapon-art/ship/yongsui_gunboat_fire.svg?v=')
+      && yongsuiHeavy.includes('src="assets/weapon-art/ship/yongsui_gunboat_fire.svg?v=')
+      && yongsuiBurning.includes('alt="永綏級河川砲艦のイラスト（火災・大破）"')
+      && yongsuiBurning.includes('dataset.artFallback')
+      && yongsuiBurning.includes("this.src='assets/weapon-art/ship/yongsui_gunboat.svg?v=")
+      && yongsuiBurning.includes('ship-detail-art-fallback')
+      && yongsuiIdent.includes('src="assets/weapon-art/ship/yongsui_gunboat.svg?v=')
+      && !yongsuiIdent.includes('yongsui_gunboat_fire.svg')
+      && !yongsuiIdentHidden.includes('<img')
+      && yongsuiIdentHidden.includes('<svg')
+      && !yongsuiCatalog.includes('<img') && yongsuiCatalog.includes('<svg'));
+
     // 給糧艦間宮登録（2026-12-24）: 図鑑は改装前通常絵のみ、艦艇詳細は
     // aa_1944施工済みで改装後絵へ切替（aa_defenseのみでは改装前）、
     // 火災・大破で各火災絵、伊良湖・迅鯨型等へ漏れない
@@ -2557,8 +2623,8 @@ try {
     // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
     // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 35
-      && Object.keys(manifest.shipFire).length === 32
+      Object.keys(manifest.ship).length === 36
+      && Object.keys(manifest.shipFire).length === 33
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3

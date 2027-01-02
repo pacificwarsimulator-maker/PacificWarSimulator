@@ -650,3 +650,10 @@
 - [yongjian-art-audit-2027-01-02.md](yongjian-art-audit-2027-01-02.md) — 永建級砲艦イラスト登録 バグチェックと歴史考証
 - [yongjian-name-unification-2027-01-02.md](yongjian-name-unification-2027-01-02.md) — 永建級砲艦 艦名表記統一（旧表記から「永建」へ）
 - [push-yongjian-art-2027-01-02.md](push-yongjian-art-2027-01-02.md)
+
+- [yongsui-art-register-2027-01-02.md](yongsui-art-register-2027-01-02.md) — 中華民国永綏級砲艦イラスト登録（通常絵・火災絵、99→101枚）
+
+- [yongsui-yangtze-art-audit-2027-01-02.md](yongsui-yangtze-art-audit-2027-01-02.md) — 永綏級砲艦 長江版イラスト差し替え・バグチェック・歴史考証
+
+- [yongsui-yongjian-silhouette-align-2027-01-02.md](yongsui-yongjian-silhouette-align-2027-01-02.md) — 永綏級・永建級砲艦 艦影をイラストへ合わせる（煙突・マスト数是正）
+- [push-yongsui-art-2027-01-02.md](push-yongsui-art-2027-01-02.md)
