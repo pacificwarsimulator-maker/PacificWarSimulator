@@ -657,3 +657,7 @@
 
 - [yongsui-yongjian-silhouette-align-2027-01-02.md](yongsui-yongjian-silhouette-align-2027-01-02.md) — 永綏級・永建級砲艦 艦影をイラストへ合わせる（煙突・マスト数是正）
 - [push-yongsui-art-2027-01-02.md](push-yongsui-art-2027-01-02.md)
+
+- [public-release-check-2027-01-02.md](public-release-check-2027-01-02.md) — 一般公開前確認（真珠湾・ソロモン）とロングシナリオ開発者限定化
+
+- [push-public-release-check-2027-01-02.md](push-public-release-check-2027-01-02.md)

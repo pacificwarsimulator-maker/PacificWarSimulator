@@ -2,6 +2,7 @@
   const cui = global.SolomonCommonUI || {};
   const $ = cui.$ || ((id) => document.getElementById(id));
   const bindAll = cui.bindAll || ((root, attr, fn) => root?.querySelectorAll(`[${attr}]`).forEach((b) => { b.onclick = (e) => fn(b.getAttribute(attr), b, e); }));
+  const escHtml = cui.escapeHtml || global.escapeHtmlCommon || ((v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 
   let catalogState = { sideMode: 'own', category: 'ships', subFilter: 'all', query: '' };
 
@@ -856,7 +857,7 @@
         ? `<div style="margin-top:6px;"><b>損害管制（ダメコン）優先度${(battleState.currentTurn || 1) >= (battleState.maxTurn || 72) ? '（作戦終了後は変更不可）' : ''}:</b> ${[['balance', 'バランス'], ['fire', '消火優先'], ['flood', '止水優先'], ['repair', '応急修理優先']].map(([k, label]) => { const over = (battleState.currentTurn || 1) >= (battleState.maxTurn || 72); return `<button class="dc-btn" data-dc="${k}"${over ? ' disabled' : ''} style="margin:2px;padding:4px 8px;border-radius:6px;border:1px solid #38bdf8;background:${(ship.dcPriority || 'balance') === k ? '#0369a1' : 'transparent'};color:#e0f2fe;cursor:${over ? 'not-allowed' : 'pointer'};opacity:${over ? '0.5' : '1'};">${label}</button>`; }).join('')}<div style="font-size:10px;color:#8fb7d9;">優先した作業は速くなり、他は遅くなります。</div></div>`
         : '');
     if (isOwn) document.querySelectorAll('.dc-btn').forEach((btn) => btn.addEventListener('click', () => { if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN)) return; ship.dcPriority = btn.dataset.dc; openShipDetailModal(fleet, ship, battleState); }));
-    $('ship-modal').classList.add('open');
+    $('ship-modal').classList.add('open'); cui.syncManagedModals?.();
   }
 
   const CATALOG_SUBTABS = {
@@ -1036,7 +1037,7 @@
     bindAll(body, 'data-cat-side', (v) => { catalogState.sideMode = v; renderCatalogModal(gameState); });
     bindAll(body, 'data-cat-grp', (v) => { catalogState.category = v; catalogState.subFilter = 'all'; renderCatalogModal(gameState); });
     bindAll(body, 'data-cat-sub', (v) => { catalogState.subFilter = v; renderCatalogModal(gameState); });
-    $('catalog-modal').classList.add('open');
+    $('catalog-modal').classList.add('open'); cui.syncManagedModals?.();
   }
 
   function openOutcomeModal(battleState, isFinal, isStrategicCampaignBattle, onReturnStrategic) {
@@ -1089,7 +1090,8 @@
       `<div style="font-size:10.5px;color:#cbe6ff;">戦果指数: ${isFinal ? (() => { const netText = (net, isOwn) => enemyExactFinal || isOwn ? `${pt1(net)}pt` : approxNetText(net); return `<b class="owner-jp">${sideName(sideAOwners, '枢軸陣営')} ${netText(netA, isOwnSideOf(sideAOwners, 'owner-jp'))}</b> ／ <b class="owner-us">${sideName(sideBOwners, '連合陣営')} ${netText(netB, isOwnSideOf(sideBOwners, 'owner-us'))}</b>`; })() : '作戦中は推定のみ（正確な指数は作戦終了後に判明）'}${res.hasTheaterBases ? ` ｜ ヘンダーソン支配: <b>${esc(api.ownerLabel(res.hendersonOwner))}</b>` : ' ｜ 外洋遭遇戦'}</div>` +
       (enemyExactFinal ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">短編シナリオの講評として、作戦終了後に限り両軍の正確な損耗内訳を表示します。</div>` : '') +
       (res.hasTheaterBases ? `<div style="font-size:9.5px;color:#9bc5e8;margin-top:3px;">指数＝拠点点−艦艇・航空機・地上部隊の損失点＋任務点（増援揚陸・滑走路被害）−揚陸失敗減点（終了時のみ、揚陸できなかった割合に応じて最大10pt。本シナリオでは日本側のみで、米側に揚陸任務はありません）。指数差±55で戦術的勝敗、±140で決定的勝敗。</div>` : '') +
-      `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}</div>` +
+      `${isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;background:#8c5308;border-color:#ffd166;" id="btn-outcome-return-strat">戦果を確定して戦略司令部へ帰還する ▶</button></div>` : ''}` +
+      `${isFinal && !isStrategicCampaignBattle ? `<div style="margin-top:8px;"><button type="button" class="recon-launch-btn" style="width:100%;padding:8px;font-size:11.5px;" id="btn-outcome-replay">もう一度プレイ ▶</button></div>` : ''}</div>` +
       [[sideName(sideAOwners, '枢軸陣営（日・伊・独・満・タイ）'), 'owner-jp', netA, axis, sideAOwners], [sideName(sideBOwners, '連合陣営（米・英・蘭・豪・仏・中・中共）'), 'owner-us', netB, allies, sideBOwners]].map(([lbl, cls, net, st, owners]) => {
         const isOwnSide = isOwnSideOf(owners, cls);
         if (!isFinal && !isOwnSide) return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl}</b><span>作戦中は推定のみ</span></div><div class="spec-grid"><div class="spec-full">自軍以外の正確な損耗・稼働隻数は作戦終了後に判明します。</div></div></div>`;
@@ -1106,7 +1108,18 @@
         return `<div class="cat-entry"><div class="cat-entry-head"><b class="${cls}">${lbl} 戦力・損耗内訳</b><span>${isFinal ? `戦果指数 ${pt1(net)}pt` : '自軍の実績'}</span></div><div class="spec-grid"><div><b>撃沈喪失:</b> ${st.sunk.length}隻</div><div><b>大破・航行困難:</b> ${st.heavyDamaged.length}隻</div><div><b>戦域離脱・生還:</b> ${st.withdrawn.length}隻</div><div><b>戦域内稼働:</b> ${st.active.length}隻</div>${breakdown}<div class="spec-full"><b>撃沈艦:</b> ${fmt(st.sunk)}</div><div class="spec-full"><b>戦域離脱（生還艦）:</b> ${fmt(st.withdrawn)}</div></div></div>`;
       }).join('');
     if ($('btn-outcome-return-strat') && onReturnStrategic) $('btn-outcome-return-strat').onclick = onReturnStrategic;
-    $('outcome-modal').classList.add('open');
+    if ($('btn-outcome-replay')) $('btn-outcome-replay').onclick = async () => {
+      if (!await global.confirmDialog?.('最初からもう一度プレイしますか？現在の戦闘の途中保存は削除されます。')) return;
+      const setRes = cui.sessionStorageSet?.('pacificwar_short_scenario_start', '1');
+      if (setRes && !setRes.ok) {
+        await global.noticeDialog?.(`新しい戦闘を開始できませんでした。${setRes.reason}`);
+        return;
+      }
+      global.__pwsTacticalSaveToken = null; // 途中保存で終了済み戦闘を復活させない
+      await cui.removeStoredPayload?.('pacificwar_tactical_handoff');
+      global.location.href = './index.html';
+    };
+    $('outcome-modal').classList.add('open'); cui.syncManagedModals?.();
   }
 
   function openFleetSplitModal(fleet, battleState, addLog, selectFleet) {
@@ -1116,8 +1129,8 @@
     const fState = battleState.factions?.[fleet.owner] || null;
     $('split-modal-title').textContent = `${fleet.short} - 艦隊分離（分遣隊編制）`;
     $('split-modal-body').innerHTML = `<div style="margin-bottom:6px;color:#b7d2eb;font-size:10.5px;">分遣隊へ編入する艦艇を選択してください（本隊にも最低1隻残す必要があります）。</div>` +
-      alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); const sc = shipApi.SHIP_CLASSES?.[sh.classKey]; const riverine = sc?.riverine ? ` <span style="color:#7dd3fc;font-size:9.5px;">[河川艦艇・沿岸${window.SolomonLogistics.shipCoastalMaxNm(sc)}nm]</span>` : ''; return `<label class="split-check-row"><span><input type="checkbox" class="split-ship-cb" value="${idx}"> <b>${st.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${st.className} / ${st.maxKt}kt)</span>${riverine}</span><span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}" style="font-size:10px;">${st.condition}</span></label>`; }).join('') +
-      ((fleet.troopLoad || []).length ? `<div style="margin:8px 0 4px;color:#b7d2eb;font-size:10.5px;">分遣隊へ移す積載部隊（貨物・機材は隻数比で按分）:</div>` + fleet.troopLoad.map((u) => `<label class="split-check-row"><span><input type="checkbox" class="split-troop-cb" value="${u.id}"> <b>${u.name}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${u.manpower}名)</span></span></label>`).join('') : '') +
+      alive.map((sh, idx) => { const st = shipApi.getShipEffectiveStats(sh, fState); const sc = shipApi.SHIP_CLASSES?.[sh.classKey]; const riverine = sc?.riverine ? ` <span style="color:#7dd3fc;font-size:9.5px;">[河川艦艇・沿岸${window.SolomonLogistics.shipCoastalMaxNm(sc)}nm]</span>` : ''; return `<label class="split-check-row"><span><input type="checkbox" class="split-ship-cb" value="${idx}"> <b>${escHtml(st.name)}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${escHtml(st.className)} / ${st.maxKt}kt)</span>${riverine}</span><span class="${st.severity >= 2 ? 'warn-text' : 'ok-text'}" style="font-size:10px;">${st.condition}</span></label>`; }).join('') +
+      ((fleet.troopLoad || []).length ? `<div style="margin:8px 0 4px;color:#b7d2eb;font-size:10.5px;">分遣隊へ移す積載部隊（貨物・機材は隻数比で按分）:</div>` + fleet.troopLoad.map((u) => `<label class="split-check-row"><span><input type="checkbox" class="split-troop-cb" value="${escHtml(u.id)}"> <b>${escHtml(u.name)}</b> <span style="font-size:9.5px;color:#8fb7d9;">(${u.manpower}名)</span></span></label>`).join('') : '') +
       `<div class="recon-row" style="margin-top:8px;"><button type="button" class="recon-launch-btn" id="exec-fleet-split"${(battleState.currentTurn || 1) >= (battleState.maxTurn || 72) || fleet.withdrawDest ? ' disabled' : ''}>選択した艦艇を分遣隊として分離${fleet.withdrawDest ? '（帰投中不可）' : (battleState.currentTurn || 1) >= (battleState.maxTurn || 72) ? '（作戦終了）' : ''}</button></div>`;
     $('exec-fleet-split').onclick = () => {
       if ((battleState.currentTurn || 1) >= (battleState.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN) || fleet.withdrawDest) return;
@@ -1125,11 +1138,11 @@
       const troopIds = Array.from($('split-modal-body').querySelectorAll('.split-troop-cb:checked')).map((el) => el.value);
       const res = shipApi.splitFleet(fleet, checked, battleState, (fleet.troopLoad || []).length ? { troopIds } : null);
       if (!res.ok) return addLog(`【警告】艦隊分離不可: ${res.reason}`);
-      $('split-modal').classList.remove('open');
+      $('split-modal').classList.remove('open'); cui.syncManagedModals?.();
       addLog(`【艦隊分離】${fleet.short}から「${res.newFleet.name}」（${res.detachedNames.join('・')}）を分派しました。`);
       selectFleet(res.newFleet);
     };
-    $('split-modal').classList.add('open');
+    $('split-modal').classList.add('open'); cui.syncManagedModals?.();
   }
 
   global.SolomonTacticalUI = {

@@ -242,14 +242,46 @@ module.exports = async (ctx) => {
   let drawCalls = 0;
   const stubDraw = () => { globalThis.SolomonStrategicMap.drawStrategicMap = () => { drawCalls++; }; };
 
-  function bootStrategic(state) {
+  // ロング限定化（2027-01-02）: 既存経路は解錠状態で検証する。
+  // 合言葉平文は書かず、crypto.subtle のダイジェストを正しいハッシュ値へ
+  // 差し替えて解錠を注入する。未解錠回帰は opts.unlocked=false で起動する
+  const DEV_HASH_HEX = '9781b257b69aa798897f96cc880015666816228f70e96991213f9ee3fbff7307';
+  const setCryptoStub = (mode) => {
+    const subtle = mode === null ? undefined : {
+      digest: async () => {
+        const hex = mode ? DEV_HASH_HEX : '0'.repeat(64);
+        const bytes = new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16)));
+        return bytes.buffer;
+      }
+    };
+    Object.defineProperty(globalThis, 'crypto', {
+      value: subtle ? { subtle } : {}, configurable: true, writable: true
+    });
+  };
+  async function bootStrategic(state, opts = {}) {
     bootError = null;
     domStub.resetDom('strategic.html');
     localStorage.clear(); sessionStorage.clear();
+    globalThis.location.hash = opts.hash || '';
+    globalThis.location.pathname = '/strategic.html'; globalThis.location.search = '';
+    const unlocked = opts.unlocked !== false;
+    if (unlocked) {
+      setCryptoStub(true);
+      localStorage.setItem('pacificwar_dev_passphrase', 'test-dummy');
+    } else if (opts.cryptoValid) {
+      // フラグメント照合成功の検証用（合言葉平文は使わない）
+      setCryptoStub(true);
+    } else {
+      setCryptoStub(opts.noSubtle ? null : false);
+    }
+    if (opts.preset) {
+      for (const [k, v] of Object.entries(opts.preset)) localStorage.setItem(k, v);
+    }
     if (state) localStorage.setItem('pacificwar_strategic_save', api.exportStrategicSaveData(state));
     runApp('ui/strategic-app.js');
+    await tick(); await tick();
     check('UI戦略: app起動でブートエラーが出ていない', !bootError, String(bootError));
-    if (state) {
+    if (state && unlocked) {
       $('tab-menu-load').click();
       const slotBtn = $('load-slot-container').querySelectorAll('[data-load-slot]')[0];
       // 読込失敗をサイレントに読み飛ばさない: スロット描画と再開完了を明示チェックする
@@ -288,11 +320,12 @@ module.exports = async (ctx) => {
 
   console.log('[ui] 戦略画面: 実起動・新規開始');
   try {
-    const err = bootStrategic(null);
+    const err = await bootStrategic(null);
     check('UI戦略: app本体が実HTMLのidで起動し初期描画できる', !err && detail().length > 1000, String(err));
     check('UI戦略: シナリオカードが描画され開始ボタンが配線されている',
       $('scenario-list-container').innerHTML.includes('data-sc-id="long_1935_01_01"') && typeof $('btn-start-new-game').onclick === 'function');
     $('btn-start-new-game').click();
+    await tick();
     const baseHtml = detail();
     check('UI戦略: 新規開始で自軍本土拠点の編成・施設・備蓄ボタンが出る',
       hasBtn(baseHtml, 'btn-base-facility') && hasBtn(baseHtml, 'btn-base-pool') && baseHtml.includes('data-form-unit='));
@@ -306,7 +339,7 @@ module.exports = async (ctx) => {
 
   console.log('[ui] 真珠湾攻撃ショートシナリオ: 選択から判定まで');
   try {
-    bootStrategic(null);
+    await bootStrategic(null);
     const pearlCard = $('scenario-list-container')
       .querySelectorAll('[data-sc-id]')
       .find((el) => el.dataset.scId === 'short_1941_12_07_pearl_harbor');
@@ -1693,7 +1726,7 @@ module.exports = async (ctx) => {
     const manila = st.bases.find((b) => b.id === 'manila');
     placeFleet(f, manila); f.troopLoad = troops(); makeMidgetMother(f, 3); unlockMidget(st);
     api.declareWar(st, 'JP', 'US', []);
-    bootStrategic(st);
+    await bootStrategic(st);
     let html = selectStrat('fleet', f.id);
     check('UI上陸: 敵拠点沖の積載艦隊に強襲上陸・準備砲撃・甲標的が出る（2026-12-17欠陥の回帰）',
       hasBtn(html, 'btn-amphib-landing') && hasBtn(html, 'btn-amphib-prep') && hasBtn(html, 'btn-midget-strike')
@@ -1731,7 +1764,7 @@ module.exports = async (ctx) => {
     st = newState(); f = jpFleet(st);
     placeFleet(f, st.bases.find((b) => b.id === 'manila')); f.troopLoad = [];
     makeMidgetMother(f, 3); unlockMidget(st); api.declareWar(st, 'JP', 'US', []);
-    bootStrategic(st); html = selectStrat('fleet', f.id);
+    await bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI上陸: 積載部隊がなければ上陸ボタンは出ず甲標的は出る',
       !hasBtn(html, 'btn-amphib-landing') && hasBtn(html, 'btn-midget-strike'));
     check('UI上陸: ボタンが出ない理由（最寄り候補・未積載）が艦隊詳細に出る（2026-12-25導線）',
@@ -1741,7 +1774,7 @@ module.exports = async (ctx) => {
     st = newState(); f = jpFleet(st);
     placeFleet(f, st.bases.find((b) => b.id === 'manila')); f.troopLoad = troops();
     makeMidgetMother(f, 3); unlockMidget(st);
-    bootStrategic(st); html = selectStrat('fleet', f.id);
+    await bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI条件: 非交戦国へは上陸が出て甲標的は出ない（要求条件と表示条件の一致）',
       hasBtn(html, 'btn-amphib-landing') && !hasBtn(html, 'btn-midget-strike'));
 
@@ -1749,7 +1782,7 @@ module.exports = async (ctx) => {
     st = newState(); f = jpFleet(st);
     const neutral = st.bases.find((b) => b.owner === 'NEUTRAL' && b.canLand !== false);
     placeFleet(f, neutral); f.troopLoad = troops(); makeMidgetMother(f, 3); unlockMidget(st);
-    bootStrategic(st); html = selectStrat('fleet', f.id);
+    await bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI条件: 中立拠点へは上陸が出て甲標的は出ない',
       hasBtn(html, 'btn-amphib-landing') && !hasBtn(html, 'btn-midget-strike'));
 
@@ -1757,7 +1790,7 @@ module.exports = async (ctx) => {
     st = newState(); f = jpFleet(st);
     const kure = st.bases.find((b) => b.id === 'kure');
     placeFleet(f, kure); f.troopLoad = troops(); f.cargoLoad = { fuel: 100 };
-    bootStrategic(st); html = selectStrat('fleet', f.id);
+    await bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI入港: 友好港沖では入港・揚陸が出て上陸は出ない',
       hasBtn(html, 'btn-strat-dock') && hasBtn(html, 'btn-unload-cargo') && !hasBtn(html, 'btn-amphib-landing'));
     const dockLabel = html.match(/id="btn-strat-dock">([^<]+)へ入港/)?.[1];
@@ -1768,7 +1801,7 @@ module.exports = async (ctx) => {
     st = newState(); f = jpFleet(st);
     f.dockedBaseId = kure.id; f.lat = kure.lat; f.lon = kure.lon; f.troopLoad = troops();
     makeMidgetMother(f, 1); unlockMidget(st);
-    bootStrategic(st); html = selectStrat('fleet', f.id);
+    await bootStrategic(st); html = selectStrat('fleet', f.id);
     check('UI甲標的: 在泊中は再搭載が出て発進・上陸は出ない',
       hasBtn(html, 'btn-midget-replenish') && !hasBtn(html, 'btn-midget-strike') && !hasBtn(html, 'btn-amphib-landing'));
     check('UI上陸: 入港中の積載艦隊には出港が必要な旨と最寄り候補が出る（2026-12-25導線）',
@@ -1788,7 +1821,7 @@ module.exports = async (ctx) => {
     const far = st.fleets.filter((x) => x.owner === 'JP')[1];
     far.ships[0] = { ...far.ships[0], airUnits: { [airKey]: 6 } };
     far.lat = 0; far.lon = 180; far.dockedBaseId = null; far.waypoints = [];
-    bootStrategic(st);
+    await bootStrategic(st);
     html = selectStrat('fleet', f.id);
     const farHtml = selectStrat('fleet', far.id);
     check('UI空輸: 友好飛行場近傍でのみ艦載機空輸補充が出る',
@@ -1801,7 +1834,7 @@ module.exports = async (ctx) => {
     let st = newState();
     const kure = st.bases.find((b) => b.id === 'kure');
     kure.cement = 0; kure.ammo = 0;
-    bootStrategic(st);
+    await bootStrategic(st);
     let html = selectStrat('base', 'kure');
     check('UI編成: 自軍拠点に編成ボタンが出て要塞化・地雷は資源不足で無効化される',
       html.includes('data-form-unit=') && btnDisabled(html, 'btn-fortify') && btnDisabled(html, 'btn-mine'));
@@ -1814,7 +1847,7 @@ module.exports = async (ctx) => {
     const contested = st.bases.find((b) => b.id === 'manila');
     contested.groundUnits = [...(contested.groundUnits || []),
       { id: 'ui_g1', name: '橋頭堡部隊', owner: 'JP', category: 'infantry', manpower: 2000, orgPct: 100, equipment: {} }];
-    bootStrategic(st);
+    await bootStrategic(st);
     html = selectStrat('base', 'kure');
     check('UI編成: 人的資源・熟練工不足では編成不可と理由が表示される',
       html.includes('編成不可') && /人的資源不足|熟練工不足/.test(html));
@@ -1825,7 +1858,7 @@ module.exports = async (ctx) => {
     st = newState();
     const airBase = st.bases.find((b) => b.owner === 'JP' && (b.airbaseLv || 0) > 0
       && Object.values(b.airUnits || {}).some((c) => c > 0));
-    bootStrategic(st);
+    await bootStrategic(st);
     html = selectStrat('base', airBase.id);
     const hasAirBtns = html.includes('data-air-mode="recon"') && html.includes('data-air-mode="strike"');
     let reconOpened = false, strikeOpened = false;
@@ -1842,7 +1875,7 @@ module.exports = async (ctx) => {
     // 外交判断モーダル: 判断待ちを投入して読込 → 実行/保留/見送りが出て保留で閉じる
     st = newState();
     st.historical.pendingDecisions = ['tripartite'];
-    bootStrategic(st);
+    await bootStrategic(st);
     const decisionShown = Boolean($('hist-yes') && $('hist-hold') && $('hist-no'));
     if (decisionShown) { $('hist-hold').click(); await tick(); }
     check('UI外交判断: 判断待ちモーダルが出て保留で閉じる', decisionShown && !$('hist-hold'));
@@ -1853,14 +1886,14 @@ module.exports = async (ctx) => {
     st.historical.finalJudgment = { year: 1945, month: 8, result: '敗北', detail: '判定文', score: 600,
       parts: { bases: 1, military: 2, reserves: 3, diplomacy: 4, shipping: 5, objectives: 6, penalties: 0 },
       objectivesAchieved: 0, heldHomeland: 0, southern: 0 };
-    bootStrategic(st);
+    await bootStrategic(st);
     const judgmentShown = Boolean($('judge-continue') && $('judge-close'));
     if (judgmentShown) { $('judge-continue').click(); await tick(); }
     check('UI最終判定: 判定モーダルが出て継続で閉じログ文が重複しない',
       judgmentShown && !$('judge-continue') && !$('strat-log').innerHTML.includes('判定後も判定後も'));
 
     // 兵器図鑑フィルタ: 種別チップ・所有国・検索が件数表示へ反映される
-    bootStrategic(null);
+    await bootStrategic(null);
     const enc = globalThis.SolomonWeaponEncyclopedia;
     enc.openEncyclopedia();
     const allCount = $('enc-count').textContent;
@@ -1970,6 +2003,7 @@ module.exports = async (ctx) => {
     }
     // ターン進行ボタン（実経路: 戦略ターン＋AIターン）
     $('btn-start-new-game').click();
+    await tick();
     const dateBefore = $('strat-date-badge').textContent;
     $('btn-next-strat-turn').click();
     await tick();
@@ -2030,7 +2064,7 @@ module.exports = async (ctx) => {
       const notices = [];
       let resolveLoad = null, loadMode = 'pending';
       try {
-        bootStrategic(null);
+        await bootStrategic(null);
         globalThis.noticeDialog = (msg) => { notices.push(String(msg)); return Promise.resolve(true); };
         const stubLoadLazyBundle = (name) => {
           if (name !== 'pearlHarbor') return realLoadLazyBundle(name);
@@ -2044,6 +2078,7 @@ module.exports = async (ctx) => {
         const startBtn = $('btn-start-new-game');
         const startBtnText = startBtn.textContent;
         startBtn.click();
+        await tick();
         const loadingShown = startBtn.disabled && startBtn.textContent.includes('読み込んでいます');
         selectCard('long_1935_01_01'); // 読込中に選択変更
         resolveLoad();
@@ -2053,13 +2088,13 @@ module.exports = async (ctx) => {
         loadMode = 'fail';
         selectCard('short_1941_12_07_pearl_harbor');
         startBtn.click();
-        await tick();
+        await tick(); await tick();
         const failureNoticed = notices.some((m) => m.includes('真珠湾攻撃シナリオの読み込みに失敗しました'))
           && !startBtn.disabled && startBtn.textContent === startBtnText
           && !globalThis.SolomonPearlHarborUI.isOpen();
         cuiLazy.loadLazyBundle = realLoadLazyBundle;
         startBtn.click();
-        await tick();
+        await tick(); await tick();
         const retryOpened = globalThis.SolomonPearlHarborUI.isOpen();
         if (retryOpened) globalThis.SolomonPearlHarborUI.close();
         // 読込中にロード画面へ移る／wikiモーダルを開いた場合は後から被せない
@@ -2067,12 +2102,14 @@ module.exports = async (ctx) => {
         cuiLazy.loadLazyBundle = stubLoadLazyBundle;
         loadMode = 'pending';
         startBtn.click();
+        await tick();
         $('tab-menu-load').click();
         resolveLoad();
         await tick();
         const notOpenedOnLoadPane = !globalThis.SolomonPearlHarborUI.isOpen() && !startBtn.disabled;
         $('tab-menu-scenario').click();
         startBtn.click();
+        await tick();
         $('wiki-modal').classList.add('open');
         resolveLoad();
         await tick();
@@ -2080,7 +2117,7 @@ module.exports = async (ctx) => {
         $('wiki-modal').classList.remove('open');
         cuiLazy.loadLazyBundle = realLoadLazyBundle;
         startBtn.click();
-        await tick();
+        await tick(); await tick();
         const reopenedAfterReturn = globalThis.SolomonPearlHarborUI.isOpen();
         if (reopenedAfterReturn) globalThis.SolomonPearlHarborUI.close();
         // 未知の束名は無言で成功扱いにしない
@@ -2108,7 +2145,7 @@ module.exports = async (ctx) => {
         fleetIds: [jpF.id, usF.id], axisFleets: [jpF.id], alliesFleets: [usF.id],
         sideAOwners: ['JP'], sideBOwners: ['US'], baseIds: []
       }];
-      bootStrategic(stPend);
+      await bootStrategic(stPend);
       const pendDate = $('strat-date-badge').textContent;
       const nextBtn = $('btn-next-strat-turn');
       const disabledWhilePending = nextBtn.disabled === true
@@ -2130,7 +2167,7 @@ module.exports = async (ctx) => {
   console.log('[ui] 同盟国資産の操作権限（方針統一）');
   try {
     const st = newState();
-    bootStrategic(st);
+    await bootStrategic(st);
     // 鞍山（満州国・自軍部隊なし）: 建設・訓練・空輸・行軍ボタンなし、同盟駐留は共有情報として表示
     const anzanHtml = selectStrat('base', 'anzan');
     check('UI同盟拠点: 産業建設・訓練・空輸・行軍ボタンが出ず同盟国運用の注記が出る',
@@ -2222,7 +2259,7 @@ module.exports = async (ctx) => {
     const akashi = { name: '明石', classKey: 'akashi_ar', sunk: false, mods: [], refits: [], fieldMods: [], airUnits: {} };
     st.fleets.push({ id: 'ui_yamato_fleet', owner: 'JP', short: '大和隊', type: 'BB',
       dockedBaseId: 'kure', lat: kure.lat, lon: kure.lon, ships: [yamato, akashi], waypoints: [] });
-    bootStrategic(st);
+    await bootStrategic(st);
     selectStrat('base', 'kure');
     $('btn-open-dock').click();
     const dockHtml = collect($('dock-modal-body').innerHTML);
@@ -4079,10 +4116,13 @@ module.exports = async (ctx) => {
     st.currentTurn = 7;
     domStub.resetDom('strategic.html');
     localStorage.clear(); sessionStorage.clear();
+    setCryptoStub(true);
+    localStorage.setItem('pacificwar_dev_passphrase', 'test-dummy');
     const saveRes = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save',
       api.exportStrategicSaveData(st),
       { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: EXPECTED_BASE_COUNT });
     runApp('ui/strategic-app.js');
+    await tick(); await tick();
     $('tab-menu-load').click();
     await tick(); await tick();
     const cardHtml = $('load-slot-container').innerHTML;
@@ -4267,7 +4307,7 @@ module.exports = async (ctx) => {
       tokyo.cement = 0;
       const lr = tokyo.landRoutes[0];
       st.historical.railways[lr.railwayId].condition = 30;
-      bootStrategic(st);
+      await bootStrategic(st);
       const html = selectStrat('base', 'tokyo');
       check('UI工事ボタン: 鉄道工事に費用・工期・資材不足理由が表示される',
         html.includes('data-rail-build=') && html.includes('資材換算') && html.includes('工期')
@@ -4282,7 +4322,7 @@ module.exports = async (ctx) => {
   // 横画面総点検（2026-12-19）: 駐留部隊カード・合併先明記・todoカード
   try {
     const st = newState(); globalThis.SolomonHistorical.ensureHistoricalSystems(st);
-    bootStrategic(st);
+    await bootStrategic(st);
     const html = selectStrat('base', 'osaka');
     const cards = html.split('class="unit-card"').length - 1;
     const titleCount = Number(html.match(/駐留部隊（(\d+)部隊）/)?.[1] || 0);
@@ -4384,6 +4424,354 @@ module.exports = async (ctx) => {
       stratHtml.includes('海戦判断なし') && stratHtml.includes('<span>参謀報告</span>')
       && !stratHtml.includes('大本営・統合参謀報告') && appSrc.includes("'海戦判断'"));
   } catch (e) { check('UI横画面総点検', false, e.stack); }
+
+
+  console.log('[ui] 一般公開前確認: ロング限定化・真珠湾・ソロモン回帰（2027-01-02）');
+  try {
+    const cards = () => $('scenario-list-container').querySelectorAll('[data-sc-id]');
+    const card = (id) => cards().find((el) => el.dataset.scId === id);
+    const dialog = () => document.querySelector('.game-dialog');
+    const clickDialog = async (idx) => {
+      const btn = dialog()?.querySelectorAll('[data-dialog-index]')
+        .find((el) => el.dataset.dialogIndex === String(idx));
+      if (btn) btn.click();
+      await tick(); await tick();
+      return Boolean(btn);
+    };
+
+    // 未解錠: ショート2枚・初期選択真珠湾・担当/難易度非表示・副題
+    await bootStrategic(null, { unlocked: false });
+    check('公開前: 未解錠では真珠湾・ソロモンの2枚だけが出て真珠湾が初期選択',
+      cards().map((el) => el.dataset.scId).join(',')
+        === 'short_1941_12_07_pearl_harbor,short_1942_08_24'
+      && card('short_1941_12_07_pearl_harbor').getAttribute('aria-checked') === 'true'
+      && card('short_1941_12_07_pearl_harbor').getAttribute('tabindex') === '0'
+      && card('short_1942_08_24').getAttribute('aria-checked') === 'false'
+      && card('short_1942_08_24').getAttribute('tabindex') === '-1'
+      && $('scenario-list-container').getAttribute('role') === 'radiogroup'
+      && $('nation-box').style.display === 'none'
+      && $('difficulty-box').style.display === 'none'
+      && $('start-sub').textContent.includes('公開中：真珠湾攻撃・第二次ソロモン海戦'));
+    // カードのキーボード選択（矢印/Home/End/Enter/Space＋フォーカス復帰）
+    card('short_1941_12_07_pearl_harbor').focus();
+    card('short_1941_12_07_pearl_harbor').dispatch('keydown', { key: 'ArrowRight' });
+    const arrowMoved = card('short_1942_08_24').getAttribute('aria-checked') === 'true'
+      && document.activeElement?.dataset?.scId === 'short_1942_08_24';
+    card('short_1942_08_24').dispatch('keydown', { key: 'Home' });
+    const homeMoved = card('short_1941_12_07_pearl_harbor').getAttribute('aria-checked') === 'true'
+      && document.activeElement?.dataset?.scId === 'short_1941_12_07_pearl_harbor';
+    card('short_1941_12_07_pearl_harbor').dispatch('keydown', { key: 'End' });
+    const endMoved = card('short_1942_08_24').getAttribute('aria-checked') === 'true'
+      && document.activeElement?.dataset?.scId === 'short_1942_08_24';
+    card('short_1941_12_07_pearl_harbor').dispatch('keydown', { key: 'Enter' });
+    const enterSelected = card('short_1941_12_07_pearl_harbor').getAttribute('aria-checked') === 'true'
+      && document.activeElement?.dataset?.scId === 'short_1941_12_07_pearl_harbor';
+    card('short_1942_08_24').dispatch('keydown', { key: ' ' });
+    check('公開前: シナリオカードを矢印/Home/End/Enter/Spaceで選択できフォーカスが戻る',
+      arrowMoved && homeMoved && endMoved && enterSelected
+      && card('short_1942_08_24').getAttribute('aria-checked') === 'true'
+      && document.activeElement?.dataset?.scId === 'short_1942_08_24',
+      `${arrowMoved}/${homeMoved}/${endMoved}/${enterSelected}`);
+    // 選択状態を細工してロング系にしても開始できない（二重ガード）
+    card('short_1941_12_07_pearl_harbor').click();
+    const pearlDef = world.STRATEGIC_SCENARIOS
+      .find((sc) => sc.id === 'short_1941_12_07_pearl_harbor');
+    pearlDef.kind = 'long';
+    $('btn-start-new-game').click();
+    await tick(); await tick();
+    const longBlocked = Boolean(dialog())
+      && dialog().textContent.includes('開発中のため、現在は開始できません')
+      && !globalThis.SolomonPearlHarborUI.isOpen()
+      && !$('start-screen').classList.contains('hidden');
+    await clickDialog(0);
+    pearlDef.kind = 'short';
+    check('公開前: 未解錠でロング系IDに細工しても開始せず通知する', longBlocked);
+
+    // 解錠: 4枚・担当/難易度表示・1935初期選択
+    await bootStrategic(null);
+    check('公開前: 解錠では4枚が出て担当国家・難易度が表示され1935が初期選択',
+      cards().length === 4
+      && card('long_1935_01_01').getAttribute('aria-checked') === 'true'
+      && $('nation-box').style.display !== 'none'
+      && $('difficulty-box').style.display !== 'none'
+      && $('start-sub').textContent.includes('1935〜1948'));
+    // フラグメント照合成功: 保存＋フラグメント除去＋解錠
+    await bootStrategic(null, { unlocked: false, cryptoValid: true, hash: '#dev=test-dummy' });
+    check('公開前: フラグメント照合成功で保存されURLから除去されて解錠する',
+      cards().length === 4
+      && localStorage.getItem('pacificwar_dev_passphrase') === 'test-dummy'
+      && globalThis.location.hash === '');
+    // フラグメント照合失敗: 未解錠＋除去
+    await bootStrategic(null, { unlocked: false, hash: '#dev=wrong-value' });
+    check('公開前: フラグメント照合失敗では未解錠のままURLから除去される',
+      cards().length === 2 && globalThis.location.hash === ''
+      && !localStorage.getItem('pacificwar_dev_passphrase'));
+    // #dev=off: 保存削除＋未解錠
+    await bootStrategic(null, { unlocked: false, cryptoValid: true, hash: '#dev=off',
+      preset: { pacificwar_dev_passphrase: 'test-dummy' } });
+    check('公開前: #dev=offで保存が消えて未解錠に戻る',
+      cards().length === 2 && globalThis.location.hash === ''
+      && !localStorage.getItem('pacificwar_dev_passphrase'));
+    // crypto.subtle無し: 保存があっても未解錠、ショートは選べる
+    await bootStrategic(null, { unlocked: false, noSubtle: true,
+      preset: { pacificwar_dev_passphrase: 'test-dummy' } });
+    check('公開前: crypto.subtleが無い環境では未解錠のままショートを選べる',
+      cards().length === 2
+      && card('short_1941_12_07_pearl_harbor').getAttribute('aria-checked') === 'true');
+
+    // 未解錠の戦略セーブ: 再開不可（無効化＋文面）、削除は確認後に可能
+    await bootStrategic(newState(), { unlocked: false });
+    $('tab-menu-load').click();
+    const lockedLoadBtn = $('load-slot-container').querySelectorAll('[data-load-slot]')[0];
+    const lockedDeleteBtn = $('load-slot-container').querySelectorAll('[data-delete-slot]')[0];
+    const lockedSaveShown = Boolean(lockedLoadBtn) && lockedLoadBtn.disabled
+      && $('load-slot-container').innerHTML
+        .includes('開発中のため現在は再開できません（データは保持されています）')
+      && Boolean(lockedDeleteBtn) && !lockedDeleteBtn.disabled;
+    lockedDeleteBtn.click();
+    await tick(); await tick();
+    const deleteConfirmFocus = document.activeElement?.dataset?.dialogIndex === '1';
+    await clickDialog(1); // キャンセル
+    const saveKeptAfterCancel = Boolean(localStorage.getItem('pacificwar_strategic_save'));
+    $('load-slot-container').querySelectorAll('[data-delete-slot]')[0].click();
+    await tick(); await tick();
+    await clickDialog(0); // 実行
+    check('公開前: 未解錠では戦略セーブ再開が無効化され削除だけ確認後にできる',
+      lockedSaveShown && deleteConfirmFocus && saveKeptAfterCancel
+      && !localStorage.getItem('pacificwar_strategic_save'),
+      `${lockedSaveShown}/${deleteConfirmFocus}/${saveKeptAfterCancel}`);
+
+    // ロング海戦の途中保存: 未解錠では再開ボタンを出さず、破棄は確認付き
+    await bootStrategic(null, { unlocked: false, preset: {
+      pacificwar_tactical_handoff: '{}', pacificwar_strategic_backup: '{}' } });
+    const resumeHidden = $('btn-resume-tactical').style.display === 'none'
+      && $('btn-discard-tactical').style.display === 'block';
+    $('btn-discard-tactical').click();
+    await tick(); await tick();
+    const discardConfirmFocus = document.activeElement?.dataset?.dialogIndex === '1';
+    await clickDialog(1);
+    const midKept = Boolean(localStorage.getItem('pacificwar_tactical_handoff'))
+      && Boolean(localStorage.getItem('pacificwar_strategic_backup'));
+    $('btn-discard-tactical').click();
+    await tick(); await tick();
+    await clickDialog(0);
+    check('公開前: ロング途中保存は未解錠で再開を出さず破棄は確認後に消える',
+      resumeHidden && discardConfirmFocus && midKept
+      && !localStorage.getItem('pacificwar_tactical_handoff')
+      && !localStorage.getItem('pacificwar_strategic_backup')
+      && $('btn-discard-tactical').style.display === 'none');
+
+    // ソロモン途中保存のみ: 再開は出る。新規開始は確認でキャンセルできる
+    await bootStrategic(null, { unlocked: false, preset: {
+      pacificwar_tactical_handoff: '{}' } });
+    const solomonResumeShown = $('btn-resume-tactical').style.display === 'block';
+    card('short_1942_08_24').click();
+    globalThis.location.href = '';
+    $('btn-start-new-game').click();
+    await tick(); await tick();
+    const solomonConfirm = Boolean(dialog())
+      && dialog().textContent.includes('保存された戦闘があります')
+      && document.activeElement?.dataset?.dialogIndex === '1';
+    await clickDialog(1);
+    check('公開前: ソロモン新規開始は既存途中保存があると確認しキャンセルで保持する',
+      solomonResumeShown && solomonConfirm
+      && Boolean(localStorage.getItem('pacificwar_tactical_handoff'))
+      && !String(globalThis.location.href).includes('index.html'));
+
+    // ソロモン開始のsessionStorage失敗: 理由を表示して遷移しない
+    await bootStrategic(null, { unlocked: false });
+    card('short_1942_08_24').click();
+    globalThis.location.href = '';
+    const realSessionSet = sessionStorage.setItem;
+    sessionStorage.setItem = () => { throw new Error('quota'); };
+    $('btn-start-new-game').click();
+    await tick(); await tick();
+    const sessionFailShown = Boolean(dialog())
+      && dialog().textContent.includes('ソロモン海戦を開始できませんでした')
+      && dialog().textContent.includes('保存できませんでした')
+      && !String(globalThis.location.href).includes('index.html');
+    await clickDialog(0);
+    sessionStorage.setItem = realSessionSet;
+    check('公開前: ソロモン開始で保存に失敗したら理由を表示して遷移しない',
+      sessionFailShown);
+
+    // 戦術帰還: 未解錠では適用せず結果・バックアップを保持する
+    await bootStrategic(null, { unlocked: false, preset: {
+      pacificwar_tactical_result: '{"keep":1}',
+      pacificwar_strategic_backup: '{"keep":2}' } });
+    await tick(); await tick();
+    check('公開前: 未解錠では戦術帰還を適用せずスタート画面と保持データを残す',
+      !$('start-screen').classList.contains('hidden')
+      && localStorage.getItem('pacificwar_tactical_result') === '{"keep":1}'
+      && localStorage.getItem('pacificwar_strategic_backup') === '{"keep":2}'
+      && cards().length === 2);
+
+    // 真珠湾: 破損セーブ通知・小隊0表示なし・結果モーダル背後inert
+    await bootStrategic(null, { unlocked: false, preset: {
+      pacificwar_pearl_harbor_save: '{broken' } });
+    $('btn-start-new-game').click();
+    await tick(); await tick(); await tick();
+    const phUi2 = globalThis.SolomonPearlHarborUI;
+    const corruptNoticed = phUi2.isOpen()
+      && $('pearl-harbor-screen').textContent
+        .includes('データを読み込めなかったため、最初から開始しました');
+    const phState2 = phUi2.getState();
+    const firstUnit = phState2.units[0];
+    firstUnit.flights = [9, 0, 0]; firstUnit.damaged = 0;
+    document.querySelectorAll('[data-ph-unit]')
+      .find((el) => el.dataset.phUnit === firstUnit.id)?.click();
+    const squadronTrimmed = $('ph-unit-detail').textContent.includes('小隊 9')
+      && !$('ph-unit-detail').textContent.includes('9+0');
+    firstUnit.flights = [0, 0];
+    document.querySelectorAll('[data-ph-unit]')
+      .find((el) => el.dataset.phUnit === firstUnit.id)?.click();
+    const squadronOmitted = !$('ph-unit-detail').textContent.includes('小隊')
+      && !$('ph-unit-detail').textContent.includes('（）');
+    phState2.finished = true;
+    document.querySelectorAll('[data-ph-unit]')
+      .find((el) => el.dataset.phUnit === firstUnit.id)?.click();
+    $('ph-result-open')?.click();
+    const phRoot = $('pearl-harbor-screen'), phModal = $('ph-result-modal');
+    const behindInert = phUi2.isResultModalOpen()
+      && [...phRoot.children].filter((el) => el !== phModal).every((el) => el.inert)
+      && !phModal.inert;
+    $('ph-result-close').click();
+    const behindRestored = !phUi2.isResultModalOpen()
+      && [...phRoot.children].filter((el) => el !== phModal).every((el) => !el.inert);
+    phUi2.close();
+    check('公開前真珠湾: 破損セーブ通知・小隊0除去/省略・結果モーダル背後inertと復元',
+      corruptNoticed && squadronTrimmed && squadronOmitted
+      && behindInert && behindRestored,
+      `${corruptNoticed}/${squadronTrimmed}/${squadronOmitted}/${behindInert}/${behindRestored} children=${[...phRoot.children].map((el) => `${el.id || el.className}:${Boolean(el.inert)}`).join(',')}`);
+
+    // ソロモン: 陸地回避の指定例（3例は衝突ゼロ、ラバウルは残存を検出）
+    const bsAvoid = api.createBattleState({ eraYear: 1942, eraMonth: 8,
+      playerSide: 'JP', currentTurn: 1, bases: api.bases });
+    const avoidCases = [
+      ['jp_reinforce', 'taivu_point'], ['jp_2nd_fleet', 'tulagi'],
+      ['jp_ryujo_det', 'buin_shortland'], ['jp_3rd_fleet', 'rabaul']
+    ].map(([fid, bid]) => {
+      const f = bsAvoid.fleets.find((x) => x.id === fid);
+      const b = bsAvoid.bases.find((x) => x.id === bid);
+      return globalThis.SolomonMap.buildAvoidanceWaypoints(
+        [f.lat, f.lon], [b.lat, b.lon], bsAvoid.bases);
+    });
+    check('公開前ソロモン: 回避経路は指定3例で衝突ゼロ、残る例は衝突として検出される',
+      avoidCases.slice(0, 3).every((r) => !r.hasCollision && r.waypoints.length > 0)
+      && avoidCases[3].hasCollision && Boolean(avoidCases[3].collisionIsland),
+      avoidCases.map((r) => `${r.hasCollision}:${r.collisionIsland}`).join(','));
+
+    // ソロモン: 改竄セーブのターン・陣営・airFlights正規化
+    const tampered = api.exportBattleState(bsAvoid);
+    tampered.currentTurn = 999.7; tampered.maxTurn = 12.9;
+    tampered.playerSide = 'XX';
+    tampered.airFlights = [null, [], 'x', 42,
+      { id: 'ok-flight', owner: 'JP', aircraft: { zero: 3 } }];
+    const imported = api.importBattleState(JSON.stringify(tampered));
+    const tampered2 = api.exportBattleState(bsAvoid);
+    tampered2.currentTurn = 0; tampered2.maxTurn = -5;
+    const imported2 = api.importBattleState(JSON.stringify(tampered2));
+    check('公開前ソロモン: 改竄セーブのターン・陣営・飛行隊要素が正規化される',
+      imported.maxTurn === 12 && imported.currentTurn === 12
+      && imported.playerSide === 'JP'
+      && imported.airFlights.length === 1
+      && imported2.maxTurn === globalThis.SolomonConstants.TACTICAL_MAX_TURN
+      && imported2.currentTurn === 1,
+      `${imported.currentTurn}/${imported.maxTurn}/${imported.playerSide}/${imported.airFlights.length}`);
+
+    // ソロモン実画面: 名前エスケープ・モーダルフォーカス・タイトル確認
+    const bootTac2 = async (battleState) => {
+      domStub.resetDom('index.html');
+      localStorage.clear(); sessionStorage.clear();
+      localStorage.setItem('pacificwar_tactical_handoff',
+        JSON.stringify(api.exportBattleState(battleState)));
+      runApp('ui/tactical-app.js');
+      await tick(); await tick();
+    };
+    const bsEsc = api.createBattleState({ eraYear: 1942, eraMonth: 8,
+      playerSide: 'JP', currentTurn: 1, bases: api.bases });
+    const escFleet = bsEsc.fleets.find((f) => f.owner === 'JP');
+    escFleet.short = '<img src=x onerror=alert(1)>';
+    escFleet.name = '<svg onload=alert(2)>';
+    escFleet.troopLoad = [{ id: 'esc_t1', name: '<b>部隊</b>', owner: 'JP',
+      category: 'infantry', manpower: 1000, orgPct: 100, equipment: {} }];
+    bsEsc.bases[0].short = '<script>alert(3)</script>';
+    await bootTac2(bsEsc);
+    const jumpHtml = $('quick-jump-select').innerHTML;
+    const jumpSel = $('quick-jump-select');
+    jumpSel.value = `fleet:${escFleet.id}`; jumpSel.onchange();
+    const detailHtml2 = $('detail-meta').innerHTML;
+    $('btn-split-fleet')?.click();
+    const splitHtml = $('split-modal-body').innerHTML;
+    const splitEscaped = !splitHtml.includes('<b>部隊</b>')
+      && splitHtml.includes('&lt;b&gt;部隊&lt;/b&gt;');
+    $('close-split-modal')?.click();
+    check('公開前ソロモン: 艦隊・拠点・部隊名がinnerHTMLへ生で出ない',
+      !jumpHtml.includes('<img') && !jumpHtml.includes('<script>')
+      && jumpHtml.includes('&lt;img')
+      && !detailHtml2.includes('<img') && splitEscaped,
+      `jumpImg=${jumpHtml.includes('<img')} jumpScript=${jumpHtml.includes('<script>')} detailImg=${detailHtml2.includes('<img')} detailTroop=${detailHtml2.includes('<b>部隊</b>')} detailEsc=${detailHtml2.includes('&lt;img')} detail=${detailHtml2.slice(0, 300)}`);
+
+    $('catalog-btn').focus();
+    $('catalog-btn').click();
+    const catalogParts = [
+      $('catalog-modal').classList.contains('open'),
+      $('catalog-modal').getAttribute('role') === 'dialog',
+      $('catalog-modal').getAttribute('aria-modal') === 'true',
+      document.activeElement?.id === 'close-catalog-modal',
+      $('main-workspace').inert === true, !$('catalog-modal').inert];
+    const catalogOpen = catalogParts.every(Boolean);
+    const turnBefore = $('turn-badge').textContent;
+    $('next-turn-btn').click();
+    const turnHeld = $('turn-badge').textContent === turnBefore;
+    document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false,
+      preventDefault() {} });
+    const tabInside = $('catalog-modal').contains(document.activeElement);
+    document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: true,
+      preventDefault() {} });
+    const shiftTabInside = $('catalog-modal').contains(document.activeElement);
+    document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+    check('公開前ソロモン: 戦術モーダルは背後inert・Tab循環・Escape・復帰しターンが進まない',
+      catalogOpen && turnHeld && tabInside && shiftTabInside
+      && !$('catalog-modal').classList.contains('open')
+      && !$('main-workspace').inert
+      && document.activeElement?.id === 'catalog-btn',
+      `${catalogOpen}/${turnHeld}/${tabInside}/${shiftTabInside}/${document.activeElement?.id} parts=${catalogParts.join('/')} focus=${document.activeElement?.id} mainInert=${$('main-workspace').inert}`);
+
+    $('title-menu-btn').click();
+    await tick(); await tick();
+    const titleConfirm = Boolean(dialog())
+      && dialog().textContent.includes('途中保存は削除され')
+      && document.activeElement?.dataset?.dialogIndex === '1';
+    await clickDialog(1);
+    check('公開前ソロモン: タイトルへは確認しキャンセルで途中保存を保持する',
+      titleConfirm && Boolean(localStorage.getItem('pacificwar_tactical_handoff')));
+
+    // 判定画面の再戦導線: 保存失敗時は理由を表示し途中保存を消さない
+    const bsFinal = api.createBattleState({ eraYear: 1942, eraMonth: 8,
+      playerSide: 'JP', currentTurn: 1, bases: api.bases });
+    bsFinal.currentTurn = bsFinal.maxTurn;
+    await bootTac2(bsFinal);
+    const replayBtn = $('btn-outcome-replay');
+    const replayShown = Boolean(replayBtn)
+      && replayBtn.textContent.includes('もう一度プレイ')
+      && $('outcome-modal').classList.contains('open');
+    globalThis.location.href = '';
+    const realSessionSet2 = sessionStorage.setItem;
+    sessionStorage.setItem = () => { throw new Error('quota'); };
+    if (replayBtn) replayBtn.click();
+    await tick(); await tick();
+    await clickDialog(0); // 確認を実行
+    const replayFailShown = Boolean(dialog())
+      && dialog().textContent.includes('新しい戦闘を開始できませんでした')
+      && dialog().textContent.includes('保存できませんでした')
+      && Boolean(localStorage.getItem('pacificwar_tactical_handoff'))
+      && !String(globalThis.location.href).includes('index.html');
+    await clickDialog(0);
+    sessionStorage.setItem = realSessionSet2;
+    check('公開前ソロモン: 再戦導線は保存失敗時に理由を表示し途中保存を保持する',
+      replayShown && replayFailShown, `${replayShown}/${replayFailShown}`);
+  } catch (e) { check('公開前確認回帰', false, e.stack); }
 
   // 内部キー露出: 全描画HTMLに undefined/NaN/[object や生の所有者コード表示が混ざらない
   try {

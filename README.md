@@ -1,12 +1,15 @@
 # PacificWarSimulator
 
-太平洋戦争を題材にした戦略・戦術統合シミュレーション（1935〜1948）。
+太平洋戦争を題材にした海戦シミュレーション。
 横画面スマホ向け。GitHub Pages で公開中:
 https://pacificwarsimulator-maker.github.io/PacificWarSimulator/strategic.html
 
+現在遊べるのは真珠湾攻撃と第二次ソロモン海戦のショート2本です。
+1935年から始まるロングシナリオ（戦略・戦術統合、1935〜1948）は開発中です。
+
 ## 遊び方
 
-- `strategic.html` … 戦略画面（1935年ロングシナリオ、1ターン＝3日）
+- `strategic.html` … スタート画面（公開中のショート2本を選択。ロングは開発中）
 - `index.html` … 戦術画面（ソロモン海域ショートシナリオ／戦略からの交戦移行）
 
 ローカルでは静的サーバーで開く（例: `python3 -m http.server`）。

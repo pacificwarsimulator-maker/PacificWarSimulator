@@ -206,31 +206,46 @@
   }
 
   function buildAvoidanceWaypoints(startPt, targetPt, baseList = null) {
-    if (isPointOnLand(targetPt[0], targetPt[1], baseList)) return { waypoints: [], avoidedIslands: [], blockedByLand: true };
+    if (isPointOnLand(targetPt[0], targetPt[1], baseList)) return { waypoints: [], avoidedIslands: [], blockedByLand: true, hasCollision: true, collisionIsland: null };
     const avoidedSet = new Set(), path = [startPt, targetPt];
-    for (let iter = 0; iter < 10; iter++) {
+    const lonDiff = (a, b) => ((a - b + 540) % 360) - 180;
+    // 候補は距離だけでなく、挿入後の2区間に残る衝突数で評価する。
+    // 従来は最短候補だけを10回まで挿入していたため、島を跨ぐ長距離
+    // 指定では衝突が残ったまま受け付けられていた（2027-01-02実測:
+    // 初期艦隊×拠点200組中142組で衝突残存）。
+    for (let iter = 0; iter < 32; iter++) {
       let replaced = false;
       for (let s = 0; s < path.length - 1; s++) {
         const p1 = path[s], p2 = path[s + 1], hitIsland = findSegmentHitIsland(p1, p2, baseList);
         if (!hitIsland) continue;
-        const poly = hitIsland.coords, n = poly.length, step = Math.max(1, Math.floor(n / 36));
-        let bestWp = null, bestCost = Infinity;
+        const poly = hitIsland.coords, n = poly.length, step = Math.max(1, Math.floor(n / 40));
+        let bestWp = null, bestScore = Infinity;
+        const consider = (cLat, cLon) => {
+          if (isPointOnLand(cLat, cLon, baseList) || Math.hypot(cLat - p1[0], lonDiff(cLon, p1[1])) < 0.03 || Math.hypot(cLat - p2[0], lonDiff(cLon, p2[1])) < 0.03) return;
+          const cand = [cLat, cLon];
+          const residual = (findSegmentHitIsland(p1, cand, baseList) ? 1 : 0)
+            + (findSegmentHitIsland(cand, p2, baseList) ? 1 : 0);
+          const cost = Math.hypot(cLat - p1[0], lonDiff(cLon, p1[1])) + Math.hypot(p2[0] - cLat, lonDiff(p2[1], cLon));
+          const score = residual * 100 + cost;
+          if (score < bestScore) { bestScore = score; bestWp = cand; }
+        };
         for (let i = 0; i < n; i += step) {
           const prev = poly[(i - 1 + n) % n], curr = poly[i], next = poly[(i + 1) % n];
           const tLat = next[0] - prev[0], tLon = next[1] - prev[1], tLen = Math.hypot(tLat, tLon) || 0.01;
           for (const norm of [[-tLon / tLen, tLat / tLen], [tLon / tLen, -tLat / tLen]]) {
-            const cLat = Number((curr[0] + norm[0] * 0.085).toFixed(3)), cLon = Number(normalizeLon(curr[1] + norm[1] * 0.085).toFixed(3));
-            const lonDiff = (a, b) => ((a - b + 540) % 360) - 180;
-            if (isPointOnLand(cLat, cLon, baseList) || Math.hypot(cLat - p1[0], lonDiff(cLon, p1[1])) < 0.03 || Math.hypot(cLat - p2[0], lonDiff(cLon, p2[1])) < 0.03) continue;
-            const cost = Math.hypot(cLat - p1[0], lonDiff(cLon, p1[1])) + Math.hypot(p2[0] - cLat, lonDiff(p2[1], cLon));
-            if (cost < bestCost) { bestCost = cost; bestWp = [cLat, cLon]; }
+            for (const off of [0.06, 0.11]) {
+              consider(Number((curr[0] + norm[0] * off).toFixed(3)),
+                Number(normalizeLon(curr[1] + norm[1] * off).toFixed(3)));
+            }
           }
         }
         if (bestWp) { path.splice(s + 1, 0, bestWp); avoidedSet.add(hitIsland.name); replaced = true; break; }
       }
       if (!replaced) break;
     }
-    return { waypoints: path.slice(1), avoidedIslands: Array.from(avoidedSet), blockedByLand: false };
+    const collision = checkRouteLandCollision(path, baseList);
+    return { waypoints: path.slice(1), avoidedIslands: Array.from(avoidedSet), blockedByLand: false,
+      hasCollision: collision.hasCollision, collisionIsland: collision.islandName };
   }
 
   const tracePoly = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.closePath(); };

@@ -169,6 +169,7 @@ canvas:active { cursor: grabbing; }
 .menu-tab.active { background: #174978; border-color: #ffd166; color: #fff3c4; }
 .sc-card { border: 1px solid #23496b; background: rgba(6, 17, 30, 0.92); border-radius: 6px; padding: 9px 11px; margin-bottom: 8px; cursor: pointer; }
 .sc-card.selected { border-color: #ffd166; background: rgba(24, 52, 82, 0.85); }
+.sc-card:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 .sc-card.disabled { opacity: 0.52; border-color: #2c4257; background: rgba(8, 16, 26, 0.72); cursor: not-allowed; }
 .sc-badge { display: inline-block; font-size: 9.5px; font-weight: bold; padding: 1px 6px; border-radius: 3px; background: #102a44; border: 1px solid #356d9c; color: #7dd3fc; margin-bottom: 3px; }
 .sc-badge.short { border-color: #fa8c16; color: #ffd591; background: rgba(68, 34, 14, 0.65); }

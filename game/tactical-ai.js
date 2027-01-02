@@ -2701,7 +2701,7 @@
       if (!targetZone) return;
       if (!f.waypoints?.length && logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) > (targetZone.radiusNm || 32) && mapApi?.buildAvoidanceWaypoints) {
         const res = mapApi.buildAvoidanceWaypoints([f.lat, f.lon], [targetZone.lat, targetZone.lon], battleState.bases);
-        if (!res.blockedByLand && res.waypoints.length) f.waypoints = res.waypoints;
+        if (!res.blockedByLand && !res.hasCollision && res.waypoints.length) f.waypoints = res.waypoints;
       }
       if (logi.calcNauticalMiles(f.lat, f.lon, targetZone.lat, targetZone.lon) <= (targetZone.radiusNm || 32)) {
         const wRes = logi.withdrawFleetFromTheater?.(f, battleState, targetZone, `戦域離脱指令（${f.withdrawDest}）`);

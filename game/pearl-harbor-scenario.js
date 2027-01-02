@@ -1747,7 +1747,7 @@
     unit.damaged += result.japaneseDamaged;
     // 小隊表示へ損害を配分する（先頭小隊から減らす決定的配分）。
     let rest = unit.aircraft;
-    unit.flights = unit.flights.map((f) => { const v = Math.min(f, rest); rest -= v; return v; });
+    unit.flights = unit.flights.map((f) => { const v = Math.min(f, rest); rest -= v; return v; }).filter((f) => f > 0);
     if (isStrafePass) {
       unit.strafePasses = strafePass;
       const [, windowEnd] = attackWindow(unit.wave);

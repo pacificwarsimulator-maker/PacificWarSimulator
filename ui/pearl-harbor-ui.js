@@ -68,6 +68,7 @@
   // 終了済みセーブの再開で自動表示し、右パネル判定区画から開き直せる。
   // 画面側のみの状態でセーブ形式には含めない
   let resultReturnFocus = null;
+  let resultInerted = [];
   // 背景クリックは背景で押して背景で離した場合だけ閉じる（カード内の
   // テキスト選択ドラッグを背景で離しても閉じない。監査2027-01-02）
   let resultBackdropDown = false;
@@ -297,16 +298,18 @@
       return false;
     }
   }
+  let lastLoadUnreadable = false;
   function loadSaved() {
+    lastLoadUnreadable = false;
     try {
       const raw = global.localStorage?.getItem(SAVE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (!parsed || parsed.version !== 2) return null; // 艦艇・目標追加で旧セーブは破棄
+      if (!parsed || parsed.version !== 2) { lastLoadUnreadable = true; return null; } // 艦艇・目標追加で旧セーブは破棄
       const st = parsed.state;
-      if (!st || !phs().validateState || !phs().validateState(st)) return null;
+      if (!st || !phs().validateState || !phs().validateState(st)) { lastLoadUnreadable = true; return null; }
       return st;
-    } catch (e) { return null; }
+    } catch (e) { lastLoadUnreadable = true; return null; }
   }
   function clearSaved() {
     try { global.localStorage?.removeItem(SAVE_KEY); } catch (e) { /* noop */ }
@@ -2115,8 +2118,7 @@
       turnOpts.push(`<option value="${t}"${midStrafe || t === unit.attackTurn ? ' selected' : ''}>${phs().clockForTurn(t)}（第${t}ターン）</option>`);
     }
     return `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#1c1206;">
-      <div><b>▶選択中 第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}</b> 残り${unit.aircraft}/${unit.initialAircraft}機
-      （小隊 ${unit.flights.join('+')}${unit.damaged > 0 ? `、損傷${unit.damaged}機` : ''}） ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
+      <div><b>▶選択中 第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}</b> 残り${unit.aircraft}/${unit.initialAircraft}機${(() => { const flightsText = (unit.flights || []).filter((f) => f > 0).join('+'); const damagedText = unit.damaged > 0 ? `損傷${unit.damaged}機` : ''; return flightsText || damagedText ? `（${[flightsText ? `小隊 ${flightsText}` : '', damagedText].filter(Boolean).join('、')}）` : ''; })()} ${esc(UNIT_STATUS[unit.status] || unit.status)}</div>
       <div style="color:#a8c7e4;">現在目標: ▶${esc(targetName(unit.targetId))}${targetCandidates.length ? '（候補を選ぶと地図で▶表示）' : inspectedTargetId && inspectedTargetId !== unit.targetId ? '（確認中の目標を地図で▶表示中）' : '（地図でも▶印）'} ｜ 兵装: ${esc(loadout.name)}（史実配分で固定） ｜ ${midStrafe ? `次の掃射 ${phs().clockForTurn(strafeTurn)}` : `攻撃 ${phs().clockForTurn(unit.attackTurn)}`}${unit.role === 'fighter' && (unit.strafePasses || 0) > 0 ? ` ｜ 機銃掃射 ${unit.strafePasses}/${phs().STRAFE_MAX_PASSES}回実施済み` : ''}</div>
       ${orderable ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;">
         <label style="grid-column:1 / -1;">目標<select id="ph-order-target" aria-label="第${unit.wave}波 ${esc(unit.carrier)} ${esc(unit.roleName)}の目標" style="width:100%;min-height:36px;background:#123a5c;color:#e8f4ff;border:1px solid #2b5b84;border-radius:4px;padding:3px;">${targetOpts}</select></label>
@@ -2383,6 +2385,11 @@
       && !modal.contains(active) ? active : null;
     $('ph-result-body').innerHTML = resultModalHtml();
     modal.style.display = 'flex';
+    // 背後（ヘッダー・地図・右パネル）を inert にする。確認ダイアログは
+    // body直下で別に inert 管理されるため競合しない
+    resultInerted = [...(root.children || [])]
+      .filter((el) => el !== modal && !el.inert);
+    for (const el of resultInerted) el.inert = true;
     const dest = $('ph-result-map');
     try { dest?.focus({ preventScroll: true }); } catch (e) { dest?.focus?.(); }
     return true;
@@ -2391,6 +2398,8 @@
     const modal = $('ph-result-modal');
     if (!modal || modal.style.display === 'none') return;
     modal.style.display = 'none';
+    for (const el of resultInerted) el.inert = false;
+    resultInerted = [];
     // 戻り先が再描画で差し替わって画面内に残っていない場合は代替へ倒す。
     // 右パネルが閉じている間の「結果判定画面を開く」は隠れているため使わない
     const returnOk = resultReturnFocus && !resultReturnFocus.disabled
@@ -3042,6 +3051,10 @@
       render();
     } else {
       startNew();
+      if (lastLoadUnreadable && !opts.fresh) {
+        notice = '保存されていた真珠湾作戦のデータを読み込めなかったため、最初から開始しました。';
+        render();
+      }
     }
     // 終了済み作戦の再開でも結果判定画面を開く（閉じれば地図と右パネルで閲覧できる）
     if (state && state.finished) openResultModal();

@@ -70,8 +70,63 @@
     });
   }
 
-  const openModal = (id) => $(id)?.classList.add('open');
-  const closeModal = (id) => $(id)?.classList.remove('open');
+  // 管理対象モーダル（data-focus-managed）のフォーカス管理（2027-01-02）:
+  // 開いたら背後を inert にして閉じるボタンへフォーカスし、Tab は
+  // モーダル内を循環、閉じたら inert を戻して呼び出し元へ復帰する。
+  // 確認ダイアログ（.game-dialog）が上にある間はそちらを優先する。
+  const managedModalStack = [];
+  const managedInerted = new Set();
+  function modalFocusable(modal) {
+    return [...modal.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), '
+      + 'select:not([disabled]), textarea:not([disabled]), '
+      + '[tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.hidden && el.style?.display !== 'none');
+  }
+  function syncManagedModals() {
+    if (!document.querySelectorAll) return;
+    const open = [...document.querySelectorAll('.modal-backdrop.open[data-focus-managed]')];
+    for (let i = managedModalStack.length - 1; i >= 0; i--) {
+      if (open.includes(managedModalStack[i].modal)) continue;
+      const entry = managedModalStack.splice(i, 1)[0];
+      const active = document.activeElement;
+      if (entry.prevFocus?.focus && (!active || active === document.body
+        || entry.modal.contains?.(active))) {
+        try { entry.prevFocus.focus({ preventScroll: true }); } catch { entry.prevFocus.focus(); }
+      }
+    }
+    const top = open[open.length - 1] || null;
+    // モーダルがbody直下でない場合も、祖先の兄弟（背後の画面）を inert にする
+    const shouldInertSet = new Set();
+    let node = top;
+    while (node && node !== document.body) {
+      [...(node.parentElement?.children || [])].forEach((el) => {
+        if (el !== node && !el.classList?.contains('game-dialog')) {
+          shouldInertSet.add(el);
+        }
+      });
+      node = node.parentElement;
+    }
+    new Set([...managedInerted, ...shouldInertSet]).forEach((el) => {
+      if (shouldInertSet.has(el) && !el.inert) {
+        el.inert = true; managedInerted.add(el);
+      } else if (!shouldInertSet.has(el) && managedInerted.has(el)) {
+        el.inert = false; managedInerted.delete(el);
+      }
+    });
+    for (const modal of open) {
+      if (managedModalStack.some((e) => e.modal === modal)) continue;
+      managedModalStack.push({ modal, prevFocus: document.activeElement });
+      if (modal === top) {
+        const closeBtn = modal.querySelector?.('.close-modal-btn, [data-close-modal]');
+        const target = closeBtn || modalFocusable(modal)[0];
+        try { target?.focus?.({ preventScroll: true }); } catch { target?.focus?.(); }
+      }
+    }
+  }
+
+  const openModal = (id) => { $(id)?.classList.add('open'); syncManagedModals(); };
+  const closeModal = (id) => { $(id)?.classList.remove('open'); syncManagedModals(); };
 
   function bindModal(modalId, closeBtnId, openBtnId, onOpen) {
     const modalEl = $(modalId);
@@ -124,6 +179,63 @@
   }
   function sessionStorageRemove(key) {
     try { sessionStorage.removeItem(key); } catch { /* 保存不可環境では何もしない */ }
+  }
+
+  // ---- ロングシナリオの開発者限定化（2027-01-02） ----
+  // 合言葉そのものはコードに書かず、SHA-256ハッシュだけを持つ。
+  // strategic.html#dev=<合言葉> で開くと照合し、成功したら合言葉を
+  // localStorage へ保存して次回以降も解錠する。フラグメントは照合の
+  // 成否によらず即除去する（URL履歴に残さない）。#dev=off で保存を
+  // 消して解除する。crypto.subtle が無い環境では未解錠のまま
+  // （ショートシナリオは遊べる）。
+  const DEV_PASSPHRASE_HASH = '9781b257b69aa798897f96cc880015666816228f70e96991213f9ee3fbff7307';
+  const DEV_STORAGE_KEY = 'pacificwar_dev_passphrase';
+  async function verifyDevPassphrase(passphrase) {
+    const subtle = global.crypto?.subtle;
+    if (!subtle?.digest || typeof passphrase !== 'string' || !passphrase) return false;
+    try {
+      const digest = await subtle.digest('SHA-256', new global.TextEncoder().encode(passphrase));
+      const hex = [...new Uint8Array(digest)]
+        .map((b) => b.toString(16).padStart(2, '0')).join('');
+      let diff = hex.length ^ DEV_PASSPHRASE_HASH.length;
+      for (let i = 0; i < Math.min(hex.length, DEV_PASSPHRASE_HASH.length); i++) {
+        diff |= hex.charCodeAt(i) ^ DEV_PASSPHRASE_HASH.charCodeAt(i);
+      }
+      return diff === 0;
+    } catch { return false; }
+  }
+  function stripDevFragment() {
+    try {
+      const loc = global.location;
+      global.history?.replaceState?.(null, '',
+        `${loc?.pathname || ''}${loc?.search || ''}`);
+      if (loc && 'hash' in loc) loc.hash = '';
+    } catch { /* 履歴操作不可の環境では何もしない */ }
+  }
+  async function resolveDevUnlock() {
+    let fragmentValue = null;
+    const hash = String(global.location?.hash || '');
+    if (hash.startsWith('#dev=')) {
+      try { fragmentValue = decodeURIComponent(hash.slice('#dev='.length)); }
+      catch { fragmentValue = hash.slice('#dev='.length); }
+    }
+    if (fragmentValue === 'off') {
+      try { localStorage.removeItem(DEV_STORAGE_KEY); } catch { /* noop */ }
+      stripDevFragment();
+      return false;
+    }
+    if (fragmentValue) {
+      const ok = await verifyDevPassphrase(fragmentValue);
+      stripDevFragment();
+      if (ok) {
+        try { localStorage.setItem(DEV_STORAGE_KEY, fragmentValue); } catch { /* 保存不可でも今回だけ解錠 */ }
+        return true;
+      }
+      return false;
+    }
+    const stored = storageGet(DEV_STORAGE_KEY);
+    if (!stored) return false;
+    return verifyDevPassphrase(stored);
   }
   // keys を渡すとそのキー分だけを見る（戦術途中保存など無関係な書き込みで
   // ロード画面の描画を待たせないため。2026-12-20）
@@ -332,19 +444,39 @@
     return decodeStoredPayload(raw, expectedKinds);
   }
 
+  let modalFocusObserverStarted = false;
   function initCommonModalClosers() {
     bindAll(document, 'data-close-modal', (id) => closeModal(id));
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
       if (document.querySelector('.game-dialog')) return;
+      if (e.key === 'Tab') {
+        const top = managedModalStack[managedModalStack.length - 1]?.modal;
+        if (!top?.classList?.contains('open')) return;
+        const items = modalFocusable(top);
+        if (!items.length) { e.preventDefault(); return; }
+        const i = items.indexOf(document.activeElement);
+        e.preventDefault();
+        const next = i < 0 ? (e.shiftKey ? items.length - 1 : 0)
+          : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+        items[next].focus();
+        return;
+      }
+      if (e.key !== 'Escape') return;
       const open = document.querySelectorAll('.modal-backdrop.open');
-      if (open.length) open[open.length - 1].classList.remove('open');
+      if (open.length) { open[open.length - 1].classList.remove('open'); syncManagedModals(); }
     });
     document.querySelectorAll('.modal-backdrop').forEach((m) => {
       m.onclick = (e) => {
-        if (e.target === m) m.classList.remove('open');
+        if (e.target === m) { m.classList.remove('open'); syncManagedModals(); }
       };
     });
+    // classList.add/remove で直接開閉される管理対象モーダルにも追随する
+    if (!modalFocusObserverStarted && global.MutationObserver && document.body) {
+      modalFocusObserverStarted = true;
+      new global.MutationObserver(() => syncManagedModals())
+        .observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+    }
+    syncManagedModals();
   }
 
   function bindPanelToggles(pairs, onToggle) {
@@ -764,6 +896,10 @@
     sessionStorageGet,
     sessionStorageSet,
     sessionStorageRemove,
+    DEV_STORAGE_KEY,
+    verifyDevPassphrase,
+    resolveDevUnlock,
+    syncManagedModals,
     hasPendingStorageWrites,
     whenStorageWritesSettled,
     removeStoredPayload,

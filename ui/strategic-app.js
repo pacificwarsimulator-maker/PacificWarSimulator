@@ -15,9 +15,21 @@
     let viewW = 400, viewH = 360;
     let strategicState = world.createStrategicScenarioState('long_1935_01_01', 'JP');
     let hasActiveSession = false, returnedBattleReport = null, selectedType = 'base', selectedId = strategicState.bases[0]?.id || 'kure';
-    let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'long_1935_01_01', chosenDifficulty = 'NORMAL', lastFleetId = null; // 拠点詳細の「この拠点へ航行」用に直近選択艦隊を覚える
+    let routeAssignMode = false, activeResTab = 'fuel', chosenScenarioId = 'short_1941_12_07_pearl_harbor', chosenDifficulty = 'NORMAL', lastFleetId = null; // 拠点詳細の「この拠点へ航行」用に直近選択艦隊を覚える
     let airOrderMode = null, soEditing = false; const soDraft = { unitId: null, mission: 'recon', bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false, targetBaseId: null, baseTargetMode: 'airfield', ordnance: 'torpedo', bombType: 'gp', maxLossPct: 30 }; const reconParams = { bearingDeg: 90, rangeNm: 300, spreadDeg: 60, lineCount: 3, twoStage: false }; const strikeOrdnance = { waveType: 'standard', bombType: 'gp', baseTargetMode: 'airfield', useAtomicBomb: false };
     const logs = [], startScreen = $('start-screen');
+    // ロングシナリオ開発者限定化（2027-01-02）: 解錠判定が終わるまでは
+    // 未解錠として描く。解錠でき、まだシナリオを選んでいなければ
+    // 従来どおり1935年ロングを初期選択にする
+    let devUnlocked = false, scenarioSelectionTouched = false;
+    const devUnlockReady = (cui.resolveDevUnlock ? cui.resolveDevUnlock() : Promise.resolve(false))
+      .then((unlocked) => {
+        devUnlocked = Boolean(unlocked);
+        if (devUnlocked && !scenarioSelectionTouched) chosenScenarioId = 'long_1935_01_01';
+        renderScenarioCards();
+        if ($('pane-load')?.style.display !== 'none') renderLoadPane();
+        return devUnlocked;
+      }).catch(() => false);
 
     const getUiCtx = () => ({
       strategicState, addStratLog, updateAll,
@@ -231,11 +243,62 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     }
 
     function renderScenarioCards() {
-      $('scenario-list-container').innerHTML = (world.STRATEGIC_SCENARIOS || []).map((sc) => {
+      const container = $('scenario-list-container');
+      const focusedCardId = document.activeElement?.dataset?.scId || null;
+      const visible = (world.STRATEGIC_SCENARIOS || [])
+        .filter((sc) => devUnlocked || sc.kind === 'short');
+      if (!visible.some((sc) => sc.id === chosenScenarioId && !sc.disabled)) {
+        chosenScenarioId = 'short_1941_12_07_pearl_harbor';
+      }
+      container.setAttribute('role', 'radiogroup');
+      container.setAttribute('aria-label', 'シナリオ選択');
+      container.innerHTML = visible.map((sc) => {
         const dis = Boolean(sc.disabled), sel = !dis && sc.id === chosenScenarioId;
-        return `<div class="sc-card ${sel ? 'selected' : ''} ${dis ? 'disabled' : ''}" data-sc-id="${sc.id}" data-sc-dis="${dis ? '1' : '0'}"><div class="sc-badge ${dis ? 'locked' : (sc.kind === 'short' ? 'short' : '')}">${sc.badge}</div><div class="sc-title">${sel ? '▶ ' : ''}${sc.title}</div><div class="sc-desc">${sc.summary}</div></div>`;
+        return `<div class="sc-card ${sel ? 'selected' : ''} ${dis ? 'disabled' : ''}" data-sc-id="${sc.id}" data-sc-dis="${dis ? '1' : '0'}" role="radio" tabindex="${sel ? '0' : '-1'}" aria-checked="${sel ? 'true' : 'false'}"${dis ? ' aria-disabled="true"' : ''}><div class="sc-badge ${dis ? 'locked' : (sc.kind === 'short' ? 'short' : '')}">${sc.badge}</div><div class="sc-title">${sel ? '▶ ' : ''}${sc.title}</div><div class="sc-desc">${sc.summary}</div></div>`;
       }).join('');
-      bindAll($('scenario-list-container'), 'data-sc-id', (id, el) => { if (el.dataset.scDis !== '1') { chosenScenarioId = id; renderScenarioCards(); } });
+      const selectScenario = (id, focusCard) => {
+        const sc = visible.find((x) => x.id === id);
+        if (!sc || sc.disabled) return;
+        chosenScenarioId = id;
+        scenarioSelectionTouched = true;
+        renderScenarioCards();
+        if (focusCard) {
+          container.querySelector(`[data-sc-id="${id}"]`)?.focus?.();
+        }
+      };
+      bindAll(container, 'data-sc-id', (id, el) => {
+        if (el.dataset.scDis !== '1') selectScenario(id, true);
+      });
+      container.onkeydown = (e) => {
+        const card = e.target?.closest?.('[data-sc-id]');
+        if (!card) return;
+        const cards = [...container.querySelectorAll('[data-sc-id]')]
+          .filter((el) => el.dataset.scDis !== '1');
+        const idx = cards.indexOf(card);
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectScenario(card.dataset.scId, true);
+        } else if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          if (!cards.length) return;
+          const nextIdx = e.key === 'Home' ? 0
+            : e.key === 'End' ? cards.length - 1
+            : (idx + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1)
+              + cards.length) % cards.length;
+          selectScenario(cards[nextIdx].dataset.scId, true);
+        }
+      };
+      if (focusedCardId && document.activeElement === document.body) {
+        container.querySelector(`[data-sc-id="${focusedCardId}"]`)?.focus?.();
+      }
+      // 未解錠時は担当国家・難易度（ロング用）を出さない
+      if ($('nation-box')) $('nation-box').style.display = devUnlocked ? '' : 'none';
+      if ($('difficulty-box')) $('difficulty-box').style.display = devUnlocked ? '' : 'none';
+      if ($('start-sub')) {
+        $('start-sub').textContent = devUnlocked
+          ? '太平洋戦争 戦略・戦術統合海戦シミュレーション（1935〜1948）'
+          : '太平洋戦争 海戦シミュレーション（公開中：真珠湾攻撃・第二次ソロモン海戦）';
+      }
       // 難易度選択（NORMAL / EASY。開始後に変更不可）
       document.querySelectorAll('#difficulty-row [data-difficulty]').forEach((btn) => {
         const sel = btn.dataset.difficulty === chosenDifficulty;
@@ -243,11 +306,16 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
         btn.onclick = () => { chosenDifficulty = btn.dataset.difficulty === 'EASY' ? 'EASY' : 'NORMAL'; renderScenarioCards(); };
       });
-      if ($('btn-return-active-game')) $('btn-return-active-game').style.display = hasActiveSession ? 'block' : 'none';
-      // 戦術戦闘の途中保存があれば再開導線を出す（黙って消えたり残ったりしないように）
-      const hasMidBattle = Boolean(cui.storageGet('pacificwar_tactical_handoff'))
-        && !(cui.storageGet('pacificwar_tactical_result') && cui.storageGet('pacificwar_strategic_backup'));
-      if ($('btn-resume-tactical')) $('btn-resume-tactical').style.display = hasMidBattle ? 'block' : 'none';
+      if ($('btn-return-active-game')) $('btn-return-active-game').style.display = hasActiveSession && devUnlocked ? 'block' : 'none';
+      // 戦術戦闘の途中保存があれば再開導線を出す（黙って消えたり残ったりしないように）。
+      // ロング海戦（戦略バックアップ併存）の再開は未解錠時に出さない
+      const hasHandoff = Boolean(cui.storageGet('pacificwar_tactical_handoff'));
+      const hasBackup = Boolean(cui.storageGet('pacificwar_strategic_backup'));
+      const hasMidBattle = hasHandoff
+        && !(cui.storageGet('pacificwar_tactical_result') && hasBackup);
+      if ($('btn-resume-tactical')) {
+        $('btn-resume-tactical').style.display = hasMidBattle && (devUnlocked || !hasBackup) ? 'block' : 'none';
+      }
       if ($('btn-discard-tactical')) $('btn-discard-tactical').style.display = hasMidBattle ? 'block' : 'none';
     }
 
@@ -267,7 +335,9 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const savedAtDate = info.savedAt ? new Date(info.savedAt) : null;
         const savedAtText = savedAtDate && !Number.isNaN(savedAtDate.getTime()) ? savedAtDate.toLocaleString('ja-JP') : '不明（旧形式）';
-        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>難易度: <b>${info.difficulty === 'EASY' ? 'EASY' : 'NORMAL'}</b> ｜ 保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div><div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}">このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
+        const lockedNote = devUnlocked ? ''
+          : '<div class="sc-desc" style="margin-top:4px;color:#fcd34d;">開発中のため現在は再開できません（データは保持されています）</div>';
+        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>難易度: <b>${info.difficulty === 'EASY' ? 'EASY' : 'NORMAL'}</b> ｜ 保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div>${lockedNote}<div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}"${devUnlocked ? '' : ' disabled'}>このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
       };
       const cards = slots.map((slot, slotIdx) => {
         const raw = cui.storageGet(slot.key);
@@ -291,8 +361,16 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       }).join('');
       $('load-slot-container').innerHTML = cards;
       bindAll($('load-slot-container'), 'data-load-slot', (idx) => {
+        if (!devUnlocked) {
+          window.noticeDialog?.('開発中のため現在は再開できません（データは保持されています）。');
+          return;
+        }
         if (loadInProgress || tacticalReturnInProgress || ui.isEncounterActionInProgress?.()) return;
         const applyLoaded = (text) => {
+          if (!devUnlocked) {
+            window.noticeDialog?.('開発中のため現在は再開できません（データは保持されています）。');
+            return;
+          }
           const prevState = strategicState, prevRngState = window.SolomonRng?.getState?.();
           try {
             const parsed = deserializeSave(text);
@@ -362,6 +440,17 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
 
     $('btn-start-new-game').onclick = async () => {
       if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない
+      await devUnlockReady; // 解錠判定が終わる前にロングへ入らない
+      const chosenScenario = (world.STRATEGIC_SCENARIOS || [])
+        .find((sc) => sc.id === chosenScenarioId);
+      if (!chosenScenario || chosenScenario.disabled) {
+        window.noticeDialog?.('このシナリオは現在開始できません。');
+        return;
+      }
+      if (!devUnlocked && chosenScenario.kind !== 'short') {
+        window.noticeDialog?.('このシナリオは開発中のため、現在は開始できません。');
+        return;
+      }
       if (chosenScenarioId === 'short_1941_12_07_pearl_harbor') {
         // 真珠湾は専用画面（甲標的侵入→航空攻撃→判定）。戦略状態・セーブには触れない。
         // 束は遅延読込（2027-01-01）: 読込中は開始ボタンを無効化して文言を出し、
@@ -396,8 +485,19 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         return;
       }
       if (chosenScenarioId === 'short_1942_08_24') {
+        // 既存の途中保存・バックアップを消す場合は確認を挟む
+        const hasExistingBattle = Boolean(cui.storageGet('pacificwar_tactical_handoff'))
+          || Boolean(cui.storageGet('pacificwar_strategic_backup'))
+          || Boolean(cui.storageGet('pacificwar_tactical_result'));
+        if (hasExistingBattle
+          && !await window.confirmDialog('保存された戦闘があります。ソロモン海戦を最初から開始すると、保存された戦闘は削除されます。開始しますか？')) return;
         newGameStartInProgress = true;
         try {
+          const setRes = cui.sessionStorageSet('pacificwar_short_scenario_start', '1');
+          if (!setRes.ok) {
+            window.noticeDialog?.(`ソロモン海戦を開始できませんでした。${setRes.reason}`);
+            return;
+          }
           // 残留ハンドオフ・バックアップの削除完了を待ってから遷移する
           // （保存キュー待ちの削除が遷移で中断され、古い戦闘へ入らないように）
           await Promise.all([
@@ -405,9 +505,12 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
             cui.removeStoredPayload('pacificwar_strategic_backup'),
             cui.removeStoredPayload('pacificwar_tactical_result')
           ]);
-          cui.sessionStorageSet('pacificwar_short_scenario_start', '1');
           window.location.href = './index.html';
         } finally { newGameStartInProgress = false; }
+        return;
+      }
+      if (chosenScenarioId !== 'long_1935_01_01') {
+        window.noticeDialog?.('このシナリオは現在開始できません。');
         return;
       }
       strategicState = world.createStrategicScenarioState(chosenScenarioId, 'JP', chosenDifficulty);
@@ -426,12 +529,19 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       updateAll();
     };
     $('btn-return-active-game').onclick = () => {
+      if (!devUnlocked) return;
       if (loadInProgress || tacticalReturnInProgress) return; // 解凍完了前に戻ると読込結果と競合する
       startScreen.classList.add('hidden'); resize();
     };
     $('btn-open-start').onclick = () => { renderScenarioCards(); startScreen.classList.remove('hidden'); };
-    if ($('btn-resume-tactical')) $('btn-resume-tactical').onclick = () => { if (ui.isEncounterActionInProgress?.()) return; window.location.href = './index.html'; };
+    if ($('btn-resume-tactical')) $('btn-resume-tactical').onclick = () => {
+      if (ui.isEncounterActionInProgress?.()) return;
+      if (!devUnlocked && cui.storageGet('pacificwar_strategic_backup')) return;
+      window.location.href = './index.html';
+    };
     if ($('btn-discard-tactical')) $('btn-discard-tactical').onclick = async () => {
+      if (ui.isEncounterActionInProgress?.()) return;
+      if (!await window.confirmDialog('保存された戦闘を破棄しますか？この操作は取り消せません。')) return;
       if (ui.isEncounterActionInProgress?.()) return;
       await Promise.all([
         cui.removeStoredPayload('pacificwar_tactical_handoff'),
@@ -448,8 +558,16 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     const rawTacResult = cui.storageGet('pacificwar_tactical_result'), rawBackup = cui.storageGet('pacificwar_strategic_backup');
     if (rawTacResult && rawBackup) {
       tacticalReturnInProgress = true;
-      startScreen.classList.add('hidden');
-      (async () => {
+      // 解錠判定が終わるまで適用しない。未解錠ならスタート画面を
+      // 隠さず、結果・バックアップは消さずに保持する
+      devUnlockReady.then((unlocked) => {
+        if (!unlocked) {
+          tacticalReturnInProgress = false;
+          renderScenarioCards();
+          return;
+        }
+        startScreen.classList.add('hidden');
+        (async () => {
         let returnApplied = false;
         try {
           const [backupDecoded, resultDecoded] = await Promise.all([
@@ -483,7 +601,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
           if (returnedBattleReport) ui.showReturnedBattleSummary(returnedBattleReport, addStratLog, getUiCtx());
         } catch (e) {
           console.error('戦術戦闘結果の適用に失敗', e);
-          const reason = e?.message || '原因不明のため適用できませんでした。';
+          const reason = /[ぁ-んァ-ヶ一-龠]/.test(e?.message || '') ? e.message : 'データが破損している可能性があります。';
           if (returnApplied) {
             // 適用自体は済んでいる。保持データは消さず、理由だけ知らせる
             addStratLog(`【戦術帰還】作戦報告の表示に失敗しました。${reason}`, 'combat');
@@ -504,7 +622,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
             }
           }
         } finally { tacticalReturnInProgress = false; }
-      })();
+        })();
+      });
     }
 
     function openOperationOrders(base) { window.SolomonTacticalBattle.openOperationOrders(base, strategicState, renderDetailPanel); }

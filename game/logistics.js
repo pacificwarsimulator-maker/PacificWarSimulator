@@ -4449,7 +4449,13 @@
     };
     const eraYear = clampInt(options.eraYear, 1935, 1949, 1942);
     const eraMonth = clampInt(options.eraMonth, 1, 12, 8);
-    const playerSide = options.playerSide || 'JP', currentTurn = options.currentTurn || 1;
+    // 改竄セーブ検証（2027-01-02）: 担当陣営は実在陣営のみ、ターンは
+    // 整数へクランプする（maxTurnは正の整数、currentTurnは1〜maxTurn）
+    const playerSide = ALL_FACTIONS.includes(options.playerSide) ? options.playerSide : 'JP';
+    const maxTurnRaw = Number(options.maxTurn);
+    const maxTurn = Number.isFinite(maxTurnRaw) && maxTurnRaw >= 1
+      ? Math.floor(maxTurnRaw) : global.SolomonConstants.TACTICAL_MAX_TURN;
+    const currentTurn = clampInt(options.currentTurn, 1, maxTurn, 1);
     global.SolomonShips?.setEraYear?.(eraYear);
     const nextBases = Array.isArray(options.bases) ? options.bases.map((b) => cloneBaseObj({ ...b, seedInitialAir: b.seedInitialAir === true })) : createInitialBases();
     bases.splice(0, bases.length, ...nextBases);
@@ -4474,12 +4480,12 @@
 
     const battleState = {
       version: 2, mode: options.mode || 'tactical', scenarioId: options.scenarioId || 'solomon_1942_08', sourceZoneId: options.sourceZoneId || null,
-      eraYear, eraMonth, playerSide, strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn: options.maxTurn || global.SolomonConstants.TACTICAL_MAX_TURN, factions,
+      eraYear, eraMonth, playerSide, strategicTurnDays: options.strategicTurnDays || 3, currentTurn, maxTurn, factions,
       intelCatalog: ensureIntelCatalog(options.intelCatalog), bases,
       withdrawalZones: Array.isArray(options.withdrawalZones) ? JSON.parse(JSON.stringify(options.withdrawalZones)) : JSON.parse(JSON.stringify(DEFAULT_WITHDRAWAL_ZONES)),
       fleets: options.fleets ? options.fleets.map((f) => cloneFleetDef({ ...f, seedInitialAir: f.seedInitialAir === true }, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : createInitialFleets(eraYear, factions),
       withdrawnFleets: Array.isArray(options.withdrawnFleets) ? options.withdrawnFleets.map((f) => cloneFleetDef({ ...f, seedInitialAir: false }, f.maxShips || getEraMaxShips(eraYear, f.type === 'SS', factions[f.owner]))) : [],
-      airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)).map(normalizeAirFlightCounts) : [],
+      airFlights: Array.isArray(options.airFlights) ? JSON.parse(JSON.stringify(options.airFlights)).filter((fl) => fl && typeof fl === 'object' && !Array.isArray(fl)).map(normalizeAirFlightCounts) : [],
       combatMarkers: Array.isArray(options.combatMarkers) ? JSON.parse(JSON.stringify(options.combatMarkers)) : [],
       aiMemory: options.aiMemory ? JSON.parse(JSON.stringify(options.aiMemory)) : {},
       // 地上進撃AIの準備・間隔（再開で準備が消えないよう引き継ぐ。

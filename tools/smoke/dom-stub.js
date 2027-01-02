@@ -505,7 +505,15 @@ function installDomStub(root) {
   global.window = globalThis;
   global.localStorage = makeStore();
   global.sessionStorage = makeStore();
-  global.location = { href: '', replace(u) { this.href = u; } };
+  global.location = { href: '', hash: '', pathname: '/strategic.html', search: '',
+    replace(u) { this.href = u; } };
+  global.history = { replaceState(_state, _title, url) {
+    if (typeof url === 'string') {
+      global.location.href = url;
+      const hashIdx = url.indexOf('#');
+      global.location.hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
+    }
+  } };
   // requestAnimationFrame のキュー消化は harness.js が差し替えて実行する
   global.requestAnimationFrame = () => 0;
   global.cancelAnimationFrame = () => {};
