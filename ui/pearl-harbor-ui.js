@@ -64,6 +64,14 @@
   let screenReturnFocus = null;
   let screenInerted = [];
   let noticeLiveToggle = false;
+  // 結果判定画面（ソロモン型モーダル、2027-01-02）。作戦終了への遷移と
+  // 終了済みセーブの再開で自動表示し、右パネル判定区画から開き直せる。
+  // 画面側のみの状態でセーブ形式には含めない
+  let resultReturnFocus = null;
+  // 背景クリックは背景で押して背景で離した場合だけ閉じる（カード内の
+  // テキスト選択ドラッグを背景で離しても閉じない。監査2027-01-02）
+  let resultBackdropDown = false;
+  let resultBackdropUp = false;
 
   const phs = () => global.SolomonPearlHarborScenario;
   const phm = () => global.SolomonPearlHarborMap;
@@ -239,7 +247,8 @@
     if (!j || !j.thresholds || !Number.isFinite(j.score)) return '';
     const { great, victory, draw } = j.thresholds;
     if (state.finished) {
-      if (j.score >= great) return `大勝利の目安${great}点を${j.score - great}点上回りました`;
+      if (j.score === great) return `ちょうど大勝利の目安${great}点に達しました`;
+      if (j.score > great) return `大勝利の目安${great}点を${j.score - great}点上回りました`;
       if (j.score >= victory) return `勝利の目安${victory}点以上で、大勝利の目安${great}点には${great - j.score}点届きませんでした`;
       if (j.score >= draw) return `引き分けの目安${draw}点以上で、勝利の目安${victory}点には${victory - j.score}点届きませんでした`;
       return `引き分けの目安${draw}点に${draw - j.score}点届きませんでした`;
@@ -565,7 +574,7 @@
     }
     if (!prev.finished && state.finished) {
       msgs.push(`作戦が終了しました（${state.clock}）。`
-        + '判定と作戦の記録は右パネル最上部に出ています。');
+        + '結果判定画面を開きました。閉じれば右パネル最上部の判定と作戦の記録でも見られます。');
     }
     transitionNotice = msgs.join(' ');
     noticeExpanded = false;
@@ -641,7 +650,8 @@
   // wikiモーダルのフォーカス管理（項目19）。真珠湾の「遊び方」から開いた
   // 範囲で、初期フォーカス・Tabの閉じ込め・閉鎖時の呼び出し元復帰を行う。
   // 共通の閉鎖処理（閉じるボタン・背景・Escape）は既存のまま使う
-  function wikiFocusable(modal) {
+  // モーダル内のフォーカス可能要素（wiki・結果判定画面で共用）
+  function modalFocusable(modal) {
     return [...modal.querySelectorAll(
       'button:not([disabled]), [href], input:not([disabled]), '
       + 'select:not([disabled]), textarea:not([disabled]), '
@@ -681,7 +691,7 @@
         return;
       }
       if (e.key !== 'Tab') return;
-      const items = wikiFocusable(modal);
+      const items = modalFocusable(modal);
       if (!items.length) { e.preventDefault?.(); return; }
       const first = items[0];
       const last = items[items.length - 1];
@@ -760,6 +770,22 @@
           <div id="ph-target-panel"></div>
           <div id="ph-log-panel"></div>
         </aside>
+      </div>
+      <div id="ph-result-modal" class="ph-result-modal" role="dialog"
+        aria-modal="true" aria-labelledby="ph-result-title" style="display:none;">
+        <div class="ph-result-card">
+          <div class="ph-result-header">
+            <div id="ph-result-title">【作戦終了】戦果・勝敗判定</div>
+            <button type="button" id="ph-result-close"
+              aria-label="結果判定画面を閉じる">閉じる ✕</button>
+          </div>
+          <div id="ph-result-body"></div>
+          <div class="ph-result-footer">
+            <button type="button" id="ph-result-map">閉じて地図を見る</button>
+            <button type="button" id="ph-result-restart">最初から</button>
+            <button type="button" id="ph-result-title-btn">タイトルへ</button>
+          </div>
+        </div>
       </div>`;
     document.body.appendChild(root);
     $('ph-panel-toggle').onclick = () => setPanelOpen(!panelOpen);
@@ -801,14 +827,74 @@
     $('ph-advance').onclick = () => advance(1);
     $('ph-advance-milestone').onclick = () => advanceToMilestone();
     $('ph-close').onclick = () => close();
-    $('ph-restart').onclick = async () => {
-      const ok = global.confirmDialog
-        ? await global.confirmDialog('真珠湾攻撃シナリオを最初（甲標的の湾内侵入）からやり直しますか？進行中の作戦は破棄されます。')
-        : true;
-      if (!ok) return;
-      clearSaved();
-      startNew();
+    // 結果判定画面: 背景クリック・Escape・閉じるボタンで右パネルへ戻る。
+    // 「最初から」はヘッダーと同じ確認処理を通し、確認中はモーダルを
+    // 開いたままにする（キャンセルで結果画面が消えない。監査2027-01-02）。
+    // 「タイトルへ」はヘッダーの同名ボタンと同じ経路を通す
+    $('ph-result-close').onclick = () => closeResultModal();
+    $('ph-result-map').onclick = () => closeResultModal();
+    $('ph-result-restart').onclick = async () => {
+      const ok = await restartWithConfirm();
+      const dest = ok ? $('ph-advance') : $('ph-result-restart');
+      try { dest?.focus({ preventScroll: true }); } catch (e) { dest?.focus?.(); }
     };
+    $('ph-result-title-btn').onclick = () => close();
+    $('ph-result-modal').addEventListener?.('pointerdown', (e) => {
+      resultBackdropDown = e.target === $('ph-result-modal');
+      resultBackdropUp = false;
+    });
+    $('ph-result-modal').addEventListener?.('pointerup', (e) => {
+      resultBackdropUp = e.target === $('ph-result-modal');
+    });
+    $('ph-result-modal').addEventListener?.('click', (e) => {
+      const backdropClick = e.target === $('ph-result-modal')
+        && resultBackdropDown && resultBackdropUp;
+      resultBackdropDown = false;
+      resultBackdropUp = false;
+      if (backdropClick) closeResultModal();
+    });
+    // aria-modalの約束どおりTabをモーダル内へ閉じ込める（wiki・共通確認
+    // ダイアログと同じ形。背後のヘッダー・右パネルを操作させない）
+    $('ph-result-modal').addEventListener?.('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault?.(); e.stopPropagation?.(); closeResultModal();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = modalFocusable($('ph-result-modal'));
+      if (!items.length) { e.preventDefault?.(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !items.includes(active))) {
+        e.preventDefault?.(); last.focus?.();
+      } else if (!e.shiftKey && (active === last || !items.includes(active))) {
+        e.preventDefault?.(); first.focus?.();
+      }
+    });
+    // フォーカスがモーダル外へ落ちた場合（カードの非フォーカス部クリック等）
+    // でもEscapeで閉じ、Tabでモーダル内へ回収する。wiki・確認ダイアログが
+    // 上にある間はそちらのEscape／Tabを優先する
+    const resultOuterKeydown = (e) => {
+      if (e.defaultPrevented || !isResultModalOpen()) return;
+      // 上位モーダル内のキー操作はそちらで処理する（共通のEscape閉鎖が
+      // 先にwikiを閉じても、同じEscapeで結果画面まで閉じない）
+      if (e.target?.closest?.('#wiki-modal, .game-dialog')) return;
+      const wiki = document.getElementById?.('wiki-modal');
+      if (wiki?.classList?.contains('open')
+        || document.querySelector?.('.game-dialog')) return;
+      if (e.key === 'Escape') { e.preventDefault?.(); closeResultModal(); return; }
+      if (e.key !== 'Tab') return;
+      const modal = $('ph-result-modal');
+      if (modal?.contains?.(document.activeElement)) return;
+      const items = modalFocusable(modal);
+      if (!items.length) { e.preventDefault?.(); return; }
+      e.preventDefault?.();
+      (e.shiftKey ? items[items.length - 1] : items[0]).focus?.();
+    };
+    root.addEventListener?.('keydown', resultOuterKeydown);
+    document.addEventListener?.('keydown', resultOuterKeydown);
+    $('ph-restart').onclick = () => { restartWithConfirm(); };
     // 中心固定ズーム＋パン制限（UI改善項目11）
     const zoomBy = (factor) => {
       const canvas = $('ph-canvas');
@@ -1406,6 +1492,7 @@
     if (!state || state.finished || !snapshotUnchanged(snap)) return;
     const prevPhase = state.phase;
     const prevTurn = state.turn;
+    const wasFinished = state.finished;
     const prevTransition = transitionSnapshot();
     targetCandidates = [];
     inspectedTargetId = null;
@@ -1420,6 +1507,8 @@
     saveGame();
     render();
     scrollPanelOnTransition(prevPhase, prevTurn);
+    // 作戦終了への遷移で結果判定画面を自動表示する（ソロモン型）
+    if (!wasFinished && state.finished) openResultModal();
   }
   async function advanceToMilestone() {
     if (!state || state.finished || advanceConfirmPending) return;
@@ -1433,6 +1522,7 @@
     if (!state || state.finished || !snapshotUnchanged(snap)) return;
     const prevPhase = state.phase;
     const prevTurn = state.turn;
+    const wasFinished = state.finished;
     const prevTransition = transitionSnapshot();
     targetCandidates = [];
     inspectedTargetId = null;
@@ -1460,6 +1550,8 @@
     saveGame();
     render();
     scrollPanelOnTransition(prevPhase, prevTurn);
+    // 作戦終了への遷移で結果判定画面を自動表示する（ソロモン型）
+    if (!wasFinished && state.finished) openResultModal();
   }
 
 
@@ -2166,30 +2258,33 @@
       + (collapsed ? '' : sectionBodyHtml('log', `<div style="line-height:1.55;">${logHtml()}</div>`));
   }
 
+  // 判定画面の結果別イラストv2（終了時のみ）。判定文字は左下・
+  // 得点は右下に重ねる。読み込み失敗時は画像だけ隠れて暗色地の文字が
+  // 読め、manifestが無ければ空文字で従来表示に戻る。右パネル判定区画と
+  // 結果判定画面で共用する
+  function judgmentArtHtml(j, extraClass) {
+    const artManifest = global.SolomonPearlHarborJudgmentArt;
+    const artPath = artManifest?.path?.(j.rank) || null;
+    if (!artPath) return '';
+    const artSize = artManifest?.size?.(j.rank);
+    const artW = Math.floor(Number(artSize?.[0]));
+    const artH = Math.floor(Number(artSize?.[1]));
+    const sizeAttrs = artW > 0 && artH > 0 ? ` width="${artW}" height="${artH}"` : '';
+    return `<div class="ph-judgment-art${extraClass ? ` ${extraClass}` : ''}"><img src="${esc(artPath)}" alt="" decoding="async"${sizeAttrs}`
+      + ` onerror="this.style.display='none';"`
+      + ` onload="if(!this.naturalWidth)this.onerror();">`
+      + `<div class="ph-judgment-art-rank">判定: ${esc(j.rank)}</div>`
+      + `<div class="ph-judgment-art-score">${esc(j.score)}点</div></div>`;
+  }
+
   function judgmentHtml() {
     if (!phs().judge) return '';
     const j = phs().judge(state);
     const b = j.breakdown;
     const head = state.finished
-      ? `<div style="font-size:16px;font-weight:bold;color:#ffd166;">判定: ${esc(j.rank)}（${j.score}点）</div>`
-      : `<div style="font-weight:bold;color:#ffd166;">現在の戦果見込み: ${j.score}点（${esc(j.rank)}水準。${esc(scoreThresholdText(j))}）</div>`;
-    // 判定画面の結果別イラストv2（終了時のみ）。判定文字は左下・
-    // 得点は右下に重ね、作戦の記録はバナーの下に置く。読み込み失敗時は
-    // 画像だけ隠れて暗色地の文字が読め、manifestが無ければ従来表示に戻る
-    let artHtml = '';
-    if (state.finished) {
-      const artManifest = global.SolomonPearlHarborJudgmentArt;
-      const artPath = artManifest?.path?.(j.rank) || null;
-      if (artPath) {
-        const artSize = artManifest?.size?.(j.rank);
-        const sizeAttrs = artSize ? ` width="${artSize[0]}" height="${artSize[1]}"` : '';
-        artHtml = `<div class="ph-judgment-art"><img src="${esc(artPath)}" alt="" decoding="async"${sizeAttrs}`
-          + ` onerror="this.style.display='none';"`
-          + ` onload="if(!this.naturalWidth)this.onerror();">`
-          + `<div class="ph-judgment-art-rank">判定: ${esc(j.rank)}</div>`
-          + `<div class="ph-judgment-art-score">${j.score}点</div></div>`;
-      }
-    }
+      ? `<div style="font-size:16px;font-weight:bold;color:#ffd166;">判定: ${esc(j.rank)}（${esc(j.score)}点）</div>`
+      : `<div style="font-weight:bold;color:#ffd166;">現在の戦果見込み: ${esc(j.score)}点（${esc(j.rank)}水準。${esc(scoreThresholdText(j))}）</div>`;
+    const artHtml = state.finished ? judgmentArtHtml(j) : '';
     const collapsed = sectionCollapsed('judgment', !state.finished);
     const toggle = sectionToggleHtml('judgment', state.finished ? '判定' : '戦果見込み',
       `${j.score}点（${j.rank}${state.finished ? '' : '水準'}）`, collapsed);
@@ -2212,16 +2307,103 @@
     return toggle + sectionBodyHtml('judgment', artHtml + `<div style="border:1px solid #b45309;border-radius:5px;padding:6px 8px;background:#140f04;margin-bottom:6px;">
       ${artHtml ? '' : head}
       <div style="color:#e8f4ff;line-height:1.55;">
-        艦艇戦果 ${b.shipScore}点 ｜ 基地航空隊戦果 ${b.airScore}点
-        ${b.channelScore ? `｜ 航路閉塞（ネバダ座礁） ${b.channelScore}点` : ''}
-        ${b.midgetScore ? `｜ 甲標的 ${b.midgetScore}点` : ''}
-        ${b.facilityScore ? `｜ 施設戦果 ${b.facilityScore}点` : ''}
-        ${b.thirdWaveRisk ? `｜ 第3波の代償 ${signedPoints(b.thirdWaveRisk)}` : ''}
-        ｜ 日本軍損失 ${signedPoints(b.lossPenalty)}<br>
+        艦艇戦果 ${esc(b.shipScore)}点 ｜ 基地航空隊戦果 ${esc(b.airScore)}点
+        ${b.channelScore ? `｜ 航路閉塞（ネバダ座礁） ${esc(b.channelScore)}点` : ''}
+        ${b.midgetScore ? `｜ 甲標的 ${esc(b.midgetScore)}点` : ''}
+        ${b.facilityScore ? `｜ 施設戦果 ${esc(b.facilityScore)}点` : ''}
+        ${b.thirdWaveRisk ? `｜ 第3波の代償 ${esc(signedPoints(b.thirdWaveRisk))}` : ''}
+        ｜ 日本軍損失 ${esc(signedPoints(b.lossPenalty))}<br>
         沈没・転覆・使用不能: ${esc(b.sunkShips.join('、') || 'なし')} ｜
-        地上撃破 ${b.destroyedAircraft}機 ｜ 日本軍損失 ${b.japaneseLost}機・損傷 ${b.japaneseDamaged}機<br>
-        <span style="color:#a8c7e4;">判定の目安: 大勝利 ${j.thresholds.great}点〜 / 勝利 ${j.thresholds.victory}点〜 / 引き分け ${j.thresholds.draw}点〜（${esc(scoreThresholdText(j))}）</span>
-      </div></div>` + timelineHtml);
+        地上撃破 ${esc(b.destroyedAircraft)}機 ｜ 日本軍損失 ${esc(b.japaneseLost)}機・損傷 ${esc(b.japaneseDamaged)}機<br>
+        <span style="color:#a8c7e4;">判定の目安: 大勝利 ${esc(j.thresholds.great)}点〜 / 勝利 ${esc(j.thresholds.victory)}点〜 / 引き分け ${esc(j.thresholds.draw)}点〜（${esc(scoreThresholdText(j))}）</span><br>
+        <span style="color:#a8c7e4;">内訳は四捨五入した整数で示すため、合計と得点が数点ずれる場合があります。</span>
+      </div></div>`
+      + (state.finished
+        ? '<button type="button" id="ph-result-open" style="display:block;width:100%;margin-bottom:6px;padding:7px;border-radius:5px;background:#b45309;color:#fff;border:1px solid #f59e0b;cursor:pointer;font-weight:bold;">結果判定画面を開く</button>'
+        : '')
+      + timelineHtml);
+  }
+
+  // 結果判定画面（ソロモン型モーダル、2027-01-02）。ソロモンの
+  // 【作戦終了】戦果・勝敗判定と同じく、最終総合評価・内訳・損耗を
+  // 一画面で講評する。正確な損傷値は出さず、沈没・転覆・使用不能の
+  // 観測事実と得点内訳（整数表示）だけを示す
+  function resultModalHtml() {
+    const j = phs().judge(state);
+    const b = j.breakdown;
+    const artHtml = judgmentArtHtml(j, 'ph-result-art');
+    const row = (label, value) =>
+      `<div class="ph-result-row"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+    const timeline = phs().eventTimeline ? phs().eventTimeline(state) : [];
+    // 記録が無い場合も区画を消さず、無いことを明示する（監査2027-01-02）
+    const timelineHtml = `<div class="ph-result-section"><div class="ph-result-section-title">作戦の記録（${esc(timeline.length)}件）</div>`
+      + (timeline.length
+        ? `<div class="ph-result-timeline" tabindex="0" role="region" aria-label="作戦の記録（スクロールできます）">${timeline.map((e) =>
+          `<div>[${esc(e.clock)}] <b>${esc(e.title)}</b>${e.message ? `<br><span style="color:#a8c7e4;">${esc(e.message)}</span>` : ''}</div>`).join('')}`
+          + '<div style="color:#a8c7e4;margin-top:4px;">作戦は終わった。</div></div>'
+        : '<div class="ph-result-line">記録はありません。</div>')
+      + '</div>';
+    return artHtml
+      + `<div class="ph-result-verdict"><div class="ph-result-verdict-label">最終総合評価</div>`
+      + `<div class="ph-result-verdict-rank">判定: ${esc(j.rank)}（${esc(j.score)}点）</div>`
+      + `<div class="ph-result-verdict-note">判定の目安: 大勝利 ${esc(j.thresholds.great)}点〜 / 勝利 ${esc(j.thresholds.victory)}点〜 / 引き分け ${esc(j.thresholds.draw)}点〜（${esc(scoreThresholdText(j))}）</div></div>`
+      // 自動保存失敗の警告はヘッダー通知だけだとモーダルの背後に隠れる
+      + (saveFailed
+        ? '<div class="ph-result-section" style="border-color:#fca5a5;color:#fca5a5;">自動保存に失敗しています。このままタイトルへ戻ると、終了した作戦の判定が失われる場合があります。</div>'
+        : '')
+      // 内訳は0の項目も含めて全項目を出す（0か未計上か分かる形。監査2027-01-02）
+      + '<div class="ph-result-section"><div class="ph-result-section-title">得点内訳</div>'
+      + row('艦艇戦果', `${b.shipScore}点`)
+      + row('基地航空隊戦果', `${b.airScore}点`)
+      + row('航路閉塞（ネバダ座礁）', `${b.channelScore}点`)
+      + row('甲標的戦果', `${b.midgetScore}点`)
+      + row('施設戦果', `${b.facilityScore}点`)
+      + row('第3波の代償', b.thirdWaveRisk ? signedPoints(b.thirdWaveRisk) : '実施なし・0点')
+      + row('日本軍損失', signedPoints(b.lossPenalty))
+      + '<div class="ph-result-note">内訳は四捨五入した整数で示すため、合計と得点が数点ずれる場合があります。</div></div>'
+      + '<div class="ph-result-section"><div class="ph-result-section-title">戦果・損耗</div>'
+      + `<div class="ph-result-line"><b>沈没・転覆・使用不能:</b> ${esc(b.sunkShips.join('、') || 'なし')}</div>`
+      + row('地上撃破', `${b.destroyedAircraft}機`)
+      + row('日本軍損失', `${b.japaneseLost}機・損傷${b.japaneseDamaged}機`)
+      + '</div>'
+      + timelineHtml;
+  }
+  function openResultModal() {
+    if (!state || !state.finished || !phs().judge) return false;
+    const modal = $('ph-result-modal');
+    if (!modal) return false;
+    // 表示中の再表示（再開経路の重なり等）は本文だけ更新し、戻り先
+    // フォーカスと現在のフォーカスを保持する（監査2027-01-02）
+    if (isResultModalOpen()) {
+      $('ph-result-body').innerHTML = resultModalHtml();
+      return true;
+    }
+    const active = document.activeElement;
+    resultReturnFocus = active && root.contains?.(active)
+      && !modal.contains(active) ? active : null;
+    $('ph-result-body').innerHTML = resultModalHtml();
+    modal.style.display = 'flex';
+    const dest = $('ph-result-map');
+    try { dest?.focus({ preventScroll: true }); } catch (e) { dest?.focus?.(); }
+    return true;
+  }
+  function closeResultModal(restoreFocus) {
+    const modal = $('ph-result-modal');
+    if (!modal || modal.style.display === 'none') return;
+    modal.style.display = 'none';
+    // 戻り先が再描画で差し替わって画面内に残っていない場合は代替へ倒す。
+    // 右パネルが閉じている間の「結果判定画面を開く」は隠れているため使わない
+    const returnOk = resultReturnFocus && !resultReturnFocus.disabled
+      && root.contains?.(resultReturnFocus);
+    const target = restoreFocus === false ? null
+      : returnOk ? resultReturnFocus
+        : (panelOpen ? $('ph-result-open') : null) || $('ph-close');
+    resultReturnFocus = null;
+    try { target?.focus({ preventScroll: true }); } catch (e) { target?.focus?.(); }
+  }
+  function isResultModalOpen() {
+    const modal = $('ph-result-modal');
+    return Boolean(modal && modal.style.display !== 'none');
   }
 
   function thirdWavePanelHtml() {
@@ -2612,6 +2794,8 @@
       };
     });
     $('ph-judgment').innerHTML = judgmentHtml();
+    const resultOpen = $('ph-result-open');
+    if (resultOpen) resultOpen.onclick = () => openResultModal();
     $('ph-third-wave').innerHTML = thirdWavePanelHtml();
     const thirdLaunch = $('ph-third-launch');
     if (thirdLaunch) thirdLaunch.onclick = () => {
@@ -2767,7 +2951,20 @@
     render();
   }
 
+  // 「最初から」の確認と実行（ヘッダー・結果判定画面で共用）。
+  // 実行したら true、キャンセルしたら false を返す
+  async function restartWithConfirm() {
+    const ok = global.confirmDialog
+      ? await global.confirmDialog('真珠湾攻撃シナリオを最初（甲標的の湾内侵入）からやり直しますか？進行中の作戦は破棄されます。')
+      : true;
+    if (!ok) return false;
+    clearSaved();
+    startNew();
+    return true;
+  }
+
   function startNew() {
+    closeResultModal(false);
     state = phs().createState({ seed: (Date.now() % 2147483647) || 19411207 });
     selectedUnitId = state.units[0]?.id || null;
     selectedTargetId = state.units[0]?.targetId || null;
@@ -2846,18 +3043,21 @@
     } else {
       startNew();
     }
+    // 終了済み作戦の再開でも結果判定画面を開く（閉じれば地図と右パネルで閲覧できる）
+    if (state && state.finished) openResultModal();
     // 表示直後のレイアウト確定後にもう一度描き、初回描画時の
     // canvas実寸が未確定でも地図が画面内に収まるようにする
     if (typeof global.requestAnimationFrame === 'function') {
       global.requestAnimationFrame(() => draw());
     }
-    if (!wasOpen) {
+    if (!wasOpen && !isResultModalOpen()) {
       const dest = !$('ph-advance')?.disabled ? $('ph-advance') : $('ph-close');
       try { dest?.focus({ preventScroll: true }); } catch (e) { dest?.focus?.(); }
     }
     return true;
   }
   function close() {
+    closeResultModal(false);
     if (root) root.style.display = 'none';
     for (const el of screenInerted) el.inert = false;
     screenInerted = [];
@@ -2874,6 +3074,7 @@
     getState: () => state,
     getView: () => view,
     isPanelOpen: () => panelOpen,
-    isOpen: () => Boolean(root && root.style.display !== 'none')
+    isOpen: () => Boolean(root && root.style.display !== 'none'),
+    isResultModalOpen
   });
 })(typeof window !== 'undefined' ? window : globalThis);

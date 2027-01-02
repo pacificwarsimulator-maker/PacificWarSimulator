@@ -634,3 +634,11 @@
 - [monthly-council-scenes-history-fix-2027-01-02.md](monthly-council-scenes-history-fix-2027-01-02.md) — 月次会議 2月以降 歴史考証指摘の修正（中4・中〜低2・低5、条件追加・文面弱化・回帰テスト）
 
 - [push-monthly-council-scenes-2027-01-02.md](push-monthly-council-scenes-2027-01-02.md)
+
+- [remaining-work-2027-01-02.md](remaining-work-2027-01-02.md) — 残りの作業リスト（判断待ち・未着手・実機未確認・保留中・推し順）
+
+- [pearl-harbor-result-screen-2027-01-02.md](pearl-harbor-result-screen-2027-01-02.md) — 真珠湾攻撃シナリオ 結果判定画面（ソロモン型モーダル）
+- [pearl-harbor-result-screen-history-audit-2027-01-02.md](pearl-harbor-result-screen-history-audit-2027-01-02.md) — 真珠湾攻撃シナリオ 結果判定画面 歴史考証（中〜低1・低7、wiki文面1件修正）
+- [pearl-harbor-result-screen-audit-2027-01-02.md](pearl-harbor-result-screen-audit-2027-01-02.md) — 真珠湾攻撃シナリオ 結果判定画面 コード監査（中3・低7、全件修正）
+
+- [push-pearl-harbor-result-screen-2027-01-02.md](push-pearl-harbor-result-screen-2027-01-02.md)

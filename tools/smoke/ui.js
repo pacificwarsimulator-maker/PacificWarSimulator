@@ -649,6 +649,145 @@ module.exports = async (ctx) => {
       && $('ph-judgment').innerHTML.includes('ph-judgment-art-score')
       && $('ph-judgment').innerHTML.includes("onerror=\"this.style.display='none';\""),
       $('ph-judgment').innerHTML.slice(0, 300));
+    // 結果判定画面（ソロモン型モーダル、2027-01-02）: 終了遷移で自動表示され、
+    // 最終総合評価・内訳・戦果損耗・作戦の記録が出て、閉じて開き直せる
+    check('UI真珠湾結果画面: 終了で自動表示され判定・内訳・記録が出る',
+      phUi.isResultModalOpen()
+      && $('ph-result-title').textContent.includes('【作戦終了】戦果・勝敗判定')
+      && $('ph-result-body').innerHTML.includes('最終総合評価')
+      && /判定: (大勝利|勝利|引き分け|敗北)（\d+点）/.test($('ph-result-body').innerHTML)
+      && $('ph-result-body').innerHTML.includes('得点内訳')
+      && $('ph-result-body').innerHTML.includes('艦艇戦果')
+      && $('ph-result-body').innerHTML.includes('沈没・転覆・使用不能')
+      && $('ph-result-body').innerHTML.includes('作戦の記録')
+      && $('ph-result-body').innerHTML.includes('四捨五入')
+      && !/損傷\s*\d+\s*\/\s*\d+/.test($('ph-result-body').innerHTML),
+      $('ph-result-body').innerHTML.slice(0, 240));
+    $('ph-result-map').click();
+    const resultClosed = !phUi.isResultModalOpen();
+    $('ph-result-open').click();
+    const resultReopened = phUi.isResultModalOpen();
+    $('ph-result-close').click();
+    check('UI真珠湾結果画面: 閉じて右パネルから開き直せる',
+      resultClosed && resultReopened && !phUi.isResultModalOpen());
+    // 結果画面監査（2027-01-02）: 内訳全項目・右パネル丸め注記・Tab閉じ込め・
+    // 背景ドラッグ・画面外Escape・切断された戻り先・改竄セーブ・450点ちょうど・
+    // 最初から確認キャンセル／確定・横画面フッター常時表示
+    $('ph-result-open').click();
+    check('UI真珠湾結果画面監査: 内訳7項目を0含め全て出し右パネルにも丸め注記がある',
+      ['艦艇戦果', '基地航空隊戦果', '航路閉塞（ネバダ座礁）', '甲標的戦果',
+        '施設戦果', '第3波の代償', '日本軍損失', '実施なし・0点']
+        .every((label) => $('ph-result-body').innerHTML.includes(label))
+      && $('ph-judgment').innerHTML.includes('四捨五入'),
+      $('ph-result-body').innerHTML.slice(0, 300));
+    $('ph-result-title-btn').focus();
+    const resultTabEv = $('ph-result-title-btn').dispatch('keydown', { key: 'Tab' });
+    const resultTabTrap = resultTabEv.defaultPrevented
+      && document.activeElement.id === 'ph-result-close';
+    const resultShiftEv = $('ph-result-close')
+      .dispatch('keydown', { key: 'Tab', shiftKey: true });
+    const resultShiftTrap = resultShiftEv.defaultPrevented
+      && document.activeElement.id === 'ph-result-title-btn';
+    $('ph-result-body').dispatch('pointerdown');
+    $('ph-result-modal').dispatch('pointerup');
+    $('ph-result-modal').dispatch('click');
+    const resultDragKeeps = phUi.isResultModalOpen();
+    $('ph-result-modal').dispatch('pointerdown');
+    $('ph-result-modal').dispatch('pointerup');
+    $('ph-result-modal').dispatch('click');
+    check('UI真珠湾結果画面監査: Tabが循環し背景ドラッグでは閉じず背景クリックで閉じる',
+      resultTabTrap && resultShiftTrap && resultDragKeeps && !phUi.isResultModalOpen(),
+      `${resultTabTrap}/${resultShiftTrap}/${resultDragKeeps}`);
+    $('ph-result-open').click();
+    $('ph-close').focus();
+    $('ph-close').dispatch('keydown', { key: 'Escape' });
+    check('UI真珠湾結果画面監査: フォーカスが画面外でもEscapeで閉じて開き直しボタンへ戻る',
+      !phUi.isResultModalOpen() && document.activeElement.id === 'ph-result-open',
+      document.activeElement.id);
+    $('ph-result-open').click();
+    document.querySelectorAll('[data-ph-section]')
+      .find((b) => b.dataset.phSection === 'judgment').click();
+    const resultDetachedGone = !$('ph-result-open');
+    $('ph-result-close').click();
+    const resultDetachedFocus = document.activeElement.id === 'ph-close';
+    document.querySelectorAll('[data-ph-section]')
+      .find((b) => b.dataset.phSection === 'judgment').click();
+    check('UI真珠湾結果画面監査: 戻り先が再描画で消えたら代替ボタンへフォーカスする',
+      resultDetachedGone && resultDetachedFocus && Boolean($('ph-result-open')),
+      `${resultDetachedGone}/${document.activeElement.id}`);
+    const resultTamper = JSON.parse(JSON.stringify(phUi.getState()));
+    resultTamper.ships[0].name = '<img src=x onerror=alert(1)>';
+    resultTamper.ships[0].status = 'sunk';
+    resultTamper.stats.japaneseLost = '<script>alert(2)</script>';
+    resultTamper.airfields[0].destroyed = '999999';
+    if (resultTamper.log[0]) resultTamper.log[0].message = '<svg onload=alert(3)>';
+    localStorage.setItem('pacificwar_pearl_harbor_save',
+      JSON.stringify({ version: 2, savedAt: Date.now(), state: resultTamper }));
+    phUi.close(); phUi.open();
+    check('UI真珠湾結果画面監査: 改竄した終了済みセーブでもXSS文字列が出ず自動表示する',
+      phUi.isResultModalOpen()
+      && !$('ph-result-body').innerHTML.includes('<img src=x')
+      && !$('ph-result-body').innerHTML.includes('<script>')
+      && !$('ph-result-body').innerHTML.includes('<svg onload')
+      && !$('ph-judgment').innerHTML.includes('<img src=x')
+      && /判定: (大勝利|勝利|引き分け|敗北)（\d+点）/.test($('ph-result-body').innerHTML),
+      $('ph-result-body').innerHTML.slice(0, 240));
+    const resultExact = JSON.parse(JSON.stringify(phUi.getState()));
+    const resultEngine = globalThis.SolomonPearlHarborScenario;
+    for (const ship of resultExact.ships) {
+      ship.status = ship.berth === 'drydock' ? 'drydock' : 'moored';
+      ship.damage = 0; ship.fire = 0; ship.flooding = 0;
+    }
+    for (const field of resultExact.airfields) {
+      field.destroyed = 0; field.damagedAircraft = 0;
+      field.parked = field.initialParked; field.scrambled = 0;
+    }
+    for (const facility of resultExact.facilities) {
+      facility.damage = 0; facility.status = 'intact';
+    }
+    resultExact.stats.japaneseLost = 0;
+    resultExact.stats.japaneseDamaged = 0;
+    resultExact.stats.midgetTorpedoHits = 0;
+    resultExact.stats.midgetEntered = 0;
+    // 沈没艦を足して450点を少し超えたところから、損傷機数（0.5点刻み）で
+    // ちょうど450点へ寄せる（セーブ検証の上限内）
+    for (const ship of resultExact.ships) {
+      if (resultEngine.judge(resultExact).score > 500) break;
+      if (ship.nonTarget) continue;
+      ship.status = ship.berth === 'drydock' ? 'disabled' : 'sunk';
+      ship.damage = 140;
+    }
+    let resultGuard = 0;
+    while (resultEngine.judge(resultExact).score !== 450 && resultGuard++ < 400) {
+      resultExact.stats.japaneseDamaged++;
+    }
+    localStorage.setItem('pacificwar_pearl_harbor_save',
+      JSON.stringify({ version: 2, savedAt: Date.now(), state: resultExact }));
+    phUi.close(); phUi.open();
+    check('UI真珠湾結果画面監査: ちょうど450点は「0点上回りました」にならない',
+      phUi.isResultModalOpen()
+      && $('ph-result-body').innerHTML.includes('判定: 大勝利（450点）')
+      && $('ph-result-body').innerHTML.includes('ちょうど大勝利の目安450点に達しました')
+      && !$('ph-result-body').innerHTML.includes('0点上回りました'),
+      $('ph-result-body').innerHTML.slice(0, 300));
+    globalThis.confirmDialog = async () => false;
+    $('ph-result-restart').click(); await tick(); await tick();
+    const resultCancelKeeps = phUi.isResultModalOpen() && phUi.getState().finished
+      && document.activeElement.id === 'ph-result-restart';
+    globalThis.confirmDialog = async () => true;
+    $('ph-result-restart').click(); await tick(); await tick();
+    check('UI真珠湾結果画面監査: 最初からキャンセルで画面が残り確定で新規開始へ移る',
+      resultCancelKeeps && !phUi.isResultModalOpen() && !phUi.getState().finished
+      && phUi.getState().phase === 'midget'
+      && document.activeElement.id === 'ph-advance',
+      `${resultCancelKeeps}/${document.activeElement.id}`);
+    globalThis.confirmDialog = async (msg) => { pearlConfirmMsgs.push(msg); return true; };
+    const resultCss = fs.readFileSync(path.join(root, 'ui/common.css'), 'utf8');
+    check('UI真珠湾結果画面監査: 横画面でもヘッダーとフッターが常時見えるレイアウト',
+      resultCss.includes('.ph-result-card { width: 100%; max-width: 680px; max-height: 100%; display: flex; flex-direction: column;')
+      && resultCss.includes('#ph-result-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto;')
+      && resultCss.includes('.ph-result-footer { flex: 0 0 auto;')
+      && resultCss.includes('@media (max-height: 500px)'));
     // 手動ズームした場合はフェーズ移行で初期表示へ勝手に戻さない（B案）
     phUi.open({ fresh: true });
     $('ph-zoom-in').click();
