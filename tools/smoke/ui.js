@@ -277,6 +277,11 @@ module.exports = async (ctx) => {
     if (opts.consent !== false) {
       localStorage.setItem('pacificwar_start_consent_version', '2027-01-02-1');
     }
+    if (opts.guide !== false) {
+      // 既存テストは遊び方誘導ウィンドウを既読として開始経路を検証する
+      localStorage.setItem('pacificwar_scenario_guide_hidden_short_1941_12_07_pearl_harbor', '2027-01-02-1');
+      localStorage.setItem('pacificwar_scenario_guide_hidden_short_1942_08_24', '2027-01-02-1');
+    }
     if (opts.preset) {
       for (const [k, v] of Object.entries(opts.preset)) localStorage.setItem(k, v);
     }
@@ -4479,6 +4484,59 @@ module.exports = async (ctx) => {
       && !$('btn-start-new-game').disabled
       && !$('start-screen').inert);
 
+    // 遊び方誘導: 真珠湾開始時に表示され、やめるで戻り、次回非表示を付けて開始すると保存される
+    await bootStrategic(null, { unlocked: false, guide: false });
+    $('btn-start-new-game').click();
+    await tick(); await tick();
+    const guideModal = $('scenario-guide-modal');
+    const pearlGuideShown = guideModal && !guideModal.classList.contains('hidden')
+      && $('scenario-guide-title').textContent.includes('真珠湾攻撃の遊び方')
+      && guideModal.textContent.includes('まず甲標的')
+      && guideModal.textContent.includes('勝ち方')
+      && guideModal.textContent.includes('次回からこの案内を表示しない')
+      && $('start-screen').inert
+      && !globalThis.SolomonPearlHarborUI?.isOpen();
+    $('btn-scenario-guide-cancel').click();
+    await tick();
+    const pearlGuideCancelled = guideModal.classList.contains('hidden')
+      && !$('start-screen').inert
+      && !globalThis.SolomonPearlHarborUI?.isOpen()
+      && !localStorage.getItem('pacificwar_scenario_guide_hidden_short_1941_12_07_pearl_harbor');
+    $('btn-start-new-game').click();
+    await tick(); await tick();
+    $('scenario-guide-hide-checkbox').checked = true;
+    $('btn-scenario-guide-start').click();
+    await tick(); await tick(); await tick();
+    check('公開前: 真珠湾開始時に遊び方誘導が出て、やめるで戻り、次回非表示付き開始で保存される',
+      pearlGuideShown && pearlGuideCancelled
+      && guideModal.classList.contains('hidden')
+      && globalThis.SolomonPearlHarborUI?.isOpen()
+      && localStorage.getItem('pacificwar_scenario_guide_hidden_short_1941_12_07_pearl_harbor') === '2027-01-02-1',
+      `${pearlGuideShown}/${pearlGuideCancelled}`);
+    globalThis.SolomonPearlHarborUI?.close?.();
+    // 遊び方誘導: ソロモンは別の文面で出て、真珠湾の非表示保存に引きずられない
+    await bootStrategic(null, { unlocked: false, guide: false,
+      preset: { pacificwar_scenario_guide_hidden_short_1941_12_07_pearl_harbor: '2027-01-02-1' } });
+    card('short_1942_08_24').click();
+    $('btn-start-new-game').click();
+    await tick(); await tick();
+    const solomonGuideShown = !$('scenario-guide-modal').classList.contains('hidden')
+      && $('scenario-guide-title').textContent.includes('第二次ソロモン海戦の遊び方')
+      && $('scenario-guide-modal').textContent.includes('まず索敵')
+      && $('scenario-guide-modal').textContent.includes('ヘンダーソン飛行場');
+    $('btn-scenario-guide-cancel').click();
+    await tick();
+    check('公開前: ソロモン開始時にも専用の遊び方誘導が出る',
+      solomonGuideShown && $('scenario-guide-modal').classList.contains('hidden'));
+    // 遊び方誘導: 非表示保存済みでは出ずにそのまま始まる
+    await bootStrategic(null, { unlocked: false });
+    $('btn-start-new-game').click();
+    await tick(); await tick(); await tick();
+    check('公開前: 遊び方誘導を非表示保存済みでは出ずに開始する',
+      $('scenario-guide-modal').classList.contains('hidden')
+      && globalThis.SolomonPearlHarborUI?.isOpen());
+    globalThis.SolomonPearlHarborUI?.close?.();
+
     // 未解錠: ショート2枚・初期選択真珠湾・担当/難易度非表示・副題
     await bootStrategic(null, { unlocked: false });
     check('公開前: 未解錠では真珠湾・ソロモンの2枚だけが出て真珠湾が初期選択',
@@ -4518,7 +4576,7 @@ module.exports = async (ctx) => {
       .find((sc) => sc.id === 'short_1941_12_07_pearl_harbor');
     pearlDef.kind = 'long';
     $('btn-start-new-game').click();
-    await tick(); await tick();
+    await tick(); await tick(); await tick();
     const longBlocked = Boolean(dialog())
       && dialog().textContent.includes('開発中のため、現在は開始できません')
       && !globalThis.SolomonPearlHarborUI.isOpen()

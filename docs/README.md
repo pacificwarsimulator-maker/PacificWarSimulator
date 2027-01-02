@@ -669,3 +669,7 @@
 - [start-consent-window-2027-01-02.md](start-consent-window-2027-01-02.md) — 最初の画面の注意ウィンドウと同意チェック
 
 - [push-start-consent-window-2027-01-02.md](push-start-consent-window-2027-01-02.md)
+
+- [scenario-start-guide-window-2027-01-02.md](scenario-start-guide-window-2027-01-02.md) — シナリオ開始時の遊び方誘導ウィンドウ（真珠湾・ソロモン）
+
+- [push-scenario-start-guide-window-2027-01-02.md](push-scenario-start-guide-window-2027-01-02.md)

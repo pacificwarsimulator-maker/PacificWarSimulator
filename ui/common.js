@@ -247,6 +247,49 @@
   function saveStartConsent() {
     return safeStorageSet(START_CONSENT_STORAGE_KEY, START_CONSENT_VERSION);
   }
+  // ---- シナリオ開始時の遊び方誘導ウィンドウ（2027-01-02） ----
+  // ショート2本の開始時に要点とwiki該当章への誘導を出す。初期状態では
+  // 開始のたびに表示し、「次回から表示しない」を選んで開始した場合だけ
+  // シナリオごとに保存して次回以降出さない。文面を変えたら版数を上げる。
+  const SCENARIO_GUIDE_VERSION = '2027-01-02-1';
+  const SCENARIO_GUIDES = {
+    short_1941_12_07_pearl_harbor: {
+      title: '真珠湾攻撃の遊び方',
+      wikiEntryId: 'pearlHarbor',
+      lead: '1941年12月7日早朝。あなたは攻撃隊の指揮官です。夜明け前の海で甲標的が湾へ忍び込み、やがて空から第1波が迫ります。史実の朝を、あなたの采配でもう一度たどる短い作戦です。',
+      points: [
+        ['まず甲標的', '06:00から5分刻みで進みます。甲標的5隻の姿勢（慎重・通常・強行）と目標艦を選んで、湾の奥へ進ませましょう。見つかりすぎると米軍の警戒が早まります。'],
+        ['次に航空攻撃', '07:45からは航空攻撃です。中隊ごとに目標と攻撃時刻を決めます。同じ目標へ集中しすぎると混雑で効果が下がるので、目標か時刻を分散させるのがコツです。'],
+        ['勝ち方', '艦艇と飛行場への打撃で得点を稼ぎ、自軍の損失を抑えます。大勝利450点・勝利400点・引き分け330点が目安です。第3波を出すかどうかも、大きな決断になります。'],
+        ['困ったら', '画面上部の「遊び方」からいつでも詳しい解説を開けます。進行は自動保存されるので、途中で閉じても続きから再開できます。']
+      ]
+    },
+    short_1942_08_24: {
+      title: '第二次ソロモン海戦の遊び方',
+      wikiEntryId: 'solomonHowTo',
+      lead: '1942年8月24日06:00。ガダルカナル島のヘンダーソン飛行場を巡り、日米の機動部隊がにらみ合う72時間です。1ターン＝1時間、艦隊と航空隊を直接指揮する作戦です。',
+      points: [
+        ['まず索敵', '敵の居場所が分からないまま攻撃隊を出しても空振りします。索敵で敵空母を見つけたら、攻撃隊の発進時刻を合わせて一気に叩きましょう。'],
+        ['進め方', '艦隊へ移動先を指示し、航空隊へ索敵・攻撃・直掩（味方の上空を守る任務）を命じて、「1時間進める」を押します。報告を読んで次の手を考える、この繰り返しです。'],
+        ['勝ち方', 'ヘンダーソン飛行場の奪回が最大の得点ですが、増援の揚陸と敵飛行場への打撃でも点を積めます。艦と航空機を失いすぎると、勝っても割に合いません。'],
+        ['困ったら', '詳しい進め方と判定の内訳は、遊び方解説（wiki）の「ソロモンショートの遊び方」と「勝敗判定」にまとめてあります。']
+      ]
+    }
+  };
+  function scenarioGuideStorageKey(scenarioId) {
+    return `pacificwar_scenario_guide_hidden_${scenarioId}`;
+  }
+  function getScenarioGuide(scenarioId) {
+    return SCENARIO_GUIDES[scenarioId] || null;
+  }
+  function isScenarioGuideHidden(scenarioId) {
+    return Boolean(getScenarioGuide(scenarioId))
+      && storageGet(scenarioGuideStorageKey(scenarioId)) === SCENARIO_GUIDE_VERSION;
+  }
+  function saveScenarioGuideHidden(scenarioId) {
+    if (!getScenarioGuide(scenarioId)) return { ok: false, reason: '対象外のシナリオです。' };
+    return safeStorageSet(scenarioGuideStorageKey(scenarioId), SCENARIO_GUIDE_VERSION);
+  }
   // keys を渡すとそのキー分だけを見る（戦術途中保存など無関係な書き込みで
   // ロード画面の描画を待たせないため。2026-12-20）
   function hasPendingStorageWrites(keys) {
@@ -913,6 +956,11 @@
     START_CONSENT_STORAGE_KEY,
     hasStartConsent,
     saveStartConsent,
+    SCENARIO_GUIDE_VERSION,
+    SCENARIO_GUIDES,
+    getScenarioGuide,
+    isScenarioGuideHidden,
+    saveScenarioGuideHidden,
     syncManagedModals,
     hasPendingStorageWrites,
     whenStorageWritesSettled,

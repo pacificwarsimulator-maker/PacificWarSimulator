@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>PacificWarSimulator - 戦略司令部＆スタートメニュー</title>
-<link rel="stylesheet" href="./ui/common.css?v=20270102-mye51zit">
+<link rel="stylesheet" href="./ui/common.css?v=20270102-mye5zstk">
 </head>
 <body>
 
@@ -63,6 +63,19 @@
     </div>
     <label class="start-consent-check"><input type="checkbox" id="start-consent-checkbox"> <span>上記の内容を確認し、同意します</span></label>
     <button type="button" class="start-exec-btn" id="btn-start-consent-agree" disabled>同意して進む ▶</button>
+  </div>
+</div>
+
+<div id="scenario-guide-modal" class="scenario-guide-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scenario-guide-title" aria-describedby="scenario-guide-body">
+  <div class="scenario-guide-card">
+    <div class="scenario-guide-title" id="scenario-guide-title">遊び方</div>
+    <div class="scenario-guide-body" id="scenario-guide-body"></div>
+    <label class="scenario-guide-check"><input type="checkbox" id="scenario-guide-hide-checkbox"> <span>次回からこの案内を表示しない</span></label>
+    <div class="scenario-guide-actions">
+      <button type="button" class="resume-exec-btn" id="btn-scenario-guide-read">遊び方を読む</button>
+      <button type="button" class="resume-exec-btn" id="btn-scenario-guide-cancel">やめる</button>
+      <button type="button" class="start-exec-btn" id="btn-scenario-guide-start">作戦を始める ▶</button>
+    </div>
   </div>
 </div>
 
@@ -191,50 +204,50 @@
   }, true);
 })();
 </script>
-<script src="./game/weather.js?v=20270102-mye51zit"></script>
-<script src="./game/rng.js?v=20270102-mye51zit"></script>
-  <script src="./game/constants.js?v=20270102-mye51zit"></script>
-<script src="./data/ships.js?v=20270102-mye51zit"></script>
-<script src="./data/ships-jp.js?v=20270102-mye51zit"></script>
-<script src="./data/ships-allies.js?v=20270102-mye51zit"></script>
-<script src="./data/aircraft.js?v=20270102-mye51zit"></script>
-<script src="./data/ground.js?v=20270102-mye51zit"></script>
-<script src="./data/tech-tree.js?v=20270102-mye51zit"></script>
-<script src="./game/ally-requests.js?v=20270102-mye51zit"></script>
-<script src="./game/historical-systems.js?v=20270102-mye51zit"></script>
-<script src="./game/historical-events.js?v=20270102-mye51zit"></script>
-<script src="./game/air-damage-repair.js?v=20270102-mye51zit"></script>
-<script src="./game/save-migrations.js?v=20270102-mye51zit"></script>
-<script src="./game/logistics.js?v=20270102-mye51zit"></script>
-<script src="./game/intelligence-war.js?v=20270102-mye51zit"></script>
-<script src="./game/recon-combat.js?v=20270102-mye51zit"></script>
-<script src="./game/tactical-ai.js?v=20270102-mye51zit"></script>
-<script src="./game/tactical-transition.js?v=20270102-mye51zit"></script>
-<script src="./game/air-standing-orders.js?v=20270102-mye51zit"></script>
-<script src="./game/strategic-economy.js?v=20270102-mye51zit"></script>
-  <script src="./game/strategic-save.js?v=20270102-mye51zit"></script>
-<script src="./game/strategic-stockpile.js?v=20270102-mye51zit"></script>
-<script src="./game/strategic-trade.js?v=20270102-mye51zit"></script>
-<script src="./game/strategic-transport.js?v=20270102-mye51zit"></script>
-  <script src="./game/strategic-offmap.js?v=20270102-mye51zit"></script>
-  <script src="./game/strategic-ai-personality.js?v=20270102-mye51zit"></script>
-  <script src="./game/strategic-ai-import.js?v=20270102-mye51zit"></script>
-  <script src="./game/strategic-ai-riverine.js?v=20270102-mye51zit"></script>
-  <script src="./game/strategic-ai.js?v=20270102-mye51zit"></script>
-<script src="./data/sea-route-nm.js?v=20270102-mye51zit"></script>
-<script src="./data/sea-route-waypoints.js?v=20270102-mye51zit"></script>
-<script src="./data/strategic-world.js?v=20270102-mye51zit"></script>
-<script src="./map/coastline-data.js?v=20270102-mye51zit"></script>
-<script src="./map/sea-route.js?v=20270102-mye51zit"></script>
-<script src="./map/map-helpers.js?v=20270102-mye51zit"></script>
-<script src="./map/geo-data.js?v=20270102-mye51zit"></script>
-<script src="./map/strategic-map.js?v=20270102-mye51zit"></script>
-<script src="./ui/common.js?v=20270102-mye51zit"></script>
-<script src="./ui/weapon-art-manifest.js?v=20270102-mye51zit"></script>
-<script src="./ui/air-panel.js?v=20270102-mye51zit"></script>
-<script src="./ui/tactical-battle.js?v=20270102-mye51zit"></script>
-  <script src="./ui/strategic-staff-todo.js?v=20270102-mye51zit"></script>
-  <script src="./ui/strategic-modals.js?v=20270102-mye51zit"></script>
-<script src="./ui/strategic-app.js?v=20270102-mye51zit"></script>
+<script src="./game/weather.js?v=20270102-mye5zstk"></script>
+<script src="./game/rng.js?v=20270102-mye5zstk"></script>
+  <script src="./game/constants.js?v=20270102-mye5zstk"></script>
+<script src="./data/ships.js?v=20270102-mye5zstk"></script>
+<script src="./data/ships-jp.js?v=20270102-mye5zstk"></script>
+<script src="./data/ships-allies.js?v=20270102-mye5zstk"></script>
+<script src="./data/aircraft.js?v=20270102-mye5zstk"></script>
+<script src="./data/ground.js?v=20270102-mye5zstk"></script>
+<script src="./data/tech-tree.js?v=20270102-mye5zstk"></script>
+<script src="./game/ally-requests.js?v=20270102-mye5zstk"></script>
+<script src="./game/historical-systems.js?v=20270102-mye5zstk"></script>
+<script src="./game/historical-events.js?v=20270102-mye5zstk"></script>
+<script src="./game/air-damage-repair.js?v=20270102-mye5zstk"></script>
+<script src="./game/save-migrations.js?v=20270102-mye5zstk"></script>
+<script src="./game/logistics.js?v=20270102-mye5zstk"></script>
+<script src="./game/intelligence-war.js?v=20270102-mye5zstk"></script>
+<script src="./game/recon-combat.js?v=20270102-mye5zstk"></script>
+<script src="./game/tactical-ai.js?v=20270102-mye5zstk"></script>
+<script src="./game/tactical-transition.js?v=20270102-mye5zstk"></script>
+<script src="./game/air-standing-orders.js?v=20270102-mye5zstk"></script>
+<script src="./game/strategic-economy.js?v=20270102-mye5zstk"></script>
+  <script src="./game/strategic-save.js?v=20270102-mye5zstk"></script>
+<script src="./game/strategic-stockpile.js?v=20270102-mye5zstk"></script>
+<script src="./game/strategic-trade.js?v=20270102-mye5zstk"></script>
+<script src="./game/strategic-transport.js?v=20270102-mye5zstk"></script>
+  <script src="./game/strategic-offmap.js?v=20270102-mye5zstk"></script>
+  <script src="./game/strategic-ai-personality.js?v=20270102-mye5zstk"></script>
+  <script src="./game/strategic-ai-import.js?v=20270102-mye5zstk"></script>
+  <script src="./game/strategic-ai-riverine.js?v=20270102-mye5zstk"></script>
+  <script src="./game/strategic-ai.js?v=20270102-mye5zstk"></script>
+<script src="./data/sea-route-nm.js?v=20270102-mye5zstk"></script>
+<script src="./data/sea-route-waypoints.js?v=20270102-mye5zstk"></script>
+<script src="./data/strategic-world.js?v=20270102-mye5zstk"></script>
+<script src="./map/coastline-data.js?v=20270102-mye5zstk"></script>
+<script src="./map/sea-route.js?v=20270102-mye5zstk"></script>
+<script src="./map/map-helpers.js?v=20270102-mye5zstk"></script>
+<script src="./map/geo-data.js?v=20270102-mye5zstk"></script>
+<script src="./map/strategic-map.js?v=20270102-mye5zstk"></script>
+<script src="./ui/common.js?v=20270102-mye5zstk"></script>
+<script src="./ui/weapon-art-manifest.js?v=20270102-mye5zstk"></script>
+<script src="./ui/air-panel.js?v=20270102-mye5zstk"></script>
+<script src="./ui/tactical-battle.js?v=20270102-mye5zstk"></script>
+  <script src="./ui/strategic-staff-todo.js?v=20270102-mye5zstk"></script>
+  <script src="./ui/strategic-modals.js?v=20270102-mye5zstk"></script>
+<script src="./ui/strategic-app.js?v=20270102-mye5zstk"></script>
 </body>
 </html>

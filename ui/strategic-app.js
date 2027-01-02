@@ -476,7 +476,80 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     if ($('tab-menu-encyclopedia')) $('tab-menu-encyclopedia').onclick = () => cui.openEncyclopediaLazy(undefined, undefined, strategicState?.eraYear);
     if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => cui.openEncyclopediaLazy(undefined, undefined, strategicState?.eraYear);
 
+    // シナリオ開始時の遊び方誘導ウィンドウ（2027-01-02）: ショート2本の
+    // 開始前に要点とwiki該当章への誘導を出す。「次回から表示しない」を
+    // 付けて開始した場合だけシナリオごとに保存する。
+    let pendingGuideScenarioId = null;
+    function closeScenarioGuide() {
+      pendingGuideScenarioId = null;
+      $('scenario-guide-modal')?.classList.add('hidden');
+      if (startScreen) startScreen.inert = !startConsentGiven;
+    }
+    function openScenarioGuide(scenarioId) {
+      const guide = cui.getScenarioGuide?.(scenarioId);
+      const modal = $('scenario-guide-modal');
+      if (!guide || !modal) return false;
+      pendingGuideScenarioId = scenarioId;
+      $('scenario-guide-title').textContent = guide.title;
+      const esc = cui.escapeHtml || ((v) => String(v));
+      $('scenario-guide-body').innerHTML = `<p>${esc(guide.lead)}</p><ul>`
+        + guide.points.map(([head, text]) => `<li><strong>${esc(head)}：</strong>${esc(text)}</li>`).join('')
+        + '</ul><p>詳しい遊び方は「遊び方を読む」から解説を開けます。読んだ後はこの画面に戻って作戦を始められます。</p>';
+      const hideCheckbox = $('scenario-guide-hide-checkbox');
+      if (hideCheckbox) hideCheckbox.checked = false;
+      modal.classList.remove('hidden');
+      if (startScreen) startScreen.inert = true;
+      $('btn-scenario-guide-start')?.focus?.();
+      return true;
+    }
+    if ($('btn-scenario-guide-cancel')) $('btn-scenario-guide-cancel').onclick = () => {
+      closeScenarioGuide();
+      $('btn-start-new-game')?.focus?.();
+    };
+    if ($('btn-scenario-guide-read')) $('btn-scenario-guide-read').onclick = () => {
+      const guide = cui.getScenarioGuide?.(pendingGuideScenarioId);
+      if (guide) cui.openWikiLazy('intro', guide.wikiEntryId);
+    };
+    if ($('btn-scenario-guide-start')) $('btn-scenario-guide-start').onclick = async () => {
+      const scenarioId = pendingGuideScenarioId;
+      if (!scenarioId || chosenScenarioId !== scenarioId) { closeScenarioGuide(); return; }
+      if ($('scenario-guide-hide-checkbox')?.checked) cui.saveScenarioGuideHidden?.(scenarioId);
+      closeScenarioGuide();
+      await startChosenScenario();
+    };
+    $('scenario-guide-modal')?.addEventListener?.('keydown', (e) => {
+      if (!pendingGuideScenarioId) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeScenarioGuide(); $('btn-start-new-game')?.focus?.(); }
+      if (e.key === 'Tab' && !document.querySelector('#wiki-modal.open')) {
+        const focusables = ['scenario-guide-hide-checkbox', 'btn-scenario-guide-read', 'btn-scenario-guide-cancel', 'btn-scenario-guide-start']
+          .map((id) => $(id)).filter((el) => el && !el.disabled);
+        const idx = focusables.indexOf(document.activeElement);
+        e.preventDefault();
+        const next = focusables[(idx + (e.shiftKey ? -1 : 1) + focusables.length) % focusables.length];
+        next?.focus?.();
+      }
+    });
+    $('scenario-guide-modal')?.addEventListener?.('click', (e) => {
+      if (e.target === $('scenario-guide-modal')) { closeScenarioGuide(); $('btn-start-new-game')?.focus?.(); }
+    });
+
     $('btn-start-new-game').onclick = async () => {
+      if (!startConsentGiven) return;
+      if (pendingGuideScenarioId) return;
+      if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return;
+      await devUnlockReady;
+      const guideScenario = (world.STRATEGIC_SCENARIOS || [])
+        .find((sc) => sc.id === chosenScenarioId);
+      if (guideScenario && !guideScenario.disabled && guideScenario.kind === 'short'
+        && cui.getScenarioGuide?.(chosenScenarioId)
+        && !cui.isScenarioGuideHidden?.(chosenScenarioId)) {
+        openScenarioGuide(chosenScenarioId);
+        return;
+      }
+      await startChosenScenario();
+    };
+
+    async function startChosenScenario() {
       if (!startConsentGiven) return;
       if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない
       await devUnlockReady; // 解錠判定が終わる前にロングへ入らない
