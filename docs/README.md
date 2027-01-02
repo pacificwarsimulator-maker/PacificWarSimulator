@@ -621,3 +621,10 @@
 - [historical-events-council-prototype-2027-01-02.md](historical-events-council-prototype-2027-01-02.md) — 歴史イベント体系＋月次会議の試作（代表7件・分岐・記録、既存判断事項とは別体系）
 - [historical-events-council-audit-2027-01-02.md](historical-events-council-audit-2027-01-02.md) — 歴史イベント体系＋月次会議のバグチェック・歴史考証
 - [push-historical-events-council-2027-01-02.md](push-historical-events-council-2027-01-02.md)
+
+- [monthly-council-1935-01-bonus-validation-2027-01-02.md](monthly-council-1935-01-bonus-validation-2027-01-02.md) — 月次会議1935年1月 目標ボーナス数値検証
+- [monthly-council-goals-1935-01-2027-01-02.md](monthly-council-goals-1935-01-2027-01-02.md) — 月次会議 目標・ボーナス方式と1935年1月五相会議（確定仕様の実装・実測・検証）
+- [monthly-council-goals-audit-2027-01-02.md](monthly-council-goals-audit-2027-01-02.md) — 月次会議1935年1月確定仕様 バグチェック・歴史考証
+- [monthly-council-fiscal-10pct-2027-01-02.md](monthly-council-fiscal-10pct-2027-01-02.md) — 月次会議1935年1月 財政目標5%→10%変更（実測・検証）
+
+- [push-monthly-council-goals-2027-01-02.md](push-monthly-council-goals-2027-01-02.md)

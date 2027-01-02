@@ -1,22 +1,62 @@
-// 歴史イベント体系＋月次会議（2027-01-02試作）
+// 歴史イベント体系＋月次会議（2027-01-02試作、月次会議は同日に
+// 目標・ボーナス方式へ置換）
 // 拠点の個性・既存の判断事項（仏印進駐・三国同盟など二択）・年代
 // タイムライン（自動発火の史実）・条件連動・諜報戦とは別体系。
 // ここでは「国家の意思決定で歴史が分岐する節目」だけを扱い、
 // 選択は分岐フラグとして残って後続イベントの発火と効果を変える。
+// 月次会議は選択で目標を設定し、達成でボーナス、未達成でも
+// マイナスはない。選択自体ではステータスは変わらない。
 // 敏感な史実は効果化せず、原爆には一切触れない（封印のまま）。
-// 効果は関係値・游撃圧・会議の重点など小さなものに留める。
+// 効果は関係値・游撃圧・会議目標のボーナスなど小さなものに留める。
 (function (global) {
   const clamp = (v, min, max) => Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
   const rngRandom = () => (global.SolomonRng?.randomOrFallback ? global.SolomonRng.randomOrFallback() : Math.random());
 
-  // 月次会議の重点（その月だけ効く小さな効果）
+  // 月次会議の汎用選択肢（1935年1月以外）。重点そのものに即時効果は
+  // なく、選ぶとその月の目標が設定され、達成時にボーナスが付く。
   const COUNCIL_FOCUSES = {
-    armament: { label: '軍備', desc: '生産と整備に力を入れます。本土の備蓄へ弾薬30を回します。' },
-    operations: { label: '作戦', desc: '前線と補給に力を入れます。本土の備蓄へ糧食30を回します。' },
-    diplomacy: { label: '外交', desc: '関係の改善に力を入れます。交戦していない主要国との関係が少し良くなります。' },
-    economy: { label: '経済', desc: '備蓄と貿易に力を入れます。本土の備蓄へ鉄鋼20を回します。' }
+    armament: { label: '軍備', desc: '艦艇の起工を目標にします。' },
+    operations: { label: '作戦', desc: '他国拠点の情報レベル上昇を目標にします。' },
+    diplomacy: { label: '外交', desc: '主要国との関係改善を目標にします。' },
+    economy: { label: '経済', desc: '備蓄合計の増加を目標にします。' }
   };
   const COUNCIL_FOCUS_KEYS = Object.keys(COUNCIL_FOCUSES);
+  // 1935年1月だけの選択肢キー（汎用と重なる armament を含む）
+  const JAN_1935_KEYS = ['manchuria', 'north_china', 'armament', 'fiscal'];
+  const ALL_COUNCIL_KEYS = [...new Set([...COUNCIL_FOCUS_KEYS, ...JAN_1935_KEYS])];
+  const GOAL_KINDS = ['dalian_industry', 'north_china_intel', 'intel_any',
+    'ship_keel', 'stock_growth', 'relation_gain'];
+  // 華北拠点（情報レベルの対象）。山海関〜大同・太原・山東まで。
+  const NORTH_CHINA_BASE_IDS = ['shanhaiguan', 'zhangjiakou', 'baotou', 'beiping',
+    'tangshan', 'tianjin', 'taiyuan', 'qingdao', 'jinan', 'shijiazhuang', 'datong'];
+
+  // 1935年1月 五相会議（本人確定仕様。財政目標は2027-01-02に
+  // 本人指示で備蓄+5%から+10%へ変更。文章・他の数値は変更禁止）
+  const JAN_1935_COUNCIL = {
+    title: '1935年1月 五相会議',
+    lines: [
+      '首相「本年の国策について、各省の意見を聞く」',
+      '外務大臣「満洲国は建国3年を迎えましたが、承認国はなお少数です。華北では工作の余地がありますが、南京政府の反発は強く、列強の目もあります」',
+      '陸軍大臣「ソ連は極東に兵力を増強しつつあります。満洲の防衛を固め、華北を緩衝地帯とすべきです。機械化と航空戦力の充実も急務です」',
+      '海軍大臣「軍縮条約は廃棄を通告しました。1936年末の失効後は無条約時代に入ります。米国はヴィンソン計画で建艦を進めており、自主的軍備の整備には相応の予算が必要です」',
+      '大蔵大臣「積極財政のもと軍事費は増え続けています。このままでは国債の消化に限界が来ます。軍備と財政の両立を図らねばなりません」',
+      '首相「意見は分かれた。今年、何を最優先とするか」'
+    ],
+    choices: [
+      { key: 'manchuria', label: '満洲の育成を急ぐ',
+        goalText: '目標: 1935年中に大連または旅順で工業施設を1つ建設する',
+        bonusText: '達成ボーナス: 鉄鋼+500・セメント+500（受け取り先: 大連）' },
+      { key: 'north_china', label: '華北工作を進める',
+        goalText: '目標: 1935年中に華北拠点3か所の情報レベルを上げる',
+        bonusText: '達成ボーナス: 対象3か所の情報レベルがさらに1段階上がる（上限の場合は最新の確認として更新）' },
+      { key: 'armament', label: '軍備の充実を図る',
+        goalText: '目標: 1935年中に艦艇3隻を起工する（完成でなく起工でよい）',
+        bonusText: '達成ボーナス: 戦訓ポイント+10（受け取り先: 日本）' },
+      { key: 'fiscal', label: '財政の健全化を図る',
+        goalText: '目標: 1935年1月中に備蓄合計を年初より10%増やす',
+        bonusText: '達成ボーナス: 工作機械+200（受け取り先: 本土の最大拠点）' }
+    ]
+  };
 
   // 代表イベント（試作）。choices の stance は AI選択の重みに使う
   // （aggressive=強硬・拡大、balanced=中間、cautious=慎重・限定）。
@@ -26,7 +66,7 @@
     {
       id: 'north_china_policy_1935', year: 1935, month: 6, windowMonths: 12,
       title: '華北工作の方針',
-      body: '満州事変の後、華北の扱いをめぐって現地と東京の思惑が交錯しています。華北分離工作を強く進めるか、緩やかに進めるか、それとも現状維持に留めるか。今月の会議の重点も、この判断の材料になります。',
+      body: '満州事変の後、華北の扱いをめぐって現地と東京の思惑が交錯しています。華北分離工作を強く進めるか、緩やかに進めるか、それとも現状維持に留めるか。',
       choices: [
         { id: 'push', label: '華北分離工作を強く進める', stance: 'aggressive', flag: 'northChinaPush',
           text: '華北分離工作を強く進める方針を決めました。中国との関係は悪化し、占領地の治安負担も増えます。',
@@ -45,13 +85,13 @@
       body: '二月末の事件を経て、国策の重点をどこに置くかが問われています。陸軍の統制と軍備を優先するか、海軍・経済との均衡を図るか、財政規律を重んじるか。',
       choices: [
         { id: 'army_first', label: '陸軍の統制と軍備を優先する', stance: 'aggressive', flag: 'policyArmyFirst',
-          text: '陸軍の統制と軍備を優先する国策を決めました。軍備の会議重点が効きやすくなりますが、財政と外交への目配りは薄くなります。',
+          text: '陸軍の統制と軍備を優先する国策を決めました。月次会議で軍備目標を選んだ月のボーナスが大きくなりますが、財政と外交への目配りは薄くなります。',
           effects: { relation: { US: -2, UK: -2 }, councilBias: 'armament' } },
         { id: 'balanced', label: '海軍・経済との均衡を図る', stance: 'balanced', flag: 'policyBalanced',
-          text: '海軍・経済との均衡を図る国策を決めました。突出した効果はありませんが、どの重点も選びやすくなります。',
+          text: '海軍・経済との均衡を図る国策を決めました。突出した効果はありませんが、どの会議目標も選びやすくなります。',
           effects: { relation: { US: 1, UK: 1 } } },
         { id: 'fiscal', label: '財政規律を重んじる', stance: 'cautious', flag: 'policyFiscal',
-          text: '財政規律を重んじる国策を決めました。経済の会議重点が効きやすくなり、列国との関係も落ち着きます。',
+          text: '財政規律を重んじる国策を決めました。月次会議で経済目標を選んだ月のボーナスが大きくなり、列国との関係も落ち着きます。',
           effects: { relation: { US: 3, UK: 3 }, councilBias: 'economy' } }
       ]
     },
@@ -162,7 +202,7 @@
       && !Array.isArray(state.historyEvents)) ? state.historyEvents : {};
     const he = {
       pending: [], pendingSince: {}, done: {}, flags: {}, record: [],
-      council: { lastMonth: null, focus: null, history: [] },
+      council: { lastMonth: null, focus: null, history: [], goals: [], goalHistory: [] },
       councilPending: null, aiFocus: {}, councilBias: null,
       migrated: raw.migrated === true
     };
@@ -202,13 +242,152 @@
         }));
     }
     const rc = (raw.council && typeof raw.council === 'object') ? raw.council : {};
-    he.council.lastMonth = validMonthKey(rc.lastMonth) ? rc.lastMonth : null;
-    he.council.focus = COUNCIL_FOCUS_KEYS.includes(rc.focus) ? rc.focus : null;
+    // 現在年月より未来の月キーは改竄として落とす（未来の会議が開いたり、
+    // 会議が長期間開かなくなったりするのを防ぐ。2027-01-02監査）。
+    const eraIdx = (state.eraYear || 1935) * 12 + (state.eraMonth || 1);
+    const monthIdxOf = (v) => { const [y, m] = String(v).split('-').map(Number); return y * 12 + m; };
+    const validPastMonth = (v) => validMonthKey(v) && monthIdxOf(v) <= eraIdx;
+    he.council.lastMonth = validPastMonth(rc.lastMonth) ? rc.lastMonth : null;
+    he.council.focus = ALL_COUNCIL_KEYS.includes(rc.focus) ? rc.focus : null;
     he.council.history = (Array.isArray(rc.history) ? rc.history : [])
-      .filter((r) => r && validMonthKey(r.month) && COUNCIL_FOCUS_KEYS.includes(r.focus))
+      .filter((r) => r && validPastMonth(r.month)
+        && (r.focus === null || ALL_COUNCIL_KEYS.includes(r.focus)))
       .slice(-RECORD_CAP)
       .map((r) => ({ month: r.month, focus: r.focus }));
-    he.councilPending = validMonthKey(raw.councilPending) ? raw.councilPending : null;
+    // 会議目標の正規化: 既知の種類・月・数値範囲だけを残す。ボーナスは
+    // 保存値でなく種類とキーから決まるため、改竄で量は増やせない。
+    const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, max) : '');
+    const cleanIdList = (v, cap) => [...new Set((Array.isArray(v) ? v : [])
+      .filter((x) => typeof x === 'string' && x.length <= 80))].slice(0, cap);
+    const cleanGoal = (g, finished) => {
+      if (!g || typeof g !== 'object' || !GOAL_KINDS.includes(g.kind)
+        || !ALL_COUNCIL_KEYS.includes(g.key) || !validPastMonth(g.month)
+        || !validMonthKey(g.deadlineMonth)) return null;
+      // 目標は月・キー・担当陣営から決まる正規の組み合わせだけを残す。
+      // 種類・期限・目標値・ボーナス量の改竄や、達成済み目標を進行中へ
+      // 戻しての二重付与を防ぐ（2027-01-02監査）。
+      const side = state.playerSide || 'JP';
+      if (g.side && g.side !== side) return null;
+      const jan1935 = g.month === '1935-1' && side === 'JP';
+      const spec = (() => {
+        if (g.key === 'manchuria') return jan1935
+          ? { kind: 'dalian_industry', deadlineMonth: '1935-12', targets: [1], bonuses: [0] } : null;
+        if (g.key === 'north_china') return jan1935
+          ? { kind: 'north_china_intel', deadlineMonth: '1935-12', targets: [3], bonuses: [0] } : null;
+        if (g.key === 'fiscal') return jan1935
+          ? { kind: 'stock_growth', deadlineMonth: '1935-1', targets: null, bonuses: [200], growth: 1.10 } : null;
+        if (jan1935 && g.key !== 'armament') return null;
+        if (g.key === 'armament') return jan1935
+          ? { kind: 'ship_keel', deadlineMonth: '1935-12', targets: [3], bonuses: [10] }
+          : { kind: 'ship_keel', deadlineMonth: g.month, targets: [1, 2], bonuses: [60, 90, 120, 180] };
+        if (g.key === 'operations') return { kind: 'intel_any', deadlineMonth: g.month, targets: [1, 2], bonuses: [60, 90, 120, 180] };
+        if (g.key === 'diplomacy') return { kind: 'relation_gain', deadlineMonth: g.month, targets: [2], bonuses: [20, 30] };
+        if (g.key === 'economy') return { kind: 'stock_growth', deadlineMonth: g.month, targets: null, bonuses: [60, 90], growth: 1.05 };
+        return null;
+      })();
+      if (!spec || g.kind !== spec.kind || g.deadlineMonth !== spec.deadlineMonth) return null;
+      const baselineValue = clamp(Number(g.baselineValue) || 0, 0, 1e12);
+      let target;
+      if (spec.kind === 'stock_growth') {
+        if (!(baselineValue > 0)) return null;
+        target = baselineValue * spec.growth;
+        // 財政目標の旧仕様（+5%）で保存された進行中目標は+10%へ移行する
+        const legacyTarget = g.key === 'fiscal' ? baselineValue * 1.05 : null;
+        const savedTarget = Number(g.target) || 0;
+        const matches = (t) => Math.abs(savedTarget - t) <= Math.max(1, t * 0.001);
+        if (!matches(target) && !(legacyTarget && matches(legacyTarget))) return null;
+      } else {
+        target = Number(g.target);
+        if (!spec.targets.includes(target)) return null;
+      }
+      const bonusAmount = Math.floor(Number(g.bonusAmount)) || 0;
+      if (!spec.bonuses.includes(bonusAmount)) return null;
+      // 平時/戦時で目標とボーナスは対になる（起工1隻に戦時分は付かない）
+      if ((spec.kind === 'ship_keel' || spec.kind === 'intel_any') && !jan1935
+        && ((target === 1 && bonusAmount > 90) || (target === 2 && bonusAmount < 120))) return null;
+      const baselineLevels = {};
+      if (g.baselineLevels && typeof g.baselineLevels === 'object') {
+        Object.entries(g.baselineLevels).slice(0, 450).forEach(([id, lv]) => {
+          if (typeof id === 'string' && id.length <= 80 && id !== '__proto__'
+            && (spec.kind !== 'north_china_intel' || NORTH_CHINA_BASE_IDS.includes(id))) {
+            baselineLevels[id] = clamp(Math.floor(Number(lv)) || 0, 0, 2);
+          }
+        });
+      }
+      const baselineRelations = {};
+      if (g.baselineRelations && typeof g.baselineRelations === 'object') {
+        Object.entries(g.baselineRelations).slice(0, 20).forEach(([partner, v]) => {
+          if (DIPLOMACY_PARTNERS.includes(partner) && partner !== side) {
+            baselineRelations[partner] = clamp(Number(v) || 0, -100, 100);
+          }
+        });
+      }
+      // 進行中目標の進捗・数えた件数は目標未満のはず（達した時点で
+      // 達成へ遷移するため）。改竄で即時達成にしないよう切り詰める。
+      let progress = clamp(Number(g.progress) || 0, 0, 1e12);
+      if (!finished && progress >= target) progress = Math.max(0, target - (spec.kind === 'stock_growth' ? 1 : 1));
+      let countedIds = cleanIdList(g.countedIds, 450);
+      if (spec.kind === 'north_china_intel') {
+        countedIds = countedIds.filter((id) => NORTH_CHINA_BASE_IDS.includes(id));
+      }
+      if (!finished && (spec.kind === 'north_china_intel' || spec.kind === 'intel_any')) {
+        // 現在の情報レベルが基準を超えていない拠点は数えたことにしない
+        countedIds = countedIds.filter((id) => {
+          const b = (state.bases || []).find((x) => x.id === id);
+          return b && intelLevelOf(b, side) > (baselineLevels[id] || 0);
+        }).slice(0, Math.max(0, target - 1));
+        progress = countedIds.length;
+      }
+      let countedJobIds = cleanIdList(g.countedJobIds, 300);
+      if (!finished && spec.kind === 'ship_keel') {
+        countedJobIds = countedJobIds.slice(0, Math.max(0, target - 1));
+        progress = countedJobIds.length;
+      }
+      if (spec.kind === 'dalian_industry' && baselineValue > 200) return null;
+      // 表示文は保存値でなく正規の内容から組み直す（表示と実付与の一致）
+      const janChoice = jan1935 ? JAN_1935_COUNCIL.choices.find((c) => c.key === g.key) : null;
+      const [gy, gm] = g.month.split('-').map(Number);
+      const homeName = homeBase(state, side)?.short || '本土';
+      const genericText = {
+        armament: [`目標: ${gy}年${gm}月中に艦艇${target}隻を起工する（完成でなく起工でよい）`,
+          `達成ボーナス: 弾薬+${bonusAmount}（受け取り先: ${homeName}）`],
+        operations: [`目標: ${gy}年${gm}月中に他国拠点${target}か所の情報レベルを上げる`,
+          `達成ボーナス: 糧食+${bonusAmount}（受け取り先: ${homeName}）`],
+        diplomacy: [`目標: ${gy}年${gm}月中に交戦していない主要国との関係を2以上改善する`,
+          `達成ボーナス: 工作機械+${bonusAmount}（受け取り先: ${homeName}）`],
+        economy: [`目標: ${gy}年${gm}月中に備蓄合計を現在より5%増やす`,
+          `達成ボーナス: 鉄鋼+${bonusAmount}（受け取り先: ${homeName}）`]
+      }[g.key] || ['', ''];
+      return {
+        id: `${g.month}:${g.key}`,
+        month: g.month, deadlineMonth: spec.deadlineMonth, key: g.key, kind: spec.kind,
+        side,
+        label: janChoice?.label || COUNCIL_FOCUSES[g.key]?.label || g.key,
+        goalText: janChoice?.goalText || genericText[0],
+        bonusText: janChoice?.bonusText || genericText[1],
+        target, progress, baselineValue,
+        baselineLevels, baselineRelations,
+        baselineJobIds: cleanIdList(g.baselineJobIds, 300),
+        countedIds, countedJobIds,
+        excludedIds: cleanIdList(g.excludedIds, 450),
+        bonusAmount,
+        status: finished
+          ? (g.status === 'achieved' ? 'achieved' : 'missed') : 'active',
+        resultText: cleanText(g.resultText, 300),
+        resultMonth: validPastMonth(g.resultMonth) ? g.resultMonth : null
+      };
+    };
+    const dedupeGoals = (list) => {
+      const seenIds = new Set();
+      return list.filter((g) => g && !seenIds.has(g.id) && seenIds.add(g.id));
+    };
+    he.council.goalHistory = dedupeGoals((Array.isArray(rc.goalHistory) ? rc.goalHistory : [])
+      .map((g) => cleanGoal(g, true))).slice(-RECORD_CAP);
+    const finishedIds = new Set(he.council.goalHistory.map((g) => g.id));
+    he.council.goals = dedupeGoals((Array.isArray(rc.goals) ? rc.goals : [])
+      .map((g) => cleanGoal(g, false)))
+      .filter((g) => !finishedIds.has(g.id)).slice(-4);
+    he.councilPending = validPastMonth(raw.councilPending) ? raw.councilPending : null;
     he.councilBias = COUNCIL_FOCUS_KEYS.includes(raw.councilBias) ? raw.councilBias : null;
     if (raw.aiFocus && typeof raw.aiFocus === 'object') {
       Object.entries(raw.aiFocus).forEach(([side, focus]) => {
@@ -270,8 +449,11 @@
     const pers = global.SolomonStrategicAI?.aiPersonality?.(state, 'JP') || {};
     const aggression = Number.isFinite(pers.aggression) ? pers.aggression : 0.2;
     const caution = Number.isFinite(pers.caution) ? pers.caution : 0.2;
-    const focus = ensureHistoryEvents(state).aiFocus.JP
-      || ((state.playerSide || 'JP') === 'JP' ? ensureHistoryEvents(state).council.focus : null);
+    const heAi = ensureHistoryEvents(state);
+    const focus = heAi.aiFocus.JP
+      || ((state.playerSide || 'JP') === 'JP'
+        && heAi.council.lastMonth === monthKey(state.eraYear || 1935, state.eraMonth || 1)
+        ? heAi.council.focus : null);
     const weights = def.choices.map((c) => {
       let w = 1;
       if (c.stance === 'aggressive') w += Math.max(0, aggression) * 1.6;
@@ -313,45 +495,304 @@
     return resolveEvent(state, id, choiceId, logs, false);
   }
 
-  // 会議の重点の小さな効果。本土（自国所有で最大の拠点）の備蓄へ少し回す。
-  function applyCouncilFocus(state, side, focus) {
-    if (!COUNCIL_FOCUS_KEYS.includes(focus)) return;
-    if (focus === 'diplomacy') {
-      const partners = side === 'JP' ? ['US', 'UK'] : ['JP', 'US', 'UK'].filter((x) => x !== side);
-      partners.forEach((partner) => {
-        if (!global.SolomonHistorical?.isWarPair?.(side, partner, state)) {
-          const hist = global.SolomonHistorical;
-          const pr = hist?.pair?.(state, side, partner);
-          if (pr && typeof pr === 'object') pr.relation = clamp((Number.isFinite(pr.relation) ? pr.relation : 0) + 1, -100, 100);
+  // ---- 月次会議の目標・ボーナス ----
+  // 選択自体ではステータスを変えず、目標だけを設定する。進捗は
+  // 選択時点の基準値との差で測り、達成時に一度だけボーナスを付ける。
+  // 未達成でもマイナスはない。AI陣営の会議は概況のみで効果を持たない。
+  const RESOURCE_KEYS_FALLBACK = ['crudeOil', 'heavyOil', 'diesel', 'avgas',
+    'ironOre', 'scrapIron', 'iron', 'bauxite', 'aluminum', 'cement', 'coal',
+    'machineTools', 'ammo', 'food', 'water'];
+  const resourceKeys = () => global.SolomonConstants?.RESOURCE_KEYS || RESOURCE_KEYS_FALLBACK;
+  const baseById = (state, id) => (state.bases || []).find((b) => b.id === id) || null;
+  function homeBase(state, side) {
+    const own = (state.bases || []).filter((b) => b.owner === side);
+    if (!own.length) return null;
+    // 「本土の最大拠点」は本土拠点を優先する（占領した大都市へ
+    // ボーナスが入らないように。2027-01-02監査）。本土が全て
+    // 失陥した場合は残る所有拠点の最大へ振り替える。
+    const isHomeland = global.SolomonStrategicWorld?.isHomelandBase;
+    const homeland = own.filter((b) => (isHomeland
+      ? isHomeland(b, side)
+      : side === 'JP' && b.zoneId === 'zone_home_islands'));
+    const pool = homeland.length ? homeland : own;
+    return pool.reduce((a, b) => ((b.population || 0) > (a.population || 0) ? b : a), pool[0]);
+  }
+  function stockTotal(state, side) {
+    const keys = resourceKeys();
+    return (state.bases || []).filter((b) => b.owner === side)
+      .reduce((sum, b) => sum + keys.reduce(
+        (a, k) => a + (Number.isFinite(b[k]) ? Math.max(0, b[k]) : 0), 0), 0);
+  }
+  const industryTotal = (base) => Object.values(base?.industry || {})
+    .reduce((a, v) => a + (Number.isFinite(v) ? Math.max(0, v) : 0), 0);
+  const intelLevelOf = (base, side) => clamp(
+    Math.floor(Number(base?.intel?.[side]?.detailLevel)) || 0, 0, 2);
+  // 起工済み艦艇ジョブ（商船・徴用などの kind 付きは艦艇起工に数えない）
+  const keelJobIds = (state, side) => (state.buildQueue || [])
+    .filter((q) => q && q.owner === side && q.classKey && !q.kind && typeof q.id === 'string')
+    .map((q) => q.id);
+  const relationOf = (state, side, partner) => {
+    const pr = global.SolomonHistorical?.pair?.(state, side, partner);
+    return Number.isFinite(pr?.relation) ? pr.relation : 0;
+  };
+  const isAtWar = (state, side) => (global.SolomonConstants?.ALL_FACTIONS || [])
+    .some((other) => other !== side
+      && global.SolomonHistorical?.isWarPair?.(side, other, state));
+  const DIPLOMACY_PARTNERS = ['JP', 'US', 'UK', 'CN', 'SU', 'DE', 'FR', 'IT', 'NL'];
+
+  // 会議の選択肢（1935年1月・日本担当だけ五相会議の4択、それ以外は汎用4択）
+  function councilChoices(state) {
+    const he = ensureHistoryEvents(state);
+    const side = state.playerSide || 'JP';
+    if (he.councilPending === '1935-1' && side === 'JP') {
+      return { title: JAN_1935_COUNCIL.title, lines: JAN_1935_COUNCIL.lines.slice(),
+        choices: JAN_1935_COUNCIL.choices.map((c) => ({ ...c })) };
+    }
+    const [y, mo] = (he.councilPending || `${state.eraYear || 1935}-${state.eraMonth || 1}`)
+      .split('-').map(Number);
+    const war = isAtWar(state, side);
+    const home = homeBase(state, side);
+    const homeName = home?.short || '本土';
+    const bias = side === 'JP' ? ensureHistoryEvents(state).councilBias : null;
+    const amt = (key, base) => Math.round(base * (bias === key ? 1.5 : 1));
+    const choices = [
+      { key: 'armament', label: '軍備',
+        goalText: `目標: ${y}年${mo}月中に艦艇${war ? 2 : 1}隻を起工する（完成でなく起工でよい）`,
+        bonusText: `達成ボーナス: 弾薬+${amt('armament', war ? 120 : 60)}（受け取り先: ${homeName}）` },
+      { key: 'operations', label: '作戦',
+        goalText: `目標: ${y}年${mo}月中に他国拠点${war ? 2 : 1}か所の情報レベルを上げる`,
+        bonusText: `達成ボーナス: 糧食+${amt('operations', war ? 120 : 60)}（受け取り先: ${homeName}）` },
+      { key: 'diplomacy', label: '外交',
+        goalText: `目標: ${y}年${mo}月中に交戦していない主要国との関係を2以上改善する`,
+        bonusText: `達成ボーナス: 工作機械+${amt('diplomacy', 20)}（受け取り先: ${homeName}）` },
+      { key: 'economy', label: '経済',
+        goalText: `目標: ${y}年${mo}月中に備蓄合計を現在より5%増やす`,
+        bonusText: `達成ボーナス: 鉄鋼+${amt('economy', 60)}（受け取り先: ${homeName}）` }
+    ];
+    return { title: `月次会議（${y}年${mo}月）`, lines: [], choices };
+  }
+
+  function makeCouncilGoal(state, month, key) {
+    const side = state.playerSide || 'JP';
+    const jan1935 = month === '1935-1' && side === 'JP';
+    const war = isAtWar(state, side);
+    const bias = side === 'JP' ? ensureHistoryEvents(state).councilBias : null;
+    const amt = (base) => Math.round(base * (!jan1935 && bias === key ? 1.5 : 1));
+    const choice = councilChoices(state).choices.find((c) => c.key === key);
+    const goal = {
+      id: `${month}:${key}`, month, key, side, kind: null,
+      deadlineMonth: month, label: choice?.label || key,
+      goalText: choice?.goalText || '', bonusText: choice?.bonusText || '',
+      target: 1, progress: 0, baselineValue: 0, baselineLevels: {},
+      baselineRelations: {}, baselineJobIds: [], countedIds: [],
+      countedJobIds: [], excludedIds: [], bonusAmount: 0,
+      status: 'active', resultText: '', resultMonth: null
+    };
+    if (jan1935 && key === 'manchuria') {
+      goal.kind = 'dalian_industry'; goal.deadlineMonth = '1935-12';
+      goal.baselineValue = industryTotal(baseById(state, 'dalian'));
+    } else if (jan1935 && key === 'north_china') {
+      goal.kind = 'north_china_intel'; goal.deadlineMonth = '1935-12'; goal.target = 3;
+      NORTH_CHINA_BASE_IDS.forEach((id) => {
+        const b = baseById(state, id);
+        if (b) goal.baselineLevels[id] = intelLevelOf(b, side);
+      });
+    } else if (key === 'armament') {
+      goal.kind = 'ship_keel';
+      goal.target = jan1935 ? 3 : (war ? 2 : 1);
+      if (jan1935) goal.deadlineMonth = '1935-12';
+      goal.baselineJobIds = keelJobIds(state, side);
+      goal.bonusAmount = jan1935 ? 10 : amt(war ? 120 : 60);
+    } else if (jan1935 && key === 'fiscal') {
+      goal.kind = 'stock_growth';
+      goal.baselineValue = stockTotal(state, side);
+      goal.target = goal.baselineValue * 1.10;
+      goal.progress = goal.baselineValue;
+      goal.bonusAmount = 200;
+    } else if (key === 'operations') {
+      goal.kind = 'intel_any'; goal.target = war ? 2 : 1;
+      goal.bonusAmount = amt(war ? 120 : 60);
+      (state.bases || []).forEach((b) => {
+        if (b.owner === side || b.owner === 'NEUTRAL') return;
+        const lv = intelLevelOf(b, side);
+        if (lv >= 2) goal.excludedIds.push(b.id);
+        else if (lv > 0) goal.baselineLevels[b.id] = lv;
+      });
+    } else if (key === 'diplomacy') {
+      goal.kind = 'relation_gain'; goal.target = 2;
+      goal.bonusAmount = amt(20);
+      DIPLOMACY_PARTNERS.filter((p) => p !== side).forEach((p) => {
+        if (!global.SolomonHistorical?.isWarPair?.(side, p, state)) {
+          goal.baselineRelations[p] = relationOf(state, side, p);
         }
       });
-      return;
+    } else if (key === 'economy') {
+      goal.kind = 'stock_growth';
+      goal.baselineValue = stockTotal(state, side);
+      goal.target = goal.baselineValue * 1.05;
+      goal.progress = goal.baselineValue;
+      goal.bonusAmount = amt(60);
     }
-    const own = (state.bases || []).filter((b) => b.owner === side);
-    if (!own.length) return;
-    const home = own.reduce((a, b) => ((b.population || 0) > (a.population || 0) ? b : a), own[0]);
-    const key = focus === 'armament' ? 'ammo' : focus === 'operations' ? 'food' : 'iron';
-    const bias = side === 'JP' && ensureHistoryEvents(state).councilBias === focus ? 1.5 : 1;
-    const amount = Math.round((focus === 'economy' ? 20 : 30) * bias);
-    const cap = global.SolomonConstants?.STOCK_CAP_FALLBACK;
-    const next = (Number.isFinite(home[key]) ? home[key] : 0) + amount;
-    home[key] = Number.isFinite(cap) ? Math.min(next, Math.max(home[key] || 0, cap)) : next;
+    return goal;
+  }
+
+  function goalProgressText(goal) {
+    if (goal.kind === 'stock_growth') {
+      const pct = goal.baselineValue > 0
+        ? ((goal.progress / goal.baselineValue) - 1) * 100 : 0;
+      const need = goal.baselineValue > 0
+        ? Math.round(((goal.target / goal.baselineValue) - 1) * 100) : 0;
+      return `備蓄合計 ${Math.round(goal.progress).toLocaleString()}（基準比 ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%／目標 +${need}%）`;
+    }
+    if (goal.kind === 'relation_gain') {
+      return `関係改善 ${Math.max(0, goal.progress)}／${goal.target}`;
+    }
+    const unit = goal.kind === 'ship_keel' ? '隻起工'
+      : goal.kind === 'dalian_industry' ? '施設建設' : 'か所';
+    return `${Math.min(goal.progress, goal.target)}／${goal.target}${unit}`;
+  }
+
+  // 達成ボーナス付与。受け取り先を明示した文を返す。
+  function applyGoalBonus(state, goal) {
+    const side = goal.side || 'JP';
+    const addStock = (base, items) => {
+      if (!base) return '受け取り先の拠点がありません';
+      Object.entries(items).forEach(([k, v]) => {
+        base[k] = (Number.isFinite(base[k]) ? base[k] : 0) + v;
+      });
+      return base.short || base.name || base.id;
+    };
+    if (goal.kind === 'dalian_industry') {
+      const dalian = baseById(state, 'dalian');
+      const dest = (dalian && dalian.owner === side) ? dalian : homeBase(state, side);
+      const name = addStock(dest, { iron: 500, cement: 500 });
+      return `鉄鋼+500・セメント+500を${name}で受け取りました`;
+    }
+    if (goal.kind === 'north_china_intel') {
+      const names = [];
+      goal.countedIds.slice(0, 3).forEach((id) => {
+        const b = baseById(state, id);
+        if (!b) return;
+        global.SolomonLogistics?.ensureBaseIntel?.(b);
+        if (!b.intel) b.intel = {};
+        if (!b.intel[side]) b.intel[side] = { detailLevel: intelLevelOf(b, side) };
+        const snap = b.intel[side];
+        snap.detailLevel = Math.min(2, (snap.detailLevel || 0) + 1);
+        snap.lastDetailLevel = snap.detailLevel;
+        snap.everInspected = true;
+        snap.lastTurn = state.currentTurn || 1;
+        if (snap.detailLevel >= 2) snap.detailReconTurn = state.currentTurn || 1;
+        snap.estSource = '華北工作の報告';
+        names.push(`${b.short || b.name}（情報レベル${snap.detailLevel}）`);
+      });
+      return `華北拠点の情報レベルがさらに上がりました: ${names.join('・')}`;
+    }
+    if (goal.kind === 'ship_keel' && goal.month === '1935-1' && side === 'JP') {
+      if (!state.factions) state.factions = {};
+      if (!state.factions[side]) state.factions[side] = {};
+      const f = state.factions[side];
+      f.doctrinePoints = Number(((Number.isFinite(f.doctrinePoints)
+        ? f.doctrinePoints : 0) + 10).toFixed(2));
+      return '戦訓ポイント+10を日本で受け取りました';
+    }
+    const item = goal.kind === 'ship_keel' ? ['ammo', '弾薬']
+      : goal.kind === 'intel_any' ? ['food', '糧食']
+        : goal.kind === 'relation_gain' || goal.key === 'fiscal'
+          ? ['machineTools', '工作機械'] : ['iron', '鉄鋼'];
+    const name = addStock(homeBase(state, side), { [item[0]]: goal.bonusAmount });
+    return `${item[1]}+${goal.bonusAmount}を${name}で受け取りました`;
+  }
+
+  // 進行中目標の進捗を測り、達成・未達成を記録する。
+  // 期限は月単位で、ターン粒度（3日）の都合上、期限翌月の最初の
+  // 判定までは達成を認めるが、その判定で未達なら未達成として
+  // 確定する（期限翌月の間ずっと達成扱いにしない。2027-01-02監査）。
+  function evaluateCouncilGoals(state, year, month, logs = []) {
+    const he = ensureHistoryEvents(state);
+    if (!he.council.goals.length) return;
+    const nowIdx = year * 12 + month;
+    const stillActive = [];
+    he.council.goals.forEach((goal) => {
+      const [dy, dm] = goal.deadlineMonth.split('-').map(Number);
+      const deadlineIdx = dy * 12 + dm;
+      if (nowIdx <= deadlineIdx + 1) {
+        if (goal.kind === 'dalian_industry') {
+          const dalian = baseById(state, 'dalian');
+          // 建設完了後に大連が失陥しても達成とし、ボーナスの受け取り先を
+          // 本土最大拠点へ振り替える（applyGoalBonus側。2027-01-02監査で
+          // 所有者条件があると振り替え経路に到達できないことを確認）。
+          const cur = dalian ? industryTotal(dalian) - goal.baselineValue : 0;
+          goal.progress = Math.max(goal.progress, Math.max(0, cur));
+        } else if (goal.kind === 'north_china_intel' || goal.kind === 'intel_any') {
+          const candidates = goal.kind === 'north_china_intel'
+            ? NORTH_CHINA_BASE_IDS
+            : (state.bases || []).filter((b) => b.owner !== goal.side
+              && b.owner !== 'NEUTRAL').map((b) => b.id);
+          candidates.forEach((id) => {
+            if (goal.countedIds.includes(id) || goal.excludedIds.includes(id)) return;
+            const b = baseById(state, id);
+            if (b && intelLevelOf(b, goal.side) > (goal.baselineLevels[id] || 0)) {
+              goal.countedIds.push(id);
+            }
+          });
+          goal.progress = goal.countedIds.length;
+        } else if (goal.kind === 'ship_keel') {
+          keelJobIds(state, goal.side).forEach((id) => {
+            if (!goal.baselineJobIds.includes(id) && !goal.countedJobIds.includes(id)) {
+              goal.countedJobIds.push(id);
+            }
+          });
+          goal.progress = goal.countedJobIds.length;
+        } else if (goal.kind === 'stock_growth') {
+          goal.progress = stockTotal(state, goal.side);
+        } else if (goal.kind === 'relation_gain') {
+          goal.progress = Math.max(0, ...Object.entries(goal.baselineRelations)
+            .map(([p, base]) => relationOf(state, goal.side, p) - base), 0);
+        }
+      }
+      if (goal.target > 0 && goal.progress >= goal.target && goal.status === 'active') {
+        goal.status = 'achieved';
+        goal.resultMonth = monthKey(year, month);
+        goal.resultText = applyGoalBonus(state, goal);
+        he.council.goalHistory.push(goal);
+        logs.push(`【月次会議】目標「${goal.label}」を達成しました（${goalProgressText(goal)}）。ボーナス: ${goal.resultText}。`);
+      } else if (nowIdx > deadlineIdx) {
+        goal.status = 'missed';
+        goal.resultMonth = monthKey(year, month);
+        goal.resultText = '期限内に届きませんでした（未達成によるマイナスはありません）';
+        he.council.goalHistory.push(goal);
+        logs.push(`【月次会議】目標「${goal.label}」は未達成に終わりました（${goalProgressText(goal)}）。マイナスはありません。`);
+      } else {
+        stillActive.push(goal);
+      }
+    });
+    he.council.goals = stillActive;
+    if (he.council.goalHistory.length > RECORD_CAP) {
+      he.council.goalHistory = he.council.goalHistory.slice(-RECORD_CAP);
+    }
   }
 
   function chooseCouncilFocus(state, focus, logs = []) {
     const he = ensureHistoryEvents(state);
     if (!he.councilPending) return { ok: false, reason: '今月の会議はすでに終わっています。' };
-    if (!COUNCIL_FOCUS_KEYS.includes(focus)) return { ok: false, reason: 'その重点はありません。' };
-    const side = state.playerSide || 'JP';
+    const validKeys = councilChoices(state).choices.map((c) => c.key);
+    if (!validKeys.includes(focus)) return { ok: false, reason: 'その選択肢はありません。' };
     const month = he.councilPending;
+    if (he.council.history.some((h) => h.month === month)
+      || he.council.goals.some((g) => g.month === month)
+      || he.council.goalHistory.some((g) => g.month === month)) {
+      he.councilPending = null;
+      return { ok: false, reason: '今月の会議はすでに終わっています。' };
+    }
+    const goal = makeCouncilGoal(state, month, focus);
     he.councilPending = null;
     he.council.lastMonth = month;
     he.council.focus = focus;
     he.council.history.push({ month, focus });
     if (he.council.history.length > RECORD_CAP) he.council.history = he.council.history.slice(-RECORD_CAP);
-    applyCouncilFocus(state, side, focus);
-    logs.push(`【月次会議】今月の重点は「${COUNCIL_FOCUSES[focus].label}」に決まりました。`);
-    return { ok: true, focus };
+    he.council.goals.push(goal);
+    logs.push(`【月次会議】「${goal.label}」を選び、目標を設定しました。${goal.goalText}。${goal.bonusText}。未達成でもマイナスはありません。`);
+    return { ok: true, focus, goal };
   }
 
   // 次に迫っている歴史イベントの予告（会議との連動表示用）
@@ -366,15 +807,27 @@
 
   function councilBriefing(state) {
     const he = ensureHistoryEvents(state);
-    const next = upcomingEvent(state);
+    const side = state.playerSide || 'JP';
     const lines = [];
+    if (isAtWar(state, side)) {
+      lines.push('交戦中のため、軍備・作戦の目標とボーナスは平時より大きくなっています。');
+    }
+    const next = side === 'JP' ? upcomingEvent(state) : null;
     if (next) {
       const diff = monthsBetween(state.eraYear || 1935, state.eraMonth || 1, next.year, next.month);
       const when = diff <= 0 ? '今月' : diff === 1 ? '来月' : '再来月';
-      lines.push(`${when}ごろ、「${next.title}」の判断が迫っています。今月の重点の選び方が、その判断の材料になります。`);
+      lines.push(`${when}ごろ、「${next.title}」の判断が迫っています。`);
     }
-    const pending = he.pending.map((id) => EVENT_BY_ID[id]).filter(Boolean);
+    const pending = side === 'JP'
+      ? he.pending.map((id) => EVENT_BY_ID[id]).filter(Boolean) : [];
     if (pending.length) lines.push(`判断待ちの歴史イベントが${pending.length}件あります（${pending.map((e) => e.title).join('・')}）。`);
+    if (he.councilPending && councilChoices(state).choices
+      .some((c) => c.key === 'north_china' || c.key === 'operations')) {
+      lines.push('情報レベルは、外交画面の諜報任務や、艦隊・飛行場からの索敵・偵察が届く近さで上がります。');
+    }
+    he.council.goals.forEach((g) => {
+      lines.push(`進行中の目標「${g.label}」: ${goalProgressText(g)}（期限 ${g.deadlineMonth.replace('-', '年')}月）`);
+    });
     if (!lines.length) lines.push('今月は大きな歴史の節目は迫っていません。国の土台を整える月にできます。');
     return lines;
   }
@@ -391,22 +844,27 @@
     const key = monthKey(year, month);
     const playerSide = state.playerSide || 'JP';
 
-    // 月次会議: 月が替わった最初のターンに1回だけ
-    if (he.council.lastMonth !== key && he.councilPending !== key) {
-      // 前月の会議が未決のまま月が替わったら、前回の重点（無ければ経済）で確定する
+    // 進行中の会議目標を判定する（達成ボーナス・未達成記録）
+    evaluateCouncilGoals(state, year, month, logs);
+
+    // 月次会議: 月が替わった最初のターンに1回だけ。過去の月は開き直さない
+    const lastIdx = he.council.lastMonth
+      ? he.council.lastMonth.split('-').map(Number).reduce((a, v, i) => a + v * (i === 0 ? 12 : 1), 0) : 0;
+    if (year * 12 + month > lastIdx
+      && he.council.lastMonth !== key && he.councilPending !== key) {
+      // 前月の会議が未決のまま月が替わったら、その月は目標なしで
+      // 記録する（選んでいないのに目標や効果は生まれない）。
       if (he.councilPending) {
-        const carry = he.council.focus || 'economy';
         const pendingMonth = he.councilPending;
         he.councilPending = null;
         he.council.lastMonth = pendingMonth;
-        he.council.focus = carry;
-        he.council.history.push({ month: pendingMonth, focus: carry });
+        he.council.focus = null;
+        he.council.history.push({ month: pendingMonth, focus: null });
         if (he.council.history.length > RECORD_CAP) he.council.history = he.council.history.slice(-RECORD_CAP);
-        applyCouncilFocus(state, playerSide, carry);
-        logs.push(`【月次会議】先月の会議は結論を持ち越し、重点は「${COUNCIL_FOCUSES[carry].label}」で確定しました。`);
+        logs.push('【月次会議】先月の会議は結論が出ないまま終わり、目標は設定されませんでした。');
       }
       he.councilPending = key;
-      // AI陣営も今月の重点を定める（中身はプレイヤーへ出さない）
+      // AI陣営も今月の重点を定める（概況のみ。中身も効果も出さない）
       const factions = global.SolomonConstants?.ALL_FACTIONS || ['JP', 'US', 'UK', 'CN', 'SU'];
       factions.forEach((side) => {
         if (side === playerSide) return;
@@ -418,9 +876,8 @@
         else if ((pers.caution || 0) > 0.35) focus = 'diplomacy';
         else if ((pers.aggression || 0) > 0.3) focus = 'armament';
         he.aiFocus[side] = focus;
-        applyCouncilFocus(state, side, focus);
       });
-      logs.push('【月次会議】月が替わりました。今月、何に取り組むかを決めてください。各国も今月の重点を定めた模様です。');
+      logs.push('【月次会議】月が替わりました。今月の目標を決めてください。各国も今月の重点を定めた模様です。');
     }
 
     // 歴史イベントの発火
@@ -473,18 +930,28 @@
 
   function councilStatus(state) {
     const he = ensureHistoryEvents(state);
+    const focusLabel = he.council.focus
+      ? (JAN_1935_COUNCIL.choices.find((c) => c.key === he.council.focus)?.label
+        || COUNCIL_FOCUSES[he.council.focus]?.label || he.council.focus)
+      : null;
+    const goalView = (g) => ({ ...g, progressText: goalProgressText(g) });
     return {
       pendingMonth: he.councilPending,
       focus: he.council.focus, focusMonth: he.council.lastMonth,
-      focusLabel: he.council.focus ? COUNCIL_FOCUSES[he.council.focus].label : null,
+      focusLabel,
       history: he.council.history.slice(),
+      goals: he.council.goals.map(goalView),
+      goalHistory: he.council.goalHistory.map(goalView),
+      choices: he.councilPending ? councilChoices(state) : null,
       briefing: councilBriefing(state)
     };
   }
 
   global.SolomonHistoryEvents = {
     EVENTS, EVENT_BY_ID, COUNCIL_FOCUSES, COUNCIL_FOCUS_KEYS,
+    JAN_1935_COUNCIL, NORTH_CHINA_BASE_IDS,
     ensureHistoryEvents, processHistoryEvents, chooseEvent, chooseCouncilFocus,
+    councilChoices, evaluateCouncilGoals, goalProgressText,
     pendingEvents, historyRecord, councilStatus, councilBriefing, upcomingEvent
   };
 })(window);

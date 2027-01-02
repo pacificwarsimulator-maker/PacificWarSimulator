@@ -1225,16 +1225,23 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     });
   }
 
-  // 月次会議モーダル（2027-01-02）: 月に1度、その月の重点を決める。
+  // 月次会議モーダル（2027-01-02目標・ボーナス方式）: 選択で目標を
+  // 設定し、達成でボーナス、未達成でもマイナスなし。1935年1月は
+  // 五相会議の文章と4択を出す。選択自体ではステータスは変わらない。
   function showCouncilModal(ctxObj, onDone) {
     const { strategicState, addStratLog, updateAll } = ctxObj;
     const api = global.SolomonHistoryEvents;
     const status = api?.councilStatus?.(strategicState);
-    if (!status?.pendingMonth) { if (onDone) onDone(); return; }
-    const [y, mo] = status.pendingMonth.split('-');
+    if (!status?.pendingMonth || !status.choices) { if (onDone) onDone(); return; }
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const { title, lines, choices } = status.choices;
+    const linesHtml = lines.length
+      ? `<div style="margin:10px 0;font-size:13px;line-height:1.7;">${lines.map((l) => esc(l)).join('<br>')}</div>`
+      : '<div style="margin:10px 0;font-size:13px;line-height:1.6;">今月の目標を1つ選んでください。達成するとボーナスが付き、未達成でもマイナスはありません。</div>';
     const m = document.createElement('div');
     m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
-    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:480px;width:92%;color:#e0f2fe;max-height:92vh;overflow:auto;"><b>月次会議（${y}年${mo}月）</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">今月、何に取り組みますか。重点はその月だけ小さく効きます。</div><div style="font-size:11.5px;color:#fde68a;line-height:1.6;margin-bottom:10px;">${status.briefing.join('<br>')}</div><div style="display:flex;flex-direction:column;gap:8px;">${api.COUNCIL_FOCUS_KEYS.map((k) => `<button type="button" class="chip" data-council-focus="${k}" style="text-align:left;"><b>${api.COUNCIL_FOCUSES[k].label}</b>：${api.COUNCIL_FOCUSES[k].desc}</button>`).join('')}</div></div>`;
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:520px;width:94%;color:#e0f2fe;max-height:92vh;overflow:auto;"><b>${esc(title)}</b>${linesHtml}<div style="font-size:11.5px;color:#fde68a;line-height:1.6;margin-bottom:10px;">${status.briefing.map((l) => esc(l)).join('<br>')}</div><div style="display:flex;flex-direction:column;gap:8px;">${choices.map((c) => `<button type="button" class="chip" data-council-focus="${esc(c.key)}" style="text-align:left;line-height:1.55;"><b>${esc(c.label)}</b><br>${esc(c.goalText)}<br><span style="color:#fde68a;">${esc(c.bonusText)}</span></button>`).join('')}</div><div style="font-size:10.5px;color:#9bc5e8;margin-top:10px;">選ぶだけでは何も変わりません。目標を達成した時点でボーナスを受け取ります。進捗は外交画面の「歴史の記録と月次会議」で確認できます。</div><div style="margin-top:10px;"><button type="button" class="chip" data-council-defer="1">あとで決める（閉じる）</button><span style="font-size:10.5px;color:#9bc5e8;margin-left:8px;">閉じても外交画面の「歴史の記録と月次会議」から開き直せます。月が替わるとその月は目標なしになります。</span></div></div>`;
     document.body.appendChild(m);
     m.querySelectorAll('[data-council-focus]').forEach((btn) => {
       btn.onclick = () => {
@@ -1246,14 +1253,20 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
         if (onDone) onDone();
       };
     });
+    const deferBtn = m.querySelector('[data-council-defer]');
+    if (deferBtn) deferBtn.onclick = () => {
+      m.remove();
+      if (onDone) onDone('deferred');
+    };
   }
 
   // 会議→歴史イベントの順に、判断待ちをすべて表示する
   function showHistoryEventQueue(ctxObj, onDone) {
     const api = global.SolomonHistoryEvents;
     if (!api) { if (onDone) onDone(); return; }
-    const step = () => {
-      if (api.councilStatus(ctxObj.strategicState).pendingMonth) return showCouncilModal(ctxObj, step);
+    const step = (result) => {
+      if (result !== 'deferred'
+        && api.councilStatus(ctxObj.strategicState).pendingMonth) return showCouncilModal(ctxObj, step);
       const pending = api.pendingEvents(ctxObj.strategicState);
       if (pending.length) return showHistoryEventModal(ctxObj, pending[0].id, step);
       if (onDone) onDone();
@@ -1397,7 +1410,10 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     const histRecord=histEvApi?.historyRecord?.(strategicState)||[];
     const councilSt=histEvApi?.councilStatus?.(strategicState);
     const escHist=(v)=>String(v??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const historyHtml=(histRecord.length||councilSt?.focusLabel)?`<div class="box"><b>歴史の記録と月次会議</b><div style="font-size:10px;color:#9bc5e8;">選んだ道は時系列に残り、後の判断にも響きます。月次会議では毎月、その月の重点を決めます。</div>${councilSt?.focusLabel?`<div style="font-size:11px;margin-top:3px;">${councilSt.pendingMonth?'前回の重点':'今月の重点'}: <b>${escHist(councilSt.focusLabel)}</b></div>`:''}${histRecord.slice(-8).map(r=>`<div style="font-size:11px;margin-top:3px;">${r.year}年${r.month}月 <b>${escHist(r.title)}</b>：${escHist(r.text)}</div>`).join('')}</div>`:'';
+    const councilGoalsHtml=[...(councilSt?.goals||[]).map(g=>`<div style="font-size:11px;margin-top:3px;">進行中の目標「<b>${escHist(g.label)}</b>」: ${escHist(g.goalText)}／進捗 ${escHist(g.progressText)}（期限 ${escHist(g.deadlineMonth.replace('-','年'))}月）<br><span style="color:#fde68a;">${escHist(g.bonusText)}</span></div>`),
+      ...(councilSt?.goalHistory||[]).slice(-4).map(g=>`<div style="font-size:11px;margin-top:3px;">${g.status==='achieved'?'達成':'未達成'}「<b>${escHist(g.label)}</b>」: ${escHist(g.progressText)}。${escHist(g.resultText)}</div>`)].join('');
+    const councilPendingHtml=councilSt?.pendingMonth?`<div style="font-size:11px;margin-top:3px;">今月の月次会議が未決です（${escHist(councilSt.pendingMonth.replace('-','年'))}月）。月が替わるとその月は目標なしになります。 <button type="button" class="chip ok" data-council-reopen="1">会議を開く</button></div>`:'';
+    const historyHtml=(histRecord.length||councilSt?.focusLabel||councilGoalsHtml||councilPendingHtml)?`<div class="box"><b>歴史の記録と月次会議</b><div style="font-size:10px;color:#9bc5e8;">選んだ道は時系列に残り、後の判断にも響きます。月次会議では毎月目標を1つ選び、達成するとボーナスが付き、未達成でもマイナスはありません。</div>${councilPendingHtml}${councilSt?.focusLabel?`<div style="font-size:11px;margin-top:3px;">${councilSt.pendingMonth?'前回の選択':'今月の選択'}: <b>${escHist(councilSt.focusLabel)}</b></div>`:''}${councilGoalsHtml}${histRecord.slice(-8).map(r=>`<div style="font-size:11px;margin-top:3px;">${r.year}年${r.month}月 <b>${escHist(r.title)}</b>：${escHist(r.text)}</div>`).join('')}</div>`:'';
     // 風船爆弾（2027-01-01）: 日本側プレイヤーの任意発動入口。
     // 到達数・被害の真値は出さず、放球可否と費用だけを示す。
     const balloonHtml = playerSide === 'JP' ? (() => {
@@ -1452,6 +1468,10 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       if(!r.ok){factionNotice=r.reason;renderFactionModal(ctxObj); ctxObj.updateAll?.();return;}
       closeModal('faction-modal');
       showDecisionModal(ctxObj,id,()=>renderFactionModal(ctxObj));
+    });
+    bindAll($('faction-modal-body'), 'data-council-reopen', () => {
+      closeModal('faction-modal');
+      showCouncilModal(ctxObj, () => renderFactionModal(ctxObj));
     });
     bindAll($('faction-modal-body'), 'data-balloon-launch', () => {
       const logs = [];
