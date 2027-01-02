@@ -1208,10 +1208,15 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
   function showHistoryEventModal(ctxObj, id, onDone) {
     const { strategicState, addStratLog, updateAll } = ctxObj;
     const def = global.SolomonHistoryEvents?.EVENT_BY_ID?.[id];
-    if (!def) { if (onDone) onDone(); return; }
+    // 他国イベントの選択肢を表示しない（2027-01-02仕上げ監査）
+    if (!def || (def.actor || 'JP') !== (strategicState.playerSide || 'JP')) {
+      if (onDone) onDone(); return;
+    }
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const m = document.createElement('div');
     m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
-    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:16px;max-width:480px;width:92%;color:#e0f2fe;max-height:92vh;overflow:auto;"><b>歴史の分岐：${def.title}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${def.body}</div><div style="display:flex;flex-direction:column;gap:8px;">${def.choices.map((c) => `<button type="button" class="chip" data-history-choice="${c.id}" style="text-align:left;">${c.label}</button>`).join('')}</div><div style="font-size:10.5px;color:#9bc5e8;margin-top:10px;">選んだ道は「歴史の記録」に残り、後の判断にも響きます。</div></div>`;
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:16px;max-width:480px;width:92%;color:#e0f2fe;max-height:92vh;overflow:auto;"><b>歴史の分岐：${esc(def.title)}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${esc(def.body)}</div><div style="display:flex;flex-direction:column;gap:8px;">${def.choices.map((c) => `<button type="button" class="chip" data-history-choice="${esc(c.id)}" style="text-align:left;">${esc(c.label)}</button>`).join('')}</div><div style="font-size:10.5px;color:#9bc5e8;margin-top:10px;">選んだ道は「歴史の記録」に残り、後の判断にも響きます。</div></div>`;
     document.body.appendChild(m);
     m.querySelectorAll('[data-history-choice]').forEach((btn) => {
       btn.onclick = () => {
@@ -1264,8 +1269,10 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
   function showHistoryEventQueue(ctxObj, onDone) {
     const api = global.SolomonHistoryEvents;
     if (!api) { if (onDone) onDone(); return; }
+    let councilDeferred = false;
     const step = (result) => {
-      if (result !== 'deferred'
+      if (result === 'deferred') councilDeferred = true;
+      if (!councilDeferred
         && api.councilStatus(ctxObj.strategicState).pendingMonth) return showCouncilModal(ctxObj, step);
       const pending = api.pendingEvents(ctxObj.strategicState);
       if (pending.length) return showHistoryEventModal(ctxObj, pending[0].id, step);

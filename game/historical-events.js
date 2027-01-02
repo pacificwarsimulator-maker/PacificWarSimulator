@@ -194,7 +194,7 @@
       id: 'm1943_9', condition: 'pacific_war_allied',
       title: '1943年9月 御前会議',
       lines: [
-        '首相「絶対国防圏の構想を固めた。防衛線の維持と国力の配分について各省の意見を聞く」',
+        '首相「絶対国防圏の構想を固めつつある。防衛線の維持と国力の配分について各省の意見を聞く」',
         '陸軍大臣「圏内の要地に兵力を集中し、増援の輸送路を守るべきです」',
         '海軍大臣「航空戦力の再建と艦艇の補充が急務です。敵の進攻方向を見極める必要があります」',
         '企画院総裁「船舶の損耗が生産を圧迫しています。鉄鋼と工作機械の配分を見直すべきです」',
@@ -217,6 +217,36 @@
       ],
       labels: { armament: '本土防衛の軍備を急ぐ', operations: '敵艦隊の動向を掴む',
         diplomacy: '外交の余地を探る', economy: '軍需生産の基盤を守る' }
+    }
+
+    ,
+    '1945-1': {
+      id: 'm1945_1', condition: 'pacific_war_allied',
+      title: '1945年1月 最高戦争指導会議',
+      lines: [
+        '首相「戦況は厳しく、本土防衛と国力の配分について各省の意見を聞く」',
+        '陸軍大臣「本土防衛の配備と、南方に残る兵力の活用が課題です」',
+        '海軍大臣「残存艦隊と航空戦力の再建、輸送路の確保に全力を挙げます」',
+        '軍需大臣「航空機生産への重点配分を続けていますが、原材料と輸送の制約が強まっています」',
+        '外務大臣「関係国との連携を保ちつつ、外交の余地を探ります」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '本土防衛の軍備を急ぐ', operations: '敵艦隊と空襲の動向を掴む',
+        diplomacy: '外交の余地を探る', economy: '軍需生産と輸送を守る' }
+    },
+    '1945-6': {
+      id: 'm1945_6', condition: 'saipan_lost_1945',
+      title: '1945年6月 御前会議',
+      lines: [
+        '首相「本土防衛の準備と残存戦力の活用について、各省の意見を聞く」',
+        '陸軍大臣「本土防衛の配備を進めています。兵力と資材の配分が課題です」',
+        '海軍大臣「残存戦力の活用と、敵艦隊の動向把握に全力を挙げます」',
+        '軍需大臣「空襲と輸送制約のもとで、生産の維持に努めています」',
+        '外務大臣「ドイツ降伏後の情勢のもと、外交の余地を探ります」',
+        '首相「意見は分かれた。今月、何を最優先とするか」'
+      ],
+      labels: { armament: '本土防衛の準備を仕上げる', operations: '敵の進攻方向を掴む',
+        diplomacy: '外交の余地を探る', economy: '生産と備蓄の基盤を守る' }
     }
   };
 
@@ -305,6 +335,10 @@
   Object.values(COUNCIL_GENERIC_SCENES).forEach((s) => { COUNCIL_SCENE_BY_ID[s.id] = s; });
 
 
+  const ACTOR_NAMES = { JP: '日本', US: '米国', UK: '英国', CN: '中国', SU: 'ソ連' };
+  const actorOf = (def) => def?.actor || 'JP';
+  const warPair = (a, b, state) => Boolean(global.SolomonHistorical?.isWarPair?.(a, b, state));
+
   // 代表イベント（試作）。choices の stance は AI選択の重みに使う
   // （aggressive=強硬・拡大、balanced=中間、cautious=慎重・限定）。
   // effects: relation は日本と相手国の関係値の増減、guerrilla は
@@ -383,7 +417,7 @@
       id: 'soviet_policy_1939', year: 1939, month: 6, windowMonths: 12,
       condition: (state) => !global.SolomonHistorical?.isWarPair?.('JP', 'SU', state),
       title: '対ソ方針',
-      body: '満蒙国境で日ソ両軍の衝突が続いています。北方への備えを厚くするか、南方への備えに回すか、静観するか。この選択は、後の南方進出の範囲にも響きます。',
+      body: '満蒙国境の緊張が続く中、北方への備えを厚くするか、南方への備えに回すか、静観するか。この選択は、後の南方進出の範囲にも響きます。',
       choices: [
         { id: 'north', label: '北方への備えを厚くする', stance: 'aggressive', flag: 'sovietNorth',
           text: '北方への備えを厚くする方針を決めました。ソ連との関係は悪化します。',
@@ -417,7 +451,7 @@
       id: 'us_negotiation_1941', year: 1941, month: 4, windowMonths: 12,
       condition: (state) => !global.SolomonHistorical?.isWarPair?.('JP', 'US', state),
       title: '対米交渉の姿勢',
-      body: '米国との交渉が始まっています。三国同盟、中国からの撤兵、仏印進出、通商と石油が争点です。妥協の道を探るか、強硬な姿勢を維持するか、時間稼ぎに徹するか。開戦そのものはここでは決めません。',
+      body: '米国との交渉が始まっています。三国同盟の扱い、中国問題、仏印、通商と石油が争点です。妥協の道を探るか、強硬な姿勢を維持するか、時間稼ぎに徹するか。開戦そのものはここでは決めません。',
       choices: [
         { id: 'compromise', label: '妥協の道を探る', stance: 'cautious', flag: 'usCompromise',
           text: '米国との妥協の道を探る姿勢を決めました。関係は少し落ち着きます。',
@@ -430,6 +464,263 @@
           effects: { relation: { US: -2 } } }
       ]
     }
+,
+    {
+      id: 'pacific_defense_1942', actor: 'JP', year: 1942, month: 6, windowMonths: 12,
+      condition: (state) => warPair('JP', 'US', state),
+      title: '太平洋の防衛方針',
+      body: '開戦以来、占領地は広がりましたが、艦隊と航空戦力の消耗も進んでいます。攻勢を続けるか、防衛線を固めるか、戦力を温存して再建を優先するか。',
+      choices: [
+        { id: 'counter', label: '攻勢を続けて主導権を握る', stance: 'aggressive', flag: 'pacificCounter1942',
+          text: '太平洋で攻勢を続ける方針を決めました。補充と輸送の負担は増えます。',
+          effects: { relation: { US: -3 }, stock: { ammo: 30 }, councilBias: 'operations' } },
+        { id: 'consolidate', label: '防衛線を固める', stance: 'balanced', flag: 'pacificConsolidate1942',
+          text: '占領地の防衛線を固める方針を決めました。輸送と守備の持続が課題になります。',
+          effects: { stock: { food: 40 }, councilBias: 'armament' } },
+        { id: 'conserve', label: '戦力を温存して再建を優先する', stance: 'cautious', flag: 'pacificConserve1942',
+          text: '戦力を温存し、艦艇と航空戦力の再建を優先する方針を決めました。',
+          effects: { relation: { US: 2 }, councilBias: 'economy' } }
+      ]
+    },
+    {
+      id: 'absolute_defense_1943', actor: 'JP', year: 1943, month: 10, windowMonths: 12,
+      condition: (state) => warPair('JP', 'US', state),
+      title: '絶対国防圏の運用',
+      body: '連合軍の反攻に備え、守るべき範囲と国力の配分が問われています。前方で食い止めるか、防衛線を縮めて要地へ集中するか、外交の余地も探るか。',
+      choices: [
+        { id: 'forward', label: '前方で食い止める', stance: 'aggressive', flag: 'defenseForward1943',
+          text: '前方の島嶼で連合軍を食い止める方針を決めました。増援輸送の負担は増えます。',
+          effects: { relation: { US: -3, UK: -2 }, stock: { ammo: 30 }, councilBias: 'operations' } },
+        { id: 'shorten', label: '防衛線を縮めて要地へ集中する', stance: 'balanced', flag: 'defenseShorten1943',
+          text: '防衛線を縮め、要地へ戦力を集中する方針を決めました。',
+          effects: { stock: { food: 40 }, councilBias: 'armament' } },
+        { id: 'diplomacy', label: '外交の余地も探る', stance: 'cautious', flag: 'defenseDiplomacy1943',
+          text: '防衛を固めつつ、外交の余地も探る方針を決めました。',
+          effects: { relation: { US: 3, UK: 2 }, councilBias: 'diplomacy' } }
+      ]
+    },
+    {
+      id: 'homeland_defense_1945', actor: 'JP', year: 1945, month: 4, windowMonths: 8,
+      condition: (state) => warPair('JP', 'US', state),
+      title: '本土防衛と国力配分',
+      body: '本土防衛の備えと、生産・輸送の制約への対処が問われています。本土防衛へ国力を集中するか、残存戦力を温存するか、外交の余地を探るか。',
+      choices: [
+        { id: 'concentrate', label: '本土防衛へ国力を集中する', stance: 'aggressive', flag: 'homelandConcentrate1945',
+          text: '本土防衛へ国力を集中する方針を決めました。生産と輸送への負担は増えます。',
+          effects: { relation: { US: -3 }, stock: { ammo: 30 }, councilBias: 'armament' } },
+        { id: 'preserve', label: '残存戦力を温存する', stance: 'balanced', flag: 'homelandPreserve1945',
+          text: '残存戦力を温存し、要地の守備と生産維持を優先する方針を決めました。',
+          effects: { stock: { food: 40 }, councilBias: 'economy' } },
+        { id: 'opening', label: '外交の余地を探る', stance: 'cautious', flag: 'homelandOpening1945',
+          text: '防衛を続けつつ、外交の余地を探る方針を決めました。',
+          effects: { relation: { US: 4, UK: 3, SU: 2 }, councilBias: 'diplomacy' } }
+      ]
+    },
+    {
+      id: 'us_neutrality_1939', actor: 'US', year: 1939, month: 11, windowMonths: 12,
+      condition: (state) => !warPair('US', 'JP', state),
+      title: '米国の武器輸出方針',
+      body: '欧州で戦争が始まり、米国の中立法制と武器輸出の扱いが問われています。現金払い・自国船輸送を条件に輸出を認めるか、厳格な中立を保つか、対日圧力を強めるか。',
+      choices: [
+        { id: 'cash_carry', label: '現金払い・自国船輸送で輸出を認める', stance: 'balanced', flag: 'usCashCarry1939',
+          text: '現金払い・自国船輸送を条件に武器輸出を認める方針を決めました。',
+          effects: { relation: { UK: 5, FR: 4, CN: 3, JP: -3, DE: -4 } } },
+        { id: 'strict', label: '厳格な中立を保つ', stance: 'cautious', flag: 'usStrictNeutrality1939',
+          text: '厳格な中立を保つ方針を決めました。英仏との関係は冷えます。',
+          effects: { relation: { UK: -4, FR: -3, JP: 2, DE: 2 } } },
+        { id: 'pressure', label: '対日圧力を強める', stance: 'aggressive', flag: 'usPressure1939',
+          text: '中国への支援と対日圧力を強める方針を決めました。日本との関係は悪化します。',
+          effects: { relation: { CN: 5, UK: 3, JP: -7 }, stock: { ammo: 30 } } }
+      ]
+    },
+    {
+      id: 'us_lend_lease_1941', actor: 'US', year: 1941, month: 3, windowMonths: 12,
+      condition: (state) => !warPair('US', 'JP', state),
+      title: '米国の対外援助の範囲',
+      body: '英国などへの物資援助をどこまで広げるかが問われています。広く援助するか、範囲を限るか、太平洋方面の備えを優先するか。',
+      choices: [
+        { id: 'broad', label: '援助を広く行う', stance: 'balanced', flag: 'usLendLeaseBroad1941',
+          text: '対外援助を広く行う方針を決めました。英中との連携は強まります。',
+          effects: { relation: { UK: 6, CN: 4, JP: -3, DE: -4 } } },
+        { id: 'limited', label: '援助の範囲を限る', stance: 'cautious', flag: 'usLendLeaseLimited1941',
+          text: '対外援助の範囲を限る方針を決めました。国内の備蓄は守られます。',
+          effects: { relation: { UK: -3, CN: -2 }, stock: { iron: 40 } } },
+        { id: 'pacific', label: '太平洋方面の備えを優先する', stance: 'aggressive', flag: 'usPacificPriority1941',
+          text: '太平洋方面の備えを優先する方針を決めました。日本は警戒を強めます。',
+          effects: { relation: { JP: -5, CN: 3, UK: 1 }, stock: { ammo: 30 } } }
+      ]
+    },
+    {
+      id: 'us_strategy_1942', actor: 'US', year: 1942, month: 1, windowMonths: 12,
+      condition: (state) => warPair('US', 'JP', state) && warPair('US', 'DE', state),
+      title: '米国の戦争優先順位',
+      body: '太平洋でも戦争が始まり、欧州と太平洋への戦力配分が問われています。欧州を優先するか、太平洋へ厚く回すか、まず戦力の蓄積を優先するか。',
+      choices: [
+        { id: 'europe_first', label: '欧州を優先する', stance: 'balanced', flag: 'usEuropeFirst1942',
+          text: '欧州を優先し、太平洋では防衛と漸進的な反攻を図る方針を決めました。',
+          effects: { relation: { UK: 5, SU: 3, CN: -2 } } },
+        { id: 'pacific_first', label: '太平洋へ厚く回す', stance: 'aggressive', flag: 'usPacificFirst1942',
+          text: '太平洋へ戦力を厚く回す方針を決めました。中国・豪州との連携は強まります。',
+          effects: { relation: { CN: 4, AU: 4, UK: -2, JP: -3 }, stock: { ammo: 30 } } },
+        { id: 'build_up', label: '戦力の蓄積を優先する', stance: 'cautious', flag: 'usBuildUp1942',
+          text: 'まず戦力の蓄積と補給基盤の整備を優先する方針を決めました。',
+          effects: { relation: { UK: -2, CN: -2 }, stock: { iron: 50 } } }
+      ]
+    },
+    {
+      id: 'uk_rearmament_1938', actor: 'UK', year: 1938, month: 9, windowMonths: 12,
+      condition: (state) => !warPair('UK', 'JP', state),
+      title: '英国の再軍備と外交',
+      body: '欧州の危機が深まり、英国は再軍備の速度と外交姿勢を問われています。軍備を急ぐか、均衡を図るか、交渉で時間を稼ぐか。',
+      choices: [
+        { id: 'accelerate', label: '再軍備を急ぐ', stance: 'aggressive', flag: 'ukRearmAccelerate1938',
+          text: '再軍備を急ぐ方針を決めました。財政と生産への負担は増えます。',
+          effects: { relation: { DE: -5, FR: 3 }, stock: { ammo: 30 } } },
+        { id: 'balanced', label: '軍備と財政の均衡を図る', stance: 'balanced', flag: 'ukRearmBalanced1938',
+          text: '軍備と財政の均衡を図りながら再軍備を進める方針を決めました。',
+          effects: { relation: { FR: 2, DE: -2 }, stock: { iron: 30 } } },
+        { id: 'negotiate', label: '交渉で時間を稼ぐ', stance: 'cautious', flag: 'ukNegotiate1938',
+          text: '交渉で時間を稼ぎつつ、軍備の不足を補う方針を決めました。',
+          effects: { relation: { DE: 3, FR: -2, CN: -2 } } }
+      ]
+    },
+    {
+      id: 'uk_war_cabinet_1940', actor: 'UK', year: 1940, month: 5, windowMonths: 12,
+      condition: (state) => warPair('UK', 'DE', state) || warPair('UK', 'IT', state),
+      title: '英国の戦争継続方針',
+      body: '欧州の戦況が悪化し、英国の戦争継続と帝国防衛の配分が問われています。抗戦を続けるか、条件を探るか、帝国防衛へ重心を移すか。',
+      choices: [
+        { id: 'continue', label: '抗戦を続ける', stance: 'aggressive', flag: 'ukContinue1940',
+          text: '抗戦を続ける方針を決めました。米国との連携は強まります。',
+          effects: { relation: { US: 5, DE: -5, IT: -3 }, stock: { ammo: 30 } } },
+        { id: 'imperial', label: '帝国防衛へ重心を移す', stance: 'balanced', flag: 'ukImperialDefense1940',
+          text: '帝国防衛と海上輸送の確保へ重心を移す方針を決めました。',
+          effects: { relation: { AU: 3, US: 2 }, stock: { food: 40 } } },
+        { id: 'terms', label: '条件を探る', stance: 'cautious', flag: 'ukExploreTerms1940',
+          text: '戦争の条件を探る道も残す方針を決めました。米国との関係は冷えます。',
+          effects: { relation: { US: -4, DE: 3, FR: -2 } } }
+      ]
+    },
+    {
+      id: 'uk_burma_priority_1942', actor: 'UK', year: 1942, month: 5, windowMonths: 12,
+      condition: (state) => warPair('UK', 'JP', state),
+      title: 'ビルマ・インド方面の優先順位',
+      body: '日本軍の南方進出を受け、ビルマとインドの防衛、中国への補給路の維持が問われています。反攻を急ぐか、インド防衛を固めるか、戦力を温存するか。',
+      choices: [
+        { id: 'counter', label: 'ビルマ方面の反攻を急ぐ', stance: 'aggressive', flag: 'ukBurmaCounter1942',
+          text: 'ビルマ方面の反攻準備を急ぐ方針を決めました。中国との連携は強まります。',
+          effects: { relation: { CN: 4, US: 2, JP: -3 }, stock: { ammo: 30 } } },
+        { id: 'india', label: 'インド防衛を固める', stance: 'balanced', flag: 'ukIndiaDefense1942',
+          text: 'インド防衛と補給基盤の整備を優先する方針を決めました。',
+          effects: { relation: { CN: 1, AU: 2 }, stock: { food: 40 } } },
+        { id: 'preserve', label: '戦力を温存する', stance: 'cautious', flag: 'ukPreserve1942',
+          text: '戦力を温存し、再建を優先する方針を決めました。',
+          effects: { relation: { CN: -3, US: -2 }, stock: { iron: 40 } } }
+      ]
+    },
+    {
+      id: 'cn_united_front_1936', actor: 'CN', year: 1936, month: 12, windowMonths: 12,
+      condition: (state) => !warPair('CN', 'JP', state),
+      title: '中国の抗日体制',
+      body: '西安事件を経て、中国国内の対立と対日姿勢が問われています。抗日統一戦線を固めるか、国内統制を優先するか、対日交渉の余地を残すか。',
+      choices: [
+        { id: 'united', label: '抗日統一戦線を固める', stance: 'balanced', flag: 'cnUnitedFront1936',
+          text: '抗日統一戦線を固める方針を決めました。国内の結束は強まります。',
+          effects: { relation: { CCP: 6, JP: -4, SU: 3 } } },
+        { id: 'control', label: '国内統制を優先する', stance: 'aggressive', flag: 'cnControl1936',
+          text: '国内統制を優先する方針を決めました。共産党との関係は悪化します。',
+          effects: { relation: { CCP: -6, JP: 1 }, stock: { ammo: 30 } } },
+        { id: 'negotiate', label: '対日交渉の余地を残す', stance: 'cautious', flag: 'cnNegotiate1936',
+          text: '対日交渉の余地を残す方針を決めました。国内の反発は残ります。',
+          effects: { relation: { JP: 4, CCP: -3 } } }
+      ]
+    },
+    {
+      id: 'cn_protracted_1938', actor: 'CN', year: 1938, month: 10, windowMonths: 12,
+      condition: (state) => warPair('CN', 'JP', state),
+      title: '中国の持久戦方針',
+      body: '主要都市をめぐる戦闘が続く中、中国は持久戦の組み立てを問われています。反攻を急ぐか、奥地へ退いて持久するか、戦力を温存するか。',
+      choices: [
+        { id: 'counter', label: '反攻を急ぐ', stance: 'aggressive', flag: 'cnCounter1938',
+          text: '反攻を急ぐ方針を決めました。消耗は増えますが、列国の支援は得やすくなります。',
+          effects: { relation: { US: 3, UK: 2, JP: -3 }, stock: { ammo: 30 } } },
+        { id: 'protracted', label: '奥地で持久する', stance: 'balanced', flag: 'cnProtracted1938',
+          text: '奥地へ退いて持久し、補給路の維持を優先する方針を決めました。',
+          effects: { relation: { US: 2, UK: 2 }, stock: { food: 40 } } },
+        { id: 'preserve', label: '戦力を温存する', stance: 'cautious', flag: 'cnPreserve1938',
+          text: '戦力を温存し、再建を優先する方針を決めました。',
+          effects: { relation: { US: -2, CCP: -2 }, stock: { iron: 30 } } }
+      ]
+    },
+    {
+      id: 'cn_aid_priority_1942', actor: 'CN', year: 1942, month: 6, windowMonths: 12,
+      condition: (state) => warPair('CN', 'JP', state),
+      title: '中国への援助と作戦優先順位',
+      body: 'ビルマ方面の補給路の確保が課題となる中、中国は援助の使い方と作戦の優先順位を問われています。補給路の回復を急ぐか、国内生産を固めるか、戦力を温存するか。',
+      choices: [
+        { id: 'route', label: '補給路の回復を急ぐ', stance: 'aggressive', flag: 'cnAidRoute1942',
+          text: 'ビルマ方面の補給路回復を急ぐ方針を決めました。米英との連携は強まります。',
+          effects: { relation: { US: 4, UK: 3, JP: -3 }, stock: { ammo: 30 } } },
+        { id: 'production', label: '国内生産を固める', stance: 'balanced', flag: 'cnProduction1942',
+          text: '奥地の生産と補給基盤を固める方針を決めました。',
+          effects: { relation: { US: 1 }, stock: { iron: 40 } } },
+        { id: 'conserve', label: '戦力を温存する', stance: 'cautious', flag: 'cnConserve1942',
+          text: '戦力を温存し、再建を優先する方針を決めました。',
+          effects: { relation: { US: -3, UK: -2 }, stock: { food: 40 } } }
+      ]
+    },
+    {
+      id: 'su_far_east_1939', actor: 'SU', year: 1939, month: 8, windowMonths: 12,
+      condition: (state) => !warPair('SU', 'JP', state),
+      title: 'ソ連の極東方針',
+      body: '満蒙国境の緊張と欧州情勢の緊迫を受け、ソ連は極東と西方への配分を問われています。極東を厚くするか、外交で摩擦を抑えるか、西方を優先するか。',
+      choices: [
+        { id: 'reinforce', label: '極東の備えを厚くする', stance: 'aggressive', flag: 'suFarEastReinforce1939',
+          text: '極東の備えを厚くする方針を決めました。日本との関係は悪化します。',
+          effects: { relation: { JP: -6, CN: 3 }, stock: { ammo: 30 } } },
+        { id: 'diplomacy', label: '外交で摩擦を抑える', stance: 'balanced', flag: 'suFarEastDiplomacy1939',
+          text: '極東では外交で摩擦を抑え、備えは維持する方針を決めました。',
+          effects: { relation: { JP: 3, CN: 1 } } },
+        { id: 'west', label: '西方を優先する', stance: 'cautious', flag: 'suWestPriority1939',
+          text: '西方への配分を優先し、極東は現状維持とする方針を決めました。',
+          effects: { relation: { JP: 2, DE: -2 }, stock: { iron: 40 } } }
+      ]
+    },
+    {
+      id: 'su_allied_coordination_1943', actor: 'SU', year: 1943, month: 11, windowMonths: 12,
+      condition: (state) => warPair('SU', 'DE', state),
+      title: 'ソ連と連合国との連携',
+      body: '対独戦が続く中、ソ連は米英との連携と極東への目配りの配分を問われています。連携を強めるか、均衡を図るか、極東の警戒を厚くするか。',
+      choices: [
+        { id: 'coordinate', label: '米英との連携を強める', stance: 'balanced', flag: 'suCoordinate1943',
+          text: '米英との連携を強める方針を決めました。援助と調整は進みます。',
+          effects: { relation: { US: 5, UK: 4, DE: -3 } } },
+        { id: 'demand', label: '欧州での攻勢を強く求める', stance: 'aggressive', flag: 'suDemand1943',
+          text: '欧州での攻勢を強く求める方針を決めました。米英との摩擦も残ります。',
+          effects: { relation: { US: -2, UK: -3, DE: -4 }, stock: { ammo: 30 } } },
+        { id: 'far_east', label: '極東の警戒を厚くする', stance: 'cautious', flag: 'suFarEastWatch1943',
+          text: '極東の警戒を厚くしつつ、対独戦を続ける方針を決めました。',
+          effects: { relation: { JP: -3, US: 1 }, stock: { food: 30 } } }
+      ]
+    },
+    {
+      id: 'su_far_east_1945', actor: 'SU', year: 1945, month: 4, windowMonths: 8,
+      condition: (state) => !warPair('SU', 'JP', state),
+      title: 'ソ連の極東情勢への備え',
+      body: '日ソ中立条約の不延長が通告され、欧州戦の終結も見え始める中、ソ連は極東への配分を問われています。極東への備えを進めるか、情勢を見極めるか、条約期限までの静謐維持を優先するか。',
+      choices: [
+        { id: 'prepare', label: '極東への備えを進める', stance: 'aggressive', flag: 'suFarEastPrepare1945',
+          text: '極東への備えを進める方針を決めました。日本との関係は悪化します。',
+          effects: { relation: { JP: -6, US: 3, CN: 2 }, stock: { ammo: 30 } } },
+        { id: 'watch', label: '情勢を見極める', stance: 'balanced', flag: 'suFarEastWatch1945',
+          text: '極東情勢を見極めつつ、備えは段階的に進める方針を決めました。',
+          effects: { relation: { US: 2, JP: -2 } } },
+        { id: 'neutrality', label: '条約期限までの静謐維持を優先する', stance: 'cautious', flag: 'suNeutrality1945',
+          text: '条約期限までの静謐維持を優先する方針を決めました。米英との関係は冷えます。',
+          effects: { relation: { JP: 4, US: -3, UK: -2 } } }
+      ]
+    }
+
   ];
   const EVENT_BY_ID = Object.create(null);
   EVENTS.forEach((e) => { EVENT_BY_ID[e.id] = e; });
@@ -460,7 +751,13 @@
     };
     const seen = new Set();
     (Array.isArray(raw.pending) ? raw.pending : []).forEach((id) => {
-      if (EVENT_BY_ID[id] && !seen.has(id)) { seen.add(id); he.pending.push(id); }
+      const def = EVENT_BY_ID[id];
+      // 未来・期限切れの自国イベントをpending注入で即選択させない
+      // （2027-01-02仕上げ監査）。条件は発火後に変わりうるため年代のみ見る。
+      const since = def ? monthsBetween(def.year, def.month,
+        state.eraYear || 1935, state.eraMonth || 1) : -1;
+      if (def && actorOf(def) === (state.playerSide || 'JP') && !seen.has(id)
+        && since >= 0 && since <= (def.windowMonths || 12)) { seen.add(id); he.pending.push(id); }
     });
     he.pending.forEach((id) => {
       const t = Math.floor(Number(raw.pendingSince?.[id]));
@@ -479,14 +776,25 @@
       Object.entries(raw.flags).forEach(([k, v]) => { if (known.has(k) && v === true) he.flags[k] = true; });
     }
     if (Array.isArray(raw.record)) {
+      // 記録は既知イベントの題名だけを残し、他国分は概況文へ置換する
+      // （自由文注入で他国の選択肢文を表示させない。2027-01-02仕上げ監査）
+      const byTitle = new Map(EVENTS.map((e) => [e.title, e]));
       he.record = raw.record.filter((r) => r && typeof r === 'object'
-        && typeof r.title === 'string' && typeof r.text === 'string')
+        && typeof r.title === 'string' && typeof r.text === 'string'
+        && byTitle.has(r.title))
         .slice(-RECORD_CAP)
-        .map((r) => ({
-          year: clamp(Math.floor(Number(r.year)) || 1935, 1935, 1960),
-          month: clamp(Math.floor(Number(r.month)) || 1, 1, 12),
-          title: r.title.replace(/[<>]/g, '').slice(0, 80), text: r.text.replace(/[<>]/g, '').slice(0, 300)
-        }));
+        .map((r) => {
+          const def = byTitle.get(r.title);
+          const overviewOnly = actorOf(def) !== (state.playerSide || 'JP');
+          return {
+            year: clamp(Math.floor(Number(r.year)) || 1935, 1935, 1960),
+            month: clamp(Math.floor(Number(r.month)) || 1, 1, 12),
+            title: r.title,
+            text: overviewOnly
+              ? `${ACTOR_NAMES[actorOf(def)] || actorOf(def)}がこの節目の方針を固めた模様です（概況のみ）。`
+              : r.text.replace(/[<>]/g, '').slice(0, 300)
+          };
+        });
     }
     const rc = (raw.council && typeof raw.council === 'object') ? raw.council : {};
     // 現在年月より未来の月キーは改竄として落とす（未来の会議が開いたり、
@@ -533,10 +841,10 @@
         if (jan1935 && g.key !== 'armament') return null;
         if (g.key === 'armament') return jan1935
           ? { kind: 'ship_keel', deadlineMonth: '1935-12', targets: [3], bonuses: [10] }
-          : { kind: 'ship_keel', deadlineMonth: g.month, targets: [1, 2], bonuses: [60, 90, 120, 180] };
-        if (g.key === 'operations') return { kind: 'intel_any', deadlineMonth: g.month, targets: [1, 2], bonuses: [60, 90, 120, 180] };
-        if (g.key === 'diplomacy') return { kind: 'relation_gain', deadlineMonth: g.month, targets: [2], bonuses: [20, 30] };
-        if (g.key === 'economy') return { kind: 'stock_growth', deadlineMonth: g.month, targets: null, bonuses: [60, 90], growth: 1.05 };
+          : { kind: 'ship_keel', deadlineMonth: g.month, targets: [1, 2], bonuses: [600, 900, 1200, 1800], legacyBonuses: { 60: 600, 90: 900, 120: 1200, 180: 1800 } };
+        if (g.key === 'operations') return { kind: 'intel_any', deadlineMonth: g.month, targets: [1, 2], bonuses: [600, 900, 1200, 1800], legacyBonuses: { 60: 600, 90: 900, 120: 1200, 180: 1800 } };
+        if (g.key === 'diplomacy') return { kind: 'relation_gain', deadlineMonth: g.month, targets: [2], bonuses: [40, 60], legacyBonuses: { 20: 40, 30: 60 } };
+        if (g.key === 'economy') return { kind: 'stock_growth', deadlineMonth: g.month, targets: null, bonuses: [200, 300], legacyBonuses: { 60: 200, 90: 300 }, growth: 1.02, legacyGrowth: 1.05 };
         return null;
       })();
       if (!spec || g.kind !== spec.kind || g.deadlineMonth !== spec.deadlineMonth) return null;
@@ -545,20 +853,27 @@
       if (spec.kind === 'stock_growth') {
         if (!(baselineValue > 0)) return null;
         target = baselineValue * spec.growth;
-        // 財政目標の旧仕様（+5%）で保存された進行中目標は+10%へ移行する
-        const legacyTarget = g.key === 'fiscal' ? baselineValue * 1.05 : null;
+        // 旧仕様で保存された目標は移行する（財政+5%→+10%、
+        // 汎用経済+5%→+2%。完了済み記録は当時の目標を保持する）
+        const legacyGrowth = g.key === 'fiscal' ? 1.05 : spec.legacyGrowth;
+        const legacyTarget = legacyGrowth ? baselineValue * legacyGrowth : null;
         const savedTarget = Number(g.target) || 0;
         const matches = (t) => Math.abs(savedTarget - t) <= Math.max(1, t * 0.001);
         if (!matches(target) && !(legacyTarget && matches(legacyTarget))) return null;
+        if (finished && legacyTarget && matches(legacyTarget) && !matches(target)) target = savedTarget;
       } else {
         target = Number(g.target);
         if (!spec.targets.includes(target)) return null;
       }
-      const bonusAmount = Math.floor(Number(g.bonusAmount)) || 0;
-      if (!spec.bonuses.includes(bonusAmount)) return null;
+      const savedBonus = Math.floor(Number(g.bonusAmount)) || 0;
+      const legacyBonus = spec.legacyBonuses?.[savedBonus];
+      if (!spec.bonuses.includes(savedBonus) && !legacyBonus) return null;
+      // 進行中の旧仕様目標は新水準へ移行し、完了済み記録は当時の量を保持する
+      const bonusAmount = (!finished && legacyBonus) ? legacyBonus : savedBonus;
       // 平時/戦時で目標とボーナスは対になる（起工1隻に戦時分は付かない）
+      const pairedBonus = legacyBonus || bonusAmount;
       if ((spec.kind === 'ship_keel' || spec.kind === 'intel_any') && !jan1935
-        && ((target === 1 && bonusAmount > 90) || (target === 2 && bonusAmount < 120))) return null;
+        && ((target === 1 && pairedBonus > 900) || (target === 2 && pairedBonus < 1200))) return null;
       const baselineLevels = {};
       if (g.baselineLevels && typeof g.baselineLevels === 'object') {
         Object.entries(g.baselineLevels).slice(0, 450).forEach(([id, lv]) => {
@@ -598,6 +913,48 @@
         progress = countedJobIds.length;
       }
       if (spec.kind === 'dalian_industry' && baselineValue > 200) return null;
+      // 基準値の改竄で即時達成にしない（2027-01-02仕上げ監査）。
+      // セーブ単体では基準の真偽を証明できないため、現在値との
+      // 整合が取れない進行中目標は落とし、数え過ぎは切り詰める。
+      if (!finished) {
+        if (spec.kind === 'stock_growth') {
+          const cur = stockTotal(state, side);
+          if (cur > 0 && (baselineValue < cur * 0.25 || baselineValue > cur * 4)) return null;
+        } else if (spec.kind === 'relation_gain') {
+          const implausible = Object.entries(baselineRelations)
+            .some(([partner, base]) => Math.abs(relationOf(state, side, partner) - base) > 15);
+          if (implausible) return null;
+        } else if (spec.kind === 'dalian_industry') {
+          const dalian = baseById(state, 'dalian');
+          if (dalian && baselineValue < industryTotal(dalian) - 1) return null;
+        } else if (spec.kind === 'ship_keel') {
+          // 現在の建造キューのうち基準に無いものは、目標未満までだけ
+          // 起工済みとして数え、残りは基準へ寄せる
+          const curJobs = keelJobIds(state, side);
+          const fresh = curJobs.filter((id) => !countedJobIds.includes(id)
+            && !(Array.isArray(g.baselineJobIds) && g.baselineJobIds.includes(id)));
+          const room = Math.max(0, target - 1 - countedJobIds.length);
+          countedJobIds = [...countedJobIds, ...fresh.slice(0, room)];
+          progress = countedJobIds.length;
+          g = { ...g, baselineJobIds: [...new Set([
+            ...(Array.isArray(g.baselineJobIds) ? g.baselineJobIds : []),
+            ...fresh.slice(room)])] };
+        } else if (spec.kind === 'intel_any' || spec.kind === 'north_china_intel') {
+          // 基準を超えた拠点は目標未満までだけ数え、残りは基準へ寄せる
+          const room = Math.max(0, target - 1 - countedIds.length);
+          let kept = 0;
+          (state.bases || []).forEach((b) => {
+            if (countedIds.includes(b.id)) return;
+            if (spec.kind === 'north_china_intel'
+              && !NORTH_CHINA_BASE_IDS.includes(b.id)) return;
+            const lv = intelLevelOf(b, side);
+            if (lv > (baselineLevels[b.id] || 0)) {
+              if (kept < room) kept += 1;
+              else baselineLevels[b.id] = lv;
+            }
+          });
+        }
+      }
       // 表示文は保存値でなく正規の内容から組み直す（表示と実付与の一致）
       const janChoice = jan1935 ? JAN_1935_COUNCIL.choices.find((c) => c.key === g.key) : null;
       const [gy, gm] = g.month.split('-').map(Number);
@@ -633,7 +990,11 @@
         bonusAmount,
         status: finished
           ? (g.status === 'achieved' ? 'achieved' : 'missed') : 'active',
-        resultText: cleanText(g.resultText, 300),
+        resultText: (() => {
+          const t = cleanText(g.resultText, 300);
+          const amounts = [...t.matchAll(/\+(\d+)/g)].map((m) => Number(m[1]));
+          return amounts.every((v) => v <= 1800) ? t : '';
+        })(),
         resultMonth: validPastMonth(g.resultMonth) ? g.resultMonth : null
       };
     };
@@ -644,14 +1005,28 @@
     he.council.goalHistory = dedupeGoals((Array.isArray(rc.goalHistory) ? rc.goalHistory : [])
       .map((g) => cleanGoal(g, true))).slice(-RECORD_CAP);
     const finishedIds = new Set(he.council.goalHistory.map((g) => g.id));
+    const finishedMonths = new Set(he.council.goalHistory.map((g) => g.month));
+    // 目標は月あたり1件だけ（同月に複数キーを注入して複数ボーナスを
+    // 取らせない。2027-01-02仕上げ監査）。会議履歴と重点が食い違う
+    // 目標も落とす。
+    const seenGoalMonths = new Set();
     he.council.goals = dedupeGoals((Array.isArray(rc.goals) ? rc.goals : [])
       .map((g) => cleanGoal(g, false)))
-      .filter((g) => !finishedIds.has(g.id)).slice(-4);
+      .filter((g) => {
+        if (finishedIds.has(g.id) || finishedMonths.has(g.month)
+          || seenGoalMonths.has(g.month)) return false;
+        const histEntry = he.council.history.find((h) => h.month === g.month);
+        if (histEntry && histEntry.focus !== g.key) return false;
+        seenGoalMonths.add(g.month);
+        return true;
+      }).slice(-4);
     // 会議の未決は当月だけ（正規経路では月替わりで置換される）。
     // 過去月のpendingを改竄で残して昔の会議（1935年1月五相会議含む）
     // を再び開かせない（2027-01-02月次会議監査）。
     he.councilPending = (validPastMonth(raw.councilPending)
-      && monthIdxOf(raw.councilPending) === eraIdx) ? raw.councilPending : null;
+      && monthIdxOf(raw.councilPending) === eraIdx
+      && !he.council.history.some((h) => h.month === raw.councilPending))
+      ? raw.councilPending : null;
     he.councilBias = COUNCIL_FOCUS_KEYS.includes(raw.councilBias) ? raw.councilBias : null;
     if (raw.aiFocus && typeof raw.aiFocus === 'object') {
       Object.entries(raw.aiFocus).forEach(([side, focus]) => {
@@ -664,26 +1039,26 @@
     return he;
   }
 
-  function relationDelta(state, partner, delta) {
+  function relationDelta(state, partner, delta, actor = 'JP') {
     const hist = global.SolomonHistorical;
-    if (!hist?.pair || !delta) return;
-    const p = hist.pair(state, 'JP', partner);
+    if (!hist?.pair || !delta || partner === actor) return;
+    const p = hist.pair(state, actor, partner);
     if (p && typeof p === 'object') p.relation = clamp((Number.isFinite(p.relation) ? p.relation : 0) + delta, -100, 100);
   }
 
   function applyChoiceEffects(state, def, choice) {
     const he = ensureHistoryEvents(state);
     const eff = choice.effects || {};
-    Object.entries(eff.relation || {}).forEach(([partner, delta]) => relationDelta(state, partner, delta));
-    if (eff.guerrilla && state.historical?.china) {
+    const actor = actorOf(def);
+    Object.entries(eff.relation || {}).forEach(([partner, delta]) => relationDelta(state, partner, delta, actor));
+    if (actor === 'JP' && eff.guerrilla && state.historical?.china) {
       state.historical.china.guerrillaPressure = clamp(
         (state.historical.china.guerrillaPressure || 0) + eff.guerrilla, 5, 90);
     }
     if (choice.flag) he.flags[choice.flag] = true;
-    if (eff.councilBias && COUNCIL_FOCUS_KEYS.includes(eff.councilBias)) he.councilBias = eff.councilBias;
+    if (actor === 'JP' && eff.councilBias && COUNCIL_FOCUS_KEYS.includes(eff.councilBias)) he.councilBias = eff.councilBias;
     if (eff.stock) {
-      const own = (state.bases || []).filter((b) => b.owner === 'JP');
-      const home = own.reduce((a, b) => ((b.population || 0) > (a?.population || 0) ? b : a), null);
+      const home = homeBase(state, actor);
       if (home) Object.entries(eff.stock).forEach(([k, v]) => {
         home[k] = (Number.isFinite(home[k]) ? home[k] : 0) + v;
       });
@@ -705,26 +1080,44 @@
       state.historical.china.guerrillaPressure = clamp(
         state.historical.china.guerrillaPressure - 2, 5, 90);
     }
+    // 他国側の分岐連動（小さな関係値のみ）
+    if (def.id === 'us_strategy_1942' && choice.id === 'pacific_first' && he.flags.usLendLeaseBroad1941) {
+      relationDelta(state, 'CN', 2, actor);
+    }
+    if (def.id === 'cn_aid_priority_1942' && choice.id === 'route' && he.flags.cnUnitedFront1936) {
+      relationDelta(state, 'US', 2, actor);
+    }
+    if (def.id === 'su_far_east_1945' && choice.id === 'prepare' && he.flags.suCoordinate1943) {
+      relationDelta(state, 'US', 2, actor);
+    }
+    if (def.id === 'uk_burma_priority_1942' && choice.id === 'counter' && he.flags.ukContinue1940) {
+      relationDelta(state, 'CN', 2, actor);
+    }
   }
 
   // AIの選択: 国家個性（攻勢意欲・慎重さ）と今月の会議重点で重み付けする。
   // 敵の選択の正確な理由・数値はプレイヤーへ出さない。
   function aiChoose(state, def) {
-    const pers = global.SolomonStrategicAI?.aiPersonality?.(state, 'JP') || {};
+    const actor = actorOf(def);
+    const pers = global.SolomonStrategicAI?.aiPersonality?.(state, actor) || {};
     const aggression = Number.isFinite(pers.aggression) ? pers.aggression : 0.2;
     const caution = Number.isFinite(pers.caution) ? pers.caution : 0.2;
     const heAi = ensureHistoryEvents(state);
-    const focus = heAi.aiFocus.JP
-      || ((state.playerSide || 'JP') === 'JP'
+    const focus = heAi.aiFocus[actor]
+      || (actor === 'JP' && (state.playerSide || 'JP') === 'JP'
         && heAi.council.lastMonth === monthKey(state.eraYear || 1935, state.eraMonth || 1)
         ? heAi.council.focus : null);
+    // 較正（2027-01-02実測）: 係数1.6と重点+0.5では日本の攻勢選択が
+    // 52.6〜55.8%へ寄り、重点は個性から機械的に決まるため二重計上に
+    // なっていた。係数1.0・重点+0.25へ弱め、負の個性も効かせ、
+    // 中間（限定・時間稼ぎ）の基礎重みを1.10にして最下位から救う。
     const weights = def.choices.map((c) => {
-      let w = 1;
-      if (c.stance === 'aggressive') w += Math.max(0, aggression) * 1.6;
-      if (c.stance === 'cautious') w += Math.max(0, caution) * 1.6;
-      if (focus === 'diplomacy' && c.stance === 'cautious') w += 0.5;
-      if (focus === 'armament' && c.stance === 'aggressive') w += 0.5;
-      return Math.max(0.05, w);
+      let w = c.stance === 'balanced' ? 1.10 : 1;
+      if (c.stance === 'aggressive') w += aggression * 1.0;
+      if (c.stance === 'cautious') w += caution * 1.0;
+      if (focus === 'diplomacy' && c.stance === 'cautious') w += 0.25;
+      if (focus === 'armament' && c.stance === 'aggressive') w += 0.25;
+      return Math.max(0.35, w);
     });
     const total = weights.reduce((a, b) => a + b, 0);
     let r = rngRandom() * total;
@@ -738,19 +1131,21 @@
     if (!def || he.done[id]) return { ok: false, reason: 'この判断はすでに終わっています。' };
     const choice = def.choices.find((c) => c.id === choiceId);
     if (!choice) return { ok: false, reason: 'その選択肢はありません。' };
+    if (!byAi && actorOf(def) !== (state.playerSide || 'JP')) return { ok: false, reason: 'この判断は他国のものです。' };
     if (!byAi && !he.pending.includes(id)) return { ok: false, reason: 'この判断はまだ提示されていません。' };
     he.pending = he.pending.filter((x) => x !== id);
     delete he.pendingSince[id];
     he.done[id] = choice.id;
     applyChoiceEffects(state, def, choice);
     const year = state.eraYear || def.year, month = state.eraMonth || def.month;
-    const overviewOnly = (state.playerSide || 'JP') !== 'JP';
+    const actor = actorOf(def);
+    const overviewOnly = (state.playerSide || 'JP') !== actor;
     he.record.push({ year, month, title: def.title,
-      text: overviewOnly ? '日本がこの節目の方針を固めた模様です（概況のみ）。' : choice.text });
+      text: overviewOnly ? `${ACTOR_NAMES[actor] || actor}がこの節目の方針を固めた模様です（概況のみ）。` : choice.text });
     if (he.record.length > RECORD_CAP) he.record = he.record.slice(-RECORD_CAP);
     // 公知の方向だけを出す（正確な効果量は出さない）。非日本プレイヤーへは概況のみ。
     logs?.push(overviewOnly
-      ? `【歴史の分岐】「${def.title}」について日本が方針を固めた模様です。`
+      ? `【歴史の分岐】「${def.title}」について${ACTOR_NAMES[actor] || actor}が方針を固めた模様です。`
       : `【歴史の分岐】${def.title}: ${choice.label}。`);
     return { ok: true, choice, byAi: Boolean(byAi) };
   }
@@ -813,7 +1208,7 @@
         `達成ボーナス: 糧食+${bonusAmount}（受け取り先: ${homeName}）`],
       diplomacy: [`目標: ${gy}年${gm}月中に交戦していない主要国との関係を2以上改善する`,
         `達成ボーナス: 工作機械+${bonusAmount}（受け取り先: ${homeName}）`],
-      economy: [`目標: ${gy}年${gm}月中に備蓄合計を現在より5%増やす`,
+      economy: [`目標: ${gy}年${gm}月中に備蓄合計を現在より2%増やす`,
         `達成ボーナス: 鉄鋼+${bonusAmount}（受け取り先: ${homeName}）`]
     }[key] || ['', ''];
   }
@@ -860,11 +1255,13 @@
       imperial_conference_1941_9: !wp('US') && !wp('UK') && chinaWar,
       // 1942-8: ソロモン上陸（ガダルカナル非日本所有）・大陸配分・同盟連携が前提
       solomon_1942_8: wp('US') && chinaWar && tripartiteDone
-        && baseOwner('guadalcanal') !== 'JP',
+        && ['US', 'AU'].includes(baseOwner('guadalcanal')),
       // 1943-9: 同盟国との連携が前提
       pacific_war_allied: wp('US') && tripartiteDone,
       // 1944-7: サイパン失陥（非日本所有）・同盟連携が前提
-      saipan_1944_7: wp('US') && tripartiteDone && baseOwner('saipan') !== 'JP'
+      saipan_1944_7: wp('US') && tripartiteDone && baseOwner('saipan') !== 'JP',
+      // 1945-6: ドイツ降伏後で三国同盟の連携は前提にしない
+      saipan_lost_1945: wp('US') && baseOwner('saipan') !== 'JP'
     }[milestone.condition];
     let scene;
     if (milestone && conditionMet) {
@@ -887,14 +1284,15 @@
     // 月次会議では参謀総長の一言とする（2027-01-02歴史考証修正）。
     // 閾値は静的な所有数のため、推移を断定しない表現にする。
     const staffAttends = !/閣議|五相会議/.test(scene.title);
+    const staffTitle = /御前会議|最高戦争指導会議/.test(scene.title) ? '参謀総長' : '参謀次長';
     if (staffAttends && isAtWar(state, 'JP')) {
       const owned = (state.bases || []).filter((b) => b.owner === 'JP').length;
       if (owned >= 125) {
         scene.lines.splice(scene.lines.length - 1, 0,
-          '参謀総長「占領地は広く、その維持と補給の持続が次の課題です」');
-      } else if (owned <= 75) {
+          `${staffTitle}「占領地は広く、その維持と補給の持続が次の課題です」`);
+      } else if (owned <= 85) {
         scene.lines.splice(scene.lines.length - 1, 0,
-          '参謀総長「占領地の維持は重く、国力の配分を誤れば防衛線の維持も難しくなります」');
+          `${staffTitle}「占領地の維持は重く、国力の配分を誤れば防衛線の維持も難しくなります」`);
       }
     }
     return scene;
@@ -922,10 +1320,10 @@
       return { key, label: scene.labels[key] || COUNCIL_FOCUSES[key].label, goalText, bonusText };
     };
     const choices = [
-      mk('armament', war ? 2 : 1, amt('armament', war ? 120 : 60)),
-      mk('operations', war ? 2 : 1, amt('operations', war ? 120 : 60)),
-      mk('diplomacy', 2, amt('diplomacy', 20)),
-      mk('economy', 0, amt('economy', 60))
+      mk('armament', war ? 2 : 1, amt('armament', war ? 1200 : 600)),
+      mk('operations', war ? 2 : 1, amt('operations', war ? 1200 : 600)),
+      mk('diplomacy', 2, amt('diplomacy', 40)),
+      mk('economy', 0, amt('economy', 200))
     ];
     return { title: scene.title, lines: scene.lines, sceneId: scene.id, choices };
   }
@@ -962,7 +1360,7 @@
       goal.target = jan1935 ? 3 : (war ? 2 : 1);
       if (jan1935) goal.deadlineMonth = '1935-12';
       goal.baselineJobIds = keelJobIds(state, side);
-      goal.bonusAmount = jan1935 ? 10 : amt(war ? 120 : 60);
+      goal.bonusAmount = jan1935 ? 10 : amt(war ? 1200 : 600);
     } else if (jan1935 && key === 'fiscal') {
       goal.kind = 'stock_growth';
       goal.baselineValue = stockTotal(state, side);
@@ -971,7 +1369,7 @@
       goal.bonusAmount = 200;
     } else if (key === 'operations') {
       goal.kind = 'intel_any'; goal.target = war ? 2 : 1;
-      goal.bonusAmount = amt(war ? 120 : 60);
+      goal.bonusAmount = amt(war ? 1200 : 600);
       (state.bases || []).forEach((b) => {
         if (b.owner === side || b.owner === 'NEUTRAL') return;
         const lv = intelLevelOf(b, side);
@@ -980,7 +1378,7 @@
       });
     } else if (key === 'diplomacy') {
       goal.kind = 'relation_gain'; goal.target = 2;
-      goal.bonusAmount = amt(20);
+      goal.bonusAmount = amt(40);
       DIPLOMACY_PARTNERS.filter((p) => p !== side).forEach((p) => {
         if (!global.SolomonHistorical?.isWarPair?.(side, p, state)) {
           goal.baselineRelations[p] = relationOf(state, side, p);
@@ -989,9 +1387,9 @@
     } else if (key === 'economy') {
       goal.kind = 'stock_growth';
       goal.baselineValue = stockTotal(state, side);
-      goal.target = goal.baselineValue * 1.05;
+      goal.target = goal.baselineValue * 1.02;
       goal.progress = goal.baselineValue;
-      goal.bonusAmount = amt(60);
+      goal.bonusAmount = amt(200);
     }
     return goal;
   }
@@ -1159,7 +1557,7 @@
   function upcomingEvent(state) {
     const he = ensureHistoryEvents(state);
     const y = state.eraYear || 1935, m = state.eraMonth || 1;
-    return EVENTS.find((e) => !he.done[e.id] && !he.pending.includes(e.id)
+    return EVENTS.find((e) => actorOf(e) === (state.playerSide || 'JP') && !he.done[e.id] && !he.pending.includes(e.id)
       && monthsBetween(y, m, e.year, e.month) >= 0
       && monthsBetween(y, m, e.year, e.month) <= 2
       && (!e.condition || e.condition(state))) || null;
@@ -1172,18 +1570,22 @@
     if (isAtWar(state, side)) {
       lines.push('交戦中のため、軍備・作戦の目標とボーナスは平時より大きくなっています。');
     }
-    const next = side === 'JP' ? upcomingEvent(state) : null;
+    const next = upcomingEvent(state);
     if (next) {
       const diff = monthsBetween(state.eraYear || 1935, state.eraMonth || 1, next.year, next.month);
       const when = diff <= 0 ? '今月' : diff === 1 ? '来月' : '再来月';
       lines.push(`${when}ごろ、「${next.title}」の判断が迫っています。`);
     }
-    const pending = side === 'JP'
-      ? he.pending.map((id) => EVENT_BY_ID[id]).filter(Boolean) : [];
+const pending = he.pending.map((id) => EVENT_BY_ID[id]).filter(Boolean);
     if (pending.length) lines.push(`判断待ちの歴史イベントが${pending.length}件あります（${pending.map((e) => e.title).join('・')}）。`);
     if (he.councilPending && councilChoices(state).choices
       .some((c) => c.key === 'north_china' || c.key === 'operations')) {
       lines.push('情報レベルは、外交画面の諜報任務や、艦隊・飛行場からの索敵・偵察が届く近さで上がります。');
+    }
+    if ((he.councilPending && councilChoices(state).choices
+      .some((c) => c.key === 'diplomacy'))
+      || he.council.goals.some((g) => g.key === 'diplomacy')) {
+      lines.push('外交目標は、節目の判断や外交情勢で関係が動く月に届きやすい目標です。');
     }
     he.council.goals.forEach((g) => {
       lines.push(`進行中の目標「${g.label}」: ${goalProgressText(g)}（期限 ${g.deadlineMonth.replace('-', '年')}月）`);
@@ -1249,13 +1651,13 @@
         he.done[def.id] = 'expired';
         // 旧セーブ移行時（本体系が無かった状態）は失効記録を積まない
         if (he.migrated) {
-          he.record.push({ year, month, title: def.title, text: '判断の時機を逸し、この節目は過ぎ去りました。' });
+          he.record.push({ year, month, title: def.title, text: actorOf(def) === playerSide ? '判断の時機を逸し、この節目は過ぎ去りました。' : `${ACTOR_NAMES[actorOf(def)] || actorOf(def)}の節目は過ぎ去った模様です（概況のみ）。` });
         }
         return;
       }
       if (!he.migrated && since > 2) { he.done[def.id] = 'expired'; return; }
       if (def.condition && !def.condition(state)) return;
-      if (playerSide === 'JP') {
+      if (actorOf(def) === playerSide) {
         he.pending.push(def.id);
         he.pendingSince[def.id] = state.currentTurn || 1;
         logs.push(`【歴史の分岐】「${def.title}」について判断が必要です。`);
@@ -1294,7 +1696,8 @@
       .find((g) => g.month === he.council.lastMonth && g.key === he.council.focus);
     const focusLabel = he.council.focus
       ? (focusGoal?.label
-        || JAN_1935_COUNCIL.choices.find((c) => c.key === he.council.focus)?.label
+        || (he.council.lastMonth === '1935-1'
+          ? JAN_1935_COUNCIL.choices.find((c) => c.key === he.council.focus)?.label : null)
         || COUNCIL_FOCUSES[he.council.focus]?.label || he.council.focus)
       : null;
     const goalView = (g) => ({ ...g, progressText: goalProgressText(g) });
@@ -1314,7 +1717,7 @@
     EVENTS, EVENT_BY_ID, COUNCIL_FOCUSES, COUNCIL_FOCUS_KEYS,
     JAN_1935_COUNCIL, NORTH_CHINA_BASE_IDS, COUNCIL_MILESTONES,
     COUNCIL_GENERIC_SCENES, councilSceneFor,
-    ensureHistoryEvents, processHistoryEvents, chooseEvent, chooseCouncilFocus,
+    ensureHistoryEvents, processHistoryEvents, chooseEvent, chooseCouncilFocus, actorOf, ACTOR_NAMES, aiChoose,
     councilChoices, evaluateCouncilGoals, goalProgressText,
     pendingEvents, historyRecord, councilStatus, councilBriefing, upcomingEvent
   };

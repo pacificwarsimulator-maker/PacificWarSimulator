@@ -642,3 +642,6 @@
 - [pearl-harbor-result-screen-audit-2027-01-02.md](pearl-harbor-result-screen-audit-2027-01-02.md) — 真珠湾攻撃シナリオ 結果判定画面 コード監査（中3・低7、全件修正）
 
 - [push-pearl-harbor-result-screen-2027-01-02.md](push-pearl-harbor-result-screen-2027-01-02.md)
+- [historical-events-council-finishing-2027-01-02.md](historical-events-council-finishing-2027-01-02.md) — 歴史イベント・月次会議の仕上げ（他国側分岐・1942年以降節目・AI選択較正・目標ボーナスと閾値の実測）
+- [historical-events-council-finishing-audit-2027-01-02.md](historical-events-council-finishing-audit-2027-01-02.md) — 歴史イベント・月次会議の仕上げ バグチェックと歴史考証
+- [push-historical-events-council-finishing-2027-01-02.md](push-historical-events-council-finishing-2027-01-02.md)

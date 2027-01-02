@@ -2865,6 +2865,7 @@ try {
     && logsAi.some((l) => l.includes('歴史の分岐')));
   // 改竄セーブ耐性: 未知ID・未知選択肢・異常な重点は落とす
   const stBad = mk();
+  stBad.eraYear = 1935; stBad.eraMonth = 6;
   stBad.historyEvents = {
     pending: ['north_china_policy_1935', 'evil_event', '__proto__'],
     done: { china_war_scope_1937: 'evil_choice', soviet_policy_1939: 'watch' },
@@ -2878,7 +2879,7 @@ try {
     heBad.pending.length === 1 && !heBad.done.china_war_scope_1937
     && heBad.done.soviet_policy_1939 === 'watch'
     && heBad.flags.northChinaPush === true && !heBad.flags.evilFlag
-    && heBad.record.length === 1 && heBad.council.focus === null
+    && heBad.record.length === 0 && heBad.council.focus === null
     && heBad.councilPending === null && heBad.aiFocus.US === 'armament'
     && !heBad.aiFocus.XX);
   // 改竄目標: 未知の種類は落とし、ボーナス量は保存値で増やせない
@@ -2963,7 +2964,7 @@ try {
   const usBriefing = hev.councilStatus(stBiasUs).briefing.join(' ');
   check('月次会議監査: 会議バイアスは汎用月・日本担当だけに掛かり敵の節目を漏らさない',
     janBiasTexts.includes('工作機械+200') && janBiasAmount === 200
-    && febBiasText.includes('鉄鋼+90') && usBiasText.includes('鉄鋼+60')
+    && febBiasText.includes('鉄鋼+300') && usBiasText.includes('鉄鋼+200')
     && !usBriefing.includes('華北工作の方針'));
   // 監査2027-01-02: 本土最大拠点は占領した大都市でなく本土拠点を優先する
   const stHome = mk();
@@ -3042,11 +3043,11 @@ try {
   hev.chooseCouncilFocus(stWar, 'armament', []);
   const warGoal = hev.councilStatus(stWar).goals[0];
   check('月次会議監査: 汎用作戦・外交・経済目標の達成と戦時目標の拡大',
-    opsDone?.status === 'achieved' && (tokyoGeneric.food || 0) >= foodGeneric + 60
-    && dipDone?.status === 'achieved' && (tokyoGeneric.machineTools || 0) === mtGeneric + 20
-    && econDone?.status === 'achieved' && (tokyoGeneric.iron || 0) === ironGeneric + 60
-    && warArmText.goalText.includes('艦艇2隻') && warArmText.bonusText.includes('弾薬+120')
-    && warGoal?.target === 2 && warGoal?.bonusAmount === 120,
+    opsDone?.status === 'achieved' && (tokyoGeneric.food || 0) >= foodGeneric + 600
+    && dipDone?.status === 'achieved' && (tokyoGeneric.machineTools || 0) === mtGeneric + 40
+    && econDone?.status === 'achieved' && (tokyoGeneric.iron || 0) === ironGeneric + 200
+    && warArmText.goalText.includes('艦艇2隻') && warArmText.bonusText.includes('弾薬+1200')
+    && warGoal?.target === 2 && warGoal?.bonusAmount === 1200,
     JSON.stringify({ opsDone, dipDone, econDone, warArmText, warGoal }));
   // 監査2027-01-02: 華北ボーナス上限と進行中目標のセーブ往復
   const stNorthCap = mk();
@@ -3108,7 +3109,7 @@ try {
   check('歴史イベント監査: 異常な月キーと記録のHTMLを落とす',
     heBadMonth.councilPending === null && heBadMonth.council.lastMonth === null
     && heBadMonth.council.history.length === 0
-    && !/[<>]/.test(heBadMonth.record[0].title + heBadMonth.record[0].text));
+    && heBadMonth.record.length === 0);
   // 2月以降の月次会議: 節目専用文章・戦況別汎用・条件落とし・場面保持
   const stScene = mk();
   hev.processHistoryEvents(stScene, { year: 1936, month: 3 }, []);
@@ -3130,6 +3131,8 @@ try {
   hist.setPair(stPac, 'JP', 'US', { alignment: 'hostile', war: true });
   hist.setPair(stPac, 'JP', 'CN', { alignment: 'hostile', war: true });
   stPac.historical.flags.tripartite = true;
+  const guadPac = stPac.bases.find((b) => b.id === 'guadalcanal');
+  if (guadPac) guadPac.owner = 'US';
   hev.processHistoryEvents(stPac, { year: 1942, month: 8 }, []);
   const aug1942 = hev.councilStatus(stPac).choices;
   const stFeb = mk();
@@ -3157,15 +3160,15 @@ try {
   stSceneTamper.eraYear = 1935; stSceneTamper.eraMonth = 3;
   stSceneTamper.historyEvents = { migrated: true, council: { goals: [
     { month: '1935-2', key: 'armament', kind: 'ship_keel', deadlineMonth: '1935-2',
-      target: 1, bonusAmount: 60, sceneId: 'm1944_7', side: 'JP' },
+      target: 1, bonusAmount: 600, sceneId: 'm1944_7', side: 'JP' },
     { month: '1935-3', key: 'economy', kind: 'stock_growth', deadlineMonth: '1935-3',
-      baselineValue: 1000, target: 1050, bonusAmount: 60, sceneId: '__proto__', side: 'JP' }
+      baselineValue: 700000, target: 714000, bonusAmount: 200, sceneId: '__proto__', side: 'JP' }
   ] } };
   const tamperGoals = hev.councilStatus(stSceneTamper).goals;
   check('月次会議: 場面IDがセーブ往復し改竄場面は汎用表示へ落ちる',
     sceneKept
     && tamperGoals.length === 2
-    && tamperGoals.every((g) => g.sceneId === null && g.bonusAmount === 60)
+    && tamperGoals[0].bonusAmount === 600 && tamperGoals[1].bonusAmount === 200 && tamperGoals.every((g) => g.sceneId === null)
     && tamperGoals[0].label === '軍備',
     JSON.stringify({ sceneKept, restored: hev.councilStatus(restoredScene).goals, tamperGoals }));
   // 月次会議監査2027-01-02: 場面IDは担当陣営と一致するものだけ残る
@@ -3176,7 +3179,7 @@ try {
     st.eraYear = 1937; st.eraMonth = 9;
     st.historyEvents = { migrated: true, council: { goals: [
       { month: '1937-8', key: 'armament', kind: 'ship_keel', deadlineMonth: '1937-8',
-        target: 1, bonusAmount: 60, sceneId, side }] } };
+        target: 1, bonusAmount: 600, sceneId, side }] } };
     const g = hev.councilStatus(st).goals[0];
     return { side, sceneId, kept: g?.sceneId ?? null, label: g?.label };
   });
@@ -3218,7 +3221,7 @@ try {
     && hev.councilStatus(stFocusJan).focusLabel === '満洲の育成を急ぐ',
     JSON.stringify({ leak: hev.councilStatus(stFocusLeak).focusLabel }));
   // 月次会議監査: 全陣営との交戦で平時文章にならず、優勢・劣勢は
-  // 自国所有拠点数の閾値（125以上／75以下）だけで決まる
+  // 自国所有拠点数の閾値（125以上／85以下）だけで決まる
   const warSceneIds = ['US', 'UK', 'NL', 'AU', 'IT', 'DE', 'CN', 'CCP', 'MAN', 'TH', 'FR', 'SU']
     .map((other) => {
       const st = mk();
@@ -3238,9 +3241,9 @@ try {
   };
   check('月次会議監査: 交戦相手を網羅し優勢・劣勢は所有拠点数だけで決まる',
     warSceneIds.every(([, id]) => id !== 'peace')
-    && (staffLineOf(125) || '').startsWith('参謀総長') && (staffLineOf(125) || '').includes('占領地は広く')
-    && staffLineOf(124) === null && staffLineOf(76) === null
-    && (staffLineOf(75) || '').includes('占領地の維持は重く'),
+    && (staffLineOf(125) || '').startsWith('参謀次長') && (staffLineOf(125) || '').includes('占領地は広く')
+    && staffLineOf(124) === null && staffLineOf(86) === null
+    && (staffLineOf(85) || '').includes('占領地の維持は重く'),
     JSON.stringify(warSceneIds));
   // 節目一覧の年代整合: 大本営は1937年11月以降、御前会議は1941年以降のみ
   const milestoneTitles = Object.entries(hev.COUNCIL_MILESTONES)
@@ -3251,7 +3254,7 @@ try {
       if (title.includes('大本営')) return y > 1937 || (y === 1937 && m >= 11);
       if (title.includes('御前会議')) return y >= 1941;
       return true;
-    }) && milestoneTitles.length === 11,
+    }) && milestoneTitles.length === 13,
     JSON.stringify(milestoneTitles));
 
   // 月次会議 歴史考証修正2027-01-02: 節目文章の史実前提を条件で守る
@@ -3322,6 +3325,24 @@ try {
     && sep1943NoPact.sceneId === 'pacific'
     && !sep1943NoPact.lines.join('').includes('同盟国'),
     JSON.stringify({ aug1942Held, jul1944Held, jul1944Lost, sep1943NoPact }));
+  // 月次会議の実測調整: 旧仕様の進行中目標は新水準へ移行し、
+  // 完了済み記録は当時のボーナス量を保持する
+  {
+    const st = mk();
+    st.eraYear = 1935; st.eraMonth = 4;
+    st.playerSide = 'JP';
+    st.historyEvents = { council: { goals: [
+      { month: '1935-2', key: 'economy', kind: 'stock_growth', deadlineMonth: '1935-2',
+        baselineValue: 700000, target: 735000, bonusAmount: 60, side: 'JP', status: 'active' }
+    ], goalHistory: [
+      { month: '1935-3', key: 'armament', kind: 'ship_keel', deadlineMonth: '1935-3',
+        target: 1, bonusAmount: 90, side: 'JP', status: 'achieved' }
+    ] } };
+    const council = hev.ensureHistoryEvents(st).council;
+    check('月次会議: 旧仕様の進行中目標は新水準へ移行し完了済み記録は当時の量を保持',
+      council.goals[0]?.target === 714000 && council.goals[0]?.bonusAmount === 200
+      && council.goalHistory[0]?.bonusAmount === 90);
+  }
   // 汎用場面の年代・状態跨ぎと参謀総長の一言（閣議系では出さない）
   const genericChina1935 = sceneOf(warWith('CN'), 1935, 5);
   const genericSouth1935 = sceneOf(warWith('UK'), 1935, 5);
@@ -3346,6 +3367,123 @@ try {
   const modalSrc = fs.readFileSync(path.join(root, 'ui/strategic-modals.js'), 'utf8');
   check('月次会議歴史考証: モーダルに実在の議事録ではない旨の注記がある',
     modalSrc.includes('発言は当時の情勢を凝縮した抽象で、実在の議事録ではありません'));
+
+
+  // 仕上げ2027-01-02: 他国側分岐・1942年以降節目・担当国基準の提示
+  const actorCounts = {};
+  hev.EVENTS.forEach((e) => { actorCounts[hev.actorOf(e)] = (actorCounts[hev.actorOf(e)] || 0) + 1; });
+  const stUsEvent = mk('US');
+  const logsUsEvent = [];
+  hev.processHistoryEvents(stUsEvent, { year: 1939, month: 11 }, logsUsEvent);
+  const usPending = hev.pendingEvents(stUsEvent).map((e) => e.id);
+  const ukRelBefore = hist.pair(stUsEvent, 'US', 'UK').relation;
+  const rUsEvent = hev.chooseEvent(stUsEvent, 'us_neutrality_1939', 'cash_carry', logsUsEvent);
+  const stJpViewUs = mk('JP');
+  const logsJpViewUs = [];
+  hev.processHistoryEvents(stJpViewUs, { year: 1939, month: 11 }, logsJpViewUs);
+  const usRecordForJp = hev.historyRecord(stJpViewUs).find((r) => r.title === '米国の武器輸出方針');
+  const stTamperPending = mk('JP');
+  stTamperPending.historyEvents = { migrated: true, pending: ['us_neutrality_1939'] };
+  const tamperPending = hev.pendingEvents(stTamperPending);
+  const rTamperChoose = hev.chooseEvent(stTamperPending, 'us_neutrality_1939', 'cash_carry', []);
+  check('歴史イベント仕上げ: 他国側分岐は担当国だけ選択でき他国へは概況のみ',
+    actorCounts.JP === 10 && actorCounts.US === 3 && actorCounts.UK === 3
+    && actorCounts.CN === 3 && actorCounts.SU === 3
+    && usPending.includes('us_neutrality_1939') && rUsEvent.ok
+    && hist.pair(stUsEvent, 'US', 'UK').relation > ukRelBefore
+    && Boolean(stJpViewUs.historyEvents.done.us_neutrality_1939)
+    && !hev.pendingEvents(stJpViewUs).some((e) => e.id === 'us_neutrality_1939')
+    && usRecordForJp?.text.includes('概況のみ')
+    && !usRecordForJp?.text.includes('現金払い')
+    && !logsJpViewUs.some((l) => l.includes('現金払い'))
+    && tamperPending.length === 0 && !rTamperChoose.ok,
+    JSON.stringify({ actorCounts, usPending, usRecordForJp, logsJpViewUs }));
+  const st1945 = mk();
+  hist.setPair(st1945, 'JP', 'US', { alignment: 'hostile', war: true });
+  st1945.historical.flags.tripartite = true;
+  const saipan1945 = st1945.bases.find((b) => b.id === 'saipan');
+  if (saipan1945) saipan1945.owner = 'US';
+  hev.processHistoryEvents(st1945, { year: 1945, month: 1 }, []);
+  const jan1945 = hev.councilStatus(st1945).choices;
+  const st1945Jun = mk();
+  hist.setPair(st1945Jun, 'JP', 'US', { alignment: 'hostile', war: true });
+  st1945Jun.historical.flags.tripartite = true;
+  const saipanJun = st1945Jun.bases.find((b) => b.id === 'saipan');
+  if (saipanJun) saipanJun.owner = 'US';
+  hev.processHistoryEvents(st1945Jun, { year: 1945, month: 6 }, []);
+  const jun1945 = hev.councilStatus(st1945Jun).choices;
+  check('月次会議仕上げ: 1945年1月・6月の節目文章が出る',
+    jan1945.title === '1945年1月 最高戦争指導会議' && jan1945.sceneId === 'm1945_1'
+    && jun1945.title === '1945年6月 御前会議' && jun1945.sceneId === 'm1945_6'
+    && jan1945.choices.every((c) => c.goalText.includes('目標:') && c.bonusText.includes('達成ボーナス:')),
+    JSON.stringify({ jan1945, jun1945 }));
+  const aiDist = {};
+  ['china_war_scope_1937', 'us_strategy_1942', 'uk_war_cabinet_1940',
+    'cn_protracted_1938', 'su_far_east_1945'].forEach((id) => {
+    const def = hev.EVENT_BY_ID[id];
+    const st = mk('JP');
+    st.eraYear = def.year; st.eraMonth = def.month;
+    const counts = {};
+    for (let i = 0; i < 600; i++) {
+      const c = hev.aiChoose(st, def);
+      counts[c.stance] = (counts[c.stance] || 0) + 1;
+    }
+    aiDist[id] = counts;
+  });
+  check('歴史イベント仕上げ: AI選択は全姿勢に分散し極端に偏らない',
+    Object.values(aiDist).every((counts) => ['aggressive', 'balanced', 'cautious']
+      .every((stance) => (counts[stance] || 0) >= 30 && (counts[stance] || 0) <= 420)),
+    JSON.stringify(aiDist));
+
+  // 仕上げ監査（2027-01-02）: 会議名・条件・断定回避の回帰
+  const stJunNoTri = mk();
+  hist.setPair(stJunNoTri, 'JP', 'US', { alignment: 'hostile', war: true });
+  const saipanNoTri = stJunNoTri.bases.find((b) => b.id === 'saipan');
+  if (saipanNoTri) saipanNoTri.owner = 'US';
+  hev.processHistoryEvents(stJunNoTri, { year: 1945, month: 6 }, []);
+  const junNoTri = hev.councilStatus(stJunNoTri).choices;
+  const stGuadNeutral = mk();
+  hist.setPair(stGuadNeutral, 'JP', 'US', { alignment: 'hostile', war: true });
+  hist.setPair(stGuadNeutral, 'JP', 'CN', { alignment: 'hostile', war: true });
+  stGuadNeutral.historical.flags.tripartite = true;
+  const guad = stGuadNeutral.bases.find((b) => b.id === 'guadalcanal');
+  if (guad) guad.owner = 'NEUTRAL';
+  hev.processHistoryEvents(stGuadNeutral, { year: 1942, month: 8 }, []);
+  const aug1942Neutral = hev.councilStatus(stGuadNeutral).choices;
+  check('仕上げ監査: 1945年6月は三国同盟なしでも御前会議、ガダルカナル中立では1942年8月節目を出さない',
+    junNoTri.sceneId === 'm1945_6'
+    && junNoTri.lines.some((l) => l.includes('ドイツ降伏後'))
+    && aug1942Neutral.sceneId !== 'm1942_8'
+    && hev.EVENT_BY_ID.us_strategy_1942.condition.length >= 0
+    && !hev.EVENT_BY_ID.su_far_east_1945.choices.some((c) => c.label === '中立の維持を優先する'),
+    JSON.stringify({ junNoTri, aug1942Neutral }));
+
+  // 仕上げ監査（2027-01-02）: 基準改竄・同月複数目標・未来pending
+  const mkGoal = (key, kind, extra) => ({
+    id: `1935-3:${key}`, month: '1935-3', key, kind, side: 'JP',
+    deadlineMonth: '1935-3', target: 1, progress: 0, baselineValue: 0,
+    baselineLevels: {}, baselineRelations: {}, baselineJobIds: [],
+    countedIds: [], countedJobIds: [], excludedIds: [], bonusAmount: 600,
+    status: 'active', ...extra
+  });
+  const stTamperGoals = mk();
+  stTamperGoals.eraYear = 1935; stTamperGoals.eraMonth = 3;
+  stTamperGoals.historyEvents = { migrated: true, council: { goals: [
+    mkGoal('economy', 'stock_growth', { baselineValue: 1, target: 1.02, bonusAmount: 200 }),
+    mkGoal('diplomacy', 'relation_gain', { target: 2, bonusAmount: 40, baselineRelations: { US: -100 } }),
+    mkGoal('armament', 'ship_keel', {}),
+    mkGoal('operations', 'intel_any', {})
+  ], goalHistory: [], history: [] } };
+  const tamperGoalsAudit = hev.ensureHistoryEvents(stTamperGoals).council.goals;
+  const stFuturePending = mk();
+  stFuturePending.eraYear = 1935; stFuturePending.eraMonth = 2;
+  stFuturePending.historyEvents = { migrated: true, pending: ['homeland_defense_1945'] };
+  check('仕上げ監査: 基準改竄目標と同月複数目標・未来pendingを落とす',
+    tamperGoalsAudit.length <= 1
+    && tamperGoalsAudit.every((g) => g.progress < g.target)
+    && hev.pendingEvents(stFuturePending).length === 0
+    && !hev.chooseEvent(stFuturePending, 'homeland_defense_1945', 'concentrate', []).ok,
+    JSON.stringify({ tamperGoalsAudit, future: hev.pendingEvents(stFuturePending) }));
 
   // 原爆・敏感な史実へ触れない（文面の固定）
   const hevSrc = fs.readFileSync(path.join(root, 'game/historical-events.js'), 'utf8');
