@@ -491,6 +491,11 @@ try {
     check('暁型図鑑: 次発装填装置の誤記なし・防楯と13mm機銃',
       !classes.akatsuki_dd.note.includes('次発装填') && classes.akatsuki_dd.note.includes('防楯')
       && classes.akatsuki_dd.armament.mg.includes('13mm単装機銃×2挺'));
+    check('初春型図鑑: 機銃40mm・区画ラベル40mm・爆雷諸元',
+      classes.hatsuharu_dd.armament.mg.includes('40mm単装機銃×2挺')
+      && classes.hatsuharu_dd.weaponLabels.sec_f.includes('40mm')
+      && classes.hatsuharu_dd.weaponLabels.sec_a.includes('40mm')
+      && classes.hatsuharu_dd.armament.depthCharge.includes('九一式爆雷36個'));
     check('カタログ残り1: 高雄型改装前は対空9+中間増備でソロモン姿12、摩耶改装は改装前からだけ',
       classes.takao_early_ca.aa === 9
       && aaOf('takao_early_ca', ['aa_defense']) === 12

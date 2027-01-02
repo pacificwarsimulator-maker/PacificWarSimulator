@@ -679,3 +679,11 @@
 - [wiki-beginner-proofreading-audit-2027-01-02.md](wiki-beginner-proofreading-audit-2027-01-02.md) — wiki初心者向け校正 バグチェック・歴史考証
 
 - [push-wiki-beginner-proofreading-2027-01-02.md](push-wiki-beginner-proofreading-2027-01-02.md)
+
+- [hatsuharu-1935-art-register-2027-01-02.md](hatsuharu-1935-art-register-2027-01-02.md) — 初春型駆逐艦 1935年イラスト登録（通常絵・火災絵、101→103枚）
+
+- [hatsuharu-1935-art-audit-2027-01-02.md](hatsuharu-1935-art-audit-2027-01-02.md) — 初春型駆逐艦 1935年イラスト登録 バグチェック・歴史考証
+
+- [hatsuharu-1934-art-replace-audit-2027-01-02.md](hatsuharu-1934-art-replace-audit-2027-01-02.md) — 初春型駆逐艦 作り直しイラスト差し替え・バグチェック・歴史考証
+
+- [push-hatsuharu-art-2027-01-02.md](push-hatsuharu-art-2027-01-02.md)

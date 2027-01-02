@@ -1458,6 +1458,80 @@ try {
       && yongsuiIdentHidden.includes('<svg')
       && !yongsuiCatalog.includes('<img') && yongsuiCatalog.includes('<svg'));
 
+    // 初春型駆逐艦1934年改装後姿の作り直し絵（2027-01-02差し替え）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、隣接白露型へ漏れない。
+    // 改装後絵は後ほど添付のため artRefitMod はまだ付けない
+    const hatsuharuEntry = all.find((e) => e.kind === 'ship' && e.key === 'hatsuharu_dd');
+    const hatsuharuHtml = enc.detailHtml(hatsuharuEntry);
+    const shiratsuyuHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'shiratsuyu_dd'));
+    const mkHatsuharu = (hp, fire = 0, mods = []) => ({ classKey: 'hatsuharu_dd', mods,
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const hatsuharuLayout = hatsuharuEntry.spec.layout || 'aux';
+    const hatsuharuCalm = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(100), '初春型駆逐艦');
+    const hatsuharuHit = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(85), '初春型駆逐艦');
+    const hatsuharuBurning = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(100, 1), '初春型駆逐艦');
+    const hatsuharuHeavy = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(40), '初春型駆逐艦');
+    const hatsuharuRefitMod = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(100, 0, ['aa_1944']), '初春型駆逐艦');
+    const hatsuharuCatalog = ryujoUi.buildShipCatalogArt(
+      hatsuharuLayout, 'hatsuharu_dd', '初春型駆逐艦');
+    const hatsuharuIdent = ryujoUi.buildCatalogEntryArt(
+      'ship', 'hatsuharu_dd', '初春型駆逐艦',
+      { allowArt: true, fallbackHtml: hatsuharuCatalog });
+    const hatsuharuIdentHidden = ryujoUi.buildCatalogEntryArt(
+      'ship', 'hatsuharu_dd', '初春型駆逐艦',
+      { allowArt: false, fallbackHtml: hatsuharuCatalog });
+    check('兵器イラスト: 初春型駆逐艦は図鑑で通常絵のみ・隣接駆逐艦へ漏れない',
+      all.filter((e) => e.key === 'hatsuharu_dd').length === 1
+      && enc.filterEntries({ query: '初春' })
+        .some((e) => e.key === 'hatsuharu_dd')
+      && hatsuharuHtml.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && !hatsuharuHtml.includes('hatsuharu_dd_fire.svg')
+      && !hatsuharuHtml.includes('hatsuharu_dd_refit')
+      && hatsuharuHtml.includes('初春型駆逐艦')
+      && hatsuharuHtml.includes('12.7cm連装×2・単装×1(5門)')
+      && hatsuharuHtml.includes('61cm三連装魚雷×2基(6門)')
+      && hatsuharuHtml.includes('width="1280" height="480"')
+      && hatsuharuHtml.includes('alt="初春型駆逐艦のイラスト"')
+      && hatsuharuHtml.includes('onerror=')
+      && hatsuharuHtml.includes('enc-art-fallback')
+      && (hatsuharuHtml.match(/<img/g) || []).length === 1
+      && !shiratsuyuHtml.includes('<img')
+      && manifest.path('ship', 'hatsuharu_dd', false)
+        === `assets/weapon-art/ship/hatsuharu_dd.svg?v=${manifest.ship.hatsuharu_dd[2]}`
+      && manifest.path('ship', 'hatsuharu_dd', true)
+        === `assets/weapon-art/ship/hatsuharu_dd_fire.svg?v=${manifest.shipFire.hatsuharu_dd[2]}`
+      && manifest.path('ship', 'shiratsuyu_dd', false) === null
+      && manifest.path('ship', 'shiratsuyu_dd', true) === null
+      && !manifest.shipRefit.hatsuharu_dd
+      && !manifest.shipRefitFire.hatsuharu_dd
+      && !hatsuharuEntry.spec.artRefitMod
+      && manifest.ship.hatsuharu_dd[2] === 'c3557bc6'
+      && manifest.shipFire.hatsuharu_dd[2] === 'ef7e00bf'
+      && JSON.stringify(manifest.size('ship', 'hatsuharu_dd', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'hatsuharu_dd', true)) === '[1280,480]'
+      && manifest.ship.hatsuharu_dd[2] !== manifest.shipFire.hatsuharu_dd[2]
+      && hatsuharuCalm.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && hatsuharuHit.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && hatsuharuRefitMod.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && !hatsuharuRefitMod.includes('hatsuharu_dd_refit')
+      && hatsuharuBurning.includes('src="assets/weapon-art/ship/hatsuharu_dd_fire.svg?v=')
+      && hatsuharuHeavy.includes('src="assets/weapon-art/ship/hatsuharu_dd_fire.svg?v=')
+      && hatsuharuBurning.includes('alt="初春型駆逐艦のイラスト（火災・大破）"')
+      && hatsuharuBurning.includes('dataset.artFallback')
+      && hatsuharuBurning.includes("this.src='assets/weapon-art/ship/hatsuharu_dd.svg?v=")
+      && hatsuharuBurning.includes('ship-detail-art-fallback')
+      && hatsuharuIdent.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && !hatsuharuIdent.includes('hatsuharu_dd_fire.svg')
+      && !hatsuharuIdentHidden.includes('<img')
+      && hatsuharuIdentHidden.includes('<svg')
+      && !hatsuharuCatalog.includes('<img') && hatsuharuCatalog.includes('<svg'));
+
     // 給糧艦間宮登録（2026-12-24）: 図鑑は改装前通常絵のみ、艦艇詳細は
     // aa_1944施工済みで改装後絵へ切替（aa_defenseのみでは改装前）、
     // 火災・大破で各火災絵、伊良湖・迅鯨型等へ漏れない
@@ -2623,8 +2697,8 @@ try {
     // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
     // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 36
-      && Object.keys(manifest.shipFire).length === 33
+      Object.keys(manifest.ship).length === 37
+      && Object.keys(manifest.shipFire).length === 34
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3
