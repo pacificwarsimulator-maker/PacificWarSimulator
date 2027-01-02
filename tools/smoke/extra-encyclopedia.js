@@ -1330,6 +1330,68 @@ try {
       && yatsenIdentHidden.includes('<svg')
       && !yatsenCatalog.includes('<img') && yatsenCatalog.includes('<svg'));
 
+    // 永建級砲艦登録（2027-01-02）: 図鑑は通常絵のみ、
+    // 艦艇詳細は火災あり・大破で火災絵、隣接中華民国砲艦へ漏れない
+    const yongjianEntry = all.find((e) => e.kind === 'ship' && e.key === 'yongjian_pb');
+    const yongjianHtml = enc.detailHtml(yongjianEntry);
+    const zhongshanHtml = enc.detailHtml(
+      all.find((e) => e.kind === 'ship' && e.key === 'zhongshan_pb'));
+    const mkYongjian = (hp, fire = 0) => ({ classKey: 'yongjian_pb',
+      parts: Array.from({ length: 10 }, () => ({ hp, fire, flood: 0 })) });
+    const yongjianLayout = yongjianEntry.spec.layout || 'aux';
+    const yongjianCalm = ryujoUi.buildShipDetailArt(
+      yongjianLayout, mkYongjian(100), '永建級砲艦');
+    const yongjianHit = ryujoUi.buildShipDetailArt(
+      yongjianLayout, mkYongjian(85), '永建級砲艦');
+    const yongjianBurning = ryujoUi.buildShipDetailArt(
+      yongjianLayout, mkYongjian(100, 1), '永建級砲艦');
+    const yongjianHeavy = ryujoUi.buildShipDetailArt(
+      yongjianLayout, mkYongjian(40), '永建級砲艦');
+    const yongjianCatalog = ryujoUi.buildShipCatalogArt(
+      yongjianLayout, 'yongjian_pb', '永建級砲艦');
+    const yongjianIdent = ryujoUi.buildCatalogEntryArt(
+      'ship', 'yongjian_pb', '永建級砲艦',
+      { allowArt: true, fallbackHtml: yongjianCatalog });
+    const yongjianIdentHidden = ryujoUi.buildCatalogEntryArt(
+      'ship', 'yongjian_pb', '永建級砲艦',
+      { allowArt: false, fallbackHtml: yongjianCatalog });
+    check('兵器イラスト: 永建級砲艦は図鑑で通常絵のみ・隣接砲艦へ漏れない',
+      all.filter((e) => e.key === 'yongjian_pb').length === 1
+      && enc.filterEntries({ query: '永建' })
+        .some((e) => e.key === 'yongjian_pb')
+      && yongjianHtml.includes('src="assets/weapon-art/ship/yongjian_pb.svg?v=')
+      && !yongjianHtml.includes('yongjian_pb_fire.svg')
+      && yongjianHtml.includes('永建級砲艦')
+      && yongjianHtml.includes('10.2cm単装砲×1門')
+      && yongjianHtml.includes('4.7cm単装砲×4門')
+      && yongjianHtml.includes('width="1280" height="480"')
+      && yongjianHtml.includes('alt="永建級砲艦のイラスト"')
+      && yongjianHtml.includes('onerror=')
+      && yongjianHtml.includes('enc-art-fallback')
+      && (yongjianHtml.match(/<img/g) || []).length === 1
+      && !zhongshanHtml.includes('<img')
+      && manifest.path('ship', 'yongjian_pb', false)
+        === `assets/weapon-art/ship/yongjian_pb.svg?v=${manifest.ship.yongjian_pb[2]}`
+      && manifest.path('ship', 'yongjian_pb', true)
+        === `assets/weapon-art/ship/yongjian_pb_fire.svg?v=${manifest.shipFire.yongjian_pb[2]}`
+      && manifest.path('ship', 'zhongshan_pb', false) === null
+      && JSON.stringify(manifest.size('ship', 'yongjian_pb', false)) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'yongjian_pb', true)) === '[1280,480]'
+      && manifest.ship.yongjian_pb[2] !== manifest.shipFire.yongjian_pb[2]
+      && yongjianCalm.includes('src="assets/weapon-art/ship/yongjian_pb.svg?v=')
+      && yongjianHit.includes('src="assets/weapon-art/ship/yongjian_pb.svg?v=')
+      && yongjianBurning.includes('src="assets/weapon-art/ship/yongjian_pb_fire.svg?v=')
+      && yongjianHeavy.includes('src="assets/weapon-art/ship/yongjian_pb_fire.svg?v=')
+      && yongjianBurning.includes('alt="永建級砲艦のイラスト（火災・大破）"')
+      && yongjianBurning.includes('dataset.artFallback')
+      && yongjianBurning.includes("this.src='assets/weapon-art/ship/yongjian_pb.svg?v=")
+      && yongjianBurning.includes('ship-detail-art-fallback')
+      && yongjianIdent.includes('src="assets/weapon-art/ship/yongjian_pb.svg?v=')
+      && !yongjianIdent.includes('yongjian_pb_fire.svg')
+      && !yongjianIdentHidden.includes('<img')
+      && yongjianIdentHidden.includes('<svg')
+      && !yongjianCatalog.includes('<img') && yongjianCatalog.includes('<svg'));
+
     // 給糧艦間宮登録（2026-12-24）: 図鑑は改装前通常絵のみ、艦艇詳細は
     // aa_1944施工済みで改装後絵へ切替（aa_defenseのみでは改装前）、
     // 火災・大破で各火災絵、伊良湖・迅鯨型等へ漏れない
@@ -2495,8 +2557,8 @@ try {
     // 登録件数の期待値はここ1か所だけに置く（2026-12-25 保守性: 重複削除。
     // 生成ツール側に置くと誤追加・誤削除を検知するガードの意味が消えるため）
     check('兵器イラスト: 登録件数と図鑑汎用表示（通常絵のみ・寸法・注記なし）',
-      Object.keys(manifest.ship).length === 34
-      && Object.keys(manifest.shipFire).length === 31
+      Object.keys(manifest.ship).length === 35
+      && Object.keys(manifest.shipFire).length === 32
       && Object.keys(manifest.shipSubmerged).length === 3
       && Object.keys(manifest.shipRefit).length === 3
       && Object.keys(manifest.shipRefitFire).length === 3

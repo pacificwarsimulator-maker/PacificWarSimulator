@@ -2785,7 +2785,7 @@
           mkShip('寧海', 'ninghai_cl'), mkShip('海容', 'haiyung_cl'), mkShip('逸仙', 'yatsen_cl'), mkShip('楚有', 'chuyou_pb'), mkShip('江元', 'jiangyuan_pb'), mkShip('永綏', 'yongsui_gunboat')
         ]),
         mkFleet('cn_1935_2nd_fleet', '中華民国海軍第二艦隊（長江・南京警備）', '民国第二艦隊', 'CN', 'CL', 'double_column', 'nanjing', 1200, [ /* 南京は下流河川港（軽巡以下入港可）のため南京停泊（2026-12-22 河川港第1段階） */
-          mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永健', 'yongjian_pb'), mkShip('永績', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb'), mkShip('民生', 'minsheng_gunboat'), mkShip('民権', 'minsheng_gunboat')
+          mkShip('応瑞', 'yingswei_cl'), mkShip('肇和', 'yingswei_cl'), mkShip('永建', 'yongjian_pb'), mkShip('永績', 'yongjian_pb'), mkShip('中山', 'zhongshan_pb'), mkShip('民生', 'minsheng_gunboat'), mkShip('民権', 'minsheng_gunboat')
         ]),
         mkFleet('cn_1935_north_sqn', '中華民国第三艦隊（青島・膠州湾警備）', '民国第三艦隊', 'CN', 'CL', 'double_column', 'qingdao', 1100, [
           mkShip('海圻', 'haichi_cl'), mkShip('海琛', 'haiyung_cl'), mkShip('湖鵬', 'hupeng_tb')

@@ -645,3 +645,8 @@
 - [historical-events-council-finishing-2027-01-02.md](historical-events-council-finishing-2027-01-02.md) — 歴史イベント・月次会議の仕上げ（他国側分岐・1942年以降節目・AI選択較正・目標ボーナスと閾値の実測）
 - [historical-events-council-finishing-audit-2027-01-02.md](historical-events-council-finishing-audit-2027-01-02.md) — 歴史イベント・月次会議の仕上げ バグチェックと歴史考証
 - [push-historical-events-council-finishing-2027-01-02.md](push-historical-events-council-finishing-2027-01-02.md)
+
+- [yongjian-art-register-2027-01-02.md](yongjian-art-register-2027-01-02.md) — 中華民国永建級砲艦イラスト登録（通常絵・火災絵、97→99枚）
+- [yongjian-art-audit-2027-01-02.md](yongjian-art-audit-2027-01-02.md) — 永建級砲艦イラスト登録 バグチェックと歴史考証
+- [yongjian-name-unification-2027-01-02.md](yongjian-name-unification-2027-01-02.md) — 永建級砲艦 艦名表記統一（旧表記から「永建」へ）
+- [push-yongjian-art-2027-01-02.md](push-yongjian-art-2027-01-02.md)
