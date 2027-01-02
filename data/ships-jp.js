@@ -263,7 +263,7 @@
     jingei_as: deriveShipVariant('mamiya_af',"迅鯨型潜水母艦","迅鯨・長鯨の2隻。潜水戦隊の旗艦として補給・修理・指揮を担う母艦",{"buildDays":85,"role":"AS","aa":6,"refitOptions":["aa_defense"],"cargo":12,"supplySaveMul":null,"ecoKt":11,"cruiseKt":14,"maxKt":16,"buoyancy":38,"gunPower":9,"landingCraftCap":0,"armament":{"main":"14cm連装砲×2基(4門)","aaGun":"7.6cm単装高角砲×2門","mg":"13mm機銃","torp":"なし","depthCharge":"なし"}},{"seq":405,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_jingei_as"}),
     taigei_as: deriveShipVariant('mamiya_af',"大鯨型潜水母艦","空母への改装を前提に設計された高速の潜水母艦（後に軽空母龍鳳）",{"buildDays":85,"role":"AS","refitOptions":["aa_defense"],"cargo":12,"supplySaveMul":null,"ecoKt":13,"cruiseKt":17,"maxKt":20,"buoyancy":54,"aa":10,"landingCraftCap":0,"armament":{"main":"12.7cm連装高角砲×2基(4門)","aaGun":"主砲兼対空両用(4門)","mg":"毘式40mm連装機銃×2基(4挺)・保式13mm四連装機銃×2基(8挺)","torp":"なし","depthCharge":"なし"}},{"seq":406,"minYear":1935,"designYear":1934,"devDays":180,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_taigei_as"}),
     kashino_af: deriveShipVariant('mamiya_af',"樫野型運送艦","大和型主砲塔・砲身の運搬を主目的に建造された運送艦（給兵艦）。後に弾薬輸送にも従事した",{"cargo":16,"supplySaveMul":null,"landingCraftCap":0,"aa":5,"refitOptions":[],"armament":{"main":"12cm単装高角砲×2門","aaGun":"主砲兼対空両用(2門)","mg":"13mm連装機銃×2基(4挺)","torp":"なし","depthCharge":"なし"}},{"seq":408,"minYear":1940,"designYear":1938,"devDays":360,"tier":3,"col":0,"prereq":"jp_nav_hull_strength","reqTech":"jp_wpn_kashino_af"}),
-    akatsuki_dd: deriveShipVariant('fubuki_dd',"暁型駆逐艦","特型後期型・次発装填装置初採用",{"maxKt":38,"gunPower":16,"torpPower":56,"buoyancy":21},{"seq":444,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":4,"prereq":null,"reqTech":"jp_wpn_akatsuki_dd"}),
+    akatsuki_dd: deriveShipVariant('fubuki_dd',"暁型駆逐艦","特型駆逐艦の最終型として生まれた暁・響・雷・電の4隻。魚雷発射管に初めて防楯を付け、大きな艦橋と細い前部煙突が、荒海を駆ける姿の目印になった。",{"maxKt":38,"gunPower":16,"torpPower":56,"buoyancy":21},{"seq":444,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":4,"prereq":null,"reqTech":"jp_wpn_akatsuki_dd"}),
     momi_dd: deriveShipVariant('kamikaze_dd',"樅型駆逐艦","小さな船体に駆逐艦らしい足の速さを詰め込み、沿岸や艦隊の脇を固めた二等駆逐艦。数がそろうことで、日本の海の守りに厚みが生まれた。",{"maxKt":36,"gunPower":10,"torpPower":34,"buoyancy":14,"buildCostScale":0.65,"buildDays":80,"armament":{"main":"12cm単装砲×3基(3門)","aaGun":"なし","mg":"7.7mm・13mm機銃×2","torp":"53cm連装魚雷×2基(4門)","depthCharge":"投射機×2・爆雷18個"}},{"seq":445,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":5,"prereq":null,"reqTech":"jp_wpn_momi_dd"}),
     chidori_tb: deriveShipVariant('pb_patrol',"千鳥型水雷艇","小さな船体に水雷艇らしい牙を備え、沿岸の警戒や護衛へ出ていく千鳥型。荒れる海では、その小ささゆえの危うさもつきまとった。",{"role":"PB","maxKt":28,"gunPower":9,"torpPower":20,"asw":11,"buoyancy":12,"buildCostScale":0.55,"buildDays":85,"cargo":0,"landingCraftCap":0,"weaponLabels":{"sec_m":"13mm機銃"},"armament":{"main":"12cm単装砲×3基(3門)","aaGun":"なし","mg":"13mm機銃×1挺","torp":"53cm連装魚雷×1基(2門)","depthCharge":"投射機×1・爆雷9個"}},{"seq":446,"minYear":1935,"designYear":1934,"devDays":150,"tier":0,"col":6,"prereq":null,"reqTech":"jp_wpn_chidori_tb"}),
     // 鴻型の機銃（2026-12-24切り分け）: 竣工時は毘式40mm単装機銃1挺
@@ -349,7 +349,7 @@
     wakatake_dd: '6.5mm機砲×2挺（竣工時。13mmは戦時増備）',
     momi_dd: '6.5mm機砲×2挺（竣工時。13mmは戦時増備）',
     fubuki_dd: '7.7mm単装機銃×2挺（竣工時。II/III型は12.7mm単装2挺。13mm・25mmは戦時増備）',
-    akatsuki_dd: '7.7mm単装機銃×2挺（竣工時。13mm・25mmは戦時増備）',
+    akatsuki_dd: '13mm単装機銃×2挺（竣工時。25mmは戦時増備）',
     hatsuharu_dd: '40mm単装機銃×2挺（竣工時。13mm・25mmは戦時増備）',
     shiratsuyu_dd: '13mm連装機銃×2基(4挺)（竣工時。40mm単装2挺説あり）',
     // 潜水艦1930年代型: 竣工時機銃へ寄せ、25mmは戦時増備。

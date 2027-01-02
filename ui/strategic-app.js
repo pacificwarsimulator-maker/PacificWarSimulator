@@ -22,6 +22,42 @@
     // 未解錠として描く。解錠でき、まだシナリオを選んでいなければ
     // 従来どおり1935年ロングを初期選択にする
     let devUnlocked = false, scenarioSelectionTouched = false;
+    // 注意ウィンドウ同意（2027-01-02）: 同意前は開始・再開入口を押せない
+    let startConsentGiven = Boolean(cui.hasStartConsent?.());
+    function applyStartConsentGate() {
+      const modal = $('start-consent-modal');
+      if (modal) modal.classList.toggle('hidden', startConsentGiven);
+      ['btn-start-new-game', 'btn-return-active-game', 'btn-resume-tactical', 'btn-discard-tactical']
+        .forEach((id) => { if ($(id)) $(id).disabled = !startConsentGiven; });
+      if (startScreen) startScreen.inert = !startConsentGiven;
+    }
+    const consentCheckbox = $('start-consent-checkbox');
+    const consentAgreeBtn = $('btn-start-consent-agree');
+    if (consentCheckbox && consentAgreeBtn) {
+      consentCheckbox.checked = false;
+      consentAgreeBtn.disabled = true;
+      consentCheckbox.onchange = () => { consentAgreeBtn.disabled = !consentCheckbox.checked; };
+      $('btn-start-consent-agree').onclick = () => {
+        if (!consentCheckbox.checked) return;
+        cui.saveStartConsent?.(); // 保存できなくても今回のプレイは許可する
+        startConsentGiven = true;
+        applyStartConsentGate();
+        $('btn-start-new-game')?.focus?.();
+      };
+      $('start-consent-modal')?.addEventListener?.('keydown', (e) => {
+        if (startConsentGiven) return;
+        if (e.key === 'Escape') e.preventDefault();
+        if (e.key === 'Tab') {
+          const focusables = [consentCheckbox, consentAgreeBtn].filter((el) => !el.disabled);
+          const idx = focusables.indexOf(document.activeElement);
+          e.preventDefault();
+          const next = focusables[(idx + (e.shiftKey ? -1 : 1) + focusables.length) % focusables.length];
+          next?.focus?.();
+        }
+      });
+    }
+    applyStartConsentGate();
+    if (!startConsentGiven) consentCheckbox?.focus?.();
     const devUnlockReady = (cui.resolveDevUnlock ? cui.resolveDevUnlock() : Promise.resolve(false))
       .then((unlocked) => {
         devUnlocked = Boolean(unlocked);
@@ -317,6 +353,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         $('btn-resume-tactical').style.display = hasMidBattle && (devUnlocked || !hasBackup) ? 'block' : 'none';
       }
       if ($('btn-discard-tactical')) $('btn-discard-tactical').style.display = hasMidBattle ? 'block' : 'none';
+      applyStartConsentGate();
     }
 
     function renderLoadPane() {
@@ -337,7 +374,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         const savedAtText = savedAtDate && !Number.isNaN(savedAtDate.getTime()) ? savedAtDate.toLocaleString('ja-JP') : '不明（旧形式）';
         const lockedNote = devUnlocked ? ''
           : '<div class="sc-desc" style="margin-top:4px;color:#fcd34d;">開発中のため現在は再開できません（データは保持されています）</div>';
-        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>難易度: <b>${info.difficulty === 'EASY' ? 'EASY' : 'NORMAL'}</b> ｜ 保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div>${lockedNote}<div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}"${devUnlocked ? '' : ' disabled'}>このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
+        return `<div class="sc-card" style="cursor:default;margin-bottom:8px;"><div class="sc-badge">${slot.label}</div><div class="sc-title">${titleStr}</div><div class="sc-desc" style="margin-top:4px;">担当国家: <b>${api.ownerLabel(side)}</b> ｜ 現在日付: <b style="color:#fff3c4;">${dInfo.dateText}（第${dInfo.turn}ターン）</b><br>難易度: <b>${info.difficulty === 'EASY' ? 'EASY' : 'NORMAL'}</b> ｜ 保有艦隊・船団: <b>${num(info.ownFleetCount)}部隊</b> ｜ 支配拠点: <b>${num(info.ownBaseCount)}拠点</b> ｜ 保存日時: ${savedAtText}</div>${lockedNote}<div class="chip-row" style="margin-top:10px;"><button type="button" class="chip ok" style="flex:1;padding:8px;font-size:11.5px;" data-load-slot="${slotIdx}"${devUnlocked && startConsentGiven ? '' : ' disabled'}>このセーブデータから再開する ▶</button><button type="button" class="chip warn" style="padding:8px;" data-delete-slot="${slotIdx}">削除</button></div></div>`;
       };
       const cards = slots.map((slot, slotIdx) => {
         const raw = cui.storageGet(slot.key);
@@ -361,6 +398,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       }).join('');
       $('load-slot-container').innerHTML = cards;
       bindAll($('load-slot-container'), 'data-load-slot', (idx) => {
+        if (!startConsentGiven) return;
         if (!devUnlocked) {
           window.noticeDialog?.('開発中のため現在は再開できません（データは保持されています）。');
           return;
@@ -439,6 +477,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     if ($('btn-open-encyclopedia')) $('btn-open-encyclopedia').onclick = () => cui.openEncyclopediaLazy(undefined, undefined, strategicState?.eraYear);
 
     $('btn-start-new-game').onclick = async () => {
+      if (!startConsentGiven) return;
       if (loadInProgress || tacticalReturnInProgress || newGameStartInProgress || ui.isEncounterActionInProgress?.()) return; // 解凍中・戦術帰還／指揮移行の適用中は新規開始で上書きしない
       await devUnlockReady; // 解錠判定が終わる前にロングへ入らない
       const chosenScenario = (world.STRATEGIC_SCENARIOS || [])
@@ -529,12 +568,14 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       updateAll();
     };
     $('btn-return-active-game').onclick = () => {
+      if (!startConsentGiven) return;
       if (!devUnlocked) return;
       if (loadInProgress || tacticalReturnInProgress) return; // 解凍完了前に戻ると読込結果と競合する
       startScreen.classList.add('hidden'); resize();
     };
     $('btn-open-start').onclick = () => { renderScenarioCards(); startScreen.classList.remove('hidden'); };
     if ($('btn-resume-tactical')) $('btn-resume-tactical').onclick = () => {
+      if (!startConsentGiven) return;
       if (ui.isEncounterActionInProgress?.()) return;
       if (!devUnlocked && cui.storageGet('pacificwar_strategic_backup')) return;
       window.location.href = './index.html';

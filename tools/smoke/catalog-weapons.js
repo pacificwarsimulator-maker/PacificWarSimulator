@@ -488,6 +488,9 @@ try {
       && aaOf('akatsuki_dd', ['aa_defense', 'aa_1944', 'asw_upgrade']) === 15
       && aaOf('kagero_dd', ['aa_1944', 'asw_upgrade']) === 17
       && aaOf('yugumo_dd', ['aa_1944', 'asw_upgrade']) === 17);
+    check('暁型図鑑: 次発装填装置の誤記なし・防楯と13mm機銃',
+      !classes.akatsuki_dd.note.includes('次発装填') && classes.akatsuki_dd.note.includes('防楯')
+      && classes.akatsuki_dd.armament.mg.includes('13mm単装機銃×2挺'));
     check('カタログ残り1: 高雄型改装前は対空9+中間増備でソロモン姿12、摩耶改装は改装前からだけ',
       classes.takao_early_ca.aa === 9
       && aaOf('takao_early_ca', ['aa_defense']) === 12

@@ -184,6 +184,17 @@ canvas:active { cursor: grabbing; }
 .difficulty-btn.active { border-color: #ffd166; background: rgba(74, 58, 18, 0.55); color: #ffe58f; }
 .nation-btn.locked { border-color: #3a5673; background: rgba(15, 28, 44, 0.65); color: #7c96b0; cursor: not-allowed; }
 .start-exec-btn { width: 100%; margin-top: 12px; padding: 10px; border-radius: 6px; background: linear-gradient(180deg, #1f64a3 0%, #144370 100%); border: 1px solid #5cc8ff; color: #fff; font-size: 13.5px; font-weight: bold; cursor: pointer; }
+.start-consent-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(2, 8, 16, 0.78); display: flex; align-items: center; justify-content: center; padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+.start-consent-backdrop.hidden { display: none; }
+.start-consent-card { width: 100%; max-width: 560px; max-height: 94dvh; overflow-y: auto; background: rgba(9, 24, 40, 0.98); border: 1px solid #ffd166; border-radius: 10px; padding: 18px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85); color: #dbeafe; }
+.start-consent-title { font-size: 16px; font-weight: bold; color: #ffe58f; text-align: center; margin-bottom: 10px; }
+.start-consent-body { font-size: 12.5px; line-height: 1.65; }
+.start-consent-body p { margin: 0 0 8px; }
+.start-consent-body ul { margin: 0 0 8px; padding-left: 1.4em; }
+.start-consent-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px; border: 1px solid #2b5b84; border-radius: 6px; background: rgba(13, 34, 56, 0.9); font-size: 12.5px; font-weight: bold; cursor: pointer; }
+.start-consent-check input { width: 20px; height: 20px; flex: none; }
+#btn-start-consent-agree:disabled { opacity: 0.45; cursor: not-allowed; }
+.start-exec-btn:disabled, .resume-exec-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .resume-exec-btn { width: 100%; margin-top: 8px; padding: 8px; border-radius: 6px; background: #154534; border: 1px solid #52c41a; color: #d9f7be; font-size: 12px; font-weight: bold; cursor: pointer; }
 
 /* === 戦術戦闘マップ専用スタイル === */

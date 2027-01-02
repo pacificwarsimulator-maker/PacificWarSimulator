@@ -661,3 +661,11 @@
 - [public-release-check-2027-01-02.md](public-release-check-2027-01-02.md) — 一般公開前確認（真珠湾・ソロモン）とロングシナリオ開発者限定化
 
 - [push-public-release-check-2027-01-02.md](push-public-release-check-2027-01-02.md)
+
+- [akatsuki-description-fix-2027-01-02.md](akatsuki-description-fix-2027-01-02.md) — 暁型駆逐艦 図鑑説明の確認と修正（次発装填装置の誤記・機銃文面）
+
+- [push-akatsuki-description-fix-2027-01-02.md](push-akatsuki-description-fix-2027-01-02.md)
+
+- [start-consent-window-2027-01-02.md](start-consent-window-2027-01-02.md) — 最初の画面の注意ウィンドウと同意チェック
+
+- [push-start-consent-window-2027-01-02.md](push-start-consent-window-2027-01-02.md)

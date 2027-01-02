@@ -237,6 +237,16 @@
     if (!stored) return false;
     return verifyDevPassphrase(stored);
   }
+  // ---- 最初の画面の注意ウィンドウ同意（2027-01-02） ----
+  // 文面を変えたら版数を上げ、再表示する。同じ版では次回以降表示しない。
+  const START_CONSENT_VERSION = '2027-01-02-1';
+  const START_CONSENT_STORAGE_KEY = 'pacificwar_start_consent_version';
+  function hasStartConsent() {
+    return storageGet(START_CONSENT_STORAGE_KEY) === START_CONSENT_VERSION;
+  }
+  function saveStartConsent() {
+    return safeStorageSet(START_CONSENT_STORAGE_KEY, START_CONSENT_VERSION);
+  }
   // keys を渡すとそのキー分だけを見る（戦術途中保存など無関係な書き込みで
   // ロード画面の描画を待たせないため。2026-12-20）
   function hasPendingStorageWrites(keys) {
@@ -899,6 +909,10 @@
     DEV_STORAGE_KEY,
     verifyDevPassphrase,
     resolveDevUnlock,
+    START_CONSENT_VERSION,
+    START_CONSENT_STORAGE_KEY,
+    hasStartConsent,
+    saveStartConsent,
     syncManagedModals,
     hasPendingStorageWrites,
     whenStorageWritesSettled,

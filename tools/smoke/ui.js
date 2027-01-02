@@ -274,6 +274,9 @@ module.exports = async (ctx) => {
     } else {
       setCryptoStub(opts.noSubtle ? null : false);
     }
+    if (opts.consent !== false) {
+      localStorage.setItem('pacificwar_start_consent_version', '2027-01-02-1');
+    }
     if (opts.preset) {
       for (const [k, v] of Object.entries(opts.preset)) localStorage.setItem(k, v);
     }
@@ -4118,6 +4121,7 @@ module.exports = async (ctx) => {
     localStorage.clear(); sessionStorage.clear();
     setCryptoStub(true);
     localStorage.setItem('pacificwar_dev_passphrase', 'test-dummy');
+    localStorage.setItem('pacificwar_start_consent_version', '2027-01-02-1');
     const saveRes = await cui.saveStoredPayload('pacificwar_strategic_save', 'strategic-save',
       api.exportStrategicSaveData(st),
       { scenarioTitle: st.scenarioTitle, playerSide: 'JP', currentTurn: 7, eraYear: 1935, ownFleetCount: 3, ownBaseCount: 10, baseCount: EXPECTED_BASE_COUNT });
@@ -4438,6 +4442,42 @@ module.exports = async (ctx) => {
       await tick(); await tick();
       return Boolean(btn);
     };
+
+    // 注意ウィンドウ: 未同意では表示され開始できず、チェック後に進める
+    await bootStrategic(null, { unlocked: false, consent: false });
+    const consentModal = $('start-consent-modal');
+    const consentInitiallyBlocked = consentModal
+      && !consentModal.classList.contains('hidden')
+      && $('start-screen').inert
+      && $('btn-start-new-game').disabled
+      && $('btn-start-consent-agree').disabled
+      && consentModal.textContent.includes('開発途中')
+      && consentModal.textContent.includes('横画面')
+      && consentModal.textContent.includes('セーブデータ')
+      && consentModal.textContent.includes('真珠湾攻撃')
+      && consentModal.textContent.includes('第二次ソロモン海戦');
+    $('btn-start-new-game').click();
+    await tick();
+    const consentStartBlocked = !$('start-screen').classList.contains('hidden')
+      && !globalThis.SolomonPearlHarborUI?.isOpen();
+    const consentCheckbox = $('start-consent-checkbox');
+    consentCheckbox.checked = true;
+    consentCheckbox.onchange();
+    const consentAgreeEnabled = !$('btn-start-consent-agree').disabled;
+    $('btn-start-consent-agree').click();
+    const consentSavedAndHidden = consentModal.classList.contains('hidden')
+      && !$('start-screen').inert
+      && !$('btn-start-new-game').disabled
+      && localStorage.getItem('pacificwar_start_consent_version') === '2027-01-02-1';
+    check('公開前: 注意ウィンドウは同意チェック前は開始できず同意後に保存して閉じる',
+      consentInitiallyBlocked && consentStartBlocked && consentAgreeEnabled && consentSavedAndHidden,
+      `${consentInitiallyBlocked}/${consentStartBlocked}/${consentAgreeEnabled}/${consentSavedAndHidden}`);
+    // 同意済みでは再表示しない
+    await bootStrategic(null, { unlocked: false });
+    check('公開前: 同意済みでは注意ウィンドウを再表示しない',
+      $('start-consent-modal').classList.contains('hidden')
+      && !$('btn-start-new-game').disabled
+      && !$('start-screen').inert);
 
     // 未解錠: ショート2枚・初期選択真珠湾・担当/難易度非表示・副題
     await bootStrategic(null, { unlocked: false });
