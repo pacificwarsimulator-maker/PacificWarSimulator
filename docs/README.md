@@ -673,3 +673,9 @@
 - [scenario-start-guide-window-2027-01-02.md](scenario-start-guide-window-2027-01-02.md) — シナリオ開始時の遊び方誘導ウィンドウ（真珠湾・ソロモン）
 
 - [push-scenario-start-guide-window-2027-01-02.md](push-scenario-start-guide-window-2027-01-02.md)
+
+- [wiki-beginner-proofreading-2027-01-02.md](wiki-beginner-proofreading-2027-01-02.md) — wiki初心者向け校正
+
+- [wiki-beginner-proofreading-audit-2027-01-02.md](wiki-beginner-proofreading-audit-2027-01-02.md) — wiki初心者向け校正 バグチェック・歴史考証
+
+- [push-wiki-beginner-proofreading-2027-01-02.md](push-wiki-beginner-proofreading-2027-01-02.md)

@@ -4208,7 +4208,7 @@ try {
   const wikiW = fs.readFileSync(path.join(root, 'ui/wiki.js'), 'utf8');
   const htmlW = fs.readFileSync(path.join(root, 'strategic.html'), 'utf8');
   check('監視哨配置: wikiと監視レイヤーボタンがある',
-    wikiW.includes('東経147〜153度の主線') && htmlW.includes('id="layer-watch"'));
+    wikiW.includes('東経147〜153度を主線として簡略化') && htmlW.includes('id="layer-watch"'));
   // 最終較正2027-01-01: 維持費・艇単位損耗・充足率の効き・残留網の昼夜差
   const up8 = intelW.picketUpkeep(8);
   const up12 = intelW.picketUpkeep(12);

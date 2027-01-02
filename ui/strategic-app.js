@@ -513,9 +513,10 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
     if ($('btn-scenario-guide-start')) $('btn-scenario-guide-start').onclick = async () => {
       const scenarioId = pendingGuideScenarioId;
       if (!scenarioId || chosenScenarioId !== scenarioId) { closeScenarioGuide(); return; }
-      if ($('scenario-guide-hide-checkbox')?.checked) cui.saveScenarioGuideHidden?.(scenarioId);
+      const hideGuide = Boolean($('scenario-guide-hide-checkbox')?.checked);
       closeScenarioGuide();
-      await startChosenScenario();
+      const started = await startChosenScenario();
+      if (started && hideGuide) cui.saveScenarioGuideHidden?.(scenarioId);
     };
     $('scenario-guide-modal')?.addEventListener?.('keydown', (e) => {
       if (!pendingGuideScenarioId) return;
@@ -594,7 +595,7 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
         }
         const opened = window.SolomonPearlHarborUI?.open({ onClose: () => renderScenarioCards() });
         if (!opened) window.noticeDialog?.('真珠湾攻撃シナリオの読み込みに失敗しました。通信環境を確認して、もう一度「このシナリオで作戦開始」を押してください。');
-        return;
+        return Boolean(opened);
       }
       if (chosenScenarioId === 'short_1942_08_24') {
         // 既存の途中保存・バックアップを消す場合は確認を挟む
@@ -618,8 +619,8 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
             cui.removeStoredPayload('pacificwar_tactical_result')
           ]);
           window.location.href = './index.html';
+          return true;
         } finally { newGameStartInProgress = false; }
-        return;
       }
       if (chosenScenarioId !== 'long_1935_01_01') {
         window.noticeDialog?.('このシナリオは現在開始できません。');

@@ -1964,7 +1964,7 @@ module.exports = async (ctx) => {
         && wiki.ENTRIES.find((e) => e.id === 'trade').body.join('').includes('英国本土と帝国全体の輸出余力')
         && wiki.ENTRIES.find((e) => e.id === 'uk-offmap').body.join('').includes('東洋配分だけの勘定')
         && wiki.ENTRIES.find((e) => e.id === 'mobilization').body.join('').includes('英国は本土のみ')
-        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは654')
+        && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('戦略スコアは、NORMALで660、EASYで678')
         && wiki.ENTRIES.find((e) => e.id === 'victory').body.join('').includes('勝利の目安1000・大勝利の目安1180はこの開始値から測った据え置き'));
       // 米本土追加監査（2026-12-25担当3）: wiki拠点数・ALSIB/オフマップ説明の追随と、
       // 新拠点（敵）の詳細で真値を出さないこと
@@ -1990,6 +1990,22 @@ module.exports = async (ctx) => {
         && !wiki.ENTRIES.map((e) => e.body.join('')).join('').includes('初期建造艦も船台を占有します')
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'NEUTRAL', accessOwner: 'SU' }).includes('使用権: ソ連')
         && globalThis.SolomonStrategicUI.formatBaseAccessOwnerHtml({ owner: 'JP', accessOwner: 'JP' }) === '');
+      check('wiki初心者校正: 冒頭は公開ショート優先・用語集に基本語・真値表現なし・段落が長すぎない',
+        wiki.ENTRIES.find((e) => e.id === 'start-here').body[0].includes('いま遊べるのは、真珠湾攻撃と第二次ソロモン海戦')
+        && wiki.ENTRIES.find((e) => e.id === 'pearlHarbor').body[0].includes('まず全体像です')
+        && wiki.ENTRIES.find((e) => e.id === 'terms1').body.join('').includes('索敵＝敵を探すこと')
+        && !wiki.ENTRIES.some((e) => e.body.join('').includes('真値'))
+        && wiki.ENTRIES.every((e) => e.body.every((para) => para.length <= 900)));
+      check('wiki監査: 開発中ロング表示・章指定でも全カテゴリ検索・セーブ再開経路・ボタン名・改行記号なし', (() => {
+        const html = wiki.renderWikiHtml({ query: '', cat: 'economy' });
+        const save = wiki.ENTRIES.find((e) => e.id === 'save').body.join('');
+        const all = wiki.ENTRIES.map((e) => e.body.join('')).join('');
+        return html.includes('開発中ロング中心')
+          && save.includes('戦闘の続きから再開する') && save.includes('途中保存は削除され')
+          && all.includes('「5分進める」') && all.includes('「節目まで」')
+          && !all.includes('\\n')
+          && wiki.searchEntries('セーブできない', 'all').some((e) => e.id === 'save');
+      })());
       const score0 = globalThis.SolomonHistorical.strategicScore(newState(), 'JP');
       check('判断15: 日本初期スコア660・勝利1000・大勝利1180が据え置き',
         score0.total === 660 /* 追加拠点残り18件でJP拠点+6・南鳥島で+7 */ && score0.victoryScore === 1000 && score0.greatVictoryScore === 1180

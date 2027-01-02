@@ -2146,7 +2146,7 @@
       text: '浜綏線の東端で、対岸はソ連の広軌です。国境を越える貨物は積替えを避けられず、陸路輸送の実効量が細ります。倉庫と集積の厚さが糧食調達を助けます。' },
     posyet: { label: '豆満江の積替え', landThroughputMul: 0.95, marchHoursMul: 1.05, supplyUseMul: 0.97,
       text: '沿海州南端の国境港で、ソ連の広軌と朝鮮側の標準軌の境にあたります。積替えと滞留で陸路輸送は細りますが、国境の集積が糧食調達を助けます。' },
-    adelaide: { label: '三つの軌間の街', landThroughputMul: 0.94, marchHoursMul: 1.06, supplyUseMul: 0.97,
+    adelaide: { label: '三段の軌間を乗り継ぐ街', landThroughputMul: 0.94, marchHoursMul: 1.06, supplyUseMul: 0.97,
       text: '豪州の軌間不統一の縮図で、広軌・狭軌・標準軌の三つが集まります。方向が変わるたびに積替えが要り、輸送は滞ります。集積の厚さが糧食調達を助けます。' },
     melbourne: { label: '広軌網の中心', landThroughputMul: 0.96, marchHoursMul: 1.04, supplyUseMul: 0.98,
       text: 'ヴィクトリア州の広軌網の中心で、シドニー方面の標準軌とはオルベリーで積替えが要ります。州をまたぐ輸送は滞りますが、大きな集積が糧食調達を助けます。' },
