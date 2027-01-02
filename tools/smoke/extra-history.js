@@ -2707,4 +2707,117 @@ try {
   }
 } catch (e) { check('風船爆弾回帰', false, e.stack); }
 
+
+// 歴史イベント体系＋月次会議（2027-01-02試作）
+try {
+  const hev = globalThis.SolomonHistoryEvents;
+  const hist = globalThis.SolomonHistorical;
+  const mk = (side = 'JP') => {
+    const st = world.createStrategicScenarioState('long_1935_01_01', side);
+    hist.ensureHistoricalSystems(st);
+    return st;
+  };
+  // 月次会議は月に1度だけ開き、重点を選ぶと記録と小さな効果が残る
+  const stC = mk();
+  const logsC = [];
+  hev.processHistoryEvents(stC, { year: 1935, month: 1 }, logsC);
+  hev.processHistoryEvents(stC, { year: 1935, month: 1 }, logsC);
+  const pendingJan = hev.councilStatus(stC).pendingMonth;
+  const relBefore = hist.pair(stC, 'JP', 'US').relation;
+  const rCouncil = hev.chooseCouncilFocus(stC, 'diplomacy', logsC);
+  hev.processHistoryEvents(stC, { year: 1935, month: 2 }, logsC);
+  check('歴史イベント: 月次会議は月に1度だけ開き重点が記録される',
+    pendingJan === '1935-1' && rCouncil.ok
+    && hev.councilStatus(stC).history.length === 1
+    && hev.councilStatus(stC).pendingMonth === '1935-2'
+    && hist.pair(stC, 'JP', 'US').relation >= relBefore + 1
+    && logsC.some((l) => l.includes('各国も今月の重点を定めた模様')),
+    JSON.stringify(hev.councilStatus(stC)));
+  // 未決のまま月が替わったら前回の重点で確定し、会議は止まらない
+  hev.processHistoryEvents(stC, { year: 1935, month: 3 }, logsC);
+  check('歴史イベント: 未決の会議は持ち越し確定で月次が続く',
+    hev.councilStatus(stC).history.length === 2
+    && hev.councilStatus(stC).pendingMonth === '1935-3');
+  // 代表イベントは条件で発火し、選択で分岐フラグと記録が残る
+  const stE = mk();
+  stE.eraYear = 1935; stE.eraMonth = 6;
+  hev.processHistoryEvents(stE, { year: 1935, month: 6 }, []);
+  const pendingIds = hev.pendingEvents(stE).map((e) => e.id);
+  const cnBefore = hist.pair(stE, 'JP', 'CN').relation;
+  const rChoice = hev.chooseEvent(stE, 'north_china_policy_1935', 'hold', []);
+  check('歴史イベント: 華北工作の方針が発火し現状維持で関係が改善する',
+    pendingIds.includes('north_china_policy_1935') && rChoice.ok
+    && stE.historyEvents.flags.northChinaHold === true
+    && hist.pair(stE, 'JP', 'CN').relation === cnBefore + 4
+    && hev.historyRecord(stE).some((r) => r.title === '華北工作の方針'));
+  // 条件型: 広州を押さえていなければ援蒋ルート圧力は発火しない
+  const stCond = mk();
+  stCond.eraYear = 1938; stCond.eraMonth = 10;
+  hev.processHistoryEvents(stCond, { year: 1938, month: 10 }, []);
+  const noGuangzhou = !hev.pendingEvents(stCond).some((e) => e.id === 'aid_route_pressure_1938');
+  stCond.bases.find((b) => b.id === 'guangzhou').owner = 'JP';
+  hev.processHistoryEvents(stCond, { year: 1938, month: 11 }, []);
+  check('歴史イベント: 援蒋ルート圧力は広州所有が条件',
+    noGuangzhou && hev.pendingEvents(stCond).some((e) => e.id === 'aid_route_pressure_1938'));
+  // プレイヤーが日本以外なら日本の選択はAIが行い、記録だけが残る
+  const stAi = mk('US');
+  stAi.eraYear = 1937; stAi.eraMonth = 8;
+  hist.setPair(stAi, 'JP', 'CN', { alignment: 'hostile', war: true });
+  const logsAi = [];
+  hev.processHistoryEvents(stAi, { year: 1937, month: 8 }, logsAi);
+  check('歴史イベント: 非日本プレイヤーではAIが分岐を決める',
+    Boolean(stAi.historyEvents.done.china_war_scope_1937)
+    && hev.pendingEvents(stAi).length === 0
+    && hev.historyRecord(stAi).length >= 1
+    && logsAi.some((l) => l.includes('歴史の分岐')));
+  // 改竄セーブ耐性: 未知ID・未知選択肢・異常な重点は落とす
+  const stBad = mk();
+  stBad.historyEvents = {
+    pending: ['north_china_policy_1935', 'evil_event', '__proto__'],
+    done: { china_war_scope_1937: 'evil_choice', soviet_policy_1939: 'watch' },
+    flags: { northChinaPush: true, evilFlag: true },
+    record: [{ year: 'x', month: 99, title: '題', text: '文' }, { bad: 1 }],
+    council: { lastMonth: 'bad', focus: 'evil', history: [{ month: '1935-1', focus: 'armament' }] },
+    councilPending: 'not-a-month', aiFocus: { US: 'armament', XX: 'evil' }
+  };
+  const heBad = hev.ensureHistoryEvents(stBad);
+  check('歴史イベント: 改竄セーブの未知ID・選択肢・重点を落とす',
+    heBad.pending.length === 1 && !heBad.done.china_war_scope_1937
+    && heBad.done.soviet_policy_1939 === 'watch'
+    && heBad.flags.northChinaPush === true && !heBad.flags.evilFlag
+    && heBad.record.length === 1 && heBad.council.focus === null
+    && heBad.councilPending === null && heBad.aiFocus.US === 'armament'
+    && !heBad.aiFocus.XX);
+
+  // 監査修正: 未来イベント直接確定・pendingSince欠落・旧セーブ移行・予告条件
+  const stFuture = mk();
+  const rFuture = hev.chooseEvent(stFuture, 'us_negotiation_1941', 'compromise', []);
+  const stOld = mk();
+  stOld.eraYear = 1942; stOld.eraMonth = 1;
+  stOld.bases.find((b) => b.id === 'guangzhou').owner = 'JP';
+  hev.processHistoryEvents(stOld, { year: 1942, month: 1 }, []);
+  const stPend = mk();
+  stPend.currentTurn = 100;
+  stPend.historyEvents = { pending: ['north_china_policy_1935'], migrated: true };
+  hev.processHistoryEvents(stPend, { year: 1935, month: 6 }, []);
+  stPend.currentTurn = 161;
+  hev.processHistoryEvents(stPend, { year: 1935, month: 7 }, []);
+  check('歴史イベント監査: 未来確定不可・旧セーブ失効記録なし・判断待ち自動決定',
+    !rFuture.ok && hev.historyRecord(stOld).length === 0
+    && hev.pendingEvents(stOld).length === 0
+    && Boolean(stPend.historyEvents.done.north_china_policy_1935),
+    JSON.stringify({ rFuture, old: hev.historyRecord(stOld), pend: stPend.historyEvents.done }));
+  const stBadMonth = mk();
+  stBadMonth.historyEvents = { councilPending: '9999-99', council: { lastMonth: '1935-13', history: [{ month: 'x'.repeat(1000), focus: 'armament' }] }, record: [{ year: 1935, month: 1, title: '<img src=x>', text: '<b>x</b>' }] };
+  const heBadMonth = hev.ensureHistoryEvents(stBadMonth);
+  check('歴史イベント監査: 異常な月キーと記録のHTMLを落とす',
+    heBadMonth.councilPending === null && heBadMonth.council.lastMonth === null
+    && heBadMonth.council.history.length === 0
+    && !/[<>]/.test(heBadMonth.record[0].title + heBadMonth.record[0].text));
+  // 原爆・敏感な史実へ触れない（文面の固定）
+  const hevSrc = fs.readFileSync(path.join(root, 'game/historical-events.js'), 'utf8');
+  check('歴史イベント: 原爆の生産・配備・使用や敏感な史実の効果化がない',
+    !/atomic|nuclear|原爆を|南京事件|バターン死/.test(hevSrc));
+} catch (e) { check('歴史イベント体系回帰', false, e.stack); }
+
 };

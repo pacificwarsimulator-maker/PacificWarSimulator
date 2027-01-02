@@ -223,10 +223,11 @@ window.SolomonCommonUI?.maybeShowFailureToast?.(text, Boolean(opts?.failure));
       if (!hasActiveSession) return;
       if (strategicState.historical?.judgmentPendingModal && ui.showJudgmentModal) return ui.showJudgmentModal(getUiCtx());
       const queue = [...(strategicState.historical?.pendingDecisions || [])];
-      if (queue.length && ui.showDecisionModal) {
-        const nextDecision = (i) => { if (i < queue.length) ui.showDecisionModal(getUiCtx(), queue[i], () => nextDecision(i + 1)); };
-        nextDecision(0);
-      }
+      const nextDecision = (i) => {
+        if (i < queue.length && ui.showDecisionModal) return ui.showDecisionModal(getUiCtx(), queue[i], () => nextDecision(i + 1));
+        if (ui.showHistoryEventQueue) ui.showHistoryEventQueue(getUiCtx());
+      };
+      nextDecision(0);
     }
 
     function renderScenarioCards() {
@@ -1759,7 +1760,7 @@ const hiddenFacQueueCount = allBaseFacQueue.length - baseFacQueue.length;
         m.querySelector('#ga-yes').onclick = () => { m.remove(); const dst = strategicState.bases.find((b) => b.id === a.baseId); if (dst) openOperationOrders(dst); showGroundAlert(index + 1); };
         m.querySelector('#ga-no').onclick = () => { m.remove(); showGroundAlert(index + 1); };
       };
-      showDecision(0,()=>showGroundAlert(0));
+      showDecision(0,()=>{ if(ui.showHistoryEventQueue) ui.showHistoryEventQueue(getUiCtx(),()=>showGroundAlert(0)); else showGroundAlert(0); });
     };
 
     $('btn-open-tech').onclick = () => { ui.resetTreeNotice(); ui.renderTechModal(getUiCtx()); };

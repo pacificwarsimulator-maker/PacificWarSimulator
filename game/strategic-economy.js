@@ -2533,6 +2533,7 @@
     global.SolomonStrategicTrade?.processTradeContracts(strategicState, logs);
     turnPhaseGroundBattles(ctx);
     global.SolomonHistorical?.processHistoricalSystems?.(strategicState, dateInfo, logs);
+    global.SolomonHistoryEvents?.processHistoryEvents?.(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processAidChiangRoutes(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processChinaProcurement?.(strategicState, dateInfo, logs);
     global.SolomonStrategicTransport?.processLandConvoyRoutes(strategicState, logs);
