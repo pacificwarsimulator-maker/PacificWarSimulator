@@ -1202,6 +1202,65 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
     m.querySelector('#hist-no').onclick = () => finish((logs) => global.SolomonHistorical.applyDecision(strategicState, id, false, logs));
   }
 
+
+  // 歴史イベント選択モーダル（2027-01-02）: 3択で歴史が分岐する。
+  // 既存の判断事項（二択）とは別体系。保留は作らず、選んだ道は記録に残る。
+  function showHistoryEventModal(ctxObj, id, onDone) {
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    const def = global.SolomonHistoryEvents?.EVENT_BY_ID?.[id];
+    if (!def) { if (onDone) onDone(); return; }
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #facc15;border-radius:10px;padding:16px;max-width:480px;width:92%;color:#e0f2fe;max-height:92vh;overflow:auto;"><b>歴史の分岐：${def.title}</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">${def.body}</div><div style="display:flex;flex-direction:column;gap:8px;">${def.choices.map((c) => `<button type="button" class="chip" data-history-choice="${c.id}" style="text-align:left;">${c.label}</button>`).join('')}</div><div style="font-size:10.5px;color:#9bc5e8;margin-top:10px;">選んだ道は「歴史の記録」に残り、後の判断にも響きます。</div></div>`;
+    document.body.appendChild(m);
+    m.querySelectorAll('[data-history-choice]').forEach((btn) => {
+      btn.onclick = () => {
+        const logs = [];
+        global.SolomonHistoryEvents.chooseEvent(strategicState, id, btn.dataset.historyChoice, logs);
+        logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
+        m.remove();
+        if (updateAll) updateAll();
+        if (onDone) onDone();
+      };
+    });
+  }
+
+  // 月次会議モーダル（2027-01-02）: 月に1度、その月の重点を決める。
+  function showCouncilModal(ctxObj, onDone) {
+    const { strategicState, addStratLog, updateAll } = ctxObj;
+    const api = global.SolomonHistoryEvents;
+    const status = api?.councilStatus?.(strategicState);
+    if (!status?.pendingMonth) { if (onDone) onDone(); return; }
+    const [y, mo] = status.pendingMonth.split('-');
+    const m = document.createElement('div');
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:10000;display:flex;align-items:center;justify-content:center;padding:8px;';
+    m.innerHTML = `<div style="background:#0b1e33;border:1px solid #38bdf8;border-radius:10px;padding:16px;max-width:480px;width:92%;color:#e0f2fe;max-height:92vh;overflow:auto;"><b>月次会議（${y}年${mo}月）</b><div style="margin:10px 0;font-size:13px;line-height:1.6;">今月、何に取り組みますか。重点はその月だけ小さく効きます。</div><div style="font-size:11.5px;color:#fde68a;line-height:1.6;margin-bottom:10px;">${status.briefing.join('<br>')}</div><div style="display:flex;flex-direction:column;gap:8px;">${api.COUNCIL_FOCUS_KEYS.map((k) => `<button type="button" class="chip" data-council-focus="${k}" style="text-align:left;"><b>${api.COUNCIL_FOCUSES[k].label}</b>：${api.COUNCIL_FOCUSES[k].desc}</button>`).join('')}</div></div>`;
+    document.body.appendChild(m);
+    m.querySelectorAll('[data-council-focus]').forEach((btn) => {
+      btn.onclick = () => {
+        const logs = [];
+        api.chooseCouncilFocus(strategicState, btn.dataset.councilFocus, logs);
+        logs.forEach((x) => addStratLog && addStratLog(x, 'diplomacy'));
+        m.remove();
+        if (updateAll) updateAll();
+        if (onDone) onDone();
+      };
+    });
+  }
+
+  // 会議→歴史イベントの順に、判断待ちをすべて表示する
+  function showHistoryEventQueue(ctxObj, onDone) {
+    const api = global.SolomonHistoryEvents;
+    if (!api) { if (onDone) onDone(); return; }
+    const step = () => {
+      if (api.councilStatus(ctxObj.strategicState).pendingMonth) return showCouncilModal(ctxObj, step);
+      const pending = api.pendingEvents(ctxObj.strategicState);
+      if (pending.length) return showHistoryEventModal(ctxObj, pending[0].id, step);
+      if (onDone) onDone();
+    };
+    step();
+  }
+
   // 最終判定モーダル: 判定表示と「判定後もそのまま続ける」配線（continueAfterJudgment）。
   function showJudgmentModal(ctxObj, onDone) {
     const { strategicState, addStratLog, updateAll } = ctxObj;
@@ -1334,6 +1393,11 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const btn=d.canReconsider?` <button type="button" class="chip ok" data-decision-reopen="${d.id}">${d.status==='pending'?'判断する':'再検討する'}</button>`:'';
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:11px;"><span>${d.category}：${d.title} <span style="color:#9bc5e8;">${label}</span></span><span>${btn}</span></div>`;
     }).join('')}</div>`:'';
+    const histEvApi=global.SolomonHistoryEvents;
+    const histRecord=histEvApi?.historyRecord?.(strategicState)||[];
+    const councilSt=histEvApi?.councilStatus?.(strategicState);
+    const escHist=(v)=>String(v??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const historyHtml=(histRecord.length||councilSt?.focusLabel)?`<div class="box"><b>歴史の記録と月次会議</b><div style="font-size:10px;color:#9bc5e8;">選んだ道は時系列に残り、後の判断にも響きます。月次会議では毎月、その月の重点を決めます。</div>${councilSt?.focusLabel?`<div style="font-size:11px;margin-top:3px;">${councilSt.pendingMonth?'前回の重点':'今月の重点'}: <b>${escHist(councilSt.focusLabel)}</b></div>`:''}${histRecord.slice(-8).map(r=>`<div style="font-size:11px;margin-top:3px;">${r.year}年${r.month}月 <b>${escHist(r.title)}</b>：${escHist(r.text)}</div>`).join('')}</div>`:'';
     // 風船爆弾（2027-01-01）: 日本側プレイヤーの任意発動入口。
     // 到達数・被害の真値は出さず、放球可否と費用だけを示す。
     const balloonHtml = playerSide === 'JP' ? (() => {
@@ -1381,7 +1445,7 @@ if (!await window.confirmDialog(`${sh.name}の${isRefit? `改装「${job.label |
       const stage4Html = `<div style="margin-top:6px;border-top:1px solid rgba(125,211,252,0.25);padding-top:4px;font-size:10px;"><b>監視網・方位測定・捕虜尋問</b><div style="color:#9bc5e8;">${watchName}は開戦前後に整備された資産で、最初から完成していたものではありません（豪州・NZのコーストウォッチャー骨格が戦前〜開戦直後にありました）。警報の成否は敵が飛行場へ着くまでの時間と通報・処理・発進の競走で決まり、整備すると通報と処理が速くなって警報余裕が増えます。方位測定局は戦前からある傍受・方位測定の施設で、電波探知の範囲と精度を上げます。捕虜尋問は自動で、機関Lvと組織の整備（1942年後半〜1943年に本格化）で断片の質が上がります。</div><div style="margin-top:3px;">${watchName}: Lv${wn.level}/${wn.maxLevel}${wn.building ? '（整備中）' : ''} <button type="button" class="chip" data-intel-watch="1" ${wn.building || wn.level >= wn.maxLevel ? 'disabled' : ''}>整備する（熟練工${120 * (wn.level + 1)}名・約${wn.level === 0 ? 54 : 72}日）</button></div>${watchAssetsHtml}<div style="margin-top:3px;">方位測定局: ${intelSum.dfStations?.length ? intelSum.dfStations.map((d) => `${d.name} Lv${d.lv}`).join('／') : 'なし'} <select id="intel-df-base" style="max-width:160px;">${dfOpts}</select> <button type="button" class="chip" data-intel-df="1" ${dfOpts ? '' : 'disabled'}>建設・増設</button></div>${intelSum.powReports?.length ? intelSum.powReports.slice(0, 3).map((r) => `<div style="margin-top:2px;">捕虜尋問（信頼度${r.confidence}・${Math.max(0, (strategicState.currentTurn || 1) - r.turn)}ターン前）: ${r.text}</div>`).join('') : ''}</div>`;
       return `<div class="box"><b>諜報機関・暗号解読</b><div style="font-size:10px;color:#9bc5e8;">機関Lv${intelSum.level}/${intelSum.maxLevel}（配属熟練工${intelSum.assigned}名・任務枠${intelSum.slots}枠）。優先指定は最大2陣営で、3件目を指定すると最古の指定が外れます。定期的な乱数表・補助暗号の交換は自動でも行われます。解読度は相手・系統ごとに育ち、敵情推定の誤差を小さくし、作戦解読（60以上）では既存の偵察記録の鮮度を保ちます。真の目標や編成までは分かりません。自軍暗号は${intelSum.system === 'codebook' ? 'コードブック＋乱数表方式' : '機械暗号中心'}です。</div><div style="margin-top:4px;font-size:10px;">機関レベル <button type="button" class="chip" data-intel-agency="-1" ${intelSum.level <= 0 ? 'disabled' : ''}>下げる</button> <button type="button" class="chip" data-intel-agency="1" ${intelSum.level >= intelSum.maxLevel ? 'disabled' : ''}>上げる（熟練工配属）</button></div><div style="margin-top:4px;font-size:10px;">通信保安: ${defBtns} <button type="button" class="chip" data-intel-defense="auxUpdate">補助暗号を更新（熟練工30）</button>${intelSum.system === 'machine' ? ` 暗号機配備率${Math.round((intelSum.defense.machineCoverage || 0) * 100)}%` : ''} 漏洩警戒:${intelSum.defense.alertBand || '平常'}（カバー行動は維持に熟練工2名/ターン、解読の進み約8%鈍化と引き換えに警戒の積み上がりが鈍ります） <button type="button" class="chip ${intelSum.cover ? 'ok' : ''}" data-intel-cover="1">カバー行動 ${intelSum.cover ? '実施中' : '停止中'}</button></div>${intelSum.shareFrictions?.length ? `<div style="margin-top:3px;font-size:10px;color:#fca5a5;">同盟摩擦中: ${intelSum.shareFrictions.map((f) => `${api.ownerLabel ? api.ownerLabel(f.ally) : f.ally}との情報共有が鈍っています（あと約${f.remainTurns}ターン）`).join('／')}</div>` : ''}${intelSum.deceptions?.length ? `<div style="margin-top:3px;font-size:10px;">戦略級欺瞞: ${intelSum.deceptions.map((d) => `${api.ownerLabel ? api.ownerLabel(d.target) : d.target}・${d.zoneLabel}（あと約${d.remainTurns}ターン）`).join('／')}</div>` : ''}${rows}${missionHtml}${stage4Html}</div>`;
     })() : '';
-    factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${Math.round(hist.mobilization.aircrew)}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人／艦艇乗員${Math.round((hist.mobilization.navalCrew||0)/10000)}万人／船員${Math.round((hist.mobilization.seamen||0)/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${balloonHtml}${intelHtml}${condHtml}${chinaProcHtml}${ukOffHtml}${usEmgHtml}${decisionHtml}${allocationHtml}<div class="box" style="font-size:10px;color:#9bc5e8;">国家人口は1935年の史実概数（国際連盟統計年鑑・Mitchell等の一般的系列）で、表示だけに使います。生産や人的資源の数値には接続していません。拠点の人口は都市人口であり、その合計は国家人口ではありません。人的資源の数え方は国ごとに違うため、カードの注記に併記しています。</div><div class="grid-2">${cards}</div>`;
+    factionBody.innerHTML = `<div class="box">現在日時: <b>${dInfo.dateText}</b>（平時・非交戦の陣営間では海域遭遇しても戦闘は発生しません）<br>貿易: 輸出枠の使用量 <b>${tradeCost} / 上限${exportCap}</b>（残り${Math.max(0, exportCap - tradeCost)}。民需工場の輸出品で支払い。輸入量は各国カードで±50/ターンずつ交渉できます）${hist?`<br>船腹: 貨物<b>${Math.round(hist.shipping.cargo/10000)}万トン</b>／タンカー<b>${Math.round(hist.shipping.tanker/10000)}万トン</b>・効率${Math.round(hist.shipping.efficiency*100)}%　動員Lv${hist.mobilization.level}・疲弊${Math.round(hist.mobilization.fatigue)}　搭乗員${Math.round(hist.mobilization.aircrew)}名（練度${Math.round(hist.mobilization.aircrewQuality)}）　人的資源${Math.round(hist.mobilization.manpower/10000)}万人／熟練工${Math.round(hist.mobilization.skilled/10000)}万人／艦艇乗員${Math.round((hist.mobilization.navalCrew||0)/10000)}万人／船員${Math.round((hist.mobilization.seamen||0)/10000)}万人`:''}${factionNotice ? `<br><span style="color:#fca5a5;">${factionNotice}</span>` : ''}</div>${objectiveHtml}${balloonHtml}${intelHtml}${condHtml}${chinaProcHtml}${ukOffHtml}${usEmgHtml}${decisionHtml}${historyHtml}${allocationHtml}<div class="box" style="font-size:10px;color:#9bc5e8;">国家人口は1935年の史実概数（国際連盟統計年鑑・Mitchell等の一般的系列）で、表示だけに使います。生産や人的資源の数値には接続していません。拠点の人口は都市人口であり、その合計は国家人口ではありません。人的資源の数え方は国ごとに違うため、カードの注記に併記しています。</div><div class="grid-2">${cards}</div>`;
     bindAll($('faction-modal-body'), 'data-decision-reopen', (id) => {
       const logs=[]; const r=global.SolomonHistorical.reopenDecision(strategicState,id,logs);
       logs.forEach((x)=>addStratLog&&addStratLog(x,'diplomacy'));
@@ -1766,6 +1830,9 @@ function renderBattleReportHtml(report, playerSide = 'JP') {
     openStratSplitModal,
     renderFactionModal,
     showDecisionModal,
+    showHistoryEventModal,
+    showCouncilModal,
+    showHistoryEventQueue,
     showJudgmentModal,
     openEncounterModal,
     isEncounterActionInProgress: () => Boolean(encounterActionEncId),

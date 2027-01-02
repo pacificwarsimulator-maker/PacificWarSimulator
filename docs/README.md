@@ -618,3 +618,6 @@
 - [base-history-personality-stage8-2027-01-02.md](base-history-personality-stage8-2027-01-02.md) — 拠点の特徴（個性）推し順 第8段階: 歴史イベント系（首都・行政中枢の切り出し7拠点、戦役・敏感な史実は残課題）
 - [base-civic-personality-stage9-2027-01-02.md](base-civic-personality-stage9-2027-01-02.md) — 拠点の特徴（個性）推し順 第9段階: 通信・諜報／都市・治安／地震・火山／学術／漁業（新規22拠点、諜報能力・治安回復・災害・研究速度は残課題）
 - [push-base-personality-stages-2027-01-02.md](push-base-personality-stages-2027-01-02.md)
+- [historical-events-council-prototype-2027-01-02.md](historical-events-council-prototype-2027-01-02.md) — 歴史イベント体系＋月次会議の試作（代表7件・分岐・記録、既存判断事項とは別体系）
+- [historical-events-council-audit-2027-01-02.md](historical-events-council-audit-2027-01-02.md) — 歴史イベント体系＋月次会議のバグチェック・歴史考証
+- [push-historical-events-council-2027-01-02.md](push-historical-events-council-2027-01-02.md)
