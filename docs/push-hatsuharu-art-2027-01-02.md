@@ -14,3 +14,6 @@
 
 ## 結果
 （push後に追記）
+- push完了: 14ファイルを分割なしでpushし、コミット 5c0ffb6、main先頭が 5c0ffb6 であることを読み戻して確認した。push前にmain先頭が 75a0244 のままであることも確認済み。
+- 検証: push直前にスモーク全合格（npm test、最終行「全て合格」）、ESLintクリーン（eslint data game map ui tools）。版 v=20270102-mye9whku。
+- 公開ページは応答するが、確認時点の配信版は v=20270102-mye7tqbk で新バージョン配信は未確認。CI緑化も未確認。

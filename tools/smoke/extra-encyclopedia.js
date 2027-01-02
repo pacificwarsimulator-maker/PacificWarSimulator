@@ -1460,7 +1460,7 @@ try {
 
     // 初春型駆逐艦1934年改装後姿の作り直し絵（2027-01-02差し替え）: 図鑑は通常絵のみ、
     // 艦艇詳細は火災あり・大破で火災絵、隣接白露型へ漏れない。
-    // 改装後絵は後ほど添付のため artRefitMod はまだ付けない
+    // 1944年改装後絵は aa_1944 施工済み艦だけ切り替える
     const hatsuharuEntry = all.find((e) => e.kind === 'ship' && e.key === 'hatsuharu_dd');
     const hatsuharuHtml = enc.detailHtml(hatsuharuEntry);
     const shiratsuyuHtml = enc.detailHtml(
@@ -1478,6 +1478,16 @@ try {
       hatsuharuLayout, mkHatsuharu(40), '初春型駆逐艦');
     const hatsuharuRefitMod = ryujoUi.buildShipDetailArt(
       hatsuharuLayout, mkHatsuharu(100, 0, ['aa_1944']), '初春型駆逐艦');
+    const hatsuharuAswOnly = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(100, 0, ['asw_upgrade']), '初春型駆逐艦');
+    // 中間増備（aa_defense）のみでも1944年絵へ切り替えない
+    // （条件は aa_1944 のみ。2027-01-02監査で回帰追加）
+    const hatsuharuAaDefenseOnly = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(100, 0, ['aa_defense']), '初春型駆逐艦');
+    const hatsuharuRefitBurning = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(100, 1, ['aa_1944']), '初春型駆逐艦');
+    const hatsuharuRefitHeavy = ryujoUi.buildShipDetailArt(
+      hatsuharuLayout, mkHatsuharu(40, 0, ['aa_1944']), '初春型駆逐艦');
     const hatsuharuCatalog = ryujoUi.buildShipCatalogArt(
       hatsuharuLayout, 'hatsuharu_dd', '初春型駆逐艦');
     const hatsuharuIdent = ryujoUi.buildCatalogEntryArt(
@@ -1508,18 +1518,32 @@ try {
         === `assets/weapon-art/ship/hatsuharu_dd_fire.svg?v=${manifest.shipFire.hatsuharu_dd[2]}`
       && manifest.path('ship', 'shiratsuyu_dd', false) === null
       && manifest.path('ship', 'shiratsuyu_dd', true) === null
-      && !manifest.shipRefit.hatsuharu_dd
-      && !manifest.shipRefitFire.hatsuharu_dd
-      && !hatsuharuEntry.spec.artRefitMod
+      && manifest.path('ship', 'hatsuharu_dd', 'refit')
+        === `assets/weapon-art/ship/hatsuharu_dd_refit.svg?v=${manifest.shipRefit.hatsuharu_dd[2]}`
+      && manifest.path('ship', 'hatsuharu_dd', 'refit_fire')
+        === `assets/weapon-art/ship/hatsuharu_dd_refit_fire.svg?v=${manifest.shipRefitFire.hatsuharu_dd[2]}`
+      && hatsuharuEntry.spec.artRefitMod === 'aa_1944'
       && manifest.ship.hatsuharu_dd[2] === 'c3557bc6'
       && manifest.shipFire.hatsuharu_dd[2] === 'ef7e00bf'
+      && manifest.shipRefit.hatsuharu_dd[2] === 'b829b515'
+      && manifest.shipRefitFire.hatsuharu_dd[2] === 'b091b9a0'
       && JSON.stringify(manifest.size('ship', 'hatsuharu_dd', false)) === '[1280,480]'
       && JSON.stringify(manifest.size('ship', 'hatsuharu_dd', true)) === '[1280,480]'
       && manifest.ship.hatsuharu_dd[2] !== manifest.shipFire.hatsuharu_dd[2]
       && hatsuharuCalm.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
       && hatsuharuHit.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
-      && hatsuharuRefitMod.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
-      && !hatsuharuRefitMod.includes('hatsuharu_dd_refit')
+      && hatsuharuRefitMod.includes('src="assets/weapon-art/ship/hatsuharu_dd_refit.svg?v=')
+      && hatsuharuAswOnly.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && !hatsuharuAswOnly.includes('hatsuharu_dd_refit')
+      && hatsuharuAaDefenseOnly.includes('src="assets/weapon-art/ship/hatsuharu_dd.svg?v=')
+      && !hatsuharuAaDefenseOnly.includes('hatsuharu_dd_refit')
+      && hatsuharuRefitMod.includes('alt="初春型駆逐艦のイラスト（改装後）"')
+      && hatsuharuRefitBurning.includes('alt="初春型駆逐艦のイラスト（改装後・火災・大破）"')
+      && JSON.stringify(manifest.size('ship', 'hatsuharu_dd', 'refit')) === '[1280,480]'
+      && JSON.stringify(manifest.size('ship', 'hatsuharu_dd', 'refit_fire')) === '[1280,480]'
+      && hatsuharuRefitBurning.includes('src="assets/weapon-art/ship/hatsuharu_dd_refit_fire.svg?v=')
+      && hatsuharuRefitHeavy.includes('src="assets/weapon-art/ship/hatsuharu_dd_refit_fire.svg?v=')
+      && hatsuharuRefitBurning.includes("this.src='assets/weapon-art/ship/hatsuharu_dd_refit.svg?v=")
       && hatsuharuBurning.includes('src="assets/weapon-art/ship/hatsuharu_dd_fire.svg?v=')
       && hatsuharuHeavy.includes('src="assets/weapon-art/ship/hatsuharu_dd_fire.svg?v=')
       && hatsuharuBurning.includes('alt="初春型駆逐艦のイラスト（火災・大破）"')
@@ -2700,8 +2724,8 @@ try {
       Object.keys(manifest.ship).length === 37
       && Object.keys(manifest.shipFire).length === 34
       && Object.keys(manifest.shipSubmerged).length === 3
-      && Object.keys(manifest.shipRefit).length === 3
-      && Object.keys(manifest.shipRefitFire).length === 3
+      && Object.keys(manifest.shipRefit).length === 4
+      && Object.keys(manifest.shipRefitFire).length === 4
       && Object.keys(manifest.air).length === 13
       && Object.keys(manifest.ground).length === 9
       && Object.keys(manifest.shipEra).length === 0
@@ -3290,13 +3314,19 @@ try {
         // 間宮監査（2026-12-24）: artRefitMod が実在しない改装キー／
         // その艦級の改装候補にない改装だと、改装後絵へ永遠に
         // 切り替わらないため生成ツールが弾くこと。
+        // 初春型監査（2027-01-02）: 先頭一致置換だと初春型追加後に
+        // 間宮を対象にしなくなるため、艦級ごとの文脈で置換し両方を試す。
         const jpFile = path.join(tmp, 'data/ships-jp.js');
         const jpBefore = fs.readFileSync(jpFile, 'utf8');
-        for (const [name, bogus] of [['artRefitMod実在しない改装', 'aa_9999'],
-          ['artRefitMod改装候補外', 'aa_1943']]) {
+        for (const [name, anchor, bogus] of [
+          ['間宮artRefitMod実在しない改装', "supplySaveMul: 0.75, artRefitMod: 'aa_1944'", 'aa_9999'],
+          ['間宮artRefitMod改装候補外', "supplySaveMul: 0.75, artRefitMod: 'aa_1944'", 'aa_1943'],
+          ['初春artRefitMod実在しない改装', "name: '初春型駆逐艦', artRefitMod: 'aa_1944'", 'aa_9999'],
+          ['初春artRefitMod改装候補外', "name: '初春型駆逐艦', artRefitMod: 'aa_1944'", 'aa_1943']]) {
           try {
+            if (!jpBefore.includes(anchor)) { failures.push(`${name}:置換対象なし`); continue; }
             fs.writeFileSync(jpFile,
-              jpBefore.replace("artRefitMod: 'aa_1944'", `artRefitMod: '${bogus}'`));
+              jpBefore.replace(anchor, anchor.replace("'aa_1944'", `'${bogus}'`)));
             const result = runTool();
             if (result.status === 0
               || !fs.readFileSync(manifestFile).equals(manifestBefore)) failures.push(name);
