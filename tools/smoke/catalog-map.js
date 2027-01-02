@@ -3165,6 +3165,606 @@ try {
     return orderOk && fireOk && capOk && retargetOk && strafeOk && savedOk
       && preEatOk && preFireOk && forgedOk;
   })());
+  // 軽巡ローリー「転覆寸前」（2027-01-03）: 史実経緯型。魚雷1本目で
+  // 転覆寸前、その状態での追加魚雷・爆弾命中で転覆判定（掃射・過剰命中は対象外）
+  check('真珠湾ローリー: 魚雷1本で転覆寸前、追加命中で転覆判定、掃射・過剰命中では判定しない', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const queueRng = (unit, tail) => {
+      const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+      let i = 0;
+      return () => rolls[i++] ?? 0.99;
+    };
+    const mk = () => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 3; st.clock = phs.clockForTurn(3); st.alertTurn = 3;
+      return st;
+    };
+    // 雷撃隊を直接指定: 1本目命中で転覆寸前（乱数なし）、2本目で転覆判定成功
+    const st = mk();
+    const torp = st.units.find((u) => u.id === 'jp_w1_3');
+    torp.status = 'approaching'; torp.attackTurn = 3; torp.targetId = 'raleigh';
+    phs.resolveAttack(st, torp, queueRng(torp, [0.01, 0.01, 0.01]));
+    const ra = ship(st, 'raleigh');
+    const capsizeOk = ra.status === 'capsized' && ra.raleighNearCapsize === 2
+      && ra.damage >= ra.sinkThreshold
+      && st.log.filter((e) => e.eventId === 'raleigh_near_capsize').length === 1
+      && st.log.filter((e) => e.eventId === 'raleigh_capsize').length === 1
+      && phs.eventTimeline(st).some((e) => e.eventId === 'raleigh_capsize')
+      && ph.coarseShipState(ra).combatDisabled === 1
+      && ph.coarseShipState(ra).oil >= 2
+      && phs.RALEIGH_CAPSIZE_P.torpedo === 0.5
+      && phs.RALEIGH_CAPSIZE_P.bomb === 0.35;
+    // 1本だけなら転覆寸前で生存し、浸水は注水水準（30）以上
+    const one = mk();
+    const torp1 = one.units.find((u) => u.id === 'jp_w1_3');
+    torp1.status = 'approaching'; torp1.attackTurn = 3; torp1.targetId = 'raleigh';
+    phs.resolveAttack(one, torp1, queueRng(torp1, [0.01]));
+    const oneOk = ship(one, 'raleigh').status === 'moored'
+      && ship(one, 'raleigh').raleighNearCapsize === 1
+      && ship(one, 'raleigh').flooding >= phs.RALEIGH_NEAR_CAPSIZE_FLOODING
+      && Boolean(one.events.raleigh_near_capsize) && !one.events.raleigh_capsize;
+    // 転覆判定に失敗すれば通常の沈没のまま（得点は同じ38点帯）
+    const fail = mk();
+    const torpF = fail.units.find((u) => u.id === 'jp_w1_3');
+    torpF.status = 'approaching'; torpF.attackTurn = 3; torpF.targetId = 'raleigh';
+    phs.resolveAttack(fail, torpF, queueRng(torpF, [0.01, 0.01, 0.99]));
+    const failOk = ship(fail, 'raleigh').status === 'sunk'
+      && !fail.events.raleigh_capsize;
+    // 転覆寸前状態への爆弾命中でも判定する（急降下・判定成功）
+    const bomb = mk();
+    const bra = ship(bomb, 'raleigh');
+    bra.torpedoHits = 1; bra.raleighNearCapsize = 1; bra.damage = 43.6; bra.flooding = 30;
+    bomb.events.raleigh_near_capsize = { clock: '07:55', title: '軽巡ローリー、転覆寸前' };
+    const dive = bomb.units.find((u) => u.wave === 2 && u.role === 'dive');
+    dive.status = 'approaching'; dive.attackTurn = 3; dive.targetId = 'raleigh';
+    phs.resolveAttack(bomb, dive, queueRng(dive, [0.01, 0.01]));
+    const bombOk = bra.status === 'capsized' && Boolean(bomb.events.raleigh_capsize);
+    // 機銃掃射では判定せず乱数も消費しない（転覆寸前状態でも）
+    const sf = mk();
+    const sra = ship(sf, 'raleigh');
+    sra.torpedoHits = 1; sra.raleighNearCapsize = 1; sra.damage = 43.6; sra.flooding = 30;
+    sf.events.raleigh_near_capsize = { clock: '07:55', title: '軽巡ローリー、転覆寸前' };
+    const fighter = sf.units.find((u) => u.id === 'jp_w1_5');
+    fighter.status = 'approaching'; fighter.attackTurn = 3; fighter.targetId = 'raleigh';
+    let sfRolls = 0;
+    phs.resolveAttack(sf, fighter, () => { sfRolls++; return 0.01; });
+    const strafeOk = !sf.events.raleigh_capsize && sra.status === 'moored'
+      && sfRolls === fighter.initialAircraft * 2;
+    // 既に戦闘不能の艦への過剰命中では判定しない
+    const dead = mk();
+    const dra = ship(dead, 'raleigh');
+    dra.torpedoHits = 1; dra.raleighNearCapsize = 1;
+    dra.damage = dra.sinkThreshold; dra.status = 'sunk'; dra.flooding = 30;
+    dead.events.raleigh_near_capsize = { clock: '07:55', title: '軽巡ローリー、転覆寸前' };
+    let deadRolls = 0;
+    const deadOk = phs.checkRaleighNearCapsize(dead, dra,
+      () => { deadRolls++; return 0.01; }, true, 'torpedo') === null
+      && deadRolls === 0 && !dead.events.raleigh_capsize;
+    // セーブ: 発火済みは証拠とともに残り、記録本文も往復で残る。
+    // 魚雷命中なしの印・偽造イベントは落とす
+    const saved = JSON.parse(JSON.stringify(st));
+    const savedOk = phs.validateState(saved)
+      && Boolean(saved.events.raleigh_near_capsize)
+      && Boolean(saved.events.raleigh_capsize)
+      && phs.eventTimeline(saved)
+        .find((e) => e.eventId === 'raleigh_capsize')?.message.includes('ローリー');
+    const forged = mk();
+    ship(forged, 'raleigh').raleighNearCapsize = 2;
+    ship(forged, 'raleigh').status = 'capsized';
+    forged.events.raleigh_near_capsize = { clock: '07:55', title: '軽巡ローリー、転覆寸前' };
+    forged.events.raleigh_capsize = { clock: '08:00', title: '軽巡ローリー転覆' };
+    const forgedOk = phs.validateState(forged)
+      && !forged.events.raleigh_near_capsize && !forged.events.raleigh_capsize
+      && ship(forged, 'raleigh').raleighNearCapsize === 0;
+    // 魚雷命中数だけ・損傷0の印とイベントは到達不能として落とし、
+    // 転覆していない生存状態の転覆成功印（2）は1へ寄せる（監査2027-01-03）
+    const forged2 = mk();
+    ship(forged2, 'raleigh').torpedoHits = 1;
+    ship(forged2, 'raleigh').raleighNearCapsize = 1;
+    forged2.events.raleigh_near_capsize = {
+      clock: '07:55', title: '軽巡ローリー、転覆寸前' };
+    const forged2Ok = phs.validateState(forged2)
+      && !forged2.events.raleigh_near_capsize
+      && ship(forged2, 'raleigh').raleighNearCapsize === 0;
+    const forged3 = mk();
+    ship(forged3, 'raleigh').torpedoHits = 1;
+    ship(forged3, 'raleigh').raleighNearCapsize = 2;
+    ship(forged3, 'raleigh').damage = 43.6;
+    ship(forged3, 'raleigh').flooding = 30;
+    const forged3Ok = phs.validateState(forged3)
+      && ship(forged3, 'raleigh').raleighNearCapsize === 1
+      && !forged3.events.raleigh_capsize;
+    return capsizeOk && oneOk && failOk && bombOk && strafeOk && deadOk
+      && savedOk && forgedOk && forged2Ok && forged3Ok;
+  })());
+  // 弾薬艦パイロ「船倉誘爆」（2027-01-03）: プレイヤー指定の爆弾直接命中
+  // だけ判定し、成功時は大火災→2ターン後に遅延爆発。振り替え・掃射・
+  // 過剰命中では判定しない。隣接艦への延焼は付けない
+  check('真珠湾パイロ: 指定爆弾命中で遅延誘爆、振り替え・掃射・過剰命中では判定しない', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const queueRng = (unit, tail) => {
+      const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+      let i = 0;
+      return () => rolls[i++] ?? 0.99;
+    };
+    const mk = () => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = 14; st.clock = phs.clockForTurn(14); st.alertTurn = 3;
+      return st;
+    };
+    // 第2波急降下を直接指定: 1発目命中→誘爆判定成功。爆発は2ターン後
+    const st = mk();
+    const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+    dive.status = 'approaching'; dive.attackTurn = 14; dive.targetId = 'pyro';
+    phs.resolveAttack(st, dive, queueRng(dive, [0.01, 0.01]));
+    const py = ship(st, 'pyro');
+    const scheduledOk = py.pyroMagazineDamage === 1
+      && py.pyroExplosionTurn === 14 + phs.PYRO_EXPLOSION_DELAY_TURNS
+      && py.fire >= 85 && py.status === 'moored' && !st.events.pyro_magazine
+      && ph.coarseShipState(py).flame === 3 && ph.coarseShipState(py).smoke === 3
+      && phs.PYRO_MAGAZINE_P === 0.2;
+    // 予定ターンまで進めると爆発して沈没・火災最大、記録へ収録される。
+    // 隣接艦への延焼はない（他艦の損傷はこのイベントでは増えない）
+    const othersBefore = st.ships.filter((x) => x.id !== 'pyro')
+      .reduce((sum, x) => sum + x.damage, 0);
+    st.units.forEach((u) => { u.status = 'returned'; u.ordnanceUsed = true; });
+    for (let i = 0; i < 4 && !st.events.pyro_magazine; i++) {
+      phs.advanceTurn(st, () => 0.99);
+    }
+    const othersAfter = st.ships.filter((x) => x.id !== 'pyro')
+      .reduce((sum, x) => sum + x.damage, 0);
+    const boomOk = py.status === 'sunk' && py.fire === 100
+      && py.damage >= py.sinkThreshold && py.pyroExplosionTurn === 0
+      && st.log.filter((e) => e.eventId === 'pyro_magazine').length === 1
+      && phs.eventTimeline(st).some((e) => e.eventId === 'pyro_magazine')
+      && ph.coarseExplosionStates(st.events,
+        Number(st.events.pyro_magazine.clock.slice(0, 2)) * 60
+        + Number(st.events.pyro_magazine.clock.slice(3))).pyro === 2
+      && othersAfter <= othersBefore + 0.001;
+    // 振り替え命中では判定しない（乱数も消費しないことは直接判定で確認）
+    const rt = mk();
+    rt.ships.forEach((x) => { if (x.id !== 'pyro') x.status = 'sunk'; });
+    const rtDive = rt.units.find((u) => u.wave === 2 && u.role === 'dive');
+    rtDive.status = 'approaching'; rtDive.attackTurn = 14; rtDive.targetId = 'helm';
+    const rtRolls = [0, ...Array(rtDive.aircraft).fill(0.99), 0.01, 0.01];
+    let ri = 0;
+    const rtRes = phs.resolveAttack(rt, rtDive, () => rtRolls[ri++] ?? 0.99);
+    const retargetOk = rtRes.targetId === 'pyro'
+      && ship(rt, 'pyro').bombHits >= 1
+      && ship(rt, 'pyro').pyroMagazineDamage === 0 && !rt.events.pyro_magazine;
+    // 機銃掃射・過剰命中では判定せず乱数も消費しない
+    const sf = mk();
+    let sfRolls = 0;
+    const strafeOk = phs.checkPyroMagazine(sf, ship(sf, 'pyro'),
+      () => { sfRolls++; return 0.01; }, false, 'strafe', true) === null
+      && sfRolls === 0;
+    let deadRolls = 0;
+    const deadOk = phs.checkPyroMagazine(sf, ship(sf, 'pyro'),
+      () => { deadRolls++; return 0.01; }, true, 'dive_bomb', true) === null
+      && deadRolls === 0;
+    // セーブ: 爆発済みは証拠とともに残り記録本文も往復で残る。
+    // 爆発予定は命中・予定ターンがそろう場合だけ保持し、偽造は落とす
+    const saved = JSON.parse(JSON.stringify(st));
+    const savedOk = phs.validateState(saved) && Boolean(saved.events.pyro_magazine)
+      && phs.eventTimeline(saved)
+        .find((e) => e.eventId === 'pyro_magazine')?.message.includes('パイロ');
+    const pending = mk();
+    const ppy = ship(pending, 'pyro');
+    ppy.bombHits = 1; ppy.pyroMagazineDamage = 1; ppy.pyroExplosionTurn = 16;
+    ppy.fire = 85; ppy.damage = 17.5;
+    const pendingOk = phs.validateState(pending)
+      && ppy.pyroMagazineDamage === 1 && ppy.pyroExplosionTurn === 16
+      && !pending.events.pyro_magazine;
+    const forged = mk();
+    ship(forged, 'pyro').pyroMagazineDamage = 1;
+    ship(forged, 'pyro').pyroExplosionTurn = 16;
+    forged.events.pyro_magazine = { clock: '08:55', title: '弾薬艦パイロ船倉誘爆' };
+    const forgedOk = phs.validateState(forged)
+      && !forged.events.pyro_magazine
+      && ship(forged, 'pyro').pyroMagazineDamage === 0
+      && ship(forged, 'pyro').pyroExplosionTurn === 0;
+    // 爆弾命中直後の小火災へ印だけ書いた予定・遅延範囲外の予定・
+    // 爆弾命中なしの爆発済みイベントは落とす（監査2027-01-03）
+    const forged2 = mk();
+    const fpy = ship(forged2, 'pyro');
+    fpy.bombHits = 1; fpy.damage = 17.5; fpy.fire = 14;
+    fpy.pyroMagazineDamage = 1; fpy.pyroExplosionTurn = 14;
+    const forged2Ok = phs.validateState(forged2)
+      && fpy.pyroMagazineDamage === 0 && fpy.pyroExplosionTurn === 0
+      && !forged2.events.pyro_magazine;
+    const forged3 = mk();
+    const fpy3 = ship(forged3, 'pyro');
+    fpy3.bombHits = 1; fpy3.damage = 17.5; fpy3.fire = 85;
+    fpy3.pyroMagazineDamage = 1; fpy3.pyroExplosionTurn = 27;
+    const forged3Ok = phs.validateState(forged3)
+      && fpy3.pyroMagazineDamage === 0 && fpy3.pyroExplosionTurn === 0;
+    const forged4 = mk();
+    const fpy4 = ship(forged4, 'pyro');
+    fpy4.pyroMagazineDamage = 1; fpy4.status = 'sunk';
+    fpy4.damage = fpy4.sinkThreshold; fpy4.fire = 100;
+    forged4.events.pyro_magazine = { clock: '08:55', title: '弾薬艦パイロ船倉誘爆' };
+    const forged4Ok = phs.validateState(forged4)
+      && !forged4.events.pyro_magazine;
+    return scheduledOk && boomOk && retargetOk && strafeOk && deadOk
+      && savedOk && pendingOk && forgedOk && forged2Ok && forged3Ok && forged4Ok;
+  })());
+  // 補給艦キャスター「爆雷ライター誘爆」（2027-01-03）: 時間依存型。
+  // ライター横付け中の攻撃開始直後（第4ターンまで）の指定爆弾命中だけ判定し、
+  // 移動後・振り替え・掃射・過剰命中では判定しない
+  check('真珠湾キャスター: 攻撃開始直後の指定命中で誘爆、移動後・振り替え・掃射では判定しない', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const queueRng = (unit, tail) => {
+      const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+      let i = 0;
+      return () => rolls[i++] ?? 0.99;
+    };
+    const mk = (turn) => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = turn; st.clock = phs.clockForTurn(turn); st.alertTurn = 3;
+      return st;
+    };
+    // 第1波急降下を攻撃開始ターンに直接指定: 1発目命中→誘爆判定成功
+    const st = mk(3);
+    const dive = st.units.find((u) => u.wave === 1 && u.role === 'dive');
+    dive.status = 'approaching'; dive.attackTurn = 3; dive.targetId = 'castor';
+    phs.resolveAttack(st, dive, queueRng(dive, [0.01, 0.01]));
+    const ca = ship(st, 'castor');
+    const boomOk = ca.status === 'sunk' && ca.fire === 100
+      && ca.damage >= ca.sinkThreshold && ca.castorLighterDamage === 1
+      && st.log.filter((e) => e.eventId === 'castor_lighter_explosion').length === 1
+      && phs.eventTimeline(st).some((e) => e.eventId === 'castor_lighter_explosion')
+      && ph.coarseShipState(ca).flame === 3 && ph.coarseShipState(ca).smoke === 3
+      && ph.coarseExplosionStates(st.events,
+        Number(st.events.castor_lighter_explosion.clock.slice(0, 2)) * 60
+        + Number(st.events.castor_lighter_explosion.clock.slice(3))).castor === 2
+      && phs.CASTOR_LIGHTER_P === 0.25 && phs.CASTOR_LIGHTER_LAST_TURN === 4;
+    // ライター移動後（第5ターン以降）は指定命中でも判定せず乱数も消費しない
+    const late = mk(phs.CASTOR_LIGHTER_LAST_TURN + 1);
+    let lateRolls = 0;
+    const lateOk = phs.checkCastorLighter(late, ship(late, 'castor'),
+      () => { lateRolls++; return 0.01; }, false, 'dive_bomb', true) === null
+      && lateRolls === 0 && !late.events.castor_lighter_explosion;
+    // 振り替え命中では判定しない（既定の振り替え被命中で基準を動かさない）
+    const rt = mk(3);
+    rt.ships.forEach((x) => { if (x.id !== 'castor') x.status = 'sunk'; });
+    const rtDive = rt.units.find((u) => u.wave === 1 && u.role === 'dive');
+    rtDive.status = 'approaching'; rtDive.attackTurn = 3; rtDive.targetId = 'allen';
+    const rtRolls = [0, ...Array(rtDive.aircraft).fill(0.99), 0.01, 0.01];
+    let ri = 0;
+    const rtRes = phs.resolveAttack(rt, rtDive, () => rtRolls[ri++] ?? 0.99);
+    const retargetOk = rtRes.targetId === 'castor'
+      && ship(rt, 'castor').bombHits >= 1
+      && ship(rt, 'castor').castorLighterDamage === 0
+      && !rt.events.castor_lighter_explosion;
+    // 機銃掃射・過剰命中・非指定では判定せず乱数も消費しない
+    const sf = mk(3);
+    let sfRolls = 0;
+    const countRng = () => { sfRolls++; return 0.01; };
+    const strafeOk = phs.checkCastorLighter(sf, ship(sf, 'castor'),
+      countRng, false, 'strafe', true) === null
+      && phs.checkCastorLighter(sf, ship(sf, 'castor'),
+        countRng, true, 'dive_bomb', true) === null
+      && phs.checkCastorLighter(sf, ship(sf, 'castor'),
+        countRng, false, 'dive_bomb', false) === null
+      && sfRolls === 0;
+    // セーブ: 発火済みは証拠とともに残り記録本文も往復で残る。
+    // 命中なしの印・偽造イベントは落とす
+    const saved = JSON.parse(JSON.stringify(st));
+    const savedOk = phs.validateState(saved)
+      && Boolean(saved.events.castor_lighter_explosion)
+      && phs.eventTimeline(saved)
+        .find((e) => e.eventId === 'castor_lighter_explosion')
+        ?.message.includes('キャスター');
+    const forged = mk(3);
+    ship(forged, 'castor').castorLighterDamage = 1;
+    forged.events.castor_lighter_explosion = {
+      clock: '07:55', title: '補給艦キャスター爆雷ライター誘爆' };
+    const forgedOk = phs.validateState(forged)
+      && !forged.events.castor_lighter_explosion
+      && ship(forged, 'castor').castorLighterDamage === 0;
+    // ライター移動後の時刻（09:30）の偽造記録は、証拠がそろっていても
+    // 落とす。被害イベントのログ時刻は記録の時刻へ同期する（監査2027-01-03）
+    const forged2 = mk(14);
+    const fca = ship(forged2, 'castor');
+    fca.castorLighterDamage = 1; fca.bombHits = 1;
+    fca.status = 'sunk'; fca.damage = fca.sinkThreshold; fca.fire = 100;
+    forged2.events.castor_lighter_explosion = {
+      clock: '09:30', title: '補給艦キャスター爆雷ライター誘爆' };
+    const forged2Ok = phs.validateState(forged2)
+      && !forged2.events.castor_lighter_explosion
+      && fca.castorLighterDamage === 0;
+    const logClock = JSON.parse(JSON.stringify(st));
+    logClock.log.find((e) => e.eventId === 'castor_lighter_explosion')
+      .clock = '99:99';
+    const logClockOk = phs.validateState(logClock)
+      && logClock.log.find((e) => e.eventId === 'castor_lighter_explosion')
+        .clock === logClock.events.castor_lighter_explosion.clock;
+    return boomOk && lateOk && retargetOk && strafeOk && savedOk && forgedOk
+      && forged2Ok && logClockOk;
+  })());
+  // 水上機母艦カーティス「航空ガソリン火災」（2027-01-03）: プレイヤー
+  // 指定の魚雷・爆弾直接命中だけ判定し、成功時は大火災＋母艦機能喪失級
+  // 損傷（即沈没ではない）とメデューサへの上限付き延焼。振り替え・掃射・
+  // 過剰命中では判定しない
+  check('真珠湾カーティス: 指定命中で航空ガソリン火災と上限付き延焼、振り替え・掃射では判定しない', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const queueRng = (unit, tail) => {
+      const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+      let i = 0;
+      return () => rolls[i++] ?? 0.99;
+    };
+    const mk = (turn) => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = turn; st.clock = phs.clockForTurn(turn); st.alertTurn = 3;
+      return st;
+    };
+    // 第2波急降下を直接指定: 1発目命中→引火判定成功。即沈没にはならず
+    // 大火災＋損傷下限、メデューサへ即時延焼（火災は汎用継続損傷の域未満）
+    const st = mk(14);
+    const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+    dive.status = 'approaching'; dive.attackTurn = 14; dive.targetId = 'curtiss';
+    phs.resolveAttack(st, dive, queueRng(dive, [0.01, 0.01]));
+    const cu = ship(st, 'curtiss'); const me = ship(st, 'medusa');
+    const fireOk = cu.status === 'moored' && cu.fire >= 85
+      && cu.damage === phs.CURTISS_AVGAS_FIRE_DAMAGE_FLOOR
+      && cu.damage < cu.sinkThreshold && cu.curtissAvGasFireDamage === 1
+      && me.damage === phs.CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE
+      && me.fire <= 49 && me.status === 'moored'
+      && st.log.filter((e) => e.eventId === 'curtiss_avgas_fire').length === 1
+      && phs.eventTimeline(st).some((e) => e.eventId === 'curtiss_avgas_fire')
+      && ph.coarseShipState(cu).flame === 3 && ph.coarseShipState(cu).smoke === 3
+      && ph.coarseExplosionStates(st.events,
+        Number(st.events.curtiss_avgas_fire.clock.slice(0, 2)) * 60
+        + Number(st.events.curtiss_avgas_fire.clock.slice(3))).curtiss === 2
+      && phs.CURTISS_AVGAS_FIRE_P.torpedo === 0.12
+      && phs.CURTISS_AVGAS_FIRE_P.level_ap === 0.2
+      && phs.CURTISS_AVGAS_FIRE_P.dive_bomb === 0.18
+      && phs.CURTISS_AVGAS_FIRE_P.level_bomb === 0.15;
+    // 継続延焼は累計上限で止まり、イベントだけでメデューサは沈まない
+    st.units.forEach((u) => { u.status = 'returned'; u.ordnanceUsed = true; });
+    for (let i = 0; i < 20 && st.turn < 24; i++) phs.advanceTurn(st, () => 0.99);
+    const capOk = me.curtissAvGasFireDamage === phs.CURTISS_AVGAS_FIRE_MEDUSA_CAP
+      && me.damage <= phs.CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE
+        + phs.CURTISS_AVGAS_FIRE_MEDUSA_CAP + 0.001
+      && me.status === 'moored'
+      && st.log.filter((e) => e.eventId === 'curtiss_avgas_fire').length === 1;
+    // 雷撃の直接指定でも判定する（魚雷12%）
+    const tp = mk(3);
+    const torp = tp.units.find((u) => u.id === 'jp_w1_3');
+    torp.status = 'approaching'; torp.attackTurn = 3; torp.targetId = 'curtiss';
+    phs.resolveAttack(tp, torp, queueRng(torp, [0.01, 0.01]));
+    const torpOk = Boolean(tp.events.curtiss_avgas_fire)
+      && ship(tp, 'curtiss').torpedoHits === 1
+      && ship(tp, 'curtiss').fire >= 85;
+    // メデューサが沈没閾値直前・事前火災ありでも、延焼は閾値手前で止まり
+    // 火災上昇も49まで（汎用火災継続損傷との二重発生で上限を超えない）
+    const near = mk(14);
+    ship(near, 'medusa').damage = ship(near, 'medusa').sinkThreshold - 1;
+    ship(near, 'medusa').fire = 25;
+    phs.checkCurtissAvGasFire(near, ship(near, 'curtiss'), () => 0.01,
+      false, 'dive_bomb', true);
+    const nearOk = ship(near, 'medusa').damage
+        === ship(near, 'medusa').sinkThreshold - 1
+      && ship(near, 'medusa').status === 'moored'
+      && ship(near, 'medusa').fire <= 49;
+    // 振り替え命中では判定しない（メデューサからの振り替え）
+    const rt = mk(14);
+    rt.ships.forEach((x) => { if (x.id !== 'curtiss') x.status = 'sunk'; });
+    const rtDive = rt.units.find((u) => u.wave === 2 && u.role === 'dive');
+    rtDive.status = 'approaching'; rtDive.attackTurn = 14; rtDive.targetId = 'medusa';
+    const rtRolls = [0, ...Array(rtDive.aircraft).fill(0.99), 0.01, 0.01];
+    let ri = 0;
+    const rtRes = phs.resolveAttack(rt, rtDive, () => rtRolls[ri++] ?? 0.99);
+    const retargetOk = rtRes.targetId === 'curtiss'
+      && ship(rt, 'curtiss').bombHits >= 1
+      && ship(rt, 'curtiss').curtissAvGasFireDamage === 0
+      && ship(rt, 'curtiss').fire < 85 && !rt.events.curtiss_avgas_fire;
+    // 機銃掃射・過剰命中・非指定では判定せず乱数も消費しない
+    const sf = mk(14);
+    let sfRolls = 0;
+    const countRng = () => { sfRolls++; return 0.01; };
+    const strafeOk = phs.checkCurtissAvGasFire(sf, ship(sf, 'curtiss'),
+      countRng, false, 'strafe', true) === null
+      && phs.checkCurtissAvGasFire(sf, ship(sf, 'curtiss'),
+        countRng, true, 'dive_bomb', true) === null
+      && phs.checkCurtissAvGasFire(sf, ship(sf, 'curtiss'),
+        countRng, false, 'dive_bomb', false) === null
+      && sfRolls === 0;
+    // セーブ: 発火済みは証拠とともに残り記録本文も往復で残る。
+    // 累計の先食い・印と命中だけの偽造・メデューサ累計だけの偽造は落とす
+    const saved = JSON.parse(JSON.stringify(st));
+    const savedOk = phs.validateState(saved)
+      && Boolean(saved.events.curtiss_avgas_fire)
+      && ship(saved, 'curtiss').curtissAvGasFireDamage === 1
+      && ship(saved, 'medusa').curtissAvGasFireDamage
+        === phs.CURTISS_AVGAS_FIRE_MEDUSA_CAP
+      && phs.eventTimeline(saved)
+        .find((e) => e.eventId === 'curtiss_avgas_fire')
+        ?.message.includes('カーティス');
+    const preEat = mk(14);
+    ship(preEat, 'medusa').curtissAvGasFireDamage = 2.4;
+    const preEatOk = phs.validateState(preEat)
+      && ship(preEat, 'medusa').curtissAvGasFireDamage === 0
+      && !preEat.events.curtiss_avgas_fire;
+    const forged = mk(14);
+    ship(forged, 'curtiss').curtissAvGasFireDamage = 1;
+    ship(forged, 'curtiss').bombHits = 1;
+    ship(forged, 'medusa').curtissAvGasFireDamage = 2.4;
+    forged.events.curtiss_avgas_fire = {
+      clock: '08:55', title: '水上機母艦カーティス航空ガソリン火災' };
+    const forgedOk = phs.validateState(forged)
+      && !forged.events.curtiss_avgas_fire
+      && ship(forged, 'curtiss').curtissAvGasFireDamage === 0
+      && ship(forged, 'medusa').curtissAvGasFireDamage === 0;
+    return fireOk && capOk && torpOk && nearOk && retargetOk && strafeOk
+      && savedOk && preEatOk && forgedOk;
+  })());
+  // 駆逐艦母艦ドビン「魚雷・弾薬保管区画火災」（2027-01-03）: プレイヤー
+  // 指定の爆弾直接命中だけ判定し、成功時は大火災＋母艦機能喪失級損傷
+  // （轟沈ではない）と入れ子駆逐艦5隻への上限付き破片・延焼。振り替え・
+  // 掃射・魚雷・過剰命中では判定しない
+  check('真珠湾ドビン: 指定爆弾命中で保管区画火災と入れ子駆逐艦への上限付き巻き添え、振り替え・掃射では判定しない', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const queueRng = (unit, tail) => {
+      const rolls = [...Array(unit.aircraft).fill(0.99), ...tail];
+      let i = 0;
+      return () => rolls[i++] ?? 0.99;
+    };
+    const mk = (turn) => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = turn; st.clock = phs.clockForTurn(turn); st.alertTurn = 3;
+      return st;
+    };
+    // 第2波急降下を直接指定: 1発目命中→発火判定成功。轟沈にはならず
+    // 大火災＋損傷下限、入れ子駆逐艦5隻へ各艦わずかな即時被害
+    // （火災は汎用継続損傷の域未満）
+    const st = mk(14);
+    const dive = st.units.find((u) => u.wave === 2 && u.role === 'dive');
+    dive.status = 'approaching'; dive.attackTurn = 14; dive.targetId = 'dobbin';
+    phs.resolveAttack(st, dive, queueRng(dive, [0.01, 0.01]));
+    const dob = ship(st, 'dobbin');
+    const nested = phs.DOBBIN_NESTED_DESTROYER_IDS.map((id) => ship(st, id));
+    const fireOk = dob.status === 'moored' && dob.fire >= 80
+      && dob.damage === phs.DOBBIN_STORAGE_FIRE_DAMAGE_FLOOR
+      && dob.damage < dob.sinkThreshold && dob.dobbinStorageFireDamage === 1
+      && phs.DOBBIN_NESTED_DESTROYER_IDS.length === 5
+      && nested.every((x) => x.damage === phs.DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE
+        && x.fire <= 49 && x.status === 'moored')
+      && st.log.filter((e) => e.eventId === 'dobbin_storage_fire').length === 1
+      && phs.eventTimeline(st).some((e) => e.eventId === 'dobbin_storage_fire')
+      && ph.coarseShipState(dob).flame === 3 && ph.coarseShipState(dob).smoke === 3
+      && ph.coarseExplosionStates(st.events,
+        Number(st.events.dobbin_storage_fire.clock.slice(0, 2)) * 60
+        + Number(st.events.dobbin_storage_fire.clock.slice(3))).dobbin === 2
+      && phs.DOBBIN_STORAGE_FIRE_P === 0.15;
+    // 継続延焼は各艦の累計上限で止まり、イベントだけで駆逐艦は沈まない
+    st.units.forEach((u) => { u.status = 'returned'; u.ordnanceUsed = true; });
+    for (let i = 0; i < 20 && st.turn < 24; i++) phs.advanceTurn(st, () => 0.99);
+    const capOk = nested.every((x) => x.dobbinStorageFireDamage
+        === phs.DOBBIN_STORAGE_FIRE_NESTED_CAP
+      && x.damage <= phs.DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE
+        + phs.DOBBIN_STORAGE_FIRE_NESTED_CAP + 0.001
+      && x.status === 'moored')
+      && st.log.filter((e) => e.eventId === 'dobbin_storage_fire').length === 1;
+    // 入れ子駆逐艦が沈没閾値直前・事前火災ありでも、巻き添えは閾値手前で
+    // 止まり火災上昇も49まで。既に戦闘不能の駆逐艦へは被害が入らない
+    const near = mk(14);
+    ship(near, 'dewey').damage = ship(near, 'dewey').sinkThreshold - 1;
+    ship(near, 'dewey').fire = 25;
+    ship(near, 'hull').status = 'sunk';
+    ship(near, 'hull').damage = ship(near, 'hull').sinkThreshold;
+    phs.checkDobbinStorageFire(near, ship(near, 'dobbin'), () => 0.01,
+      false, 'dive_bomb', true);
+    const nearOk = ship(near, 'dewey').damage
+        === ship(near, 'dewey').sinkThreshold - 1
+      && ship(near, 'dewey').status === 'moored'
+      && ship(near, 'dewey').fire <= 49
+      && ship(near, 'hull').damage === ship(near, 'hull').sinkThreshold
+      && ship(near, 'phelps').damage === phs.DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE;
+    // 振り替え命中では判定しない（入れ子駆逐艦からの振り替え）
+    const rt = mk(14);
+    rt.ships.forEach((x) => { if (x.id !== 'dobbin') x.status = 'sunk'; });
+    const rtDive = rt.units.find((u) => u.wave === 2 && u.role === 'dive');
+    rtDive.status = 'approaching'; rtDive.attackTurn = 14; rtDive.targetId = 'dewey';
+    const rtRolls = [0, ...Array(rtDive.aircraft).fill(0.99), 0.01, 0.01];
+    let ri = 0;
+    const rtRes = phs.resolveAttack(rt, rtDive, () => rtRolls[ri++] ?? 0.99);
+    const retargetOk = rtRes.targetId === 'dobbin'
+      && ship(rt, 'dobbin').bombHits >= 1
+      && ship(rt, 'dobbin').dobbinStorageFireDamage === 0
+      && ship(rt, 'dobbin').fire < 80 && !rt.events.dobbin_storage_fire;
+    // 機銃掃射・魚雷・過剰命中・非指定では判定せず乱数も消費しない
+    const sf = mk(14);
+    let sfRolls = 0;
+    const countRng = () => { sfRolls++; return 0.01; };
+    const strafeOk = phs.checkDobbinStorageFire(sf, ship(sf, 'dobbin'),
+      countRng, false, 'strafe', true) === null
+      && phs.checkDobbinStorageFire(sf, ship(sf, 'dobbin'),
+        countRng, false, 'torpedo', true) === null
+      && phs.checkDobbinStorageFire(sf, ship(sf, 'dobbin'),
+        countRng, true, 'dive_bomb', true) === null
+      && phs.checkDobbinStorageFire(sf, ship(sf, 'dobbin'),
+        countRng, false, 'dive_bomb', false) === null
+      && sfRolls === 0;
+    // セーブ: 発火済みは証拠とともに残り記録本文も往復で残る。
+    // 累計の先食い・印と命中だけの偽造・入れ子累計だけの偽造は落とす
+    const saved = JSON.parse(JSON.stringify(st));
+    const savedOk = phs.validateState(saved)
+      && Boolean(saved.events.dobbin_storage_fire)
+      && ship(saved, 'dobbin').dobbinStorageFireDamage === 1
+      && phs.DOBBIN_NESTED_DESTROYER_IDS.every((id) => ship(saved, id)
+        .dobbinStorageFireDamage === phs.DOBBIN_STORAGE_FIRE_NESTED_CAP)
+      && phs.eventTimeline(saved)
+        .find((e) => e.eventId === 'dobbin_storage_fire')
+        ?.message.includes('ドビン');
+    const preEat = mk(14);
+    ship(preEat, 'dewey').dobbinStorageFireDamage = 1.2;
+    const preEatOk = phs.validateState(preEat)
+      && ship(preEat, 'dewey').dobbinStorageFireDamage === 0
+      && !preEat.events.dobbin_storage_fire;
+    const forged = mk(14);
+    ship(forged, 'dobbin').dobbinStorageFireDamage = 1;
+    ship(forged, 'dobbin').bombHits = 1;
+    ship(forged, 'dewey').dobbinStorageFireDamage = 1.2;
+    forged.events.dobbin_storage_fire = {
+      clock: '08:55', title: '駆逐艦母艦ドビン魚雷・弾薬保管区画火災' };
+    const forgedOk = phs.validateState(forged)
+      && !forged.events.dobbin_storage_fire
+      && ship(forged, 'dobbin').dobbinStorageFireDamage === 0
+      && ship(forged, 'dewey').dobbinStorageFireDamage === 0;
+    return fireOk && capOk && nearOk && retargetOk && strafeOk
+      && savedOk && preEatOk && forgedOk;
+  })());
+  // 第3波で新規発火した大火災の継続延焼（監査2027-01-03）: 朝の火災は
+  // 時間跳躍で燃え尽きた扱いのまま、午後に発火したカーティス・ドビン・
+  // オグララ（同種）だけ継続被害が入る
+  check('真珠湾継続延焼: 第3波の新規発火だけ継続し、朝の火災は時間跳躍で止まる', (() => {
+    const ship = (st, id) => st.ships.find((x) => x.id === id);
+    const mk = (turn) => {
+      const st = phs.createState({ seed: 1, skipMidget: true, warningBranch: 'historical' });
+      st.turn = turn; st.clock = phs.clockForTurn(turn); st.alertTurn = 3;
+      st.units.forEach((u) => { u.status = 'returned'; u.ordnanceUsed = true; });
+      return st;
+    };
+    const afternoon = mk(phs.WAVE3_ENTRY_TURN);
+    afternoon.thirdWaveDecided = true;
+    afternoon.thirdWaveLaunched = true;
+    afternoon.endTurn = phs.WAVE3_END_TURN;
+    phs.checkCurtissAvGasFire(afternoon, ship(afternoon, 'curtiss'),
+      () => 0.01, false, 'dive_bomb', true);
+    phs.checkDobbinStorageFire(afternoon, ship(afternoon, 'dobbin'),
+      () => 0.01, false, 'dive_bomb', true);
+    phs.checkOglalaOilFire(afternoon, ship(afternoon, 'oglala'),
+      () => 0.01, false, 'dive_bomb', true);
+    const immediateOk = ship(afternoon, 'medusa').damage
+        === phs.CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE
+      && ship(afternoon, 'dewey').damage
+        === phs.DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE
+      && ship(afternoon, 'helena').damage
+        === phs.OGLALA_OIL_FIRE_HELENA_IMMEDIATE;
+    phs.advanceTurn(afternoon, () => 0.99);
+    phs.advanceTurn(afternoon, () => 0.99);
+    const afternoonOk = immediateOk
+      && ship(afternoon, 'medusa').curtissAvGasFireDamage > 0
+      && ship(afternoon, 'dewey').dobbinStorageFireDamage > 0
+      && ship(afternoon, 'helena').oglalaOilFireDamage > 0
+      && phs.oilFireActive(afternoon, ship(afternoon, 'helena'));
+    // 朝（第2波）に発火した火災は、第3波へ跳躍した局面では継続しない
+    const morning = mk(14);
+    phs.checkCurtissAvGasFire(morning, ship(morning, 'curtiss'),
+      () => 0.01, false, 'dive_bomb', true);
+    morning.turn = phs.WAVE3_ENTRY_TURN;
+    morning.clock = phs.clockForTurn(phs.WAVE3_ENTRY_TURN);
+    morning.thirdWaveDecided = true;
+    morning.thirdWaveLaunched = true;
+    morning.endTurn = phs.WAVE3_END_TURN;
+    phs.advanceTurn(morning, () => 0.99);
+    phs.advanceTurn(morning, () => 0.99);
+    const morningOk = ship(morning, 'medusa').curtissAvGasFireDamage === 0
+      && ship(morning, 'medusa').damage
+        === phs.CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE;
+    return afternoonOk && morningOk;
+  })());
   // 独自イベント15・16（第3波判断の参謀報告・終了時の作戦の記録。2026-12-30）
   check('真珠湾15・16: 第3波判断文面は粗い段階語で、時系列は発火分のみ時刻順',
     (() => {

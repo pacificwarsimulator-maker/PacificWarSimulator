@@ -711,3 +711,13 @@
 - [unpushed-code-audit-2027-01-03.md](unpushed-code-audit-2027-01-03.md) — 未push分（真珠湾残り・オグララ大火災）コード監査
 
 - [push-pearl-harbor-remaining-oglala-2027-01-03.md](push-pearl-harbor-remaining-oglala-2027-01-03.md)
+
+- [pearl-harbor-damage-event-candidates-2027-01-03.md](pearl-harbor-damage-event-candidates-2027-01-03.md) — 真珠湾 被害イベント候補5隻の検討（提案まで、実装なし）
+
+- [medusa-50cal-ammunition-verification-2027-01-03.md](medusa-50cal-ammunition-verification-2027-01-03.md) — 工作艦メデューサの50口径機銃弾40,000発搭載の再検証（候補繰り上げなし）
+
+- [pearl-harbor-damage-events-five-ships-2027-01-03.md](pearl-harbor-damage-events-five-ships-2027-01-03.md) — 真珠湾 被害イベント推し5隻の実装記録（ローリー・パイロ・キャスター・カーティス・ドビン全て実装済み）
+
+- [pearl-harbor-damage-events-five-ships-audit-2027-01-03.md](pearl-harbor-damage-events-five-ships-audit-2027-01-03.md) — 真珠湾 被害イベント推し5隻のバグチェック・歴史考証
+
+- [push-pearl-harbor-damage-events-five-ships-2027-01-03.md](push-pearl-harbor-damage-events-five-ships-2027-01-03.md)

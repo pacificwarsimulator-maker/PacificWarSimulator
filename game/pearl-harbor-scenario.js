@@ -145,7 +145,27 @@
     neosho_departure: Object.freeze({ title: 'ネオショー、係留索を切って離岸' }),
     // オグララ重油大火災（2027-01-02）。史実では直接命中・火災なし。
     // プレイヤーが直接狙って命中させた場合だけの分岐として置く
-    oglala_oil_fire: Object.freeze({ title: 'オグララ重油大火災' })
+    oglala_oil_fire: Object.freeze({ title: 'オグララ重油大火災' }),
+    // 軽巡ローリー「転覆寸前」と転覆（2027-01-03）。史実では魚雷1本で
+    // 転覆寸前となりながら持ちこたえた。追加命中で横転する分岐として置く。
+    // 記録: docs/pearl-harbor-damage-events-five-ships-2027-01-03.md
+    raleigh_near_capsize: Object.freeze({ title: '軽巡ローリー、転覆寸前' }),
+    raleigh_capsize: Object.freeze({ title: '軽巡ローリー転覆' }),
+    // 弾薬艦パイロ「船倉誘爆」（2027-01-03）。史実では岸壁至近弾で誘爆せず
+    // 被害は軽微だった。直接命中で火災が船倉へ及んだ場合だけの分岐として置く
+    pyro_magazine: Object.freeze({ title: '弾薬艦パイロ船倉誘爆' }),
+    // 補給艦キャスター「爆雷ライター誘爆」（2027-01-03）。史実では乗員が
+    // ライターを対岸へ移して難を逃れた。横付けされたままの攻撃開始直後に
+    // 直接狙って命中させた場合だけの分岐として置く
+    castor_lighter_explosion: Object.freeze({ title: '補給艦キャスター爆雷ライター誘爆' }),
+    // 水上機母艦カーティス「航空ガソリン火災」（2027-01-03）。史実では
+    // 被弾機突入と格納庫爆発で火災となったが航空ガソリン系統は引火せず
+    // 鎮圧した。直接狙って命中させ、系統へ引火した場合だけの分岐として置く
+    curtiss_avgas_fire: Object.freeze({ title: '水上機母艦カーティス航空ガソリン火災' }),
+    // 駆逐艦母艦ドビン「魚雷・弾薬保管区画火災」（2027-01-03）。史実では
+    // 至近弾で艦体損傷は軽微だった。直接狙って爆弾を命中させ、保管区画へ
+    // 火災が及んだ場合だけの分岐として置く（轟沈・大爆発にはしない）
+    dobbin_storage_fire: Object.freeze({ title: '駆逐艦母艦ドビン魚雷・弾薬保管区画火災' })
   });
   // 2026-12-31調整（非現実的にしない範囲）。アリゾナは徹甲弾が前部弾薬庫へ
   // 達した場合だけの誘爆であり、命中すれば必ず起きる事象ではないため
@@ -200,6 +220,67 @@
   const OGLALA_OIL_FIRE_HELENA_IMMEDIATE = 4;
   const OGLALA_OIL_FIRE_HELENA_PER_TURN = 0.3;
   const OGLALA_OIL_FIRE_HELENA_CAP = 2.4; // 継続被害の累計上限
+  // 軽巡ローリー「転覆寸前」（2027-01-03）。史実では魚雷1本で大きく傾斜し、
+  // 注水・上部重量物投棄・救難ポンツーンで持ちこたえたが復原性は
+  // 「極めて不安定」だった。転覆寸前状態で追加の魚雷・爆弾命中が重なれば
+  // 横転・着底の判定へ進む（史実経緯型のため指定・振り替え・甲標的を問わない。
+  // 既定では被命中0ランのため較正基準は動かない）。
+  // 記録: docs/pearl-harbor-damage-events-five-ships-2027-01-03.md
+  const RALEIGH_CAPSIZE_P = Object.freeze({ torpedo: 0.5, bomb: 0.35 });
+  // 注水による傾斜修正の浸水下限。魚雷2本目でも浸水52で汎用転覆条件
+  // （浸水55以上）へ届かせず、転覆は上記判定でのみ決まる形にする
+  const RALEIGH_NEAR_CAPSIZE_FLOODING = 30;
+  // 転覆寸前の印が正当な最小損傷。魚雷1本の損傷は甲標的で約36.4・
+  // 航空魚雷で約43.6あり、損傷は回復しないため、これ未満の印は
+  // 到達不能な状態としてセーブ検証で落とす（監査2027-01-03）
+  const RALEIGH_NEAR_CAPSIZE_MIN_DAMAGE = 36;
+  // 弾薬艦パイロ「船倉誘爆」（2027-01-03）。西ロックに単独係留し、搭載量は
+  // 一次資料に記載がなく「満載」とは言えないため、量は文面に出さない。
+  // プレイヤーが直接狙って爆弾を命中させた場合だけ、火災が船倉へ及んで
+  // 遅れて爆発する分岐とする。西ロックは孤立しているため隣接艦への
+  // 延焼は付けない。記録: docs/pearl-harbor-damage-events-five-ships-2027-01-03.md
+  const PYRO_MAGAZINE_P = 0.2; // 指定爆弾命中ごとの誘爆判定確率
+  const PYRO_EXPLOSION_DELAY_TURNS = 2; // 判定成功から爆発までの遅延（10分）
+  // 爆発予定が正当な最小火災。判定成功時は火災85以上で、爆発までの
+  // 2ターンで消火が進んでも77程度までしか下がらないため、これ未満の
+  // 予定は到達不能な状態としてセーブ検証で落とす（監査2027-01-03）
+  const PYRO_PENDING_MIN_FIRE = 70;
+  // 補給艦キャスター「爆雷ライター誘爆」（2027-01-03）。攻撃開始時点で
+  // 爆雷を積んだ有蓋ライターが横付けされていたが、乗員が危険を察して
+  // 対岸へ移動させたため、その状態は攻撃初期の短時間だけだった。
+  // ライター移動後は条件が消える時間依存型とし、攻撃開始（第3ターン
+  // 07:55〜）から第4ターン（08:00〜08:05）までの指定爆弾命中だけ判定する。
+  // 艦内の爆発物の残量は未確認のため文面に出さず、09:30に後方へ入る
+  // ネオショーとの重ね誘爆も時系列上無理があるため付けない。
+  // 記録: docs/pearl-harbor-damage-events-five-ships-2027-01-03.md
+  const CASTOR_LIGHTER_P = 0.25; // 指定爆弾命中ごとの誘爆判定確率
+  const CASTOR_LIGHTER_LAST_TURN = 4; // ライター横付けが続く最後のターン（08:05まで）
+  // 水上機母艦カーティス「航空ガソリン火災」（2027-01-03）。パールシティ沖
+  // X-22に単独係留し、近傍にメデューサ（X-23）。航空ガソリンの当日の
+  // 残量は未確認のため量は文面に出さない。史実では火災となったが
+  // 航空ガソリン系統は引火しなかったため、発火率はオグララより低く抑える。
+  // 記録: docs/pearl-harbor-damage-events-five-ships-2027-01-03.md
+  const CURTISS_AVGAS_FIRE_P = Object.freeze({
+    torpedo: 0.12, level_ap: 0.2, dive_bomb: 0.18, level_bomb: 0.15
+  }); // 命中ごとの発火確率（機銃掃射は対象外）
+  const CURTISS_AVGAS_FIRE_DAMAGE_FLOOR = 45; // 母艦機能喪失級の損傷下限（沈没閾値60未満）
+  const CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE = 4;
+  const CURTISS_AVGAS_FIRE_MEDUSA_PER_TURN = 0.3;
+  const CURTISS_AVGAS_FIRE_MEDUSA_CAP = 2.4; // 継続被害の累計上限（オグララ型）
+  // 駆逐艦母艦ドビン「魚雷・弾薬保管区画火災」（2027-01-03）。フォード島
+  // 北東X-2に係留し、左舷側に駆逐艦5隻が入れ子係留して整備・供給を
+  // 受けていた。当日の魚雷・弾薬の数量は未確認のため量は文面に出さず、
+  // 「アリゾナ並みの爆発」という回想は誇張として採らない。史実では
+  // 至近弾で艦体損傷は軽微だったため、直接命中時のみ・低めの確率に留める。
+  // 記録: docs/pearl-harbor-damage-events-five-ships-2027-01-03.md
+  const DOBBIN_STORAGE_FIRE_P = 0.15; // 指定爆弾命中ごとの発火確率
+  const DOBBIN_STORAGE_FIRE_DAMAGE_FLOOR = 45; // 母艦機能喪失級の損傷下限（沈没閾値60未満）
+  // 入れ子係留の駆逐艦5隻（地図の模式配置でドビンに連なる列）
+  const DOBBIN_NESTED_DESTROYER_IDS = Object.freeze(
+    ['dewey', 'phelps', 'macdonough', 'worden', 'hull']);
+  const DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE = 2; // 各艦への即時破片・延焼被害
+  const DOBBIN_STORAGE_FIRE_NESTED_PER_TURN = 0.2;
+  const DOBBIN_STORAGE_FIRE_NESTED_CAP = 1.2; // 各艦の継続被害の累計上限
 
   const clamp = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo);
   const clockForTurn = (turn) => {
@@ -533,6 +614,12 @@
         damage: 0, fire: 0, flooding: 0, torpedoHits: 0, bombHits: 0,
         oilFireDamage: 0, drydockFireDamage: 0, neoshoFireDamage: 0,
         oglalaOilFireDamage: 0, // 継続被害の累計（上限管理用）
+        raleighNearCapsize: 0, // ローリー転覆寸前の印（0なし/1転覆寸前/2転覆判定成功）
+        pyroMagazineDamage: 0, // パイロ船倉誘爆の印（判定成功・爆発済み）
+        pyroExplosionTurn: 0, // パイロ遅延爆発の予定ターン（0は予定なし）
+        castorLighterDamage: 0, // キャスター爆雷ライター誘爆の印
+        curtissAvGasFireDamage: 0, // カーティス航空ガソリン火災の印／メデューサ継続累計
+        dobbinStorageFireDamage: 0, // ドビン保管区画火災の印／入れ子駆逐艦継続累計
         status: m.berth === 'drydock' ? 'drydock' : 'moored', // moored/drydock/sortieing/sunk/capsized/grounded
         sortieOrdered: false, speedKt: 0, routeIndex: 0
       };
@@ -1110,6 +1197,188 @@
         ? '炎と煙が横付けのヘレナへ迫り、火災が移りつつある'
         : '炎と煙が1010埠頭を覆っている'));
   }
+  // 軽巡ローリー「転覆寸前」と転覆判定。史実経緯型のため、プレイヤー指定・
+  // 振り替え・甲標的の命中を問わず判定する（機銃掃射・損傷機墜落は除く。
+  // 既に戦闘不能の艦への過剰命中では判定せず乱数も消費しない）。
+  // 魚雷1本目で転覆寸前（乱数なし）、その状態での追加命中ごとに転覆判定。
+  // 甲標的序盤に起きた分は印だけ立て、航空フェーズ開始時に記録する
+  // （オクラホマ／ユタ転覆の取りこぼし防止と同方式）。
+  function checkRaleighNearCapsize(state, ship, rng, wasDead, kind) {
+    if (!state || !ship || ship.id !== 'raleigh' || wasDead
+      || state.events?.raleigh_capsize) return null;
+    const marker = Number.isFinite(ship.raleighNearCapsize)
+      ? ship.raleighNearCapsize : 0;
+    if (marker >= 1) {
+      const p = RALEIGH_CAPSIZE_P[kind] || 0;
+      if (p <= 0 || rng() >= p) return null;
+      ship.raleighNearCapsize = 2;
+      ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+      ship.hp = Math.max(0, ship.maxHp - ship.damage);
+      ship.status = 'capsized';
+      return fireDamageEvent(state, 'raleigh_capsize',
+        '転覆寸前だった軽巡ローリーは、追加の命中で復原性を失い、'
+        + '浅い係留地で横転して着底した');
+    }
+    // 最初の魚雷命中で生存していれば転覆寸前。とどめになった命中では
+    // 発火しない（沈没・転覆そのものが結果になるため）
+    if (kind !== 'torpedo' || ship.torpedoHits < 1 || shipDead(ship)) return null;
+    ship.raleighNearCapsize = 1;
+    // 注水による傾斜修正で浸水自体は増える（復原性は極めて不安定なまま）
+    ship.flooding = clamp(Math.max(ship.flooding, RALEIGH_NEAR_CAPSIZE_FLOODING), 0, 100);
+    return fireDamageEvent(state, 'raleigh_near_capsize',
+      '魚雷を受けた軽巡ローリーは大きく傾斜し、転覆寸前となった。'
+      + '注水と上部重量物の投棄で持ちこたえているが、復原性は極めて不安定である');
+  }
+  // 甲標的序盤に印が立った分の記録（航空フェーズ開始時・取りこぼし防止）。
+  // 転覆寸前→転覆の順に発火し、作戦の記録の順序を保つ
+  function checkRaleighDeferredEvents(state) {
+    if (!state || state.phase !== 'air') return;
+    const ship = findShip(state, 'raleigh');
+    const marker = ship && Number.isFinite(ship.raleighNearCapsize)
+      ? ship.raleighNearCapsize : 0;
+    if (marker >= 1) {
+      fireDamageEvent(state, 'raleigh_near_capsize',
+        '魚雷を受けた軽巡ローリーは大きく傾斜し、転覆寸前となった。'
+        + '注水と上部重量物の投棄で持ちこたえているが、復原性は極めて不安定である');
+    }
+    if (marker >= 2 && ship.status === 'capsized') {
+      fireDamageEvent(state, 'raleigh_capsize',
+        '転覆寸前だった軽巡ローリーは、追加の命中で復原性を失い、'
+        + '浅い係留地で横転して着底した');
+    }
+  }
+  // 弾薬艦パイロ「船倉誘爆」。プレイヤーが目標指定した爆弾の直接命中時だけ
+  // 判定する（振り替え・機銃掃射・過剰命中では判定せず乱数も消費しない。
+  // 魚雷は入れ子係留のため届かない）。成功時は即爆発させず、大火災として
+  // 2ターン後の爆発を予定する（火災が船倉へ及ぶまでの遅延）。
+  function checkPyroMagazine(state, ship, rng, wasDead, loadout, intentional) {
+    if (!state || state.phase !== 'air' || !ship || ship.id !== 'pyro'
+      || wasDead || !intentional || state.events?.pyro_magazine
+      || (ship.pyroMagazineDamage || 0) >= 1) return null;
+    if (!['level_ap', 'dive_bomb', 'level_bomb'].includes(loadout)) return null;
+    if (rng() >= PYRO_MAGAZINE_P) return null;
+    ship.pyroMagazineDamage = 1;
+    ship.fire = Math.max(ship.fire, 85);
+    // 終了ターンに食い込む場合は終了ターンへ寄せ、終了前に爆発させる
+    ship.pyroExplosionTurn = Math.min(
+      state.turn + PYRO_EXPLOSION_DELAY_TURNS, state.endTurn || FULL_TURNS);
+    return ship.pyroExplosionTurn;
+  }
+  // パイロの遅延爆発。予定ターンに達したターン処理で一度だけ爆発し、
+  // 沈没・火災最大とする。隣接艦への延焼は付けない（西ロックは孤立）。
+  // 予定前に通常損傷で沈没していても、船倉の爆発として記録する
+  // （得点は沈没判定の通常得点のみで二重計上しない）
+  function resolvePyroExplosion(state) {
+    if (!state || state.phase !== 'air' || state.events?.pyro_magazine) return null;
+    const ship = findShip(state, 'pyro');
+    if (!ship || (ship.pyroMagazineDamage || 0) < 1
+      || !(ship.pyroExplosionTurn > 0)
+      || state.turn < ship.pyroExplosionTurn) return null;
+    ship.pyroExplosionTurn = 0;
+    ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+    ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    ship.status = 'sunk';
+    ship.fire = 100;
+    return fireDamageEvent(state, 'pyro_magazine',
+      '火災が弾薬艦パイロの船倉へ及び、遅れて大爆発を起こした。'
+      + 'パイロは大火災のまま沈没した');
+  }
+  // 補給艦キャスター「爆雷ライター誘爆」。時間依存型のため、ライターが
+  // 横付けされたままの攻撃開始直後（第4ターンまで）にプレイヤーが
+  // 目標指定した爆弾が直接命中した場合だけ判定する。振り替え・機銃掃射・
+  // 過剰命中・ライター移動後の命中では判定せず乱数も消費しない
+  // （既定でも振り替え被命中があるため指定限定が必須。魚雷は届かない）。
+  function checkCastorLighter(state, ship, rng, wasDead, loadout, intentional) {
+    if (!state || state.phase !== 'air' || !ship || ship.id !== 'castor'
+      || wasDead || !intentional || state.events?.castor_lighter_explosion
+      || state.turn > CASTOR_LIGHTER_LAST_TURN) return null;
+    if (!['level_ap', 'dive_bomb', 'level_bomb'].includes(loadout)) return null;
+    if (rng() >= CASTOR_LIGHTER_P) return null;
+    ship.castorLighterDamage = 1;
+    ship.damage = Math.max(ship.damage, ship.sinkThreshold);
+    ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    ship.status = 'sunk';
+    ship.fire = 100;
+    return fireDamageEvent(state, 'castor_lighter_explosion',
+      'ライターが横付けされたままの攻撃開始直後に直接命中を受けた'
+      + '補給艦キャスターは、横付けの爆雷ライターへ引火して大爆発を起こし、'
+      + '大火災のまま沈没した');
+  }
+  // 水上機母艦カーティス「航空ガソリン火災」。プレイヤーが目標指定した
+  // 魚雷・爆弾の直接命中時だけ判定する（振り替え・機銃掃射・過剰命中・
+  // 損傷機墜落では判定せず乱数も消費しない。沈没させた命中自体は対象）。
+  // 発生すれば大火災（火災85以上）＋母艦機能喪失級の損傷とし、イベント
+  // 自体では即沈没させない（命中自体で沈没判定域へ入っていた場合はそのまま）。
+  // 近傍メデューサへはオグララ→ヘレナ型の上限付き延焼を付ける。
+  function checkCurtissAvGasFire(state, ship, rng, wasDead, loadout, intentional) {
+    if (!state || state.phase !== 'air' || !ship || ship.id !== 'curtiss'
+      || wasDead || !intentional || state.events?.curtiss_avgas_fire) return null;
+    const p = CURTISS_AVGAS_FIRE_P[loadout] || 0;
+    if (p <= 0 || rng() >= p) return null;
+    ship.fire = Math.max(ship.fire, 85);
+    if (!shipDead(ship)) {
+      ship.damage = Math.max(ship.damage, Math.min(
+        CURTISS_AVGAS_FIRE_DAMAGE_FLOOR, ship.sinkThreshold - 1));
+      ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    }
+    // 発火の証拠兼・再発火防止の印（セーブ検証で使う）
+    ship.curtissAvGasFireDamage = Math.max(ship.curtissAvGasFireDamage || 0, 1);
+    const medusa = findShip(state, 'medusa');
+    const medusaHit = Boolean(medusa && !shipDead(medusa));
+    if (medusaHit) {
+      // 延焼だけでメデューサが沈没判定へ跨がないよう閾値手前で止める
+      applyShipDamage(medusa, Math.min(CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE,
+        Math.max(0, medusa.sinkThreshold - 1 - medusa.damage)), 'fire');
+      // 汎用火災継続損傷（火災50以上）を別途発生させず、イベント起因の
+      // メデューサ損傷を即時＋継続の上限内へ収める（オグララと同方針）
+      if (medusa.fire < 49) medusa.fire = Math.min(49, medusa.fire + 30);
+    }
+    return fireDamageEvent(state, 'curtiss_avgas_fire',
+      '直接命中を受けた水上機母艦カーティスは航空ガソリン系統へ引火して'
+      + '大火災となり、母艦機能を失った。'
+      + (medusaHit
+        ? '炎と煙が近傍の工作艦メデューサへ迫り、火災が移りつつある'
+        : '炎と煙がパールシティ沖を覆っている'));
+  }
+  // 駆逐艦母艦ドビン「魚雷・弾薬保管区画火災」。プレイヤーが目標指定した
+  // 爆弾の直接命中時だけ判定する（振り替え・機銃掃射・過剰命中・損傷機
+  // 墜落では判定せず乱数も消費しない。魚雷は入れ子係留のため届かない。
+  // 沈没させた命中自体は対象）。発生すれば大火災（火災80以上）＋母艦
+  // 機能喪失級の損傷とし、轟沈・大爆発にはしない（命中自体で沈没判定域へ
+  // 入っていた場合はそのまま）。入れ子駆逐艦5隻へは各艦わずかな上限付き
+  // 破片・延焼被害を付け、イベントだけで沈没判定へ跨がせない。
+  function checkDobbinStorageFire(state, ship, rng, wasDead, loadout, intentional) {
+    if (!state || state.phase !== 'air' || !ship || ship.id !== 'dobbin'
+      || wasDead || !intentional || state.events?.dobbin_storage_fire) return null;
+    if (!['level_ap', 'dive_bomb', 'level_bomb'].includes(loadout)) return null;
+    if (rng() >= DOBBIN_STORAGE_FIRE_P) return null;
+    ship.fire = Math.max(ship.fire, 80);
+    if (!shipDead(ship)) {
+      ship.damage = Math.max(ship.damage, Math.min(
+        DOBBIN_STORAGE_FIRE_DAMAGE_FLOOR, ship.sinkThreshold - 1));
+      ship.hp = Math.max(0, ship.maxHp - ship.damage);
+    }
+    // 発火の証拠兼・再発火防止の印（セーブ検証で使う）
+    ship.dobbinStorageFireDamage = Math.max(ship.dobbinStorageFireDamage || 0, 1);
+    let nestedHit = false;
+    for (const id of DOBBIN_NESTED_DESTROYER_IDS) {
+      const nested = findShip(state, id);
+      if (!nested || shipDead(nested)) continue;
+      nestedHit = true;
+      // 破片・延焼だけで駆逐艦が沈没判定へ跨がないよう閾値手前で止める
+      applyShipDamage(nested, Math.min(DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE,
+        Math.max(0, nested.sinkThreshold - 1 - nested.damage)), 'fire');
+      // 汎用火災継続損傷（火災50以上）を別途発生させず、イベント起因の
+      // 損傷を即時＋継続の上限内へ収める（オグララ・カーティスと同方針）
+      if (nested.fire < 49) nested.fire = Math.min(49, nested.fire + 30);
+    }
+    return fireDamageEvent(state, 'dobbin_storage_fire',
+      '直接命中を受けた駆逐艦母艦ドビンは、魚雷・弾薬の保管区画へ火災が'
+      + '及んで大火災となり、母艦機能を失った。'
+      + (nestedHit
+        ? '炎と煙が横付けの駆逐艦群へ迫り、破片と火災の被害が広がりつつある'
+        : '炎と煙がフォード島北東の係留地を覆っている'));
+  }
   // 重油火災の発生源（二重係留・横付けペアの片方が沈没・転覆・大破した場合、
   // 重損傷（損傷55以上）で燃料が漏れた場合、または損傷35以上と火災50以上が
   // 重なった場合）。重損傷なら火災がなくても発生源になり、軽損傷だけでは
@@ -1123,13 +1392,27 @@
     return ['sunk', 'capsized', 'disabled'].includes(ship.status)
       || ship.damage >= 55 || (ship.damage >= 35 && ship.fire >= 50);
   }
+  // 継続延焼が効く局面か。第3波の時間跳躍で朝の火災は燃え尽きた扱いに
+  // するが、第3波で新規発火した火災（発火時刻13:00以降）は午後も燃え
+  // 続けるため継続被害を止めない（監査2027-01-03）
+  function continuingFireActive(state, eventId) {
+    if (!state || state.phase !== 'air' || !state.events
+      || !state.events[eventId]) return false;
+    if (state.turn <= FULL_TURNS) return true;
+    const clock = state.events[eventId].clock;
+    const m = /^(\d{2}):(\d{2})$/.exec(typeof clock === 'string' ? clock : '');
+    return Boolean(m) && Number(m[1]) * 60 + Number(m[2]) >= 13 * 60;
+  }
   function oilFireActive(state, ship) {
-    // 第3波（時間跳躍後）は燃え尽きた扱いで、煙の照準悪化も止める。
-    // 地図表示用に公開したため、state欠落・改竄値でも落ちない形にする
-    // （監査2026-12-31）。
+    // 第3波（時間跳躍後）は朝の火災が燃え尽きた扱いで、煙の照準悪化も
+    // 止める。ただし第3波で新規発火したオグララ大火災だけは午後の
+    // 火災として効かせる。地図表示用に公開したため、state欠落・改竄値
+    // でも落ちない形にする（監査2026-12-31、2027-01-03）。
     if (!state || !Number.isFinite(state.turn) || !ship
-      || ship.nonTarget || ship.onMarineRailway
-      || state.turn > FULL_TURNS) return false;
+      || ship.nonTarget || ship.onMarineRailway) return false;
+    if (state.turn > FULL_TURNS
+      && !(continuingFireActive(state, 'oglala_oil_fire')
+        && ['oglala', 'helena'].includes(ship.id))) return false;
     if (ship.pairId) {
       const mate = findShip(state, ship.pairId);
       if (oilFireSource(state, ship) || oilFireSource(state, mate)) return true;
@@ -1223,9 +1506,9 @@
         raiseEventFire(ship);
       }
     }
-    // オグララ大火災の継続被害: 海面火災がヘレナへ及ぶ。
-    // 第3波（時間跳躍後）は燃え尽きた扱いで止める
-    if (state.turn <= FULL_TURNS && state.events && state.events.oglala_oil_fire) {
+    // オグララ大火災の継続被害: 海面火災がヘレナへ及ぶ。朝の火災は
+    // 第3波の時間跳躍で燃え尽きた扱いにし、午後の新規発火だけ続ける
+    if (continuingFireActive(state, 'oglala_oil_fire')) {
       const helena = findShip(state, 'helena');
       if (helena && !shipDead(helena)) {
         const amount = Math.min(OGLALA_OIL_FIRE_HELENA_PER_TURN,
@@ -1237,6 +1520,37 @@
           // 汎用火災継続損傷（火災50以上）を別途発生させず、イベント起因の
           // ヘレナ損傷を即時＋継続の上限内へ収める
           raiseEventFire(helena, 4, 49);
+        }
+      }
+    }
+    // カーティス航空ガソリン火災の継続被害: 炎・煙がメデューサへ及ぶ。
+    // 朝の火災は時間跳躍で燃え尽きた扱いにし、午後の新規発火だけ続ける
+    if (continuingFireActive(state, 'curtiss_avgas_fire')) {
+      const medusa = findShip(state, 'medusa');
+      if (medusa && !shipDead(medusa)) {
+        const amount = Math.min(CURTISS_AVGAS_FIRE_MEDUSA_PER_TURN,
+          CURTISS_AVGAS_FIRE_MEDUSA_CAP - (medusa.curtissAvGasFireDamage || 0),
+          Math.max(0, medusa.sinkThreshold - 1 - medusa.damage));
+        if (amount > 0) {
+          medusa.curtissAvGasFireDamage = (medusa.curtissAvGasFireDamage || 0) + amount;
+          applyShipDamage(medusa, amount, 'fire');
+          raiseEventFire(medusa, 4, 49);
+        }
+      }
+    }
+    // ドビン保管区画火災の継続被害: 炎・煙が入れ子駆逐艦5隻へ及ぶ。
+    // 朝の火災は時間跳躍で燃え尽きた扱いにし、午後の新規発火だけ続ける
+    if (continuingFireActive(state, 'dobbin_storage_fire')) {
+      for (const id of DOBBIN_NESTED_DESTROYER_IDS) {
+        const nested = findShip(state, id);
+        if (!nested || shipDead(nested)) continue;
+        const amount = Math.min(DOBBIN_STORAGE_FIRE_NESTED_PER_TURN,
+          DOBBIN_STORAGE_FIRE_NESTED_CAP - (nested.dobbinStorageFireDamage || 0),
+          Math.max(0, nested.sinkThreshold - 1 - nested.damage));
+        if (amount > 0) {
+          nested.dobbinStorageFireDamage = (nested.dobbinStorageFireDamage || 0) + amount;
+          applyShipDamage(nested, amount, 'fire');
+          raiseEventFire(nested, 4, 49);
         }
       }
     }
@@ -1741,6 +2055,8 @@
             checkCapsize(state, ship);
             checkNeoshoFire(state, ship, rng, wasDead, 'torpedo');
             checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCurtissAvGasFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkRaleighNearCapsize(state, ship, rng, wasDead, 'torpedo');
           }
         } else if (unit.loadout === 'level_ap') {
           // 800kg徹甲弾は低命中・命中時特大（アリゾナ誘爆型の非対称性）。
@@ -1754,6 +2070,11 @@
             checkShawExplosion(state, ship, rng, wasDead);
             checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
             checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkRaleighNearCapsize(state, ship, rng, wasDead, 'bomb');
+            checkPyroMagazine(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCastorLighter(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCurtissAvGasFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkDobbinStorageFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'dive_bomb') {
           if (roll < 0.24 * congestion * navFactor * smokeFactor) {
@@ -1763,6 +2084,11 @@
             checkShawExplosion(state, ship, rng, wasDead);
             checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
             checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkRaleighNearCapsize(state, ship, rng, wasDead, 'bomb');
+            checkPyroMagazine(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCastorLighter(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCurtissAvGasFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkDobbinStorageFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'level_bomb') {
           if (roll < 0.14 * congestion * navFactor * smokeFactor) {
@@ -1772,6 +2098,11 @@
             checkShawExplosion(state, ship, rng, wasDead);
             checkNeoshoFire(state, ship, rng, wasDead, 'bomb');
             checkOglalaOilFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkRaleighNearCapsize(state, ship, rng, wasDead, 'bomb');
+            checkPyroMagazine(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCastorLighter(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkCurtissAvGasFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
+            checkDobbinStorageFire(state, ship, rng, wasDead, unit.loadout, !retargetedFrom);
           }
         } else if (unit.loadout === 'strafe') {
           if (roll < 0.3 * congestion * navFactor * smokeFactor) { result.hits++; applyShipDamage(ship, 0.1 / ship.armor, 'strafe'); }
@@ -2005,8 +2336,10 @@
             hits++;
             state.stats.midgetTorpedoHits++;
             state.stats.torpedoHits++;
+            const wasDead = shipDead(ship);
             applyShipDamage(ship, 20 / ship.armor, 'torpedo');
             checkCapsize(state, ship);
+            checkRaleighNearCapsize(state, ship, random, wasDead, 'torpedo');
           }
         }
         midget.firedTurn = state.phase === 'midget' ? state.prologueTurn : state.turn;
@@ -2066,6 +2399,7 @@
         // 甲標的雷撃で転覆していた場合、航空フェーズ開始時点で知らせる
         checkCapsize(state, findShip(state, 'oklahoma'));
         checkCapsize(state, findShip(state, 'utah'));
+        checkRaleighDeferredEvents(state);
       } else {
         state.clock = clockForPrologueTurn(state.prologueTurn);
       }
@@ -2077,6 +2411,7 @@
     // 甲標的序盤に転覆条件へ達していた場合の取りこぼし防止
     checkCapsize(state, findShip(state, 'oklahoma'));
     checkCapsize(state, findShip(state, 'utah'));
+    checkRaleighDeferredEvents(state);
     // 到着イベント（SBD先行組07:55頃、B-17 08:05頃、SBD続報）と
     // モナハンの体当たり（08:40以降、湾内深くの甲標的が対象）
     resolveSbdGroup(state, 'sbd_arrival_early', random);
@@ -2211,6 +2546,8 @@
     }
     // 継続被害（重油火災・乾ドック延焼）。攻撃解決の後に一度だけ適用する
     resolveContinuingFires(state, drydockSourceIds);
+    // パイロの遅延爆発（予定ターン到達分。終了判定より前に処理する）
+    resolvePyroExplosion(state);
     // 滑走路応急復旧は60分級のため、シナリオ後半にわずかだけ効く。
     if (since != null && since >= TIME_RULES.repairMinutes.runwayEmergency) {
       state.airfields.forEach((a) => { a.runwayDamage = clamp(a.runwayDamage - 1.5, 0, 100); });
@@ -2830,6 +3167,76 @@
           oglala_oil_fire: Number.isFinite(
             shipById.get('oglala')?.oglalaOilFireDamage)
             && shipById.get('oglala').oglalaOilFireDamage >= 1,
+          // ローリー転覆寸前・転覆の証拠は印＋魚雷命中＋魚雷1本分の損傷
+          // （転覆は転覆状態と沈没閾値以上の損傷も）。印と命中数だけでは
+          // 損傷0でも残ってしまうため、到達不能な状態の偽造を落とす
+          // （2027-01-03監査）
+          raleigh_near_capsize: Number.isFinite(
+            shipById.get('raleigh')?.raleighNearCapsize)
+            && shipById.get('raleigh').raleighNearCapsize >= 1
+            && Number.isFinite(shipById.get('raleigh')?.torpedoHits)
+            && shipById.get('raleigh').torpedoHits >= 1
+            && Number.isFinite(shipById.get('raleigh')?.damage)
+            && shipById.get('raleigh').damage
+              >= RALEIGH_NEAR_CAPSIZE_MIN_DAMAGE,
+          raleigh_capsize: Number.isFinite(
+            shipById.get('raleigh')?.raleighNearCapsize)
+            && shipById.get('raleigh').raleighNearCapsize >= 2
+            && Number.isFinite(shipById.get('raleigh')?.torpedoHits)
+            && shipById.get('raleigh').torpedoHits >= 1
+            && shipById.get('raleigh').status === 'capsized'
+            && Number.isFinite(shipById.get('raleigh')?.damage)
+            && shipById.get('raleigh').damage
+              >= shipById.get('raleigh').sinkThreshold,
+          // パイロ船倉誘爆の証拠は印＋爆弾命中＋沈没・大破状態＋火災80以上。
+          // 爆発前の予定だけ・命中なしの偽造では残さない（2027-01-03監査）
+          pyro_magazine: Number.isFinite(
+            shipById.get('pyro')?.pyroMagazineDamage)
+            && shipById.get('pyro').pyroMagazineDamage >= 1
+            && Number.isFinite(shipById.get('pyro')?.bombHits)
+            && shipById.get('pyro').bombHits >= 1
+            && deadStatus('pyro')
+            && Number.isFinite(shipById.get('pyro')?.fire)
+            && shipById.get('pyro').fire >= 80,
+          // キャスター誘爆の証拠は印＋爆弾命中＋沈没・大破状態＋火災80以上
+          // ＋攻撃開始直後（第3・4ターン）の発火時刻。印だけ・命中なし・
+          // ライター移動後の時刻の偽造イベントは残さない（2027-01-03監査）
+          castor_lighter_explosion: state.phase === 'air'
+            && state.turn >= ATTACK_START_TURN
+            && ['07:55', '08:00'].includes(
+              savedEvents.castor_lighter_explosion?.clock)
+            && Number.isFinite(
+            shipById.get('castor')?.castorLighterDamage)
+            && shipById.get('castor').castorLighterDamage >= 1
+            && Number.isFinite(shipById.get('castor')?.bombHits)
+            && shipById.get('castor').bombHits >= 1
+            && deadStatus('castor')
+            && Number.isFinite(shipById.get('castor')?.fire)
+            && shipById.get('castor').fire >= 80,
+          // カーティス火災の証拠は印＋魚雷・爆弾命中＋母艦機能喪失級の
+          // 損傷下限。火災は消火で下がるため証拠にせず、印と命中だけの
+          // 偽造やメデューサ側の累計だけの偽造も残さない（損傷は
+          // シナリオ内で回復しないため下限は発火後も保たれる）
+          curtiss_avgas_fire: Number.isFinite(
+            shipById.get('curtiss')?.curtissAvGasFireDamage)
+            && shipById.get('curtiss').curtissAvGasFireDamage >= 1
+            && Number.isFinite(shipById.get('curtiss')?.damage)
+            && shipById.get('curtiss').damage >= CURTISS_AVGAS_FIRE_DAMAGE_FLOOR
+            && ((Number.isFinite(shipById.get('curtiss')?.bombHits)
+              && shipById.get('curtiss').bombHits >= 1)
+              || (Number.isFinite(shipById.get('curtiss')?.torpedoHits)
+                && shipById.get('curtiss').torpedoHits >= 1)),
+          // ドビン火災の証拠は印＋爆弾命中＋母艦機能喪失級の損傷下限。
+          // 火災は消火で下がるため証拠にせず、印と命中だけの偽造や
+          // 入れ子駆逐艦側の累計だけの偽造も残さない（損傷はシナリオ内で
+          // 回復しないため下限は発火後も保たれる）
+          dobbin_storage_fire: Number.isFinite(
+            shipById.get('dobbin')?.dobbinStorageFireDamage)
+            && shipById.get('dobbin').dobbinStorageFireDamage >= 1
+            && Number.isFinite(shipById.get('dobbin')?.bombHits)
+            && shipById.get('dobbin').bombHits >= 1
+            && Number.isFinite(shipById.get('dobbin')?.damage)
+            && shipById.get('dobbin').damage >= DOBBIN_STORAGE_FIRE_DAMAGE_FLOOR,
           neosho_departure: Boolean(shipById.get('neosho'))
             && shipById.get('neosho').status === 'escaped'
             && state.turn >= NEOSHO_DEPARTURE_TURN
@@ -3099,7 +3506,13 @@
           neosho_departure: /^給油艦ネオショーは火災の危険を避け、メリーランドの出港路も空けるため、命令を待たず係留索を切って離岸し、メリーポイントへ向かった$/,
           // オグララ大火災の定型文（欠落しているとセーブ往復で記録本文が
           // 消える。監査2027-01-03）
-          oglala_oil_fire: /^直接命中を受けたオグララは、ほぼ満載だった自艦用燃料に引火して重油が海面へ広がり、大火災となった。(炎と煙が横付けのヘレナへ迫り、火災が移りつつある|炎と煙が1010埠頭を覆っている)$/
+          oglala_oil_fire: /^直接命中を受けたオグララは、ほぼ満載だった自艦用燃料に引火して重油が海面へ広がり、大火災となった。(炎と煙が横付けのヘレナへ迫り、火災が移りつつある|炎と煙が1010埠頭を覆っている)$/,
+          raleigh_near_capsize: /^魚雷を受けた軽巡ローリーは大きく傾斜し、転覆寸前となった。注水と上部重量物の投棄で持ちこたえているが、復原性は極めて不安定である$/,
+          raleigh_capsize: /^転覆寸前だった軽巡ローリーは、追加の命中で復原性を失い、浅い係留地で横転して着底した$/,
+          pyro_magazine: /^火災が弾薬艦パイロの船倉へ及び、遅れて大爆発を起こした。パイロは大火災のまま沈没した$/,
+          castor_lighter_explosion: /^ライターが横付けされたままの攻撃開始直後に直接命中を受けた補給艦キャスターは、横付けの爆雷ライターへ引火して大爆発を起こし、大火災のまま沈没した$/,
+          curtiss_avgas_fire: /^直接命中を受けた水上機母艦カーティスは航空ガソリン系統へ引火して大火災となり、母艦機能を失った。(炎と煙が近傍の工作艦メデューサへ迫り、火災が移りつつある|炎と煙がパールシティ沖を覆っている)$/,
+          dobbin_storage_fire: /^直接命中を受けた駆逐艦母艦ドビンは、魚雷・弾薬の保管区画へ火災が及んで大火災となり、母艦機能を失った。(炎と煙が横付けの駆逐艦群へ迫り、破片と火災の被害が広がりつつある|炎と煙がフォード島北東の係留地を覆っている)$/
         };
         const oilPairNames = new Set();
         for (const ship of template.ships) {
@@ -3129,9 +3542,9 @@
               || !messageOk(e)) return false;
             seenSignalIds.add(e.eventId);
             e.title = DAMAGE_EVENTS[e.eventId].title;
-            if (!/^\d{2}:\d{2}$/.test(e.clock || '')) {
-              e.clock = state.events[e.eventId].clock;
-            }
+            // ログ時刻はイベント記録の時刻へ常に同期する（書式だけ合う
+            // 99:99等の改竄時刻を作戦の記録へ出さない。監査2027-01-03）
+            e.clock = state.events[e.eventId].clock;
             return true;
           }
           // ログ専用イベント（警報・第3波決定等）は局面証拠と矛盾する
@@ -3430,6 +3843,11 @@
           ship.flooding = 0; ship.torpedoHits = 0; ship.bombHits = 0;
           ship.oilFireDamage = 0; ship.drydockFireDamage = 0;
           ship.neoshoFireDamage = 0; ship.oglalaOilFireDamage = 0;
+          ship.raleighNearCapsize = 0;
+          ship.pyroMagazineDamage = 0; ship.pyroExplosionTurn = 0;
+          ship.castorLighterDamage = 0;
+          ship.curtissAvGasFireDamage = 0;
+          ship.dobbinStorageFireDamage = 0;
           ship.sortieOrdered = false;
           ship.speedKt = 0;
         }
@@ -3465,6 +3883,65 @@
         ship.oglalaOilFireDamage = ['oglala', 'helena'].includes(ship.id)
           ? clamp(ship.oglalaOilFireDamage, 0, OGLALA_OIL_FIRE_HELENA_CAP) : 0;
         if (!state.events.oglala_oil_fire) ship.oglalaOilFireDamage = 0;
+        // ローリー転覆寸前の印はローリーだけに残し、魚雷命中が無い・
+        // 魚雷1本分の損傷に満たない場合は先食いとして落とす。転覆判定
+        // 成功（2）は実際に転覆している場合だけ残し、生存状態では1へ
+        // 寄せる（甲標的序盤の印は航空フェーズ開始時に記録する。
+        // 証拠条件と揃える。監査2027-01-03）
+        ship.raleighNearCapsize = ship.id === 'raleigh'
+          ? clamp(Math.floor(ship.raleighNearCapsize) || 0, 0, 2) : 0;
+        if (ship.torpedoHits < 1
+          || ship.damage < RALEIGH_NEAR_CAPSIZE_MIN_DAMAGE) {
+          ship.raleighNearCapsize = 0;
+        } else if (ship.raleighNearCapsize >= 2
+          && ship.status !== 'capsized') {
+          ship.raleighNearCapsize = 1;
+        }
+        // パイロ船倉誘爆の印・爆発予定はパイロだけに残す。発火済みなら
+        // 予定を消し、未発火の予定は爆弾命中・大火災・遅延2ターンの
+        // 範囲がそろう場合だけ保持する（爆弾命中直後の小火災へ印だけ
+        // 書き込んでも爆発を先食いできない。監査2027-01-03）
+        ship.pyroMagazineDamage = ship.id === 'pyro'
+          ? clamp(Math.floor(ship.pyroMagazineDamage) || 0, 0, 1) : 0;
+        ship.pyroExplosionTurn = ship.id === 'pyro'
+          ? clamp(Math.floor(ship.pyroExplosionTurn) || 0, 0, state.endTurn) : 0;
+        if (state.events.pyro_magazine) {
+          ship.pyroExplosionTurn = 0;
+        } else if (!(ship.pyroMagazineDamage >= 1 && ship.bombHits >= 1
+          && ship.fire >= PYRO_PENDING_MIN_FIRE
+          && ship.pyroExplosionTurn >= state.turn
+          && ship.pyroExplosionTurn <= state.turn + PYRO_EXPLOSION_DELAY_TURNS
+          && !state.finished)) {
+          ship.pyroMagazineDamage = 0;
+          ship.pyroExplosionTurn = 0;
+        }
+        // キャスター誘爆の印はキャスターだけに残し、イベントが確定して
+        // いなければ先食いとして落とす（即時爆発のため予定状態はない）
+        ship.castorLighterDamage = ship.id === 'castor'
+          ? clamp(Math.floor(ship.castorLighterDamage) || 0, 0, 1) : 0;
+        if (!state.events.castor_lighter_explosion) {
+          ship.castorLighterDamage = 0;
+        }
+        // カーティス火災の印（0/1）とメデューサ継続累計は関係艦だけに
+        // 残し、イベントが確定していなければ先食いとして落とす
+        ship.curtissAvGasFireDamage = ship.id === 'curtiss'
+          ? clamp(Math.floor(ship.curtissAvGasFireDamage) || 0, 0, 1)
+          : ship.id === 'medusa'
+            ? clamp(ship.curtissAvGasFireDamage, 0,
+              CURTISS_AVGAS_FIRE_MEDUSA_CAP) : 0;
+        if (!state.events.curtiss_avgas_fire) {
+          ship.curtissAvGasFireDamage = 0;
+        }
+        // ドビン火災の印（0/1）と入れ子駆逐艦の継続累計は関係艦だけに
+        // 残し、イベントが確定していなければ先食いとして落とす
+        ship.dobbinStorageFireDamage = ship.id === 'dobbin'
+          ? clamp(Math.floor(ship.dobbinStorageFireDamage) || 0, 0, 1)
+          : DOBBIN_NESTED_DESTROYER_IDS.includes(ship.id)
+            ? clamp(ship.dobbinStorageFireDamage, 0,
+              DOBBIN_STORAGE_FIRE_NESTED_CAP) : 0;
+        if (!state.events.dobbin_storage_fire) {
+          ship.dobbinStorageFireDamage = 0;
+        }
         // 離岸と両立しない「離脱済み」は局面不整合として戻す
         // （離岸時刻前・損傷35以上・大火災発生時）
         if (ship.id === 'neosho' && ship.status === 'escaped') {
@@ -3636,6 +4113,18 @@
     NEOSHO_DEPARTURE_TURN, checkNeoshoFire, checkNeoshoDeparture, neoshoSmokeActive, oilFireActive,
     OGLALA_OIL_FIRE_P, OGLALA_OIL_FIRE_HELENA_IMMEDIATE,
     OGLALA_OIL_FIRE_HELENA_PER_TURN, OGLALA_OIL_FIRE_HELENA_CAP, checkOglalaOilFire,
+    RALEIGH_CAPSIZE_P, RALEIGH_NEAR_CAPSIZE_FLOODING,
+    RALEIGH_NEAR_CAPSIZE_MIN_DAMAGE, checkRaleighNearCapsize,
+    PYRO_MAGAZINE_P, PYRO_EXPLOSION_DELAY_TURNS, PYRO_PENDING_MIN_FIRE,
+    checkPyroMagazine,
+    CASTOR_LIGHTER_P, CASTOR_LIGHTER_LAST_TURN, checkCastorLighter,
+    CURTISS_AVGAS_FIRE_P, CURTISS_AVGAS_FIRE_DAMAGE_FLOOR,
+    CURTISS_AVGAS_FIRE_MEDUSA_IMMEDIATE, CURTISS_AVGAS_FIRE_MEDUSA_PER_TURN,
+    CURTISS_AVGAS_FIRE_MEDUSA_CAP, checkCurtissAvGasFire,
+    DOBBIN_STORAGE_FIRE_P, DOBBIN_STORAGE_FIRE_DAMAGE_FLOOR,
+    DOBBIN_NESTED_DESTROYER_IDS, DOBBIN_STORAGE_FIRE_NESTED_IMMEDIATE,
+    DOBBIN_STORAGE_FIRE_NESTED_PER_TURN, DOBBIN_STORAGE_FIRE_NESTED_CAP,
+    checkDobbinStorageFire,
     OIL_FIRE_DAMAGE_CAP, OIL_FIRE_DAMAGE_PER_TURN, OIL_FIRE_SECONDARY_PER_TURN,
     OIL_FIRE_NEIGHBORS, CAPSIZE_TORPEDO_HITS, fireDamageEvent,
     clockForTurn, clockForPrologueTurn, minutesToTurns, movementNm, travelTurns, readinessForMinutes,

@@ -2575,7 +2575,11 @@
     arizona_magazine: Object.freeze({ shipId: 'arizona', level: 3 }),
     shaw_explosion: Object.freeze({ shipId: 'shaw', level: 2 }),
     neosho_fire: Object.freeze({ shipId: 'neosho', level: 2 }),
-    oglala_oil_fire: Object.freeze({ shipId: 'oglala', level: 2 })
+    oglala_oil_fire: Object.freeze({ shipId: 'oglala', level: 2 }),
+    pyro_magazine: Object.freeze({ shipId: 'pyro', level: 2 }),
+    castor_lighter_explosion: Object.freeze({ shipId: 'castor', level: 2 }),
+    curtiss_avgas_fire: Object.freeze({ shipId: 'curtiss', level: 2 }),
+    dobbin_storage_fire: Object.freeze({ shipId: 'dobbin', level: 2 })
   });
   function coarseExplosionStates(events, minute) {
     const out = {};
